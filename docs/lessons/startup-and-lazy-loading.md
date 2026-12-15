@@ -6,7 +6,7 @@
 
 - **Rule:** Import a module statically at start only when the first page of every user needs it. Load the rest on first use with `createLazyController()` or `import()`. Put a helper that start code or a lazy module needs into a module that start loads already (`mergeBackgroundFolders()` in `sillybunny-folders.js`, spinners in `sillybunny-editor/status-page.js`).
 - **Why:** Each start-up module is one more request on every start, and the user waits for it before the first paint.
-- **Guard:** partial: `tests/frontend-performance.e2e.js` (`STARTUP_RESOURCE_LIMIT` sits a few requests above a repeat start), `tests/perf-viewport-template-tabs-split.test.js` (the six tab modules are not static imports), `tests/startup-module-graph.test.js` (the count of start-up modules does not grow)
+- **Guard:** partial: `tests/frontend-performance.e2e.js` (`STARTUP_RESOURCE_LIMIT` sits a few requests above a repeat start), `tests/perf-viewport-template-tabs-split.test.js` (the eight tab modules are not static imports), `tests/startup-module-graph.test.js` (the count of start-up modules does not grow)
 
 ## The start-up budget
 
@@ -43,6 +43,12 @@
 - **Rule:** Load a lazy tab module through `loadControllerOrReport()` or `reportLazyModuleFailure()` in `sillybunny-tabs.js`. They log, show one `toastr.error` with `preventDuplicates` per failed import, and the action stops. A page that a lazy module builds shows its own error page and makes no toast.
 - **Why:** Without a report, the settings search shows "No matching pages" and a chat action does nothing.
 - **Guard:** partial: `tests/perf-viewport-template-tabs-split.test.js` ("a lazy controller that cannot load is reported, not dropped"; the search, the results, a chat pick and the Editor panel)
+
+## A dialog adapter that fails to load is reported
+
+- **Rule:** Load a dialog adapter on demand with `importOrReport(import('./…/adapters/x.js'), label)` from `deferred-module.js`, and stop the opener when it gives `undefined`. Pass the `import()` expression itself, so the build sees the literal specifier. It logs and shows one `toastr.error` with `preventDuplicates` per failed import.
+- **Why:** A bare `await import()` in an opener rejects with nothing to report it, so the dialog does not open and the user sees nothing.
+- **Guard:** `tests/dialog-adapter-load-failure.test.js` (each dialog opener file wraps its adapter imports; `changePassword()` reports once and does not open), `tests/deferred-module.test.js`
 
 ## A wait on a lazy page ends in a handler
 

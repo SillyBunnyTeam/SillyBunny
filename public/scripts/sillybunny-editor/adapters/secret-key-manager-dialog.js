@@ -7,6 +7,7 @@ import { createListSearch } from '../list-search.js';
 import { createEntryRow, createPrefGroup, createPropertyRow, moveCaption, releaseRowIds } from '../rows.js';
 import { createStatusPage } from '../status-page.js';
 import { getTooltipText } from '../tooltip-text.js';
+import { focusAutoTarget, focusOnlyTextEntry } from '../touch-focus.js';
 
 const DEFERRED_SHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
@@ -528,7 +529,7 @@ export function adaptAddSecretOptions({ mainLabel = t`Secret Value (Can Be Empty
             popup.content.append(createPrefGroup({ field: 'add-secret-fields', rows }).section);
             popup.inputControls.replaceChildren();
             popup.inputControls.style.display = 'none';
-            popup.mainInput.focus({ preventScroll: true });
+            focusAutoTarget(popup.mainInput);
         },
         onClose(popup) {
             rows.forEach(row => row.destroy());
@@ -570,8 +571,9 @@ export function adaptRenameSecretOptions() {
             replacement.push(group.section);
             popup.content.classList.add('sb-dialog-rows', 'sb-rename-secret-alert');
             popup.content.replaceChildren(...replacement);
-            popup.mainInput.focus({ preventScroll: true });
-            popup.mainInput.select?.();
+            if (focusAutoTarget(popup.mainInput) || focusOnlyTextEntry(popup.dlg, popup.mainInput)) {
+                popup.mainInput.select?.();
+            }
         },
         onClose(popup) {
             labelRow?.destroy();

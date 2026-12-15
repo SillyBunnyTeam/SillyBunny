@@ -9,10 +9,9 @@ jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => `${language}:${String.raw({ raw: strings }, ...values)}`,
 }));
 jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu: jest.fn() }));
-const { HOME_DESTINATIONS, getHomeDestination } = await import('../../public/scripts/sillybunny-home/destinations.js');
 const { createGettingStartedState } = await import('../../public/scripts/sillybunny-home/getting-started.js');
 const { buildHomeMenuSections } = await import('../../public/scripts/sillybunny-home/menu.js');
-const { mountTiles } = await import('../../public/scripts/sillybunny-home/tiles-view.js');
+const { HOME_DESTINATIONS, getHomeDestination, mountTiles } = await import('../../public/scripts/sillybunny-home/tiles-view.js');
 
 function mountedTiles() {
     const panel = document.createElement('div');

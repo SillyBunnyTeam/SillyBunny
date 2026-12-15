@@ -360,7 +360,7 @@ async function openHomeWithMovingHero(page, { scene = HERO_SCENE, moving: extra 
         return route.fulfill({
             contentType: 'application/javascript; charset=utf-8',
             body: [
-                `export { ART_VERSION, getHeroCentre, getPixelArt, listPixelArtIds, pictureUrl } from ${origSpec};`,
+                `export * from ${origSpec};`,
                 `const OVERRIDE_PIXEL_MOTION = Object.freeze(${table});`,
                 'export function getPixelMotionFile(id) { return OVERRIDE_PIXEL_MOTION[id] ?? null; }',
             ].join('\n'),

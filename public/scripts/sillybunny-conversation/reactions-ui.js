@@ -163,7 +163,7 @@ export function createToolbarReactionButtons(message) {
  * Brings the toolbar of a message up to date with the recent reactions, which change without a message changing. Called
  * when the pointer or the focus reaches the message, so that a toolbar nobody looks at costs nothing.
  */
-export function syncToolbarReactions(item) {
+function syncToolbarReactions(item) {
     const buttons = item.querySelectorAll(':scope .sb-conversation-message-actions > .sb-conversation-reaction-button:not(.sb-conversation-reaction-more)');
     if (!buttons.length) {
         return;
@@ -188,7 +188,7 @@ function getPressedKeys(item) {
  * @param {HTMLElement} trigger What opened the menu; the chooser opens at it.
  * @returns {import('../sillybunny-action-menu.js').ActionMenuReaction[]}
  */
-export function buildMenuReactions(item, trigger) {
+function buildMenuReactions(item, trigger) {
     const messageId = item.dataset.messageId || '';
     const mine = getPressedKeys(item);
     const reactions = getQuickReactionRow(MENU_QUICK_SLOTS).map(({ e, n }) => ({

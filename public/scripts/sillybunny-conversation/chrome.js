@@ -74,7 +74,7 @@ import { setConversationMuted } from './conversation-list-actions.js';
 import { getConversationDisplayName } from './media.js';
 import { enterConversationSelection } from './selection.js';
 import { bindMessageLongPress } from './message-long-press.js';
-import { openConversationMessageMenuAt } from './message-menu.js';
+import { initializeConversationMessageMenu, openConversationMessageMenuAt } from './message-menu.js';
 import {
     branchConversationFromMessage,
     clearConversationReplyTarget,
@@ -1180,19 +1180,6 @@ export function openConversationWorkspaceForAvatar(avatar, { chatId = '', groupI
     return Promise.resolve(finish());
 }
 
-export function openConversationWorkspaceFromWelcome() {
-    const avatar = conversationState.conversationSelectedAvatar || getDefaultConversationAvatar();
-    const selectedGroupId = conversationState.conversationSelectedGroupId || '';
-    const groupId = selectedGroupId && avatar && isAvatarInConversationGroup(avatar, selectedGroupId) ? selectedGroupId : null;
-    if (!avatar || !getCharacterForAvatar(avatar)) {
-        toastr.warning('Pick or import a character before opening Conversation Mode');
-        return false;
-    }
-
-    void openConversationWorkspaceForAvatar(avatar, { groupId, showToast: false });
-    return true;
-}
-
 export function disableConversationModeForCurrentCharacter({ focusRoleplay = true } = {}) {
     conversationState.conversationWorkspaceOpen = false;
     conversationState.conversationSelectedAvatar = null;
@@ -1209,6 +1196,9 @@ export function disableConversationModeForCurrentCharacter({ focusRoleplay = tru
 
 export function setConversationInterfaceActive(active) {
     const chrome = active ? ensureConversationChrome() : { sheld: document.getElementById('sheld') };
+    if (active) {
+        initializeConversationMessageMenu();
+    }
     if (!(chrome?.sheld instanceof HTMLElement)) {
         return;
     }

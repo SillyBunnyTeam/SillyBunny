@@ -1,89 +1,106 @@
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { parse } from 'acorn';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const readSource = file => readFileSync(path.join(repoRoot, file), 'utf8');
+const readPublic = rel => readFileSync(new URL(`../public/${rel}`, import.meta.url), 'utf8');
+const iosSafariUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
+
 const composerStyles = [
-    'public/style.css',
-    'public/css/mobile-styles.css',
-    'public/css/sillybunny-theme.css',
-    'public/css/sillybunny-tabs.css',
-    'public/css/sillybunny-mobile-shell.css',
-    'public/css/sillybunny-mobile-navigation.css',
-].map(readSource);
-const statusSource = readSource('public/scripts/RossAscends-mods.js');
-const checkOnlineStatus = statusSource.slice(
-    statusSource.indexOf('function RA_checkOnlineStatus()'),
-    statusSource.indexOf('//Auto-connect to API'),
-);
-const mainSource = readSource('public/script.js');
-const bindSendButton = mainSource.slice(
-    mainSource.indexOf('    const sendButtonElement = document.getElementById(\'send_but\');'),
-    mainSource.indexOf('    //menu buttons setup'),
-);
-const activateSendButtonsStart = mainSource.indexOf('export function activateSendButtons(');
-const activateSendButtonsSource = mainSource.slice(
-    activateSendButtonsStart,
-    mainSource.indexOf('\n}', activateSendButtonsStart) + 2,
-).replace(/^export /, '');
-const keyboardSource = readSource('public/scripts/keyboard.js').replace(/^export /gm, '');
-const mobileSendSource = readSource('public/scripts/mobile-send-button.js').replace(/^export /gm, '');
+    'style.css',
+    'css/mobile-styles.css',
+    'css/sillybunny-theme.css',
+    'css/sillybunny-tabs.css',
+    'css/sillybunny-mobile-shell.css',
+    'css/sillybunny-mobile-navigation.css',
+].map(readPublic);
 
-async function renderComposer(page, width, { isIOS = false } = {}) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.setContent(`
-        <!doctype html>
-        <html lang="en" ${width <= 768 ? 'data-sb-mobile-ui="true" data-sb-mobile-ui-mode="mobile"' : ''}>
-            <body class="no-blur">
-                <main id="sheld">
-                    <div id="chat"></div>
-                    <div id="form_sheld">
-                        <div id="sb-bottom-chat-bar" class="displayNone"></div>
-                        <div id="send_form" class="no-connection">
-                            <div id="nonQRFormItems">
-                                <div id="leftSendForm">
-                                    <div id="options_button" class="fa-solid fa-bars interactable"></div>
-                                </div>
-                                <textarea id="send_textarea" placeholder="Not connected to API!" no_connection_text="Not connected to API!" connected_text="Type a message, or /? for help"></textarea>
-                                <div id="rightSendForm">
-                                    <div id="mes_stop" class="mes_stop" title="Abort request"><i class="fa-solid fa-circle-stop"></i></div>
-                                    <div id="qig-input-btn" class="fa-solid fa-palette interactable" aria-label="Quick Image generation"></div>
-                                    <div id="send_but" class="fa-solid fa-paper-plane interactable displayNone" title="Send a message"></div>
-                                </div>
-                            </div>
-                            <div id="gg-action-button-container" hidden>
-                                <button class="gg-action-button">Guided generation action</button>
-                            </div>
-                        </div>
-                    </div>
-                </main>
-            </body>
-        </html>
-    `);
+const NOOP_PROXY_SNIPPET = `
+const __noop = () => {
+    const fn = function () { return proxy; };
+    const proxy = new Proxy(fn, {
+        get: (_t, prop) => {
+            if (prop === Symbol.iterator) return function* () {};
+            if (prop === Symbol.toPrimitive) return () => '';
+            if (prop === 'then') return undefined;
+            return proxy;
+        },
+        construct: () => proxy,
+    });
+    return proxy;
+};
+const __stub = __noop();
+`;
 
-    for (const content of composerStyles) {
-        await page.addStyleTag({ content });
+const realJsFiles = new Map([
+    ['/lib/jquery-3.5.1.min.js', readPublic('lib/jquery-3.5.1.min.js')],
+    ['/script.js', readPublic('script.js')],
+    ['/scripts/RossAscends-mods.js', readPublic('scripts/RossAscends-mods.js')],
+    ['/scripts/keyboard.js', readPublic('scripts/keyboard.js')],
+    ['/scripts/mobile-send-button.js', readPublic('scripts/mobile-send-button.js')],
+    ['/scripts/sillybunny-editor/breakpoints.js', readPublic('scripts/sillybunny-editor/breakpoints.js')],
+    ['/scripts/sillybunny-editor/touch-focus.js', readPublic('scripts/sillybunny-editor/touch-focus.js')],
+    ['/scripts/viewport-coordinator.js', readPublic('scripts/viewport-coordinator.js')],
+    ['/scripts/generation-lifecycle/index.js', readPublic('scripts/generation-lifecycle/index.js')],
+]);
+
+function buildAutoStubMap(realFiles, overrides) {
+    const importsByPath = new Map();
+    const realPaths = new Set(realFiles.keys());
+    for (const [importerPath, source] of realFiles) {
+        if (importerPath.startsWith('/lib/')) continue;
+        const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
+        for (const node of ast.body) {
+            if (node.type !== 'ImportDeclaration') continue;
+            const target = new URL(node.source.value, `http://roleplay-composer.test${importerPath}`).pathname;
+            if (realPaths.has(target)) continue;
+            if (!importsByPath.has(target)) importsByPath.set(target, { hasDefault: false, named: new Set() });
+            const entry = importsByPath.get(target);
+            for (const spec of node.specifiers) {
+                if (spec.type === 'ImportDefaultSpecifier') entry.hasDefault = true;
+                else if (spec.type === 'ImportSpecifier') {
+                    if (spec.imported.name === 'default') entry.hasDefault = true;
+                    else entry.named.add(spec.imported.name);
+                }
+            }
+        }
     }
+    const stubs = new Map();
+    for (const [pathname, { hasDefault, named }] of importsByPath) {
+        const extra = overrides.get(pathname) ?? {};
+        const lines = [NOOP_PROXY_SNIPPET];
+        if (extra.__preamble) lines.push(extra.__preamble);
+        for (const name of named) {
+            if (extra.__raw?.has(name)) continue;
+            lines.push(`export const ${name} = ${extra[name] ?? '__stub'};`);
+        }
+        if (hasDefault && !extra.__raw?.has('default')) {
+            lines.push(`export default ${extra.default ?? '__stub'};`);
+        }
+        stubs.set(pathname, lines.join('\n'));
+    }
+    return stubs;
+}
 
-    await page.addScriptTag({ path: path.join(repoRoot, 'public/lib/jquery-3.5.1.min.js') });
-    // Exercise production status, keyboard and button binding; only the downstream send action is a stand-in.
-    await page.addScriptTag({ content: `
-        let online_status = 'no_connection';
-        let is_send_press = false;
-        let selected_group = null;
-        let is_group_generating = false;
-        let connection_made = false;
-        let retry_delay = 500;
-        const isIOSFocusSensitiveBrowser = ${JSON.stringify(isIOS)};
-        const isCoarseTouchDevice = () => false;
-        const resolveGenerationUiLockState = () => ({ shouldShowStopButton: false, shouldHideSwipeButtons: false, bodyGeneratingValue: null });
-        const hideStopButton = () => document.getElementById('send_form').classList.remove('sb-generating-controls');
-        const showSwipeButtons = () => {};
-        window.notConnectedNotices = 0;
-        const notifyNotConnected = () => { window.notConnectedNotices += 1; };
-        const userInputGenerateMutex = {
+const stubModules = buildAutoStubMap(realJsFiles, new Map([
+    ['/scripts/group-chats.js', {
+        __preamble: `
+            export let selected_group = null;
+            export let is_group_generating = false;
+            export function __setGroupState(group, generating) {
+                selected_group = group;
+                is_group_generating = generating;
+            }
+        `,
+        __raw: new Set(['selected_group', 'is_group_generating']),
+    }],
+    ['/scripts/utils.js', {
+        debounce: 'fn => fn',
+    }],
+    ['/scripts/sillybunny-connection-notices.js', {
+        notifyNotConnected: '() => { window.notConnectedNotices = (window.notConnectedNotices || 0) + 1; }',
+    }],
+    ['/scripts/util/SimpleMutex.js', {
+        SimpleMutex: `class {
             async update() {
                 const textarea = document.getElementById('send_textarea');
                 const message = document.createElement('div');
@@ -91,28 +108,154 @@ async function renderComposer(page, width, { isIOS = false } = {}) {
                 message.textContent = textarea.value;
                 document.getElementById('chat').append(message);
                 textarea.value = '';
+            }
+        }`,
+    }],
+    ['/scripts/events.js', {
+        eventSource: `{
+            on() {},
+            once() {},
+            off() {},
+            removeListener() {},
+            async emit() {},
+            async emitAndWait() {},
+            makeLast() {},
+            makeFirst() {},
+        }`,
+        event_types: 'new Proxy({}, { get: (_t, prop) => String(prop) })',
+    }],
+    ['/scripts/power-user.js', {
+        power_user: '{ auto_connect: false, auto_load_chat: false }',
+    }],
+]));
+
+const servedModules = new Map([...stubModules, ...realJsFiles]);
+
+async function renderComposer(page, width, { isIOS = false } = {}) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.route('http://roleplay-composer.test/**', async route => {
+        const pathname = new URL(route.request().url()).pathname;
+        if (pathname === '/') {
+            await route.fulfill({
+                status: 200,
+                contentType: 'text/html',
+                body: `<!doctype html>
+                    <html lang="en" ${width <= 768 ? 'data-sb-mobile-ui="true" data-sb-mobile-ui-mode="mobile"' : ''}>
+                        <head>
+                            ${composerStyles.map(css => `<style>${css}</style>`).join('')}
+                        </head>
+                        <body class="no-blur">
+                            <main id="sheld">
+                                <div id="chat"></div>
+                                <div id="form_sheld">
+                                    <div id="sb-bottom-chat-bar" class="displayNone"></div>
+                                    <div id="send_form" class="no-connection">
+                                        <div id="nonQRFormItems">
+                                            <div id="leftSendForm">
+                                                <div id="options_button" class="fa-solid fa-bars interactable"></div>
+                                            </div>
+                                            <textarea id="send_textarea" placeholder="Not connected to API!" no_connection_text="Not connected to API!" connected_text="Type a message, or /? for help"></textarea>
+                                            <div id="rightSendForm">
+                                                <div id="mes_stop" class="mes_stop" title="Abort request"><i class="fa-solid fa-circle-stop"></i></div>
+                                                <div id="qig-input-btn" class="fa-solid fa-palette interactable" aria-label="Quick Image generation"></div>
+                                                <div id="send_but" class="fa-solid fa-paper-plane interactable displayNone" title="Send a message"></div>
+                                            </div>
+                                        </div>
+                                        <div id="gg-action-button-container" hidden>
+                                            <button class="gg-action-button">Guided generation action</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </main>
+                            <button id="api_button" hidden></button>
+                            <script src="/lib/jquery-3.5.1.min.js"></script>
+                        </body>
+                    </html>`,
+            });
+            return;
+        }
+        const js = servedModules.get(pathname);
+        if (js !== undefined) {
+            await route.fulfill({ status: 200, contentType: 'text/javascript', body: js });
+            return;
+        }
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.addInitScript(({ ios, ua }) => {
+        if (ios) {
+            Object.defineProperties(navigator, {
+                platform: { configurable: true, value: 'iPhone' },
+                userAgent: { configurable: true, value: ua },
+                maxTouchPoints: { configurable: true, value: 5 },
+            });
+        } else {
+            Object.defineProperties(navigator, {
+                platform: { configurable: true, value: 'Linux x86_64' },
+                maxTouchPoints: { configurable: true, value: 0 },
+            });
+        }
+        window.toastr = { info() {}, warning() {}, error() {}, success() {}, clear() {}, subscribe() {}, options: {} };
+    }, { ios: isIOS, ua: iosSafariUA });
+
+    await page.goto('http://roleplay-composer.test/');
+    await page.evaluate(async () => {
+        window.notConnectedNotices = 0;
+        // Queue script.js ready handlers so UI bindings run without backend boot.
+        const scriptReadyCallbacks = [];
+        const realDollar = window.$;
+        const origReady = realDollar.fn.ready;
+        window.$ = new Proxy(realDollar, {
+            apply(target, thisArg, args) {
+                if (args.length === 1 && typeof args[0] === 'function') {
+                    scriptReadyCallbacks.push(args[0]);
+                    return target(document);
+                }
+                return Reflect.apply(target, thisArg, args);
             },
-        };
-        ${checkOnlineStatus}
-        ${keyboardSource}
-        ${mobileSendSource}
-        ${bindSendButton}
-        ${activateSendButtonsSource}
-        initKeyboard();
+        });
+        window.jQuery = window.$;
+        window.$.fn = realDollar.fn;
+        realDollar.fn.ready = origReady;
+
+        const [scriptMod, rossMod, keyboardMod, groupMod] = await Promise.all([
+            import('/script.js'),
+            import('/scripts/RossAscends-mods.js'),
+            import('/scripts/keyboard.js'),
+            import('/scripts/group-chats.js'),
+        ]);
+
+        window.$ = realDollar;
+        window.jQuery = realDollar;
+        for (const cb of scriptReadyCallbacks) {
+            try {
+                const maybePromise = cb();
+                if (maybePromise && typeof maybePromise.catch === 'function') {
+                    maybePromise.catch(() => {});
+                }
+            } catch {
+                // Ignore unrelated boot steps outside the minimal composer fixture.
+            }
+        }
+        rossMod.initRossMods();
+        keyboardMod.initKeyboard();
+
         window.setComposerState = ({ connected = false, generating = false, groupGenerating = false, showStop = generating, refreshStatus = true } = {}) => {
-            online_status = connected ? 'connected' : 'no_connection';
-            is_send_press = generating;
-            selected_group = groupGenerating ? 'group' : null;
-            is_group_generating = groupGenerating;
+            scriptMod.setOnlineStatus(connected ? 'connected' : 'no_connection');
+            scriptMod.setSendButtonState(generating);
+            groupMod.__setGroupState(groupGenerating ? 'group' : null, groupGenerating);
             document.getElementById('send_form').classList.toggle('sb-generating-controls', showStop);
-            if (refreshStatus) RA_checkOnlineStatus();
+            if (refreshStatus) {
+                // Triggering #api_button runs RA_checkOnlineStatus synchronously via the real RossAscends-mods listener.
+                window.$('#api_button').trigger('click');
+            }
         };
         window.endComposerGeneration = () => {
-            is_group_generating = false;
-            activateSendButtons({ emitGenerationEnded: false });
+            groupMod.__setGroupState(null, false);
+            scriptMod.activateSendButtons({ emitGenerationEnded: false });
         };
         window.setComposerState();
-    ` });
+    });
 }
 
 async function setComposerState(page, state) {

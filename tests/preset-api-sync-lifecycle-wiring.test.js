@@ -16,12 +16,13 @@ describe('preset/API sync lifecycle wiring', () => {
         loaded = await importTabsModule({
             context: { mainApi: '  TEXTGENERATIONWEBUI  ' },
             mocks: {
-                'scripts/sillybunny-connections-panel.js': {
+                'scripts/sillybunny-connections-panel.js': base => ({
+                    ...base,
                     createConnectionsPanel: jest.fn(options => {
                         capturedGetActiveApi = options.getActiveApi;
                         return { column: document.createElement('div'), sync: jest.fn() };
                     }),
-                },
+                }),
             },
         });
 

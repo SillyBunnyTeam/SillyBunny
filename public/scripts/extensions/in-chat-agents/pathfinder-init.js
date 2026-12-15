@@ -1,4 +1,4 @@
-import { isLorebookEnabled, setLorebookEnabled, clearAllTrees } from './pathfinder/tree-store.js';
+import { clearAllTrees } from './pathfinder/tree-store.js';
 import { initEntryManagerAPIs, onPathfinderWorldInfoUpdated } from './pathfinder/entry-manager.js';
 import { getSummaryMemoryState } from './pathfinder/summary-memory-store.js';
 import { initActivityFeed } from './pathfinder/activity-feed.js';
@@ -16,8 +16,6 @@ import { registerActions as registerSummarizeActions } from './pathfinder/tools/
 import { registerActions as registerReorganizeActions } from './pathfinder/tools/reorganize.js';
 import { registerActions as registerMergeSplitActions } from './pathfinder/tools/merge-split.js';
 import { registerActions as registerNotebookActions } from './pathfinder/tools/notebook.js';
-
-import { runDiagnostics } from './pathfinder/diagnostics.js';
 
 // Pipeline system imports
 import { initializePromptStore } from './pathfinder/prompts/prompt-store.js';
@@ -110,11 +108,15 @@ export function teardownPathfinder() {
     console.info('[Pathfinder] Disabled and unregistered.');
 }
 
-export { runDiagnostics };
-export { isLorebookEnabled, setLorebookEnabled };
-export { getPathfinderToolDefinitions };
+let diagnosticsModulePromise = null;
 
-// Export pipeline-related functions for external use
-export { initPromptEditorUI, refreshPromptEditorUI } from './pathfinder/prompts/prompt-editor-ui.js';
-export { runPipeline } from './pathfinder/prompts/pipeline-runner.js';
-export { getAllPrompts, getPrompt, savePrompt } from './pathfinder/prompts/prompt-store.js';
+export async function runDiagnostics() {
+    diagnosticsModulePromise ??= import('./pathfinder/diagnostics.js').catch(error => {
+        diagnosticsModulePromise = null;
+        throw error;
+    });
+    const { runDiagnostics: run } = await diagnosticsModulePromise;
+    return run();
+}
+
+export { getPathfinderToolDefinitions };

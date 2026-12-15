@@ -42,11 +42,12 @@
         return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`.slice(0, 32);
     };
 
-    const doc = randomId();
+    let doc = randomId();
     const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
     const HAPTIC_KINDS = new Set(['tap', 'confirm', 'reject', 'longPress']);
     let lastBackState = null;
     let lastThemeBarKey = null;
+    let lastThemeBarPayload = null;
     let currentKeyboardInset = 0;
     /** @type {(() => boolean) | null} */
     let backHandler = null;
@@ -183,6 +184,22 @@
         post({ t: 'bye' });
     });
 
+    // BFCache restores skip document-start scripts; mint a fresh doc id and replay cached state after ready.
+    window.addEventListener('pageshow', (event) => {
+        if (!event?.persisted) {
+            return;
+        }
+        doc = randomId();
+        applyKeyboardInset(0);
+        post({ t: 'ready' });
+        if (lastBackState !== null) {
+            post({ t: 'backState', canDismiss: lastBackState });
+        }
+        if (lastThemeBarPayload !== null) {
+            post({ t: 'themeBar', ...lastThemeBarPayload });
+        }
+    });
+
     const api = Object.freeze({
         reportBackState(canDismiss) {
             const normalized = Boolean(canDismiss);
@@ -238,10 +255,12 @@
             if (key === lastThemeBarKey) {
                 return;
             }
+            const payload = normalizedHeader
+                ? { dark: normalizedDark, color: normalizedColor, header: normalizedHeader }
+                : { dark: normalizedDark, color: normalizedColor };
             lastThemeBarKey = key;
-            post(normalizedHeader
-                ? { t: 'themeBar', dark: normalizedDark, color: normalizedColor, header: normalizedHeader }
-                : { t: 'themeBar', dark: normalizedDark, color: normalizedColor });
+            lastThemeBarPayload = payload;
+            post({ t: 'themeBar', ...payload });
         },
         triggerHaptic(kind) {
             if (typeof kind !== 'string' || !HAPTIC_KINDS.has(kind)) {

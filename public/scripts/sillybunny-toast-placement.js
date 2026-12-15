@@ -15,8 +15,8 @@ import { MOTION_SURFACE, prefersReducedMotion } from './sillybunny-motion.js';
 import { TOAST_MEASURE_CLASS } from './sillybunny-toast-form.js';
 import { getHostKeyboardInset } from './viewport-coordinator.js';
 
-export const TOAST_OVERLAY_ID = 'sb-toast-overlay';
-export const NOTIFICATION_CONTAINER_ID = 'toast-container';
+const TOAST_OVERLAY_ID = 'sb-toast-overlay';
+const NOTIFICATION_CONTAINER_ID = 'toast-container';
 const POSITION_CLASSES = [
     'toast-top-left',
     'toast-top-center',

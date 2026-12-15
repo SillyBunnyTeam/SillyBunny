@@ -35,7 +35,6 @@ import {
 import {
     CHAT_RENDER_WINDOW_DEFAULT,
     CHAT_RENDER_WINDOW_MAX,
-    CHAT_RENDER_WINDOW_AGGRESSIVE_DEFAULT,
     getChatHistoryPageSize,
     getChatRenderWindowStartIndex,
     normalizeChatRenderWindowSize,
@@ -61,7 +60,7 @@ import {
     createOffscreenMessageTracker,
     OFFSCREEN_MESSAGE_SIZED_CLASS,
     OFFSCREEN_MESSAGE_WIDTH_SETTLE_MS,
-} from './offscreen-messages.js';
+} from './message-dom.js';
 
 export {
     CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,
@@ -69,7 +68,6 @@ export {
     CHAT_RENDER_LIFECYCLE_ROUTE_DEFAULTS,
     CHAT_RENDER_WINDOW_DEFAULT,
     CHAT_RENDER_WINDOW_MAX,
-    CHAT_RENDER_WINDOW_AGGRESSIVE_DEFAULT,
     CHAT_SCROLL_ACTION,
     CHAT_SCROLL_INTENT,
     CHAT_SCROLL_STATE,

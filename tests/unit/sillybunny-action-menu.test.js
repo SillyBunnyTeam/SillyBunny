@@ -777,4 +777,13 @@ describe('a menu that is open while the focus is elsewhere', () => {
         expect(closed.mock.calls[0][0].detail).toBe('sb-menu-layer-test');
         document.removeEventListener('sb-menu-layer-closed', closed);
     });
+
+    test('ignores a detached trigger so async menu callers cannot open an orphaned popover', () => {
+        const detached = document.createElement('button');
+
+        openActionMenu({ trigger: detached, title: 'Orphan', sections: [{ items: [{ label: 'One', onSelect() {} }] }] });
+
+        expect(isActionMenuOpen()).toBe(false);
+        expect(document.querySelector('.sb-action-popover')).toBeNull();
+    });
 });

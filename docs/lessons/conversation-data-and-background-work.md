@@ -1,6 +1,6 @@
 # Conversation data in the browser and background work
 
-**Read this when you change:** `public/scripts/sillybunny-conversation/conversation-data.js`, `public/scripts/sillybunny-conversation/conversation-data-queue.js`, `public/scripts/sillybunny-conversation/reply-finalizer.js`, `public/scripts/sillybunny-conversation/deletion-guards.js`, `public/scripts/sillybunny-conversation/auto-engine.js`, `public/scripts/sillybunny-conversation/generation.js`, `public/scripts/sillybunny-conversation/reminders.js`, `public/scripts/sillybunny-conversation/send-queue.js`, `public/scripts/sillybunny-conversation/schedule.js`, `src/conversation-generation-commit.js`.
+**Read this when you change:** `public/scripts/sillybunny-conversation/conversation-data.js`, `public/scripts/sillybunny-conversation/reply-finalizer.js`, `public/scripts/sillybunny-conversation/deletion-guards.js`, `public/scripts/sillybunny-conversation/auto-engine.js`, `public/scripts/sillybunny-conversation/generation.js`, `public/scripts/sillybunny-conversation/reminders.js`, `public/scripts/sillybunny-conversation/send-queue.js`, `public/scripts/sillybunny-conversation/schedule.js`, `src/conversation-generation-commit.js`.
 
 ## Writes to a chat that is not loaded
 

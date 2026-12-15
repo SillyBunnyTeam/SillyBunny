@@ -448,7 +448,7 @@ test('world-info entry points wire lorebookSortingOptions, embeddedLorebookOptio
     $('#world_editor_select').val('0').trigger('change');
     for (let i = 0; i < 15; i++) await Promise.resolve();
     $('#world_apply_current_sorting').trigger('click');
-    await Promise.resolve();
+    await new Promise(resolve => setTimeout(resolve, 0));
     expect(sortingSpy).toHaveBeenCalledTimes(1);
     expect(sortingSpy.mock.calls[0][1]).toHaveLength(3);
 

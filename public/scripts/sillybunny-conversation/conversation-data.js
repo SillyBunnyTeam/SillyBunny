@@ -24,13 +24,12 @@
  * Only `exportChat` needs it.
  */
 
-import { rebaseChat, describeSyncedMessages } from './conversation-data-merge.js';
-import { createSerialQueue } from './conversation-data-queue.js';
+import { createSerialQueue, rebaseChat, describeSyncedMessages } from './conversation-data-merge.js';
 import { isPendingServerReply } from './pending-reply.js';
 import { getReminderState } from './reminders.js';
 import { summarizeChat } from './conversation-summary.js';
 
-export const CHAT_STATE_FIELDS = Object.freeze(['readThrough', 'lastActivity', 'followupCount', 'lastAutoMessageAt', 'sessionMarkers']);
+const CHAT_STATE_FIELDS = Object.freeze(['readThrough', 'lastActivity', 'followupCount', 'lastAutoMessageAt', 'sessionMarkers']);
 const SUMMARY_FIELDS = Object.freeze(['messageCount', 'lastMessageAt', 'preview', 'unread', 'lastMessageRole', 'hasUserMessage']);
 const EMPTY_SUMMARY = Object.freeze({ messageCount: 0, lastMessageAt: 0, preview: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
 

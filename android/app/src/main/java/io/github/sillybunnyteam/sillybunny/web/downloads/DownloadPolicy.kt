@@ -1,5 +1,6 @@
 package io.github.sillybunnyteam.sillybunny.web.downloads
 
+import io.github.sillybunnyteam.sillybunny.web.UriEncoding
 import java.net.URI
 import java.net.URISyntaxException
 
@@ -114,29 +115,7 @@ internal class DownloadPolicy(
             return uri
         }
 
-        /**
-         * Percent-encodes the characters that WHATWG URL serialization leaves as they are after the
-         * authority (for example `|`, `^`, `{` and `[` in a path or query) but `java.net.URI` rejects.
-         */
-        internal fun escapeForUri(value: String): String {
-            val authority = value.indexOf("://").let { if (it < 0) 0 else it + 3 }
-            val rest = value.indexOfAny(charArrayOf('/', '?', '#'), authority).let { if (it < 0) value.length else it }
-            if ((rest until value.length).none { value[it] in URI_ESCAPED }) return value
-            return buildString(value.length + 16) {
-                append(value, 0, rest)
-                for (index in rest until value.length) {
-                    val char = value[index]
-                    if (char in URI_ESCAPED) {
-                        append('%').append(HEX[char.code shr 4]).append(HEX[char.code and 0xf])
-                    } else {
-                        append(char)
-                    }
-                }
-            }
-        }
-
-        private const val URI_ESCAPED = "|^{}`[]\"<>"
-        private const val HEX = "0123456789ABCDEF"
+        internal fun escapeForUri(value: String): String = UriEncoding.escapeForUri(value)
 
         /**
          * Loopback, unspecified, link-local, shared and private IPv4 addresses, every IPv6 literal and

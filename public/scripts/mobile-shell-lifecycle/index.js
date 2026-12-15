@@ -838,7 +838,7 @@ export function isKeyboardOnlyViewportChange(meta) {
  * @param {number} [delayMs=MOBILE_VIEWPORT_KEYBOARD_SETTLE_MS]
  * @returns {{schedule: (...args: any[]) => void, cancel: () => void}}
  */
-export function createViewportSettleTimer(run, delayMs = MOBILE_VIEWPORT_KEYBOARD_SETTLE_MS) {
+function createViewportSettleTimer(run, delayMs = MOBILE_VIEWPORT_KEYBOARD_SETTLE_MS) {
     let handle = null;
 
     const cancel = () => {

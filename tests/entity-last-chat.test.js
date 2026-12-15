@@ -9,7 +9,9 @@ import {
     prepareEntityLastChatMoveAsync,
     readEntityLastChats,
     removeEntityLastChatAsync,
+    rollbackEntityLastChatMoveAsync,
     setEntityLastChatAsync,
+    stageEntityLastChatMoveAsync,
 } from '../src/entity-last-chat.js';
 import { withSidecarLockAsync } from './util/sidecar-lock.js';
 
@@ -163,5 +165,39 @@ describe('entity last chat metadata', () => {
         await Promise.all([first, second]);
 
         expect(getEntityLastChat(userRoot, 'Alice.png')).toBe('chat-A');
+    });
+
+    test('stageEntityLastChatMoveAsync preserves the old entry and rollback restores both IDs', async () => {
+        const userRoot = createUserRoot();
+        await setEntityLastChatAsync(userRoot, 'Alice.png', 'Alice - kept');
+        await setEntityLastChatAsync(userRoot, 'Alicia.png', 'Alicia - prior');
+
+        const snapshot = await stageEntityLastChatMoveAsync(userRoot, 'Alice.png', 'Alicia.png', 'Fallback');
+        expect(snapshot).toEqual({
+            chatName: 'Alice - kept',
+            previousOldChat: 'Alice - kept',
+            previousNewChat: 'Alicia - prior',
+        });
+        expect(getEntityLastChat(userRoot, 'Alice.png')).toBe('Alice - kept');
+        expect(getEntityLastChat(userRoot, 'Alicia.png')).toBe('Alice - kept');
+
+        await rollbackEntityLastChatMoveAsync(userRoot, 'Alice.png', 'Alicia.png', snapshot);
+        expect(getEntityLastChat(userRoot, 'Alice.png')).toBe('Alice - kept');
+        expect(getEntityLastChat(userRoot, 'Alicia.png')).toBe('Alicia - prior');
+
+        const fallbackSnapshot = await stageEntityLastChatMoveAsync(userRoot, 'Legacy.png', 'RenamedLegacy.png', 'Legacy - embedded');
+        expect(fallbackSnapshot).toEqual({
+            chatName: 'Legacy - embedded',
+            previousOldChat: undefined,
+            previousNewChat: undefined,
+        });
+        expect(getEntityLastChat(userRoot, 'RenamedLegacy.png')).toBe('Legacy - embedded');
+
+        await rollbackEntityLastChatMoveAsync(userRoot, 'Legacy.png', 'RenamedLegacy.png', fallbackSnapshot);
+        expect(getEntityLastChat(userRoot, 'Legacy.png')).toBeUndefined();
+        expect(getEntityLastChat(userRoot, 'RenamedLegacy.png')).toBeUndefined();
+
+        await expect(stageEntityLastChatMoveAsync(userRoot, '', 'Alicia.png')).rejects.toThrow(TypeError);
+        await expect(rollbackEntityLastChatMoveAsync(userRoot, 'Alice.png', '')).rejects.toThrow(TypeError);
     });
 });

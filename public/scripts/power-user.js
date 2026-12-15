@@ -83,6 +83,8 @@ import { DEFAULT_REASONING_TEMPLATE, loadReasoningTemplates } from './reasoning.
 import { bindModelTemplates } from './chat-templates.js';
 import { IMAGE_OVERSWIPE, MEDIA_DISPLAY } from './constants.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { getBackgroundPath, isCustomBackgroundUrl } from './backgrounds.js';
 import { setSlashCommandParserSettingsGetter } from './slash-commands/SlashCommandParserConfig.js';
 import { persona_description_positions as _persona_description_positions } from './personas.js';
@@ -117,12 +119,8 @@ import { ANDROID_STREAMING_SETTING_DEFAULTS, ANDROID_STREAMING_SETTINGS_INITIALI
 import { autoFixMarkdown } from './auto-fix-markdown.js';
 // SillyBunny: persisted one-level Characters and Groups folders.
 import { configureFolderStore, normalizeFoldersData } from './sillybunny-folders.js';
-// SillyBunny: present the AI form with shared rows; generation and validation stay upstream.
-import { customCssAiOptions } from './sillybunny-editor/adapters/misc-dialogs.js';
 import { setIconBusy } from './sillybunny-editor/status-page.js'; // SillyBunny: the shared spinner
 import { createBanner } from './sillybunny-editor/banner.js'; // SillyBunny: the shared banner
-// SillyBunny: keep debug actions in the shared Window rows without replacing delegated controls.
-import { adaptDebugMenu } from './sillybunny-editor/adapters/window-tools-dialogs.js';
 import { setNotificationPosition } from './sillybunny-toast-motion.js'; // SillyBunny: toasts and in-app notifications have a position each
 import { DEFAULT_TOAST_POSITION, applyPositionsEarly, applyToastPosition, bindToastPositionSelect } from './sillybunny-toast-position.js'; // SillyBunny: the position of toasts, kept apart from the notification position
 
@@ -319,6 +317,8 @@ export const power_user = {
     play_sound_unfocused: true,
     auto_save_msg_edits: false,
     confirm_message_delete: true,
+    // SillyBunny: restores upstream select-to-end message deletion by default.
+    delete_messages_select_to_end: true,
 
     sort_field: 'name',
     sort_order: 'asc',
@@ -1625,6 +1625,10 @@ async function handleCustomCssAiWandClick() {
 
     const currentCss = String($('#customCSS').val() ?? '');
     const content = buildCustomCssAiPopup(currentCss);
+    // SillyBunny: load the AI CSS dialog adapter on demand so startup skips dialog-only code.
+    const adapter = await importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { customCssAiOptions } = adapter;
     // SillyBunny: adopt the textarea, profile select, and apply-mode radios.
     const dialogOptions = customCssAiOptions(content[0]);
     const result = await callGenericPopup(content, POPUP_TYPE.CONFIRM, '', {
@@ -2034,8 +2038,15 @@ export function registerDebugFunction(functionId, name, description, func) {
 }
 
 async function showDebugMenu() {
+    // SillyBunny: load the debug Window adapter alongside the template so startup skips dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('debug', { functions: debug_functions }),
+        importOrReport(import('./sillybunny-editor/adapters/window-tools-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { adaptDebugMenu } = adapter;
     // SillyBunny: adopt the source actions while retaining the delegated #debug_table contract.
-    const template = $('<div>').append(await renderTemplateAsync('debug', { functions: debug_functions }));
+    const template = $('<div>').append(templateMarkup);
     adaptDebugMenu(template.get(0));
     // SillyBunny: present diagnostic actions in the shared Window frame.
     callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: true, large: true, allowVerticalScrolling: true, tier: 'window' });
@@ -2376,6 +2387,8 @@ export async function loadPowerUserSettings(settings, data) {
     $(`#tokenizer option[value="${power_user.tokenizer}"]`).prop('selected', true);
     $(`#send_on_enter option[value=${power_user.send_on_enter}]`).prop('selected', true);
     $('#confirm_message_delete').prop('checked', power_user.confirm_message_delete !== undefined ? !!power_user.confirm_message_delete : true);
+    // SillyBunny: default to selecting following messages on delete unless explicitly turned off.
+    $('#delete_messages_select_to_end').prop('checked', power_user.delete_messages_select_to_end !== false);
     $('#collapse-newlines-checkbox').prop('checked', power_user.collapse_newlines);
     $('#always-force-name2-checkbox').prop('checked', power_user.always_force_name2);
     $('#trim_sentences_checkbox').prop('checked', power_user.trim_sentences);
@@ -4824,6 +4837,12 @@ jQuery(async () => {
 
     $('#confirm_message_delete').on('input', function () {
         power_user.confirm_message_delete = !!$(this).prop('checked');
+        saveSettingsDebounced();
+    });
+
+    // SillyBunny: binds the Chat History select-to-end toggle to power_user alongside upstream message settings.
+    $('#delete_messages_select_to_end').on('input', function () {
+        power_user.delete_messages_select_to_end = !!$(this).prop('checked');
         saveSettingsDebounced();
     });
 

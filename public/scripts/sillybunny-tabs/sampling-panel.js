@@ -11,7 +11,7 @@ import {
 import { createExpanderRow, createRow } from '../sillybunny-editor/rows.js';
 import { normalizeBackendSettingsRows } from '../sillybunny-settings-presentation.js';
 
-export const SB_SAMPLING_BACKENDS = Object.freeze([
+const SB_SAMPLING_BACKENDS = Object.freeze([
     {
         id: 'openai',
         apiIds: ['openai'],
@@ -244,7 +244,7 @@ function getSamplingCardRank(card) {
     return index + Math.max(0, selectors.indexOf(card.dataset.sbSamplingControl)) / 100;
 }
 
-export function updateSamplingCardVisibility(section) {
+function updateSamplingCardVisibility(section) {
     if (!(section instanceof HTMLElement) || section.hidden) {
         return;
     }

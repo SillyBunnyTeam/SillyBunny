@@ -21,7 +21,7 @@
  * @property {(length: number) => string} randomHex `length` characters of `[0-9a-f]`, from a strong source.
  */
 
-import { createSerialQueue } from './conversation-data-queue.js';
+import { createSerialQueue } from './conversation-data-merge.js';
 import {
     FolderInputError,
     MAX_FOLDER_OPS,

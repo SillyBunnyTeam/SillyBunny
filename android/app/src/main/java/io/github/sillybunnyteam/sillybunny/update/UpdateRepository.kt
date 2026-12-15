@@ -3,13 +3,10 @@ package io.github.sillybunnyteam.sillybunny.update
 import android.content.Context
 import android.os.Build
 import io.github.sillybunnyteam.sillybunny.BuildConfig
-import java.io.ByteArrayOutputStream
+import io.github.sillybunnyteam.sillybunny.web.UriEncoding
 import java.io.File
 import java.io.IOException
 import java.net.URI
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.security.MessageDigest
@@ -135,6 +132,7 @@ class UpdateRepository(
         var networkFailure = false
         // The API lists newest releases first, so a manifest that failed before any current one may be newer.
         var networkFailureAboveCurrent = false
+        var rateLimitedAboveCurrent = false
         var invalidManifest = false
         var signerMismatch = false
 
@@ -153,6 +151,9 @@ class UpdateRepository(
             fetched++
             val body = try {
                 http.fetchJson(releaseManifestUrl)
+            } catch (_: UpdateRateLimitedException) {
+                if (!sawCurrent) rateLimitedAboveCurrent = true
+                break
             } catch (_: Exception) {
                 networkFailure = true
                 if (!sawCurrent) networkFailureAboveCurrent = true
@@ -188,7 +189,8 @@ class UpdateRepository(
         }
         return best?.let { UpdateCheckResult.Available(it) } ?: when {
             signerMismatch -> failed(UpdateCheckFailure.SIGNER_MISMATCH)
-            sawCurrent && !networkFailureAboveCurrent -> UpdateCheckResult.UpToDate
+            sawCurrent && !networkFailureAboveCurrent && !rateLimitedAboveCurrent -> UpdateCheckResult.UpToDate
+            rateLimitedAboveCurrent -> failed(UpdateCheckFailure.RATE_LIMITED)
             networkFailure -> failed(UpdateCheckFailure.NETWORK)
             invalidManifest -> failed(UpdateCheckFailure.INVALID_MANIFEST)
             else -> UpdateCheckResult.UpToDate
@@ -242,31 +244,8 @@ class UpdateRepository(
     }
 
     private fun decodePathSegment(raw: String): String? {
-        val bytes = ByteArrayOutputStream()
-        var index = 0
-        while (index < raw.length) {
-            val char = raw[index]
-            if (char == '%') {
-                if (index + 2 >= raw.length) return null
-                val high = Character.digit(raw[index + 1], 16)
-                val low = Character.digit(raw[index + 2], 16)
-                if (high < 0 || low < 0) return null
-                bytes.write(high * 16 + low)
-                index += 3
-            } else {
-                if (char == '/' || char.code !in 0x21..0x7e) return null
-                bytes.write(char.code)
-                index++
-            }
-        }
-        return try {
-            Charsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes.toByteArray())).toString()
-        } catch (_: CharacterCodingException) {
-            null
-        }
+        if (raw.any { it == '/' || it.code !in 0x21..0x7e }) return null
+        return UriEncoding.percentDecodeUtf8(raw)
     }
 
     private fun encodeReleaseTag(tag: String): String? {

@@ -11,7 +11,7 @@ export function parsePositiveIntValue(value, fallback, min = 1) {
     return Number.isFinite(parsed) && parsed >= min ? parsed : fallback;
 }
 
-export function inferStatusFromActivity(activity) {
+function inferStatusFromActivity(activity) {
     const text = String(activity || '').toLowerCase();
     if (/sleep|asleep|nap|passed out|unconscious|bed|resting/.test(text)) {
         return 'offline';
@@ -25,7 +25,7 @@ export function inferStatusFromActivity(activity) {
     return 'online';
 }
 
-export function repairScheduleJson(raw) {
+function repairScheduleJson(raw) {
     let text = String(raw || '').trim();
     text = text.replace(/```(?:json)?/gi, '').trim();
     const firstBrace = text.indexOf('{');
@@ -132,7 +132,7 @@ function getScheduleBlockActivity(block) {
     return String(getFirstDefined([block], ['activity', 'description', 'label', 'name', 'title', 'task', 'event', 'doing']) || '').trim();
 }
 
-export function normalizeScheduleBlock(block) {
+function normalizeScheduleBlock(block) {
     if (!block || typeof block !== 'object') {
         return null;
     }
@@ -250,7 +250,7 @@ export function parseScheduleResponse(rawText) {
     return { days, generatedAt: Date.now() };
 }
 
-export function parseScheduleTimeRange(range) {
+function parseScheduleTimeRange(range) {
     const match = String(range || '').match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
     if (!match) {
         return null;

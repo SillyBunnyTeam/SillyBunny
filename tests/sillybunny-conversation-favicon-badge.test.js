@@ -37,7 +37,6 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/contex
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/settings-store.js', () => ({ getSettings: () => ({}), isConversationModeEnabled: () => true }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/state.js', () => ({ conversationState }));
-await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/preview-utils.js', () => ({ stripPreviewText: value => String(value || '') }));
 
 const { getFaviconLink, updateConversationFaviconBadge } = await import('../public/scripts/sillybunny-conversation/notifications.js');
 

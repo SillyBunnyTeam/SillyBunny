@@ -813,7 +813,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
     });
 
     describe('Conversation Mode lazy-parts startup boundary', () => {
-        test('keeps runtime.js and chrome.js out of static startup imports while index.js stays lightweight', () => {
+        test('keeps runtime.js and chrome.js out of static startup imports while init.js stays lightweight', () => {
             const html = readPublic('index.html');
             expect(html).toContain('<script type="module" src="scripts/sillybunny-conversation.js"></script>');
             expect(html).not.toContain('sillybunny-conversation-boot.js');
@@ -827,7 +827,6 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             const conversationDir = path.join(publicRoot, 'scripts', 'sillybunny-conversation');
 
             expect(eager.has(path.join(publicRoot, 'scripts', 'sillybunny-conversation.js'))).toBe(true);
-            expect(eager.has(path.join(conversationDir, 'index.js'))).toBe(true);
             expect(eager.has(path.join(conversationDir, 'init.js'))).toBe(true);
             expect(eager.has(path.join(conversationDir, 'lazy-parts.js'))).toBe(true);
 
@@ -838,12 +837,12 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
         });
 
         test('routes runtime.js and chrome.js through lazy-parts.js dynamic imports and keeps welcome-screen on loadConversationWelcomeChats', () => {
-            const indexSource = readPublic('scripts', 'sillybunny-conversation', 'index.js');
+            const initSource = readPublic('scripts', 'sillybunny-conversation', 'init.js');
             const lazyPartsSource = readPublic('scripts', 'sillybunny-conversation', 'lazy-parts.js');
             const welcomeSource = readPublic('scripts', 'welcome-screen.js');
 
-            expect(indexSource).not.toMatch(/from\s+['"]\.\/(?:runtime|chrome)\.js['"]/);
-            expect(indexSource).toContain('from \'./lazy-parts.js\'');
+            expect(initSource).not.toMatch(/from\s+['"]\.\/(?:runtime|chrome)\.js['"]/);
+            expect(initSource).toContain('from \'./lazy-parts.js\'');
             expect(lazyPartsSource).not.toMatch(/(?:^|\n)\s*import\s+[^('"]*from\s+['"]\.\/(?:runtime|chrome)\.js['"]/);
             expect(lazyPartsSource).toContain('import(\'./runtime.js\')');
             expect(lazyPartsSource).toContain('import(\'./chrome.js\')');

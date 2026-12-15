@@ -44,10 +44,12 @@ import {
     shouldRedirectToLogin,
     cleanUploads,
     getSessionCookieAge,
+    getSessionCookieExpires,
     verifySecuritySettings,
     loginPageMiddleware,
     migratePublicOverrides,
 } from './users.js';
+import { getIpFromRequest, getTrustedProxies, isIpInPatterns } from './express-common.js';
 
 import getWebpackServeMiddleware from './middleware/webpack-serve.js';
 // SillyBunny: expose FRONTEND_DIST_ROOT and applyFrontendAssetHeaders so compressed static LRU sits ahead of express.static.
@@ -224,58 +226,24 @@ if (isSessionAuthEnabled()) {
     await registerSessionAuthRoutes(app, { whitelistMode: cliArgs.whitelistMode });
 }
 
-app.use(cookieSession({
-    name: getCookieSessionName(),
-    sameSite: 'lax',
-    httpOnly: true,
-    maxAge: isBunRuntime() ? undefined : getSessionCookieAge(),
-    secret: getCookieSecret(globalThis.DATA_ROOT),
-}));
-
-if (isBunRuntime()) {
-    // SillyBunny: read sessionTimeout once at startup instead of re-querying config on every Bun request.
-    const sessionTimeoutSeconds = getConfigValue('sessionTimeout', -1, 'number');
-    app.use((req, _res, next) => {
-        // Bun 1.3.11 overflows large millisecond cookie ages via Date.now(),
-        // so we provide a concrete expiry date on each request instead.
-        if (sessionTimeoutSeconds === 0) {
-            req.sessionOptions.expires = undefined;
-        } else {
-            const expires = new Date();
-            if (sessionTimeoutSeconds > 0) {
-                expires.setUTCSeconds(expires.getUTCSeconds() + sessionTimeoutSeconds);
-            } else {
-                expires.setUTCDate(expires.getUTCDate() + 400);
-            }
-            req.sessionOptions.expires = expires;
-        }
-        delete req.sessionOptions.maxAge;
-        next();
-    });
-}
-
-if (cliArgs.listen && cliArgs.basicAuthMode) {
-    app.use(basicAuthMiddleware);
-}
-
-if (cliArgs.whitelistMode) {
-    const whitelistMiddleware = await getWhitelistMiddleware();
-    app.use(whitelistMiddleware);
-}
-
-app.use(hostWhitelistMiddleware);
-
-if (cliArgs.listen) {
-    app.use(accessLoggerMiddleware());
-}
-
-app.use(setUserDataMiddleware);
+const MAX_CLEAR_COOKIE_NAMES = 64;
+const MAX_CLEAR_SET_COOKIE_HEADERS = 128;
+const COOKIE_NAME_TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
 function parseCookieHeaderNames(cookieHeader) {
-    return String(cookieHeader || '')
-        .split(';')
-        .map(cookie => cookie.trim().split('=')[0]?.trim())
-        .filter(Boolean);
+    /** @type {Set<string>} */
+    const names = new Set();
+    for (const part of String(cookieHeader || '').split(';')) {
+        const name = part.trim().split('=')[0]?.trim();
+        if (!name || !COOKIE_NAME_TOKEN_RE.test(name)) {
+            continue;
+        }
+        names.add(name);
+        if (names.size >= MAX_CLEAR_COOKIE_NAMES) {
+            break;
+        }
+    }
+    return [...names];
 }
 
 function getServerCookieClearDomains(hostname) {
@@ -300,86 +268,98 @@ function getServerCookieClearDomains(hostname) {
     return [...domains];
 }
 
-function getServerCookieClearPaths(pathname) {
-    const paths = new Set(['/']);
-    const segments = String(pathname || '/').split('/').filter(Boolean);
-    let currentPath = '';
-
-    for (const segment of segments) {
-        currentPath += `/${segment}`;
-        paths.add(currentPath);
-        paths.add(`${currentPath}/`);
-    }
-
-    return [...paths];
-}
-
 function isSecureCookieRequest(request) {
-    const forwardedProto = request.get('x-forwarded-proto')?.split(',')[0]?.trim();
-    return Boolean(request.secure || request.protocol === 'https' || forwardedProto === 'https');
+    if (request.secure || request.protocol === 'https' || Boolean(request.socket?.encrypted)) {
+        return true;
+    }
+    if (!isIpInPatterns(getIpFromRequest(request), getTrustedProxies())) {
+        return false;
+    }
+    const forwardedProto = request.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+    return forwardedProto === 'https';
 }
 
-// SillyBunny: Clear cookies & cache must also expire HttpOnly cookie-session data.
-app.post('/api/cookies/clear', express.json(), (request, response) => {
-    const sessionName = getCookieSessionName();
-    const cookieNames = new Set([
-        ...parseCookieHeaderNames(request.headers.cookie),
-        sessionName,
-        `${sessionName}.sig`,
-        'session',
-        'session.sig',
-    ]);
-    // SillyBunny: clearing the launch cookie would lock the Android browser out of the server.
-    if (launchTokenMiddleware) {
-        cookieNames.delete(LAUNCH_COOKIE_NAME);
+/**
+ * Adds the Secure attribute to session Set-Cookie headers when TLS is terminated by a trusted proxy.
+ * @param {import('express').Response} response Response object
+ * @param {Set<string>} sessionCookieNames Cookie names owned by cookieSession
+ */
+function ensureSecureSessionCookies(response, sessionCookieNames) {
+    const existing = response.getHeader('Set-Cookie');
+    if (!existing) {
+        return;
     }
-    const domains = getServerCookieClearDomains(request.hostname);
-    const paths = getServerCookieClearPaths(request.path);
-    const secure = isSecureCookieRequest(request);
-    let expirationAttempts = 0;
-
-    if (request.session) {
-        request.sessionOptions.overwrite = false;
-        request.session.handle = null;
-        request.session.csrfToken = null;
-        request.session = null;
-    }
-
-    for (const name of cookieNames) {
-        for (const path of paths) {
-            for (const domain of domains) {
-                const options = {
-                    path,
-                    sameSite: 'lax',
-                    httpOnly: true,
-                    expires: new Date(0),
-                };
-
-                if (secure) {
-                    options.secure = true;
-                }
-
-                if (domain) {
-                    options.domain = domain;
-                }
-
-                try {
-                    response.cookie(name, '', options);
-                    expirationAttempts++;
-                } catch (error) {
-                    // SillyBunny: use a static format string so cookie names with percent sequences are logged literally.
-                    console.warn('Failed to queue cookie expiration for %s', name, error);
-                }
-            }
+    const headers = Array.isArray(existing) ? existing.map(String) : [String(existing)];
+    let changed = false;
+    const updated = headers.map((header) => {
+        const equalsIndex = header.indexOf('=');
+        if (equalsIndex <= 0) {
+            return header;
         }
-    }
-
-    return response.json({
-        success: true,
-        clearedCookieNames: cookieNames.size,
-        expirationAttempts,
+        const cookieName = header.slice(0, equalsIndex).trim();
+        if (!sessionCookieNames.has(cookieName) || /;\s*secure\b/i.test(header)) {
+            return header;
+        }
+        changed = true;
+        return `${header}; secure`;
     });
+    if (changed) {
+        response.setHeader('Set-Cookie', updated);
+    }
+}
+
+const sessionCookieName = getCookieSessionName();
+const sessionCookieNames = new Set([sessionCookieName, `${sessionCookieName}.sig`]);
+// SillyBunny: add Secure to session cookies behind trusted HTTPS proxies without setting trust proxy globally.
+app.use((req, res, next) => {
+    if (!cliArgs.ssl && !req.secure && isSecureCookieRequest(req)) {
+        const originalWriteHead = res.writeHead;
+        res.writeHead = /** @type {typeof res.writeHead} */ (function writeHeadWithSecureSessionCookies(...args) {
+            ensureSecureSessionCookies(res, sessionCookieNames);
+            return Reflect.apply(originalWriteHead, this, args);
+        });
+    }
+    next();
 });
+
+app.use(cookieSession({
+    name: sessionCookieName,
+    sameSite: 'lax',
+    httpOnly: true,
+    // SillyBunny: enforce Secure when SSL is enabled while keeping plain HTTP working on localhost and Android WebView.
+    secure: cliArgs.ssl ? true : undefined,
+    maxAge: isBunRuntime() ? undefined : getSessionCookieAge(),
+    secret: getCookieSecret(globalThis.DATA_ROOT),
+}));
+
+if (isBunRuntime()) {
+    // SillyBunny: read sessionTimeout once at startup instead of re-querying config on every Bun request.
+    const sessionTimeoutSeconds = getConfigValue('sessionTimeout', -1, 'number');
+    app.use((req, _res, next) => {
+        // Bun 1.3.11 overflows large millisecond cookie ages via Date.now(),
+        // so we provide a concrete expiry date on each request instead.
+        req.sessionOptions.expires = getSessionCookieExpires(sessionTimeoutSeconds);
+        delete req.sessionOptions.maxAge;
+        next();
+    });
+}
+
+if (cliArgs.listen && cliArgs.basicAuthMode) {
+    app.use(basicAuthMiddleware);
+}
+
+if (cliArgs.whitelistMode) {
+    const whitelistMiddleware = await getWhitelistMiddleware();
+    app.use(whitelistMiddleware);
+}
+
+app.use(hostWhitelistMiddleware);
+
+if (cliArgs.listen) {
+    app.use(accessLoggerMiddleware());
+}
+
+app.use(setUserDataMiddleware);
 
 // CSRF Protection //
 function applyCsrfTokenHeaders(res) {
@@ -439,6 +419,76 @@ if (!cliArgs.disableCsrf) {
         });
     });
 }
+
+// SillyBunny: expire HttpOnly cookie-session data only after CSRF validation and for an authenticated user.
+app.post('/api/cookies/clear', (request, response) => {
+    if (!request.user) {
+        return response.sendStatus(403);
+    }
+
+    const sessionName = getCookieSessionName();
+    const cookieNames = new Set([
+        sessionName,
+        `${sessionName}.sig`,
+        'session',
+        'session.sig',
+        ...parseCookieHeaderNames(request.headers.cookie),
+    ]);
+    // SillyBunny: clearing the launch cookie would lock the Android browser out of the server.
+    if (launchTokenMiddleware) {
+        cookieNames.delete(LAUNCH_COOKIE_NAME);
+    }
+    const domains = getServerCookieClearDomains(request.hostname);
+    // SillyBunny: expire cookies at root path only and cap Set-Cookie count so hostile headers cannot overflow response header limits.
+    const paths = ['/'];
+    const secure = isSecureCookieRequest(request);
+    let expirationAttempts = 0;
+
+    if (request.session) {
+        request.sessionOptions.overwrite = false;
+        request.session.handle = null;
+        request.session.csrfToken = null;
+        request.session = null;
+    }
+
+    clearCookiesLoop: for (const name of cookieNames) {
+        for (const cookiePath of paths) {
+            for (const domain of domains) {
+                if (expirationAttempts >= MAX_CLEAR_SET_COOKIE_HEADERS) {
+                    break clearCookiesLoop;
+                }
+                const options = {
+                    path: cookiePath,
+                    sameSite: 'lax',
+                    httpOnly: true,
+                    expires: new Date(0),
+                };
+
+                if (secure) {
+                    options.secure = true;
+                }
+
+                if (domain) {
+                    options.domain = domain;
+                }
+
+                try {
+                    response.cookie(name, '', options);
+                    expirationAttempts++;
+                } catch (error) {
+                    // SillyBunny: use a static format string so cookie names with percent sequences are logged literally.
+                    console.warn('Failed to queue cookie expiration for %s', name, error);
+                }
+            }
+        }
+    }
+
+    return response.json({
+        success: true,
+        clearedCookieNames: cookieNames.size,
+        expirationAttempts,
+    });
+});
 
 // Static files
 // SillyBunny: cache negative frontend manifest checks with a false sentinel so missing dist/frontend/asset-manifest.json does not stat on every request.

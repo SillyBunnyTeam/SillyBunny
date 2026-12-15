@@ -18,7 +18,6 @@ export {
     ANDROID_SQLITE_MMAP_SIZE,
     DESKTOP_SQLITE_MMAP_SIZE,
     SQLITE_CACHE_SIZE_KIB,
-    SQLITE_INCREMENTAL_VACUUM_PAGES,
 };
 
 // Raise the version when the stored data for an unchanged card file changes, for example after a parser fix.

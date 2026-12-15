@@ -3,7 +3,7 @@ import { describe, expect, jest, test } from '@jest/globals';
 import {
     ASSISTANT_POINTER_MIGRATED_KEY,
     migrateAssistantPointer,
-} from '../../public/scripts/sillybunny-home/assistant-pointer-migration.js';
+} from '../../public/scripts/sillybunny-home/assistant-registry.js';
 
 const REISEN = 'default_AssistantReisen.png';
 const POINTER = 'assistant';

@@ -74,7 +74,7 @@ export function getConversationRailItems({ personaId = getConversationPersonaId(
     return items;
 }
 
-export function getSelectedConversationGroup() {
+function getSelectedConversationGroup() {
     return getConversationGroupById(conversationState.conversationWorkspaceOpen ? conversationState.conversationSelectedGroupId : selected_group);
 }
 

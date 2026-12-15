@@ -151,7 +151,7 @@ function shouldRestoreComposerFocus(queueItem) {
     return active === document.getElementById(CHROME_IDS.send);
 }
 
-export function focusConversationInput() {
+function focusConversationInput() {
     if (typeof document === 'undefined') {
         return;
     }

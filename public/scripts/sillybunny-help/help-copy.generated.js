@@ -36,7 +36,7 @@ export const HELP_TOPIC_DESCRIPTIONS = Object.freeze({
     'let-characters-react': { text: 'Let characters put an emoji reaction on your messages', written: true },
     'insert-an-emoji': { text: 'Add an emoji to a message with the emoji chooser or a key', written: true },
     'react-to-a-message': { text: 'Add or remove an emoji reaction on a message', written: true },
-    'select-and-delete-messages': { text: 'Select one or more messages and delete them', written: true },
+    'select-and-delete-messages': { text: 'Bulk select one or more messages for deletion', written: true },
     'choose-a-preset': { text: 'Select, save, import, or export a preset that gives instructions for your model', written: true },
     'how-presets-work': { text: 'Learn what a preset is, and how presets, templates, and the prompt fit together', written: true },
     'adjust-sampling': { text: 'Change temperature and other sampling settings to change response variability and stability', written: true },

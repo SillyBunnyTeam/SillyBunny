@@ -96,3 +96,32 @@ export function getPixelMotionFile(id) {
 export function listPixelArtIds() {
     return Object.keys(PIXEL_ART);
 }
+
+/** Local time. No location is used, so this is the user's clock and not the sun. */
+const NIGHT_STARTS_AT_HOUR = 19;
+const NIGHT_ENDS_BEFORE_HOUR = 6;
+
+/**
+ * The hero art for the time of day: the moon scene from 19:00 to 05:59 local time, the day scene otherwise.
+ * Home calls this when it renders, so the hero does not change under the user while Home is shown.
+ * @param {Date} now
+ * @returns {'hero-duo' | 'hero-duo-night'}
+ */
+export function chooseHeroArt(now) {
+    const hour = now.getHours();
+    return hour >= NIGHT_STARTS_AT_HOUR || hour < NIGHT_ENDS_BEFORE_HOUR ? 'hero-duo-night' : 'hero-duo';
+}
+
+/**
+ * A tinted box that stands where artwork goes, and is all there is to see where the art has no file. Its name is its size
+ * key in `sillybunny-home.css` and what a spec finds it by; it is never shown as text.
+ * @param {string} name For example `row-reisen`.
+ * @returns {HTMLDivElement}
+ */
+export function createArtPlaceholder(name) {
+    const art = document.createElement('div');
+    art.className = 'sbHomeArt';
+    art.dataset.sbArtPlaceholder = name;
+    art.setAttribute('aria-hidden', 'true');
+    return art;
+}

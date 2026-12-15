@@ -1136,3 +1136,123 @@ describe('selection mode all filtered keys', () => {
         expect(header.querySelector('.sb-selection-select-all').getAttribute('aria-pressed')).toBe('true');
     });
 });
+
+describe('selection mode selectToEnd', () => {
+    test('selectToEnd selects from the activated row through the end and clears when re-activating the active start', () => {
+        const { selection, rows, actionBar } = makeSelection({ range: true, selectToEnd: true });
+        selection.enter();
+
+        rows[1].click();
+        expect(selection.selectedKeys).toEqual(['b', 'c']);
+        expect(rows.map(row => row.classList.contains('is-selection-selected'))).toEqual([false, true, true]);
+
+        rows[0].click();
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c']);
+
+        rows[2].click();
+        expect(selection.selectedKeys).toEqual(['c']);
+
+        rows[2].click();
+        expect(selection.selectedKeys).toEqual([]);
+        expect(actionBar.querySelector('[data-action-id="remove"]').disabled).toBe(true);
+
+        keydown(rows[1], ' ');
+        expect(selection.selectedKeys).toEqual(['b', 'c']);
+        keydown(rows[1], 'Enter');
+        expect(selection.selectedKeys).toEqual([]);
+    });
+
+    test('direct checkbox clicks, Shift+click, and Shift+Space stay consistent in selectToEnd mode', () => {
+        const { selection, rows } = makeSelection({ range: true, selectToEnd: true });
+        selection.enter();
+
+        rows[0].click();
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c']);
+
+        const middleCheck = rows[1].querySelector('.sb-selection-check');
+        middleCheck.click();
+        expect(selection.selectedKeys).toEqual(['b', 'c']);
+        expect(middleCheck.checked).toBe(true);
+        expect(rows[0].querySelector('.sb-selection-check').checked).toBe(false);
+        expect(rows[2].querySelector('.sb-selection-check').checked).toBe(true);
+
+        middleCheck.click();
+        expect(selection.selectedKeys).toEqual([]);
+        expect(middleCheck.checked).toBe(false);
+
+        rows[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c']);
+        keydown(rows[2], ' ', { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['c']);
+    });
+
+    test('selectToEnd expands initialKey on enter, falls back for absent keys, and snapshots mode for the active session', () => {
+        let enabled = true;
+        const { selection, rows, actionBar } = makeSelection({
+            range: true,
+            selectToEnd: () => enabled,
+            actions: ({ selectToEnd: active }) => [
+                ...(!active ? [{ id: 'tail', label: 'Select to End', icon: 'fa-solid fa-angles-down', onActivate: jest.fn() }] : []),
+                { id: 'remove', label: 'Remove', icon: 'fa-solid fa-trash', danger: true, onActivate: jest.fn() },
+            ],
+        });
+
+        selection.enter('b');
+        expect(selection.selectedKeys).toEqual(['b', 'c']);
+        expect(actionBar.querySelector('[data-action-id="tail"]')).toBeNull();
+
+        enabled = false;
+        rows[2].click();
+        expect(selection.selectedKeys).toEqual(['c']);
+        expect(actionBar.querySelector('[data-action-id="tail"]')).toBeNull();
+        selection.exit();
+
+        selection.enter('b');
+        expect(selection.selectedKeys).toEqual(['b']);
+        expect(actionBar.querySelector('[data-action-id="tail"]')).not.toBeNull();
+        rows[2].click();
+        expect(selection.selectedKeys).toEqual(['b', 'c']);
+        rows[2].click();
+        expect(selection.selectedKeys).toEqual(['b']);
+        selection.exit();
+
+        enabled = true;
+        selection.enter('absent-key');
+        expect(selection.selectedKeys).toEqual(['absent-key']);
+    });
+
+    test('getRangeKeys keeps Select All, Ctrl+A, tail selection, and decorate prune on one key set for windowed lists', () => {
+        let keys = ['a', 'b', 'c', 'd', 'e'];
+        const { selection, rows, header, actionBar } = makeSelection({
+            range: true,
+            selectToEnd: true,
+            getRangeKeys: () => keys,
+        });
+        selection.enter();
+        const selectAllButton = header.querySelector('.sb-selection-select-all');
+
+        rows[0].click();
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c', 'd', 'e']);
+        expect(selectAllButton.getAttribute('aria-pressed')).toBe('true');
+
+        selectAllButton.click();
+        expect(selection.selectedKeys).toEqual([]);
+        expect(selectAllButton.getAttribute('aria-pressed')).toBe('false');
+        expect(actionBar.querySelector('[data-action-id="remove"]').disabled).toBe(true);
+
+        keydown(header.querySelector('.sb-selection-cancel'), 'a', { ctrlKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c', 'd', 'e']);
+        expect(selectAllButton.getAttribute('aria-pressed')).toBe('true');
+
+        rows[1].click();
+        expect(selection.selectedKeys).toEqual(['b', 'c', 'd', 'e']);
+        expect(selectAllButton.getAttribute('aria-pressed')).toBe('false');
+
+        selection.decorate({ prune: true });
+        expect(selection.selectedKeys).toEqual(['b', 'c', 'd', 'e']);
+
+        keys = ['a', 'b', 'c'];
+        selection.decorate({ prune: true });
+        expect(selection.selectedKeys).toEqual(['b', 'c']);
+    });
+});

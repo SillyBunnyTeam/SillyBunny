@@ -100,3 +100,27 @@ export function createLazyController(url, create, importModule) {
         },
     };
 }
+
+/** The failures that were reported: callers that share one rejected import share its error, and it is reported once. */
+const reportedImportFailures = new WeakSet();
+
+/**
+ * Awaits an `import()` that a dialog or an action needs. A failed import is logged and shown in one toast per error, and gives
+ * undefined, so the caller stops, as `loadControllerOrReport()` does for a tab module in `sillybunny-tabs.js`. Pass the
+ * `import('./file.js')` expression itself, so that the build still sees the literal specifier.
+ * @template T
+ * @param {Promise<T>} importing
+ * @param {string} label What did not load, for the console.
+ * @returns {Promise<T|undefined>}
+ */
+export function importOrReport(importing, label) {
+    return Promise.resolve(importing).catch(error => {
+        if (error !== null && typeof error === 'object') {
+            if (reportedImportFailures.has(error)) return undefined;
+            reportedImportFailures.add(error);
+        }
+        console.error(`[SillyBunny] Could not load ${label}:`, error);
+        toastr.error(String(error?.message || error), undefined, { preventDuplicates: true });
+        return undefined;
+    });
+}

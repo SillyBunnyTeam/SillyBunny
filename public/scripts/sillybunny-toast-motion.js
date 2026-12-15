@@ -36,15 +36,15 @@ import {
 import { bindCardClick, playNotificationEnter, playNotificationLeave, shiftOthersAround, stopNotificationMotion, unwatchButtons, watchButtons } from './sillybunny-toast-notification.js';
 import { edgeOf, observeToastPlacement, scheduleToastPlacement, startToastPlacement, updateToastPlacement } from './sillybunny-toast-placement.js';
 
-export const TOAST_SHOW_METHOD = 'sbToastIn';
-export const TOAST_HIDE_METHOD = 'sbToastOut';
-export const TOAST_LEAVING_CLASS = 'sb-toast-leaving';
+const TOAST_SHOW_METHOD = 'sbToastIn';
+const TOAST_HIDE_METHOD = 'sbToastOut';
+const TOAST_LEAVING_CLASS = 'sb-toast-leaving';
 
-export const TOAST_HOLD_METHOD = 'sbToastHold';
+const TOAST_HOLD_METHOD = 'sbToastHold';
 /** libadwaita's REPLACE_DURATION: how long a toast takes to show while another one is still leaving. */
-export const TOAST_REPLACE_DURATION = 500;
+const TOAST_REPLACE_DURATION = 500;
 /** Waiting messages above this number drop the oldest info or success one. Errors and warnings are never dropped. */
-export const TOAST_MAX_WAITING = 6;
+const TOAST_MAX_WAITING = 6;
 
 const NOTIFIER_TYPES = ['info', 'success', 'warning', 'error'];
 const DEFAULT_TIME_OUT = 5000;

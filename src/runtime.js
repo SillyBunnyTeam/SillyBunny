@@ -24,7 +24,7 @@ function getRuntimeName() {
     return 'JavaScript runtime';
 }
 
-export function getRuntimeVersion() {
+function getRuntimeVersion() {
     return process.versions?.bun ?? process.version ?? 'unknown';
 }
 

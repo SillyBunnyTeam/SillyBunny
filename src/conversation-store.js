@@ -22,12 +22,16 @@
  * that a crash leaves a stray file and never a listed chat without one.
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 
 import sanitize from 'sanitize-filename';
 
-import { acquireChatFileLock, withChatFileLockAsync } from './chat-file-lock.js';
+import { acquireChatFileLock, getChatFileLockPath, withChatFileLockAsync, withChatFileLocksAsync } from './chat-file-lock.js';
+import { sameFileIdentity } from './file-identity.js';
+import { hasPendingAsyncLock, isFileLockHeld, lockFileSync } from './file-lock.js';
 import {
     clearChatRecoveryState,
     loadActiveChatWithRecovery,
@@ -100,6 +104,7 @@ export const NEW_CONVERSATION_SETTINGS = Object.freeze({ characters_react: true 
 const isBackupEnabled = !!getConfigValue('backups.chat.enabled', true, 'boolean');
 const maxRecoveryStates = Number(getConfigValue('backups.chat.maxTotalBackups', 25, 'number'));
 const CONVERSATION_ID_ATTEMPTS = 5;
+const CHAT_LOCK_STALE_MS = 300_000;
 
 /**
  * @typedef {{ profile: { handle: string }, directories: Record<string, string> }} StoreUser
@@ -152,13 +157,43 @@ function notFound(what) {
     return new ConversationStoreError('not_found', `${what} does not exist.`);
 }
 
+function toCanonicalLockKey(lockPath) {
+    const resolved = path.resolve(lockPath);
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * Acquires the synchronous lock of a path whose parent folder must already exist, without creating
+ * missing directories so a deleted conversation folder is never recreated.
+ */
+function acquireExistingFileLockSync(filePath) {
+    const lockPath = getChatFileLockPath(filePath);
+    if (isFileLockHeld(lockPath)) {
+        throw Object.assign(new Error(`Chat file is already locked: ${filePath}`), { code: 'ELOCKED' });
+    }
+    return lockFileSync({
+        filePath,
+        lockPath,
+        stale: CHAT_LOCK_STALE_MS,
+        update: CHAT_LOCK_STALE_MS / 3,
+    });
+}
+
 /**
  * The lock subject is the conversation's folder, so that its lock file sits next to the folder and not inside it:
  * deleting the folder must not delete the lock that its deleter holds.
  */
 function withConversationLock(user, id, work) {
     const directory = conversationDirectory(user, id);
-    const release = acquireChatFileLock(directory);
+    let release;
+    try {
+        release = acquireExistingFileLockSync(directory);
+    } catch (error) {
+        if (error?.code === 'ENOENT' && !directoryExists(directory)) {
+            throw notFound('The conversation');
+        }
+        throw error;
+    }
     try {
         return work(directory);
     } finally {
@@ -332,23 +367,13 @@ function writeNewChatFile(user, conversationId, entry, records) {
     }
 }
 
-/**
- * Creates a conversation with its chats. A direct conversation is unique for a persona and a character: asking for
- * a second one returns the first, unless the caller names the id.
- * @param {StoreUser} user
- * @param {object} input `kind`, `personaId` and `characters` are needed. `id`, `chats` (each with optional `records`),
- * `settings`, `reminders` and the like let the migration write what it read; a route passes none of them.
- * @returns {{ conversation: Record<string, any>, created: boolean }}
- */
-export function createConversation(user, input) {
-    const spec = guard(() => parseCreateInput(input, { now: Date.now() }));
-    if (spec.kind === 'direct' && !spec.id) {
-        const existing = findDirectConversation(user, spec.personaId, spec.characters[0]);
-        if (existing) {
-            return { conversation: existing, created: false };
-        }
-    }
+function directConversationLockTarget(user, personaId, avatar) {
+    const root = path.dirname(guard(() => getCharactersJsonPath(user.directories)));
+    const key = crypto.createHash('sha256').update(`${personaId}\0${avatar}`).digest('hex').slice(0, 16);
+    return path.join(root, `.direct-create-${key}`);
+}
 
+function createConversationAt(user, spec) {
     const id = spec.id || chooseConversationId(user);
     const conversation = buildConversation(spec, id);
     const directory = conversationDirectory(user, id);
@@ -373,6 +398,35 @@ export function createConversation(user, input) {
     } finally {
         release();
     }
+}
+
+/**
+ * Creates a conversation with its chats. A direct conversation is unique for a persona and a character: asking for
+ * a second one returns the first, unless the caller names the id.
+ * @param {StoreUser} user
+ * @param {object} input `kind`, `personaId` and `characters` are needed. `id`, `chats` (each with optional `records`),
+ * `settings`, `reminders` and the like let the migration write what it read; a route passes none of them.
+ * @returns {{ conversation: Record<string, any>, created: boolean }}
+ */
+export function createConversation(user, input) {
+    const spec = guard(() => parseCreateInput(input, { now: Date.now() }));
+    if (spec.kind === 'direct') {
+        // Lock per persona and character across the scan and write so concurrent processes do not create duplicate direct conversations.
+        const releaseDirect = acquireChatFileLock(directConversationLockTarget(user, spec.personaId, spec.characters[0]));
+        try {
+            if (!spec.id) {
+                const existing = findDirectConversation(user, spec.personaId, spec.characters[0]);
+                if (existing) {
+                    return { conversation: existing, created: false };
+                }
+            }
+            return createConversationAt(user, spec);
+        } finally {
+            releaseDirect();
+        }
+    }
+
+    return createConversationAt(user, spec);
 }
 
 function chooseConversationId(user) {
@@ -415,9 +469,12 @@ function mutateConversation(user, id, change) {
     });
 }
 
-function listedChatIds(user, id) {
+function collectConversationChatIds(user, id) {
+    const chatIds = new Set();
     try {
-        return readConversation(user, id).chats.map(chat => chat.id);
+        for (const chat of readConversation(user, id).chats) {
+            chatIds.add(chat.id);
+        }
     } catch (error) {
         if (!(error instanceof ConversationStoreError)) {
             throw error;
@@ -425,13 +482,154 @@ function listedChatIds(user, id) {
     }
     const chatsDirectory = path.join(conversationDirectory(user, id), CHATS_DIRECTORY_NAME);
     try {
-        return fs.readdirSync(chatsDirectory).filter(name => name.endsWith('.jsonl') && isChatId(name.slice(0, -'.jsonl'.length))).map(name => name.slice(0, -'.jsonl'.length));
+        for (const name of fs.readdirSync(chatsDirectory)) {
+            if (name.endsWith('.jsonl')) {
+                const chatId = name.slice(0, -'.jsonl'.length);
+                if (isChatId(chatId)) {
+                    chatIds.add(chatId);
+                }
+            }
+        }
     } catch (error) {
-        if (error?.code === 'ENOENT') {
-            return [];
+        if (error?.code !== 'ENOENT') {
+            throw error;
+        }
+    }
+    return [...chatIds];
+}
+
+function sortChatFilesByLockKey(chatFiles) {
+    return [...new Map(chatFiles.map(item => [toCanonicalLockKey(getChatFileLockPath(item.filePath)), item])).entries()]
+        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+        .map(([, item]) => item);
+}
+
+function tryAcquireChatFileLocksSync(chatFiles) {
+    const ordered = sortChatFilesByLockKey(chatFiles);
+    const releases = [];
+    const releaseAll = () => {
+        for (const release of releases.splice(0).reverse()) {
+            release();
+        }
+    };
+    const inProcessBusy = [];
+    try {
+        for (const item of ordered) {
+            const lockPath = getChatFileLockPath(item.filePath);
+            if (isFileLockHeld(lockPath)) {
+                inProcessBusy.push(item);
+                break;
+            }
+            try {
+                releases.push(lockFileSync({
+                    filePath: item.filePath,
+                    lockPath,
+                    stale: CHAT_LOCK_STALE_MS,
+                    update: CHAT_LOCK_STALE_MS / 3,
+                }));
+            } catch (error) {
+                if (error?.code === 'ENOENT') {
+                    continue;
+                }
+                if (error?.code === 'ELOCKED' && hasPendingAsyncLock(lockPath)) {
+                    inProcessBusy.push(item);
+                    break;
+                }
+                throw error;
+            }
+        }
+    } catch (error) {
+        releaseAll();
+        throw error;
+    }
+    return { ordered, inProcessBusy, releaseAll };
+}
+
+function isSameDeletedConversationDirectory(directory, jsonPath, expectedStats) {
+    if (fs.existsSync(jsonPath)) {
+        return false;
+    }
+    let currentStats;
+    try {
+        currentStats = fs.lstatSync(directory, { bigint: true });
+    } catch (error) {
+        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+            return false;
         }
         throw error;
     }
+    if (!currentStats.isDirectory()) {
+        return false;
+    }
+    if (!sameFileIdentity(currentStats, expectedStats)) {
+        return false;
+    }
+    // Filesystems without true birthtime fall back to ctime, which changes when conversation.json is unlinked.
+    if (expectedStats.birthtimeNs > 0n && expectedStats.birthtimeNs !== expectedStats.ctimeNs && currentStats.birthtimeNs > 0n) {
+        return currentStats.birthtimeNs === expectedStats.birthtimeNs;
+    }
+    return true;
+}
+
+/**
+ * Finishes removing a deleted conversation after in-process async chat saves release their chat locks.
+ * Never throws because callers of synchronous `deleteConversation()` already returned.
+ */
+function scheduleDeferredConversationRemoval(user, id, { chatIds, chatFiles, directory, chatsDirectory, directoryStats, jsonPath }) {
+    const filePaths = chatFiles.map(item => item.filePath);
+    (async () => {
+        try {
+            if (!isSameDeletedConversationDirectory(directory, jsonPath, directoryStats)) {
+                return;
+            }
+            if (filePaths.length > 0 && directoryExists(chatsDirectory)) {
+                let aborted = false;
+                try {
+                    await withChatFileLocksAsync(filePaths, () => {
+                        if (!isSameDeletedConversationDirectory(directory, jsonPath, directoryStats)) {
+                            aborted = true;
+                            return;
+                        }
+                        for (const chatId of chatIds) {
+                            forgetChatRecoveryState(user, id, chatId);
+                        }
+                        for (const { filePath } of chatFiles) {
+                            fs.rmSync(filePath, { force: true });
+                        }
+                    }, { createDirectory: false });
+                } catch (error) {
+                    if (error?.code !== 'ENOENT') {
+                        throw error;
+                    }
+                }
+                if (aborted) {
+                    return;
+                }
+            }
+            if (!isSameDeletedConversationDirectory(directory, jsonPath, directoryStats)) {
+                return;
+            }
+            try {
+                // Lock the conversation folder asynchronously so deferred removal serializes against folder creation without blocking the event loop.
+                await withChatFileLockAsync(directory, () => {
+                    if (!isSameDeletedConversationDirectory(directory, jsonPath, directoryStats)) {
+                        return;
+                    }
+                    fs.rmSync(directory, { recursive: true, force: true });
+                    conversationIndex.deleteFolder(chatsDirectory);
+                    for (const chatId of chatIds) {
+                        clearChatRecoveryStateAfterDelete(user, id, chatId);
+                    }
+                }, { createDirectory: false });
+            } catch (error) {
+                if (error?.code !== 'ENOENT') {
+                    throw error;
+                }
+            }
+        } catch (error) {
+            console.error(`Could not finish removing deleted conversation ${id} after in-flight chat saves.`, error);
+        }
+    })();
 }
 
 function forgetChatRecoveryState(user, conversationId, chatId) {
@@ -465,17 +663,60 @@ export function deleteConversation(user, id) {
     if (!directoryExists(directory)) {
         throw notFound('The conversation');
     }
+    let deferredCleanup = null;
     withConversationLock(user, id, () => {
-        const chatIds = listedChatIds(user, id);
-        for (const chatId of chatIds) {
-            forgetChatRecoveryState(user, id, chatId);
+        let directoryStats;
+        try {
+            directoryStats = fs.lstatSync(directory, { bigint: true });
+        } catch (error) {
+            if (error?.code === 'ENOENT') {
+                throw notFound('The conversation');
+            }
+            throw error;
         }
+        if (!directoryStats.isDirectory()) {
+            throw notFound('The conversation');
+        }
+        const chatIds = collectConversationChatIds(user, id);
+        const chatsDirectory = path.join(directory, CHATS_DIRECTORY_NAME);
+        const chatFiles = directoryExists(chatsDirectory)
+            ? chatIds.map(chatId => ({ chatId, filePath: guard(() => getChatFilePath(user.directories, id, chatId)) }))
+            : [];
+        const lockedChats = tryAcquireChatFileLocksSync(chatFiles);
+        const jsonPath = guard(() => getConversationJsonPath(user.directories, id));
+
+        if (lockedChats.inProcessBusy.length > 0) {
+            // Release acquired sync locks and unlist conversation.json immediately so queued saves fail while deferred cleanup waits for the active async holder.
+            lockedChats.releaseAll();
+            fs.rmSync(jsonPath, { force: true });
+            conversationIndex.deleteFolder(chatsDirectory);
+            deferredCleanup = { chatIds, chatFiles: lockedChats.ordered, directory, chatsDirectory, directoryStats, jsonPath };
+            return;
+        }
+
+        try {
+            // Unlist conversation.json and remove chat files under per-chat locks so cross-process saves queued behind this delete see the conversation as gone.
+            fs.rmSync(jsonPath, { force: true });
+            for (const chatId of chatIds) {
+                forgetChatRecoveryState(user, id, chatId);
+            }
+            for (const { filePath } of lockedChats.ordered) {
+                fs.rmSync(filePath, { force: true });
+            }
+        } finally {
+            // Release per-chat locks before removing the folder because their lock directories live inside chats/.
+            lockedChats.releaseAll();
+        }
+
         fs.rmSync(directory, { recursive: true, force: true });
-        conversationIndex.deleteFolder(path.join(directory, CHATS_DIRECTORY_NAME));
+        conversationIndex.deleteFolder(chatsDirectory);
         for (const chatId of chatIds) {
             clearChatRecoveryStateAfterDelete(user, id, chatId);
         }
     });
+    if (deferredCleanup) {
+        scheduleDeferredConversationRemoval(user, id, deferredCleanup);
+    }
     // The folders lock is taken after the conversation's lock is released, and never the other way round.
     runBestEffort(() => rewriteFolderFile(user, file => withoutConversation(file, id)), `Could not take the deleted conversation ${id} out of its folder.`);
 }
@@ -665,13 +906,23 @@ export async function createChatFromMessages(user, conversationId, input) {
     let integrity;
     try {
         // Keep createDirectory off so a folder removed by a concurrent deleteConversation is not recreated while awaiting the chat lock.
-        ({ integrity } = await trySaveChat(savedRecords, target.filePath, false, user.profile.handle, target.cardName, user.directories.backups, { recoveryTarget: target.recoveryTarget, createDirectory: false }));
+        ({ integrity } = await trySaveChat(savedRecords, target.filePath, false, user.profile.handle, target.cardName, user.directories.backups, {
+            recoveryTarget: target.recoveryTarget,
+            createDirectory: false,
+            beforeSave: () => {
+                // Re-check under the chat file lock so a concurrently created chat file or stray file is never overwritten.
+                if (readConversation(user, conversationId).chats.some(item => item.id === entry.id) || fs.existsSync(target.filePath)) {
+                    throw new ConversationStoreError('exists', `The chat "${entry.id}" already exists.`);
+                }
+            },
+        }));
     } catch (error) {
         if (error?.code === 'ENOENT' && !directoryExists(conversationDirectory(user, conversationId))) {
             throw notFound('The conversation');
         }
         // A file that appeared since the check above is another writer's chat of the same id, so it stays.
-        throw error instanceof IntegrityMismatchError ? new ConversationStoreError('exists', `The chat "${entry.id}" already exists.`) : translateSaveError(error);
+        const alreadyExists = error instanceof IntegrityMismatchError || error?.code === 'EEXIST' || error?.cause?.code === 'EEXIST';
+        throw alreadyExists ? new ConversationStoreError('exists', `The chat "${entry.id}" already exists.`) : translateSaveError(error);
     }
 
     try {
@@ -689,20 +940,57 @@ export async function createChatFromMessages(user, conversationId, input) {
         recordChatSummary(user, conversationId, entry, savedRecords, integrity);
         return { conversation, chat: entry, integrity };
     } catch (error) {
-        discardUnlistedChat(user, conversationId, entry.id);
+        if (!(error instanceof ConversationStoreError && error.code === 'exists')) {
+            await discardUnlistedChat(user, conversationId, entry.id);
+        }
         throw error;
     }
 }
 
 /** Takes back a chat file that was written and then not listed, with its recovery copy. A conversation that is gone took the file with it. */
-function discardUnlistedChat(user, conversationId, chatId) {
+async function discardUnlistedChat(user, conversationId, chatId) {
     try {
-        forgetChatRecoveryState(user, conversationId, chatId);
-        if (directoryExists(conversationDirectory(user, conversationId))) {
-            const filePath = guard(() => getChatFilePath(user.directories, conversationId, chatId));
-            fs.rmSync(filePath, { force: true });
+        const directory = conversationDirectory(user, conversationId);
+        const filePath = guard(() => getChatFilePath(user.directories, conversationId, chatId));
+        if (!directoryExists(directory)) {
+            forgetChatRecoveryState(user, conversationId, chatId);
             conversationIndex.delete(filePath);
+            clearChatRecoveryStateAfterDelete(user, conversationId, chatId);
+            return;
         }
+        let listed = false;
+        try {
+            listed = withConversationLock(user, conversationId, () => isChatListed(user, conversationId, chatId));
+        } catch (error) {
+            if (!(error instanceof ConversationStoreError && error.code === 'not_found')) {
+                throw error;
+            }
+        }
+        if (listed) {
+            return;
+        }
+        try {
+            await withChatFileLockAsync(filePath, () => {
+                // Verify again under the chat file lock because another writer can list this id after the folder lock releases.
+                listed = isChatListed(user, conversationId, chatId);
+                if (!listed) {
+                    forgetChatRecoveryState(user, conversationId, chatId);
+                    fs.rmSync(filePath, { force: true });
+                }
+            }, { createDirectory: false });
+        } catch (lockError) {
+            if (lockError?.code !== 'ENOENT') {
+                throw lockError;
+            }
+            listed = isChatListed(user, conversationId, chatId);
+            if (!listed) {
+                forgetChatRecoveryState(user, conversationId, chatId);
+            }
+        }
+        if (listed) {
+            return;
+        }
+        conversationIndex.delete(filePath);
         clearChatRecoveryStateAfterDelete(user, conversationId, chatId);
     } catch (cleanupError) {
         console.warn(`Could not take back the unlisted chat "${chatId}" of a conversation.`, cleanupError);
@@ -715,7 +1003,7 @@ function discardUnlistedChat(user, conversationId, chatId) {
  * @param {string} chatId
  * @returns {object[]} The records of the chat, header first. A chat file that is gone or damaged is restored from the
  * copy that the last load or save left, when there is one.
- * @throws {ConversationStoreError} `not_found` when the conversation does not list the chat or the file is gone, `corrupt` when it cannot be read.
+ * @throws {ConversationStoreError} `not_found` when the conversation does not list the chat or the file is gone, `unavailable` when a writer holds the chat lock, `corrupt` when it cannot be read.
  */
 export function loadChat(user, conversationId, chatId) {
     requireListedChat(readConversation(user, conversationId), chatId);
@@ -728,6 +1016,10 @@ export function loadChat(user, conversationId, chatId) {
         return result.records;
     }
     if (result.status === 'missing') {
+        // A writer holds the chat lock, so the file may be mid-write or restorable. Callers such as the group conversion read `not_found` as "no chat".
+        if (result.recoveryReason === 'locked') {
+            throw new ConversationStoreError('unavailable', 'The chat file is being written. Try again.', { reason: 'locked' });
+        }
         throw notFound('The chat file');
     }
     throw new ConversationStoreError('corrupt', 'The chat file cannot be read.', { reason: result.reason });
@@ -1344,16 +1636,62 @@ export function renameAvatarInConversation(user, id, from, to) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Characters
 
-function readCharacterFile(user) {
-    const filePath = guard(() => getCharactersJsonPath(user.directories));
-    const result = readJsonFile(filePath);
-    if (result.corrupt) {
-        const setAside = `${filePath}.corrupt-${Date.now()}-${process.pid}`;
+function quarantineCorruptJsonFile(filePath, fileName, emptyMessage) {
+    const setAside = `${filePath}.corrupt-${Date.now()}-${process.pid}`;
+    try {
         fs.renameSync(filePath, setAside);
-        console.warn(`characters.json could not be read and was set aside as ${setAside}; the character state starts empty.`);
-        return normalizeStoredCharacterState(null);
+    } catch (error) {
+        if (error?.code === 'ENOENT') {
+            return;
+        }
+        throw error;
     }
-    return normalizeStoredCharacterState(result.missing ? null : result.value);
+    console.warn(`${fileName} could not be read and was set aside as ${setAside}; ${emptyMessage}`);
+}
+
+function readJsonFileWithQuarantine({ filePath, fileName, emptyMessage, locked, normalize }) {
+    const result = readJsonFile(filePath);
+    if (!result.corrupt) {
+        return normalize(result.missing ? null : result.value);
+    }
+    if (locked) {
+        quarantineCorruptJsonFile(filePath, fileName, emptyMessage);
+        return normalize(null);
+    }
+    // Acquire the file lock and re-read before renaming so an unlocked reader never quarantines a concurrent writer's file.
+    let release;
+    try {
+        release = acquireExistingFileLockSync(filePath);
+    } catch (error) {
+        if (error?.code === 'ENOENT') {
+            return normalize(null);
+        }
+        throw error;
+    }
+    try {
+        const verified = readJsonFile(filePath);
+        if (verified.missing) {
+            return normalize(null);
+        }
+        if (!verified.corrupt) {
+            return normalize(verified.value);
+        }
+        quarantineCorruptJsonFile(filePath, fileName, emptyMessage);
+        return normalize(null);
+    } finally {
+        release();
+    }
+}
+
+function readCharacterFile(user, { locked = false } = {}) {
+    const filePath = guard(() => getCharactersJsonPath(user.directories));
+    return readJsonFileWithQuarantine({
+        filePath,
+        fileName: 'characters.json',
+        emptyMessage: 'the character state starts empty.',
+        locked,
+        normalize: normalizeStoredCharacterState,
+    });
 }
 
 /**
@@ -1376,7 +1714,7 @@ export function updateCharacterState(user, avatar, patch) {
     const filePath = guard(() => getCharactersJsonPath(user.directories));
     const release = acquireChatFileLock(filePath);
     try {
-        const state = readCharacterFile(user);
+        const state = readCharacterFile(user, { locked: true });
         const next = guard(() => applyCharacterPatch(state.characters[name] ?? {}, patch));
         const characters = { ...state.characters };
         if (Object.keys(next).length > 0) {
@@ -1405,7 +1743,7 @@ export function renameCharacterState(user, from, to) {
     const filePath = guard(() => getCharactersJsonPath(user.directories));
     const release = acquireChatFileLock(filePath);
     try {
-        const state = readCharacterFile(user);
+        const state = readCharacterFile(user, { locked: true });
         if (!state.characters[oldName]) {
             return false;
         }
@@ -1420,16 +1758,15 @@ export function renameCharacterState(user, from, to) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Folders
 
-function readFolderFile(user) {
+function readFolderFile(user, { locked = false } = {}) {
     const filePath = guard(() => getFoldersJsonPath(user.directories));
-    const result = readJsonFile(filePath);
-    if (result.corrupt) {
-        const setAside = `${filePath}.corrupt-${Date.now()}-${process.pid}`;
-        fs.renameSync(filePath, setAside);
-        console.warn(`folders.json could not be read and was set aside as ${setAside}; the folders start empty.`);
-        return normalizeFolderFile(null);
-    }
-    return normalizeFolderFile(result.missing ? null : result.value, { isPersonaKey: isSafeName });
+    return readJsonFileWithQuarantine({
+        filePath,
+        fileName: 'folders.json',
+        emptyMessage: 'the folders start empty.',
+        locked,
+        normalize: value => normalizeFolderFile(value, { isPersonaKey: isSafeName }),
+    });
 }
 
 /**
@@ -1471,7 +1808,7 @@ export function updateConversationFolders(user, personaId, input) {
     const filePath = guard(() => getFoldersJsonPath(user.directories));
     const release = acquireChatFileLock(filePath);
     try {
-        const file = readFolderFile(user);
+        const file = readFolderFile(user, { locked: true });
         const next = guard(() => applyFolderOps(getPersonaFolders(file, persona), ops));
         const nextFile = withPersonaFolders(file, persona, next);
         if (JSON.stringify(nextFile) !== JSON.stringify(file)) {
@@ -1495,7 +1832,7 @@ function rewriteFolderFile(user, change) {
     }
     const release = acquireChatFileLock(filePath);
     try {
-        const file = readFolderFile(user);
+        const file = readFolderFile(user, { locked: true });
         const next = change(file);
         if (next === file) {
             return false;

@@ -5,7 +5,7 @@ function isToolCallMessage(message) {
     return Boolean(message?.is_system) && Array.isArray(message.extra?.tool_invocations);
 }
 
-export function isAssistantMessage(message) {
+function isAssistantMessage(message) {
     return Boolean(message) && !message.is_user && !message.is_system;
 }
 
@@ -37,7 +37,13 @@ export function getOwnerIndex(chat, index, deleteToolCalls) {
 export function getMessageIndexes(chat, keys, deleteToolCalls) {
     const indexes = new Set();
     for (const key of keys) {
+        if (key === null || key === undefined || (typeof key === 'string' && key.trim() === '')) {
+            continue;
+        }
         const owner = Number(key);
+        if (!Number.isInteger(owner) || owner < 0 || owner >= chat.length) {
+            continue;
+        }
         indexes.add(owner);
         if (deleteToolCalls && isAssistantMessage(chat[owner])) {
             for (let cursor = owner - 1; cursor >= 0 && isToolCallMessage(chat[cursor]); cursor--) {

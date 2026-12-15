@@ -57,7 +57,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-settings-content.js`, `public/scripts/sillybunny-settings-search.js` | [Settings pages and sidebar search](lessons/settings-pages-and-search.md)<br>[Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
 | `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-appearance.js`, `public/scripts/group-chats.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/extensions/**` | [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md)<br>[Label, copy and button-form checks](lessons/copy-and-label-checks.md) |
 | `public/css/**`, `public/style.css` | [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md)<br>[CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md)<br>[UI hot paths, long lists and containment](lessons/ui-performance.md) |
-| `public/scripts/sillybunny-home/footer-fit.js`, `public/scripts/sillybunny-home/header-fit.js` | [Bars and fit decisions](lessons/bars-and-fit-decisions.md) |
+| `public/scripts/sillybunny-home/footer-fit.js` | [Bars and fit decisions](lessons/bars-and-fit-decisions.md) |
 | `public/scripts/sillybunny-home/**`, `public/css/sillybunny-home.css`, `public/scripts/sillybunny-splash.js`, `public/scripts/sillybunny-login-art.js` | [Home page and art in the app](lessons/home-and-art-in-the-app.md) |
 | `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, any toastr call | [Toasts and in-app notifications](lessons/toasts-and-notifications.md) |
 | Any visible label or caption, `public/locales/*.json`, an accessible name or a row role | [Label, copy and button-form checks](lessons/copy-and-label-checks.md)<br>[Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) |
@@ -102,7 +102,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Server routes: input, paths, errors, limits and scans](lessons/route-input-errors-and-scans.md) (16): request fields, paths, response types, route errors, limits, Data Maid scans
 - [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) (7): upload bytes, image decode, URLs from imports and providers
 - [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) (5): text, CSS and URLs from untrusted sources
-- [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (10): stat stamps, file locks, derived indexes, thumbnails
+- [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (11): stat stamps, file locks, derived indexes, thumbnails
 - [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (6): chat saves, backup rings, temporary chats, server-written replies
 - [Conversation storage on the server](lessons/conversation-server-storage.md) (9): conversation files, ids, migration and settings
 - [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets
@@ -115,7 +115,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (7): module URLs, stylesheet keys, composed sheets, static cache, boot scans
-- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (11): start-up imports, lazy modules, held pages
+- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (12): start-up imports, lazy modules, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (7): deferred sheets, panel sheets, the settings sheet, `media`, fonts
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (13): layout reads, pollers, `:has()`, long lists, containment
 - [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (18): specificity, `[hidden]`, upstream rules, imported sheets, part order, quote marks, dead rules

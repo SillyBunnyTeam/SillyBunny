@@ -121,3 +121,156 @@ export function fitCardFooters(panel) {
         document.fonts?.removeEventListener?.('loadingdone', schedule);
     };
 }
+
+const HEADER_SELECTOR = '.sbHomeHeader';
+const VERSION_SELECTOR = '.sbHomeVersion';
+const BUTTON_SELECTOR = '.sbHomeMenuButton';
+const BELOW = 'data-sb-version-below';
+/** The space the version keeps from the menu button, in px. */
+const VERSION_BUTTON_GAP = 8;
+
+/**
+ * Whether the version, with a gap on both sides, touches the menu button.
+ * @param {DOMRect} version
+ * @param {DOMRect} button
+ */
+export function versionTouchesButton(version, button) {
+    return version.left - VERSION_BUTTON_GAP < button.right
+        && version.right + VERSION_BUTTON_GAP > button.left
+        && version.top < button.bottom
+        && version.bottom > button.top;
+}
+
+/**
+ * Puts the version below the title when, beside it, it would touch the menu button. How wide the version is
+ * depends on the font size and on the text, so a width breakpoint cannot decide it. The inline placement is
+ * measured on every pass, so the answer follows the current size and never depends on the last one.
+ * @param {HTMLElement} header
+ */
+export function updateVersionPlacement(header) {
+    const version = header.querySelector(VERSION_SELECTOR);
+    const button = header.querySelector(BUTTON_SELECTOR);
+    if (!version || !button || version.getClientRects().length === 0) {
+        return;
+    }
+    header.removeAttribute(BELOW);
+    header.toggleAttribute(BELOW, versionTouchesButton(version.getBoundingClientRect(), button.getBoundingClientRect()));
+}
+
+/**
+ * Keeps the placement of the version in a Home panel in step with the room it has. The observers and the font
+ * listener keep the panel alive, so the caller has to run the returned stop when it drops the panel.
+ * @param {HTMLElement} panel
+ * @returns {() => void} Stops the fit.
+ */
+export function fitHomeHeader(panel) {
+    const header = panel.querySelector(HEADER_SELECTOR);
+    if (!(header instanceof HTMLElement)) {
+        return () => {};
+    }
+
+    let stopped = false;
+    let queued = false;
+    // The write changes the height of the header, and a resize observed inside its own callback raises a loop
+    // error. A frame of its own also merges a burst of resizes into one measure.
+    const schedule = () => {
+        if (stopped || queued) {
+            return;
+        }
+        queued = true;
+        requestAnimationFrame(() => {
+            queued = false;
+            if (!stopped) {
+                updateVersionPlacement(header);
+            }
+        });
+    };
+
+    const observer = new ResizeObserver(schedule);
+    observer.observe(header);
+    header.querySelectorAll(`${VERSION_SELECTOR}, .sbHomeTitle`).forEach(node => observer.observe(node));
+    // Below the title the version has no width, so a new text does not resize it and the observer stays silent.
+    const textObserver = new MutationObserver(schedule);
+    textObserver.observe(header, { childList: true, characterData: true, subtree: true });
+    // A web font that arrives late changes the widths without resizing the header.
+    document.fonts?.ready.then(schedule);
+    document.fonts?.addEventListener?.('loadingdone', schedule);
+    schedule();
+
+    return () => {
+        stopped = true;
+        observer.disconnect();
+        textObserver.disconnect();
+        document.fonts?.removeEventListener?.('loadingdone', schedule);
+    };
+}
+
+/** @type {(() => void) | null} */
+let endCurrent = null;
+
+/**
+ * Ties what a mounted Home panel keeps alive outside itself (observers, `document` listeners, subscriptions) to the
+ * panel. The lifetime ends when the panel is removed from `#chat` or when the next panel begins its lifetime, and
+ * never because of the Home state. Only one Home panel exists at a time.
+ * @param {HTMLElement} panel The `.welcomePanel` root. It may not be in `#chat` yet.
+ * @returns {{ keep: (name: string, stop: () => void) => void }} `keep` holds a stop under a name. Keeping a name again
+ *   runs the stop it held before. Keeping one after the lifetime ended runs it at once.
+ */
+export function beginPanelLifetime(panel) {
+    endCurrent?.();
+
+    /** @type {Map<string, () => void>} */
+    const stops = new Map();
+    let ended = false;
+    const host = document.getElementById('chat');
+
+    // Removal is judged by the records and not by `isConnected` alone, because a panel that is not in the chat yet is
+    // not connected either.
+    const watcher = host
+        ? new MutationObserver((records) => {
+            const removed = records.some(record => Array.prototype.includes.call(record.removedNodes, panel));
+            if (removed && !panel.isConnected) {
+                end();
+            }
+        })
+        : null;
+    watcher?.observe(host, { childList: true });
+
+    function run(stop) {
+        try {
+            stop();
+        } catch (error) {
+            console.error('A stop of the Home panel failed.', error);
+        }
+    }
+
+    function end() {
+        if (ended) {
+            return;
+        }
+        ended = true;
+        watcher?.disconnect();
+        const pending = [...stops.values()];
+        stops.clear();
+        pending.forEach(run);
+        if (endCurrent === end) {
+            endCurrent = null;
+        }
+    }
+
+    endCurrent = end;
+    return {
+        keep(name, stop) {
+            const previous = stops.get(name);
+            stops.delete(name);
+            if (previous) {
+                run(previous);
+            }
+            if (ended) {
+                run(stop);
+                return;
+            }
+            stops.set(name, stop);
+        },
+    };
+}

@@ -565,6 +565,9 @@ function releaseSheetIds({ frame, menu }) {
  * whose own `aria-expanded` says something else, such as the heading of a section that opens and closes.
  */
 export function openActionMenu({ trigger, sections, title = translate('Message Actions'), subtitle = '', point = null, keyboard = false, bounds = null, forcePopover = false, alignment = 'auto', onClose = null, trackTrigger = true }) {
+    if (trigger && !trigger.isConnected) {
+        return;
+    }
     initialize();
     if (open?.trigger === trigger && !point) {
         closeActionMenu({ restoreFocus: true });

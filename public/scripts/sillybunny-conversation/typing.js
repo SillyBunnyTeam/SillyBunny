@@ -153,7 +153,7 @@ export function maybePostDelayedReplyNotice(avatar, settings, { chatId = '', gro
     setConversationSessionMarker(avatar, markerKey, `${lastUserActivity}:${Date.now()}`, { chatId, groupId, personaId });
 }
 
-export { stripPreviewText } from './preview-utils.js';
+export { stripPreviewText } from './conversation-summary.js';
 
 export { splitChatroomMessages } from './generation-utils.js';
 

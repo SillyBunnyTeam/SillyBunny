@@ -353,7 +353,7 @@ export function layoutWithoutTransitions(row, layout) {
  * @param {HTMLElement[]} wideOrder
  * @param {boolean} stacked
  */
-export function arrangeResponses(container, wideOrder, stacked) {
+function arrangeResponses(container, wideOrder, stacked) {
     const wanted = stacked ? [...wideOrder].reverse() : wideOrder;
     const current = [...container.children];
     if (wanted.length === current.length && wanted.every((node, index) => node === current[index])) return;
@@ -437,7 +437,7 @@ export function bindWindowHeightLock(surface, { isFill = () => false } = {}) {
 
 /**
  * The transparent full-viewport modal host with a scrim, shared by alerts, dialogs and windows.
- * Exported for tests and popup-frame.js; feature code uses openDialog/openAlert.
+ * Feature code uses openDialog and openAlert.
  * @param {object} options
  * @param {'alert'|'dialog'|'window'} options.tier
  * @param {string} [options.className]
@@ -447,7 +447,7 @@ export function bindWindowHeightLock(surface, { isFill = () => false } = {}) {
  * @param {string} [options.sheetQuery] The media query under which the frame is a bottom sheet. A picker that
  *     follows the menu rule passes MENU_SHEET_QUERY; alerts, dialogs and windows keep OVERLAY_SHEET_QUERY.
  */
-export function createDialogFrame({ tier, className = '', size = 'fill', page = false, sheetQuery = OVERLAY_SHEET_QUERY }) {
+function createDialogFrame({ tier, className = '', size = 'fill', page = false, sheetQuery = OVERLAY_SHEET_QUERY }) {
     const host = /** @type {HTMLDialogElement} */ (element('dialog', 'sb-dialog-host'));
     host.setAttribute(MODAL_ATTRIBUTE, '');
     host.dataset.tier = tier;

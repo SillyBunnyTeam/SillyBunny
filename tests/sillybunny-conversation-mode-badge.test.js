@@ -38,7 +38,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/contex
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-data-browser.js', () => ({
     conversationData: { totalUnread: () => totalUnread },
 }));
-await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/preview-utils.js', () => ({ stripPreviewText: value => String(value || '') }));
+await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-summary.js', () => ({ stripPreviewText: value => String(value || '') }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/settings-store.js', () => ({ getSettings: () => ({}) }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/state.js', () => ({ conversationState }));
 

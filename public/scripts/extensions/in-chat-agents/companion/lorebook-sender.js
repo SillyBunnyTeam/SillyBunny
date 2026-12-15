@@ -6,11 +6,6 @@ const KEYS_PATTERN = /^\s*(?:\*\*Keys:\*\*|\*\*Keys\*\*:|Keys:)\s*(.*?)\s*$/i;
 let writeChain = Promise.resolve();
 const booksNeedingSaveRetry = new Set();
 
-export function isLorebookAgent(agent) {
-    return Array.isArray(agent?.tags)
-        && agent.tags.some(tag => String(tag ?? '').trim().toLowerCase() === 'lorebook');
-}
-
 export function parseLorebookEntries(value) {
     const text = String(value ?? '').replaceAll(/\r\n?/g, '\n').trim();
     if (!text || text.toLowerCase() === EMPTY_RESULT) {

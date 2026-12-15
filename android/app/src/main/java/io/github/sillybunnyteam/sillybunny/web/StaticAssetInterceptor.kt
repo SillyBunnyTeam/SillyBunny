@@ -5,11 +5,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import androidx.core.net.toUri
 import java.io.BufferedInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -349,47 +345,7 @@ internal class StaticAssetInterceptor(
          * Single-pass RFC 3986 percent decoder for URL paths. Unlike [java.net.URLDecoder], `+` stays `+`
          * and malformed escapes or invalid UTF-8 sequences return `null`.
          */
-        internal fun decodePathPercent(raw: String): String? {
-            if ('%' !in raw) return raw
-            val out = ByteArrayOutputStream(raw.length)
-            var i = 0
-            while (i < raw.length) {
-                val ch = raw[i]
-                if (ch == '%') {
-                    if (i + 2 >= raw.length) return null
-                    val hi = hexDigit(raw[i + 1])
-                    val lo = hexDigit(raw[i + 2])
-                    if (hi < 0 || lo < 0) return null
-                    out.write((hi shl 4) or lo)
-                    i += 3
-                } else if (ch.code < 0x80) {
-                    out.write(ch.code)
-                    i++
-                } else {
-                    // Encode whole non-ASCII runs together so UTF-16 surrogate pairs stay intact.
-                    val start = i
-                    while (i < raw.length && raw[i] != '%' && raw[i].code >= 0x80) {
-                        i++
-                    }
-                    val utf8 = raw.substring(start, i).toByteArray(Charsets.UTF_8)
-                    out.write(utf8, 0, utf8.size)
-                }
-            }
-            val decoder = Charsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-            return try {
-                decoder.decode(ByteBuffer.wrap(out.toByteArray())).toString()
-            } catch (_: CharacterCodingException) {
-                null
-            }
-        }
-
-        private fun hexDigit(ch: Char): Int = when (ch) {
-            in '0'..'9' -> ch - '0'
-            in 'a'..'f' -> ch - 'a' + 10
-            in 'A'..'F' -> ch - 'A' + 10
-            else -> -1
-        }
+        internal fun decodePathPercent(raw: String): String? =
+            if ('%' !in raw) raw else UriEncoding.percentDecodeUtf8(raw)
     }
 }

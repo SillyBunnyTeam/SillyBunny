@@ -10,7 +10,6 @@
 import { eventSource, event_types } from './events.js';
 import { translate } from './i18n.js';
 import { closeActionMenu, getActionMenuTrigger, isActionMenuOpen, openActionMenu } from './sillybunny-action-menu.js';
-import { initializeConversationMessageMenu } from './sillybunny-conversation/message-menu.js';
 import { animateIn, MOTION_FAST, MOTION_EASE_OUT_QUAD, stopMotion } from './sillybunny-motion.js';
 
 /** The set of actions in a row follows the pointer, never the width (DESIGN.md, Chat Transcript). */
@@ -873,7 +872,6 @@ export function initializeMessageActions() {
     document.addEventListener('contextmenu', handleContextMenu);
     window.addEventListener('resize', () => scheduleLayoutForAll(), { passive: true });
     observeChat(chat);
-    initializeConversationMessageMenu();
 
     const closeImmediately = () => closeActionMenu({ animate: false });
     // Dry runs (prompt/token previews) and auxiliary jobs also emit GENERATION_STARTED.

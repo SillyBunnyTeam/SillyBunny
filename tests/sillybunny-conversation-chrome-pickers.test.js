@@ -155,6 +155,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/messag
     bindMessageLongPress: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/message-menu.js', () => ({
+    initializeConversationMessageMenu: jest.fn(),
     openConversationMessageMenuAt: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/timeline-render.js', () => ({

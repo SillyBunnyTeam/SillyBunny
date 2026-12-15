@@ -54,7 +54,7 @@ const COMMAND_KEYS = new Set(['Escape', 'Enter', 'Tab', 'ArrowUp']);
  * for windows that fade in from it.
  * @returns {boolean}
  */
-export function isVisibleSurface(element, { requireRects = true, allowTransparent = false } = {}) {
+function isVisibleSurface(element, { requireRects = true, allowTransparent = false } = {}) {
     if (!element || !element.isConnected) {
         return false;
     }

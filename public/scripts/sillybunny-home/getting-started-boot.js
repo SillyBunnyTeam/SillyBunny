@@ -4,10 +4,15 @@ import { selected_group } from '../group-chats.js';
 import { fixToastrForDialogs } from '../popup.js';
 import { CONVERSATION_MESSAGE_SENT_EVENT, CONVERSATION_OPENED_EVENT } from '../sillybunny-conversation/constants.js';
 import { accountStorage } from '../util/AccountStorage.js';
-import { createGettingStartedState, getGettingStartedSteps, setSharedGettingStartedState } from './getting-started.js';
+import {
+    GETTING_STARTED_STORAGE_KEY,
+    createGettingStartedState,
+    getGettingStartedSteps,
+    loadGettingStartedSnapshot,
+    serializeGettingStartedSnapshot,
+    setSharedGettingStartedState,
+} from './getting-started.js';
 import { createGettingStartedSignals, isGeneratedReply, isUserMessage } from './getting-started-signals.js';
-import { GETTING_STARTED_STORAGE_KEY, loadGettingStartedSnapshot, serializeGettingStartedSnapshot } from './getting-started-storage.js';
-import { planCompletionToast, showCompletionToast } from './getting-started-toast.js';
 import { openFromHomeTile, openGettingStarted } from './windows.js';
 
 const steps = getGettingStartedSteps();
@@ -50,14 +55,16 @@ function createStoredState(firstRun) {
     signals = createGettingStartedSignals({
         state,
         onStepCompleted(stepId) {
-            const plan = planCompletionToast({ steps, state: /** @type {NonNullable<typeof state>} */ (state), finishedId: stepId });
-            if (plan) {
-                showCompletionToast(plan, {
-                    closeWindow: closeGettingStartedWindow,
-                    openWindow: () => openFromHomeTile('getting-started', openGettingStarted),
-                    moveIntoDialog: fixToastrForDialogs,
-                });
-            }
+            import('./getting-started-toast.js').then(({ planCompletionToast, showCompletionToast }) => {
+                const plan = planCompletionToast({ steps, state: /** @type {NonNullable<typeof state>} */ (state), finishedId: stepId });
+                if (plan) {
+                    showCompletionToast(plan, {
+                        closeWindow: closeGettingStartedWindow,
+                        openWindow: () => openFromHomeTile('getting-started', openGettingStarted),
+                        moveIntoDialog: fixToastrForDialogs,
+                    });
+                }
+            }).catch(error => console.error('Could not show the Getting Started toast.', error));
         },
     });
     return state;

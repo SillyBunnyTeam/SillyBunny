@@ -1,5 +1,5 @@
 import { t } from '../i18n.js';
-import { getHomeDestination } from './destinations.js';
+import { getHomeDestination } from './tiles-view.js';
 import { openShellTarget } from './shell-targets.js';
 
 /** @type {unknown} */

@@ -14,14 +14,17 @@ import { t } from './i18n.js';
 import { isMobile } from './RossAscends-mods.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { createCommentOnlyContentCheck, getPromptDisplayTokenCounts, getPromptSourceTokenCounts, getRuntimePreparedPromptContent, mergePromptTokenCounts } from './prompt-token-counts.js';
-import { getRenderedMarkerPrompt } from './prompt-manager-marker-preview.js';
-import { reorderPromptOrder } from './prompt-manager-order.js';
-import { clearPromptSetVariables } from './prompt-variable-cleanup.js';
 import { RUNTIME_AGENTS_IDENTIFIER, resolveInChatAgentTokenUsage } from './in-chat-agent-inspection.js';
+// SillyBunny: keep prompt lifecycle, marker preview, order, and variable cleanup helpers in one eager module.
 import {
+    clearPromptSetVariables,
+    getRenderedMarkerPrompt,
+    reorderPromptOrder,
     resolvePromptManagerRenderState,
     resolvePromptManagerScrollRestore,
 } from './prompt-manager-lifecycle/index.js';
+// SillyBunny: clear persisted prompt variables when a prompt is disabled.
+import { deleteGlobalVariable, deleteLocalVariable } from './variables.js';
 // SillyBunny: avoid auto-focusing prompt textareas on touch devices when opening the editor pane.
 import { shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
@@ -699,7 +702,7 @@ class PromptManager {
                 const prompt = this.getPromptById(promptID);
 
                 if (prompt?.content) {
-                    clearPromptSetVariables(prompt.content);
+                    clearPromptSetVariables(prompt.content, { deleteLocalVariable, deleteGlobalVariable });
                 }
             }
 

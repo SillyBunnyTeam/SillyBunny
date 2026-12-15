@@ -30,8 +30,3 @@ export function getToolFormatter(key) {
 export function unregisterToolFormatter(key) {
     formatters.delete(key);
 }
-
-export function clearAll() {
-    actions.clear();
-    formatters.clear();
-}

@@ -7,13 +7,13 @@ import { renderTemplate, renderTemplateAsync } from './templates.js';
 import { delay, deleteValueByPath, equalsIgnoreCaseAndAccents, escapeHtml, sanitizeSelector, setValueByPath, versionCompare } from './utils.js';
 import { isAdmin } from './user.js';
 import { addLocaleData, getCurrentLocale, t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { debounce_timeout } from './constants.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { SimpleMutex } from './util/SimpleMutex.js';
 import { loadStylesheetAsync, prefetchAsset } from './dynamic-styles.js';
 import { createExtensionScriptLoadError, formatExtensionLoadError } from './extension-load-errors.js';
-// SillyBunny: shared rows adopt extension inputs without replacing installation or branch handlers.
-import { installExtensionOptions, switchBranchOptions } from './sillybunny-editor/adapters/misc-dialogs.js';
 import { setIconBusy, spinnerMarkup } from './sillybunny-editor/status-page.js'; // SillyBunny: the shared spinner
 import {
     EXTENSION_BOOT_ACTIVATION_ACTION,
@@ -533,14 +533,17 @@ function applyBundledOptInDefaults({ migrateLegacy = false, initializeProcessedI
     return changed;
 }
 
-// SillyBunny: observe #extensionsMenu mutations instead of running a permanent setInterval poller.
+// SillyBunny: observe #extensionsMenu mutations instead of running a permanent 1s setInterval poller when empty.
 let extensionsMenuObserver = null;
 let extensionsMenuBodyObserver = null;
+let extensionsMenuHeadObserver = null;
 let extensionsMenuSyncPending = false;
 
 function disconnectExtensionsMenuAuxObservers() {
     extensionsMenuBodyObserver?.disconnect();
     extensionsMenuBodyObserver = null;
+    extensionsMenuHeadObserver?.disconnect();
+    extensionsMenuHeadObserver = null;
 }
 
 function disconnectExtensionsMenuObservers() {
@@ -549,12 +552,12 @@ function disconnectExtensionsMenuObservers() {
     disconnectExtensionsMenuAuxObservers();
 }
 
-function syncExtensionsMenuAuxObservers(menu) {
-    if (!menu || menu.childElementCount === 0 || typeof MutationObserver !== 'function') {
+function syncExtensionsMenuAuxObservers(menu, hasMenuItems) {
+    if (hasMenuItems || !menu || menu.childElementCount === 0 || typeof MutationObserver !== 'function') {
         disconnectExtensionsMenuAuxObservers();
         return;
     }
-    // SillyBunny: watch body class and style while wand items exist because rules such as body.groupSpeakerControlsHidden toggle item visibility without mutating #extensionsMenu.
+    // SillyBunny: watch body classes and head stylesheets while hidden wand items exist because CSS rules such as body.groupSpeakerControlsHidden can reveal them without mutating #extensionsMenu.
     if (!extensionsMenuBodyObserver && document.body) {
         extensionsMenuBodyObserver = new MutationObserver(scheduleExtensionsMenuSync);
         extensionsMenuBodyObserver.observe(document.body, {
@@ -562,15 +565,52 @@ function syncExtensionsMenuAuxObservers(menu) {
             attributeFilter: ['class', 'style'],
         });
     }
+    if (!extensionsMenuHeadObserver && document.head) {
+        const attachedHeadLinkLoadListeners = new WeakSet();
+        let observer = null;
+        const attachHeadLinkLoadListener = (node) => {
+            if (node?.tagName?.toUpperCase?.() === 'LINK' && String(node.rel || '').toLowerCase().split(/\s+/).includes('stylesheet') && !attachedHeadLinkLoadListeners.has(node) && typeof node.addEventListener === 'function') {
+                attachedHeadLinkLoadListeners.add(node);
+                node.addEventListener('load', () => {
+                    attachedHeadLinkLoadListeners.delete(node);
+                    if (extensionsMenuHeadObserver !== observer) return;
+                    scheduleExtensionsMenuSync();
+                }, { once: true });
+            }
+        };
+        observer = new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                if (mutation.type === 'attributes') {
+                    attachHeadLinkLoadListener(mutation.target);
+                } else {
+                    for (const node of mutation.addedNodes ?? []) {
+                        attachHeadLinkLoadListener(node);
+                    }
+                }
+            }
+            scheduleExtensionsMenuSync();
+        });
+        extensionsMenuHeadObserver = observer;
+        extensionsMenuHeadObserver.observe(document.head, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['rel', 'href', 'disabled', 'media'],
+        });
+    }
 }
 
 function showHideExtensionsMenu() {
     const menu = document.getElementById('extensionsMenu');
-    // SillyBunny: check hidden alongside display so visibility sync works consistently across DOM implementations.
-    const hasMenuItems = $('#extensionsMenu').children().filter((_, child) => !child.hidden && $(child).css('display') !== 'none').length > 0;
+    // Get the number of menu items that are not hidden
+    const hasMenuItems = $('#extensionsMenu').children().filter((_, child) => $(child).css('display') !== 'none').length > 0;
 
-    // SillyBunny: keep #extensionsMenu observed in both directions so removing or hiding all items hides the wand button again.
-    syncExtensionsMenuAuxObservers(menu);
+    // SillyBunny: stop observing once a visible wand item shows the button so observers do not stay attached, or arm body and head observers while hidden children can still be revealed by CSS.
+    if (hasMenuItems) {
+        disconnectExtensionsMenuObservers();
+    } else {
+        syncExtensionsMenuAuxObservers(menu, false);
+    }
 
     // Show or hide the menu button
     $('#extensionsMenuButton').toggle(hasMenuItems);
@@ -594,24 +634,26 @@ function scheduleExtensionsMenuSync() {
     }
 }
 
-// SillyBunny: keep a scoped MutationObserver attached to #extensionsMenu for two-way visibility sync.
+// SillyBunny: attach a scoped MutationObserver on #extensionsMenu until at least one visible menu item appears.
 function watchExtensionsMenu() {
     if (typeof document === 'undefined' || typeof $ !== 'function') {
         return;
     }
-    disconnectExtensionsMenuObservers();
-    showHideExtensionsMenu();
+    if (showHideExtensionsMenu()) {
+        return;
+    }
     const menu = document.getElementById('extensionsMenu');
     if (!menu || typeof MutationObserver !== 'function') {
         return;
     }
+    extensionsMenuObserver?.disconnect();
     extensionsMenuObserver = new MutationObserver(scheduleExtensionsMenuSync);
     extensionsMenuObserver.observe(menu, {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['style', 'class', 'hidden'],
     });
+    syncExtensionsMenuAuxObservers(menu, false);
 }
 
 if (typeof document !== 'undefined') {
@@ -2240,7 +2282,13 @@ async function onBranchClick() {
 
     let newBranch = '';
 
-    const branches = await getExtensionBranches(extensionName, isGlobal);
+    // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+    const [branches, adapter] = await Promise.all([
+        getExtensionBranches(extensionName, isGlobal),
+        importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { switchBranchOptions } = adapter;
     const selectElement = document.createElement('select');
     selectElement.classList.add('text_pole', 'wide100p');
     selectElement.addEventListener('change', function () {
@@ -3096,8 +3144,14 @@ export async function writeExtensionFieldBulk(avatars, key, value, { filterPath 
  */
 export async function openThirdPartyExtensionMenu(suggestUrl = '') {
     const isCurrentUserAdmin = isAdmin();
-    // SillyBunny: retain every template node in one adapter-owned content root.
-    const html = $('<div>').append(await renderTemplateAsync('installExtension', { isCurrentUserAdmin }));
+    // SillyBunny: retain every template node in one adapter-owned content root and load the adapter on demand.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('installExtension', { isCurrentUserAdmin }),
+        importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { installExtensionOptions } = adapter;
+    const html = $('<div>').append(templateMarkup);
     const okButton = isCurrentUserAdmin ? t`Install just for me` : t`Install`;
 
     let global = false;

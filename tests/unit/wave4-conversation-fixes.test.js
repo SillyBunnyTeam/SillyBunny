@@ -366,6 +366,7 @@ await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/emoji/emoji-
     readRecentReactions,
 }));
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/message-menu.js'), () => ({
+    initializeConversationMessageMenu: jest.fn(),
     openConversationMessageMenuAt: jest.fn(),
     registerMessageMenuReactions: jest.fn(),
 }));

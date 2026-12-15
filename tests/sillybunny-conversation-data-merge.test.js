@@ -1,7 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { createSerialQueue } from '../public/scripts/sillybunny-conversation/conversation-data-queue.js';
-import { describeSyncedMessages, rebaseChat } from '../public/scripts/sillybunny-conversation/conversation-data-merge.js';
+import { createSerialQueue, describeSyncedMessages, rebaseChat } from '../public/scripts/sillybunny-conversation/conversation-data-merge.js';
 
 const msg = (id, mes, created = Number(id.replace(/\D/g, '')) || 0, extra = {}) => ({ id, role: 'character', name: 'Her', mes, created_at: created, extra, ...extra });
 const header = (integrity = 's1', memory = null) => ({ chat_metadata: { integrity, ...(memory ? { sb_conversation: memory } : {}) }, user_name: 'unused', character_name: 'unused' });
