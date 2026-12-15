@@ -1,6 +1,6 @@
 # Bars and fit decisions
 
-**Read this when you change:** `public/scripts/sillybunny-home/footer-fit.js`, `public/scripts/sillybunny-tabs.js` (`fitTopbar`, `fitBottomChatBar`), `public/scripts/extensions/guided-generations/index.js`, `public/css/sillybunny-tabs.css`, `public/css/sillybunny-home.css`.
+**Read this when you change:** `public/scripts/sillybunny-home/footer-fit.js`, `public/scripts/sillybunny-tabs.js` (`fitTopbar`), `public/scripts/sillybunny-mobile-bottom-bar.js` (`createBottomChatBarController`), `public/scripts/extensions/guided-generations/index.js`, `public/css/sillybunny-tabs.css`, `public/css/sillybunny-home.css`.
 
 ## Measuring whether a label or control fits
 
@@ -24,7 +24,7 @@
 
 - **Rule:** If a fit caches thresholds, key the cache on every input that changes a width (scales, compact mode, search state, button count, `--fontScale`). Watch the foldable controls with a `ResizeObserver` for what the key cannot see. A folded control reports no size, so skip it.
 - **Why:** A theme or a custom CSS rule can change a button's width without changing the key, and the bar then folds on old thresholds.
-- **Guard:** partial: `tests/unit/perf-shell-css-and-large-lists.test.js` guards the observer that drops the cache. No test covers the inputs of the key.
+- **Guard:** `tests/unit/sillybunny-bottom-chat-bar.test.js` guards every cache-key input and the button `ResizeObserver` that drops the cache.
 
 ## Controls added to the top bar
 

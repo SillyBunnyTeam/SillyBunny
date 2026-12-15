@@ -796,3 +796,116 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
         isMounted: () => state.mounted,
     };
 }
+
+const SB_CONNECTIONS_MODEL_SELECTORS = Object.freeze([
+    '#mancer_model',
+    '#model_togetherai_select',
+    '#ollama_model',
+    '#tabby_model',
+    '#llamacpp_model',
+    '#model_infermaticai_select',
+    '#model_dreamgen_select',
+    '#openrouter_model',
+    '#vllm_model',
+    '#aphrodite_model',
+]);
+
+function injectModelFilterInput($select) {
+    if (!$select.length || $select[0].closest('.ds-select-row') || $select.prev('.sb-model-filter').length) {
+        return;
+    }
+
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.className = 'sb-model-filter text_pole';
+    input.placeholder = 'Filter models…';
+
+    const allOptions = Array.from($select[0].options).map(opt => ({
+        value: opt.value,
+        text: opt.textContent,
+        selected: opt.selected,
+    }));
+
+    input.addEventListener('input', () => {
+        const query = input.value.toLowerCase().trim();
+        const select = $select[0];
+        const currentValue = select.value;
+
+        select.innerHTML = '';
+        for (const opt of allOptions) {
+            if (!query || opt.text.toLowerCase().includes(query) || opt.value.toLowerCase().includes(query)) {
+                const option = document.createElement('option');
+                option.value = opt.value;
+                option.textContent = opt.text;
+                option.selected = opt.value === currentValue;
+                select.appendChild(option);
+            }
+        }
+    });
+
+    $select.before(input);
+}
+
+/**
+ * Re-anchors desktop Select2 model pickers into the Connections panel after DOM reparenting,
+ * or destroys Select2 on mobile and attaches native filter inputs outside shared picker rows.
+ */
+export function reinitConnectionsSelect2({ isMobileViewport = false } = {}) {
+    const jq = globalThis.jQuery;
+    if (typeof jq !== 'function') {
+        return;
+    }
+
+    if (isMobileViewport) {
+        // Select2 menus break on iOS Safari, so mobile uses native selects with filter inputs.
+        for (const selector of SB_CONNECTIONS_MODEL_SELECTORS) {
+            const $el = jq(selector);
+            if ($el.length && $el.data('select2')) {
+                try {
+                    $el.select2('destroy');
+                } catch {
+                    // Ignore uninitialized or detached Select2 widgets.
+                }
+            }
+            injectModelFilterInput($el);
+        }
+        return;
+    }
+
+    // SillyBunny: the API controls live in the Connections panel, not in `#rm_api_block`; the
+    // block is the fallback before the panel is built.
+    const apiDropdownParent = jq('.sb-connections-panel').length ? jq('.sb-connections-panel') : jq('#rm_api_block');
+    const select2Defaults = {
+        dropdownParent: apiDropdownParent.length ? apiDropdownParent : jq(document.body),
+        minimumResultsForSearch: 0,
+    };
+    const allSelectors = [
+        ...SB_CONNECTIONS_MODEL_SELECTORS,
+        '.openrouter_quantizations',
+        '.openrouter_providers',
+        '#nanogpt_allowed_providers',
+        '#nanogpt_ignored_providers',
+    ];
+    // SillyBunny: API pickers are initialised before the Connections panel exists, so their stored
+    // `dropdownParent` is the emptied 1px `#rm_api_block`, which clips every menu. The panel parent
+    // must win over the stored config, including openai.js model selects outside `allSelectors`.
+    const panelSelects = apiDropdownParent.length
+        ? apiDropdownParent.find('select').filter((_, el) => {
+            const parent = jq(el).data('select2')?.options.get('dropdownParent')?.[0];
+            return Boolean(parent) && parent !== apiDropdownParent[0];
+        }).toArray()
+        : [];
+    const targets = new Set([...allSelectors.flatMap(selector => jq(selector).toArray()), ...panelSelects]);
+    for (const el of targets) {
+        const $el = jq(el);
+        if ($el.data('select2')) {
+            try {
+                const config = $el.data('select2').options.options;
+                $el.select2('destroy');
+                $el.select2({ ...select2Defaults, ...config, dropdownParent: select2Defaults.dropdownParent });
+            } catch {
+                // Element may not have been initialized yet.
+            }
+        }
+    }
+}

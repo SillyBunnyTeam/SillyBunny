@@ -72,7 +72,7 @@ function extractFunctionSource(source, name) {
 describe('PR 7 shell boot diet & topbar layout', () => {
     test('initAll drops Select2 reinit and formatting drawer grouping, and sets icons-only before buildTopBar', () => {
         const initSource = extractFunctionSource(tabsSource, 'initAll');
-        expect(initSource).not.toContain('reinitSelect2AfterShell()');
+        expect(initSource).not.toContain('reinitConnectionsSelect2');
         expect(initSource).not.toContain('groupAdvancedFormattingIntoDrawers()');
 
         const iconsOnlyIdx = initSource.indexOf('document.documentElement.dataset.sbTopbarIconsOnly = String(isTopbarIconsOnlyActive())');
@@ -100,294 +100,8 @@ describe('PR 7 shell boot diet & topbar layout', () => {
     });
 });
 
-describe('PR 7 fitBottomChatBar single-read width cache & observer diet', () => {
-    test('observes only data-sb-mobile-ui-mode on documentElement and fits in 1 read pass with cached button widths', () => {
-        const observedFilters = [];
-        class FakeResizeObserver {
-            observe() {}
-        }
-        class FakeMutationObserver {
-            observe(_target, options) {
-                observedFilters.push(options.attributeFilter);
-            }
-        }
-        class FakeElement {
-            constructor({ width = 28, minWidth = '0px', classNames = [] } = {}) {
-                this._width = width;
-                this._minWidth = minWidth;
-                this.hidden = false;
-                this._classes = new Set(classNames);
-                this.classList = {
-                    contains: cls => this._classes.has(cls),
-                    add: cls => this._classes.add(cls),
-                    remove: cls => this._classes.delete(cls),
-                    toggle: (cls, force) => {
-                        const next = force === undefined ? !this._classes.has(cls) : Boolean(force);
-                        if (next) this._classes.add(cls);
-                        else this._classes.delete(cls);
-                        return next;
-                    },
-                };
-            }
-            getBoundingClientRect() {
-                rectReads += 1;
-                return { width: this._width };
-            }
-        }
-
-        let rectReads = 0;
-        let styleReads = 0;
-        let scrollWidthReads = 0;
-
-        const navButtons = [new FakeElement({ width: 30 }), new FakeElement({ width: 30 })];
-        const mgmtButtons = [
-            new FakeElement({ width: 30 }),
-            new FakeElement({ width: 30 }),
-            new FakeElement({ width: 30 }),
-            new FakeElement({ width: 30 }),
-            new FakeElement({ width: 30 }),
-            new FakeElement({ width: 30, classNames: ['sb-bottom-chat-search-toggle'] }),
-            new FakeElement({ width: 30 }),
-            new FakeElement({ width: 30 }),
-        ];
-        const allButtons = [...navButtons, ...mgmtButtons];
-        const navCluster = new FakeElement();
-        navCluster.querySelectorAll = () => navButtons;
-
-        const bar = new FakeElement();
-        bar.clientWidth = 430;
-        Object.defineProperty(bar, 'scrollWidth', {
-            get() {
-                scrollWidthReads += 1;
-                return 999;
-            },
-        });
-        bar.querySelector = sel => (sel === '.sb-bottom-chat-nav-actions' ? navCluster : null);
-
-        const overflow = new FakeElement({ width: 30 });
-        overflow.hidden = true;
-        const fitState = {
-            overflowButton: overflow,
-            personaBubble: new FakeElement({ width: 32 }),
-            chatSelect: new FakeElement({ minWidth: '160px' }),
-            searchField: new FakeElement({ minWidth: '140px' }),
-            searchOpen: false,
-            fitObserver: null,
-            fitFrame: 0,
-            widthCache: null,
-        };
-        const sbState = { bottomBarScale: 100, desktopButtonScale: 100, compactMode: false };
-
-        const mockGetComputedStyle = el => {
-            styleReads += 1;
-            if (el === bar) {
-                return { columnGap: '4px', paddingInlineStart: '8px', paddingInlineEnd: '8px' };
-            }
-            if (el === navCluster) {
-                return { columnGap: '2px', paddingInlineEnd: '4px', borderInlineEndWidth: '1px' };
-            }
-            return { minWidth: el._minWidth || '0px' };
-        };
-
-        const rootInlineProps = new Map();
-        const mockDocumentElement = {
-            dataset: {},
-            style: {
-                getPropertyValue: prop => rootInlineProps.get(prop) ?? '',
-            },
-        };
-
-        const harness = new Function(
-            'window',
-            'document',
-            'HTMLElement',
-            'ResizeObserver',
-            'MutationObserver',
-            'getComputedStyle',
-            'sbState',
-            'getBottomChatBarState',
-            'getBottomChatFoldableButtons',
-            [
-                extractFunctionSource(tabsSource, 'invalidateBottomChatBarFitCache'),
-                extractFunctionSource(tabsSource, 'measureBottomChatBarThresholds'),
-                extractFunctionSource(tabsSource, 'observeBottomChatBarButtons'),
-                extractFunctionSource(tabsSource, 'fitBottomChatBar'),
-                extractFunctionSource(tabsSource, 'observeBottomChatBarFit'),
-                'return { fitBottomChatBar, observeBottomChatBarFit, invalidateBottomChatBarFitCache };',
-            ].join('\n'),
-        )(
-            { requestAnimationFrame: cb => { cb(); return 0; } },
-            {
-                documentElement: mockDocumentElement,
-                getElementById: id => (id === 'sb-bottom-chat-bar' ? bar : null),
-            },
-            FakeElement,
-            FakeResizeObserver,
-            FakeMutationObserver,
-            mockGetComputedStyle,
-            sbState,
-            () => fitState,
-            () => allButtons,
-        );
-
-        harness.observeBottomChatBarFit(bar);
-        expect(observedFilters).toEqual([['data-sb-mobile-ui-mode']]);
-        expect(scrollWidthReads).toBe(0);
-        expect(bar.classList.contains('sb-bottom-chat-search-folded')).toBe(true);
-        expect(overflow.hidden).toBe(false);
-        const keptOnNarrow = allButtons.filter(b => !b.hidden).length;
-        expect(keptOnNarrow).toBeGreaterThan(0);
-        expect(keptOnNarrow).toBeLessThan(allButtons.length);
-
-        const readsAfterCold = rectReads + styleReads;
-        expect(readsAfterCold).toBeGreaterThan(0);
-
-        // Warm resize to wide bar: zero DOM style/rect reads!
-        bar.clientWidth = 900;
-        harness.fitBottomChatBar();
-        expect(rectReads + styleReads).toBe(readsAfterCold);
-        expect(bar.classList.contains('sb-bottom-chat-search-folded')).toBe(false);
-        expect(overflow.hidden).toBe(true);
-        expect(allButtons.every(b => !b.hidden)).toBe(true);
-
-        // Warm resize back to narrow bar: still zero DOM style/rect reads!
-        bar.clientWidth = 430;
-        harness.fitBottomChatBar();
-        expect(rectReads + styleReads).toBe(readsAfterCold);
-        expect(allButtons.filter(b => !b.hidden).length).toBe(keptOnNarrow);
-
-        // Changing --fontScale / --mainFontSize invalidates the cache key and re-measures once.
-        rootInlineProps.set('--fontScale', '1.4');
-        harness.fitBottomChatBar();
-        expect(rectReads + styleReads).toBeGreaterThan(readsAfterCold);
-    });
-
-    test('measures the thresholds again when a button changes width, and not when one folds or unfolds', () => {
-        const observers = [];
-        class FakeResizeObserver {
-            constructor(callback) {
-                this.callback = callback;
-                this.targets = new Set();
-                observers.push(this);
-            }
-            observe(target) {
-                this.targets.add(target);
-            }
-        }
-        class FakeElement {
-            constructor({ width = 28, classNames = [] } = {}) {
-                this.width = width;
-                this.hidden = false;
-                this._classes = new Set(classNames);
-                this.classList = {
-                    contains: cls => this._classes.has(cls),
-                    add: cls => this._classes.add(cls),
-                    remove: cls => this._classes.delete(cls),
-                    toggle: (cls, force) => {
-                        const next = force === undefined ? !this._classes.has(cls) : Boolean(force);
-                        if (next) this._classes.add(cls);
-                        else this._classes.delete(cls);
-                        return next;
-                    },
-                };
-            }
-            getBoundingClientRect() {
-                return { width: this.width };
-            }
-            get offsetWidth() {
-                return this.width;
-            }
-        }
-
-        const navButtons = [new FakeElement({ width: 30 }), new FakeElement({ width: 30 })];
-        const mgmtButtons = Array.from({ length: 8 }, (_, index) => new FakeElement({
-            width: 30,
-            classNames: index === 5 ? ['sb-bottom-chat-search-toggle'] : [],
-        }));
-        const allButtons = [...navButtons, ...mgmtButtons];
-        const navCluster = new FakeElement();
-        navCluster.querySelectorAll = () => navButtons;
-        const bar = new FakeElement();
-        bar.clientWidth = 430;
-        bar.querySelector = sel => (sel === '.sb-bottom-chat-nav-actions' ? navCluster : null);
-        const overflow = new FakeElement({ width: 30 });
-        overflow.hidden = true;
-        const fitState = {
-            overflowButton: overflow,
-            personaBubble: new FakeElement({ width: 32 }),
-            chatSelect: new FakeElement(),
-            searchField: new FakeElement(),
-            searchOpen: false,
-            widthCache: null,
-            scheduleFit: jest.fn(),
-        };
-        const sbState = { bottomBarScale: 100, desktopButtonScale: 100, compactMode: false };
-        const styleOf = el => {
-            if (el === bar) return { columnGap: '4px', paddingInlineStart: '8px', paddingInlineEnd: '8px' };
-            if (el === navCluster) return { columnGap: '2px', paddingInlineEnd: '4px', borderInlineEndWidth: '1px' };
-            return { minWidth: el === fitState.searchField ? '140px' : '160px' };
-        };
-
-        const { fitBottomChatBar, invalidateBottomChatBarFitCache } = new Function(
-            'window',
-            'document',
-            'HTMLElement',
-            'ResizeObserver',
-            'getComputedStyle',
-            'sbState',
-            'getBottomChatBarState',
-            'getBottomChatFoldableButtons',
-            [
-                extractFunctionSource(tabsSource, 'invalidateBottomChatBarFitCache'),
-                extractFunctionSource(tabsSource, 'measureBottomChatBarThresholds'),
-                extractFunctionSource(tabsSource, 'observeBottomChatBarButtons'),
-                extractFunctionSource(tabsSource, 'fitBottomChatBar'),
-                'return { fitBottomChatBar, invalidateBottomChatBarFitCache };',
-            ].join('\n'),
-        )(
-            {},
-            { documentElement: { dataset: {}, style: { getPropertyValue: () => '' } }, getElementById: id => (id === 'sb-bottom-chat-bar' ? bar : null) },
-            FakeElement,
-            FakeResizeObserver,
-            styleOf,
-            sbState,
-            () => fitState,
-            () => allButtons,
-        );
-        const entriesFor = buttons => buttons.map(button => ({ target: button, borderBoxSize: [{ inlineSize: button.hidden ? 0 : button.width }], contentRect: { width: button.hidden ? 0 : button.width } }));
-        const visibleCount = () => allButtons.filter(button => !button.hidden).length;
-
-        fitBottomChatBar();
-        const visibleAtFirstFit = visibleCount();
-        expect(visibleAtFirstFit).toBeGreaterThan(0);
-        expect(visibleAtFirstFit).toBeLessThan(allButtons.length);
-        const observer = observers[0];
-        expect(observer).toBeDefined();
-        expect([...observer.targets]).toEqual(expect.arrayContaining(allButtons));
-
-        // The first report of each size, a button that folded to no size and one that came back are not width changes.
-        observer.callback(entriesFor(allButtons));
-        fitBottomChatBar();
-        observer.callback(entriesFor(allButtons));
-        expect(fitState.widthCache).not.toBeNull();
-        expect(fitState.scheduleFit).not.toHaveBeenCalled();
-
-        // A style change that widens every button leaves the old thresholds in the cache until the observer reports it.
-        for (const button of allButtons) button.width = 44;
-        fitBottomChatBar();
-        expect(visibleCount()).toBe(visibleAtFirstFit);
-        observer.callback(entriesFor(allButtons.filter(button => !button.hidden)));
-        expect(fitState.widthCache).toBeNull();
-        expect(fitState.scheduleFit).toHaveBeenCalledTimes(1);
-
-        fitBottomChatBar();
-        expect(visibleCount()).toBeLessThan(visibleAtFirstFit);
-        expect(invalidateBottomChatBarFitCache).toBeInstanceOf(Function);
-    });
-});
-
-describe('PR 7 chat-list fetch dedupe, invalidation & 0-chat no-poll', () => {
-    test('dedupes concurrent getChatFilesForContext calls, marks stale on MESSAGE_SENT/MESSAGE_RECEIVED, invalidates on CHAT_CREATED and sb:chat-list-mutated, and stops polling on valid []', async () => {
+describe('PR 7 chat-list fetch dedupe and invalidation', () => {
+    test('dedupes concurrent getChatFilesForContext calls, marks stale on MESSAGE_SENT/MESSAGE_RECEIVED, and invalidates on CHAT_CREATED and sb:chat-list-mutated', async () => {
         const listeners = new Map();
         const eventSource = {
             on(name, fn) {
@@ -437,22 +151,6 @@ describe('PR 7 chat-list fetch dedupe, invalidation & 0-chat no-poll', () => {
             return { ok: true, json: async () => nextPayload };
         });
 
-        class FakeSelect {
-            constructor() {
-                this.options = [];
-                this.selectedOptions = [];
-            }
-            replaceChildren(...nodes) {
-                this.options = nodes;
-                this.selectedOptions = nodes.filter(n => n.selected);
-            }
-        }
-        const chatSelect = new FakeSelect();
-        const scheduledRetries = [];
-        const sbState = {
-            bottomChatBar: { chatSelect, visible: true },
-            bottomChatBarRefreshAttempts: 0,
-        };
         const chatContext = {
             context: {},
             chatId: '',
@@ -468,18 +166,9 @@ describe('PR 7 chat-list fetch dedupe, invalidation & 0-chat no-poll', () => {
         try {
             const harness = new Function(
                 'fetch',
-                'document',
-                'HTMLSelectElement',
-                'sbState',
-                'getChatUiContext',
                 'getAuthorizedRequestHeadersOrNull',
                 'normalizeChatInfo',
                 'sortChatFiles',
-                'setButtonDisabled',
-                'describeChatName',
-                'formatChatSelectorLabel',
-                'isMobileViewport',
-                'scheduleBottomChatBarRefresh',
                 [
                     cacheMatch[0],
                     extractFunctionSource(tabsSource, 'fetchCharacterChatFiles'),
@@ -491,38 +180,25 @@ describe('PR 7 chat-list fetch dedupe, invalidation & 0-chat no-poll', () => {
                     extractFunctionSource(tabsSource, 'loadChatFilesForContext'),
                     extractFunctionSource(tabsSource, 'getChatFilesForContext'),
                     extractFunctionSource(tabsSource, 'bindChatFilesCacheInvalidation'),
-                    extractFunctionSource(tabsSource, 'writeBottomChatOptions'),
-                    'function getBottomChatBarState() { return sbState.bottomChatBar; }',
-                    extractFunctionSource(tabsSource, 'refreshBottomChatSelect'),
-                    'return { getChatFilesForContext, bindChatFilesCacheInvalidation, refreshBottomChatSelect };',
+                    'return { getChatFilesForContext, loadChatFilesForContext, bindChatFilesCacheInvalidation };',
                 ].join('\n'),
             )(
                 mockFetch,
-                { createElement: () => ({ value: '', textContent: '', selected: false }) },
-                FakeSelect,
-                sbState,
-                () => chatContext,
                 async () => ({ 'Content-Type': 'application/json' }),
                 item => ({ fileName: item.file_name, sortTimestamp: 1, tokenEstimate: 0 }),
                 list => list,
-                () => {},
-                name => name,
-                name => name,
-                () => false,
-                delay => scheduledRetries.push(delay),
             );
 
             harness.bindChatFilesCacheInvalidation(eventSource, eventTypes);
 
-            // Concurrent calls from sidebar + bottom chat bar share 1 in-flight POST and do NOT retry on valid empty []!
-            const [firstList] = await Promise.all([
+            // Concurrent calls from sidebar and bottom chat bar share one in-flight POST.
+            const [firstList, secondResult] = await Promise.all([
                 harness.getChatFilesForContext(chatContext),
-                harness.refreshBottomChatSelect(),
+                harness.loadChatFilesForContext(chatContext),
             ]);
             expect(firstList).toEqual([]);
+            expect(secondResult).toEqual({ ok: true, files: [] });
             expect(fetchCount).toBe(1);
-            expect(scheduledRetries).toEqual([]);
-            expect(sbState.bottomChatBarRefreshAttempts).toBe(0);
 
             // MESSAGE_SENT and MESSAGE_RECEIVED mark stale without invalidating or refetching
             eventSource.emit(eventTypes.MESSAGE_SENT);
@@ -860,21 +536,19 @@ describe('PR 7 drawer persistence guard, narrowed shell search & settings scroll
     test('prepareShellSearch hydrates only requested shells and skips hydration for characters', async () => {
         const leftReady = jest.fn(async () => {});
         const rightReady = jest.fn(async () => {});
-        const sbState = {
-            shells: {
-                left: { tabs: new Map([['sampling', { ensureReady: leftReady }]]) },
-                right: { tabs: new Map([['appearance', { ensureReady: rightReady }]]) },
-            },
+        const sbShells = {
+            left: { tabs: new Map([['sampling', { ensureReady: leftReady }]]) },
+            right: { tabs: new Map([['appearance', { ensureReady: rightReady }]]) },
         };
 
         const loadControllerOrReport = async load => load();
         const loadUniversalSearchController = async () => ({});
         const prepare = new Function(
-            'sbState',
+            'sbShells',
             'loadControllerOrReport',
             'loadUniversalSearchController',
             `${extractFunctionSource(tabsSource, 'prepareShellSearch')}\nreturn prepareShellSearch;`,
-        )(sbState, loadControllerOrReport, loadUniversalSearchController);
+        )(sbShells, loadControllerOrReport, loadUniversalSearchController);
 
         await prepare(['characters']);
         expect(leftReady).not.toHaveBeenCalled();
@@ -982,13 +656,13 @@ describe('PR 7 ConnectionsPanel deferMount & body state classes', () => {
             }
         }
 
-        const sbState = { bodyStateClassObserversBound: false };
+        const sbBootstrapState = { bodyStateClassObserversBound: false };
         const bind = new Function(
             'window',
             'document',
             'HTMLElement',
             'MutationObserver',
-            'sbState',
+            'sbBootstrapState',
             [
                 extractFunctionSource(tabsSource, 'syncBodyStateClasses'),
                 extractFunctionSource(tabsSource, 'bindBodyStateClassObservers'),
@@ -1003,7 +677,7 @@ describe('PR 7 ConnectionsPanel deferMount & body state classes', () => {
             },
             FakeElement,
             MockMutationObserver,
-            sbState,
+            sbBootstrapState,
         );
 
         bind();
