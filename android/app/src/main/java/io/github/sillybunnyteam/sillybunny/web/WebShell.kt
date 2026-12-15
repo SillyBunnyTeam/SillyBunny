@@ -640,6 +640,11 @@ internal class WebShell(
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
             if (view !== webView || url == BLANK) return
+            // BFCache restores back to the app origin can bypass onPageStarted, so clear external sign-in state here.
+            if (inExternalSignIn && WebNavigationPolicy.isAppUrl(url?.toUri(), app)) {
+                openRouterArmed = false
+                inExternalSignIn = false
+            }
             prunePrewarmHistory(view)
             canGoBack = view.canGoBack()
         }

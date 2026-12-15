@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { writeAtomically } from './atomic-write.js';
 import { checkArt } from './check.js';
 import { encoderMismatches } from './codec.js';
 import { deriveAsset, isDerived, staleLayerBoxes } from './derive.js';
@@ -245,10 +246,4 @@ export function writeManifest(path, manifest) {
     return true;
 }
 
-/** A reader never sees half a file: the bytes go to a temporary file beside the target, which then replaces it. */
-export function writeAtomically(path, bytes) {
-    mkdirSync(dirname(path), { recursive: true });
-    const temporary = `${path}.${process.pid}.tmp`;
-    writeFileSync(temporary, bytes);
-    renameSync(temporary, path);
-}
+export { writeAtomically };

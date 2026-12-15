@@ -147,4 +147,36 @@ class BashScriptRunnerTest {
         assertEquals(listOf("group:15"), launched.single().signals)
         assertTrue(launched.single().released)
     }
+
+    @Test
+    fun boundsQueuedOutputWhenACancelledScriptFloodsStdoutDuringGracePeriod() {
+        val cancel = CancellationSignal()
+        val flooded = BashScriptRunner.MAX_QUEUED_LINES + 500
+        configure = { process ->
+            process.groupTermExits = false
+            Thread {
+                process.print("trigger")
+                while ("group:15" !in process.signals && !process.isGone()) {
+                    Thread.sleep(1)
+                }
+                val burst = buildString {
+                    for (index in 1..flooded) {
+                        append("burst-").append(index).append('\n')
+                    }
+                }
+                process.write(burst)
+            }.start()
+        }
+        val lines = mutableListOf<String>()
+
+        val code = runner.run(script, emptyList(), File("/files"), { line ->
+            lines += line
+            if (line == "trigger") cancel.cancel()
+        }, cancel)
+
+        assertEquals(128 + Signals.SIGKILL, code)
+        assertTrue(lines.size <= BashScriptRunner.MAX_QUEUED_LINES + 1)
+        assertEquals("burst-$flooded", lines.last())
+        assertFalse(lines.contains("burst-1"))
+    }
 }
