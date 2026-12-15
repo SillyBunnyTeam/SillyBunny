@@ -389,7 +389,7 @@ describe('extensions.js Wave 4 fixes', () => {
         expect(errorSpy).not.toHaveBeenCalledWith(expect.any(TypeError));
     });
 
-    test('showExtensionsDetails resets waitingForSave in finally when saveSettings rejects on close', async () => {
+    test('showExtensionsDetails resets waitingForSave in finally and does not reload when saveSettings resolves false on close', async () => {
         document.body.innerHTML = '<div id="leftSendForm"></div><button id="extensions_details"></button>';
         const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
         const popupInstances = [];
@@ -408,11 +408,8 @@ describe('extensions.js Wave 4 fixes', () => {
         });
 
         let shouldFailSave = true;
-        const saveSettings = jest.fn(async () => {
-            if (shouldFailSave) {
-                throw new Error('disk full');
-            }
-        });
+        // The real saveSettings catches its own errors and resolves false when `returnResult` is set.
+        const saveSettings = jest.fn(async () => !shouldFailSave);
         const reloadMock = jest.fn();
         Object.defineProperty(globalThis, 'location', {
             configurable: true,
@@ -516,9 +513,13 @@ describe('extensions.js Wave 4 fixes', () => {
         await flushMicrotasks(15);
         expect(reloadMock).not.toHaveBeenCalled();
 
+        const failedSaveCalls = saveSettings.mock.calls.length;
+        expect(saveSettings).toHaveBeenLastCalledWith(0, { returnResult: true });
+
         shouldFailSave = false;
         expect(await onClosing()).toBe(true);
-        expect(errorSpy).toHaveBeenCalled();
+        expect(saveSettings.mock.calls.length).toBe(failedSaveCalls + 1);
+        expect(errorSpy).not.toHaveBeenCalled();
     });
 
     test('initExtensions does not flash an empty wand button and syncs visibility in both directions without watching document.head', async () => {

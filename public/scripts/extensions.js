@@ -1956,13 +1956,19 @@ async function showExtensionsDetails() {
 
                     if (stateChanged) {
                         toast = toastr.info(t`The page will be reloaded shortly...`, t`Extensions state changed`);
+                        let saved = false;
                         try {
-                            await saveSettings();
+                            // saveSettings catches its own errors and resolves false, so the result is the only failure signal.
+                            saved = await saveSettings(0, { returnResult: true }) === true;
+                        } catch (error) {
+                            console.error('Could not save extension settings:', error);
+                        }
+
+                        if (saved) {
                             stateChanged = false;
                             requiresReload = true;
-                        } catch (error) {
+                        } else {
                             requiresReload = false;
-                            console.error('Could not save extension settings:', error);
                             toastr.error(t`Could not save extension settings. See console for details.`);
                         }
                     }
