@@ -177,34 +177,44 @@ router.post('/recover-step2', async (request, response) => {
         }
 
         const ip = getIpAddress(request, PREFER_REAL_IP_HEADER);
-        // SillyBunny: consume before async lookups and serialize per IP so concurrent bursts cannot bypass recoverLimiter or reuse one code twice.
-        await recoverLimiter.consume(ip);
-
+        // SillyBunny: serialize per IP so concurrent bursts cannot all pass the limit check before a failure is counted, or reuse one code twice.
         const outcome = await withRateLimitLock(recoverLocks, ip, async () => {
+            const rateLimit = await recoverLimiter.get(ip);
+
+            if (rateLimit !== null && rateLimit.consumedPoints > recoverLimiter.points) {
+                throw rateLimit;
+            }
+
+            // SillyBunny: count each failed attempt, and only a failed attempt, so a correct code spends no point.
+            const fail = async (status, body) => {
+                await recoverLimiter.consume(ip);
+                return { status, body };
+            };
+
             /** @type {import('../users.js').User} */
             const user = await storage.getItem(toKey(request.body.handle));
 
             if (!user) {
                 console.error('Recover step 2 failed: User', request.body.handle, 'not found');
                 if (DISCREET_LOGIN) {
-                    return { status: 403, body: { error: 'Incorrect code' } };
+                    return fail(403, { error: 'Incorrect code' });
                 }
-                return { status: 404, body: { error: 'User not found' } };
+                return fail(404, { error: 'User not found' });
             }
 
             if (!user.enabled) {
                 console.warn('Recover step 2 failed: User', user.handle, 'is disabled');
                 if (DISCREET_LOGIN) {
-                    return { status: 403, body: { error: 'Incorrect code' } };
+                    return fail(403, { error: 'Incorrect code' });
                 }
-                return { status: 403, body: { error: 'User is disabled' } };
+                return fail(403, { error: 'User is disabled' });
             }
 
             const mfaCode = MFA_CACHE.get(user.handle);
 
             if (!mfaCode || !timingSafeEqualStrings(request.body.code, mfaCode)) {
                 console.warn('Recover step 2 failed: Incorrect code');
-                return { status: 403, body: { error: 'Incorrect code' } };
+                return fail(403, { error: 'Incorrect code' });
             }
 
             // SillyBunny: consume the recovery code synchronously before any await so concurrent cross-IP requests cannot reuse it.
