@@ -13,6 +13,7 @@ function optionValues(documentHtml, id) {
 
 describe('Connections model selects list the default of their setting', () => {
     test.each([
+        ['cohere_model', 'model_cohere_select'],
         ['moonshot_model', 'model_moonshot_select'],
         ['pollinations_model', 'model_pollinations_select'],
     ])('%s is an option of #%s', (setting, id) => {

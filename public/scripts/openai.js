@@ -602,7 +602,7 @@ const default_settings = {
     vertexai_model: 'gemini-3.8-flash',
     ai21_model: 'jamba-large',
     mistralai_model: 'mistral-large-latest',
-    cohere_model: 'command-r-plus',
+    cohere_model: 'command-r-plus-08-2024', // SillyBunny: a model that #model_cohere_select lists because the retired command-r-plus cannot be picked back once changed.
     perplexity_model: 'sonar-pro',
     groq_model: 'llama-3.3-70b-versatile',
     chutes_model: 'deepseek-ai/DeepSeek-V3-0324',
