@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import * as acorn from 'acorn';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,19 +32,20 @@ const SKIPPED_FOLDERS = new Set([
     'cache',
 ]);
 
-// Vendored code is neither a SillyBunny module nor a caller of one because changing it adds diff to future vendor updates.
-const VENDORED_FOLDERS = [
+// Library code cannot import a SillyBunny module, and its bundles are large, so it is neither a module nor a caller.
+const LIBRARY_FOLDERS = [
     'public/lib/',
     'public/scripts/extensions/sillybunny-debugger/lib/',
+];
+// Vendored extensions are not SillyBunny modules, and changing them adds diff to future vendor updates. They still import
+// SillyBunny helpers, so they stay callers, as Quick Image Gen and third-party extensions do.
+const VENDORED_FOLDERS = [
     'public/scripts/extensions/guided-generations/',
     'public/scripts/extensions/input-history/',
-];
-// Keep Quick Image Gen and third-party extensions as callers because they can import SillyBunny helpers, while excluding them from unused-export checks.
-const NOT_MODULE_FOLDERS = [
-    ...VENDORED_FOLDERS,
     'public/scripts/extensions/quick-image-gen/',
     'public/scripts/extensions/third-party/',
 ];
+const NOT_MODULE_FOLDERS = [...LIBRARY_FOLDERS, ...VENDORED_FOLDERS];
 
 const MODULE_ROOTS = ['public/scripts/', 'src/'];
 const IN_CHAT_AGENTS_FOLDER = 'public/scripts/extensions/in-chat-agents/';
@@ -198,27 +200,27 @@ function isTestCaller(relativePath) {
         || relativePath.startsWith('scripts/art/test-support/');
 }
 
-function listFiles(folder, isCaller, found) {
-    if (!fs.existsSync(path.join(repoRoot, folder))) {
+function listFiles(folder, isCaller, found, root = repoRoot) {
+    if (!fs.existsSync(path.join(root, folder))) {
         return found;
     }
-    for (const entry of fs.readdirSync(path.join(repoRoot, folder), { withFileTypes: true })) {
+    for (const entry of fs.readdirSync(path.join(root, folder), { withFileTypes: true })) {
         if (SKIPPED_FOLDERS.has(entry.name) || entry.isSymbolicLink()) {
             continue;
         }
         const relativePath = `${folder}/${entry.name}`;
         if (entry.isDirectory()) {
-            listFiles(relativePath, isCaller, found);
-        } else if (isCaller(relativePath) && !startsWithAny(relativePath, VENDORED_FOLDERS) && relativePath !== thisFile) {
+            listFiles(relativePath, isCaller, found, root);
+        } else if (isCaller(relativePath) && !startsWithAny(relativePath, LIBRARY_FOLDERS) && relativePath !== thisFile) {
             found.push(relativePath);
         }
     }
     return found;
 }
 
-function listRootFiles(isCaller) {
+function listRootFiles(isCaller, root = repoRoot) {
     const found = [];
-    for (const entry of fs.readdirSync(repoRoot, { withFileTypes: true })) {
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
         if (!entry.isFile() || entry.isSymbolicLink()) {
             continue;
         }
@@ -1170,16 +1172,16 @@ function analyzeGraph({ files, isModule, isTest, buildToolContracts = new Map() 
     return { exportsByModule, htmlScriptTargets, testsOnly, totallyUnused, usage };
 }
 
-function scanRepository() {
+function scanRepository(root = repoRoot) {
     const isSource = relativePath => CALLER_EXTENSIONS.test(relativePath) || EXTENSION_MANIFEST.test(relativePath);
     const callerFiles = [
-        ...listRootFiles(relativePath => CALLER_EXTENSIONS.test(relativePath)),
-        ...CALLER_ROOTS.flatMap(root => listFiles(root, isSource, [])),
-        ...listFiles(ANDROID_ROOT, relativePath => ANDROID_CALLER_EXTENSIONS.test(relativePath), []),
+        ...listRootFiles(relativePath => CALLER_EXTENSIONS.test(relativePath), root),
+        ...CALLER_ROOTS.flatMap(callerRoot => listFiles(callerRoot, isSource, [], root)),
+        ...listFiles(ANDROID_ROOT, relativePath => ANDROID_CALLER_EXTENSIONS.test(relativePath), [], root),
     ];
     const files = new Map();
     for (const relativePath of callerFiles) {
-        files.set(relativePath, fs.readFileSync(path.join(repoRoot, relativePath), 'utf8'));
+        files.set(relativePath, fs.readFileSync(path.join(root, relativePath), 'utf8'));
     }
     return {
         callerFiles: new Set(callerFiles),
@@ -1378,6 +1380,30 @@ describe('exports of SillyBunny modules', () => {
         expect(scan.htmlScriptTargets.has('public/script.js')).toBe(true);
         for (const folder of ['coverage', 'playwright-report', 'test-results']) {
             expect(SKIPPED_FOLDERS.has(folder)).toBe(true);
+        }
+    });
+
+    test('a vendored extension counts as a caller of the modules that it imports', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-unused-exports-'));
+        const write = (relativePath, text) => {
+            fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true });
+            fs.writeFileSync(path.join(root, relativePath), text);
+        };
+        try {
+            write('public/scripts/sillybunny-menus.js', 'export function openActionMenu() {}\nexport function createButtonRow() {}\nexport function neverCalled() {}\n');
+            write('public/scripts/extensions/guided-generations/index.js', 'import { openActionMenu } from \'../../sillybunny-menus.js\';\nopenActionMenu();\n');
+            write('public/scripts/extensions/input-history/index.js', 'import { createButtonRow } from \'../../sillybunny-menus.js\';\ncreateButtonRow();\n');
+            write('public/lib/vendor.js', 'import { neverCalled } from \'../scripts/sillybunny-menus.js\';\nneverCalled();\n');
+
+            const fixtureScan = scanRepository(root);
+
+            expect(fixtureScan.exportsByModule.has('public/scripts/extensions/guided-generations/index.js')).toBe(false);
+            expect(fixtureScan.callerFiles.has('public/lib/vendor.js')).toBe(false);
+            expect(fixtureScan.totallyUnused).toEqual([
+                { file: 'public/scripts/sillybunny-menus.js', name: 'neverCalled' },
+            ]);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
         }
     });
 });
