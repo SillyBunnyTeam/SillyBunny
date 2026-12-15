@@ -521,7 +521,7 @@ describe('server auth and security hardening', () => {
                     body: JSON.stringify({ handle: 'erin', newPassword: 'erin-pass-2' }),
                 });
                 expect(changeRes.status).toBe(204);
-                expect(sessionAuth.validateSession(erinToken1)).toBeNull();
+                expect(await sessionAuth.validateActiveSession(erinToken1)).toBeNull();
                 expect(await hitProtected(erinToken1)).toBe(401);
                 expect(await hitProtected(aliceToken)).toBe(200);
 
@@ -595,12 +595,14 @@ describe('server auth and security hardening', () => {
                 tokens.push(sessionAuth.createSession(`user-${i}`));
             }
             for (let i = 0; i < 5; i++) {
-                expect(sessionAuth.validateSession(tokens[i])).toBeNull();
+                expect(await sessionAuth.validateActiveSession(tokens[i])).toBeNull();
             }
-            expect(sessionAuth.validateSession(tokens[5])).not.toBeNull();
-            expect(sessionAuth.validateSession(tokens[1004])).not.toBeNull();
+            expect(await sessionAuth.validateActiveSession(tokens[5])).not.toBeNull();
+            expect(await sessionAuth.validateActiveSession(tokens[1004])).not.toBeNull();
 
-            sessionAuth.invalidateAllBearerSessions();
+            for (const token of tokens) {
+                sessionAuth.destroySession(token);
+            }
             const baseNow = Date.UTC(2026, 5, 1, 0, 0, 0);
             const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(baseNow);
             const expiredToken = sessionAuth.createSession('old-user');
@@ -609,9 +611,9 @@ describe('server auth and security hardening', () => {
             for (let i = 0; i < 1000; i++) {
                 freshTokens.push(sessionAuth.createSession(`fresh-${i}`));
             }
-            expect(sessionAuth.validateSession(expiredToken)).toBeNull();
-            expect(sessionAuth.validateSession(freshTokens[0])).not.toBeNull();
-            expect(sessionAuth.validateSession(freshTokens[999])).not.toBeNull();
+            expect(await sessionAuth.validateActiveSession(expiredToken)).toBeNull();
+            expect(await sessionAuth.validateActiveSession(freshTokens[0])).not.toBeNull();
+            expect(await sessionAuth.validateActiveSession(freshTokens[999])).not.toBeNull();
         });
     });
 

@@ -6,7 +6,6 @@ import {
     ENTITY_LAST_CHAT_FILE,
     getEntityLastChat,
     importEntityLastChat,
-    prepareEntityLastChatMoveAsync,
     readEntityLastChats,
     removeEntityLastChatAsync,
     rollbackEntityLastChatMoveAsync,
@@ -77,13 +76,17 @@ describe('entity last chat metadata', () => {
         const userRoot = createUserRoot();
         await setEntityLastChatAsync(userRoot, 'Alice.png', 'Alice - 2026-07-31');
 
-        expect(await prepareEntityLastChatMoveAsync(userRoot, 'Alice.png', 'Alicia.png')).toBe('Alice - 2026-07-31');
+        const moved = await stageEntityLastChatMoveAsync(userRoot, 'Alice.png', 'Alicia.png');
+        await removeEntityLastChatAsync(userRoot, 'Alice.png');
+
+        expect(moved.chatName).toBe('Alice - 2026-07-31');
         expect(getEntityLastChat(userRoot, 'Alice.png')).toBeUndefined();
         expect(getEntityLastChat(userRoot, 'Alicia.png')).toBe('Alice - 2026-07-31');
 
         // A card that predates the sidecar has no entry to move, so the value
         // embedded in the card is adopted instead.
-        expect(await prepareEntityLastChatMoveAsync(userRoot, 'Bob.png', 'Bobby.png', 'Bob - 2026-07-30')).toBe('Bob - 2026-07-30');
+        const adopted = await stageEntityLastChatMoveAsync(userRoot, 'Bob.png', 'Bobby.png', 'Bob - 2026-07-30');
+        expect(adopted.chatName).toBe('Bob - 2026-07-30');
         expect(getEntityLastChat(userRoot, 'Bobby.png')).toBe('Bob - 2026-07-30');
     });
 
@@ -153,7 +156,7 @@ describe('entity last chat metadata', () => {
         expect(() => getEntityLastChat(userRoot, '')).toThrow(TypeError);
         await expect(setEntityLastChatAsync(userRoot, null, 'chat')).rejects.toThrow(TypeError);
         await expect(removeEntityLastChatAsync(userRoot, undefined)).rejects.toThrow(TypeError);
-        await expect(prepareEntityLastChatMoveAsync(userRoot, 'Alice.png', '')).rejects.toThrow(TypeError);
+        await expect(stageEntityLastChatMoveAsync(userRoot, 'Alice.png', '')).rejects.toThrow(TypeError);
     });
 
     test('concurrent A -> B -> A setEntityLastChatAsync writes preserve FIFO order without bypassing the queue', async () => {

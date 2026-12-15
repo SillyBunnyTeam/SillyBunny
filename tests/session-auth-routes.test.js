@@ -137,7 +137,7 @@ describe('POST /api/auth/login', () => {
         const reply = await login(base, { username: USERNAME, password: PASSWORD });
 
         expect(reply.status).toBe(200);
-        expect(sessionAuth.validateSession(reply.body.token)?.username).toBe(USERNAME);
+        expect((await sessionAuth.validateActiveSession(reply.body.token))?.username).toBe(USERNAME);
     }, MODULE_RELOAD_TIMEOUT_MS);
 
     test('answers 401 to wrong credentials and gives no token', async () => {
@@ -307,7 +307,7 @@ describe('whitelist checks on the session routes', () => {
         const reply = await post(base, '/api/auth/logout', {}, { Authorization: `Bearer ${token}` });
 
         expect(reply.status).toBe(403);
-        expect(sessionAuth.validateSession(token)).not.toBeNull();
+        expect(await sessionAuth.validateActiveSession(token)).not.toBeNull();
     }, MODULE_RELOAD_TIMEOUT_MS);
 
     test('a request for a host outside the host whitelist gets the host page before its credentials are read', async () => {
@@ -331,7 +331,7 @@ describe('POST /api/auth/logout', () => {
         const reply = await post(base, '/api/auth/logout', {}, { Authorization: `Bearer ${body.token}` });
 
         expect(reply).toMatchObject({ status: 200, body: { success: true } });
-        expect(sessionAuth.validateSession(body.token)).toBeNull();
+        expect(await sessionAuth.validateActiveSession(body.token)).toBeNull();
     }, MODULE_RELOAD_TIMEOUT_MS);
 });
 

@@ -40,49 +40,49 @@ describe('session auth', () => {
             expect(first).not.toBe(second);
         });
 
-        test('validateSession returns the username and an expiry 480 minutes ahead by default', () => {
+        test('validateActiveSession returns the username and an expiry 480 minutes ahead by default', async () => {
             jest.spyOn(Date, 'now').mockReturnValue(FIXED_TIME);
 
             const token = sessionAuth.createSession('alice');
 
-            expect(sessionAuth.validateSession(token)).toEqual({
+            expect(await sessionAuth.validateActiveSession(token)).toEqual({
                 username: 'alice',
                 expires: FIXED_TIME + 480 * MINUTE_MS,
             });
         });
 
-        test('a session stays valid until its expiry time', () => {
+        test('a session stays valid until its expiry time', async () => {
             const now = jest.spyOn(Date, 'now').mockReturnValue(FIXED_TIME);
             const token = sessionAuth.createSession('alice');
 
             now.mockReturnValue(FIXED_TIME + 480 * MINUTE_MS);
 
-            expect(sessionAuth.validateSession(token)).not.toBeNull();
+            expect(await sessionAuth.validateActiveSession(token)).not.toBeNull();
         });
 
-        test('an expired session is rejected and removed', () => {
+        test('an expired session is rejected and removed', async () => {
             const now = jest.spyOn(Date, 'now').mockReturnValue(FIXED_TIME);
             const token = sessionAuth.createSession('alice');
 
             now.mockReturnValue(FIXED_TIME + 480 * MINUTE_MS + 1);
-            expect(sessionAuth.validateSession(token)).toBeNull();
+            expect(await sessionAuth.validateActiveSession(token)).toBeNull();
 
             now.mockReturnValue(FIXED_TIME);
-            expect(sessionAuth.validateSession(token)).toBeNull();
+            expect(await sessionAuth.validateActiveSession(token)).toBeNull();
         });
 
-        test('an unknown token is rejected', () => {
-            expect(sessionAuth.validateSession('unknown-token')).toBeNull();
+        test('an unknown token is rejected', async () => {
+            expect(await sessionAuth.validateActiveSession('unknown-token')).toBeNull();
         });
 
-        test('destroySession ends only the given session', () => {
+        test('destroySession ends only the given session', async () => {
             const ended = sessionAuth.createSession('alice');
             const kept = sessionAuth.createSession('bob');
 
             sessionAuth.destroySession(ended);
 
-            expect(sessionAuth.validateSession(ended)).toBeNull();
-            expect(sessionAuth.validateSession(kept)?.username).toBe('bob');
+            expect(await sessionAuth.validateActiveSession(ended)).toBeNull();
+            expect((await sessionAuth.validateActiveSession(kept))?.username).toBe('bob');
         });
 
         test('destroySession accepts an unknown token', () => {
@@ -91,14 +91,14 @@ describe('session auth', () => {
     });
 
     test('sessionAuth.durationMinutes sets the session length', async () => {
-        const { createSession, validateSession } = await loadSessionAuth({ SILLYTAVERN_SESSIONAUTH_DURATIONMINUTES: '15' });
+        const { createSession, validateActiveSession } = await loadSessionAuth({ SILLYTAVERN_SESSIONAUTH_DURATIONMINUTES: '15' });
         const now = jest.spyOn(Date, 'now').mockReturnValue(FIXED_TIME);
 
         const token = createSession('alice');
-        expect(validateSession(token)?.expires).toBe(FIXED_TIME + 15 * MINUTE_MS);
+        expect((await validateActiveSession(token))?.expires).toBe(FIXED_TIME + 15 * MINUTE_MS);
 
         now.mockReturnValue(FIXED_TIME + 15 * MINUTE_MS + 1);
-        expect(validateSession(token)).toBeNull();
+        expect(await validateActiveSession(token)).toBeNull();
     });
 
     test.each([

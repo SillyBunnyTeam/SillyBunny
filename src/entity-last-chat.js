@@ -132,33 +132,6 @@ function readEntry(scope, id) {
     return Object.hasOwn(scope.entries, id) ? scope.entries[id] : undefined;
 }
 
-function applyPrepareMove(scope, oldId, newId, fallback) {
-    const chatName = normalizeChatName(readEntry(scope, oldId)) || normalizeChatName(fallback);
-    delete scope.entries[oldId];
-    if (chatName) {
-        scope.entries[newId] = chatName;
-    } else {
-        delete scope.entries[newId];
-    }
-    return chatName || undefined;
-}
-
-/**
- * Carries a character's last-opened chat across a rename, under the sidecar lock.
- * @param {string} userRoot User data root.
- * @param {string} oldId Previous avatar filename.
- * @param {string} newId New avatar filename.
- * @param {string} [fallback] Chat name to adopt when the old ID was not indexed.
- * @returns {Promise<string|undefined>} Chat name assigned to the new ID.
- */
-export async function prepareEntityLastChatMoveAsync(userRoot, oldId, newId, fallback) {
-    if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId) {
-        throw new TypeError('Entity last-chat moves require non-empty string IDs.');
-    }
-
-    return updateStoreAsync(userRoot, scope => applyPrepareMove(scope, oldId, newId, fallback));
-}
-
 function applyStageMove(scope, oldId, newId, fallback) {
     const previousOldChat = readEntry(scope, oldId);
     const previousNewChat = readEntry(scope, newId);
