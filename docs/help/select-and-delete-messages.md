@@ -1,8 +1,8 @@
 ---
-description: Select one or more messages and delete them
+description: Bulk select one or more messages for deletion
 ---
 
-You can delete a single message, or many messages at once. This can be useful if a chat took a wrong turn and you want to rewind it, or if a few bad replies clutter the history. To explain: your model no longer reads a message once you delete it. Please note that you can't undo this, so be careful!
+You can delete many messages at once using the bulk delete action. This can be useful if a chat took a wrong turn and you want to rewind it back to a certain point, or if you wish to remove a few bad replies cluttering the history. Your model will no longer read a message once you delete it. Please note that you can't undo this, so be careful!
 
 ## Steps
 
