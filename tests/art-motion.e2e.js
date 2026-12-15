@@ -493,7 +493,8 @@ for (const { name, options } of VIEWPORTS) {
             await page.evaluate(() => { window.closing = document.querySelector('dialog.sb-dialog-host[open] .sbArtFigure[data-sb-art-placeholder="about-reisen"]'); });
             await page.keyboard.press('Escape');
             await expect(page.locator('dialog.sb-dialog-host[open]')).toHaveCount(0);
-            await expect.poll(() => page.evaluate(() => window.closing.dataset.sbArtMotion)).toBe('still');
+            // A panel that leaves the document is stopped for good (the attribute goes), not paused (`still`).
+            await expect.poll(() => page.evaluate(() => window.closing.dataset.sbArtMotion)).toBeUndefined();
         });
     });
 }
