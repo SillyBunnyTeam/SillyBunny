@@ -7,7 +7,30 @@
         "**/*.png": "Binary: git has no text hunks to compare.",
         "**/*.ico": "Binary: git has no text hunks to compare."
     },
-    "movedFrom": {},
+    "movedFrom": {
+        "tests/e2e/ci/sample.e2e.js": "tests/sample.e2e.js",
+        "tests/support/util/mock-server.js": "tests/util/mock-server.js",
+        "tests/unit/chat/chat-info.test.js": "tests/chat-info.test.js",
+        "tests/unit/chat/chat-integrity.test.js": "tests/chat-integrity.test.js",
+        "tests/unit/ci/mock-server.test.js": "tests/mock-server.test.js",
+        "tests/unit/connections/google-models.test.js": "tests/google-models.test.js",
+        "tests/unit/connections/nai-settings.test.js": "tests/nai-settings.test.js",
+        "tests/unit/connections/pollinations.test.js": "tests/pollinations.test.js",
+        "tests/unit/connections/prompt-converters.test.js": "tests/prompt-converters.test.js",
+        "tests/unit/connections/secret-inputs.test.js": "tests/secret-inputs.test.js",
+        "tests/unit/connections/stable-diffusion.test.js": "tests/stable-diffusion.test.js",
+        "tests/unit/data/byaf-import.test.js": "tests/byaf-import.test.js",
+        "tests/unit/data/charx-assets.test.js": "tests/charx-assets.test.js",
+        "tests/unit/data/chat-backups.test.js": "tests/chat-backups.test.js",
+        "tests/unit/data/tavern-card-validator.test.js": "tests/tavern-card-validator.test.js",
+        "tests/unit/extensions/extensions-discover.test.js": "tests/extensions-discover.test.js",
+        "tests/unit/server/config-init.test.js": "tests/config-init.test.js",
+        "tests/unit/server/private-request-filter.test.js": "tests/private-request-filter.test.js",
+        "tests/unit/server/search-visit.test.js": "tests/search-visit.test.js",
+        "tests/unit/server/util-fs.test.js": "tests/util-fs.test.js",
+        "tests/unit/server/util-pure.test.js": "tests/util-pure.test.js",
+        "tests/unit/server/util.test.js": "tests/util.test.js"
+    },
     "unmarked": {
         ".dockerignore": {
             "3ad1f3be1ce7": "- Update-Instructions.txt"
@@ -2199,31 +2222,6 @@
             "3fd17cbe7f92": "- 'playwright',",
             "1302741ce4c7": "},"
         },
-        "tests/unit/data/byaf-import.test.js": {
-            "88bd2b0a1063": "import { fileURLToPath } from 'node:url';",
-            "ab2139483acf": "images: [{ path: imagePath, label: '' }],",
-            "0f606e2ddcd5": "});"
-        },
-        "tests/unit/data/chat-backups.test.js": {
-            "726289ba2f98": "import { fileURLToPath } from 'node:url';"
-        },
-        "tests/unit/chat/chat-info.test.js": {
-            "726289ba2f98": "import { fileURLToPath } from 'node:url';",
-            "dd4b8c8b6fe8": "test('reports unreadable chats without breaking the remaining scan', a"
-        },
-        "tests/unit/chat/chat-integrity.test.js": {
-            "726289ba2f98": "import { fileURLToPath } from 'node:url';",
-            "03074e1a078a": "async function saveWithIntegrity(chatData, options) {",
-            "38886c3b7a52": "test('preserves legacy leading blank lines on an unchanged save', asyn"
-        },
-        "tests/unit/server/config-init.test.js": {
-            "fa5f749f3e90": "import { fileURLToPath } from 'node:url';",
-            "159f41c36612": "});"
-        },
-        "tests/unit/extensions/extensions-discover.test.js": {
-            "64fadbe2c8da": "import { fileURLToPath } from 'node:url';",
-            "3b7b4c4e55e0": "const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.u"
-        },
         "tests/frontend/MacroEngine.e2e.js": {
             "0bd2f6bc708d": "test('should remove empty comments without a matching closing block', ",
             "9f848145b463": "expect(testWarnings).toHaveLength(2);",
@@ -2243,19 +2241,42 @@
         "tests/frontend/MacroStoryString.e2e.js": {
             "4fa1750ceffc": "test.beforeEach(testSetup.awaitST);"
         },
+        "tests/support/util/mock-server.js": {
+            "97a5298406ce": "import { readAllChunks, tryParse } from '../../../src/util.js';",
+            "a45a3edecb5d": "* Handles models endpoint requests.",
+            "309fd222971e": "* Handles Interactions API requests.",
+            "dc093275ccd1": "} else if (req.method === 'GET' && req.url === '/v1/models') {",
+            "853751b3343b": "const address = this.server.address();"
+        },
+        "tests/unit/chat/chat-info.test.js": {
+            "de35787f0254": "import { fileURLToPath } from 'node:url';",
+            "3198c1e090b0": "chats = await import('../../../src/endpoints/chats.js');",
+            "dd4b8c8b6fe8": "test('reports unreadable chats without breaking the remaining scan', a"
+        },
+        "tests/unit/chat/chat-integrity.test.js": {
+            "de35787f0254": "import { fileURLToPath } from 'node:url';",
+            "3198c1e090b0": "chats = await import('../../../src/endpoints/chats.js');",
+            "03074e1a078a": "async function saveWithIntegrity(chatData, options) {",
+            "38886c3b7a52": "test('preserves legacy leading blank lines on an unchanged save', asyn"
+        },
         "tests/unit/ci/mock-server.test.js": {
-            "1c75dbedd7d3": "/* eslint-disable playwright/no-duplicate-hooks */",
+            "39ddb878fbe6": "/* eslint-disable playwright/no-duplicate-hooks */",
             "7be964d6307b": "const response = await fetch(`http://${mockServer.host}:${mockServer.p"
         },
-        "tests/unit/connections/nai-settings.test.js": {
-            "764447225355": "jest.unstable_mockModule('../public/scripts/i18n.js', () => ({"
+        "tests/unit/connections/google-models.test.js": {
+            "9f567d6925a8": "} from '../../../src/endpoints/backends/google-models.js';"
         },
-        "tests/unit/server/private-request-filter.test.js": {
-            "3f3c07c0b627": "/* eslint-disable playwright/no-duplicate-hooks */",
-            "097f8d4472be": "test.each([",
-            "0e1c51809fe8": "expect(mockNetConnect).not.toHaveBeenCalled();"
+        "tests/unit/connections/nai-settings.test.js": {
+            "36cbb59721c5": "jest.unstable_mockModule('../../../public/script.js', () => ({",
+            "3b854937255e": "jest.unstable_mockModule('../../../public/scripts/power-user.js', () =",
+            "c8f18de5e65e": "} = await import('../../../public/scripts/nai-settings.js'));"
+        },
+        "tests/unit/connections/pollinations.test.js": {
+            "fc29bf8deba9": "jest.unstable_mockModule('../../../src/transformers.js', () => ({ getP",
+            "32a6a0e7b65a": "const { router: speechRouter } = await import('../../../src/endpoints/"
         },
         "tests/unit/connections/prompt-converters.test.js": {
+            "936748ae3d4a": "jest.unstable_mockModule('../../../src/util.js', () => ({",
             "d03e55eb4985": "describe('seedKimiK3PartialReasoning', () => {",
             "8dbb4ba64515": "test('xhigh is 95% of maxTokens (same as max)', () => {",
             "98dd9b961d59": "test('new AI Studio models use Gemini 3 thinking levels', () => {",
@@ -2264,20 +2285,59 @@
             "f4899138bd10": "});"
         },
         "tests/unit/connections/secret-inputs.test.js": {
-            "150bf6c1cf51": "/** @jest-environment jsdom */",
+            "a84ad4636e37": "/** @jest-environment jsdom */",
             "d336964e44d7": "expect(openai.settingsToUpdate.proxy_password).toEqual(['#openai_proxy"
         },
+        "tests/unit/connections/stable-diffusion.test.js": {
+            "310e5dc4dea4": "jest.unstable_mockModule('../../../src/endpoints/secrets.js', () => ({",
+            "be81c94bf6cf": "const { router } = await import('../../../src/endpoints/stable-diffusi"
+        },
+        "tests/unit/data/byaf-import.test.js": {
+            "2828cce3e969": "import { fileURLToPath } from 'node:url';",
+            "ab2139483acf": "images: [{ path: imagePath, label: '' }],",
+            "0f606e2ddcd5": "});"
+        },
+        "tests/unit/data/charx-assets.test.js": {
+            "56ca80f78472": "import { persistCharXAssets } from '../../../src/charx';"
+        },
+        "tests/unit/data/chat-backups.test.js": {
+            "de35787f0254": "import { fileURLToPath } from 'node:url';",
+            "3198c1e090b0": "chats = await import('../../../src/endpoints/chats.js');"
+        },
+        "tests/unit/data/tavern-card-validator.test.js": {
+            "ab760004abee": "import { TavernCardValidator } from '../../../src/validator/TavernCard"
+        },
+        "tests/unit/extensions/extensions-discover.test.js": {
+            "64fadbe2c8da": "import { fileURLToPath } from 'node:url';",
+            "74aa4774476d": "const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.u",
+            "9e4f8589956c": "const { router } = await import('../../../src/endpoints/extensions.js'"
+        },
+        "tests/unit/server/config-init.test.js": {
+            "e8b2416005f9": "import { fileURLToPath } from 'node:url';",
+            "159f41c36612": "});"
+        },
+        "tests/unit/server/private-request-filter.test.js": {
+            "3f3c07c0b627": "/* eslint-disable playwright/no-duplicate-hooks */",
+            "bf1af1266c33": "jest.unstable_mockModule('../../../src/util.js', () => ({",
+            "79a7c18fc9ba": "jest.unstable_mockModule('../../../src/express-common.js', () => ({",
+            "afae5fa242f0": "({ default: initPrivateRequestFilter, getUntrustedRequestAgent } = awa",
+            "097f8d4472be": "test.each([",
+            "0e1c51809fe8": "expect(mockNetConnect).not.toHaveBeenCalled();"
+        },
+        "tests/unit/server/search-visit.test.js": {
+            "d06efc56303d": "({ router } = await import('../../../src/endpoints/search.js'));"
+        },
+        "tests/unit/server/util-fs.test.js": {
+            "373928991b35": "import { getImages } from '../../../src/util';"
+        },
+        "tests/unit/server/util-pure.test.js": {
+            "acb15a937fcf": "} from '../../../src/util';"
+        },
         "tests/unit/server/util.test.js": {
-            "2b13ebfe48b5": "import { EventEmitter, once } from 'node:events';",
+            "b5c522c52de5": "import { EventEmitter, once } from 'node:events';",
             "7b6205f0b4ae": "describe('getRelayedStatus', () => {",
             "340751ae15a1": "test('should report the real status of a provider 401 in a header when",
             "107ae42277a4": "});"
-        },
-        "tests/support/util/mock-server.js": {
-            "a45a3edecb5d": "* Handles models endpoint requests.",
-            "309fd222971e": "* Handles Interactions API requests.",
-            "dc093275ccd1": "} else if (req.method === 'GET' && req.url === '/v1/models') {",
-            "853751b3343b": "const address = this.server.address();"
         },
         "webpack.config.js": {
             "bd4923edcb3d": "function getWebpackRoot({ forceDist = false } = {}) {",
