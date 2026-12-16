@@ -5,6 +5,7 @@ import { createProfileRow, createSelectRow } from '../select-row.js';
 import { TOOLTIP_SELECTOR, getActionLabel, getTooltipText } from '../tooltip-text.js';
 import { focusAutoTarget } from '../touch-focus.js';
 import { bindListFocus } from '../list-focus.js';
+import { importOrReport } from '../../deferred-module.js';
 
 function asElement(source) {
     const root = source?.jquery ? source.get(0) : source;
@@ -298,6 +299,8 @@ export function adoptRegexScriptRow(row) {
 
     const grip = row.querySelector(':scope > .drag-handle');
     grip?.classList.add('ds-entity-row__grip');
+    // A long press on the grip drags the script, so it does not start Selection Mode.
+    grip?.setAttribute('data-sb-own-long-press', '');
 
     const name = row.querySelector('.regex_script_name');
     const text = document.createElement('div');
@@ -362,6 +365,50 @@ export function adoptRegexScriptRow(row) {
         if (getComputedStyle(selection).display !== 'none') selection.click();
         else row.querySelector('.edit_existing_regex').click();
     });
+}
+
+/**
+ * Gives the regex script lists Selection Mode in place of upstream's Bulk Edit. A Select button takes the place of the Bulk Edit
+ * button, which stays in the page, hidden, with its checkboxes and bulk buttons: the actions press those. The mode loads when the
+ * extension is first shown, so that a secondary click or a long press on a script works the first time, and when Select is pressed.
+ * @param {HTMLElement} container The extension's `.regex_settings` block.
+ * @returns {{ button: HTMLElement }|null} Null when the block has no Bulk Edit button to replace.
+ */
+export function armRegexSelection(container) {
+    const bulkEdit = container.querySelector('label[for="regex_bulk_edit"]');
+    if (!(bulkEdit instanceof HTMLElement)) return null;
+    bulkEdit.hidden = true;
+
+    const button = document.createElement('div');
+    button.id = 'regex_select_scripts';
+    button.className = 'menu_button menu_button_icon';
+    const icon = document.createElement('i');
+    icon.className = 'fa-solid fa-check-double';
+    icon.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('small');
+    label.textContent = t`Select`;
+    button.append(icon, label);
+    bulkEdit.after(button);
+
+    let loading = null;
+    /** The mode, built once; a module that failed to load is reported and tried again at the next press. */
+    const load = () => {
+        loading ??= importOrReport(import('../../extensions/regex/sillybunny-selection.js'), 'the regex script selection')
+            .then(module => module?.createRegexSelection({ container, trigger: button }) ?? (loading = null));
+        return loading;
+    };
+    button.addEventListener('click', async () => (await load())?.enter(button));
+    if (typeof IntersectionObserver === 'function') {
+        const visibility = new IntersectionObserver(entries => {
+            if (!entries.some(entry => entry.isIntersecting)) return;
+            visibility.disconnect();
+            void load();
+        });
+        visibility.observe(container);
+    } else {
+        void load();
+    }
+    return { button };
 }
 
 // The injection positions of Summarize and Vector Storage.

@@ -149,10 +149,16 @@ describe('attachSortableKeys: moves', () => {
     test('ignores keys with a modifier other than Alt, and keys from inside a row control', () => {
         const { list, stop } = makeList({ rowHtml: name => `<div data-id="${name}">${name}<input></div>` });
         const row = list.children[1];
-        expect(press(row, 'ArrowDown', { altKey: false, shiftKey: true }).defaultPrevented).toBe(false);
         expect(press(row, 'ArrowDown', { ctrlKey: true }).defaultPrevented).toBe(false);
         expect(press(row, 'ArrowDown', { metaKey: true }).defaultPrevented).toBe(false);
         expect(press(row.querySelector('input'), 'ArrowDown').defaultPrevented).toBe(false);
+        expect(order(list)).toEqual(['A', 'B', 'C', 'D']);
+        expect(stop).not.toHaveBeenCalled();
+    });
+
+    test('Shift with Alt and an arrow key moves no row', () => {
+        const { list, stop } = makeList();
+        press(list.children[1], 'ArrowDown', { shiftKey: true });
         expect(order(list)).toEqual(['A', 'B', 'C', 'D']);
         expect(stop).not.toHaveBeenCalled();
     });
@@ -449,6 +455,21 @@ describe('attachSortableKeys: one tab stop per list', () => {
         press(d, 'ArrowUp', { altKey: false });
         expect(document.activeElement).toBe(c);
         press(c, 'Home', { altKey: false });
+        expect(document.activeElement).toBe(a);
+        expect(order(list)).toEqual(['A', 'B', 'C', 'D']);
+    });
+
+    test('Shift with a move key moves the focus as the key alone does, so that Selection Mode can take the range from the move', () => {
+        const { list } = makeList({ names: ['A', 'B', 'C', 'D'] });
+        const [a, b, c, d] = list.children;
+        a.focus();
+        expect(press(a, 'ArrowDown', { altKey: false, shiftKey: true }).defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(b);
+        press(b, 'End', { altKey: false, shiftKey: true });
+        expect(document.activeElement).toBe(d);
+        press(d, 'ArrowUp', { altKey: false, shiftKey: true });
+        expect(document.activeElement).toBe(c);
+        press(c, 'Home', { altKey: false, shiftKey: true });
         expect(document.activeElement).toBe(a);
         expect(order(list)).toEqual(['A', 'B', 'C', 'D']);
     });
