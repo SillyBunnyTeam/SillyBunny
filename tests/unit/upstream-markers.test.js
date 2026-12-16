@@ -26,7 +26,8 @@ import { dropAmbientGitVariables, isolatedGitEnv } from '../util/isolated-git-en
 
 // Every changed block of a file that SillyTavern has carries a `SillyBunny:` comment. The blocks that lacked one when the
 // check was made are listed in tests/fixtures/upstream-marker-baseline.json, and that list only shrinks. The files are
-// compared with the SillyTavern commit that tests/fixtures/source-size-ceilings.json records, which a sync moves.
+// compared with the SillyTavern commit that tests/fixtures/source-size-ceilings.json records, which a sync moves. A file
+// that SillyBunny moved to another path is listed under `movedFrom` in the same file, with its path at that commit.
 //
 // After a sync, or after a decision that a reviewer has seen, rebuild the baseline from `tests/`:
 //   WRITE_UPSTREAM_MARKER_BASELINE=1 npm run test:unit -- upstream-markers
@@ -319,6 +320,18 @@ describe('a repository with a SillyTavern commit and changes of SillyBunny', () 
         reset();
     });
 
+    test('a file that SillyBunny moved is compared with its copy at the old path when movedFrom names it, and its blocks carry the new path', () => {
+        git('mv', 'public/scripts/chat.js', 'public/scripts/chat-moved.js');
+        write('public/scripts/chat-moved.js', read('public/scripts/chat-moved.js').replace('b2();', 'b2();\n    extra();'));
+        const unlisted = listBlocks(root, commit, EXEMPT);
+        const listed = listBlocks(root, commit, EXEMPT, { 'public/scripts/chat-moved.js': 'public/scripts/chat.js' });
+        git('mv', 'public/scripts/chat-moved.js', 'public/scripts/chat.js');
+        reset();
+
+        expect(unlisted).toEqual([]);
+        expect(listed).toEqual([expect.objectContaining({ file: 'public/scripts/chat-moved.js', marked: false, excerpt: 'extra();' })]);
+    });
+
     test('a marker planted on a listed block makes its entry stale, and the shrunk baseline passes', () => {
         write('src/endpoints/chats.js', read('src/endpoints/chats.js').replace('return 1;', 'return 2;'));
         const baseline = buildBaseline(listBlocks(root, commit, EXEMPT), { upstreamCommit: commit, exempt: {} });
@@ -353,11 +366,11 @@ describe('the changes of SillyBunny to the files of SillyTavern in this reposito
     }
 
     const baseline = readBaseline(repoRoot);
-    const blocks = listBlocks(repoRoot, upstreamCommit, Object.keys(baseline.exempt));
+    const blocks = listBlocks(repoRoot, upstreamCommit, Object.keys(baseline.exempt), baseline.movedFrom);
 
     if (process.env[WRITE_SWITCH]) {
         test(`${WRITE_SWITCH} writes the baseline`, () => {
-            const next = process.env[WRITE_SWITCH] === 'shrink' ? shrinkBaseline(blocks, baseline) : buildBaseline(blocks, { upstreamCommit, exempt: baseline.exempt });
+            const next = process.env[WRITE_SWITCH] === 'shrink' ? shrinkBaseline(blocks, baseline) : buildBaseline(blocks, { upstreamCommit, exempt: baseline.exempt, movedFrom: baseline.movedFrom });
             fs.writeFileSync(path.join(repoRoot, BASELINE_PATH), formatBaseline(next));
 
             expect(fs.existsSync(path.join(repoRoot, BASELINE_PATH))).toBe(true);

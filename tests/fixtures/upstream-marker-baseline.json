@@ -7,6 +7,7 @@
         "**/*.png": "Binary: git has no text hunks to compare.",
         "**/*.ico": "Binary: git has no text hunks to compare."
     },
+    "movedFrom": {},
     "unmarked": {
         ".dockerignore": {
             "3ad1f3be1ce7": "- Update-Instructions.txt"

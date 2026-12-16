@@ -232,19 +232,23 @@ function readFilesAt(repoRoot, commit, files) {
  * The blocks of every file that the working tree changed from SillyTavern's copy at `commit`. Git lists the files, and
  * `blocksOfFile` finds the blocks, so that the keys do not depend on the git version. Git compares the working tree with
  * the commit after its line-ending conversion, so a Windows checkout does not differ in every line, and a change of
- * whitespace or of blank lines alone is not a block. A file that SillyBunny deleted or added is not compared.
+ * whitespace or of blank lines alone is not a block. A file that SillyBunny deleted or added is not compared. A file that
+ * SillyBunny moved is compared when `movedFrom` names it, with its copy at the old path; its blocks carry the new path.
+ * The table is explicit because git's rename detection loses a file that SillyBunny changed in more than half of its lines.
  * @param {string} repoRoot
  * @param {string} commit
  * @param {string[]} exemptPatterns Glob patterns of the files that are not compared.
+ * @param {Record<string, string>} [movedFrom] The path in the tree of each moved file, with its path at `commit`.
  * @returns {Block[]}
  */
-export function listBlocks(repoRoot, commit, exemptPatterns) {
-    const files = execFileSync('git', [
+export function listBlocks(repoRoot, commit, exemptPatterns, movedFrom = {}) {
+    const modified = execFileSync('git', [
         '-C', repoRoot, '-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', '--diff-filter=M', commit,
         '--', '.', ...exemptPatterns.map(pattern => `:(exclude,glob)${pattern}`),
     ], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n').map(clean).filter(Boolean);
-    const upstreamTexts = readFilesAt(repoRoot, commit, files);
-    return files.flatMap((file, index) => {
+    const files = [...modified.map(file => [file, file]), ...Object.entries(movedFrom)];
+    const upstreamTexts = readFilesAt(repoRoot, commit, files.map(([, upstreamFile]) => upstreamFile));
+    return files.flatMap(([file], index) => {
         const ourText = fs.readFileSync(path.join(repoRoot, file), 'utf8');
         return upstreamTexts[index].includes('\0') || ourText.includes('\0') ? [] : blocksOfFile(file, upstreamTexts[index], ourText);
     });
@@ -257,7 +261,7 @@ export function listChangedFiles(repoRoot, commit) {
 }
 
 /**
- * @typedef {{ upstreamCommit: string, exempt: Record<string, string>, unmarked: Record<string, Record<string, string>> }} Baseline
+ * @typedef {{ upstreamCommit: string, exempt: Record<string, string>, movedFrom: Record<string, string>, unmarked: Record<string, Record<string, string>> }} Baseline
  */
 
 /** @param {string} repoRoot @returns {Baseline} */
@@ -283,11 +287,11 @@ function unmarkedByFile(blocks) {
 /**
  * The baseline for the tree as it is.
  * @param {Block[]} blocks
- * @param {{ upstreamCommit: string, exempt: Record<string, string> }} record
+ * @param {{ upstreamCommit: string, exempt: Record<string, string>, movedFrom: Record<string, string> }} record
  * @returns {Baseline}
  */
-export function buildBaseline(blocks, { upstreamCommit, exempt }) {
-    return { upstreamCommit, exempt, unmarked: unmarkedByFile(blocks) };
+export function buildBaseline(blocks, { upstreamCommit, exempt, movedFrom }) {
+    return { upstreamCommit, exempt, movedFrom, unmarked: unmarkedByFile(blocks) };
 }
 
 /**
