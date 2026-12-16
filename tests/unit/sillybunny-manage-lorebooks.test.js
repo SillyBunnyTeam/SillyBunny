@@ -300,3 +300,13 @@ describe('the lorebooks adapter', () => {
         });
     });
 });
+
+describe('the failure sentences of the lorebooks actions', () => {
+    test('say how many of how many lorebooks could not be deleted or exported', async () => {
+        const { createAdapter } = await import('../../public/scripts/sillybunny-manage/adapters/lorebooks.js');
+        const actions = Object.fromEntries(createAdapter('lorebooks').actions.map(action => [action.id, action]));
+        expect(actions.delete.failure(2, 5)).toBe('2 of 5 lorebooks could not be deleted');
+        expect(actions.export.failure(1, 3)).toBe('1 of 3 lorebooks could not be exported');
+    });
+});
+

@@ -140,6 +140,7 @@ export function createAdapter() {
                     const text = [question, t`This cannot be undone.`, linkedSentence(count, keys)].filter(Boolean).join(' ');
                     return { text, confirmLabel: t`Delete` };
                 },
+                failure: (failed, total) => t`${failed} of ${total} lorebooks could not be deleted`,
                 // Deleting the open book leaves it, as the editor's own Delete does, so unsaved edits are asked about once, before the alert.
                 choose: async keys => (keys.includes(getWorldInfoEditorState().name) && !await confirmActiveEditorLeave() ? null : true),
                 run: deleteBooks,
@@ -148,6 +149,7 @@ export function createAdapter() {
                 id: 'export',
                 label: t`Export`,
                 icon: 'fa-solid fa-file-export',
+                failure: (failed, total) => t`${failed} of ${total} lorebooks could not be exported`,
                 run: exportBooks,
             },
         ],

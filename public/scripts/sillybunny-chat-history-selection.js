@@ -172,7 +172,6 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
             } catch (error) {
                 console.error('[SillyBunny] The chat list could not be redrawn.', error);
             }
-            // TODO(copy): the sentence of the toast that says how many chats could not be deleted
             if (failed.length) toastError(t`${failed.length} of ${names.length} chats could not be deleted`);
             return failed;
         });
@@ -202,7 +201,6 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
                     failedNames = names;
                 }
             }
-            // TODO(copy): the sentence of the toast that says how many chats could not be exported
             if (failedNames.length) toastError(t`${failedNames.length} of ${names.length} chats could not be exported`);
             return failedNames;
         });

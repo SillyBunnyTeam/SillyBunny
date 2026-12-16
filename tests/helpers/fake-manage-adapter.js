@@ -67,6 +67,7 @@ export function createFakeAdapter({ names = ['Alpha', 'Beta', 'Gamma'], current 
                     calls.confirm.push(count);
                     return { text: sentence(count), confirmLabel: 'Delete' };
                 },
+                failure: (failed, total) => `${failed} of ${total} items could not be deleted`,
                 async run(keys) {
                     calls.delete.push([...keys]);
                     if (deferred) await deferred;
@@ -88,6 +89,7 @@ export function createFakeAdapter({ names = ['Alpha', 'Beta', 'Gamma'], current 
                 id: 'export',
                 label: 'Export',
                 icon: 'fa-solid fa-file-export',
+                failure: (failed, total) => `${failed} of ${total} items could not be exported`,
                 choose(keys, context) {
                     calls.choose.push({ keys: [...keys], context });
                     return Promise.resolve('zip');

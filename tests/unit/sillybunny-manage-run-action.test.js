@@ -18,6 +18,7 @@ function action(overrides = {}) {
         id: 'delete',
         label: 'Delete',
         confirm: count => ({ text: `Delete ${count}?`, confirmLabel: 'Delete' }),
+        failure: (failed, total) => `${failed} of ${total} things could not be deleted`,
         run: jest.fn(async keys => ({ done: [...keys], failed: [] })),
         ...overrides,
     };
@@ -89,7 +90,7 @@ describe('runAction', () => {
         expect(events).toEqual(['busy', 'idle']);
         expect(outcome).toEqual({ done: [], failed: ['a', 'b'] });
         expect(globalThis.toastr.error).toHaveBeenCalledTimes(1);
-        expect(globalThis.toastr.error.mock.calls[0][0]).toBe('Delete: 2 of 2 failed');
+        expect(globalThis.toastr.error.mock.calls[0][0]).toBe('2 of 2 things could not be deleted');
     });
 
     test('a partial failure keeps what succeeded and toasts the count once', async () => {
@@ -99,7 +100,7 @@ describe('runAction', () => {
         });
         expect(outcome).toEqual({ done: ['a'], failed: ['b', 'c'] });
         expect(globalThis.toastr.error).toHaveBeenCalledTimes(1);
-        expect(globalThis.toastr.error.mock.calls[0][0]).toBe('Delete: 2 of 3 failed');
+        expect(globalThis.toastr.error.mock.calls[0][0]).toBe('2 of 3 things could not be deleted');
     });
 
     test('a key that run reports and that nobody asked for is dropped', async () => {
