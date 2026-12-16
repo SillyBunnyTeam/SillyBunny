@@ -57,7 +57,7 @@ export function getShortcuts() {
 
         // Selection mode: Space toggles inside the mode, and Ctrl+Space also starts it. Ctrl+Space is left out on Apple systems.
         { keys: ['Space'], scope: 'selection', label: t`Toggle Selection` },
-        { keys: ['Ctrl', 'Space'], scope: 'selection', label: t`Toggle Selection` },
+        ...(isApplePlatform() ? [] : [{ keys: ['Ctrl', 'Space'], scope: 'selection', label: t`Toggle Selection` }]),
         { keys: ['Shift', 'Up'], scope: 'selection', label: t`Extend Selection` },
         { keys: ['Shift', 'Down'], scope: 'selection', label: t`Extend Selection` },
         { keys: ['Shift', 'Home'], scope: 'selection', label: t`Extend Selection` },

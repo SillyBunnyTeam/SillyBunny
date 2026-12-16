@@ -58,6 +58,19 @@ describe('Keyboard shortcut registry', () => {
         ]);
     });
 
+    test('leaves Ctrl+Space out of the selection keys on an Apple platform, where it switches the input source', () => {
+        const original = Object.getOwnPropertyDescriptor(navigator, 'platform');
+        Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });
+        try {
+            expect(keysOf('selection')).not.toContain('Ctrl+Space');
+            expect(keysOf('selection')).toContain('Space');
+            expect(keysOf('selection')).toHaveLength(9);
+        } finally {
+            if (original) Object.defineProperty(navigator, 'platform', original);
+            else delete navigator.platform;
+        }
+    });
+
     test('lists the chat hotkeys and the Markdown hotkeys of the hotkey template', () => {
         expect(keysOf('chat')).toEqual([
             'Up', 'Ctrl+Up', 'Left', 'Right', 'Enter', 'Ctrl+Enter', 'Alt+Enter', 'Escape', 'Ctrl+Shift+Up', 'Ctrl+Shift+Down',
