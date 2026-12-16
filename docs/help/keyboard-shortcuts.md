@@ -54,7 +54,7 @@ Note that you can only move a row in a list that you can reorder, and not while 
 | Select All | <kbd>Ctrl</kbd>+<kbd>A</kbd> |
 | Deselect All | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> |
 
-<kbd>Space</kbd> works while you select. To start selecting from a row, press <kbd>Ctrl</kbd>+<kbd>Space</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd> or <kbd>Shift</kbd> with an arrow key. With a mouse, hold <kbd>Ctrl</kbd> and click a row to pick it, or hold <kbd>Shift</kbd> and click to pick a range. On an Apple computer, hold <kbd>⌘</kbd> and click instead. There, <kbd>Ctrl</kbd>+<kbd>Space</kbd> switches the input source, so open the menu of a row and choose **Select**. A Manage window and the regex lists have no row menu, so right-click a row there to start selecting with it (hold <kbd>Ctrl</kbd> and click on an Apple computer). In a chat, selecting starts only from **Select Message** in the menu of a message, so none of these keys or clicks start it there.
+To start mass-selecting from a row, press <kbd>Ctrl</kbd>+<kbd>Space</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd> or <kbd>Shift</kbd> with an arrow key. With a mouse, hold <kbd>Ctrl</kbd> and click a row to pick it, or hold <kbd>Shift</kbd> and click to pick a range. On an Apple device, hold <kbd>⌘</kbd> and click instead; <kbd>Ctrl</kbd>+<kbd>Space</kbd> switches the input source there, so open a row's menu and choose **Select**, or press <kbd>Shift</kbd>+<kbd>F10</kbd> on a row that has no menu.
 
 ## Formatting
 
