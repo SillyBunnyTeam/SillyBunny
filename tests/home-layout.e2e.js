@@ -794,8 +794,9 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP, PHONE, SMAL
 
         sizeFreeTest('Preferences opens Customize from the main menu, before Keyboard Shortcuts, Help and About SillyBunny', async ({ page }) => {
             await menuButton(page).click();
-            const labels = await page.getByRole('menuitem').allTextContents();
-            expect(labels.slice(-4).map(label => label.trim())).toEqual(['Preferences', 'Keyboard Shortcuts', 'Help', 'About SillyBunny']);
+            // The menu is built by a module that the first click loads, so its items come after the click.
+            await expect.poll(async () => (await page.getByRole('menuitem').allTextContents()).slice(-4).map(label => label.trim()))
+                .toEqual(['Preferences', 'Keyboard Shortcuts', 'Help', 'About SillyBunny']);
 
             await page.getByRole('menuitem', { name: 'Preferences', exact: true }).click();
 
