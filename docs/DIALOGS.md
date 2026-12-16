@@ -419,6 +419,17 @@ Rules: [Manage Window](DESIGN.md#manage-window) and [Selection Mode](DESIGN.md#s
   `PRESET_DELETED` for each and one `saveSettingsDebounced()`. Export (not for Chat Completion presets) goes through
   `downloadJsonFiles()` (`sillybunny-manage/export-files.js`): one file, or one ZIP for several. The footer item comes from the
   `manage` option of the preset row (`backend-panels.js`) and of the template row (`sillybunny-backend-pages.js`).
+- **Registered regex presets:** `regex-presets` (`adapters/regex-presets.js`): the list is `extension_settings.regex_presets`, a
+  press chooses the preset through `#regex_presets`, and Delete (the only action) splices the settings, keeps the selected preset
+  unless it went (then the first is selected), saves once and sends `sb:regex-presets-changed`. The Regex extension listens for it
+  (`regex/index.js`, `init()`), draws its select again and applies a preset that took the selection. The footer item comes from
+  `data-sb-manage` and `data-sb-manage-label` on that select (`regex/dropdown.html`).
+- **Inline Selection Mode on upstream rows:** the regex script lists have no Manage window. `armRegexSelection()`
+  (`sillybunny-editor/adapters/utility-dialogs.js`) replaces the Bulk Edit button with Select and loads
+  `extensions/regex/sillybunny-selection.js` the first time the extension is shown. One `createSelectionMode()` covers the three
+  lists, and each action mirrors the selection into the hidden `.regex_bulk_checkbox` inputs and runs the handler of the hidden
+  `#bulk_*` button, whose promise says when upstream has finished. `loadRegexScripts()` sends `sb:regex-scripts-rendered` after it
+  draws the lists, which ends the mode (after an action) or prunes it (otherwise).
 
 ## Side Panels
 
