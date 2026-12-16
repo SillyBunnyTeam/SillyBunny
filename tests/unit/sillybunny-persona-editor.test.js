@@ -4,6 +4,7 @@
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 import { importPersonasModule } from '../util/personas-module-harness.js';
+import { stylesheetHref } from '../util/stylesheet-keys.js';
 
 // Capture real personas.js and real performance-loader.js once before mocking personas.js for editor tests.
 const { eventSource: sharedEventSource, event_types: sharedEventTypes } = await import('../../public/scripts/events.js');
@@ -113,7 +114,14 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-persona-detail.j
     mountPersonaDetail: mountDetail, personaDraftKey: draftKey,
 }), { virtual: true });
 
-const { mountPersonaEditor, openPersonaEditor, preservePersonaOrder, loadPersonaEditorStyles, PERSONA_EDITOR_STYLESHEETS: personaStylesheets } = await import('../../public/scripts/sillybunny-persona-editor.js');
+const { mountPersonaEditor, openPersonaEditor, preservePersonaOrder, loadPersonaEditorStyles } = await import('../../public/scripts/sillybunny-persona-editor.js');
+const personaStylesheets = [
+    { href: stylesheetHref('css/sillybunny-editor-shell.css'), id: 'deferred-editor-shell-css' },
+    { href: stylesheetHref('css/sillybunny-character-editor.css'), id: 'deferred-editor-chrome-css' },
+    { href: stylesheetHref('css/sillybunny-entity-list.css'), id: 'deferred-entity-list-css' },
+    { href: stylesheetHref('css/sillybunny-persona-editor.css'), id: 'deferred-persona-editor-css' },
+    { href: stylesheetHref('css/sillybunny-persona-detail.css'), id: 'deferred-persona-detail-css' },
+];
 const { mountPersonaSettings } = await import('../../public/scripts/sillybunny-persona-settings.js');
 const { eventSource, event_types } = await import('../../public/scripts/events.js');
 const folderStore = await import('../../public/scripts/sillybunny-folders.js');

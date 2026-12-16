@@ -140,9 +140,10 @@ describe('recovery limiter', () => {
         expect(await harness.account(MEMBER.handle)).toEqual(before);
     });
 
-    test('step 2 spends no point on a correct code, so a client at the limit can still recover', async () => {
+    test('step 2 spends no point on a correct code, so a client one request below the limit can still recover', async () => {
         const client = clientWithOwnAddress();
-        await repeat(MAX_ATTEMPTS, () => requestCode(client, OPEN_MEMBER.handle));
+        // The recover limiter locks at the count that the config names, as the reset limiter does, so a client at the limit is refused.
+        await repeat(MAX_ATTEMPTS - 1, () => requestCode(client, OPEN_MEMBER.handle));
         const code = lastLoggedCode();
 
         const success = await client.post('/api/users/recover-step2', { handle: OPEN_MEMBER.handle, code });

@@ -10,6 +10,7 @@ const ENDPOINTS_DIR = fileURLToPath(new URL('../src/endpoints/', import.meta.url
 const OWN_STATUS_FILES = new Set([
     'backgrounds.js',
     'backups.js',
+    'characters.js',
     'chats.js',
     'content-manager.js',
     'server-admin.js',
@@ -17,6 +18,8 @@ const OWN_STATUS_FILES = new Set([
     'sillybunny-conversation.js',
     'sillybunny-managed-content.js',
     'themes.js',
+    'users-private.js',
+    'users-public.js',
 ]);
 
 function listFiles(dir) {

@@ -32,7 +32,7 @@ const STYLESHEETS = [
     { href: 'css/sillybunny-persona-detail.css?v=b098693f06', id: 'deferred-persona-detail-css' },
 ];
 /** Every sheet that the Persona editor loads, in the order it loads them. */
-export const PERSONA_EDITOR_STYLESHEETS = Object.freeze([LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ...STYLESHEETS]);
+const PERSONA_EDITOR_STYLESHEETS = Object.freeze([LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ...STYLESHEETS]);
 const DEFAULT_BATCH_SIZE = 50;
 const mountedEditors = new WeakMap();
 const itemKey = item => item.kind === 'persona' ? entityKey('persona', item.avatarId) : item.kind;

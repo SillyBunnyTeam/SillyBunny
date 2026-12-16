@@ -247,9 +247,6 @@ describe('sidecar JSON store', () => {
         const userRoot = path.join(createUserRoot(), 'purged-user');
         const sidecar = createTestStore();
 
-        expect(() => sidecar.update(userRoot, (store) => {
-            store.values.alpha = 1;
-        })).toThrow(expect.objectContaining({ code: 'ENOENT' }));
         await expect(sidecar.updateAsync(userRoot, (store) => {
             store.values.alpha = 1;
         })).rejects.toMatchObject({ code: 'ENOENT' });

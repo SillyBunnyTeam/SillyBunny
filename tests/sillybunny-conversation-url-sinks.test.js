@@ -22,7 +22,7 @@ const OWN_ADDRESSES = new Set([
     'notifications.js|link.href = canvas.toDataURL(\'image/png\')',
     'pickers.js|avatarEl.src = activeAvatar ? getThumbnailUrl(\'persona\', activeAvatar) : (default_user_avatar || \'\')',
     'reactions-ui.js|picture.src = getThumbnailUrl(\'avatar\', by)',
-    'reply-events-browser.js|link.setAttribute(\'href\', \'javascript:void(0)\')',
+    'reply-events-browser.js|link.setAttribute(\'href\', \'#\')',
     'timeline-render.js|image.src = avatarSrc',
     'timeline-render.js|image.src = getConversationMessageAvatar(message, avatar)',
 ]);

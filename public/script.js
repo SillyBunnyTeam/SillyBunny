@@ -338,7 +338,7 @@ import { initScrapers } from './scripts/scrapers.js';
 import { initCustomSelectedSamplers, validateDisabledSamplers } from './scripts/samplerSelect.js';
 import { DragAndDropHandler } from './scripts/dragdrop.js';
 import { INTERACTABLE_CONTROL_CLASS, initKeyboard } from './scripts/keyboard.js';
-import { loadStylesheetAsync, initDynamicStyles } from './scripts/dynamic-styles.js';
+import { loadStylesheetAsync, initDynamicStyles } from './scripts/dynamic-styles.js'; // SillyBunny: loadStylesheetAsync loads the stylesheet of a panel that is built on first use
 import { initInputMarkdown } from './scripts/input-md-formatting.js';
 import { AbortReason } from './scripts/util/AbortReason.js';
 import { initSystemPrompts } from './scripts/sysprompt.js';

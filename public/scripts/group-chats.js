@@ -1611,6 +1611,7 @@ export async function renameGroupMember(oldAvatar, newAvatar, newName) {
                                 throw new Error('Group member could not be renamed');
                             }
 
+                            // SillyBunny: keep the integrity token that the server answers, and rename the member in the open chat as well, so that the next save of it is not refused.
                             const responseData = await saveChatResponse.json().catch(() => ({}));
                             rememberQueuedGroupChatIntegrity(chatId, responseData?.integrity);
                             if (selected_group === group.id && group.chat_id === chatId) {
@@ -4593,6 +4594,7 @@ export async function deleteGroupChat(groupId, chatId, { jumpToNewChat = true } 
         }
     }
 
+    // SillyBunny: no `if (response.ok)` wraps the rest of the function, because a failed request returns above.
     await eventSource.emit(event_types.GROUP_CHAT_DELETED, chatId);
 }
 
@@ -4644,6 +4646,7 @@ export async function importGroupChat(formData, { refresh = true } = {}) {
  * @param {{throwOnError?: boolean}} [options] Additional save options
  * @returns {Promise<boolean>} Promise that resolves to whether the group chat was saved
  */
+// SillyBunny: answers whether the chat was saved, and throws instead when throwOnError is set, so that a caller can stop on a failed save.
 export async function saveGroupBookmarkChat(groupId, name, metadata, mesId, chatData = undefined, { throwOnError = false } = {}) {
     const group = groups.find(x => x.id === groupId);
 

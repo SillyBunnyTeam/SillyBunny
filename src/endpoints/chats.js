@@ -270,6 +270,7 @@ function deleteBackupFunctionEntry(key, { flush = false } = {}) {
  * @returns {typeof backupChat} Backup function
  */
 function getBackupFunction(handle, name) {
+    // SillyBunny: a backup function that is replaced or dropped clears its idle timer, and flushes first when asked, so that no timer outlives it.
     const key = `${handle}\0${name}`;
     const existing = backupFunctions.get(key);
     if (existing) {
@@ -503,6 +504,7 @@ function importKoboldLiteChat(fallbackUserName, fallbackCharacterName, data) {
         character_name: 'unused',
     };
     // Format messages
+    // SillyBunny: a Kobold Lite file with no list of actions imports as an empty chat instead of throwing.
     const formattedMessages = (Array.isArray(data.actions) ? data.actions : []).map(processKoboldMessage);
     // Add prompt if available
     if (data.prompt) {
@@ -2362,6 +2364,7 @@ router.post('/group/delete', async (request, response) => {
 
 router.post('/group/save', async function (request, response) {
     try {
+        // SillyBunny: resolveGroupChatFile() refuses an id that is not a plain file name before the path of the chat is built.
         const groupChat = resolveGroupChatFile(request.user.directories.groupChats, request.body?.id);
         if (!groupChat) {
             return response.sendStatus(400);

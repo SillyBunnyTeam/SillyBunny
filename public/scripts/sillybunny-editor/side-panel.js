@@ -412,7 +412,7 @@ export function getMenuTriggerFor(opener) {
  * The send box is the fallback when that control is gone.
  * @param {Element} panel
  */
-export function returnFocusAfterFloatingClose(panel) {
+function returnFocusAfterFloatingClose(panel) {
     // The record made when the panel took the focus: the control that opened it, or the trigger of the menu that held that control.
     const record = floatingOpeners.get(panel);
     const recorded = [record?.opener, record?.menuTrigger].find(control => control instanceof HTMLElement && control.isConnected && control.getClientRects().length > 0);
@@ -444,7 +444,7 @@ export function floatingPanelTarget(panel) {
  * @param {Element|null} panel
  * @param {{ prefer?: string }} [options] A selector for the control that the user is expected to use first.
  */
-export function focusFloatingPanel(panel, { prefer = '' } = {}) {
+function focusFloatingPanel(panel, { prefer = '' } = {}) {
     if (!(panel instanceof HTMLElement)) return;
     floatingOpeners.set(panel, { opener: activatedControl, menuTrigger: getMenuTriggerFor(activatedControl), prefer });
     // The keyboard layer gives the controls their Tab stop after the panel is added, and an element that has just been shown has no box yet.

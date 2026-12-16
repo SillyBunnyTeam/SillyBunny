@@ -24,6 +24,7 @@ export const LEFT_OUT_SOURCES = Object.freeze({
     'public/scripts/extensions/caption/index.js': 'the prompt popup of "Caption" needs a message image and a configured caption model',
     'public/scripts/extensions/in-chat-agents/agent-runner.js': 'the review popup of an agent that intercepts the main reply needs a model answer to intercept',
     'public/scripts/extensions/in-chat-agents/pathfinder/tool-confirmation.js': 'the tool confirmation opens when a model calls a tool, which needs a model',
+    'public/scripts/extensions/in-chat-agents/prompt-transform-history-ui.js': 'the history popup opens from a message that an agent has rewritten, which needs a model answer',
     'public/scripts/extensions/in-chat-agents/companion/lorebook-sender.js': 'the auxiliary lorebook confirm opens from the companion\'s send flow, which needs a model answer',
     'public/scripts/horde.js': 'the timeout popup opens when a Horde request times out, which needs a failing Horde request',
     'public/scripts/textgen-models.js': 'the model download popups open from an Ollama or Tabby connection that answers; the audit server has none',

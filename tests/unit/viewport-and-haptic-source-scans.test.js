@@ -29,7 +29,8 @@ function matchVisualViewport(node, source, ancestors) {
 const VISUAL_VIEWPORT_SITES = [
     { file: 'public/scripts/viewport-coordinator.js', reason: 'The coordinator itself: the one module that reads the browser viewport and adds the host inset.' },
     { file: 'public/scripts/chat-render-lifecycle/mobile-viewport.js', inside: 'createMobileViewportObserver', reason: 'Default of the observer option that decides whether it subscribes to the coordinator or listens itself.' },
-    { file: 'public/script.js', inside: 'setupMobileChatViewportObserver', reason: 'The listeners of the chat-render lifecycle when its rollout is off.' },
+    { file: 'public/scripts/chat-render-lifecycle/scroll-state.js', inside: 'setupMobileChatViewportObserver', reason: 'The listeners of the chat-render lifecycle when its rollout is off.' },
+    { file: 'public/scripts/chat-render-lifecycle/scroll-state.js', inside: 'disposeMobileChatViewportObserver', reason: 'Removes the listeners that setupMobileChatViewportObserver added when its rollout was off.' },
     { file: 'public/scripts/browser-fixes.js', inside: 'wouldResetHideFocusedEditable', reason: 'Decides whether a document-scroll reset would hide the focused field; reads the pan and size next to the host inset.' },
     { file: 'public/scripts/browser-fixes.js', inside: 'resetDocumentScroll', reason: 'Pan offsets: a visual-viewport pan leaves document scroll at 0.' },
     { file: 'public/scripts/browser-fixes.js', inside: 'applyBrowserFixes', reason: 'Binds the iOS reset and fix handlers to the viewport events; imports nothing from the coordinator because script.js imports this file.' },

@@ -616,7 +616,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/unit/preset-lorebook-dialogs.test.js`; `tests/unit/sillybunny-editor-rows.test.js`; `tests/unit/popup-contract.test.js`; `tests/preset-lorebook-dialogs.e2e.js`; `tests/frontend/WorldInfoSorting.e2e.js`; `tests/world-info-editor.e2e.js`; `tests/persona-editor.e2e.js`; `tests/popup-opening-listeners.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/utility-dialog-first-paint.e2e.js`. |
 | Validation | 2026-11-04: `tests/preset-lorebook-dialogs.e2e.js` and the preset and lorebook checks of `tests/dialog-opening-layout.e2e.js` in Chromium at 1440×900 and 390×844. |
 | Rollback path | Remove the `presetChoicesOptions()` spread in `preset-manager.js`, the `embeddedLorebookOptions()` and `lorebookSortingOptions()` calls in `world-info.js`, and the `lorebookSelectOptions()` calls in `script.js`, `personas.js` and `world-info.js`. Remove the Cancel default on final preset deletion. Drop `tests/unit/preset-lorebook-dialogs.test.js` and `tests/preset-lorebook-dialogs.e2e.js`. |
-| Last reviewed | 2026-12-16, merge of the staging train (lazy dialog load; select handlers bind in `onOpening`). |
+| Last reviewed | 2026-12-16, staging merge (lazy load, `onOpening` handlers). |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js` and `style.css` - profile dialog rows
@@ -3149,7 +3149,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-action-menu.js` (menu layers, Escape from outside); `public/scripts/sillybunny-tabs/persona-picker.js` (Escape handling of the persona picker); the `#tts_media_control` markup. |
 | Adapter shape | One marked guard in each of the two delayed-focus callbacks returns early while focus is in `[role="menu"]`, `[role="listbox"]`, `.sb-action-popover`, `.sb-action-sheet`, `#sb-persona-picker`, `.sbGreetingArt` or `dialog[open]` (so closing the greeting picture viewer with Escape keeps focus on its opener, and a dialog that opens inside the wait keeps the focus it was given). One marked class on the TTS control: `fa-solid fa-circle-play` from the start. |
 | Protecting tests | `tests/persona-picker-dismiss.e2e.js`; `tests/unit/sillybunny-action-menu.test.js`; `tests/composer-menu-sheets.e2e.js`; `tests/audit/surface-audit.e2e.js` (`menu.composer.wand`); `tests/greeting-art.e2e.js` (delayed autofocus); `tests/dialogs-accessibility.e2e.js` (greeting picture viewer, Escape). |
-| Validation | 2026-12-13: root and `tests/` lint, full unit run, budgets, `frontend-performance.e2e.js` (Chromium), `persona-picker-dismiss.e2e.js` (Chromium, WebKit). 2026-12-11: root and `tests/` lint, full unit run, budgets, `dialogs-accessibility.e2e.js` and `greeting-art.e2e.js` in three engines, repeat runs of the viewer test. |
+| Validation | 2026-12-13: root and `tests/` lint, full unit run, budgets, `frontend-performance.e2e.js` (Chromium), `persona-picker-dismiss.e2e.js` (Chromium, WebKit). |
 | Rollback path | Delete the two marked early-return guards in the delayed-focus callbacks of `getChat()` and `getTemporaryChat()`. In `addAudioControl()`, remove `fa-solid fa-circle-play` from the `#tts_media_control` class. Revert the related assertions in the protecting tests. |
 | Last reviewed | 2026-12-13, `refactor/tabs-cookies-and-persona-picker` (lazy persona picker). |
 | Owner | UI overhaul integrator. |

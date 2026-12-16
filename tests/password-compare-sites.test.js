@@ -30,11 +30,12 @@ const EXPECTED_COMPARISONS = {
     'users.js': 1,
 };
 
-// Calls that store a new hash or hash for the command line tool; they compare nothing.
+// Calls that store a new hash, hash for the command line tool, or hash against a dummy salt so that an unknown or disabled
+// handle takes as long as a known one (two in the login route); they compare nothing.
 const EXPECTED_OTHER_CALLS = {
     'endpoints/users-admin.js': 1,
     'endpoints/users-private.js': 1,
-    'endpoints/users-public.js': 1,
+    'endpoints/users-public.js': 3,
     'recover-password.js': 1,
 };
 
@@ -48,7 +49,8 @@ function findCalls() {
             if (!code.includes('getPasswordHash(') || code.startsWith('//') || code.startsWith('*') || /^(export\s+)?function\s/.test(code)) {
                 continue;
             }
-            const target = /[!=]==\s*getPasswordHash\(/.test(code) ? comparisons : others;
+            // A hash is compared in constant time with `timingSafeEqualStrings(stored, getPasswordHash(...))`.
+            const target = /[!=]==\s*getPasswordHash\(|timingSafeEqualStrings\([^)]*getPasswordHash\(/.test(code) ? comparisons : others;
             target[key] = (target[key] ?? 0) + 1;
         }
     }

@@ -94,8 +94,9 @@ describe('bundled webfonts', () => {
         expect(urls.filter(url => !/\?v=[\w.-]+$/.test(url))).toEqual([]);
     });
 
-    // A page links a font sheet and may preload a font file of it. When the family changes, the key of the
-    // sheet, of the preload and of every font URL inside the sheet must change together.
+    // A page links a font sheet and may preload a font file of it. The key of the sheet link is the hash of the sheet, which
+    // `npm run stamp:css` writes and `stylesheet-cache-keys.test.js` checks. The key of a preload must be the key of the
+    // font URL inside the sheet, so that the preload and the sheet fetch one URL.
     describe.each(['index.html', 'login.html'])('%s font links', (page) => {
         const html = readFileSync(fileURLToPath(new URL(`../../public/${page}`, import.meta.url)), 'utf8');
         const links = [...html.matchAll(/(?:href|data-sb-href)="webfonts\/([^/"]+)\/([^"?]+)(?:\?v=([\w.-]+))?"/g)]
@@ -110,7 +111,8 @@ describe('bundled webfonts', () => {
             const keys = new Set(readFontUrls(path.join(webfontsRoot, link.family, 'stylesheet.css')).map(url => url.match(/\?v=([\w.-]+)$/)?.[1]));
 
             expect(keys.size).toBe(1);
-            expect(link.key).toBe([...keys][0]);
+            // The sheet link carries the hash that `npm run stamp:css` writes for the sheet itself.
+            expect(link.key).toEqual(link.file === 'stylesheet.css' ? expect.stringMatching(/^[0-9a-f]{10}$/) : [...keys][0]);
         });
     });
 

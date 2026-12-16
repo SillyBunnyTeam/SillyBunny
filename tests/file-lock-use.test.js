@@ -16,17 +16,24 @@ const LOCK_MODULE = 'file-lock.js';
 // Modules that read ELOCKED without a wait loop of their own: the lock call fails at once, and the module answers the caller.
 const OWN_LOCKED_CODE_USE = new Map([
     ['server-plugin-manager.js', 'takes the lock of the plugin updates with a wait of 0 and answers 409 on ELOCKED'],
+    ['chat-recovery.js', 'takes the lock of the active chat with no wait, and answers a locked chat as locked instead of as missing'],
+    ['conversation-store.js', 'reads a chat that another holder has locked as busy, and leaves the wait to the caller'],
 ]);
 // Modules that queue the callers of one key with a chain of promises. Neither locks a file through file-lock.js. A new queue of
 // this kind that guards a stored file belongs in file-lock.js, or is added here with the reason.
 const OWN_QUEUE_USE = new Map([
     [path.join('endpoints', 'chat-archive.js'), 'queues the creation of in-memory archive inventories; no file is locked'],
     ['external-media-manifest.js', 'queues the writes of one manifest in this process only, so two processes on one data folder can still lose an entry'],
+    ['users.js', 'queues the attempts of one client address (`withRateLimitLock()`), so a burst cannot pass the limit check before a failure is counted; no file is locked'],
 ]);
 // Modules that take a lock through file-lock.js. A new store is a JSON file in the user root made with createSidecarJsonStore();
 // a module that needs the lock for another file is added here with the reason.
 const LOCK_MODULE_USERS = new Map([
     ['chat-file-lock.js', 'locks chat files and the folders of conversations'],
+    ['chat-recovery.js', 'takes the lock of the active chat without making its folder, so that recovery cannot bring a deleted folder back'],
+    ['conversation-migration.js', 'locks the file that marks a migration as done, and gives up at once when another process holds it'],
+    ['conversation-store.js', 'takes the lock of a chat without making its folder, and reads a chat that another holder has locked as busy'],
+    [path.join('endpoints', 'characters.js'), 'locks the card files that a request writes, renames or deletes, in the order of their paths'],
     ['sidecar-json-store.js', 'the store of a JSON file in the user root'],
     [path.join('endpoints', 'image-metadata.js'), 'the metadata index keeps its own async reader and writer, so that a large index does not block the event loop'],
     ['server-plugin-manager.js', 'locks the folder of the plugin updates, not a stored file, and gives up at once when another process holds it'],

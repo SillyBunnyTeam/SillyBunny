@@ -235,7 +235,10 @@ describe('the top bar and the mode', () => {
     test('the bar imports the constants and the state of the mode and nothing else', () => {
         const imports = Object.fromEntries(BAR_FILES.map(file => [path.relative(publicScripts, file), modeImportsOf(file).sort()]).filter(([, imported]) => imported.length));
 
-        expect(imports).toEqual({ 'sillybunny-tabs.js': ['sillybunny-conversation/constants.js', 'sillybunny-conversation/state.js'] });
+        expect(imports).toEqual({
+            'sillybunny-tabs.js': ['sillybunny-conversation/constants.js', 'sillybunny-conversation/state.js'],
+            'sillybunny-tabs/persona-picker.js': ['sillybunny-conversation/constants.js'],
+        });
     });
 
     test('those two modules import nothing of the mode in turn', () => {

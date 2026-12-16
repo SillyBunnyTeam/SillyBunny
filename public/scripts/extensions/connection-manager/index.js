@@ -1482,6 +1482,7 @@ async function generateStreamCallback(args, value) {
             finalReasoning = extracted?.reasoning || '';
 
             // Show quick non-streaming display
+            // SillyBunny: the display takes the stop handler of the streaming path, so its stop button also ends the fallback request.
             display.show({
                 label: generatingLabel,
                 icon: ConnectionManagerRequestService.getProfileIcon(effectiveProfileId),

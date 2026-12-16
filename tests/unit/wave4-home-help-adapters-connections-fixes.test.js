@@ -135,6 +135,7 @@ function makeFakeDialog() {
     const pushed = [];
     const dialog = {
         isOpen: true,
+        surface: document.createElement('div'),
         body,
         page,
         closed,
@@ -767,6 +768,7 @@ describe('sillybunny-help: help-window, move-runner, and help-views fixes', () =
                 isOpen: false,
                 selectedKey: null,
                 layout: jest.fn(),
+                cancelNavigation: jest.fn(),
                 refresh: jest.fn(() => renderList(sidebar)),
                 deselectNow: jest.fn(() => { editor.isOpen = false; editor.selectedKey = null; }),
                 destroy: jest.fn(),

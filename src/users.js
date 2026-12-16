@@ -595,6 +595,7 @@ export async function initUserStorage(dataRoot) {
 }
 
 /**
+ * SillyBunny: keeps a secret file of the data root readable by its owner only, where the file system has POSIX modes.
  * @param {string} filePath Path to the secret file
  */
 function restrictSecretFilePermissions(filePath) {

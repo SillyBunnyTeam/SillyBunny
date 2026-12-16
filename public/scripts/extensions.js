@@ -2541,7 +2541,8 @@ async function switchExtensionBranch(extensionName, isGlobal, branch) {
  * Installs a third-party extension via the API.
  * @param {string} url Extension repository URL
  * @param {boolean} global Is the extension global?
- * @returns {Promise<boolean>}
+ * @param {string} [branch] Optional branch to install, if not provided the default branch will be used
+ * @returns {Promise<boolean>} True if the extension was installed successfully, false otherwise
  */
 export async function installExtension(url, global, branch = '') {
     try {
@@ -2549,6 +2550,8 @@ export async function installExtension(url, global, branch = '') {
         if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
             throw new Error('Invalid URL protocol');
         }
+
+        // Normalize the URL (resolve relative paths, remove redundant segments, etc.)
         url = parsedUrl.href;
     } catch (error) {
         console.error('Invalid URL:', error);

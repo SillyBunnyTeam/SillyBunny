@@ -455,20 +455,7 @@ describeWin32('Install-SillyBunny.ps1 against a fixture repository (Windows)', (
 
     beforeAll(() => {
         workDir = mkdtempSync(path.join(nativeTmpDir(), 'sb-win-bootstrap-'));
-        const gitConfig = path.join(workDir, 'gitconfig');
-        writeFileSync(gitConfig, '');
-        gitEnv = { ...process.env };
-        for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) {
-            delete gitEnv[key];
-        }
-        Object.assign(gitEnv, {
-            GIT_CONFIG_NOSYSTEM: '1',
-            GIT_CONFIG_GLOBAL: gitConfig,
-            GIT_AUTHOR_NAME: 'test',
-            GIT_AUTHOR_EMAIL: 'test@example.com',
-            GIT_COMMITTER_NAME: 'test',
-            GIT_COMMITTER_EMAIL: 'test@example.com',
-        });
+        gitEnv = isolatedGitEnv();
 
         fixtureRepo = path.join(workDir, 'fixture');
         const fakeSeeder = [

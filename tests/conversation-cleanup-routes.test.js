@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, tes
 
 import { createCardPng, createV2Card } from './util/card-corpus.js';
 import { startCharacterRouter } from './util/character-router-harness.js';
-import { branch, keyFor, lines, thread } from './util/conversation-legacy-fixture.js';
+import { keyFor, legacyChat, legacyConversation, lines } from './util/conversation-legacy-fixture.js';
 import { header, line } from './util/conversation-store-sandbox.js';
 
 const { createConversation, listConversations, readCharacterState, readConversation, loadChat, updateCharacterState } = await import('../src/conversation-store.js');
@@ -167,7 +167,7 @@ describe('the character routes call the conversation store', () => {
                     sillybunny_conversation: {
                         version: 1,
                         localStorageMigrated: true,
-                        characters: { [keyFor(PERSONA, 'Probe.png')]: thread('solo', [branch('main', 'Main', lines(3, { prefix: 'probe' }))], { settings: { enabled: true }, avatar: 'Probe.png' }) },
+                        characters: { [keyFor(PERSONA, 'Probe.png')]: legacyConversation('solo', [legacyChat('main', 'Main', lines(3, { prefix: 'probe' }))], { settings: { enabled: true }, avatar: 'Probe.png' }) },
                         groups: [],
                     },
                 },

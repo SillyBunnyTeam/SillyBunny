@@ -45,6 +45,9 @@ describe('character routes concurrency, locking, integrity, and hardening', () =
 
     beforeEach(() => {
         harness.reset();
+        // A rename moves the conversations of the card that are still in settings.json first, which needs the folder of the conversations of the user.
+        harness.directories.conversations = path.join(harness.root, 'conversations');
+        fs.mkdirSync(harness.directories.conversations);
         chatStateCache.clear();
         chatInfoCache.clear();
         for (const method of ['debug', 'error', 'info', 'log', 'warn']) {
@@ -507,6 +510,8 @@ describe('character routes concurrency, locking, integrity, and hardening', () =
             expect(lockEntriesIn(harness.directories.characters)).toEqual([]);
 
             // Writing a different card at the same path with the old mtime must not serve the evicted memoryCache entry.
+            // A file system that stamps files with a coarse clock (tmpfs, about 6 ms behind) can give the new card a change time before the deletion, which the date-added metadata then reads as the card that was deleted.
+            await new Promise(resolve => setTimeout(resolve, 25));
             const replacement = createV2Card();
             replacement.name = 'Recreated';
             replacement.data.name = 'Recreated';

@@ -3,7 +3,7 @@ import { promises as fsPromises } from 'node:fs';
 import storage from 'node-persist';
 import express from 'express';
 import lodash from 'lodash';
-import sanitize from 'sanitize-filename';
+import sanitize from 'sanitize-filename'; // SillyBunny: refuses handles that are not portable file names
 import { checkForNewContent, CONTENT_TYPES } from './content-manager.js';
 import {
     KEY_PREFIX,
@@ -96,6 +96,7 @@ router.post('/disable', requireAdminMiddleware, async (request, response) => {
 
         user.enabled = false;
         await storage.setItem(toKey(request.body.handle), user);
+        // SillyBunny: cut off the Bearer sessions of the disabled user at once.
         invalidateUserBearerSessions(user.handle);
         return response.sendStatus(204);
     } catch (error) {

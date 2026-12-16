@@ -2,6 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 import { parse } from '@adobe/css-tools';
 import { readdirSync, readFileSync } from 'node:fs';
 
+import { computeAccentInks } from '../public/scripts/sillybunny-theme-css.js';
 import { colourOf, contrastRatio, createScope, displayed, paint } from './helpers/css-colour.js';
 import { parseScript, readScript } from './helpers/script-scan.js';
 import { rootScopeOf, toneOf } from './helpers/toast-theme-colours.js';
@@ -93,14 +94,14 @@ const BELOW_THE_FLOOR = {
     ],
 };
 
-/** The functions of `power-user.js` that choose the ink of a solid Accent fill, and the one that sets it on the root element. */
-const ACCENT_INK_FUNCTIONS = ['parseColorChannels', 'getRelativeLuminance', 'getRelativeLuminanceFromChannels', 'getContrastRatioFromLuminance', 'mixColorChannels', 'getContrastAwareInk', 'applyAccentContrastPalette'];
+/** The function of `power-user.js` that sets the ink of a solid Accent fill on the root element. It takes its choice of ink from `computeAccentInks()` of `sillybunny-theme-css.js`. */
+const ACCENT_INK_FUNCTIONS = ['applyAccentContrastPalette'];
 
 /**
  * `--sb-on-solid-accent` as the page paints it. The stylesheet gives the token a default (`--sb-on-accent`), but the page sets
  * it inline on the root element from the theme's colours, to black or white, whichever is the stronger on the Accent fill
- * (`applyAccentContrastPalette` in `power-user.js`). The functions are run as the source has them, with the theme's colours
- * and a root element that records its custom properties, so that a change of the choice changes the result here.
+ * (`applyAccentContrastPalette` in `power-user.js`). The function is run as the source has it, with the real `computeAccentInks()`,
+ * the theme's colours and a root element that records its custom properties, so that a change of the choice changes the result here.
  */
 function paintedSolidAccentInk(theme) {
     const source = readScript('public/scripts/power-user.js');
@@ -110,9 +111,10 @@ function paintedSolidAccentInk(theme) {
     expect(code).toHaveLength(ACCENT_INK_FUNCTIONS.length);
     const properties = new Map();
     const documentElement = { style: { setProperty: (name, value) => properties.set(name, value) } };
-    const apply = new Function('power_user', 'document', `${code.join('\n')}\nreturn applyAccentContrastPalette;`)(
+    const apply = new Function('power_user', 'document', 'computeAccentInks', `${code.join('\n')}\nreturn applyAccentContrastPalette;`)(
         { quote_text_color: theme.quote_text_color, main_text_color: theme.main_text_color },
         { documentElement },
+        computeAccentInks,
     );
     apply();
     return colourOf(properties.get('--sb-on-solid-accent'), createScope(new Map()));

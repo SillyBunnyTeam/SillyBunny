@@ -530,6 +530,7 @@ describe('Slice 1D: prompt editor indexing and deferred flush', () => {
             POPUP_TYPE: { CONFIRM: 'confirm' },
             POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0 },
             Popup: class {},
+            fixToastrForDialogs: jest.fn(),
         }));
         await jest.unstable_mockModule('../../public/scripts/sillybunny-delete-confirm.js', () => ({
             confirmVerb: jest.fn(),
