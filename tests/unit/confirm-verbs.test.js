@@ -31,7 +31,7 @@ const APPROVED = {
     'public/scripts/openai.js': ['Connect', 'Delete:destructive', 'Delete:destructive', 'Overwrite:destructive', 'Remove:no'],
     'public/scripts/personas.js': ['Apply', 'Apply:no', 'Confirm', 'Create', 'Delete:destructive', 'Duplicate', 'Overwrite:destructive', 'Remove'],
     'public/scripts/power-user.js': ['Delete:destructive', 'Import'],
-    'public/scripts/preset-manager.js': ['Delete:destructive', 'Delete:destructive', 'Restore', 'Restore:destructive', 'Restore:destructive', 'Save'],
+    'public/scripts/preset-manager.js': ['Delete:destructive', 'Restore', 'Restore:destructive', 'Restore:destructive', 'Save'],
     'public/scripts/secrets.js': ['Add', 'Authorize'],
     'public/scripts/slash-commands.js': ['Delete:destructive'],
     'public/scripts/sysprompt.js': ['Import:no'],
@@ -125,8 +125,8 @@ describe('approved confirm verbs', () => {
         expect(extractVerbs(file)).toEqual([...expected].sort());
     });
 
-    test('the table covers 72 confirms', () => {
-        expect(Object.values(APPROVED).flat()).toHaveLength(72);
+    test('the table covers 71 confirms', () => {
+        expect(Object.values(APPROVED).flat()).toHaveLength(71);
     });
 
     test('the seven negatives that are not a cancel keep "No"', () => {

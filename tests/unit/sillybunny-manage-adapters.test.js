@@ -37,4 +37,12 @@ describe('the Manage adapter registry', () => {
         const source = readFileSync(new URL('../../public/scripts/sillybunny-manage/adapters/index.js', import.meta.url), 'utf8');
         expect(source).toMatch(/lorebooks:\s*\(\)\s*=>\s*import\('\.\/lorebooks\.js'\)/);
     });
+
+    test.each(['openai', 'textgenerationwebui', 'kobold', 'novel', 'sysprompt', 'instruct', 'context', 'reasoning'])(
+        'registers the preset kind %s, which one module serves',
+        async id => {
+            const source = readFileSync(new URL('../../public/scripts/sillybunny-manage/adapters/index.js', import.meta.url), 'utf8');
+            expect(source).toMatch(new RegExp(`${id}:\\s*\\(\\)\\s*=>\\s*import\\('\\./presets\\.js'\\)`));
+        },
+    );
 });

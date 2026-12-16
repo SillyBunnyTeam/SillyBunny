@@ -9,6 +9,14 @@ import { importOrReport } from '../../deferred-module.js';
  */
 const MANAGE_ADAPTERS = Object.freeze({
     lorebooks: () => import('./lorebooks.js'),
+    openai: () => import('./presets.js'),
+    textgenerationwebui: () => import('./presets.js'),
+    kobold: () => import('./presets.js'),
+    novel: () => import('./presets.js'),
+    sysprompt: () => import('./presets.js'),
+    instruct: () => import('./presets.js'),
+    context: () => import('./presets.js'),
+    reasoning: () => import('./presets.js'),
 });
 
 /**

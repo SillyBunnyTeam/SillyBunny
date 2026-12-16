@@ -26,6 +26,8 @@ const REMOVED_NAMES = [
     'Allow Characters to Talk to Each Other', 'Character Chat Cooldown', 'New Branch', 'Rename Branch', 'Delete Branch',
     // The window that deleted chats older than an age, which Chat History's selection mode took over.
     'Mass Delete Chats',
+    // The preset menu item that opened a picker of presets to delete, which the Manage window of each preset drop-down took over.
+    'Delete in Bulk',
 ];
 /**
  * Words that appear in almost every question about the app. A key that is one of them, or its plural, would put its

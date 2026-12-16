@@ -66,10 +66,10 @@ Patterns: [Selection Mode](DESIGN.md#selection-mode) and [Manage Window](DESIGN.
   | Text Completion presets | Manage Presets | Text Completion Presets | Delete, Export | The built-in Default (`gui`), where the kind has one |
   | Kobold presets | Manage Presets | Kobold Presets | Delete, Export | The built-in Default (`gui`), where the kind has one |
   | NovelAI presets | Manage Presets | NovelAI Presets | Delete, Export | The built-in Default (`gui`), where the kind has one |
-  | System prompts | Manage Presets | System Prompts | Delete, Export | The built-in Default (`gui`), where the kind has one |
-  | Instruct templates | Manage Templates | Instruct Templates | Delete, Export | The built-in Default (`gui`), where the kind has one |
-  | Context templates | Manage Templates | Context Templates | Delete, Export | The built-in Default (`gui`), where the kind has one |
-  | Reasoning templates | Manage Templates | Reasoning Templates | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | System prompts | Manage Presets | System Prompt | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | Instruct templates | Manage Templates | Instruct Template | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | Context templates | Manage Templates | Context Template | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | Reasoning templates | Manage Templates | Reasoning Template | Delete, Export | The built-in Default (`gui`), where the kind has one |
   | Connection profiles | Manage Profiles | Connection Profiles | Delete, Move to Folder… | None |
   | Quick Reply sets | Manage Quick Reply Sets | Quick Reply Sets | Delete, Export | None |
   | Regex presets | Manage Regex Presets | Regex Presets | Delete | None |

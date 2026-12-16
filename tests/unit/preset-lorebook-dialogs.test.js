@@ -61,7 +61,7 @@ test('Select All synchronizes mixed state, skips disabled choices and never adds
     inputs[6].disabled = true;
     const inputEvents = jest.fn();
     inputs.forEach(input => input.addEventListener('input', inputEvents));
-    const options = presetChoicesOptions(node, { deletion: true });
+    const options = presetChoicesOptions(node);
     const all = node.querySelector('[data-sb-select-all]');
     expect(all.indeterminate).toBe(true);
     all.click();
@@ -75,10 +75,6 @@ test('Select All synchronizes mixed state, skips disabled choices and never adds
     expect(inputs.every(input => !input.checked)).toBe(true);
     inputs[2].click();
     expect(all.indeterminate).toBe(true);
-    expect(options.title).toBe('Delete Selected');
-    const okButton = document.createElement('button');
-    options.onOpening({ okButton });
-    expect(okButton.classList.contains('is-destructive')).toBe(true);
     options.onClose();
     expect(node.querySelectorAll('input')).toHaveLength(8);
 });
@@ -226,7 +222,8 @@ test('empty auxiliary lorebooks reuse the upstream placeholder and omit only the
     options.onClose();
 });
 
-test('preset-manager entry points wire presetChoicesOptions, exclude Select All and default deletion to Cancel', async () => {
+/** Loads the real preset manager over mocked collaborators and gives its managers, the dialog spy and the popups it opened. */
+async function loadPresetManager() {
     if (!globalThis.window.jQuery) {
         (0, eval)(cachedJQuerySource);
     }
@@ -366,6 +363,11 @@ test('preset-manager entry points wire presetChoicesOptions, exclude Select All 
     await presetManagerMod.initPresetManager();
     const openaiManager = presetManagerMod.getPresetManager('openai');
     const PresetManager = openaiManager.constructor;
+    return { openaiManager, PresetManager, presetChoicesSpy, popupCalls, POPUP_RESULT };
+}
+
+test('preset-manager entry points wire presetChoicesOptions and exclude Select All', async () => {
+    const { PresetManager, presetChoicesSpy } = await loadPresetManager();
 
     const savedSections = [];
     const originalMasterSections = PresetManager.masterSections;
@@ -390,11 +392,41 @@ test('preset-manager entry points wire presetChoicesOptions, exclude Select All 
         PresetManager.masterSections = originalMasterSections;
     }
 
-    const selectedForDelete = await openaiManager.selectPresetsForDeletion();
-    expect(presetChoicesSpy).toHaveBeenCalledTimes(3);
-    expect(presetChoicesSpy).toHaveBeenLastCalledWith(expect.any(HTMLElement), { deletion: true });
-    expect(popupCalls.at(-1).options.defaultResult).toBe(POPUP_RESULT.NEGATIVE);
-    expect(selectedForDelete).toEqual(['Preset 0', 'Preset 1', 'Preset 2', 'Preset 3', 'Preset 4', 'Preset 5']);
+    delete globalThis.toastr;
+});
+
+test('deletePresets removes the chosen preset like the single Delete: the select moves to the first preset that is left, with a change event', async () => {
+    const { openaiManager } = await loadPresetManager();
+    globalThis.fetch = jest.fn(async () => ({ ok: true }));
+    const select = document.getElementById('settings_preset_openai');
+    select.value = '2';
+    const changed = jest.fn(() => select.value);
+    select.addEventListener('change', changed);
+
+    const outcome = await openaiManager.deletePresets(['Preset 2', 'Preset 4']);
+
+    expect(outcome).toEqual({ deleted: ['Preset 2', 'Preset 4'], failed: [] });
+    expect([...select.options].map(option => option.text)).toEqual(['Preset 0', 'Preset 1', 'Preset 3', 'Preset 5']);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(select.value).toBe('0');
+    expect(globalThis.fetch.mock.calls.map(([, init]) => JSON.parse(init.body).name)).toEqual(['Preset 2', 'Preset 4']);
+    delete globalThis.fetch;
+    delete globalThis.toastr;
+});
+
+test('deletePresets leaves the choice alone when the chosen preset is not among those deleted', async () => {
+    const { openaiManager } = await loadPresetManager();
+    globalThis.fetch = jest.fn(async () => ({ ok: true }));
+    const select = document.getElementById('settings_preset_openai');
+    select.value = '5';
+    const changed = jest.fn();
+    select.addEventListener('change', changed);
+
+    await openaiManager.deletePresets(['Preset 1']);
+
+    expect(changed).not.toHaveBeenCalled();
+    expect(select.value).toBe('5');
+    delete globalThis.fetch;
     delete globalThis.toastr;
 });
 

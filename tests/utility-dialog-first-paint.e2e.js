@@ -164,11 +164,6 @@ inEngines(() => {
             open: page => page.evaluate(() => document.getElementById('delete_all_connection_profiles').click()),
         },
         {
-            name: 'preset deletion', expect: { destructive: true },
-            boot: bootPresetLorebookDialogs,
-            open: page => openPresetLorebookDialog(page, 'delete'),
-        },
-        {
             name: 'lorebook sorting', expect: {},
             boot: bootPresetLorebookDialogs,
             open: page => openPresetLorebookDialog(page, 'sorting'),

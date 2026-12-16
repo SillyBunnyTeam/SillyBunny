@@ -394,16 +394,6 @@ export const surfaces = [
         sources: [`${SCRIPTS}/preset-manager.js`, `${ADAPTERS}/preset-lorebook-dialogs.js`],
     }),
     form({
-        id: 'preset-delete-all',
-        title: 'Delete presets (list of checks with a destructive response)',
-        ready: [within(DIALOG_FRAME, 'input[type="checkbox"]'), within(DIALOG_FRAME, '.is-destructive')],
-        async open(page) {
-            await choosePresetMenuItem(page, { backend: 'chat-completion', item: 'Delete in Bulk…' });
-            await settleFrame(page, DIALOG_FRAME);
-        },
-        sources: [`${SCRIPTS}/preset-manager.js`, `${SCRIPTS}/sillybunny-tabs.js`, `${ADAPTERS}/preset-lorebook-dialogs.js`],
-    }),
-    form({
         id: 'lorebook-sorting',
         title: 'Apply the sorting of the open lorebook (list of checks and a choice)',
         ready: within(DIALOG_FRAME, '[data-sb-editor-field="sorting"]'),
