@@ -21,6 +21,7 @@ describe('public/script.js author\'s note persona prompt wiring', () => {
                     getAuthorsNoteRole: jest.fn(() => 1),
                     initAuthorsNote: jest.fn(),
                     setFloatingPrompt: jest.fn(),
+                    setNoteWorldInfo: jest.fn(),
                     setNotePersonaDescription,
                     shouldWIAddPrompt: true,
                 },
