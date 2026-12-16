@@ -225,12 +225,16 @@ inEngines(() => {
             const make = snapshots.locator('.sb-dialog__header .makeSnapshotButton');
             await expect(make).toHaveAccessibleName('Make a Snapshot');
             await expect(make).toHaveAttribute('tabindex', '0');
-            await make.focus();
-            await page.keyboard.press('Enter');
-            await expect.poll(() => state.snapshotRequests.filter(request => request === 'make-snapshot')).toHaveLength(1);
-            await make.focus();
-            await page.keyboard.press('Space');
-            await expect.poll(() => state.snapshotRequests.filter(request => request === 'make-snapshot')).toHaveLength(2);
+            // A snapshot that is made redraws the whole list, and a row that has the focus then leaves the page with it. The
+            // keys on a row wait for the last redraw, or they go to a row that is about to leave.
+            const rows = snapshots.locator('.snapshotList > .snapshot');
+            for (const [count, key] of [[1, 'Enter'], [2, 'Space']]) {
+                const shown = await rows.first().elementHandle();
+                await make.focus();
+                await page.keyboard.press(key);
+                await expect.poll(() => state.snapshotRequests.filter(request => request === 'make-snapshot')).toHaveLength(count);
+                await expect.poll(() => shown.evaluate(row => row.isConnected)).toBe(false);
+            }
 
             const toggle = snapshots.locator('.snapshotList > .snapshot .snapshotExpandButton');
             await toggle.focus();
