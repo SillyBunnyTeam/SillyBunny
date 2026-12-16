@@ -1,4 +1,3 @@
-import { t } from '../i18n.js';
 import { confirmDestructiveAction } from '../sillybunny-delete-confirm.js';
 
 /**
@@ -10,6 +9,7 @@ import { confirmDestructiveAction } from '../sillybunny-delete-confirm.js';
  *
  * @param {object} options
  * @param {{ id: string, label: string, confirm?: (count: number, keys: string[]) => { text: string, confirmLabel: string },
+ *   failure: (failed: number, total: number) => string,
  *   choose?: (keys: string[], context: { trigger: HTMLElement|null, bounds: Element|null }) => Promise<unknown>,
  *   run: (keys: string[], choice?: unknown) => Promise<{ done: string[], failed: string[] }> }} options.action
  * @param {string[]} options.keys
@@ -32,8 +32,7 @@ export async function runAction({ action, keys, trigger = null, bounds = null, s
     try {
         const outcome = await perform(action, keys, choice);
         if (outcome.failed.length) {
-            // TODO(copy): the wording of the toast that says how many items an action could not finish.
-            globalThis.toastr?.error(t`${action.label}: ${outcome.failed.length} of ${keys.length} failed`);
+            globalThis.toastr?.error(action.failure(outcome.failed.length, keys.length));
         }
         await afterRun?.(outcome);
         return outcome;

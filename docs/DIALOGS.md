@@ -381,12 +381,13 @@ Rules: [Manage Window](DESIGN.md#manage-window) and [Selection Mode](DESIGN.md#s
   - `open?(item)` is what pressing a row does; a result of `false` declines, and the window stays.
   - `collectionCommands?()` gives the menu items of the header ⋮ (New, Import). The list does not read it; the host does, and a
     window with none has no header ⋮.
-  - `actions` are `{ id, label, icon, danger?, remove?, confirm?(count, keys), choose?(keys, { trigger, bounds }), run(keys, choice) }`.
+  - `actions` are `{ id, label, icon, danger?, remove?, confirm?(count, keys), failure(failed, total), choose?(keys, { trigger, bounds }), run(keys, choice) }`.
     `remove: true` marks the action that the remove button at the end of a row runs. `confirm(count, keys)` gives
     `{ text, confirmLabel }` for the one alert of the batch. The text holds counts, never a name: `keys` is for an adapter that
     counts something about the items (the lorebooks count those that are linked). `choose` opens a picker
     from the action's button inside `bounds` and answers the choice, or `null` to cancel. `run` answers `{ done, failed }`
-    (keys); a throw fails every item.
+    (keys); a throw fails every item. `failure(failed, total)` gives the toast for the items that failed, in the pattern
+    "N of M <items> could not be <done>" ("2 of 5 lorebooks could not be deleted").
 - `createCollectionList({ adapter, root, header | headerSlots, actionBar, getQuery, report, bounds, onOpened })`
   (`sillybunny-manage/collection-list.js`) builds the rows, Show More after 50, the selection mode and the remove buttons, and
   returns `{ element, selection, refresh, render, destroy, total, visibleCount, isBusy }`. It imports no dialog frame, so a window or
