@@ -1,5 +1,4 @@
 /** @jest-environment jsdom */
-/* global globalThis */
 /* eslint-disable playwright/no-standalone-expect -- Jest/jsdom assertions. */
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
@@ -169,7 +168,7 @@ describe('the wiring of the regex presets', () => {
 
     test('init() listens for the change that a delete announces, under a SillyBunny marker', () => {
         const lines = read('public/scripts/extensions/regex/index.js').split('\n');
-        const at = lines.findIndex(line => line.includes("'sb:regex-presets-changed'"));
+        const at = lines.findIndex(line => line.includes('\'sb:regex-presets-changed\''));
         expect(at).toBeGreaterThan(0);
         expect(lines.slice(Math.max(0, at - 3), at + 1).join('\n')).toContain('SillyBunny:');
     });

@@ -619,6 +619,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-16, bulk management (`bm/step5-presets`). |
 | Owner | UI overhaul integrator. |
 
+### Regex scripts and presets - Selection Mode and Manage Regex Presets
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/regex/index.js` [`armRegexSelection` import and call in `init()`; `sb:regex-scripts-rendered` dispatch in `loadRegexScripts()`; counted bulk delete confirm; `sb:regex-presets-changed` listener in `init()`]; `public/scripts/extensions/regex/dropdown.html` [`#regex_presets` Manage marks]; `public/scripts/extensions/regex/style.css` [hidden Bulk Edit label, sticky header] |
+| Area | Regex script lists, their bulk actions, and the Regex Presets drop-down. |
+| Divergence reason | Upstream's Bulk Edit shows checkboxes and a row of buttons, and its bulk delete asks without a count. Presets are deleted one at a time. SillyBunny gives the script lists the shared Selection Mode and the presets a Manage window, and runs upstream's handlers for every action. |
+| Target seam | `public/scripts/extensions/regex/sillybunny-selection.js` (Selection Mode); `armRegexSelection` in `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`; `public/scripts/sillybunny-manage/adapters/regex-presets.js` (Manage window adapter). |
+| Adapter shape | `init()` calls `armRegexSelection()` after the template is drawn: the Bulk Edit label is hidden, not removed, and its checkboxes and `#bulk_*` buttons stay. An action marks the hidden checkboxes and runs the button's handler. `loadRegexScripts()` dispatches `sb:regex-scripts-rendered` last. The bulk delete confirms through `confirmDestructiveAction` with a counted text. A listener in `init()` redraws the select after `sb:regex-presets-changed` and applies a preset that took the selection. `#regex_presets` carries `data-sb-manage`, `data-sb-manage-label` and its `data-i18n` key. |
+| Protecting tests | `tests/regex-selection.e2e.js` (mode, actions, presets window); `tests/unit/sillybunny-regex-selection.test.js`; `tests/unit/sillybunny-manage-regex-presets.test.js`; `tests/unit/confirm-verbs.test.js`; `tests/unit/upstream-markers.test.js`; `tests/audit/settings-inventory.e2e.js` (`extension:regex_container`). |
+| Validation | 2026-12-16: `tests/regex-selection.e2e.js` and the two unit tests above, Chromium at 1440×900 and 390×844. |
+| Rollback path | Remove the marked import, call, event dispatch, listener and counted confirm in `regex/index.js`, the Manage marks in `dropdown.html` and the marked rules in `style.css`. The Bulk Edit label returns by removing its `hidden` attribute. Delete `sillybunny-selection.js` and `regex-presets.js`. |
+| Last reviewed | 2026-12-16, bulk management (`bm/step78-regex`). |
+| Owner | UI overhaul integrator. |
+
 ### `public/scripts/extensions/connection-manager/index.js` and `style.css` - profile dialog rows
 
 | Field | Value |

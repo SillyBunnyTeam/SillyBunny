@@ -23,7 +23,7 @@ const APPROVED = {
     'public/scripts/extensions/gallery/index.js': ['Delete:destructive'],
     'public/scripts/extensions/quick-reply/src/QuickReply.js': ['Remove:destructive'],
     'public/scripts/extensions/quick-reply/src/ui/SettingsUi.js': ['Delete:destructive', 'Overwrite:destructive', 'Overwrite:destructive'],
-    'public/scripts/extensions/regex/index.js': ['Allow:no', 'Allow:no', 'Delete:destructive', 'Delete:destructive', 'Move', 'Move', 'Move'],
+    'public/scripts/extensions/regex/index.js': ['Allow:no', 'Allow:no', 'Delete:destructive', 'Move', 'Move', 'Move'],
     'public/scripts/extensions/translate/index.js': ['Remove:destructive'],
     'public/scripts/extensions/tts/volcengine.js': ['Delete:destructive'],
     'public/scripts/extensions.js': ['Continue:destructive', 'Delete:destructive', 'Delete:destructive', 'Move'],
@@ -125,8 +125,8 @@ describe('approved confirm verbs', () => {
         expect(extractVerbs(file)).toEqual([...expected].sort());
     });
 
-    test('the table covers 71 confirms', () => {
-        expect(Object.values(APPROVED).flat()).toHaveLength(71);
+    test('the table covers 70 confirms', () => {
+        expect(Object.values(APPROVED).flat()).toHaveLength(70);
     });
 
     test('the seven negatives that are not a cancel keep "No"', () => {

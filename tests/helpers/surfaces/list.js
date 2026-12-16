@@ -504,22 +504,22 @@ const regexList = {
     ready: '#saved_regex_scripts .regex-script-label',
     async open(page) {
         await openExtensionBlock(page, { row: 'regex_container', container: '#regex_container', list: '#saved_regex_scripts .regex-script-label' });
-        if (await page.locator('#regex_bulk_edit').isChecked()) {
-            await page.locator('label[for="regex_bulk_edit"]').click();
-        }
         await settle(page);
     },
     states: [{
-        id: 'bulk-edit',
-        ready: ['#saved_regex_scripts .regex-script-label', '#regex_container .regex_bulk_operations'],
+        id: 'selection-mode',
+        ready: ['#saved_regex_scripts .regex-script-label', '#regex_container .sb-regex-selection-header .sb-selection-header', '#regex_container .sb-regex-selection-bar [data-action-id="delete"]'],
         async open(page) {
-            await page.locator('label[for="regex_bulk_edit"]').click();
-            await shown(page, '#regex_container .regex_bulk_operations');
-            await scrollIntoView(page, '#regex_container .regex_bulk_operations');
+            await page.locator('#regex_select_scripts').click();
+            await shown(page, '#regex_container .sb-regex-selection-bar [data-action-id="delete"]');
+            await page.locator('#saved_regex_scripts .regex-script-label .regex_script_name').first().click();
+            // The action bar sticks to the bottom of the page and covers what scrolls under it, so the list stops near the top, where its rows are clear of the bar.
+            await scrollIntoView(page, '#saved_regex_scripts');
+            await settle(page);
         },
     }],
     needs: ['regex-scripts'],
-    sources: [`${EXTENSIONS}/regex/index.js`, `${EXTENSIONS}/regex/dropdown.html`, `${EXTENSIONS}/regex/scriptTemplate.html`, `${EXTENSIONS}/regex/style.css`],
+    sources: [`${EXTENSIONS}/regex/index.js`, `${EXTENSIONS}/regex/sillybunny-selection.js`, `${EXTENSIONS}/regex/dropdown.html`, `${EXTENSIONS}/regex/scriptTemplate.html`, `${EXTENSIONS}/regex/style.css`],
 };
 
 const quickReplyList = {
