@@ -55,7 +55,7 @@ async function mountRows(page, { fontSize } = {}) {
     }, SECRET);
 }
 
-test('q56 select and profile row owners toggle on pointer and keyboard without focusout reopening', async ({ page }) => {
+test('select and profile row owners toggle on pointer and keyboard without focusout reopening', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await mountRows(page);
@@ -63,21 +63,21 @@ test('q56 select and profile row owners toggle on pointer and keyboard without f
         const { createSelectRow, createProfileRow } = await import('/scripts/sillybunny-editor/select-row.js');
         const { openActionMenu } = await import('/scripts/sillybunny-action-menu.js');
         document.querySelector('main').tabIndex = -1;
-        window.q56Changes = 0;
+        window.selectChanges = 0;
         for (const kind of ['single', 'multiple', 'profile']) {
             const select = document.createElement('select');
             select.multiple = kind === 'multiple';
             select.append(new Option('First', 'first', true, true), new Option('Second', 'second'));
-            select.addEventListener('change', () => window.q56Changes++);
+            select.addEventListener('change', () => window.selectChanges++);
             const create = kind === 'profile' ? createProfileRow : createSelectRow;
-            const view = create({ select, label: kind, field: `q56-${kind}`, menuLabel: 'Profile menu',
+            const view = create({ select, label: kind, field: `row-${kind}`, menuLabel: 'Profile menu',
                 onMenu: trigger => openActionMenu({ trigger, sections: [{ items: [{ label: 'Profile action', onSelect() {} }] }] }),
             });
             document.querySelector('#group').append(view.row);
         }
     });
     for (const kind of ['single', 'multiple', 'profile']) {
-        const row = page.locator(`[data-sb-editor-field="q56-${kind}"]`);
+        const row = page.locator(`[data-sb-editor-field="row-${kind}"]`);
         const trigger = row.locator('.ds-select-row__trigger');
         for (const target of [trigger, trigger.locator('span'), trigger.locator('i'), row.locator('.ds-row-label')]) {
             await target.click();
@@ -105,7 +105,7 @@ test('q56 select and profile row owners toggle on pointer and keyboard without f
     expect(await menu.evaluate(async node => (await import('/scripts/sillybunny-action-menu.js')).isActionMenuOpen(node))).toBe(true);
     await menu.click();
     expect(await menu.evaluate(async node => (await import('/scripts/sillybunny-action-menu.js')).isActionMenuOpen(node))).toBe(false);
-    expect(await page.evaluate(() => window.q56Changes)).toBe(0);
+    expect(await page.evaluate(() => window.selectChanges)).toBe(0);
 });
 
 test.describe('Caps Lock indicator of a masked field', () => {

@@ -20,7 +20,7 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-describe('Slice 1C streaming, reasoning and scroll hotfixes', () => {
+describe('streaming, reasoning and scroll render guards', () => {
     test('segmentTextInElement caches one Intl.Segmenter per granularity and uses textContent', async () => {
         let constructed = 0;
         const OriginalSegmenter = globalThis.Intl.Segmenter;

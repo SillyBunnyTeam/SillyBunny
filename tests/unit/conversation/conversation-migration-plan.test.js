@@ -1,6 +1,6 @@
 /**
- * The plan of the conversation storage migration, one test per row of the resolution table of Phase 1, task 1U
- * (the 26 findings of the Phase 0 dry run). The plan is a pure function, so these tests write no file.
+ * The plan of the conversation storage migration, one test per row of the resolution table
+ * (the 26 findings of the dry run). The plan is a pure function, so these tests write no file.
  */
 import { describe, expect, test } from '@jest/globals';
 

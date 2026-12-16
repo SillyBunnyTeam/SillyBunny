@@ -103,7 +103,7 @@ async function seedNotes(page) {
     await refresh(page);
 }
 
-test('q56 Settings profile rows and Group menus toggle closed without writes', async ({ page, baseURL }, testInfo) => {
+test('Settings profile rows and Group menus toggle closed without writes', async ({ page, baseURL }, testInfo) => {
     const driver = await openEditorAgents(page, baseURL, 1440, { writes: 'real' });
     const settings = await destination(page, driver, 'Settings', 'settings');
     const trace = [];
@@ -129,7 +129,7 @@ test('q56 Settings profile rows and Group menus toggle closed without writes', a
     await trigger.click();
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     trace.push({ label: 'Custom Group row menu', secondClickExpanded: await trigger.getAttribute('aria-expanded') });
-    await testInfo.attach('q56 pages dropdown sweep', { body: JSON.stringify(trace), contentType: 'application/json' });
+    await testInfo.attach('pages dropdown sweep', { body: JSON.stringify(trace), contentType: 'application/json' });
     expect(driver.writes.filter(write => write.path.startsWith('/api/in-chat-agents/'))).toEqual([]);
     await expectClean(page, driver);
 });

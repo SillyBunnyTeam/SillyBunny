@@ -12,7 +12,7 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-describe('profile update undo wiring', () => {
+describe('profile update undo offer', () => {
     test('Update offers Undo for the saved profile object with the record from before the Update', async () => {
         const profile = { id: 'p1', name: 'Updatable', mode: 'cc', api: 'openai', model: 'gpt-4o', exclude: [] };
         const { state, mocks } = await importConnectionManagerModule({

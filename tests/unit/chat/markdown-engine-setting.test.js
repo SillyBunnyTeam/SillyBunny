@@ -49,7 +49,7 @@ function getFunctionSource(source, signature) {
     throw new Error(`Unable to find function source for ${signature}`);
 }
 
-describe('markdown engine wiring', () => {
+describe('markdown engine setting', () => {
     const reloadSource = getFunctionSource(scriptSource, 'export function reloadMarkdownProcessor() {');
 
     test('reloadMarkdownProcessor builds markdown-it unless the setting is showdown, before the Showdown block', () => {

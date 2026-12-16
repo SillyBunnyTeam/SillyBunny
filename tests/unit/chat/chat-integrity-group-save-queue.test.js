@@ -8,7 +8,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-describe('public/scripts/group-chats.js integrity, save queue, navigation, and CSRF retry wiring', () => {
+describe('public/scripts/group-chats.js integrity, save queue, navigation, and CSRF retry', () => {
     test('queues group chat saves, adopts active integrity only, and runs 412 forced overwrite inside the active task', async () => {
         const events = [];
         let releaseFirstSave = null;

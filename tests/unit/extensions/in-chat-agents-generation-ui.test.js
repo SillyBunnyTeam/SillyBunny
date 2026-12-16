@@ -396,7 +396,7 @@ async function bootInChatAgents({
     };
 }
 
-describe('in-chat agents generation UI wiring', () => {
+describe('in-chat agents generation UI', () => {
     test('uses the shared send-button lifecycle for agent activity and routes stop clicks to agent cancel', async () => {
         const reqStarted = deferred();
         const reqRelease = deferred();

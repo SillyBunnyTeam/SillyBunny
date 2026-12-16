@@ -32,7 +32,7 @@ async function load(overrides = {}) {
     return { ...result, source };
 }
 
-describe('profile dirty state wiring', () => {
+describe('profile dirty state reads', () => {
     test('the Connection Manager registers its source once, with the tables the Update handler reads by', async () => {
         const { source } = await load();
         expect(source.tables.ccCommands).toEqual(expect.arrayContaining(['api', 'model', 'proxy', 'stop-strings']));

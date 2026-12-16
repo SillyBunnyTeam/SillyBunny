@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { acceptPopup } from '../../support/helpers/popup.js';
 import { gunzipSync } from 'node:zlib';
-import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, q56Screenshot } from '../../support/helpers/button-state-review.js';
+import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, reviewScreenshot } from '../../support/helpers/button-state-review.js';
 import { selectionCheckAppearance } from '../../support/helpers/selection-check-appearance.js';
 import { selectTheme } from '../../support/helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from '../../support/helpers/selection-forms.js';
@@ -119,7 +119,7 @@ async function selectSortOrFilter(page, editor, label) {
 }
 
 for (const width of [1440, 390]) {
-    test(`q56 ${width}px World Info selection raises both header text buttons, Select All like Cancel`, async ({ page }, testInfo) => {
+    test(`${width}px World Info selection raises both header text buttons, Select All like Cancel`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height: 1000 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         const reference = await promptButtonReference(page);
@@ -129,8 +129,8 @@ for (const width of [1440, 390]) {
             cancel: await buttonStates(editor.locator('.sb-selection-cancel')),
             save: await buttonStates(editor.locator('.sb-selection-select-all')),
         };
-        await q56Screenshot(page, `selection-world-info-${width}`);
-        await testInfo.attach('q56 selection button states', { body: JSON.stringify({ reference, selection }), contentType: 'application/json' });
+        await reviewScreenshot(page, `selection-world-info-${width}`);
+        await testInfo.attach('selection button states', { body: JSON.stringify({ reference, selection }), contentType: 'application/json' });
         await expectRaisedSelectionButtons(page, selection, reference);
     });
 }

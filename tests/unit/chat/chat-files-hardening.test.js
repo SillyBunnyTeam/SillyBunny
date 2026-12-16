@@ -111,7 +111,7 @@ function mountChatHistoryDom() {
     };
 }
 
-describe('chat file hardening wiring', () => {
+describe('chat file hardening', () => {
     afterEach(() => {
         jest.restoreAllMocks();
         jest.resetModules();

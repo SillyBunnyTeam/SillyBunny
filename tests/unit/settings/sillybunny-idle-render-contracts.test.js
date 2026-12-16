@@ -55,7 +55,7 @@ afterEach(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
 });
 
-describe('idle rendering and GPU layer hotfix contracts', () => {
+describe('idle rendering and GPU layer contracts', () => {
     test('isolates pixel art figure frame swaps with CSS layout, style and paint containment', () => {
         const rules = collectCssRules(readRepoFile('public', 'css', 'sillybunny-home.css'));
         const figureDecls = declarationsForSelector(rules, '.sbArtFigure');

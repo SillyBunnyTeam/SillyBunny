@@ -263,8 +263,8 @@ function getPresetFixture(api) {
         top_p: 0.87,
         openai_max_context: 8192,
         openai_max_tokens: 128,
-        prompts: [{ identifier: 'phase3-prompt', name: 'Phase 3', role: 'system', content: 'phase3 regression fixture', system_prompt: false, injection_position: 1, injection_depth: 2, injection_order: 42, forbid_overrides: true, injection_trigger: [0] }],
-        prompt_order: [{ character_id: 100001, order: [{ identifier: 'phase3-prompt', enabled: true }] }],
+        prompts: [{ identifier: 'backend-prompt', name: 'Backend prompt', role: 'system', content: 'backend settings fixture', system_prompt: false, injection_position: 1, injection_depth: 2, injection_order: 42, forbid_overrides: true, injection_trigger: [0] }],
+        prompt_order: [{ character_id: 100001, order: [{ identifier: 'backend-prompt', enabled: true }] }],
     };
 }
 
@@ -500,7 +500,7 @@ const UNIQUE_TEMPLATE_SELECTORS = [
 async function expectTemplateNodesRehomed(page, baseURL, apis) {
     await loadSettings(page, baseURL);
     await openPanel(page, 'prompting');
-    await page.evaluate(selectors => { window.phase45Nodes = selectors.map(selector => document.querySelector(selector)); }, UNIQUE_TEMPLATE_SELECTORS);
+    await page.evaluate(selectors => { window.keptNodes = selectors.map(selector => document.querySelector(selector)); }, UNIQUE_TEMPLATE_SELECTORS);
     for (const api of apis) {
         await selectBackend(page, api, api === 'openai' ? 'openrouter' : 'mancer');
         const prompting = await openPanel(page, 'prompting');
@@ -509,7 +509,7 @@ async function expectTemplateNodesRehomed(page, baseURL, apis) {
         for (const selector of UNIQUE_TEMPLATE_SELECTORS) {
             await expect.poll(() => page.locator(selector).count()).toBe(1);
         }
-        expect(await page.evaluate(selectors => window.phase45Nodes.every((node, index) => node === document.querySelector(selectors[index])), UNIQUE_TEMPLATE_SELECTORS)).toBe(true);
+        expect(await page.evaluate(selectors => window.keptNodes.every((node, index) => node === document.querySelector(selectors[index])), UNIQUE_TEMPLATE_SELECTORS)).toBe(true);
         const editor = await openPanel(page, 'editor');
         await expect(editor.locator('#completion_prompt_manager, #InstructSequencesColumn, #sysprompt_content, #context_story_string')).toHaveCount(4);
         await expect(prompting.locator('#reasoning_select, #reasoning_prefix, #reasoning_suffix, #reasoning_separator')).toHaveCount(4);
@@ -844,7 +844,7 @@ test('Sampling keeps live nodes, provider visibility, numeric handlers and trans
     test.setTimeout(120000);
     await loadSettings(page, baseURL);
     await page.evaluate(() => {
-        window.phase3Nodes = ['temp_openai', 'settings_preset_openai', 'completion_prompt_manager', 'dry_multiplier_textgenerationwebui'].map(id => document.getElementById(id));
+        window.keptNodes = ['temp_openai', 'settings_preset_openai', 'completion_prompt_manager', 'dry_multiplier_textgenerationwebui'].map(id => document.getElementById(id));
     });
     await selectBackend(page, 'openai', 'openai');
     const sampling = await openPanel(page, 'sampling');
@@ -882,7 +882,7 @@ test('Sampling keeps live nodes, provider visibility, numeric handlers and trans
     const prompting = await openPanel(page, 'prompting');
     await expect(prompting.locator('#settings_preset_openai')).toBeVisible();
     await expect(prompting.locator('#import_oai_preset, #export_oai_preset, #update_oai_preset, #new_oai_preset, #delete_oai_preset')).toHaveCount(5);
-    expect(await page.evaluate(() => window.phase3Nodes.every(node => node === document.getElementById(node.id)))).toBe(true);
+    expect(await page.evaluate(() => window.keptNodes.every(node => node === document.getElementById(node.id)))).toBe(true);
 });
 
 async function readSamplingRegistryLayout(page) {
@@ -1329,7 +1329,7 @@ for (const api of ['openai', 'textgenerationwebui']) {
         const select = prompting.locator(api === 'openai' ? '#settings_preset_openai' : '#settings_preset_textgenerationwebui');
         const original = await select.inputValue();
         const preset = getPresetFixture(api);
-        const name = `phase3-${api}-fixture`;
+        const name = `backend-${api}-fixture`;
         const file = prompting.locator(api === 'openai' ? '#openai_preset_import_file' : '[data-preset-manager-file="textgenerationwebui"]');
         await file.setInputFiles({ name: `${name}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(preset)) });
         await expect(select.locator('option:checked')).toHaveText(name);
@@ -1360,17 +1360,17 @@ test('Extensions detail pages retain live controls and restore their list', asyn
     const containerId = await firstRow.getAttribute('data-sb-subpage-row');
     await page.evaluate(id => {
         const container = document.getElementById(id);
-        window.phase3ExtensionNodes = [container, ...container.querySelectorAll('input, select, textarea')];
+        window.keptExtensionNodes = [container, ...container.querySelectorAll('input, select, textarea')];
     }, containerId);
     await firstRow.click();
     await expect(extensions.locator('.sb-subpage-detail')).toHaveAttribute('aria-hidden', 'false');
     await expect(extensions.locator('.sb-subpage-detail-content')).toHaveAttribute('id', containerId);
-    expect(await page.evaluate(() => window.phase3ExtensionNodes.every(node => node === document.getElementById(node.id) || !node.id && node.isConnected))).toBe(true);
+    expect(await page.evaluate(() => window.keptExtensionNodes.every(node => node === document.getElementById(node.id) || !node.id && node.isConnected))).toBe(true);
     await expectNoOverflow(extensions);
     await extensions.locator('.sb-subpage-back').click();
     await expect(extensions.locator('.sb-subpage-detail')).toHaveAttribute('aria-hidden', 'true');
     await expect(firstRow).toBeVisible();
-    expect(await page.evaluate(() => window.phase3ExtensionNodes.every(node => node.isConnected))).toBe(true);
+    expect(await page.evaluate(() => window.keptExtensionNodes.every(node => node.isConnected))).toBe(true);
 });
 
 test('Extensions lists user-installed extensions after System Extensions, without a description', async ({ page, baseURL }) => {

@@ -3,7 +3,7 @@ import { importOpenAiModule } from '../../support/util/openai-harness.js';
 
 const { openai, mocks } = await importOpenAiModule();
 
-describe('OpenAI prompt logging wiring', () => {
+describe('OpenAI prompt logging', () => {
     test('passes the existing prompt-log preference to backend request metadata', async () => {
         const settings = { ...openai.oai_settings, chat_completion_source: openai.chat_completion_sources.OPENAI };
 

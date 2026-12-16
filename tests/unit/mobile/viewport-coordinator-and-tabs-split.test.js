@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-/* eslint-disable playwright/no-standalone-expect -- Jest unit tests for PR 14 perf optimizations. */
+/* eslint-disable playwright/no-standalone-expect -- Jest unit tests for the viewport coordinator and the tabs split. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -152,7 +152,7 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-describe('PR 14A: Unified ViewportCoordinator and Trap #13', () => {
+describe('Unified ViewportCoordinator', () => {
     test('coalesces burst visualViewport and window events into a single rAF frame', () => {
         const harness = createCoordinatorHarness({ innerHeight: 844, vvHeight: 844 });
         const received = [];
@@ -331,7 +331,7 @@ describe('PR 14A: Unified ViewportCoordinator and Trap #13', () => {
     });
 });
 
-describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
+describe('sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
     const tabsSource = readRepoFile('public', 'scripts', 'sillybunny-tabs.js');
 
     /** The source of one top-level function of the shell, `async` included; the shell has no exports to call. */
@@ -620,11 +620,11 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
         }
     });
 
-    test('preserves PR #1030 prompt-caching wiring, eager revealSetting helpers, chat sidebar race guard, and error logging', () => {
+    test('preserves prompt-caching, eager revealSetting helpers, chat sidebar race guard, and error logging', () => {
         const backendPanelsSource = readRepoFile('public', 'scripts', 'sillybunny-tabs', 'backend-panels.js');
         const settingsContentSource = readRepoFile('public', 'scripts', 'sillybunny-settings-content.js');
 
-        // PR #1030 prompt-caching wiring must survive the backend-panels split.
+        // The prompt-caching code must survive the backend-panels split.
         expect(tabsSource).toContain('refreshPresets() {');
         expect(tabsSource).toContain('if (prompting?.panel instanceof HTMLElement) updatePromptingPanel(prompting.panel);');
         expect(settingsContentSource).toContain('\'sb-openai-prompt-caching\'');

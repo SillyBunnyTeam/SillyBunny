@@ -10,7 +10,7 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-describe('public/script.js openMessageDelete and clearChat wiring', () => {
+describe('public/script.js openMessageDelete and clearChat', () => {
     test('clearChat resets is_delete_mode and invalidates an in-flight openMessageDelete before selection mounts', async () => {
         const openSelectionMock = jest.fn(async () => {});
         const loaded = await importScriptModule({

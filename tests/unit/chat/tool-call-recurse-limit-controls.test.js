@@ -16,7 +16,7 @@ $.fn.sortable = function () { return this; };
 const { openai } = await importOpenAiModule({ mockToolCalling: false });
 const { ToolManager } = await import('../../../public/scripts/tool-calling.js');
 
-describe('tool call recurse limit wiring', () => {
+describe('tool call recurse limit controls', () => {
     afterEach(() => {
         document.body.innerHTML = '';
         ToolManager.RECURSE_LIMIT = 5;

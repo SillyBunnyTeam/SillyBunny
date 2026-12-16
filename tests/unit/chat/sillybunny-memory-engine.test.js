@@ -30,7 +30,7 @@ const { createSettingsSync } = await import('../../../public/scripts/sillybunny-
 
 const DEFAULT_CONFIG_PATH = fileURLToPath(new URL('../../../default/config.yaml', import.meta.url));
 
-describe('Slice 1E: chat recovery line-streaming validation without record retention', () => {
+describe('chat recovery line-streaming validation without record retention', () => {
     test('parseChatJsonl validates without allocating records when collectRecords is false', () => {
         const jsonl = [
             JSON.stringify({ user_name: 'User', character_name: 'Bot', chat_metadata: {} }),
@@ -261,7 +261,7 @@ describe('Slice 1E: chat recovery line-streaming validation without record reten
     });
 });
 
-describe('Slice 1E: compact streaming SHA-256 settings sync fingerprints', () => {
+describe('compact streaming SHA-256 settings sync fingerprints', () => {
     test('returns a fixed-size digest regardless of payload size while matching canonical equality', async () => {
         const sync = createSettingsSync();
         const hugeText = 'x'.repeat(250_000);
@@ -284,7 +284,7 @@ describe('Slice 1E: compact streaming SHA-256 settings sync fingerprints', () =>
     });
 });
 
-describe('Slice 1E: MacroEngine plain-text fast path', () => {
+describe('MacroEngine plain-text fast path', () => {
     async function loadMacroEngine() {
         jest.resetModules();
         await jest.unstable_mockModule('../../../public/lib.js', () => ({ chevrotain, seedrandom: () => Math.random, droll: {} }));
@@ -357,7 +357,7 @@ describe('Slice 1E: MacroEngine plain-text fast path', () => {
     });
 });
 
-describe('Slice 1E: bounded session caches and World Info fast paths', () => {
+describe('bounded session caches and World Info fast paths', () => {
     test('backgrounds thumbnail cache bounds blob URLs at 64, revokes evicted entries, and preserves the active background', () => {
         const revoked = [];
         const observed = [];

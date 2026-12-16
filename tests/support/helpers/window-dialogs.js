@@ -225,7 +225,7 @@ export async function expectNoSecretLeaks(page, state) {
 }
 
 export async function captureWindowSurface(page, viewport, surface) {
-    const directory = process.env.PHASE4_SCREENSHOTS;
+    const directory = process.env.WINDOW_SURFACE_SCREENSHOTS;
     if (!directory) return;
     await mkdir(directory, { recursive: true });
     await page.screenshot({ path: join(directory, `${surface}-${viewport.width}x${viewport.height}.png`), animations: 'disabled' });

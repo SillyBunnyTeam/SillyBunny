@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { selectSampleCharacter } from '../../support/helpers/chat-scroll-regression-helpers.js';
 import { chooseAgentTemplate, expectAgentMenuIcons } from '../../support/helpers/in-chat-agents-editor.js';
-import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, q56Screenshot } from '../../support/helpers/button-state-review.js';
+import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, reviewScreenshot } from '../../support/helpers/button-state-review.js';
 import { assertIsolatedServer } from '../../support/helpers/maintainer-server.js';
 import { expectRowMenuStartsSelection } from '../../support/helpers/row-menu-select.js';
 import { selectionCheckAppearance } from '../../support/helpers/selection-check-appearance.js';
@@ -139,7 +139,7 @@ for (const width of [1440, 390]) {
         expect(await height('.ica-agents-selection-header .sb-selection-header')).toBeLessThanOrEqual(listHeader);
     });
 
-    test(`q56 ${width}px category icons share the grip centre in closed and narrow open lists`, async ({ page, baseURL }, testInfo) => {
+    test(`${width}px category icons share the grip centre in closed and narrow open lists`, async ({ page, baseURL }, testInfo) => {
         const { root, saves } = await openAgents(page, baseURL, width);
         const samples = [];
         for (const state of ['closed', 'open']) {
@@ -157,14 +157,14 @@ for (const width of [1440, 390]) {
                 return { icon: centre('.ds-entity-row__avatar i'), grip: centre('.ds-entity-row__grip') };
             }));
             samples.push({ state, rows });
-            await q56Screenshot(page, `list-icons-${width}-${state}`);
+            await reviewScreenshot(page, `list-icons-${width}-${state}`);
             for (const row of rows) expect.soft(Math.abs(row.icon - row.grip), `${state} icon/grip`).toBeLessThanOrEqual(1);
         }
-        await testInfo.attach('q56 icon centres', { body: JSON.stringify(samples), contentType: 'application/json' });
+        await testInfo.attach('icon centres', { body: JSON.stringify(samples), contentType: 'application/json' });
         expect(saves()).toHaveLength(0);
     });
 
-    test(`q56 ${width}px Agents selection raises both header text buttons, Select All like Cancel`, async ({ page, baseURL }, testInfo) => {
+    test(`${width}px Agents selection raises both header text buttons, Select All like Cancel`, async ({ page, baseURL }, testInfo) => {
         const { root, saves } = await openAgents(page, baseURL, width);
         const reference = await promptButtonReference(page);
         await openPage(page, 'left:agents');
@@ -173,13 +173,13 @@ for (const width of [1440, 390]) {
             cancel: await buttonStates(root.locator('.sb-selection-cancel')),
             save: await buttonStates(root.locator('.sb-selection-select-all')),
         };
-        await q56Screenshot(page, `selection-agents-${width}`);
-        await testInfo.attach('q56 selection button states', { body: JSON.stringify({ reference, selection }), contentType: 'application/json' });
+        await reviewScreenshot(page, `selection-agents-${width}`);
+        await testInfo.attach('selection button states', { body: JSON.stringify({ reference, selection }), contentType: 'application/json' });
         await expectRaisedSelectionButtons(page, selection, reference);
         expect(saves()).toHaveLength(0);
     });
 
-    test(`q56 ${width}px the Select All button of the Agents selection keeps a focus indicator in forced colours`, async ({ page, baseURL }) => {
+    test(`${width}px the Select All button of the Agents selection keeps a focus indicator in forced colours`, async ({ page, baseURL }) => {
         const { root } = await openAgents(page, baseURL, width);
         await selectMode(page, root);
         await page.emulateMedia({ forcedColors: 'active' });

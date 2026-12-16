@@ -749,7 +749,7 @@ describe('tokenizers O(1) Map LRU, dirty flag, microtask batching, and multimoda
     });
 });
 
-describe('boot waterfall, inline extension manifests, loopback SW retirement, and script.js hotfixes', () => {
+describe('boot waterfall, inline extension manifests, loopback SW retirement, and script.js startup guards', () => {
     test('boot fills the background list before APP_INITIALIZED and APP_READY listeners run', async () => {
         const backgroundList = [];
         let backgroundLoad = null;

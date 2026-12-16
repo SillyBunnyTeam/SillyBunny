@@ -592,7 +592,7 @@ afterEach(() => {
     global.$ = originalGlobals.$;
 });
 
-describe('Workstream 1: side-panel dock smoothness & offscreen content-visibility protection', () => {
+describe('side-panel dock smoothness & offscreen content-visibility protection', () => {
     test('resolveCssLengthPx evaluates units, calc/min/max/clamp, and var() without DOM probe appends', () => {
         const customProps = new Map([
             ['--sheldWidth', 'min(62vw, 900px)'],
@@ -722,7 +722,7 @@ describe('Workstream 1: side-panel dock smoothness & offscreen content-visibilit
     });
 });
 
-describe('Workstream 2: Conversation Mode O(N) receipts, delegated hover & cross-tab worker lock', () => {
+describe('Conversation Mode O(N) receipts, delegated hover & cross-tab worker lock', () => {
     test('buildConversationReceiptMap matches O(N^2) semantics and scales linearly in operation count', () => {
         const messages = [
             { id: 'u1', role: 'user', created_at: 1000 },
@@ -864,7 +864,7 @@ describe('Workstream 2: Conversation Mode O(N) receipts, delegated hover & cross
     });
 });
 
-describe('Workstream 3: O(N) STScript parser benchmark, Quick Reply run isolation, and MacroAutoComplete wiring', () => {
+describe('O(N) STScript parser benchmark, Quick Reply run isolation, and MacroAutoComplete wiring', () => {
     test('parses piped STScript commands with embedded macro pipes with linear operation counts', () => {
         if (!SlashCommandParser.commands.echo) {
             SlashCommandParser.addCommandObjectUnsafe(SlashCommand.fromProps({
@@ -1202,7 +1202,7 @@ describe('Workstream 3: O(N) STScript parser benchmark, Quick Reply run isolatio
     });
 });
 
-describe('Workstream 4: editor session, picker windowing, list-focus cleanup, motion batching, QuickReply & CSS fixes', () => {
+describe('editor session, picker windowing, list-focus cleanup, motion batching, QuickReply & CSS fixes', () => {
     test('session.js schedules zero intervals when clean and arms a single one-shot draft timer only on edits', () => {
         let model = { name: 'Alice' };
         let snapshotCalls = 0;
@@ -1424,7 +1424,7 @@ describe('Workstream 4: editor session, picker windowing, list-focus cleanup, mo
     });
 });
 
-describe('Workstream 5: cold-load pollers, structuredClone polyfill gate, and locale application', () => {
+describe('cold-load pollers, structuredClone polyfill gate, and locale application', () => {
     test('zero setInterval pollers remain in BunnyPresetTools, ChatCompletionTabs, and extensions.js menu watcher', () => {
         const stripComments = src => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 

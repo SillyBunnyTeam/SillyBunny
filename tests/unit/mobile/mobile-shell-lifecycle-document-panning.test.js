@@ -153,7 +153,7 @@ async function mountBrowserFixes({ mobile = true, isIOS = false, isLegacyIOS = f
     return { visualViewport, scrollTo, flushRaf, viewportCoordinator: getViewportCoordinator() };
 }
 
-describe('mobile shell lifecycle wiring', () => {
+describe('mobile shell document panning and viewport reset', () => {
     test('keeps the trailing mobile chat hardening and search popover CSS parseable', () => {
         expect(() => parse(mobileShellCssSource, { source: 'sillybunny-mobile-shell.css' })).not.toThrow();
         expect(mobileShellCssSource).toMatch(/#sb-bottom-chat-bar\s*\{[^}]*touch-action:\s*pan-x;/);

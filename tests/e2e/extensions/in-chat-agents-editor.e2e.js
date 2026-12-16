@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { acceptPopup } from '../../support/helpers/popup.js';
 import { readFile } from 'node:fs/promises';
-import { q56Screenshot } from '../../support/helpers/button-state-review.js';
+import { reviewScreenshot } from '../../support/helpers/button-state-review.js';
 import {
     activatePromptAction,
     activateAgentEditorAction,
@@ -39,7 +39,7 @@ async function screenshot(page, name) {
     await page.screenshot({ path: test.info().outputPath(`stage3-${name}.png`) });
 }
 
-test('q56 dropdown sweep toggles each trigger closed on its second pointer click', async ({ page, baseURL }, testInfo) => {
+test('dropdown sweep toggles each trigger closed on its second pointer click', async ({ page, baseURL }, testInfo) => {
     test.setTimeout(300000);
     const editor = await setup(page, baseURL, 1440);
     const trace = [];
@@ -104,11 +104,11 @@ test('q56 dropdown sweep toggles each trigger closed on its second pointer click
         await expect.soft(page.getByRole('menu'), label).toBeHidden();
         await close();
     }
-    await testInfo.attach('q56 dropdown sweep', { body: JSON.stringify(trace), contentType: 'application/json' });
+    await testInfo.attach('dropdown sweep', { body: JSON.stringify(trace), contentType: 'application/json' });
     expect(editor.saves()).toHaveLength(0);
 });
 
-test('q56 360px the Agents list stays hidden until its stylesheet applies, so the Prompt opens at its styled height', async ({ page, baseURL }) => {
+test('360px the Agents list stays hidden until its stylesheet applies, so the Prompt opens at its styled height', async ({ page, baseURL }) => {
     let sheetRequested;
     const requested = new Promise(resolve => { sheetRequested = resolve; });
     let releaseSheet;
@@ -129,7 +129,7 @@ test('q56 360px the Agents list stays hidden until its stylesheet applies, so th
 });
 
 for (const width of [360, 390, 430, 768]) {
-    test(`q56 ${width}px every Agent textarea has a useful phone minimum`, async ({ page, baseURL }, testInfo) => {
+    test(`${width}px every Agent textarea has a useful phone minimum`, async ({ page, baseURL }, testInfo) => {
         test.setTimeout(120000);
         const editor = await setup(page, baseURL, width);
         await mockEditorModel(page);
@@ -169,9 +169,9 @@ for (const width of [360, 390, 430, 768]) {
             await keyboardCheck(editor.detail.locator('textarea:visible').last());
             if (id === 'tracker') {
                 await editor.prompt.evaluate(node => node.focus({ preventScroll: true }));
-                await q56Screenshot(page, `textareas-${width}-prompt`);
+                await reviewScreenshot(page, `textareas-${width}-prompt`);
                 await editor.detail.getByRole('textbox', { name: 'Format Example', exact: true }).focus();
-                await q56Screenshot(page, `textareas-${width}-tracker`);
+                await reviewScreenshot(page, `textareas-${width}-tracker`);
             }
             if (id === 'pre') {
                 await editor.detail.getByRole('button', { name: 'Add Regex Script', exact: true }).click();
@@ -200,12 +200,12 @@ for (const width of [360, 390, 430, 768]) {
             if (await editor.discard.isEnabled()) await editor.discard.click();
             await editor.back();
         }
-        await testInfo.attach('q56 textarea heights', { body: JSON.stringify({ width, heights }), contentType: 'application/json' });
+        await testInfo.attach('textarea heights', { body: JSON.stringify({ width, heights }), contentType: 'application/json' });
         expect(editor.saves()).toHaveLength(0);
     });
 }
 
-test('q56 real saved long tracker prompt stays useful across phone widths and container breakpoints', async ({ page, baseURL }, testInfo) => {
+test('real saved long tracker prompt stays useful across phone widths and container breakpoints', async ({ page, baseURL }, testInfo) => {
     test.setTimeout(90000);
     const editor = await openEditorAgents(page, baseURL, 430, { seed: false, writes: 'real' });
     mounted.set(page, editor);
@@ -264,16 +264,16 @@ test('q56 real saved long tracker prompt stays useful across phone widths and co
             expect(fields.find(field => field.field === 'Prompt').height).toBeGreaterThanOrEqual(360);
             for (const field of fields) expect(field.height).toBeGreaterThanOrEqual(180);
             await editor.prompt.focus();
-            await q56Screenshot(page, `textareas-real-${width}-prompt`);
+            await reviewScreenshot(page, `textareas-real-${width}-prompt`);
             const extra = editor.detail.getByRole('textbox', { name: 'Format Example', exact: true });
             await extra.focus();
-            await q56Screenshot(page, `textareas-real-${width}-tracker`);
+            await reviewScreenshot(page, `textareas-real-${width}-tracker`);
         }
         for (const width of [439, 440, 559, 560]) {
             await editor.detail.locator('..').evaluate((node, width) => { node.style.width = `${width}px`; node.style.minWidth = `${width}px`; node.style.flex = 'none'; }, width);
             expect(await editor.prompt.evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(360);
         }
-        await testInfo.attach('q56 real tracker textarea heights', { body: JSON.stringify({ savedCount: JSON.parse(before).length, createdTracker: createdId !== null, promptLength: tracker.prompt.length, samples }), contentType: 'application/json' });
+        await testInfo.attach('real tracker textarea heights', { body: JSON.stringify({ savedCount: JSON.parse(before).length, createdTracker: createdId !== null, promptLength: tracker.prompt.length, samples }), contentType: 'application/json' });
         expect(await savedAgents()).toBe(before);
         expect(editor.writes.filter(write => write.path.startsWith('/api/in-chat-agents/'))).toEqual([]);
     } finally {

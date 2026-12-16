@@ -166,7 +166,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
         expect(dockerfile.includes('\r')).toBe(false);
         expect(entrypoint.includes('\r')).toBe(false);
 
-        // Zero non-node:* static imports so the seeder works standalone before PR 11/13 merge.
+        // Zero non-node:* static imports so the seeder works standalone when the helper modules are absent.
         const staticSpecifiers = [...seederSource.matchAll(/^\s*import\s+.*?from\s+['"]([^'"]+)['"]/gm)]
             .map(match => match[1]);
         expect(staticSpecifiers.length).toBeGreaterThan(0);

@@ -165,7 +165,7 @@ async function createRenderRuntime({
     };
 }
 
-describe('chat render lifecycle script wiring', () => {
+describe('chat render lifecycle message rendering through script.js', () => {
     test.each([true, false])('printMessages and redisplayChat render the bounded window and pin initial load to bottom (rollout=%s)', async (rolloutEnabled) => {
         const runtime = await createRenderRuntime({ rolloutEnabled, chatTruncation: 4 });
         const chatEl = document.getElementById('chat');

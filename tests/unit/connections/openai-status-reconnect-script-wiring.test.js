@@ -26,7 +26,7 @@ afterEach(() => {
     loaded = null;
 });
 
-describe('script.js status loading and manual cancel wiring', () => {
+describe('script.js status loading and manual cancel', () => {
     test('startStatusLoading notifies KoboldCpp switcher and toggles pending/button state, and clicking .api_loading cancels immediately', async () => {
         const countStatusLoadingStart = jest.fn();
         const setStatusCheckPending = jest.fn();

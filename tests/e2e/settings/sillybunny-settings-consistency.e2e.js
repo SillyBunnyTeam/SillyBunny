@@ -206,7 +206,7 @@ async function switchBackend(page, backend) {
 
 // Reviewed exceptions: container selector -> reason.
 const SWITCH_SEMANTICS_ALLOWLIST = {
-    '#completion_prompt_manager_popup': 'Prompt Manager entry editor is redesigned in Phase 5',
+    '#completion_prompt_manager_popup': 'Prompt Manager entry editor is redesigned separately',
     // SillyBunny: built-in extension settings are allowlisted per user decision (PR #870):
     // switch conversion is deferred to keep the PR focused. The store CSS hides these
     // containers, so their checkboxes are display:none and already skipped by the display

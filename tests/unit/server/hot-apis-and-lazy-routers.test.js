@@ -1099,7 +1099,7 @@ function createUserDirectories(root) {
     return dirs;
 }
 
-describe('PR 6 hot APIs: settings cache, ETag, and backup comparison', () => {
+describe('hot APIs: settings cache, ETag, and backup comparison', () => {
     let tempRoot;
     let directories;
     let server;
@@ -1269,7 +1269,7 @@ describe('PR 6 hot APIs: settings cache, ETag, and backup comparison', () => {
     });
 });
 
-describe('PR 6 hot APIs: tokenizers lazy loading, coalescing, encoding cache, LRU, and count-batch', () => {
+describe('hot APIs: tokenizers lazy loading, coalescing, encoding cache, LRU, and count-batch', () => {
     let server;
     let baseUrl;
 
@@ -1706,7 +1706,7 @@ function resetMockGit() {
     mockGit.stash.mockReset().mockResolvedValue(undefined);
 }
 
-describe('PR6 hot APIs media & extension optimizations', () => {
+describe('hot APIs media & extension optimizations', () => {
     /** @type {import('node:http').Server} */
     let server;
     let baseUrl;

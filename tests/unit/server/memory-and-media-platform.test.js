@@ -242,7 +242,7 @@ afterAll(() => {
     process.chdir(originalWorkingDirectory);
 });
 
-describe('1. Tokenizer WASM Residency Manager', () => {
+describe('Tokenizer WASM Residency Manager', () => {
     const originalConfig = tokenizerResidencyManager.getConfig();
 
     afterEach(() => {
@@ -496,7 +496,7 @@ describe('1. Tokenizer WASM Residency Manager', () => {
     }, 60_000);
 });
 
-describe('2. Image & Thumbnail Pipeline Modernization', () => {
+describe('Image & Thumbnail Pipeline Modernization', () => {
     const originalThumbnailSettings = getThumbnailRuntimeSettings();
     const originalMobileSettings = getThumbnailMobileRuntimeSettings();
     let tempRoot;
@@ -864,7 +864,7 @@ describe('2. Image & Thumbnail Pipeline Modernization', () => {
     });
 });
 
-describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', () => {
+describe('Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', () => {
     let tempRoot;
 
     beforeEach(() => {
@@ -1540,7 +1540,7 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
     });
 });
 
-describe('4. Per-Turn charStats Delta & Browser Memory / Off-Thread Helpers', () => {
+describe('Per-Turn charStats Delta & Browser Memory / Off-Thread Helpers', () => {
     afterEach(() => {
         invalidateWorldInfoSearchCache();
         resetSearchContextAccessor();

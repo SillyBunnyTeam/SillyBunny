@@ -29,7 +29,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-describe('Slice 1B observer scoping and leak fixes', () => {
+describe('observer scoping and leak fixes', () => {
     test('toast and notification button watchers disconnect their MutationObservers on cleanup', async () => {
         const toast = document.createElement('div');
         toast.innerHTML = '<div class="toast-message">Saved</div>';

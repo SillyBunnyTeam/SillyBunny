@@ -25,10 +25,10 @@ async function waitForCharacterPanelAnimations(page) {
 // Playwright's Firefox has no mobile mode: in a context with `isMobile`, `setViewportSize()` never returns while the page has
 // no viewport meta, and `boot()` sets the size before the app loads. So the phone tests below are `@no-firefox`.
 inEngines(() => {
-    test.describe('round 1 character opening measurements', { tag: '@no-firefox' }, () => {
+    test.describe('character opening measurements', { tag: '@no-firefox' }, () => {
         test.use({ hasTouch: true, isMobile: true, reducedMotion: 'no-preference' });
         for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }, { width: 412, height: 915 }]) {
-            test(`round 1 character opening measurement ${viewport.width}`, async ({ page }) => {
+            test(`character opening measurement ${viewport.width}`, async ({ page }) => {
                 await boot(page, viewport);
                 // A fresh data root makes its thumbnails on the first request, which holds the list back by up to a second;
                 // the measurement is of the opening, so the thumbnails are made before it starts.

@@ -89,7 +89,7 @@ async function createGenerationRuntime({
     };
 }
 
-describe('generation lifecycle wiring', () => {
+describe('generation lifecycle in script.js', () => {
     test('deactivateSendButtons and activateSendButtons drive UI lock state and body generating marker', async () => {
         const { script, eventSource } = await createGenerationRuntime();
         const endedEvents = [];

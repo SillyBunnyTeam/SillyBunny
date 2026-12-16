@@ -1,4 +1,4 @@
-/* eslint-disable playwright/no-standalone-expect -- Jest unit tests for PR 7 shell deferral, CSS isolation, and chat-list caching. */
+/* eslint-disable playwright/no-standalone-expect -- Jest unit tests for shell deferral, CSS isolation, and chat-list caching. */
 import { describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -69,7 +69,7 @@ function extractFunctionSource(source, name) {
     throw new Error(`Unbalanced braces in ${name}`);
 }
 
-describe('PR 7 shell boot diet & topbar layout', () => {
+describe('shell boot diet & topbar layout', () => {
     test('initAll drops Select2 reinit and formatting drawer grouping, and sets icons-only before buildTopBar', () => {
         const initSource = extractFunctionSource(tabsSource, 'initAll');
         expect(initSource).not.toContain('reinitConnectionsSelect2');
@@ -100,7 +100,7 @@ describe('PR 7 shell boot diet & topbar layout', () => {
     });
 });
 
-describe('PR 7 chat-list fetch dedupe and invalidation', () => {
+describe('chat-list fetch dedupe and invalidation', () => {
     test('dedupes concurrent getChatFilesForContext calls, marks stale on MESSAGE_SENT/MESSAGE_RECEIVED, and invalidates on CHAT_CREATED and sb:chat-list-mutated', async () => {
         const listeners = new Map();
         const eventSource = {
@@ -492,7 +492,7 @@ describe('open Recent Chats sidebar and the chat-list cache', () => {
     });
 });
 
-describe('PR 7 drawer persistence guard, narrowed shell search & settings scroll preservation', () => {
+describe('drawer persistence guard, narrowed shell search & settings scroll preservation', () => {
     test('bindInlineDrawerPersistence skips localStorage reads when already bound', () => {
         class FakeElement {}
         const boundDrawer = Object.assign(new FakeElement(), { dataset: { sbDrawerPersistenceBound: 'true' } });
@@ -564,7 +564,7 @@ describe('PR 7 drawer persistence guard, narrowed shell search & settings scroll
     });
 });
 
-describe('PR 7 ConnectionsPanel deferMount & body state classes', () => {
+describe('ConnectionsPanel deferMount & body state classes', () => {
     test('sillybunny-connections-panel supports deferMount and avoids double mount()', () => {
         const panelSource = readFileSync(
             path.join(repoRoot, 'public', 'scripts', 'sillybunny-connections-panel.js'),

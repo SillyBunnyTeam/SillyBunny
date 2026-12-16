@@ -24,7 +24,7 @@ function setChatScrollGeometry(chatEl, { scrollHeight = 2000, clientHeight = 500
     };
 }
 
-describe('greeting art opening scroll sink wiring in script.js', () => {
+describe('greeting art opening scroll sink in script.js', () => {
     test('forced scrollChatToBottom and printMessages settle pins respect an active opening hold until release', async () => {
         loaded = await importScriptModule({
             keepReal: ['scripts/sillybunny-home/greeting-art-opening.js'],

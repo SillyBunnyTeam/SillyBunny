@@ -10,7 +10,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-describe('preset/API sync lifecycle wiring', () => {
+describe('preset/API sync lifecycle in the Connections panel', () => {
     test('resolves active main API through preset-api-sync-lifecycle for Connections panel', async () => {
         let capturedGetActiveApi = null;
         loaded = await importTabsModule({

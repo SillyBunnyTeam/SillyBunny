@@ -70,7 +70,7 @@ function createHangingStreamBody(signal) {
     });
 }
 
-describe('page unload wiring for resumable generations', () => {
+describe('page unload handling of resumable generations', () => {
     test('hands chat replies to the server on pagehide only, never on beforeunload or bfcache persisted pagehide', async () => {
         globalThis.ReadableStream = ReadableStream;
         globalThis.TextEncoder = TextEncoder;

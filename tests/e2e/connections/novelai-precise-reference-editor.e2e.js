@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { bootApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
 
-const SCREENSHOT_DIR = process.env.PR872_SCREENSHOT_DIR || '';
+const SCREENSHOT_DIR = process.env.PRECISE_REFERENCE_SCREENSHOT_DIR || '';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 

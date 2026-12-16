@@ -19,7 +19,7 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-describe('profile change notice wiring', () => {
+describe('profile change notice reporting', () => {
     test('reads switch origin before the first await and reports begin/finish around profile apply', async () => {
         const timeline = [];
         const profile = { id: 'p1', name: 'Profile One', mode: 'cc', api: 'openai', model: 'gpt-4o', exclude: [] };

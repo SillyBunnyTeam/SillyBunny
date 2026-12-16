@@ -200,7 +200,7 @@ async function createScreenshotRuntime({
     };
 }
 
-describe('tooling UI hydration wiring', () => {
+describe('tooling UI hydration for message screenshots', () => {
     test('normalizes reversed screenshot ranges, rejects invalid bounds, and builds deterministic filenames', async () => {
         const invalid = await createScreenshotRuntime({ popupRange: { start: 0, end: 99 } });
         document.querySelector('.mes[mesid="0"] .mes_screenshot').click();

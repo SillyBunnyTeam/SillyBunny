@@ -74,7 +74,7 @@ function resetDomValues() {
 }
 
 // Run before importOpenAiModule mocks public/script.js so both real script.js and real openai.js execute together.
-describe('script.js Custom endpoint profile settings wiring', () => {
+describe('script.js Custom endpoint profile settings', () => {
     test('loads OpenAI settings before awaiting Custom endpoint profiles and persists sanitized profiles on save', async () => {
         const previousGlobals = {
             $: globalThis.$,

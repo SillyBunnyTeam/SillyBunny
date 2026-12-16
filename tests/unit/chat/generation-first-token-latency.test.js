@@ -39,7 +39,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-describe('Track A: World Info batched counting, parallel loads, read-only snapshots, and regex cache', () => {
+describe('World Info batched counting, parallel loads, read-only snapshots, and regex cache', () => {
     const savedGlobals = new Map();
     // Restore globals installed by world-info-harness so later suites in this file keep Node's native fetch and clean globals.
     const HARNESS_GLOBALS = ['fetch', '$', 'jQuery', 'toastr', 'CSS', 'Option', 'document'];
@@ -247,7 +247,7 @@ describe('Track A: World Info batched counting, parallel loads, read-only snapsh
     });
 });
 
-describe('Track A: OpenAI squashSystemMessages single-pass, Message.createAsync name, and multimodal 32-entry LRU', () => {
+describe('OpenAI squashSystemMessages single-pass, Message.createAsync name, and multimodal 32-entry LRU', () => {
     function loadOpenAiHelpers() {
         const countAsync = jest.fn(async (msg) => {
             const text = typeof msg?.content === 'string' ? msg.content : '';
@@ -471,7 +471,7 @@ describe('Track A: OpenAI squashSystemMessages single-pass, Message.createAsync 
     });
 });
 
-describe('Track A: Pre-send waterfall (itemizedPromptsDirty, ping freshness, OpenAI shadow guard, lazy greetings)', () => {
+describe('Pre-send waterfall (itemizedPromptsDirty, ping freshness, OpenAI shadow guard, lazy greetings)', () => {
     test('itemizedPromptsDirty makes saveItemizedPrompts a no-op until mutated, while bookmark saves still write', async () => {
         jest.resetModules();
         const storage = new Map();
@@ -643,7 +643,7 @@ describe('Track A: Pre-send waterfall (itemizedPromptsDirty, ping freshness, Ope
     });
 });
 
-describe('Track A: Macro Engine 512-entry CST LRU, {{if}} fast-path, and Handlebars 64-entry template LRU', () => {
+describe('Macro Engine 512-entry CST LRU, {{if}} fast-path, and Handlebars 64-entry template LRU', () => {
     async function loadMacroModules() {
         jest.resetModules();
         await jest.unstable_mockModule('../../../public/lib.js', () => ({
@@ -1405,7 +1405,7 @@ describe('In-Chat Agents patch interceptors run in sequence', () => {
     });
 });
 
-describe('Track A: Server TTFT, Vertex OAuth2 cache, OpenRouter SWR, KV cache alignment, async journal, UTF-8, netstat skip', () => {
+describe('Server TTFT, Vertex OAuth2 cache, OpenRouter SWR, KV cache alignment, async journal, UTF-8, netstat skip', () => {
     test('Vertex AI OAuth2 cache reuses access token + projectId within its expiry margin, evicts on invalidate, and bounds at 16 entries', async () => {
         const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
         const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();

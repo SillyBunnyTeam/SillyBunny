@@ -227,7 +227,7 @@ afterEach(() => {
     }
 });
 
-describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
+describe('Content-fingerprint restartCacheClear & boot ID', () => {
     test('computes deterministic CONTENT_BOOT_ID quickly on warm stat cache and preserves SERVER_BOOT_ID', () => {
         computeContentBootId();
         const start = performance.now();
@@ -786,7 +786,7 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
     });
 });
 
-describe('2. Service Worker disk-thrash & loopback SWR fixes (public/sw.js)', () => {
+describe('Service Worker disk-thrash & loopback SWR fixes (public/sw.js)', () => {
     test('does not intercept unhashed .js/.mjs modules or loopback SWR assets', async () => {
         const loopbackSw = createSwHarness('http://127.0.0.1:4444');
 
@@ -827,7 +827,7 @@ describe('2. Service Worker disk-thrash & loopback SWR fixes (public/sw.js)', ()
     });
 });
 
-describe('3. Loopback compression bypass and bounded static LRU', () => {
+describe('Loopback compression bypass and bounded static LRU', () => {
     test('bypasses loopback ONLY when no proxy headers are present', () => {
         expect(isDirectLoopbackRequest({ socket: { remoteAddress: '127.0.0.1' }, headers: {} })).toBe(true);
         expect(isDirectLoopbackRequest({ socket: { remoteAddress: '127.0.0.2' }, headers: {} })).toBe(true);
@@ -1505,7 +1505,7 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
     });
 });
 
-describe('4. Precompiled CIDR whitelist, getForwardedIps fast-path, and Handlebars-free 403', () => {
+describe('Precompiled CIDR whitelist, getForwardedIps fast-path, and Handlebars-free 403', () => {
     test('precompiles CIDR entries once per whitelist snapshot and re-compiles on array or push mutation', () => {
         const patterns = ['127.0.0.1', '192.168.0.0/16', '10.0.0.0/8'];
         const initialCompiled = compileIpPatterns(patterns);
@@ -1614,7 +1614,7 @@ describe('4. Precompiled CIDR whitelist, getForwardedIps fast-path, and Handleba
     });
 });
 
-describe('5. Cold-boot content & group reconciliation markers', () => {
+describe('Cold-boot content & group reconciliation markers', () => {
     test('skips managed PNG/theme hashing and content.log writes on unchanged boots, and re-triggers on mutation or version bump', async () => {
         const bundledDir = makeTempDir('sb-bundled-');
         const userRoot = makeTempDir('sb-user-');

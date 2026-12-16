@@ -875,7 +875,7 @@ function sanitizeTestMessageHtml(html) {
     return root.innerHTML;
 }
 
-describe('PR 8 — SmoothEventSourceStream, Incremental Block Streaming, and Closed Reasoning', () => {
+describe('SmoothEventSourceStream, Incremental Block Streaming, and Closed Reasoning', () => {
     describe('SmoothEventSourceStream & StreamPacer', () => {
         function createSseContext({
             speed = 50,
@@ -2687,7 +2687,7 @@ afterEach(() => {
     jest.resetModules();
 });
 
-describe('PR 8 observer firewalls', () => {
+describe('observer firewalls', () => {
     test('a11y.js skips .mes_text / .mes_reasoning span churn while preserving .mes chrome ARIA roles', async () => {
         const dom = createMiniDom();
         installDomGlobals(dom);
@@ -3162,7 +3162,7 @@ describe('PR 8 observer firewalls', () => {
     });
 });
 
-describe('PR 8 regex memoization and engine cache invalidation', () => {
+describe('regex memoization and engine cache invalidation', () => {
     const mockRegexFromString = value => {
         const match = String(value ?? '').match(/^\/([\s\S]*)\/([a-z]*)$/i);
         return match ? new RegExp(match[1], match[2]) : new RegExp(String(value ?? ''));

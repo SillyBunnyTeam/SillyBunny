@@ -101,7 +101,7 @@ async function runGuidedCorrection({ groupId = null }) {
     };
 }
 
-describe('Guided Correction generation wiring', () => {
+describe('Guided Correction regeneration', () => {
     test('retains correction targets without changing ordinary regeneration', async () => {
         const prepareOpenAIMessages = jest.fn(async () => [[{ role: 'user', content: 'Hi' }], 10]);
         const sendOpenAIRequest = jest.fn(async () => ({

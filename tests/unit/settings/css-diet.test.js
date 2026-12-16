@@ -73,7 +73,7 @@ function subjectOf(selector) {
     return selector.slice(start);
 }
 
-describe('PR 7 CSS diet regressions', () => {
+describe('CSS diet regressions', () => {
     const styleCss = readPublic('style.css');
     // The settings-only rules are in a second sheet, which the settings page loads when it opens.
     const tabsCss = readPublic('css', 'sillybunny-tabs.css') + readPublic('css', 'sillybunny-settings.css');

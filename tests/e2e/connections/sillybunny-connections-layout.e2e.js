@@ -712,7 +712,7 @@ test.describe('profile menu', () => {
         ['delete_all_connection_profiles', 'Delete All…'],
     ];
 
-    test('q56 profile, backend and provider dropdown owners close on their second click', async ({ page }, testInfo) => {
+    test('profile, backend and provider dropdown owners close on their second click', async ({ page }, testInfo) => {
         await mountConnections(page);
         await page.locator('.sb-connections-panel').evaluate(node => { node.tabIndex = -1; });
         const trace = [];
@@ -737,7 +737,7 @@ test.describe('profile menu', () => {
         await menu.locator('i').click();
         await expect(menu).toHaveAttribute('aria-expanded', 'false');
         trace.push({ label: 'Profile menu', part: 'button/icon', secondClickExpanded: await menu.getAttribute('aria-expanded') });
-        await testInfo.attach('q56 Connections dropdown sweep', { body: JSON.stringify(trace), contentType: 'application/json' });
+        await testInfo.attach('Connections dropdown sweep', { body: JSON.stringify(trace), contentType: 'application/json' });
     });
 
     test('proxies the nine buttons in sections, leaves out the ones that do not apply and mirrors the state of the rest', async ({ page }) => {

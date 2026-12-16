@@ -10,7 +10,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-describe('Connections panel wiring in the tabs module', () => {
+describe('Connections panel guard in the tabs module', () => {
     test('the panel gets the dirty-state subscription, the switch guard and the capture of unsaved edits from the Connection Manager module', async () => {
         const subscribeProfileDirtyState = jest.fn(() => () => {});
         const confirmProfileSwitch = jest.fn(async () => true);

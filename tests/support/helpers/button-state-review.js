@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-export async function q56Screenshot(page, name) {
+export async function reviewScreenshot(page, name) {
     await page.mouse.move(1, 1);
-    await page.screenshot({ path: test.info().outputPath(`q56-${name}.png`) });
+    await page.screenshot({ path: test.info().outputPath(`review-${name}.png`) });
 }
 
 export async function buttonStates(button) {

@@ -104,7 +104,7 @@ afterEach(() => {
 });
 
 // Keep extensions-manager-dialog.js first so it runs with its real module before extensions.js tests mock it.
-describe('extensions-manager-dialog.js Wave 4 fixes', () => {
+describe('extensions-manager-dialog.js fixes', () => {
     test('toggle-closing a header action menu leaves aria-expanded false and failed stylesheet load retries on next call', async () => {
         jest.resetModules();
         window.matchMedia = jest.fn(() => ({
@@ -171,7 +171,7 @@ describe('extensions-manager-dialog.js Wave 4 fixes', () => {
 });
 
 // Run extensions.js tests before world-info.js tests because importWorldInfoModule mocks public/scripts/extensions.js.
-describe('extensions.js Wave 4 fixes', () => {
+describe('extensions.js fixes', () => {
     test('addExtensionScript removes failed script tags so retries reload, resolves pre-existing scripts, and deduplicates concurrent loads', async () => {
         document.body.innerHTML = '<div id="extensions_details"></div>';
         const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -822,7 +822,7 @@ describe('extensions.js Wave 4 fixes', () => {
 });
 
 // Run world-info.js tests last because importWorldInfoModule mocks public/scripts/extensions.js.
-describe('world-info.js Wave 4 fixes', () => {
+describe('world-info.js fixes', () => {
     beforeEach(async () => {
         await jest.unstable_mockModule(pub('scripts/constants.js'), () => ({ ...realConstants }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-delete-confirm.js'), () => ({

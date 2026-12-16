@@ -9,7 +9,7 @@ afterAll(() => {
     cleanup();
 });
 
-describe('auto-fix markdown wiring', () => {
+describe('auto-fix markdown in power-user', () => {
     test('fixMarkdown keeps its export and delegates text and the display flag to autoFixMarkdown', () => {
         expect(typeof powerUser.fixMarkdown).toBe('function');
 

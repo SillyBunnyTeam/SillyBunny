@@ -19,7 +19,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-describe('top-bar extension slot wiring', () => {
+describe('top-bar extension slot adoption', () => {
     test('declares the slot sizing, panel anchoring, and mobile composer CSS contracts', () => {
         expect(tabsCss).toContain('#sb-topbar-extension-slot[data-sb-topbar-slot-empty=\'true\']');
         expect(tabsCss).toContain('#sb-topbar-extension-slot .menu_button,');

@@ -20,7 +20,7 @@ function loadRealJQuery() {
 }
 
 // Run the real openai.js behavioral suite before later describes register unstable mocks for openai.js.
-describe('Slice 1D: OpenAI preset save batching and settings hydration', () => {
+describe('OpenAI preset save batching and settings hydration', () => {
     afterEach(() => {
         jest.clearAllTimers();
         jest.useRealTimers();
@@ -128,7 +128,7 @@ describe('Slice 1D: OpenAI preset save batching and settings hydration', () => {
     });
 });
 
-describe('Slice 1D: preset autosave non-edit key filtering and baseline caching', () => {
+describe('preset autosave non-edit key filtering and baseline caching', () => {
     let eventHandlers;
     let docListeners;
     let addEventListenerSpy;
@@ -249,7 +249,7 @@ describe('Slice 1D: preset autosave non-edit key filtering and baseline caching'
     });
 });
 
-describe('Slice 1D: PromptManager deferred hidden renders and owned-tab DOM skip', () => {
+describe('PromptManager deferred hidden renders and owned-tab DOM skip', () => {
     let PromptManager;
     let renderTemplateAsyncMock;
     let sortableMock;
@@ -448,7 +448,7 @@ describe('Slice 1D: PromptManager deferred hidden renders and owned-tab DOM skip
     });
 });
 
-describe('Slice 1D: prompt editor indexing and deferred flush', () => {
+describe('prompt editor indexing and deferred flush', () => {
     let originalMatchMedia;
     let originalResizeObserver;
 

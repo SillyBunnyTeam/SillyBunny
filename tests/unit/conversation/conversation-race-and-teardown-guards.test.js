@@ -628,7 +628,7 @@ afterEach(() => {
     delete globalThis.toastr;
 });
 
-describe('Finding 1: roleplay group aside direct settings lookup', () => {
+describe('roleplay group aside direct settings lookup', () => {
     test('uses direct conversation settings for roleplay group asides while Conversation Mode groups still use their own group settings', async () => {
         const directAlice = makeConversation({
             id: 'conv_direct_alice',
@@ -685,7 +685,7 @@ describe('Finding 1: roleplay group aside direct settings lookup', () => {
     });
 });
 
-describe('Finding 2: touch focus policy and send-queue focus preservation', () => {
+describe('touch focus policy and send-queue focus preservation', () => {
     test('chrome close-list, chrome disableConversationModeForCurrentCharacter, and lazy-parts respect touch-focus policy', async () => {
         const composer = document.createElement('textarea');
         composer.id = 'sb_conversation_input';
@@ -838,7 +838,7 @@ describe('Finding 2: touch focus policy and send-queue focus preservation', () =
     });
 });
 
-describe('Finding 3: conversation-data persistence races', () => {
+describe('conversation-data persistence races', () => {
     test('commitChat rolls back partial mutations and skips markDirty when edit throws', async () => {
         const saves = [];
         const { data } = await seedData([makeConversation()], async (path, body) => {
@@ -1017,7 +1017,7 @@ describe('Finding 3: conversation-data persistence races', () => {
     });
 });
 
-describe('Finding 4: duration parser, scroll cancellation, and dynamic import error handling', () => {
+describe('duration parser, scroll cancellation, and dynamic import error handling', () => {
     test('parseDurationToMs parses prefixed and explicit duration expressions accurately', () => {
         expect(parseDurationToMs('about 1h 30m')).toBe(90 * 60 * 1000);
         expect(parseDurationToMs('about 1h30m')).toBe(90 * 60 * 1000);
@@ -1106,7 +1106,7 @@ describe('Finding 4: duration parser, scroll cancellation, and dynamic import er
     });
 });
 
-describe('Finding 5: secondary leaks and missing guards', () => {
+describe('secondary leaks and missing guards', () => {
     test('auto-engine re-validates target after awaiting generateConversationImage before attaching spontaneous selfie', async () => {
         const { data } = await seedData([makeConversation()]);
         await data.loadChat({ conversationId: 'conv_direct_alice', chatId: 'main' });

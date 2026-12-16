@@ -117,7 +117,7 @@ afterEach(() => {
     }
 });
 
-describe('Wave 4 Lane B: group-chats.js fixes', () => {
+describe('group-chats.js fixes', () => {
     test('getGroupAvatar prevents DOM XSS from hostile group name and avatar_url', async () => {
         const { groupChats } = await importGroupChatsModule();
         const hostileName = '"><img src=x onerror=alert(1) data-xss="name">';
@@ -789,7 +789,7 @@ describe('Wave 4 Lane B: group-chats.js fixes', () => {
     });
 });
 
-describe('Wave 4 Lane B: PromptManager.js fixes', () => {
+describe('PromptManager.js fixes', () => {
     async function loadPromptManagerRuntime({ waitImpl, sourceTokenCountsImpl, renderTemplateImpl } = {}) {
         jest.resetModules();
         ensureJQueryForPromptManager();

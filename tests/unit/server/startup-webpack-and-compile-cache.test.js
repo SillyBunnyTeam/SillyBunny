@@ -355,7 +355,7 @@ describe('lazy webpack configuration and middleware', () => {
     });
 });
 
-describe('memoized getVersion and util hotfixes', () => {
+describe('memoized getVersion and util helpers', () => {
     let tempDir;
 
     beforeEach(() => {

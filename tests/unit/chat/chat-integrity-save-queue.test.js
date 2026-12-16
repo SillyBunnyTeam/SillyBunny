@@ -61,7 +61,7 @@ async function createIntegrityScriptRuntime({ fetchImpl, mocks = {}, dom } = {})
     };
 }
 
-describe('public/script.js chat integrity, save queue, and navigation wiring', () => {
+describe('public/script.js chat integrity, save queue, and navigation', () => {
     test('adopts returned integrity only for the active chat file and scopes chat_id_hash on rename to active targets', async () => {
         let counter = 0;
         const renameBodies = [];

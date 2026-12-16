@@ -46,7 +46,7 @@ function extractTailFromMarker(source, marker) {
     return source.slice(start);
 }
 
-describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startup boundary', () => {
+describe('compositor scroll, deferred CSS priority, and Conversation startup boundary', () => {
     describe('addLongPressEvent shared passive delegation (utils.js)', () => {
         test('registers one shared passive listener set and preserves long-press + click suppression (incl. iOS Text nodes)', () => {
             jest.useFakeTimers();

@@ -350,7 +350,7 @@ function makeLargeBook(count = 1000, contentBytes = 4096) {
     return { entries };
 }
 
-describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
+describe('Large-Lists Virtualization & Performance Benchmarks', () => {
     let wiMounted = null;
     let charMounted = null;
 
@@ -406,7 +406,7 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
         document.body.replaceChildren();
     });
 
-    describe('1. World Info Editor (1,000 entries)', () => {
+    describe('World Info Editor (1,000 entries)', () => {
         function setupWorldInfoDom() {
             document.body.innerHTML = `<div id="sb_character_world_info_panel"><div id="WorldInfo"><div id="wi-holder">
                 <div id="wiTopBlock"></div><div id="world_popup">
@@ -726,7 +726,7 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
         });
     });
 
-    describe('2. Character List Virtualization, Primitive Signatures & Group Membership Map', () => {
+    describe('Character List Virtualization, Primitive Signatures & Group Membership Map', () => {
         function setupCharacterListDom() {
             document.body.innerHTML = `<div id="rm_characters_block"><div id="charListFixedTop"><div id="rm_button_bar"><div id="rm_buttons_container"></div></div>
                 <form id="form_character_search_form"><input id="character_search_bar"></form>
@@ -1303,7 +1303,7 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
         });
     });
 
-    describe('3. Entity Row limitTagChips Leak Elimination & Cached Width Fitting', () => {
+    describe('Entity Row limitTagChips Leak Elimination & Cached Width Fitting', () => {
         test('releases disconnected tag strips with zero retained strip count and performs zero probe allocations or layout reads on repeat resizes', () => {
             let resizeCallback = null;
             const observed = new Set();
@@ -1405,7 +1405,7 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
         });
     });
 
-    describe('4. Background Gallery O(1) Map Lookup, Keyed Reconciliation & Lazy Folder Thumbnails', () => {
+    describe('Background Gallery O(1) Map Lookup, Keyed Reconciliation & Lazy Folder Thumbnails', () => {
         function setupBackgroundGalleryDom() {
             document.body.innerHTML = `<div id="Backgrounds">
                 <div id="bg-header-fixed"><div class="bg-header-row-2"><input id="bg-filter"><select id="bg-sort"><option value="az">A-Z</option><option value="za">Z-A</option></select></div></div>

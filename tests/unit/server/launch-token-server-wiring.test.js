@@ -36,7 +36,7 @@ function isDeleteEnvVar(statement, envName) {
         && arg.object.property.name === 'env';
 }
 
-describe('launch-token server wiring', () => {
+describe('launch-token server mounting', () => {
     test('mounts only the enabled gate immediately after helmet and before other request middleware', () => {
         expect(source).toMatch(/import createLaunchTokenMiddleware, \{ LAUNCH_COOKIE_NAME \} from '\.\/middleware\/launchToken\.js';/);
         const helmetIdx = ast.body.findIndex(stmt => stmt.type === 'ExpressionStatement'
