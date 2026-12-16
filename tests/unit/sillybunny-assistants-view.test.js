@@ -97,6 +97,49 @@ describe('the cards of the Assistants section', () => {
     });
 });
 
+describe('the note about the Lexicon lorebook', () => {
+    const NOTE = 'Our assistants come bundled with a SillyBunny lexicon lorebook which provides important context for assistant troubleshooting and help. Be aware that this is quite an extensive lorebook, and may result in them having a larger than expected initial prompt size.';
+    const notesOf = panel => [...panel.querySelectorAll('.sbHomeNote')];
+
+    test('is the next sibling of the grid, with the wording of the maintainer', () => {
+        const { panel } = render([AVAILABLE_REISEN, MISSING_TEWI, CHOOSE]);
+        const grid = panel.querySelector('[data-sb-home-list="assistants"]');
+
+        expect(notesOf(panel)).toHaveLength(1);
+        expect(grid.nextElementSibling).toBe(notesOf(panel)[0]);
+        expect(notesOf(panel)[0].tagName).toBe('P');
+        expect(notesOf(panel)[0].textContent).toBe(NOTE);
+        expect(notesOf(panel)[0].hasAttribute('data-sb-copy-placeholder')).toBe(false);
+    });
+
+    test('shows for either bundled card alone, and in front of a chosen character', () => {
+        const availableTewi = { ...AVAILABLE_REISEN, key: 'assistant-tewi', id: 'tewi', name: 'Tewi' };
+        const missingReisen = { ...MISSING_TEWI, key: 'assistant-reisen', id: 'reisen', name: 'Reisen' };
+
+        expect(notesOf(render([missingReisen, availableTewi, CHOOSE]).panel)).toHaveLength(1);
+        expect(notesOf(render([AVAILABLE_REISEN, MISSING_TEWI, POINTER]).panel)).toHaveLength(1);
+    });
+
+    test.each([['missing', MISSING_TEWI], ['deleted', DELETED_TEWI]])('is absent while no bundled card is available and the one that is not is %s', (_state, card) => {
+        expect(notesOf(render([card, { ...card, key: 'assistant-reisen', id: 'reisen', name: 'Reisen' }, CHOOSE]).panel)).toHaveLength(0);
+        expect(notesOf(render([card, { ...card, key: 'assistant-reisen', id: 'reisen', name: 'Reisen' }, POINTER]).panel)).toHaveLength(0);
+    });
+
+    test('is made once when Home mounts again, and removed when the cards are gone', () => {
+        const { panel } = render([AVAILABLE_REISEN, MISSING_TEWI, CHOOSE]);
+        const again = (cards) => mountAssistants(panel, { getCards: () => cards, actions: createActions(), getThumbnailUrl: String, openPicker: jest.fn(), removeAssistant: jest.fn() });
+
+        again([AVAILABLE_REISEN, MISSING_TEWI, CHOOSE]);
+        expect(notesOf(panel)).toHaveLength(1);
+
+        again([DELETED_TEWI, CHOOSE]);
+        expect(notesOf(panel)).toHaveLength(0);
+
+        again([AVAILABLE_REISEN, CHOOSE]);
+        expect(notesOf(panel)).toHaveLength(1);
+    });
+});
+
 describe('a card with a file', () => {
     test('is sensitive: the card button, both footer buttons and the menu button are enabled', () => {
         const { panel } = render([AVAILABLE_REISEN]);

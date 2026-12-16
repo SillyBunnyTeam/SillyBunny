@@ -262,6 +262,20 @@ function createChooseCard(card, { openPicker }) {
 }
 
 /**
+ * Reisen and Tewi each link the Lexicon lorebook through their card, so the note about its size shows only while one of
+ * them has a card in the library. The note is made again on every call, which keeps its words in the chosen language.
+ */
+function mountLexiconNote(grid, cards) {
+    const old = grid.nextElementSibling;
+    if (old?.matches('.sbHomeNote')) {
+        old.remove();
+    }
+    if (cards.some(card => card.kind === 'bundled' && card.state === 'available')) {
+        grid.after(createElement('p', 'sbHomeNote', t`Our assistants come bundled with a SillyBunny lexicon lorebook which provides important context for assistant troubleshooting and help. Be aware that this is quite an extensive lorebook, and may result in them having a larger than expected initial prompt size.`));
+    }
+}
+
+/**
  * Fills the Assistants section: a grid with the cards of Reisen, Tewi and the third slot, which is a card to choose
  * from until the account has chosen a character. The cards are read again on every call, so a render of Home shows the
  * library as it is.
@@ -280,7 +294,9 @@ export function mountAssistants(panel, { getCards, actions, getThumbnailUrl, ope
         return;
     }
 
-    grid.replaceChildren(...getCards().map(card => (card.kind === 'choose'
+    const cards = getCards();
+    grid.replaceChildren(...cards.map(card => (card.kind === 'choose'
         ? createChooseCard(card, { openPicker })
         : createAssistantCard(card, panel, { actions, getThumbnailUrl, openPicker, removeAssistant }))));
+    mountLexiconNote(grid, cards);
 }

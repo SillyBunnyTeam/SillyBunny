@@ -22,6 +22,7 @@ export const HOME_COPY = Object.freeze({
     recentFilterEmptyHead: 'No Matching Chats',
     recentFilterEmptyBody: 'No chats match this filter. Choose All to see every chat.',
     pickerEmptyHead: 'No Characters Yet',
+    assistantsLexiconNote: 'Our assistants come bundled with a SillyBunny lexicon lorebook which provides important context for assistant troubleshooting and help. Be aware that this is quite an extensive lorebook, and may result in them having a larger than expected initial prompt size.',
     assistantActionError: 'This chat couldn\'t open. Try again, or reload SillyBunny.',
     extrasIntro: 'Gege, you\'re in luck! I found all of these add-ons myself! The first-party ones come from the SillyBunny team, and the third-party ones are their biased favourites~',
     extrasActionError: 'Failed to apply action. Try again, or check the Extensions panel.',
