@@ -91,3 +91,9 @@
 - **Rule:** A helper that lists settings groups reads the heading, or the `aria-label` of the `[role="group"]` box when the group has no heading, as `groupNames()` in `tests/sillybunny-backend-settings.e2e.js` does.
 - **Why:** The two groups of Character Names Behavior and Continue Postfix have no visible heading (`createGroup({ headless: true })`), so a locator by heading misses them.
 - **Guard:** none: a new helper that lists groups by heading fails only when it meets a headless group.
+
+## An audit step ends before the page has stopped changing
+
+- **Rule:** A step that opens a surface waits until the page holds still (`waitForQuietRows` in `tests/helpers/surfaces/list-steps.js` for a searched list), and a key probe stops what its own keys start: `holdSwipeKeys` in `tests/helpers/keyboard-probe.js` keeps ArrowLeft and ArrowRight from swiping the last message.
+- **Why:** A late redraw leaves the nodes of the first reading behind and makes records that differ from one run to the next on a loaded machine.
+- **Guard:** partial: `tests/unit/keyboard-probe.test.js`; only three identical runs of `tests/audit/surface-keyboard.e2e.js` (opt-in) show the rest.
