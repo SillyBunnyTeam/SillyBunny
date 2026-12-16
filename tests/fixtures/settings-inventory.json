@@ -349,7 +349,7 @@
         {"identity":"#regex_preset_update","identityKind":"id","kind":"button","name":"Preset","where":"visible"},
         {"identity":"#regex_preset_apply","identityKind":"id","kind":"button","name":"Preset","where":"visible"},
         {"identity":"#regex_preset_delete","identityKind":"id","kind":"button","name":"Preset","where":"visible"},
-        {"identity":"#regex_preset_toggle","identityKind":"id","kind":"switch","name":"Disallow using preset regex","where":"visible","driver":"label","keys":["extension_settings.note.defaultDepth","extension_settings.note.defaultInterval","extension_settings.note.defaultPosition","extension_settings.note.defaultRole","extension_settings.preset_allowed_regex.openai"],"selfSaves":true},
+        {"identity":"#regex_preset_toggle","identityKind":"id","kind":"switch","name":"Disallow using preset regex","where":"visible","driver":"label","keys":["extension_settings.preset_allowed_regex.openai"],"selfSaves":true},
         {"identity":"#regex_scoped_toggle","identityKind":"id","kind":"switch","name":"Disallow using scoped regex","where":"visible","driver":"label","lands":"none"}
       ]
     },
