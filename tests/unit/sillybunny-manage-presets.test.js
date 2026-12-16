@@ -97,6 +97,25 @@ describe('the presets adapter', () => {
         expect(createAdapter('openai').actions.map(item => item.id)).toEqual(['delete']);
     });
 
+    describe('the failure sentences', () => {
+        test('say how many of how many presets of a backend kind could not be deleted or exported', () => {
+            const actions = Object.fromEntries(createAdapter('kobold').actions.map(item => [item.id, item]));
+            expect(actions.delete.failure(2, 5)).toBe('2 of 5 presets could not be deleted');
+            expect(actions.export.failure(1, 3)).toBe('1 of 3 presets could not be exported');
+        });
+
+        test('say how many of how many templates of a template kind could not be deleted or exported', () => {
+            const actions = Object.fromEntries(createAdapter('instruct').actions.map(item => [item.id, item]));
+            expect(actions.delete.failure(2, 5)).toBe('2 of 5 templates could not be deleted');
+            expect(actions.export.failure(1, 3)).toBe('1 of 3 templates could not be exported');
+        });
+
+        test('are there for Delete of a Chat Completion preset, which has no Export', () => {
+            const [remove] = createAdapter('openai').actions;
+            expect(remove.failure(1, 4)).toBe('1 of 4 presets could not be deleted');
+        });
+    });
+
     describe('the list', () => {
         test('holds every option of the preset select, in its order, and marks the selected one as current', async () => {
             addManager('kobold', { selected: 'Gamma' });

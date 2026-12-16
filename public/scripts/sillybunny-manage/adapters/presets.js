@@ -47,6 +47,9 @@ export function createAdapter(id) {
                 : (count === 1 ? t`Delete this preset?` : t`Delete ${count} presets?`);
             return { text: `${question} ${t`This cannot be undone.`}`, confirmLabel: t`Delete` };
         },
+        failure: (failed, total) => (kind.template
+            ? t`${failed} of ${total} templates could not be deleted`
+            : t`${failed} of ${total} presets could not be deleted`),
         async run(keys) {
             const manager = getPresetManager(id);
             if (!manager) return { done: [], failed: [...keys] };
@@ -61,6 +64,9 @@ export function createAdapter(id) {
         id: 'export',
         label: t`Export`,
         icon: 'fa-solid fa-file-export',
+        failure: (failed, total) => (kind.template
+            ? t`${failed} of ${total} templates could not be exported`
+            : t`${failed} of ${total} presets could not be exported`),
         async run(keys) {
             const manager = getPresetManager(id);
             const inUse = manager?.getSelectedPresetName();

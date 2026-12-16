@@ -133,7 +133,7 @@ inEngines(() => {
                 await page.locator('[data-action-id="delete"]').click();
                 await alert(page).getByRole('button', { name: 'Delete', exact: true }).click();
                 await expect(page.locator(TOAST_SELECTOR)).toHaveCount(1);
-                await expect(page.locator(TOAST_SELECTOR)).toContainText('Delete: 1 of 3 failed');
+                await expect(page.locator(TOAST_SELECTOR)).toContainText('1 of 3 presets could not be deleted');
                 expect([...deleteRequests].sort()).toEqual(['Bestiary', 'Codex', 'Dossier']);
             });
 
