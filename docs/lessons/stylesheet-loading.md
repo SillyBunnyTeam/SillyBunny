@@ -58,6 +58,6 @@
 
 ## A style read right after a control is shown
 
-- **Rule:** A check that reads `getComputedStyle()` to decide whether a control can take the focus must read its boxes first (`getClientRects()`), as `isVisibleFocusTarget()` in `sillybunny-editor/selection-mode.js` does.
-- **Why:** While a stylesheet of the head loads, WebKit answers a style read from the old style. A control shown a moment ago still reads `display: none`, and the focus goes to the next fallback.
-- **Guard:** `tests/window-dialogs.e2e.js` (`the Data Bank Bulk Edit button gets the focus back from Escape while a stylesheet is still loading`). The copy in `sillybunny-conversation/chrome.js` has no such test.
+- **Rule:** To decide whether a control can take the focus, call `isVisibleFocusTarget()` of `sillybunny-editor/selection-mode.js`, as Conversation Mode does. Do not copy it. It reads the boxes (`getClientRects()`) before the style.
+- **Why:** While a stylesheet of the head loads, WebKit answers a style read from the old style. A control shown a moment ago reads `display: none`, and the focus goes to the next fallback.
+- **Guard:** `tests/window-dialogs.e2e.js` (Data Bank Bulk Edit), `tests/message-selection.e2e.js` (`Cancel gives the focus back to the menu button of the message while a stylesheet is still loading…`)
