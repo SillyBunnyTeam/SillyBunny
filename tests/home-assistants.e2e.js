@@ -467,6 +467,69 @@ for (const { name, portrait, options } of VIEWPORTS) {
             });
         });
 
+        test.describe('the note about the Lexicon lorebook', () => {
+            const noteOf = page => page.locator(`${HOME} [data-sb-home-region="assistants"] .sbHomeNote`);
+
+            sizeFreeTest('is one muted paragraph under the cards, above Recent Chats, while Reisen and Tewi have their cards', async ({ page }) => {
+                await boot(page, { library: [...BOTH, 'Alice.png'], accountStorage: { assistant: 'Alice.png' } });
+                const note = noteOf(page);
+
+                await expect(note).toHaveCount(1);
+                await expect(note).toBeVisible();
+                await expect(note).toHaveText(HOME_COPY.assistantsLexiconNote);
+                await expect(note).not.toHaveAttribute('data-sb-copy-placeholder', /./);
+                const read = await page.evaluate(() => {
+                    const panel = document.querySelector('#chat > .welcomePanel');
+                    const grid = panel.querySelector('.sbHomeCards').getBoundingClientRect();
+                    const text = panel.querySelector('.sbHomeNote');
+                    const box = text.getBoundingClientRect();
+                    const recent = panel.querySelector('.sbHomeRecent').getBoundingClientRect();
+                    const subtitle = getComputedStyle(panel.querySelector('.sbHomeCardSub'));
+                    const style = getComputedStyle(text);
+                    return {
+                        belowCards: box.top >= grid.bottom,
+                        aboveRecent: box.bottom <= recent.top,
+                        inside: box.left >= grid.left - 1 && box.right <= grid.right + 1,
+                        color: [style.color, subtitle.color],
+                        size: [style.fontSize, subtitle.fontSize],
+                    };
+                });
+                expect(read.belowCards, 'under the cards').toBe(true);
+                expect(read.aboveRecent, 'above Recent Chats').toBe(true);
+                expect(read.inside, 'within the width of the cards').toBe(true);
+                // The muted colour and the caption size of the subtitles on the cards, not a look of its own.
+                expect(read.color[0]).toBe(read.color[1]);
+                expect(read.size[0]).toBe(read.size[1]);
+            });
+
+            sizeFreeTest('still shows while only one of Reisen and Tewi has a card', async ({ page }) => {
+                await boot(page, { library: [REISEN] });
+                await expect(overlayOf(cardOf(page, 'assistant-reisen'))).toBeEnabled();
+
+                await expect(noteOf(page)).toHaveText(HOME_COPY.assistantsLexiconNote);
+            });
+
+            sizeFreeTest('is absent while neither Reisen nor Tewi has a card, also with another character as the assistant', async ({ page }) => {
+                await boot(page, { library: ['Alice.png'], accountStorage: { assistant: 'Alice.png' } });
+                await expect(cardOf(page, 'assistant-own').locator('.sbHomeCardName')).toHaveText('Alice');
+
+                await expect(noteOf(page)).toHaveCount(0);
+                await expect(page.locator(`${HOME} .sbHomeNote`)).toHaveCount(0);
+            });
+
+            sizeFreeTest('comes back, once, when a card returns to the library at the next render of Home', async ({ page }) => {
+                const world = await boot(page, { library: [] });
+                await expect(noteOf(page)).toHaveCount(0);
+
+                world.library.add(TEWI);
+                await reloadCharacters(page);
+                await page.evaluate(async () => (await import('/scripts/welcome-screen.js')).openWelcomeScreen({ force: true }));
+
+                await expect(overlayOf(cardOf(page, 'assistant-tewi'))).toBeEnabled();
+                await expect(noteOf(page)).toHaveCount(1);
+            });
+        });
+
         test.describe('New Chat in Roleplay', () => {
             sizeFreeTest('Start New Chat selects the character and opens a new chat of hers', async ({ page }) => {
                 const world = await boot(page, { library: BOTH });
