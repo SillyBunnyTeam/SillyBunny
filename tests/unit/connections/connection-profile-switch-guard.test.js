@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
+import { importTabsModule } from '../../support/util/tabs-harness.js';
+
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
 
 const TABLES = {
@@ -394,5 +396,41 @@ describe('confirmProfileSwitch', () => {
             expect(ask).toHaveBeenCalledTimes(1);
             document.body.replaceChildren();
         });
+    });
+});
+
+describe('Connections panel guard in the tabs module', () => {
+    let loaded = null;
+
+    afterEach(() => {
+        loaded?.cleanup();
+        loaded = null;
+    });
+
+    test('the panel gets the dirty-state subscription, the switch guard and the capture of unsaved edits from the Connection Manager module', async () => {
+        const subscribeProfileDirtyState = jest.fn(() => () => {});
+        const confirmProfileSwitch = jest.fn(async () => true);
+        const captureProfileEdits = jest.fn(async () => {});
+        let deps = null;
+        loaded = await importTabsModule({
+            mocks: {
+                'scripts/extensions/connection-manager/profile-dirty-state.js': { subscribeProfileDirtyState, confirmProfileSwitch, captureProfileEdits },
+                'scripts/sillybunny-connections-panel.js': base => ({
+                    ...base,
+                    createConnectionsPanel: jest.fn(options => {
+                        deps = options;
+                        return { column: document.createElement('div'), sync: jest.fn() };
+                    }),
+                }),
+            },
+        });
+
+        expect(deps).not.toBeNull();
+        deps.subscribeProfileDirtyState(() => {});
+        expect(subscribeProfileDirtyState).toHaveBeenCalledTimes(1);
+        await expect(deps.confirmProfileSwitch('p2')).resolves.toBe(true);
+        expect(confirmProfileSwitch).toHaveBeenCalledWith('p2');
+        await deps.captureProfileEdits('text');
+        expect(captureProfileEdits).toHaveBeenCalledWith('text');
     });
 });
