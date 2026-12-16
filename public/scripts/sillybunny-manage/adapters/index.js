@@ -17,6 +17,7 @@ const MANAGE_ADAPTERS = Object.freeze({
     instruct: () => import('./presets.js'),
     context: () => import('./presets.js'),
     reasoning: () => import('./presets.js'),
+    'regex-presets': () => import('./regex-presets.js'),
 });
 
 /**

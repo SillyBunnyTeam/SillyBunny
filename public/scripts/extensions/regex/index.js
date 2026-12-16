@@ -2243,4 +2243,18 @@ export async function init() {
 
     presetManager.setupEventListeners();
     presetManager.registerSlashCommands();
+
+    // SillyBunny: the Manage Regex Presets window deletes presets from outside this file. The select is drawn again, and the preset that took the selection is applied as after the Delete button; a selected preset that survived keeps its unsaved changes.
+    window.addEventListener('sb:regex-presets-changed', async () => {
+        presetManager.renderPresetList();
+        const selectedPresetId = extension_settings.regex_presets.find(p => p.isSelected)?.id;
+        if (selectedPresetId && selectedPresetId !== presetManager.currentPresetId) {
+            await presetManager.applyPreset(selectedPresetId);
+            presetManager.presetSelect.value = selectedPresetId;
+            presetManager.updateStoredState(selectedPresetId);
+        } else if (!selectedPresetId) {
+            presetManager.currentPresetId = null;
+            presetManager.lastKnownState = null;
+        }
+    });
 }
