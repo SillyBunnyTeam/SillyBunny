@@ -61,6 +61,21 @@ inEngines(() => {
             await expect.poll(() => page.evaluate(() => window.__swipeLeft)).toBe(1);
         });
 
+        test('a message that arrives while no message has focus takes the Tab stop, also when the chat does not scroll', async ({ page, baseURL }) => {
+            test.setTimeout(120_000);
+            await roleplay.open(page, baseURL, { messages: [{ who: 'user', mes: 'Hello.' }] });
+            await expect(page.locator('#chat > .mes[mesid="0"]')).toHaveAttribute('tabindex', '0');
+            await page.evaluate(() => {
+                const context = window.SillyTavern.getContext();
+                const message = { name: 'Seraphina', is_user: false, is_system: false, send_date: new Date(Date.UTC(2026, 8, 30, 12, 1)).toISOString(), mes: 'Hello again.', extra: {} };
+                context.chat.push(message);
+                context.addOneMessage(message, { forceId: context.chat.length - 1, scroll: false, showSwipes: false });
+            });
+            await expect(page.locator('#chat > .mes[mesid]')).toHaveCount(2);
+            await expect(page.locator('#chat > .mes[mesid="1"]')).toHaveAttribute('tabindex', '0');
+            await expect(page.locator('#chat > .mes[mesid="0"]')).toHaveAttribute('tabindex', '-1');
+        });
+
         test('a reply that streams into the newest message leaves focus and the Tab stops where they are', async ({ page, baseURL }) => {
             test.setTimeout(120_000);
             await roleplay.open(page, baseURL);
@@ -153,7 +168,12 @@ inEngines(() => {
             await roleplay.open(page, baseURL);
             await page.locator('#chat > .mes[mesid="8"] .mes_text').click();
             await expect(page.locator('#chat > .mes[mesid="8"]')).toBeFocused();
-            await page.evaluate(() => document.activeElement.blur());
+            // The transcript notes in a timer task of its own that the focus left, so that a message which goes away is told from a blur.
+            // A chat that is replaced before that task runs still counts as holding the focus, and the timer set here runs after it.
+            await page.evaluate(() => {
+                document.activeElement.blur();
+                return new Promise(resolve => setTimeout(resolve));
+            });
             await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
 
             await page.evaluate(async () => {

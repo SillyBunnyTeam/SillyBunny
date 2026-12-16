@@ -751,7 +751,9 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 expect(await cardMark(page), 'the cards were made again under the alert').toBe('1');
                 await page.keyboard.press('Escape');
                 await expect(hosts(page)).toHaveCount(0);
-                await expect.poll(() => labelsOfOpenMenu(page, 'assistant-tewi')).toEqual(['New Chat in Conversation', 'Update Available']);
+                // An open menu holds the new cards back, so the wait for them must not open one on each try.
+                await expect.poll(() => cardMark(page)).toBeNull();
+                expect(await labelsOfOpenMenu(page, 'assistant-tewi')).toEqual(['New Chat in Conversation', 'Update Available']);
             });
 
             test('keeps the focus on the control of a card that is made again', async ({ page }) => {

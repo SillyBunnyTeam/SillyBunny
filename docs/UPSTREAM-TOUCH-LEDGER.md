@@ -64,6 +64,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, PR #1142. |
 | Owner | UI shell and mobile integrator. |
 
+### `public/script.js` - the focus step of a surface waits for an inert ancestor
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`focusUiSurface` (the `focusWhenNotInert` call), `focusWhenNotInert`] |
+| Area | Keyboard focus into the character and group editor of the settings page. |
+| Divergence reason | The settings body is inert while its stylesheet loads, and an inert ancestor refuses `focus()`. Upstream has no such hold, so its single focus step never meets one. |
+| Target seam | None. The helper is local to `focusUiSurface` and has no other caller. |
+| Adapter shape | `focusUiSurface` reads the active element, calls `focus()`, then calls `focusWhenNotInert(target, origin)`. The helper watches the `inert` attribute of the ancestor that refused, and focuses the target again once no ancestor is inert, if the focus is still on the origin or the page body. |
+| Protecting tests | `tests/expanded-editor-touch.e2e.js` (WebKit, touch); `tests/window-content-dialogs.e2e.js` (the maximized editor and Creator's Notes, in WebKit). |
+| Validation | 2026-12-16: both specs, 10 repeats each in WebKit with `CI=true`, 70 of 70 passed. |
+| Rollback path | Delete `focusWhenNotInert` and its call in `focusUiSurface`; the focus step then runs once and an inert settings body drops it. |
+| Last reviewed | 2026-12-16, nightly 49764195602 fix. |
+| Owner | UI shell and mobile integrator. |
+
 ### `public/script.js` - Send keeps the keyboard on touch, and plain keyboard hints for key fields
 
 | Field | Value |
