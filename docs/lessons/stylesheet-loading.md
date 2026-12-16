@@ -55,3 +55,9 @@
 - **Rule:** The settings body is `inert` until the settings sheet applies, and `focus()` into it does nothing. A script that moves the focus into the page, as `focusUiSurface()` in `script.js` does for the character editor, must ask again when the hold ends.
 - **Why:** The focus stays on the body, which WebKit shows on the first open.
 - **Guard:** `tests/expanded-editor-touch.e2e.js`, `tests/window-content-dialogs.e2e.js` (Maximized text editor and Creator's Notes)
+
+## A style read right after a control is shown
+
+- **Rule:** A check that reads `getComputedStyle()` to decide whether a control can take the focus must read its boxes first (`getClientRects()`), as `isVisibleFocusTarget()` in `sillybunny-editor/selection-mode.js` does.
+- **Why:** While a stylesheet of the head loads, WebKit answers a style read from the old style. A control shown a moment ago still reads `display: none`, and the focus goes to the next fallback.
+- **Guard:** `tests/window-dialogs.e2e.js` (`the Data Bank Bulk Edit button gets the focus back from Escape while a stylesheet is still loading`). The copy in `sillybunny-conversation/chrome.js` has no such test.

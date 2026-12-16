@@ -38,6 +38,11 @@ function isVisibleFocusTarget(element) {
     if (!(element instanceof HTMLElement) || !element.isConnected || element.hasAttribute('data-sb-menu-only')) {
         return false;
     }
+    // The boxes are read first because WebKit answers `getComputedStyle` from the old style while a stylesheet of the head is still
+    // loading, so a control that was shown a moment ago would still read `display: none`. Reading the boxes updates the style.
+    if (document.body?.getClientRects?.().length > 0 && element.getClientRects().length === 0) {
+        return false;
+    }
     for (let node = element; node instanceof HTMLElement; node = node.parentElement) {
         if (node.hidden) {
             return false;
@@ -46,9 +51,6 @@ function isVisibleFocusTarget(element) {
         if (style.display === 'none' || style.visibility === 'hidden') {
             return false;
         }
-    }
-    if (document.body?.getClientRects?.().length > 0 && element.getClientRects().length === 0) {
-        return false;
     }
     return true;
 }

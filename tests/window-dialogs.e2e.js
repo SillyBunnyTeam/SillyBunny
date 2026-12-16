@@ -345,6 +345,35 @@ inEngines(() => {
             }
         });
 
+        test(`the Data Bank Bulk Edit button gets the focus back from Escape while a stylesheet is still loading at ${size}`, async ({ page }) => {
+            await bootWindowDialogs(page, viewport);
+            const manager = await openDataBank(page);
+            const bulk = manager.locator('.attachmentsBulkEditButton');
+            let release = () => {};
+            const held = new Promise((resolve) => { release = resolve; });
+            await page.route('**/css/held-by-the-test.css*', async (route) => {
+                await held;
+                await route.fulfill({ contentType: 'text/css', body: '' });
+            });
+            // WebKit answers a style read from the style of the last frame while a stylesheet of the head is pending.
+            await page.evaluate(() => {
+                const link = document.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = '/css/held-by-the-test.css';
+                document.head.append(link);
+            });
+            try {
+                await bulk.focus();
+                await page.keyboard.press('Space');
+                await expect(manager).toHaveAttribute('data-selection-mode', 'true');
+                await page.keyboard.press('Escape');
+                await expect(manager).toHaveAttribute('data-selection-mode', 'false');
+                await expect(bulk).toBeFocused();
+            } finally {
+                release();
+            }
+        });
+
         test(`the secondary click, the Menu key and Shift+F10 on an attachment open its menu, whose Select item starts selection with that attachment at ${size}`, async ({ page }) => {
             await bootWindowDialogs(page, viewport);
             const manager = await openDataBank(page);

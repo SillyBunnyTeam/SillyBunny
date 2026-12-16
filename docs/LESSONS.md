@@ -116,7 +116,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (10): workflow copies, required checks, pins, typecheck ratchet, markers on upstream files
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (8): module URLs, stylesheet keys, service worker cache key, static cache, boot scans
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (12): start-up imports, lazy modules, held pages
-- [Stylesheet loading](lessons/stylesheet-loading.md) (9): deferred sheets, panel sheets, `media`, when a sheet is in effect, fonts, focus into the held settings body
+- [Stylesheet loading](lessons/stylesheet-loading.md) (10): deferred sheets, panel sheets, `media`, when a sheet is in effect, fonts, focus into the held settings body, a style read right after a control is shown
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (16): layout reads, pollers, `:has()`, long lists, containment
 - [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (19): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (12): focus rings, forced colours, row tokens
