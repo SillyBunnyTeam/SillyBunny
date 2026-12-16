@@ -197,7 +197,7 @@ export function createCollectionList({ adapter, root, header, headerSlots, actio
         button.type = 'button';
         button.className = 'ds-entity-row__button sb-manage-row__remove';
         button.title = removeAction.label;
-        button.setAttribute('aria-label', t`${removeAction.label} ${item.label}`);
+        button.setAttribute('aria-label', t`Delete ${item.label}`);
         button.append(createIcon('fa-solid fa-trash-can', ''));
         button.addEventListener('click', event => {
             event.preventDefault();

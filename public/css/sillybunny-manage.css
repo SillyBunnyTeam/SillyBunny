@@ -2,3 +2,5 @@
    buttons are the shared entity list in sillybunny-entity-list.css. */
 .sb-manage-row .ds-entity-row__avatar { display: grid; place-items: center; }
 .sb-manage-row__icon { color: var(--sb-muted-fg); }
+/* Rows are selected, not edited, while the mode is on, so the remove buttons leave. */
+[data-selection-mode='true'] .sb-manage-row .ds-entity-row__suffix { display: none; }
