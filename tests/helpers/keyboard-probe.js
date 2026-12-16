@@ -607,16 +607,26 @@ export function installKeyboardProbe() {
 
     // ---- Context menus ------------------------------------------------------------------------------------------------------
     const ROWISH = '[role="row"], [role="option"], [role="listitem"], li, tr, .ds-row, .ds-entity-row, [class*="-row"], [class*="_row"], [class*="__row"], .group_select, .character_select, .mes, .select_chat_block, .bg_example, [class*="-card"], [class*="_card"]';
+    // The list of a Manage window matches ROWISH through its `__rows` class. From six rows on it is taller than a row can be (the limit below), and
+    // it would hide every row in it from the walk, so the walk looks through such a list to the rows. A shorter list is the target itself.
+    const MAX_ROW_HEIGHT = 280;
+    const isTallRowList = element => element.matches('.sb-manage-list__rows') && element.getBoundingClientRect().height > MAX_ROW_HEIGHT;
     kb.ctxTargets = () => {
         const targets = [];
         const kinds = new Set();
         for (const element of kb.root.querySelectorAll(ROWISH)) {
+            if (isTallRowList(element)) {
+                continue;
+            }
             const box = element.getBoundingClientRect();
-            if (!isVisible(element) || !/^(DIV|LI|TR|A|BUTTON|ARTICLE|SECTION|LABEL)$/.test(element.tagName) || box.width * box.height < 400 || box.height > 280 || box.width < 40 || element.closest('[inert]') || element.matches('.ds-row-text, .ds-row-suffix, [class*="__text"], [class*="__suffix"]')) {
+            if (!isVisible(element) || !/^(DIV|LI|TR|A|BUTTON|ARTICLE|SECTION|LABEL)$/.test(element.tagName) || box.width * box.height < 400 || box.height > MAX_ROW_HEIGHT || box.width < 40 || element.closest('[inert]') || element.matches('.ds-row-text, .ds-row-suffix, [class*="__text"], [class*="__suffix"]')) {
                 continue;
             }
             // Only the outermost row counts, and not a list that a message's own text holds.
-            const outer = element.parentElement?.closest(ROWISH);
+            let outer = element.parentElement?.closest(ROWISH);
+            while (outer && isTallRowList(outer)) {
+                outer = outer.parentElement?.closest(ROWISH);
+            }
             if ((outer && kb.root.contains(outer)) || element.closest('.mes_text, [class*="message-text"], [class*="message-body"], .markdown, [contenteditable]')) {
                 continue;
             }
