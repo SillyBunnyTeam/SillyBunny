@@ -93,7 +93,8 @@ test('every need seeds once, reads back through the app, and seeds nothing the s
             })),
             savedAgents: settingsAnswer.inChatAgents.map(agent => ({ id: agent.id, enabled: agent.enabled, category: agent.category, prompt: agent.prompt.length, tools: agent.tools.length })),
             loadedAgents: getAgents().map(agent => agent.id),
-            savedSets: settingsAnswer.quickReplyPresets.map(set => ({ name: set.name, replies: set.qrList.length, menus: set.qrList.filter(reply => reply.contextList.length).map(reply => reply.id) })),
+            // The bundled Default set keeps the older `quickReplySlots` shape and has no `qrList`; only sets that the extension saves are read.
+            savedSets: settingsAnswer.quickReplyPresets.filter(set => Array.isArray(set.qrList)).map(set => ({ name: set.name, replies: set.qrList.length, menus: set.qrList.filter(reply => reply.contextList.length).map(reply => reply.id) })),
             quickReplies: window.quickReplyApi.listSets(),
             quickRepliesGlobal: window.quickReplyApi.settings.isEnabled ? window.quickReplyApi.settings.config.setList.map(link => link.set.name) : [],
             regex: extension_settings.regex.map(script => ({ id: script.id, disabled: script.disabled })),

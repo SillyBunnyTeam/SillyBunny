@@ -445,12 +445,18 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await openMenu(page, 'assistant-reisen');
                 await page.getByRole('menuitem', { name: 'Update Available' }).click();
                 world.statusDelay = SLOW_STATUS;
+                const answers = world.statusAnswers;
+                await markCard(page);
 
                 await alertOf(page).getByRole('button', { name: 'Update' }).click();
                 await expect(updatedToast(page)).toBeVisible();
 
-                // The status that was read before the update still says that the file is edited, and a read that would correct it is 3 s away.
-                await expect.poll(() => labelsOfOpenMenu(page, 'assistant-reisen'), { timeout: SLOW_STATUS / 2 }).toEqual(['New Chat in Conversation']);
+                // The status that was read before the update still says that the file is edited, so the cards that replace the marked one
+                // show the update as applied only when Home does not wait for the read that would correct it, which is still unanswered.
+                // The wait opens no menu, because an open menu holds the replacement of the cards back.
+                await expect.poll(() => cardMark(page)).toBeNull();
+                expect(world.statusAnswers, 'the cards were made again after the slow status was answered').toBe(answers);
+                expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation']);
             });
 
             test('Update of Tewi names Tewi in the message', async ({ page }) => {
