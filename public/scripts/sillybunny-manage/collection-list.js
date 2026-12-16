@@ -161,6 +161,10 @@ export function createCollectionList({ adapter, root, header, headerSlots, actio
                 setBusy: busy => setBusy(busy, action.id),
                 afterRun: outcome => settleAfter(outcome, focusIndex),
             });
+        } catch (error) {
+            // A run that throws is answered inside `runAction`; this is the choice or the confirmation of the adapter that threw.
+            console.error(`The ${action.id} action could not start`, error);
+            globalThis.toastr?.error(action.failure(live.length, live.length));
         } finally {
             engaged = false;
         }

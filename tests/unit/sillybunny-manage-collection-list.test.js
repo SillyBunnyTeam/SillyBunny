@@ -404,6 +404,27 @@ describe('actions with a choice', () => {
         expect(handle.selection.isActive).toBe(false);
     });
 
+    test.each([['choose', 'export', () => { handle.selection.enter('alpha', row('alpha')); actionButton('export').click(); }], ['confirm', 'delete', () => removeButton('beta').click()]])('an adapter whose %s throws is logged and toasted once, and no action runs', async (hook, id, press) => {
+        const adapter = createFakeAdapter({ withExport: true });
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const unhandled = jest.fn();
+        process.on('unhandledRejection', unhandled);
+        await mount(adapter);
+        adapter.actions.find(action => action.id === id)[hook] = () => { throw new Error('boom'); };
+
+        press();
+        await settle();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        process.off('unhandledRejection', unhandled);
+
+        expect(unhandled).not.toHaveBeenCalled();
+        expect(error).toHaveBeenCalled();
+        expect(globalThis.toastr.error).toHaveBeenCalledTimes(1);
+        expect(adapter.calls.delete).toEqual([]);
+        expect(adapter.calls.export).toEqual([]);
+        error.mockRestore();
+    });
+
     test('only the action marked remove gets a button on each row, and the bar lists every action', async () => {
         await mount(createFakeAdapter({ withExport: true }));
         expect(root.querySelectorAll('.sb-manage-row__remove')).toHaveLength(3);
