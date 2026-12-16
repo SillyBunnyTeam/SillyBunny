@@ -49,3 +49,9 @@
 - **Rule:** `sillybunny-settings.css` loads on the first open of the settings page. Move a rule into it only when no other surface needs it (dialogs use `.ds-row-switch`) and no later rule ties with it. The hold covers only `.sb-settings-body`: rules for the page frame, and anything measured on open, stay served.
 - **Why:** The sheet comes after the other sheets, so a tie that a later rule won goes to the moved rule.
 - **Guard:** partial: `tests/settings-stylesheet-first-open.e2e.js` (the held frame equals the settled one; no content shows before the sheet); no test finds a tie.
+
+## A focus step into the held settings body
+
+- **Rule:** The settings body is `inert` until the settings sheet applies, and `focus()` into it does nothing. A script that moves the focus into the page, as `focusUiSurface()` in `script.js` does for the character editor, must ask again when the hold ends.
+- **Why:** The focus stays on the body, which WebKit shows on the first open.
+- **Guard:** `tests/expanded-editor-touch.e2e.js`, `tests/window-content-dialogs.e2e.js` (Maximized text editor and Creator's Notes)
