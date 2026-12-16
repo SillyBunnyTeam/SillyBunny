@@ -112,7 +112,8 @@ describe('bundled webfonts', () => {
 
             expect(keys.size).toBe(1);
             // The sheet link carries the hash that `npm run stamp:css` writes for the sheet itself.
-            expect(link.key).toEqual(link.file === 'stylesheet.css' ? expect.stringMatching(/^[0-9a-f]{10}$/) : [...keys][0]);
+            const expectedKey = link.file === 'stylesheet.css' ? /^[0-9a-f]{10}$/ : new RegExp(`^${[...keys][0]}$`);
+            expect(link.key).toMatch(expectedKey);
         });
     });
 
