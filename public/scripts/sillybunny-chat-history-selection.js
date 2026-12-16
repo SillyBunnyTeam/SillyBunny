@@ -10,7 +10,6 @@ import { importOrReport } from './deferred-module.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { createPrefGroup, createSpinRow } from './sillybunny-editor/rows.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
-import { loadJsZip } from './sillybunny-manage/export-files.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const OLDER_THAN_SHORTCUTS = Object.freeze([7, 30, 90, 180]);
@@ -96,7 +95,9 @@ function createChatApi() {
             // A revoke right after the click can cancel the download in some browsers.
             setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_LIFETIME);
         },
-        loadJsZip,
+        async loadJsZip() {
+            return (await import('./sillybunny-manage/export-files.js')).loadJsZip();
+        },
         now: () => Date.now(),
     };
 }
