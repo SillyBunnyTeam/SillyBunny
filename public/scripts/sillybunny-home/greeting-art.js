@@ -204,7 +204,7 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
         open.className = `${FIGURE_CLASS}Open`;
         open.setAttribute('aria-label', t`Enlarge Picture`);
         open.setAttribute('aria-haspopup', 'dialog');
-        open.addEventListener('click', () => openViewer(art));
+        open.addEventListener('click', event => openViewer(art, { keyboard: event.detail === 0 }));
 
         const image = createGreetingImage(art, `${FIGURE_CLASS}Image`, doc);
         open.append(image);
