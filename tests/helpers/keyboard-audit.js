@@ -35,6 +35,8 @@ const ARROW_CHAIN = 80;
 /** The stops of one description (the same selector) whose ring is read: the buttons of a long transcript look alike, and three of them show it. */
 const RING_SAMPLES = 3;
 const ESCAPE_PRESSES = 4;
+/** How long a surface that has taken an Escape has to be gone: the longest fade of a menu or a drop-down, with room for a loaded machine. */
+const ESCAPE_FADE_MS = 1500;
 /** The messages of a transcript whose own Tab loop and menu are walked, and the Tab presses of one loop. */
 const ITEM_SAMPLES = 16;
 const ITEM_LOOP = 25;
@@ -227,6 +229,8 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         }
         for (let count = 0; count < ESCAPE_PRESSES; count++) {
             await press('Escape');
+            // A surface that fades out is shown until the fade ends, and a loaded machine takes longer to end it than the presses take to come: the next Escape would judge it open.
+            await page.waitForFunction(() => !window.__kb.rootVisible(), null, { timeout: ESCAPE_FADE_MS }).catch(() => {});
             if (!await stillOpen()) {
                 return true;
             }
