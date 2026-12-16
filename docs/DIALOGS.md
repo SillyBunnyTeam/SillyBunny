@@ -419,6 +419,15 @@ Rules: [Manage Window](DESIGN.md#manage-window) and [Selection Mode](DESIGN.md#s
   `PRESET_DELETED` for each and one `saveSettingsDebounced()`. Export (not for Chat Completion presets) goes through
   `downloadJsonFiles()` (`sillybunny-manage/export-files.js`): one file, or one ZIP for several. The footer item comes from the
   `manage` option of the preset row (`backend-panels.js`) and of the template row (`sillybunny-backend-pages.js`).
+- **Registered profiles and sets:** `connection-profiles` (`adapters/connection-profiles.js`) lists the saved profiles of the
+  Connection Manager with the folder as the subtitle. A press selects the profile through `confirmProfileSwitch()` and the
+  drop-down's `input` and `change`. Delete filters the profiles, clears `selectedProfile` when it was deleted, saves, emits
+  `CONNECTION_PROFILE_DELETED` for each and dispatches `sb:connection-profiles-changed`, which a listener in
+  `connection-manager/index.js` answers by redrawing. Move to Folder… asks for a folder in a picker (`choose`) and calls the
+  exported `moveProfileToFolder()`. `quick-reply-sets` (`adapters/quick-reply-sets.js`) lists `quickReplyApi.listSets()`; a press
+  picks the set in the editor's select; Delete calls `quickReplyApi.deleteSet()` and counts a set that `QuickReplySet.list` still
+  holds as failed; Export serialises the set as the editor's Export does. The footer items come from `createProfileRow` in
+  `sillybunny-connections-panel.js` and `adoptQuickReplySetPicker` in `sillybunny-editor/adapters/utility-dialogs.js`.
 
 ## Side Panels
 

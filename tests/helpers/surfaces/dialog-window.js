@@ -666,4 +666,73 @@ export const surfaces = [
             `${SCRIPTS}/sillybunny-manage/adapters/presets.js`, 'public/css/sillybunny-manage.css',
         ],
     }),
+    windowEntry({
+        id: 'manage-profiles',
+        upstreamMarkup: false,
+        title: 'Manage Profiles (the Connection Profiles window: a searchable list of every saved profile with selection mode, opened from the Profile drop-down)',
+        root: MANAGE_WINDOW,
+        ready: [MANAGE_ROWS],
+        needs: ['connection-profile'],
+        async open(page) {
+            await closeDialogs(page);
+            await openPage(page, 'left:connections');
+            await openFrom(page, '.sb-connections-panel .ds-profile-row .ds-select-row__trigger', PICKER_ROOT);
+            await page.locator('.sb-picker__footer-item', { hasText: 'Manage Profiles' }).filter({ visible: true }).first().click();
+            await settleFrame(page, MANAGE_WINDOW);
+            await page.locator(MANAGE_ROWS).first().waitFor({ state: 'visible' });
+        },
+        states: [
+            {
+                id: 'selection-mode',
+                ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__selection-cancel`, `${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`],
+                async open(page) {
+                    // The profile fixture is one profile.
+                    await page.locator(MANAGE_ROWS).nth(0).click({ modifiers: ['ControlOrMeta'] });
+                    await page.locator(`${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`).waitFor({ state: 'visible' });
+                    await settleFrame(page, MANAGE_WINDOW);
+                },
+            },
+        ],
+        sources: [
+            `${SCRIPTS}/sillybunny-manage/manage-window.js`, `${SCRIPTS}/sillybunny-manage/collection-list.js`,
+            `${SCRIPTS}/sillybunny-manage/adapters/connection-profiles.js`, 'public/css/sillybunny-manage.css',
+        ],
+    }),
+    windowEntry({
+        id: 'manage-quick-reply-sets',
+        upstreamMarkup: false,
+        title: 'Manage Quick Reply Sets (the Quick Reply Sets window: a searchable list of every set with selection mode, opened from the set drop-down of the editor)',
+        root: MANAGE_WINDOW,
+        ready: [MANAGE_ROWS],
+        needs: ['quick-replies'],
+        async open(page) {
+            await closeDialogs(page);
+            await openPage(page, 'right:extensions');
+            const section = page.locator('#qr_container');
+            if (!await section.isVisible()) {
+                await page.locator('[data-sb-subpage-row="qr_container"]').click();
+                await section.waitFor({ state: 'visible' });
+            }
+            await openFrom(page, '[data-sb-editor-field="qr-set"] .ds-select-row__trigger', PICKER_ROOT);
+            await page.locator('.sb-picker__footer-item', { hasText: 'Manage Quick Reply Sets' }).filter({ visible: true }).first().click();
+            await settleFrame(page, MANAGE_WINDOW);
+            await page.locator(MANAGE_ROWS).first().waitFor({ state: 'visible' });
+        },
+        states: [
+            {
+                id: 'selection-mode',
+                ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__selection-cancel`, `${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`],
+                async open(page) {
+                    await page.locator(MANAGE_ROWS).nth(0).click({ modifiers: ['ControlOrMeta'] });
+                    await page.locator(MANAGE_ROWS).nth(1).click();
+                    await page.locator(`${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`).waitFor({ state: 'visible' });
+                    await settleFrame(page, MANAGE_WINDOW);
+                },
+            },
+        ],
+        sources: [
+            `${SCRIPTS}/sillybunny-manage/manage-window.js`, `${SCRIPTS}/sillybunny-manage/collection-list.js`,
+            `${SCRIPTS}/sillybunny-manage/adapters/quick-reply-sets.js`, 'public/css/sillybunny-manage.css',
+        ],
+    }),
 ];

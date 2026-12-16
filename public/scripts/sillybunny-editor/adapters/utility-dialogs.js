@@ -727,6 +727,7 @@ export function adoptQuickReplySetPicker(root) {
     const heading = textOf(title);
     const row = createProfileRow({
         select, label: heading, field: 'qr-set', searchLabel: t`Search`, emptyText: t`No Results`, menuLabel: t`Actions`,
+        manage: { id: 'quick-reply-sets', label: t`Manage Quick Reply Sets` },
         async onMenu(trigger) {
             const { openActionMenu } = await import('../../sillybunny-action-menu.js');
             openActionMenu({
