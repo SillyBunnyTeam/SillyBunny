@@ -561,6 +561,25 @@ export function installKeyboardProbe() {
     let mutations = 0;
     new MutationObserver(records => { mutations += records.length; }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
     kb.mutations = () => mutations;
+    /** Resolves when the page has changed nothing for `quiet` ms, or after `limit` ms: a count of changes then says what a key or a click did and not what the page was still doing. */
+    kb.mutationsQuiet = (quiet, limit) => new Promise(resolve => {
+        const start = performance.now();
+        let seen = mutations;
+        let since = start;
+        const tick = () => {
+            const now = performance.now();
+            if (mutations !== seen) {
+                seen = mutations;
+                since = now;
+            }
+            if (now - since >= quiet || now - start >= limit) {
+                resolve();
+            } else {
+                setTimeout(tick, 50);
+            }
+        };
+        tick();
+    });
 
     kb.beginMeasure = id => {
         window.__kbActions.length = 0;

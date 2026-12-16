@@ -132,3 +132,22 @@ describe('the hold on the swipe hotkeys, so that an arrow key does not swipe the
         expect(composer.value).toBe('typed');
     });
 });
+
+describe('mutationsQuiet, the wait for a page that has stopped changing before a click is judged by its changes', () => {
+    test('resolves once nothing has changed for the quiet time', async () => {
+        build('<div id="area"></div>');
+        const started = performance.now();
+        await kb.mutationsQuiet(80, 2000);
+        expect(performance.now() - started).toBeGreaterThanOrEqual(75);
+        expect(performance.now() - started).toBeLessThan(1500);
+    });
+
+    test('keeps waiting while the page changes, and gives up at the limit', async () => {
+        build('<div id="area"></div>');
+        const timer = setInterval(() => document.getElementById('area').append('x'), 20);
+        const started = performance.now();
+        await kb.mutationsQuiet(150, 500);
+        clearInterval(timer);
+        expect(performance.now() - started).toBeGreaterThanOrEqual(480);
+    });
+});
