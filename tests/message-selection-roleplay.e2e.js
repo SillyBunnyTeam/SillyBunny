@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { expectOpenFocus } from './helpers/touch-focus.js';
 import { bootApp } from './support/app/boot.js';
-import { openSettingsTab } from './helpers/surfaces/steps.js';
+import { openPage } from './support/app/open.js';
 
 /*
  * Roleplay's "Delete messages" is the selection mode of the conversation timeline on the chat's message rows
@@ -176,7 +176,7 @@ test.describe('roleplay Delete messages', () => {
 
     test('Customize > Messages > Chat History toggle switches between select-to-end and manual picking', async ({ page, baseURL }) => {
         const { settingsSaves } = await openRoleplay(page, baseURL);
-        await openSettingsTab(page, { shell: 'right', tab: 'messages' });
+        await openPage(page, 'right:messages');
         const toggle = page.locator('[data-sb-panel="messages"] #delete_messages_select_to_end');
         await expect(toggle).toBeChecked();
 
@@ -192,7 +192,7 @@ test.describe('roleplay Delete messages', () => {
         expect(await checkedIds(page)).toEqual(['5']);
         await page.locator('#dialogue_del_mes_cancel').click();
 
-        await openSettingsTab(page, { shell: 'right', tab: 'messages' });
+        await openPage(page, 'right:messages');
         const savesBeforeOn = settingsSaves.length;
         await toggle.click();
         await expect(toggle).toBeChecked();

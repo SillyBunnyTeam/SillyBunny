@@ -2,10 +2,11 @@ import { chromium, expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { openFixtureTopic } from './helpers/help-topic-fixture.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { measureEvenness, readFigures } from './helpers/pixel-evenness.js';
 import { variantContextOptions } from './helpers/surface-matrix.js';
 import { bootSurfaceApp } from './helpers/surfaces/boot.js';
+import { settle } from './helpers/surfaces/settle.js';
 
 /*
  * The layout of the Help window: its rows follow the density setting on every page, and a topic body is styled from
@@ -154,9 +155,9 @@ test.describe('the art of Overview at compact density', () => {
                     const context = await browser.newContext({ viewport: null, baseURL, ...(storageState ? { storageState } : {}), serviceWorkers: 'block', reducedMotion: 'reduce' });
                     await context.addInitScript(() => { try { localStorage.setItem('sb-compact-mode', 'true'); } catch { /* The page may not allow storage. */ } });
                     const page = await context.newPage();
-                    await protectMaintainerServer(page);
+                    assertIsolatedServer(baseURL, 'Help layout');
                     await installFixtureChats(page);
-                    await openQuietChatForSmoke(page, { selectCharacter: false });
+                    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed' });
                     await expect(page.locator('#chat > .welcomePanel')).toBeAttached({ timeout: 30_000 });
                     expect(await page.evaluate(() => [devicePixelRatio, document.documentElement.dataset.sbCompactMode])).toEqual([scale, 'true']);
 
@@ -311,7 +312,8 @@ for (const cell of BODY_CELLS) {
             await bootSurfaceApp(page, baseURL, { variant: cell.variant });
             await openFixtureTopic(page);
             await expect(page.locator(`${TOPIC} .sbHelpTable`).first()).toBeVisible();
-            await page.evaluate(() => document.fonts.ready);
+            // A page that slides in is wider than its frame until the slide ends, so the measure waits for the motion.
+            await settle(page);
             const body = await readBody(page);
             const { tokens } = body;
 
