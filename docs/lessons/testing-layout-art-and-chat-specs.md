@@ -1,6 +1,6 @@
 # Testing: layout, art, Home and chat specs
 
-**Read this when you change:** `tests/home-layout.e2e.js`, `tests/composer-bar-fold.e2e.js`, `tests/action-menu-viewport.e2e.js`, `tests/chat-scroll-regressions.e2e.js`, `tests/side-panel-adapters.e2e.js`, `tests/avatar-viewer.e2e.js`, `tests/chat-style-expressions.e2e.js`, `tests/helpers/theme-message-contrast.js`, `tests/art-*.e2e.js`, `tests/home-hero-art.e2e.js`, `tests/helpers/logo.js`, `tests/helpers/settled-read.js`.
+**Read this when you change:** `tests/home-layout.e2e.js`, `tests/composer-bar-fold.e2e.js`, `tests/action-menu-viewport.e2e.js`, `tests/chat-scroll-regressions.e2e.js`, `tests/side-panel-adapters.e2e.js`, `tests/avatar-viewer.e2e.js`, `tests/chat-style-expressions.e2e.js`, `tests/helpers/theme-message-contrast.js`, `tests/art-*.e2e.js`, `tests/home-hero-art.e2e.js`, `tests/managed-updates.e2e.js`, `tests/helpers/logo.js`, `tests/helpers/settled-read.js`.
 
 ## A helper for a fit decision measures what the code measures
 
@@ -91,3 +91,9 @@
 - **Rule:** A spec that reads the Home hero sets the hour (`chooseHeroArt()` picks the night hero from 19:00 to 05:59, local time), as `tests/home-hero-art.e2e.js` does with `DAY` and `NIGHT`.
 - **Why:** The two heroes differ in width and balance, so a bound that holds in the day fails in the evening.
 - **Guard:** partial: `tests/unit/sillybunny-home-hero-art.test.js` (the choice); no test checks that each Home spec fixes the hour.
+
+## A card menu read while Home replaces its cards
+
+- **Rule:** Before a spec reads a Home card menu, wait for the render it follows and for the status answers the app took in (`homeRendered()`, `statusTaken()` in `tests/managed-updates.e2e.js`). Hold a slow answer with `world.holdStatus()`, not a delay.
+- **Why:** An open menu holds the replacement of the cards back, so a read before it shows the old labels, and the menu keeps them.
+- **Guard:** partial: `tests/managed-updates.e2e.js`; another Home spec can still read a card menu without the wait.
