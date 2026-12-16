@@ -1094,7 +1094,6 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
                 rowSelector: '.ds-entity-row',
                 getKey: row => row.dataset.sbListKey,
                 getRangeKeys: () => allOrderedKeys,
-                range: true,
                 onChange: jest.fn(),
             });
             mode.enter();

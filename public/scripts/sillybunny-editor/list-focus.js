@@ -10,7 +10,8 @@
  * - A trailing stop (the Show More button) follows the last row for Down. Pressing it from the keyboard moves focus to the
  *   first row that the press added.
  *
- * Alt with an arrow key is left to the caller's reordering, and a row's own keys (Enter, Space, F2) are not handled here.
+ * Shift with Up, Down, Home, End, Page Up or Page Down moves focus the same way, so that selection mode can extend a range on the
+ * move. Alt with an arrow key is left to the caller's reordering, and a row's own keys (Enter, Space, F2) are not handled here.
  *
  * `bindRovingFocus` below gives the same one-Tab-stop behaviour to a short group of controls (a tab list, a filter group). It
  * lives in this module because both load at startup and each module is a startup request.
@@ -19,6 +20,9 @@
 const CONTROL_SELECTOR = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable=""], [contenteditable="true"], [tabindex]';
 const GROWTH_WINDOW_MS = 5000;
 const SAME_LINE_TOLERANCE_PX = 2;
+
+/** Shift with these keys moves focus as the key alone does. A list with selection mode reads the move as a range (`selection-mode.js`). */
+const SHIFT_MOVE_KEYS = Object.freeze(['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 
 const originalTabindex = new WeakMap();
 
@@ -214,7 +218,7 @@ export function bindListFocus(container, { rowSelector, keySourceSelector = '', 
     }
 
     function onKeydown(event) {
-        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && !SHIFT_MOVE_KEYS.includes(event.key))) return;
         if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) return;
         const row = rowOf(event.target);
         if (!row) return;
@@ -229,7 +233,7 @@ export function bindListFocus(container, { rowSelector, keySourceSelector = '', 
     }
 
     function onTrailingKeydown(event) {
-        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && !SHIFT_MOVE_KEYS.includes(event.key))) return;
         if (event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
         const last = allRows().reverse().find(isNavigable);
         if (!last) return;

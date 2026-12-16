@@ -106,6 +106,36 @@ describe('bindListFocus', () => {
         expect(document.activeElement).toBe(rows[0]);
     });
 
+    test('Shift with Up, Down, Home, End, Page Up and Page Down moves focus as the key alone does, so that selection mode can read a range', () => {
+        const { container, rows } = buildList(5);
+        handle = bindListFocus(container, { rowSelector: '.row' });
+        rows[1].focus();
+
+        expect(press(rows[1], 'ArrowDown', { shiftKey: true }).defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(rows[2]);
+        press(rows[2], 'ArrowUp', { shiftKey: true });
+        expect(document.activeElement).toBe(rows[1]);
+        press(rows[1], 'End', { shiftKey: true });
+        expect(document.activeElement).toBe(rows[4]);
+        press(rows[4], 'Home', { shiftKey: true });
+        expect(document.activeElement).toBe(rows[0]);
+        press(rows[0], 'PageDown', { shiftKey: true });
+        expect(document.activeElement).not.toBe(rows[0]);
+        press(document.activeElement, 'PageUp', { shiftKey: true });
+        expect(document.activeElement).toBe(rows[0]);
+    });
+
+    test('Shift with Left or Right stays with the page, and Shift with Ctrl or Alt does too', () => {
+        const { container, rows } = buildList(3);
+        handle = bindListFocus(container, { rowSelector: '.row' });
+        rows[1].focus();
+
+        expect(press(rows[1], 'ArrowRight', { shiftKey: true }).defaultPrevented).toBe(false);
+        expect(press(rows[1], 'ArrowDown', { shiftKey: true, ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(press(rows[1], 'ArrowDown', { shiftKey: true, altKey: true }).defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(rows[1]);
+    });
+
     test('an arrow key scrolls the new row into view, without a smooth scroll, before it takes focus without scrolling', () => {
         const { container, rows } = buildList(3);
         handle = bindListFocus(container, { rowSelector: '.row' });

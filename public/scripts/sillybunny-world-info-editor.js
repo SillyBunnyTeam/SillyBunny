@@ -1075,6 +1075,8 @@ export function mountWorldInfoEditor(container) {
         root: shell.root, list: entryBox, header: selectionHeader, actionBar: selectionBar,
         rowSelector: '.sb-wi-row', getKey: row => row.dataset.uid, keySourceSelector: '.sb-wi-grip',
         getAllKeys: () => pagination.slice(entries).map(entry => String(entry.uid)),
+        // A range crosses the rows that the virtual window has not mounted.
+        getRangeKeys: () => pagination.slice(entries).map(entry => String(entry.uid)),
         canEnter: () => Boolean(state.name && Object.keys(state.data?.entries ?? {}).length),
         openRowMenu: (row, how) => { if (state.data?.entries[row.dataset.uid]) openEntryMenu(how.trigger, row.dataset.uid, how); },
         title: selectionTitle, selectAllLabel: t`Select All`, iconOnlyAtNarrow: true,
@@ -1134,8 +1136,9 @@ export function mountWorldInfoEditor(container) {
         reconcilePageWindow(pageEntries);
         selection?.decorate();
     };
+    // Shift passes: selection mode reads a Shift+move key as a range once the focus has moved.
     const onVirtualKeydown = event => {
-        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
         if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) return;
         const pageEntries = pagination.slice(entries);
         if (pageEntries.length <= WI_VIRTUAL_THRESHOLD) return;

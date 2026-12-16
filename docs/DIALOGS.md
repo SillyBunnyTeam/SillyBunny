@@ -308,11 +308,33 @@ Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIG
     entry, so the caller may point it at another page between selections.
   - `actions` are `{ id, label, icon, danger, onActivate(keys) }`. `iconOnlyAtNarrow: true` hides
     their labels under the overlay breakpoint.
-  - `range: true` enables Shift ranges. `getAllKeys` gives Select All the keys of every filtered
-    page, and `getRangeKeys` gives a range the rows that a windowed list has not mounted.
-  - The handle has `enter`, `exit`, `toggle`, `select`, `clear`, `selectAll`, `decorate` and
-    `destroy`, the read-only `isActive`, `selectedKeys` and `count`, and the elements
-    `cancelButton`, `selectAllButton` and `selectionTitle`.
+  - Every list takes the modifier selection of [Selection Mode](DESIGN.md#selection-mode), with no
+    option: Ctrl+click toggles (Command+click on Apple systems, where Ctrl+click is the secondary
+    click), Shift+click selects the range from the anchor, Space and Ctrl+Space toggle, and Shift
+    with Up, Down, Home, End, Page Up or Page Down extends it, as does Ctrl+A for Select All and
+    Shift+Ctrl+A for Deselect All. The rows must let Shift pass in their key handlers: `bindListFocus`
+    does, and a windowed list does the same in its own `keydown` guard. Shift+Space and Shift+Return
+    take no range. A modifier click on a link, or on a control inside a row, keeps its own action.
+  - `entryGestures` (default `true`) lets those modifier clicks and keys start the mode from
+    outside it. A list whose rows hold text that people select, such as the message list, passes
+    `false` and starts the mode only from its own items; inside the mode the modifiers still work.
+  - `getAllKeys` gives Select All the keys of every filtered page, and `getRangeKeys` gives a range
+    the rows that a windowed list has not mounted.
+  - `isSelectable(key)` marks an item that actions must not touch (the open chat, a built-in
+    preset). It keeps its row and its place in the key order. Its check is insensitive
+    (`disabled`, `aria-disabled`) and `data-sb-unselectable="true"` is set on the row. A click, a
+    range, `toggle`, `select`, `selectAll`, Select All, `decorate` and the count pass over it.
+    `unselectableReason(key)` returns the words for the check's `title` and `aria-description`.
+    Call `decorate()` after the answer of `isSelectable` changes, which drops a selected item that
+    is no longer selectable.
+  - `setBusy(true, actionId?)` marks a running action: the action bar is `inert` and its buttons and
+    Select All are disabled, the list has `aria-busy`, and the button named by `actionId` shows the
+    spinner after its delay. `setBusy(false)` gives the focus back to the action button that had
+    it. The mode ends it too, and `isBusy` is what a window that holds the list reads in its
+    `canClose` to refuse closing. Ctrl+A and Shift+Ctrl+A do nothing meanwhile.
+  - The handle has `enter`, `exit`, `toggle`, `select`, `clear`, `selectAll`, `setBusy`,
+    `decorate` and `destroy`, the read-only `isActive`, `isBusy`, `selectedKeys` and `count`, and
+    the elements `cancelButton`, `selectAllButton` and `selectionTitle`.
 - `openActionMenu({ trigger, sections, title, subtitle, bounds, forcePopover, alignment, onClose, returnFocusTo })`
   opens a popover, or a bottom sheet under `MENU_SHEET_QUERY`. A second call for the same trigger
   closes it, unless `point` is given. Sections are `{ items: [{ label, icon, danger, onSelect }] }`.

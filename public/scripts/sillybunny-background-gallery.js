@@ -35,7 +35,7 @@ const LONG_PRESS_SLOP = 8;
 const TOUCH_GRACE_MS = 800;
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=efeef414ec', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-background-gallery.css?v=7c6b571b6a', id: 'deferred-background-gallery-css' },
@@ -911,7 +911,7 @@ async function start() {
         root: drawer, list: container, header: selectionHeader, actionBar: selectionBar,
         rowSelector: '.bg_example', getKey: row => row.getAttribute('bgfile'),
         rowLabel: row => friendlyName(row.getAttribute('bgfile') ?? ''),
-        range: true, iconOnlyAtNarrow: true, rowMenuSelector: '.sb-bg-cell-menu',
+        iconOnlyAtNarrow: true, rowMenuSelector: '.sb-bg-cell-menu',
         // The gallery sits in a scrolling page, so the header that appears at its top is brought into view with the selection.
         onChange: () => {
             if (!selection?.isActive || selectionShown) return;

@@ -1,6 +1,6 @@
 # Lists, row handlers and editors
 
-**Read this when you change:** `public/scripts/sillybunny-editor/object-navigation.js`, `public/scripts/sillybunny-editor/navigation.js`, `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/list-rows.js`, `public/scripts/sillybunny-editor/list-focus.js`, `public/scripts/sillybunny-editor/list-search.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-character-editor.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-tag-manager.js`, `public/scripts/sillybunny-folder-manager.js`, `tests/helpers/parity/`.
+**Read this when you change:** `public/scripts/sillybunny-editor/object-navigation.js`, `public/scripts/sillybunny-editor/navigation.js`, `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/list-rows.js`, `public/scripts/sillybunny-editor/list-focus.js`, `public/scripts/sillybunny-editor/selection-mode.js`, `public/scripts/sillybunny-character-list.js`, `public/scripts/sillybunny-editor/list-search.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-character-editor.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-tag-manager.js`, `public/scripts/sillybunny-folder-manager.js`, `tests/helpers/parity/`.
 
 ## Row-background click handlers
 
@@ -103,3 +103,9 @@
 - **Rule:** A document listener that must see the click of a control that calls `stopPropagation()` (the settings tabs do) listens in the capture phase. Ask `isLeaveGuarded(event)` first, because the unsaved-changes guard holds a dirty click back and replays it after the user chose.
 - **Why:** A bubble listener never sees a stopped click. A capture listener that skips the question acts on a click that Cancel then cancels.
 - **Guard:** `tests/unit/sillybunny-object-navigation.test.js` (stopped click, held click, `isLeaveGuarded`) and `tests/characters-navigation.e2e.js`.
+
+## Key guards of a list that has selection mode
+
+- **Rule:** A `keydown` handler that moves focus by rows (`bindListFocus()`, and the windowed lists of World Info and Characters) lets Shift through for Up, Down, Home, End, Page Up and Page Down, and returns for Shift with Left or Right. Selection mode reads the range from the `focusin` that the move causes.
+- **Why:** A guard that returns on `shiftKey` leaves Shift+Arrow without a move, so a list with ranges ignores the key.
+- **Guard:** partial: `tests/unit/sillybunny-list-focus.test.js`, `tests/selection-mode-modifiers.e2e.js` (Persona and World Info under the window threshold; the windowed paths of World Info and Characters are untested)

@@ -610,7 +610,7 @@ export function mountPersonaEditor(container) {
     selection = createSelectionMode({
         root: shell.root, list: rowsContainer, header: selectionHeader, actionBar: selectionBar,
         rowSelector: '.sb-persona-row', getKey: row => row.dataset.avatarId,
-        getAllKeys: () => entries, range: true, iconOnlyAtNarrow: true,
+        getAllKeys: () => entries, iconOnlyAtNarrow: true,
         canEnter: () => !bulkBusy && allIds.length > 0,
         openRowMenu: (row, how) => openPersonaMenu(how.trigger, row.dataset.avatarId, how),
         actions: [
