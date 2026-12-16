@@ -289,7 +289,10 @@ describe('the SillyBunny Lexicon under the shipped World Info settings', () => {
     const lexicon = JSON.parse(readFileSync(new URL('../default/content/SillyBunny Lexicon.json', import.meta.url), 'utf8'));
     const shipped = JSON.parse(readFileSync(new URL('../default/content/settings.json', import.meta.url), 'utf8')).world_info_settings;
     const preset = JSON.parse(readFileSync(new URL('../default/content/presets/openai/Default.json', import.meta.url), 'utf8'));
-    const card = JSON.parse(readCardMetadata(readFileSync(new URL('../default/content/default_AssistantReisen.png', import.meta.url))));
+    const ASSISTANT = Object.freeze({ name: 'Assistant Reisen', avatar: 'default_AssistantReisen.png' });
+    const ASSISTANTS = [ASSISTANT, Object.freeze({ name: 'Assistant Tewi', avatar: 'default_AssistantTewi.png' })];
+    const cardOf = assistant => JSON.parse(readCardMetadata(readFileSync(new URL(`../default/content/${assistant.avatar}`, import.meta.url))));
+    const card = cardOf(ASSISTANT);
 
     /** The prompt room that a new Chat Completion chat has once the reply room is taken out of the context size. */
     const PROMPT_ROOM = preset.openai_max_context - preset.openai_max_tokens;
@@ -328,14 +331,14 @@ describe('the SillyBunny Lexicon under the shipped World Info settings', () => {
     const greetingLine = `Assistant Reisen: ${card.data.first_mes.replace(/{{user}}/gi, 'Roleplay User').replace(/{{char}}/gi, 'Assistant Reisen')}`;
 
     /** The assistant's card is the active character and links the Lexicon, with the World Info settings a new install ships. */
-    async function createShippedHarness({ recursive = shipped.world_info_recursive } = {}) {
+    async function createShippedHarness({ recursive = shipped.world_info_recursive, assistant = ASSISTANT } = {}) {
         const harness = await createHarness({
             books: { 'SillyBunny Lexicon': lexicon },
             selectedWorldInfo: [],
             charLore: [],
             state: {
                 this_chid: ASSISTANT_ID,
-                name2: 'Assistant Reisen',
+                name2: assistant.name,
                 chat_metadata: {},
                 power_user: {},
                 extensionPrompts: { note: { value: '', scan: true } },
@@ -352,7 +355,7 @@ describe('the SillyBunny Lexicon under the shipped World Info settings', () => {
             // Five characters to a token is the rate at which a scan of a new chat with Assistant Reisen held the same six entries as the app at a context of 4095 with 300 for the reply.
             getTokenCountAsync: async text => Math.ceil(String(text).length / 5),
         });
-        harness.state.characters.push({ name: 'Assistant Reisen', avatar: 'default_AssistantReisen.png', data: { extensions: { world: 'SillyBunny Lexicon' } } });
+        harness.state.characters.push({ name: assistant.name, avatar: assistant.avatar, data: { extensions: { world: 'SillyBunny Lexicon' } } });
         return harness;
     }
 
@@ -415,6 +418,23 @@ describe('the SillyBunny Lexicon under the shipped World Info settings', () => {
 
             expect(ids).toContain('A77');
             expect(ids.filter(id => ['A78', 'A79'].includes(id))).toEqual([]);
+        });
+    });
+
+    describe.each(ASSISTANTS)('a new chat with $name', (assistant) => {
+        const greeting = `${assistant.name}: ${cardOf(assistant).data.first_mes.replace(/{{user}}/gi, 'Roleplay User').replace(/{{char}}/gi, assistant.name)}`;
+
+        test.each([...NEW_CHAT_ROOMS, UNLIMITED])('brings in the overview and nothing else for the greeting alone, and for a greeting answered with hello (room %i)', async (maxContext) => {
+            const harness = await createShippedHarness({ assistant });
+
+            expect(await activated(harness, [greeting], maxContext)).toEqual(['A0']);
+            expect(await activated(harness, ['Roleplay User: hello', greeting], maxContext)).toEqual(['A0']);
+        });
+
+        test.each([...NEW_CHAT_ROOMS, UNLIMITED])('brings in the entry that the question names and no entry that its text names (room %i)', async (maxContext) => {
+            const harness = await createShippedHarness({ assistant });
+
+            expect((await activated(harness, ['Roleplay User: How do I add an API key?', greeting], maxContext)).sort()).toEqual(['A0', 'A4']);
         });
     });
 });

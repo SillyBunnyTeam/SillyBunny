@@ -4,9 +4,10 @@
         {
             "filename": "default_AssistantReisen.png",
             "type": "character",
-            "version": 2,
-            "fingerprint": "09dbf62384b7e73f5741dbd93197cbf899bf7e4884b581c2103b315fa24e0d6d",
+            "version": 3,
+            "fingerprint": "b0f8501ee9c5bfaf36fced23408c6b8b62d2913f94b1e3c63e07c5152c51b25a",
             "previousFingerprints": [
+                "09dbf62384b7e73f5741dbd93197cbf899bf7e4884b581c2103b315fa24e0d6d",
                 "d7135ead7018d562655f60dedc29c0156d5cac6efa31b7bd380fe78ad44157a3",
                 "fb75a20e467163fc02412c187be5e5ee9fbce03fd28a257fc2d9c6e0aafeca3f",
                 "926f62bc3a1c6a4ec33da49b8903957db5ebc9ef41de04cf7ff7ccb649f52820"
@@ -15,9 +16,10 @@
         {
             "filename": "default_AssistantTewi.png",
             "type": "character",
-            "version": 2,
-            "fingerprint": "ae25b69b22ab2f4771414e812f9e426635e0f26d8f3e120b12e81f4e1b105d4d",
+            "version": 3,
+            "fingerprint": "06e2f8a9a546ca28f1800b1a13b723981557b2439bafe507efb6cc2a46ba9e58",
             "previousFingerprints": [
+                "ae25b69b22ab2f4771414e812f9e426635e0f26d8f3e120b12e81f4e1b105d4d",
                 "ddfd7a3a5292fca7e24ef4bf7c0ed57cf2b14049ee7b896776a9eb9a68ced56c",
                 "c6fae718bf7b840656ce13a80a74a8bb30e2150944a0f6fb57616e2024028f9f",
                 "cfa541cabd82301e9a87b35a54bea4b0773ce77c547a741d73d54ee3c8a6f241"
@@ -432,9 +434,10 @@
         {
             "filename": "SillyBunny Lexicon.json",
             "type": "world",
-            "version": 41,
-            "fingerprint": "cce239367785a896fa87295c17ac50b4a5ec701a2cbd1d842c43feb996784fc7",
+            "version": 42,
+            "fingerprint": "4ba0bb5bbaa4db9bfea1a4ac64e9dd7a90287d8356424532c39eac55feee2f1d",
             "previousFingerprints": [
+                "cce239367785a896fa87295c17ac50b4a5ec701a2cbd1d842c43feb996784fc7",
                 "e4b96a7d4fa27130a0c91900f0e31720ef0d3d036593ff7428cf969e036c6fed",
                 "dde0124a9c44c3a7961863b8497861908e1d00811b218ff5f0bda9fc7263e361",
                 "41accdf2580f87d6c6df3b954f4925c8da0d09a5e0925c372ea4e3e2fa250769",
