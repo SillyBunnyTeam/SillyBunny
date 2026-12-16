@@ -260,7 +260,7 @@ describe('Characters tab shell', () => {
     });
 
     test('cold character-panel load deduplicates failure toasts and cancels stale observer, import-preserve, and list-view work', async () => {
-        const { createDeferredModule, createLoadGate, createLazyController } = await import('../../public/scripts/deferred-module.js');
+        const { createDeferredModule, createLoadGate, createLazyController, importOrReport } = await import('../../public/scripts/deferred-module.js');
         const loadError = new Error('chunk failed');
         let characterPanelImporter = () => Promise.reject(loadError);
 
@@ -272,6 +272,7 @@ describe('Characters tab shell', () => {
                     'scripts/deferred-module.js': {
                         createDeferredModule,
                         createLoadGate,
+                        importOrReport,
                         createLazyController: (url, create, importModule) => createLazyController(
                             url,
                             create,
