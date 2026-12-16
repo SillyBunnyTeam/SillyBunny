@@ -8,6 +8,7 @@ import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { showToasts } from './helpers/maintainer-server.js';
 import { DESKTOP, matrixViewports } from './helpers/matrix.js';
 import { readTextContrast, TEXT_CONTRAST } from './helpers/page-contrast.js';
+import { pauseClockSoon } from './helpers/page-clock.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_MESSAGE_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
 
@@ -768,30 +769,16 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
             });
 
             test('never holds up a later render of Home, whatever the server takes', async ({ page }) => {
+                // The clock of the page follows real time until it is paused. A render that waits, even for the short time of the first one,
+                // then waits for a timer that never fires, which a render that waits for no timer does not.
+                await page.clock.install();
                 const world = await boot(page, { library: [REISEN, TEWI] });
-                // The time is read in the page, where the round trips of the test are not in it. A render that waits for a read that the server
-                // holds never ends, so the page gives it up and reports it as slow.
-                const timeRender = () => page.evaluate(async () => {
-                    const started = performance.now();
-                    const rendered = (await import('/scripts/welcome-screen.js')).openWelcomeScreen({ force: true }).then(() => true);
-                    const gaveUp = new Promise((resolve) => { setTimeout(resolve, 10_000, false); });
-                    return await Promise.race([rendered, gaveUp]) ? performance.now() - started : Infinity;
-                });
-                // A slow turn of the machine only adds time, so the fastest render of each kind is the one that tells, and the two kinds alternate
-                // so that a slow stretch of the machine falls on both.
-                const quick = [];
-                const slow = [];
-                for (let sample = 0; sample < 4; sample += 1) {
-                    quick.push(await timeRender());
-                    world.holdStatus();
-                    slow.push(await timeRender());
-                    world.releaseStatus();
-                    await statusTaken(page);
-                }
+                await pauseClockSoon(page);
+                world.holdStatus();
 
-                // A render that waited at all, even for the short time of the first one, would take longer by that time.
-                const [fastest, fastestHeld] = [Math.min(...quick), Math.min(...slow)];
-                expect(fastestHeld - fastest, `a render took ${fastestHeld} ms with a held status and ${fastest} ms with a fast one`).toBeLessThan(150);
+                const gaveUp = new Promise((resolve) => { setTimeout(resolve, 10_000, 'a render that waited'); });
+                expect(await Promise.race([renderHome(page).then(() => 'a render that did not wait'), gaveUp])).toBe('a render that did not wait');
+
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
             });
 
