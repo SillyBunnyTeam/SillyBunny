@@ -46,6 +46,6 @@
 
 ## Lexicon keys and budget
 
-- **Rule:** A Lexicon key matches as a whole phrase (`world_info_match_whole_words`). Key each entry on the short phrase a user types ("cut off"). Keep an entry under about 2,000 characters: 3,795 tokens of prompt room hold about six. Set `excludeRecursion` on an entry that another entry's text pulls in. Add the question to `tests/world-info-scan-target.test.js`.
-- **Why:** An assistant names the wrong tab, or earlier entries use the budget and cut the entry.
-- **Guard:** `tests/world-info-scan-target.test.js` (each budget check runs at two prompt rooms), `tests/unit/sillybunny-lexicon-coverage.test.js`
+- **Rule:** Key an entry on a short phrase a user types ("cut off"), never on words that a bundled card's greeting holds. Keep `preventRecursion` on every entry, and an entry under about 2,000 characters.
+- **Why:** The overview is constant and a greeting is in every scan of a new chat, so entries wake each other until the budget is spent.
+- **Guard:** `tests/world-info-scan-target.test.js` (a new chat wakes only the overview at three prompt rooms; add each new question there), `tests/unit/sillybunny-lexicon-coverage.test.js`

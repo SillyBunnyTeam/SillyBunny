@@ -21,20 +21,22 @@ const selectionLayout = {
     390: { titleX: 100, descriptionInset: 12, truncated: false },
 };
 
+const qaCharacters = (notesOf = () => '') => Array.from({ length: 28 }, (_, index) => {
+    const name = `QA character ${String(index).padStart(2, '0')}`;
+    const data = {
+        name, description: '', personality: '', scenario: '', first_mes: 'QA greeting', mes_example: '',
+        creator_notes: notesOf(index), system_prompt: '', post_history_instructions: '', alternate_greetings: [],
+        tags: [], creator: '', character_version: '', extensions: { fav: false, talkativeness: 0.5 },
+    };
+    return {
+        ...data, avatar: `qa-list-character-${index}.png`, chat: `qa-list-character-chat-${index}`,
+        create_date: `2026-10-${String(index + 1).padStart(2, '0')}`, date_added: index + 1,
+        spec: 'chara_card_v2', spec_version: '2.0', data,
+    };
+});
+
 test.beforeEach(async ({ page }) => {
-    const characters = Array.from({ length: 28 }, (_, index) => {
-        const name = `QA character ${String(index).padStart(2, '0')}`;
-        const data = {
-            name, description: '', personality: '', scenario: '', first_mes: 'QA greeting', mes_example: '',
-            creator_notes: '', system_prompt: '', post_history_instructions: '', alternate_greetings: [],
-            tags: [], creator: '', character_version: '', extensions: { fav: false, talkativeness: 0.5 },
-        };
-        return {
-            ...data, avatar: `qa-list-character-${index}.png`, chat: `qa-list-character-chat-${index}`,
-            create_date: `2026-10-${String(index + 1).padStart(2, '0')}`, date_added: index + 1,
-            spec: 'chara_card_v2', spec_version: '2.0', data,
-        };
-    });
+    const characters = qaCharacters();
     await page.route('**/api/characters/all', route => route.fulfill({ json: characters }));
     await page.route('**/api/characters/get', route => {
         const body = route.request().postDataBuffer();
@@ -1653,6 +1655,20 @@ inEngines(() => {
             expect(await page.evaluate(async () => (await import('/script.js')).characterGroupOverlay.legacyRowSelectionEnabled)).toBe(false);
         });
     }
+});
+
+// The row subtitle is the creator notes of the card, and a bundled card opens them with {{char}}. The row names its own card, not the open one.
+test.describe('creator notes in the subtitle of a row', () => {
+    test('name the card of the row for {{char}} and the persona for {{user}}, and leave any other macro as written', async ({ page }) => {
+        const notes = Object.assign(Array(28).fill(''), { 1: '{{char}} comes bundled with a lorebook, {{user}}. Roll {{random::a::b}}.' });
+        await page.route('**/api/characters/all', route => route.fulfill({ json: qaCharacters(index => notes[index]) }));
+        await prepareList(page, { width: 1440, height: 900 });
+
+        const persona = await page.evaluate(async () => (await import('/script.js')).name1);
+        const subtitle = listRows(page, 'characters').filter({ hasText: 'QA character 01' }).locator('.ch_description');
+        await expect(subtitle).toHaveText(`QA character 01 comes bundled with a lorebook, ${persona}. Roll {{random::a::b}}.`);
+        await expect(listRows(page, 'characters').filter({ hasText: 'QA character 00' }).locator('.ch_description')).toBeHidden();
+    });
 });
 
 // The test needs a Chrome DevTools Protocol session to hold a touch for 500 ms, which only Chromium offers, so it carries no engine tag.

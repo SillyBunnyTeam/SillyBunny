@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, jest, test } from '@jest/globals';
 
+import { read as readCardMetadata } from '../../src/character-card-parser.js';
+
 jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => String.raw({ raw: strings }, ...values),
 }));
@@ -35,6 +37,17 @@ const COMMON_WORD_KEYS = [
 ];
 
 const label = entry => entry.comment;
+
+/** What a card opens a chat with: the main greeting and the alternate ones, which every scan of a new chat reads. */
+const greetingsOf = (assistant) => {
+    const { data } = JSON.parse(readCardMetadata(readFileSync(new URL(`../../default/content/${assistant.fileName}.png`, import.meta.url))));
+    return [data.first_mes, ...(data.alternate_greetings ?? [])].map(text => String(text).toLowerCase());
+};
+/** Matches as World Info does under the shipped settings: whole words, any case, and a phrase as a plain substring. */
+const keyMatches = (key, text) => {
+    const phrase = key.trim().toLowerCase();
+    return phrase.includes(' ') ? text.includes(phrase) : new RegExp(`(?<!\\w)${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`).test(text);
+};
 
 /**
  * An assistant's name may be a key of its own only on an entry that leaves her own card out, because her name is in
@@ -107,9 +120,26 @@ describe('the SillyBunny Lexicon', () => {
         expect(bare).toEqual([]);
     });
 
-    test('keys the entry about each assistant on her name and leaves her own card out, so the other assistant learns about her and her own chats do not carry it on every reply', () => {
+    test('stops recursion on every entry, so no entry wakes another and the text of the overview wakes nothing', () => {
+        expect(entries.filter(entry => entry.preventRecursion !== true).map(label)).toEqual([]);
+    });
+
+    test('has no key that the greeting of an assistant contains, so a new chat starts with the overview and nothing else', () => {
+        const woken = getHomeAssistants().flatMap(assistant => entries
+            .filter(entry => !entry.constant && entry.characterFilter?.names?.includes(assistant.fileName) !== true)
+            .flatMap(entry => entry.key
+                .filter(key => greetingsOf(assistant).some(greeting => keyMatches(key, greeting)))
+                .map(key => `${assistant.name} greeting wakes ${label(entry)} by "${key}"`)));
+
+        expect(woken).toEqual([]);
+    });
+
+    test('keys the entry about each assistant on phrases that name her, never on her bare name, and leaves her own card out, so the other assistant learns about her when asked, her name in the greeting wakes nothing, and her own chats do not carry it on every reply', () => {
         for (const assistant of getHomeAssistants()) {
-            const about = entries.filter(entry => entry.key.includes(assistant.name.toLowerCase()));
+            const name = assistant.name.toLowerCase();
+            const about = entries.filter(entry => entry.key.includes(`is ${name}`));
+
+            expect([assistant.name, entries.filter(entry => entry.key.includes(name)).map(label)]).toEqual([assistant.name, []]);
 
             expect([assistant.name, about.map(label)]).toEqual([assistant.name, [expect.stringMatching(new RegExp(`^A\\d+ ${assistant.name} `))]]);
             expect([assistant.name, about[0].characterFilter]).toEqual([assistant.name, { isExclude: true, names: [assistant.fileName], tags: [] }]);
