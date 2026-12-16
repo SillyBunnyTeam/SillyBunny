@@ -2,6 +2,7 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest/jsdom contracts. */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { OPENING_HOLD_MS, createOpeningHold, shouldHoldChatAtTop } from '../../../public/scripts/sillybunny-home/greeting-art-opening.js';
+import { importScriptModule } from '../../support/util/script-harness.js';
 
 /**
  * A chat element that scrolls and measures like a real one, a clock the test moves by hand, and a hold that reads
@@ -299,5 +300,76 @@ describe('the scroll sink of the app', () => {
         hold.release();
 
         expect(shouldHoldChatAtTop()).toBe(false);
+    });
+});
+
+function setChatScrollGeometry(chatEl, { scrollHeight = 2000, clientHeight = 500, scrollTop = 0 } = {}) {
+    let top = scrollTop;
+    Object.defineProperties(chatEl, {
+        scrollHeight: { configurable: true, get: () => scrollHeight },
+        clientHeight: { configurable: true, get: () => clientHeight },
+        scrollTop: { configurable: true, get: () => top, set: value => { top = value; } },
+    });
+    return {
+        getScrollTop: () => top,
+        setScrollTop: value => { top = value; },
+    };
+}
+
+describe('greeting art opening scroll sink in script.js', () => {
+    let loaded = null;
+
+    afterEach(() => {
+        loaded?.cleanup();
+        loaded = null;
+    });
+
+    test('forced scrollChatToBottom and printMessages settle pins respect an active opening hold until release', async () => {
+        loaded = await importScriptModule({
+            keepReal: ['scripts/sillybunny-home/greeting-art-opening.js'],
+        });
+        const { OPENING_HOLD_MS, createOpeningHold, shouldHoldChatAtTop } = await import('../../../public/scripts/sillybunny-home/greeting-art-opening.js');
+        jest.useFakeTimers();
+
+        const chatEl = document.getElementById('chat');
+        const geom = setChatScrollGeometry(chatEl, { scrollHeight: 2000, clientHeight: 500, scrollTop: 0 });
+        let clock = 0;
+        const hold = createOpeningHold({
+            chatElement: chatEl,
+            isGreetingOnly: () => true,
+            win: window,
+            now: () => clock,
+            isPerson: () => true,
+        });
+
+        loaded.script.characters.push({ name: 'Bunny', avatar: 'bunny.png', chat: 'bunny-chat', data: { extensions: {} } });
+        loaded.script.setCharacterId(0);
+        loaded.script.setCharacterName('Bunny');
+        loaded.script.chat.push({ name: 'Bunny', is_user: false, is_system: false, mes: 'Greeting with picture', extra: {} });
+
+        hold.beginOpening();
+        hold.offer();
+        expect(shouldHoldChatAtTop()).toBe(true);
+
+        loaded.script.scrollChatToBottom({ force: true });
+        expect(geom.getScrollTop()).toBe(0);
+
+        const printing = loaded.script.printMessages();
+        await jest.advanceTimersByTimeAsync(100);
+        await printing;
+        expect(geom.getScrollTop()).toBe(0);
+
+        for (const stepMs of [50, 150, 300, 600, 1000]) {
+            clock += stepMs;
+            await jest.advanceTimersByTimeAsync(stepMs);
+            expect(geom.getScrollTop()).toBe(0);
+        }
+        expect(clock).toBeLessThan(OPENING_HOLD_MS);
+        expect(shouldHoldChatAtTop()).toBe(true);
+
+        hold.release();
+        expect(shouldHoldChatAtTop()).toBe(false);
+        loaded.script.scrollChatToBottom({ force: true });
+        expect(geom.getScrollTop()).toBe(2000);
     });
 });
