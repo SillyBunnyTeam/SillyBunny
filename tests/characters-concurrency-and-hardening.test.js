@@ -12,6 +12,7 @@ import {
     loadActiveChatWithRecovery,
     writeLatestChatSnapshot,
 } from '../src/chat-recovery.js';
+import { removeEntityDateAddedAsync } from '../src/entity-date-added.js';
 import { getEntityLastChat, setEntityLastChatAsync } from '../src/entity-last-chat.js';
 import { createCardPng, createGradioCard, createImagePng, createV1Card, createV2Card } from './util/card-corpus.js';
 import { startCharacterRouter } from './util/character-router-harness.js';
@@ -510,8 +511,10 @@ describe('character routes concurrency, locking, integrity, and hardening', () =
             expect(lockEntriesIn(harness.directories.characters)).toEqual([]);
 
             // Writing a different card at the same path with the old mtime must not serve the evicted memoryCache entry.
-            // A file system that stamps files with a coarse clock (tmpfs, about 6 ms behind) can give the new card a change time before the deletion, which the date-added metadata then reads as the card that was deleted.
-            await new Promise(resolve => setTimeout(resolve, 25));
+            // The date-added metadata hides a card whose change time is not after the deletion. A file system with a coarse clock (tmpfs,
+            // about 6 ms behind Date.now()) can stamp the new card before the deletion, which this test is not about, so the deletion is
+            // dated well before the new card instead of waiting for the file clock to pass it.
+            await removeEntityDateAddedAsync(harness.directories.root, 'characters', 'Alice.png', Date.now() - 60_000);
             const replacement = createV2Card();
             replacement.name = 'Recreated';
             replacement.data.name = 'Recreated';
