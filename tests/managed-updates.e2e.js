@@ -215,7 +215,6 @@ async function boot(page, { library, status = {}, accountStorage = {}, statusDel
     return world;
 }
 
-
 /** Records every source that a picture of a card is given, from the page's first script, so one that is replaced a moment later is still seen. Read it from `window.qaCardSources`. */
 const recordCardSources = page => page.addInitScript(() => {
     window.qaCardSources = [];
