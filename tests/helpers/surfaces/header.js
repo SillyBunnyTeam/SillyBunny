@@ -73,7 +73,7 @@ async function openTopBar(page, { iconsOnly }) {
     // While a chat is open the label shows the Tokens count of the prompt, which changes with every build of the prompt, so two
     // runs would capture two labels. The character name does not change. The switch stores ["char"] in
     // `sb-topbar-label-desktop-parts`, and the app keeps what it read at start, so the switch is the way to set it on a booted page.
-    await openPage(page, 'right:interface');
+    await openPage(page, 'right:appearance');
     const contextSize = page.locator('#sb-topbar-label-desktop-ctx');
     await contextSize.waitFor({ state: 'attached' });
     if (await contextSize.isChecked()) {

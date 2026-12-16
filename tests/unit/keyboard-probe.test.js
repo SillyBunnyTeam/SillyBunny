@@ -99,3 +99,55 @@ describe('the messages of a transcript', () => {
         expect(kb.focusWithin(itemId)).toBe(kb.reg(document.getElementById('in')));
     });
 });
+
+describe('the hold on the swipe hotkeys, so that an arrow key does not swipe the last message', () => {
+    const composerOf = text => {
+        build('<div><textarea id="send_textarea"></textarea></div>');
+        const composer = document.getElementById('send_textarea');
+        composer.value = text;
+        return composer;
+    };
+
+    test('fills an empty composer while it is held, and empties it when it is released', () => {
+        const composer = composerOf('');
+        kb.holdSwipeKeys(true);
+        expect(composer.value).not.toBe('');
+        kb.holdSwipeKeys(false);
+        expect(composer.value).toBe('');
+    });
+
+    test('leaves the text of a composer that has some', () => {
+        const composer = composerOf('draft');
+        kb.holdSwipeKeys(true);
+        expect(composer.value).toBe('draft');
+        kb.holdSwipeKeys(false);
+        expect(composer.value).toBe('draft');
+    });
+
+    test('keeps what the page wrote into the composer while it was held', () => {
+        const composer = composerOf('');
+        kb.holdSwipeKeys(true);
+        composer.value = 'typed';
+        kb.holdSwipeKeys(false);
+        expect(composer.value).toBe('typed');
+    });
+});
+
+describe('mutationsQuiet, the wait for a page that has stopped changing before a click is judged by its changes', () => {
+    test('resolves once nothing has changed for the quiet time', async () => {
+        build('<div id="area"></div>');
+        const started = performance.now();
+        await kb.mutationsQuiet(80, 2000);
+        expect(performance.now() - started).toBeGreaterThanOrEqual(75);
+        expect(performance.now() - started).toBeLessThan(1500);
+    });
+
+    test('keeps waiting while the page changes, and gives up at the limit', async () => {
+        build('<div id="area"></div>');
+        const timer = setInterval(() => document.getElementById('area').append('x'), 20);
+        const started = performance.now();
+        await kb.mutationsQuiet(150, 500);
+        clearInterval(timer);
+        expect(performance.now() - started).toBeGreaterThanOrEqual(480);
+    });
+});

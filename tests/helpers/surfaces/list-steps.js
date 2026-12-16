@@ -127,7 +127,31 @@ export async function waitForRowCount(page, { rows, atMost }) {
         const counted = await countVisibleRows(page, rows);
         throw new Error(`${rows} shows ${counted} rows after the search, not between 1 and ${atMost}.`);
     }
+    await waitForQuietRows(page, rows);
     await settle(page);
+}
+
+/** How long the rows of a list stay as they are before they count as drawn: a list can draw its rows again after the count is right. */
+const ROWS_QUIET_MS = 800;
+const ROWS_QUIET_LIMIT_MS = 5_000;
+
+/**
+ * Waits until the rows around the rows that a search counted have not changed for a moment. The group list shows the row of a folder that
+ * matches the query and takes it away some 400 ms later, when the folders have been read, so a step that stops at the first count leaves
+ * a surface that is gone by the time a walk reaches it.
+ */
+async function waitForQuietRows(page, rows) {
+    await page.evaluate(() => { delete window.__rowsQuiet; });
+    await page.waitForFunction(({ rows, quiet }) => {
+        const first = document.querySelector(rows);
+        const signature = [...(first?.parentElement?.children ?? [])].map(row => `${row.className}|${row.hidden}|${row.textContent}`).join('\n');
+        const state = window.__rowsQuiet ??= { signature, since: performance.now() };
+        if (state.signature !== signature) {
+            state.signature = signature;
+            state.since = performance.now();
+        }
+        return performance.now() - state.since >= quiet;
+    }, { rows, quiet: ROWS_QUIET_MS }, { polling: 100, timeout: ROWS_QUIET_LIMIT_MS }).catch(() => {});
 }
 
 /**

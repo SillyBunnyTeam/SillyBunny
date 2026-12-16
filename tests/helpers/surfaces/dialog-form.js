@@ -533,7 +533,9 @@ export const surfaces = [
         async open(page) {
             await closeDialogs(page);
             await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
-            await page.locator('#main-text-color-picker').waitFor({ state: 'attached' });
+            // The audit takes the control that the click reached as the opener only while it is shown, and the Appearance page builds its
+            // controls on the first visit and slides in, so the click waits until the picker's host is shown.
+            await page.locator('#main-text-color-picker').waitFor({ state: 'visible' });
             await page.waitForFunction(() => Boolean(document.getElementById('main-text-color-picker')?.shadowRoot?.querySelector('.button')));
             await page.evaluate(() => document.getElementById('main-text-color-picker').shadowRoot.querySelector('.button').click());
             await settleFrame(page, 'dialog.sb-dialog-host:not([closing]) section.sb-color-picker-dialog');
