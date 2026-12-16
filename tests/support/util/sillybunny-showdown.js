@@ -4,7 +4,7 @@ import { markdownUnderscoreExt } from '../../../public/scripts/showdown-undersco
 import { addShowdownPatch } from '../../../public/scripts/util/showdown-patch.js';
 
 // The options of the Showdown converter in reloadMarkdownProcessor() (public/script.js).
-// tests/unit/chat/markdown-engine-wiring.test.js fails when the two lists differ.
+// tests/unit/chat/markdown-engine-setting.test.js fails when the two lists differ.
 export const SILLYBUNNY_SHOWDOWN_OPTIONS = Object.freeze({
     emoji: true,
     literalMidWordUnderscores: true,

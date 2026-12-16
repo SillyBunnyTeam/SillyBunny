@@ -36,13 +36,13 @@
 
 - **Rule:** Code that runs at boot (`refreshChatbarState()`, the bottom bar refresh) must not call a lazy module. Fetch the data in the shell (`getChatFilesForContext()` in `sillybunny-tabs.js`). Render the list only when the controller is set. Opening the panel loads the module and refreshes again.
 - **Why:** A request for the module after the start delays the fetch, and a failed import rejects every refresh.
-- **Guard:** partial: `tests/unit/mobile/perf-viewport-template-tabs-split.test.js` ("the chat list refresh at boot"; it runs `refreshChatbarState()` only)
+- **Guard:** partial: `tests/unit/mobile/viewport-coordinator-and-tabs-split.test.js` ("the chat list refresh at boot"; it runs `refreshChatbarState()` only)
 
 ## A lazy module that fails to load is reported
 
 - **Rule:** Load a lazy tab module through `loadControllerOrReport()` or `reportLazyModuleFailure()` in `sillybunny-tabs.js`. They log, show one `toastr.error` with `preventDuplicates` per failed import, and the action stops. A page that a lazy module builds shows its own error page and makes no toast.
 - **Why:** Without a report, the settings search shows "No matching pages" and a chat action does nothing.
-- **Guard:** partial: `tests/unit/mobile/perf-viewport-template-tabs-split.test.js` ("a lazy controller that cannot load is reported, not dropped"; the search, the results, a chat pick and the Editor panel)
+- **Guard:** partial: `tests/unit/mobile/viewport-coordinator-and-tabs-split.test.js` ("a lazy controller that cannot load is reported, not dropped"; the search, the results, a chat pick and the Editor panel)
 
 ## A dialog adapter that fails to load is reported
 
@@ -60,7 +60,7 @@
 
 - **Rule:** Start a chat action that needs `chat-actions-search.js` through `runChatAction()`, which uses `createLoadGate()`: a second activation while the module loads is dropped, and the last chat pick wins. Call `holdChatButton()` in the click only for an action that keeps the Chat Actions sheet open (Mass Delete, Auto-name).
 - **Why:** The sheet on a phone closes unless the button is disabled by then, and two clicks open two dialogs.
-- **Guard:** `tests/unit/settings/shell-lazy-guards.test.js`, `tests/unit/settings/deferred-module.test.js` ("the gate of actions that wait for a lazy module"), `tests/unit/mobile/perf-viewport-template-tabs-split.test.js` ("a chat action that marks its button busy does it at the click")
+- **Guard:** `tests/unit/settings/shell-lazy-guards.test.js`, `tests/unit/settings/deferred-module.test.js` ("the gate of actions that wait for a lazy module"), `tests/unit/mobile/viewport-coordinator-and-tabs-split.test.js` ("a chat action that marks its button busy does it at the click")
 
 ## A page built by a deferred module is held from registration
 

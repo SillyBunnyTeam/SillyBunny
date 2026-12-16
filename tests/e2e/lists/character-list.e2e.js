@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { declareSearchDismissTests } from '../../support/helpers/list-search-dismiss.js';
-import { q56Screenshot } from '../../support/helpers/q56-review.js';
+import { q56Screenshot } from '../../support/helpers/button-state-review.js';
 import { selectionCheckAppearance } from '../../support/helpers/selection-check-appearance.js';
 import { selectTheme } from '../../support/helpers/page-contrast.js';
 import { expectRowMenuStartsSelection } from '../../support/helpers/row-menu-select.js';

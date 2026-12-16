@@ -6,7 +6,7 @@
 
 - **Rule:** `Start.bat`, `Start-Node.bat` and `start.sh` each hold their own copy of the start, update, install and warm-boot logic. The `.command`, `start-bun.sh`, `start-node.sh` and `start-termux-*.sh` files only set `SILLYBUNNY_USE_*` variables and call another launcher. Change behaviour in all three launchers, not in a wrapper.
 - **Why:** A change on one platform alone makes the other platforms start, update or install in a different way.
-- **Guard:** partial: `tests/unit/server/perf-cross-platform-launchers.test.js` runs `start.sh` on Linux and the batch files on `win32` (CI job "Run Unit Tests on Windows"); no test compares the three launchers with each other.
+- **Guard:** partial: `tests/unit/server/cross-platform-launchers.test.js` runs `start.sh` on Linux and the batch files on `win32` (CI job "Run Unit Tests on Windows"); no test compares the three launchers with each other.
 
 ## The required Bun version
 
@@ -18,7 +18,7 @@
 
 - **Rule:** Put every input that decides whether `dependency-state.js check` or `server-init.js` must run into the boot stamp (`node_modules/.cache/.sillybunny-boot-stamp`) of all three launchers. It holds the runtime, the HEAD commit, config.yaml, `default/config.yaml` and both `mime` copies under `node_modules`.
 - **Why:** A missing input skips `init` after a restored config, or skips the dependency check on a half-updated `node_modules`.
-- **Guard:** partial: `tests/unit/server/perf-cross-platform-launchers.test.js` (`start.sh`: a config.yaml change and missing `mime` run the steps again; `Start-Node.bat`, `win32` only: missing nested `mime` and a changed `default/config.yaml`); no test changes the root config.yaml for a batch launcher, and a new input has no test.
+- **Guard:** partial: `tests/unit/server/cross-platform-launchers.test.js` (`start.sh`: a config.yaml change and missing `mime` run the steps again; `Start-Node.bat`, `win32` only: missing nested `mime` and a changed `default/config.yaml`); no test changes the root config.yaml for a batch launcher, and a new input has no test.
 
 ## Spawning npm on Windows
 

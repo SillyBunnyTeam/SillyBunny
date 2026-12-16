@@ -6,7 +6,7 @@
 
 - **Rule:** A `GENERATION_STARTED` listener returns at once when its third argument (`isDryRun`) is true. A dry run changes no generation state.
 - **Why:** Prompt Manager starts dry runs from its own timers after `CHAT_LOADED`. A listener that refreshes the generation UI then reaches `showSwipeButtons()`, which adds `.fade` to every rendered message just after a redisplay.
-- **Guard:** partial: `tests/unit/extensions/in-chat-agents-generation-ui-wiring.test.js` (a dry-run start leaves the send-form state; a real start clears it; the in-chat-agents listener only), `tests/unit/chat/generation-started-dry-run.test.js` (every file that listens is listed; four listeners are checked), `tests/e2e/chat/chat-scroll-regressions.e2e.js` (no `.fade` after a dry run following a redisplay). Input History ignores the argument.
+- **Guard:** partial: `tests/unit/extensions/in-chat-agents-generation-ui.test.js` (a dry-run start leaves the send-form state; a real start clears it; the in-chat-agents listener only), `tests/unit/chat/generation-started-dry-run.test.js` (every file that listens is listed; four listeners are checked), `tests/e2e/chat/chat-scroll-regressions.e2e.js` (no `.fade` after a dry run following a redisplay). Input History ignores the argument.
 
 ## A background request that changes the response length
 
@@ -48,4 +48,4 @@
 
 - **Rule:** `attach()` of the scroll guard binds the chat and shell listeners in one fixed order, and `onChatScroll()` runs first in the scroll handler. Add a listener there, not in `script.js`, and extend the order test.
 - **Why:** The handlers read and write the same flags, so a changed order changes what a scroll event does.
-- **Guard:** `tests/unit/chat/chat-render-lifecycle-viewport-wheel-wiring.test.js` (the order and options of every listener, with the rollout on and off), `tests/unit/chat/chat-render-lifecycle-scroll-guard-behaviour.test.js` (`onChatScroll()` first)
+- **Guard:** `tests/unit/chat/chat-render-lifecycle-wheel-routing.test.js` (the order and options of every listener, with the rollout on and off), `tests/unit/chat/chat-render-lifecycle-scroll-guard-behaviour.test.js` (`onChatScroll()` first)

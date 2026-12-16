@@ -175,7 +175,7 @@ export async function stopGeneration(page) {
 
 /**
  * Makes the app report a connection, or none. The composer enables Send and shows its prompt text accordingly. From
- * `tests/e2e/conversation/ConversationLorebooks.e2e.js` and `conversation-composer-connection.e2e.js`.
+ * `tests/e2e/conversation/conversation-lorebooks.e2e.js` and `conversation-composer-connection.e2e.js`.
  * @param {import('@playwright/test').Page} page
  * @param {boolean} connected
  */

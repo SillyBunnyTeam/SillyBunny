@@ -1,6 +1,6 @@
 # Testing: unit harnesses, module mocks and jsdom
 
-**Read this when you change:** `tests/support/util/script-harness.js`, `tests/support/util/tabs-harness.js`, `tests/support/util/*-module-harness.js`, `tests/jest.config.json`, `tests/support/util/v8-coverage-compact-test-runner.js`, `tests/support/helpers/font-fixtures.js`, `tests/unit/server/frontend-assets.test.js`, `tests/unit/server/perf-esm-importmap-and-frontend-build.test.js`, `tests/unit/conversation/sillybunny-conversation-details-pages.test.js`, any test that calls `jest.unstable_mockModule()` or `vm.createContext()`.
+**Read this when you change:** `tests/support/util/script-harness.js`, `tests/support/util/tabs-harness.js`, `tests/support/util/*-module-harness.js`, `tests/jest.config.json`, `tests/support/util/v8-coverage-compact-test-runner.js`, `tests/support/helpers/font-fixtures.js`, `tests/unit/server/frontend-assets.test.js`, `tests/unit/server/esm-importmap-and-frontend-build.test.js`, `tests/unit/conversation/sillybunny-conversation-details-pages.test.js`, any test that calls `jest.unstable_mockModule()` or `vm.createContext()`.
 
 ## Test behaviour through a harness, not the source text
 
@@ -22,7 +22,7 @@
 
 ## Functions that a test runs in a VM context
 
-- **Rule:** Some tests run a function of `public/scripts/openai.js` in `vm.createContext()` with only the globals that the test lists (`loadDeclarations()` in `tests/unit/extensions/in-chat-agent-runtime-row.test.js`; source slices in `tests/unit/chat/perf-ttft-and-kv-cache.test.js`). A new module-level helper or DOM lookup in such a function needs a `typeof x !== 'undefined'` or `typeof document?.getElementById === 'function'` guard, or an entry in the test's context.
+- **Rule:** Some tests run a function of `public/scripts/openai.js` in `vm.createContext()` with only the globals that the test lists (`loadDeclarations()` in `tests/unit/extensions/in-chat-agent-runtime-row.test.js`; source slices in `tests/unit/chat/generation-first-token-latency.test.js`). A new module-level helper or DOM lookup in such a function needs a `typeof x !== 'undefined'` or `typeof document?.getElementById === 'function'` guard, or an entry in the test's context.
 - **Why:** The test fails with a `ReferenceError` that does not name the cause.
 - **Guard:** none: `prepareOpenAIMessages()` follows the rule (`public/scripts/openai.js`), and the failing test is the only signal.
 
@@ -60,7 +60,7 @@
 
 - **Rule:** A test that builds, rewrites or serves the frontend passes its own temporary `distRoot` to `loadFrontendManifest()`, `rewriteFrontendHtml()`, `readRewrittenFrontendHtml()`, `shouldServeFrontendAssets()` and `getFrontendAssetMiddleware()`. It never writes or removes `dist/frontend/` of the checkout.
 - **Why:** A unit run that removes a developer's asset-manifest.json and .inputs-stamp.json makes the server fall back to raw `public/` without a message.
-- **Guard:** partial: `tests/unit/server/perf-esm-importmap-and-frontend-build.test.js` (case (i) compares the repository's `dist/frontend/` before and after the suite; no other suite has it)
+- **Guard:** partial: `tests/unit/server/esm-importmap-and-frontend-build.test.js` (case (i) compares the repository's `dist/frontend/` before and after the suite; no other suite has it)
 
 ## Unit tests of a start-up module
 

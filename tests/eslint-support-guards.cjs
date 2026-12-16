@@ -66,7 +66,7 @@ module.exports = {
             // These helper steps open a page and then wait for what they read next themselves. Moving them to openPage() changes
             // the waits of every spec that calls them, so it goes with a run of those specs; the other guards stay on.
             files: [
-                'support/helpers/character-import-fixtures.js', 'support/helpers/chats-archive.js', 'support/helpers/misc-dialogs.js', 'support/helpers/q56-review.js',
+                'support/helpers/character-import-fixtures.js', 'support/helpers/chats-archive.js', 'support/helpers/misc-dialogs.js', 'support/helpers/button-state-review.js',
                 'support/helpers/settings-page-frames.js', 'support/helpers/window-content-dialogs.js', 'support/helpers/window-dialogs.js',
                 'support/helpers/surfaces/dialog-alert.js', 'support/helpers/surfaces/dialog-extensions.js', 'support/helpers/surfaces/dialog-form.js',
                 'support/helpers/surfaces/dialog-window.js', 'support/helpers/surfaces/editor.js', 'support/helpers/surfaces/header-steps.js',

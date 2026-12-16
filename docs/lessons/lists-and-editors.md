@@ -84,7 +84,7 @@
 
 - **Rule:** Keep the old Prompt Manager list built and hidden, with upstream's markup (every upstream id, class and `data-pm-*` attribute). Keep the legacy Editor fields (`#sysprompt_content`, `#InstructSequencesColumn`, `#context_story_string`) in the page, hidden.
 - **Why:** The editor works through the `promptManager` object. `preset-manager.js` and extensions (Bunny Preset Tools, ChatCompletionTabs) read these nodes, and the old list is the fallback if the editor's sheet fails to load.
-- **Guard:** partial: `tests/unit/editors/prompt-manager-lifecycle-wiring.test.js` (the rows' ids, classes and `data-pm-*` attributes; the legacy fields in `index.html`), `tests/e2e/connections/sillybunny-backend-settings.e2e.js` (the list and story string stay hidden); the other two fields are not asserted hidden
+- **Guard:** partial: `tests/unit/editors/prompt-manager-lifecycle-rendering.test.js` (the rows' ids, classes and `data-pm-*` attributes; the legacy fields in `index.html`), `tests/e2e/connections/sillybunny-backend-settings.e2e.js` (the list and story string stay hidden); the other two fields are not asserted hidden
 
 ## Re-rendering the detail
 

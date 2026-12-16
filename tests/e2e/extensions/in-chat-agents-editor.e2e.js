@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { acceptPopup } from '../../support/helpers/popup.js';
 import { readFile } from 'node:fs/promises';
-import { q56Screenshot } from '../../support/helpers/q56-review.js';
+import { q56Screenshot } from '../../support/helpers/button-state-review.js';
 import {
     activatePromptAction,
     activateAgentEditorAction,

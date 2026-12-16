@@ -42,7 +42,7 @@
 
 - **Rule:** Listen for `error` on every stream and on `readline`, which re-emits input errors. Use `pipeline()`, not `pipe()`. In a `catch`, answer only when nothing was sent. Give every stream that you hand to `archiver` its own `error` listener, and abort the archive and destroy the response while an entry is in flight.
 - **Why:** An `error` event with no listener throws outside every route, and the request never gets an answer.
-- **Guard:** `tests/unit/server/route-guards-scenarios.test.js`, `tests/unit/server/perf-prebuilt-lib-and-zip.test.js` (a backup that fails midway). A new stream has no test.
+- **Guard:** `tests/unit/server/route-guards-scenarios.test.js`, `tests/unit/server/prebuilt-lib-and-backup-zip.test.js` (a backup that fails midway). A new stream has no test.
 
 ## A route that reads untrusted input has a ceiling
 
@@ -54,7 +54,7 @@
 
 - **Rule:** A regex or parser that runs on request data, above all before authentication (`parseAcceptEncoding()`), must read each character in one way. Do not let two parts of a pattern split a run of digits. Make an open-ended class exclude the character that starts the next candidate (`[`, `<`, `(` in `extractExternalMediaSpans()`).
 - **Why:** A 16 KiB header or a 0.2 MB card field holds the server thread for seconds.
-- **Guard:** partial: `tests/unit/server/perf-memory-media-platform.test.js`, `tests/unit/data/external-media-import.test.js`. A new pattern has no guard.
+- **Guard:** partial: `tests/unit/server/memory-and-media-platform.test.js`, `tests/unit/data/external-media-import.test.js`. A new pattern has no guard.
 
 ## Patterns over long text
 
@@ -72,7 +72,7 @@
 
 - **Rule:** A scan that allows deletion (Data Maid) treats only `ENOENT` as empty, through `readDirectoryOrEmpty()` and `readTextFileOrNull()`. Any other read error, or invalid JSON in `settings.json` or a group file, rejects the report so `POST /report` answers 500 and revokes that user's earlier token.
 - **Why:** An unreadable or corrupt source hides references, and a surviving token can still delete files after a failed rescan.
-- **Guard:** `tests/unit/data/perf-secrets-encryption-datamaid.test.js`
+- **Guard:** `tests/unit/data/secrets-encryption-and-data-maid-scan.test.js`
 
 ## A path that a feature stores is known to Data Maid
 

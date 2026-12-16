@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { selectSampleCharacter } from '../../support/helpers/chat-scroll-regression-helpers.js';
 import { chooseAgentTemplate, expectAgentMenuIcons } from '../../support/helpers/in-chat-agents-editor.js';
-import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, q56Screenshot } from '../../support/helpers/q56-review.js';
+import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, q56Screenshot } from '../../support/helpers/button-state-review.js';
 import { assertIsolatedServer } from '../../support/helpers/maintainer-server.js';
 import { expectRowMenuStartsSelection } from '../../support/helpers/row-menu-select.js';
 import { selectionCheckAppearance } from '../../support/helpers/selection-check-appearance.js';

@@ -18,7 +18,7 @@
 
 - **Rule:** Resize untrusted images with `safeCover()` from `src/jimp-safe.js`. It throws `RangeError` for a target above `MAX_SAFE_COVER_DIMENSION` (8192) or `MAX_SAFE_COVER_PIXELS` only when that target enlarges the source. Read image headers asynchronously (`fs.promises.open()`), never with `fs.openSync()`.
 - **Why:** A hostile crop request forces multi-gigabyte allocations (comment at `src/jimp-safe.js`), and a synchronous header read blocks the event loop.
-- **Guard:** `tests/unit/server/perf-memory-media-platform.test.js`, `tests/unit/android/android-avatar-resource-budget.test.js`
+- **Guard:** `tests/unit/server/memory-and-media-platform.test.js`, `tests/unit/android/android-avatar-resource-budget.test.js`
 
 ## Untrusted bytes reach the image decoder
 

@@ -42,10 +42,10 @@
 
 - **Rule:** Build every `SlashCommandParserError` with the message, the whole script text and the index: `new SlashCommandParserError(message, this.text, index)`.
 - **Why:** The error handler of `executeSlashCommandsWithOptions()` reads `.line`, `.column` and `.hint` from the error. Without the text it throws a `TypeError`, and the user sees no parser error.
-- **Guard:** `tests/unit/chat/slash-command-parser-errors.test.js` (every construction in the page passes the text, read from the syntax tree), `tests/e2e/chat/StscriptParserFixes.e2e.js` (error type, message and index of the fixed cases; the error toast title is `SlashCommandParserError`; `.hint` reads the text)
+- **Guard:** `tests/unit/chat/slash-command-parser-errors.test.js` (every construction in the page passes the text, read from the syntax tree), `tests/e2e/chat/stscript-parser-errors.e2e.js` (error type, message and index of the fixed cases; the error toast title is `SlashCommandParserError`; `.hint` reads the text)
 
 ## Estimated token counts never enter the stored cache
 
 - **Rule:** A fallback or error reply in `src/endpoints/tokenizers.js` marks its count with `estimated`. A client path in `public/scripts/tokenizers.js` checks `parseServerTokenCount()` and that flag before `setCachedTokenCount()`, or stores through `storeTokenCount()`. An estimate stays only in the in-memory memo, never in IndexedDB.
 - **Why:** A guess saved as exact serves the wrong count after the tokenizer recovers. Without the memo, an unavailable tokenizer gets a request for each text on every count.
-- **Guard:** partial: `tests/unit/connections/tokenizer-estimated-cache.test.js`, `tests/unit/server/perf-hot-apis-and-lazy-routers.test.js` (existing routes and client paths; not new routes or call sites, live `/remote/*` routes, or `saveTokenCache()`)
+- **Guard:** partial: `tests/unit/connections/tokenizer-estimated-cache.test.js`, `tests/unit/server/hot-apis-and-lazy-routers.test.js` (existing routes and client paths; not new routes or call sites, live `/remote/*` routes, or `saveTokenCache()`)

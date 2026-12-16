@@ -36,7 +36,7 @@
 
 - **Rule:** The universal search reads one cached index per tab (`tabState.searchIndex`). Set it to `null` when the rows of a tab change. `setActiveTab()` drops the index of the tab that opens.
 - **Why:** A row that a tab gains after its first search is missing from the universal results until another path drops the index.
-- **Guard:** partial: `tests/unit/settings/sillybunny-observer-search-hotfixes.test.js` and `tests/unit/settings/sillybunny-tabs-search-index.test.js` (a row added after the first search is found once its tab opens); a row change that drops the index outside `setActiveTab()` has no test.
+- **Guard:** partial: `tests/unit/settings/sillybunny-observer-scoping.test.js` and `tests/unit/settings/sillybunny-tabs-search-index.test.js` (a row added after the first search is found once its tab opens); a row change that drops the index outside `setActiveTab()` has no test.
 
 ## Search module loads on demand
 
