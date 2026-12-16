@@ -15,7 +15,7 @@ import { enumTypes, SlashCommandEnumValue } from '../../slash-commands/SlashComm
 import { SlashCommandClosure } from '../../slash-commands/SlashCommandClosure.js';
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { SlashCommandScope } from '../../slash-commands/SlashCommandScope.js';
-import { cancelDebounce, collapseSpaces, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
+import { cancelDebounce, collapseSpaces, escapeHtml, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js'; // SillyBunny: reuse shared escapeHtml for profile deletion markup.
 import { t } from '../../i18n.js';
 import { getSecretLabelById } from '../../secrets.js';
 import { beginDeferUnboundPresetContextCap, chat_completion_sources, endDeferUnboundPresetContextCap, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
@@ -864,17 +864,17 @@ async function createConnectionProfile(forceName = null) {
 
 /**
  * Deletes the selected connection profile.
- * @returns {Promise<void>}
+ * @returns {Promise<{ deleted: boolean, clearedSelected: boolean }>}
  */
 async function deleteConnectionProfile() {
     const selectedProfile = extension_settings.connectionManager.selectedProfile;
     if (!selectedProfile) {
-        return;
+        return { deleted: false, clearedSelected: false };
     }
 
     const index = extension_settings.connectionManager.profiles.findIndex(p => p.id === selectedProfile);
     if (index === -1) {
-        return;
+        return { deleted: false, clearedSelected: false };
     }
 
     const profile = extension_settings.connectionManager.profiles[index];
@@ -883,14 +883,23 @@ async function deleteConnectionProfile() {
     const confirm = await Popup.show.confirm(t`Are you sure you want to delete the selected profile?`, name, confirmVerb(t`Delete`, { destructive: true }));
 
     if (!confirm) {
-        return;
+        return { deleted: false, clearedSelected: false };
     }
 
-    extension_settings.connectionManager.profiles.splice(index, 1);
-    extension_settings.connectionManager.selectedProfile = null;
+    // SillyBunny: look up the profile again after confirmation because the list or selection can change while the dialog is open.
+    const currentIndex = extension_settings.connectionManager.profiles.findIndex(p => p.id === profile.id);
+    if (currentIndex === -1) {
+        return { deleted: false, clearedSelected: false };
+    }
+    const clearedSelected = extension_settings.connectionManager.selectedProfile === profile.id;
+    extension_settings.connectionManager.profiles.splice(currentIndex, 1);
+    if (clearedSelected) {
+        extension_settings.connectionManager.selectedProfile = null;
+    }
     await saveSettings();
 
     await eventSource.emit(event_types.CONNECTION_PROFILE_DELETED, profile);
+    return { deleted: true, clearedSelected };
 }
 
 /**
@@ -904,12 +913,6 @@ async function selectConnectionProfilesForDeletion() {
         return [];
     }
 
-    const escapeAttr = value => String(value)
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;');
-
     // SillyBunny: a one-sentence caption ends without a period.
     const html = $(
         `<div class="flex-container flexFlowColumn flexGap10">
@@ -917,8 +920,8 @@ async function selectConnectionProfilesForDeletion() {
             <div class="flex-container flexFlowColumn flexGap5">
                 ${profiles.map(profile => `
                     <label class="checkbox_label justifyStart">
-                        <input type="checkbox" value="${escapeAttr(profile.id)}" />
-                        <span>${escapeAttr(profile.name || profile.id)}</span>
+                        <input type="checkbox" value="${escapeHtml(profile.id)}" />
+                        <span>${escapeHtml(profile.name || profile.id)}</span>
                     </label>
                 `).join('')}
             </div>
@@ -944,12 +947,12 @@ async function selectConnectionProfilesForDeletion() {
 
 /**
  * Deletes selected saved connection profiles.
- * @returns {Promise<void>}
+ * @returns {Promise<{ deleted: boolean, clearedSelected: boolean }>}
  */
 async function deleteAllConnectionProfiles() {
     const profilesToDelete = await selectConnectionProfilesForDeletion();
     if (profilesToDelete.length === 0) {
-        return;
+        return { deleted: false, clearedSelected: false };
     }
 
     const confirm = await Popup.show.confirm(
@@ -963,21 +966,30 @@ async function deleteAllConnectionProfiles() {
     );
 
     if (!confirm) {
-        return;
+        return { deleted: false, clearedSelected: false };
     }
 
     const selectedIds = new Set(profilesToDelete.map(profile => profile.id));
-    extension_settings.connectionManager.profiles = extension_settings.connectionManager.profiles.filter(profile => !selectedIds.has(profile.id));
-    if (selectedIds.has(extension_settings.connectionManager.selectedProfile)) {
+    // SillyBunny: re-filter live profiles after confirmation so profiles removed while the dialog was open are not emitted twice.
+    const existingToDelete = extension_settings.connectionManager.profiles.filter(profile => selectedIds.has(profile.id));
+    if (existingToDelete.length === 0) {
+        return { deleted: false, clearedSelected: false };
+    }
+    const existingIds = new Set(existingToDelete.map(profile => profile.id));
+    // SillyBunny: report whether deletion cleared the active profile so the handler emits LOADED(NONE) only then.
+    const clearedSelected = existingIds.has(extension_settings.connectionManager.selectedProfile);
+    extension_settings.connectionManager.profiles = extension_settings.connectionManager.profiles.filter(profile => !existingIds.has(profile.id));
+    if (clearedSelected) {
         extension_settings.connectionManager.selectedProfile = null;
     }
     await saveSettings();
 
-    for (const profile of profilesToDelete) {
+    for (const profile of existingToDelete) {
         await eventSource.emit(event_types.CONNECTION_PROFILE_DELETED, profile);
     }
 
-    toastr.success(t`Deleted ${profilesToDelete.length} connection profile(s)`); // SillyBunny: no trailing period, by DESIGN.md
+    toastr.success(t`Deleted ${existingToDelete.length} connection profile(s)`); // SillyBunny: no trailing period, by DESIGN.md
+    return { deleted: true, clearedSelected };
 }
 
 // SillyBunny: formatProfileCommandValue formats a profile's command value for the id-keyed rows.
@@ -1448,12 +1460,22 @@ async function generateStreamCallback(args, value) {
             display.hide({ instant: true });
 
             // Retry with non-streaming
-            const response = await ConnectionManagerRequestService.sendRequest(
-                effectiveProfileId,
-                messages,
-                maxTokens,
-                { extractData: true, includePreset: true, stream: false },
-            );
+            // SillyBunny: forward abort signal and stop handler to the non-streaming fallback so stopping still cancels it.
+            let response;
+            try {
+                response = await ConnectionManagerRequestService.sendRequest(
+                    effectiveProfileId,
+                    messages,
+                    maxTokens,
+                    { extractData: true, includePreset: true, stream: false, signal: abortController?.signal ?? undefined },
+                );
+            } catch (fallbackError) {
+                if (abortController?.signal?.aborted) {
+                    display.markStopped({ label: `${generatingLabel} [Stopped]` });
+                    return buildResultText();
+                }
+                throw fallbackError;
+            }
 
             const extracted = /** @type {import('../../custom-request.js').ExtractedData} */ (response);
             finalText = extracted?.content || '';
@@ -1463,6 +1485,7 @@ async function generateStreamCallback(args, value) {
             display.show({
                 label: generatingLabel,
                 icon: ConnectionManagerRequestService.getProfileIcon(effectiveProfileId),
+                onStop: onStopHandler,
             });
             if (finalReasoning) {
                 display.updateReasoning(finalReasoning);
@@ -1796,7 +1819,7 @@ export async function init() {
         } else {
             noteUserSwitch();
         }
-        const selectedProfile = profiles.selectedOptions[0];
+        const selectedProfile = profiles.options[profiles.selectedIndex] ?? profiles.selectedOptions[0]; // SillyBunny: read by selectedIndex so back-to-back scripted switches stay in sync with selectedIndex updates.
         if (!selectedProfile) {
             // Safety net for preventing the command getting stuck
             await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
@@ -1806,12 +1829,18 @@ export async function init() {
         const profileId = selectedProfile.value;
         extension_settings.connectionManager.selectedProfile = profileId;
         await renderDetailsContent(detailsContent);
+        if (applySequence !== profileApplySequence) { // SillyBunny: drop a superseded transition after async details render.
+            return;
+        }
 
         toggleProfileSpecificButtons();
 
         // None option selected
         if (!profileId) {
             await saveSettings();
+            if (applySequence !== profileApplySequence) { // SillyBunny: do not emit stale LOADED(NONE) after a newer switch started.
+                return;
+            }
             await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
             return;
         }
@@ -1842,6 +1871,9 @@ export async function init() {
             return;
         }
         await saveSettings();
+        if (applySequence !== profileApplySequence) { // SillyBunny: do not emit stale LOADED after a newer switch started during saveSettings.
+            return;
+        }
         await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
         void finishProfileSwitchReport(sbReport, () => applySequence === profileApplySequence); // SillyBunny: summarize once settled.
     });
@@ -1876,9 +1908,22 @@ export async function init() {
             }
             return;
         }
+        // SillyBunny: abort a superseded reload before writing settings, emitting LOADED, or showing Undo/reload toasts.
+        if (applySequence !== profileApplySequence) {
+            return;
+        }
         await renderDetailsContent(detailsContent);
+        if (applySequence !== profileApplySequence) {
+            return;
+        }
         await saveSettings();
+        if (applySequence !== profileApplySequence) {
+            return;
+        }
         await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
+        if (applySequence !== profileApplySequence) {
+            return;
+        }
         if (!offerProfileReloadUndo(profile, sbKept)) { // SillyBunny: Undo when the Reload overwrote unsaved values, else upstream's toast.
             toastr.success('Connection profile reloaded', '', { timeOut: 1500 });
         }
@@ -1949,11 +1994,17 @@ export async function init() {
 
     const deleteAllButton = document.getElementById('delete_all_connection_profiles');
     deleteAllButton?.addEventListener('click', async () => {
-        await deleteAllConnectionProfiles();
+        // SillyBunny: emit LOADED(NONE) only when confirmed deletion actually cleared the active profile.
+        const { deleted, clearedSelected } = await deleteAllConnectionProfiles();
+        if (!deleted) {
+            return;
+        }
         renderConnectionProfiles(profiles);
         await renderDetailsContent(detailsContent);
         toggleProfileSpecificButtons();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
+        if (clearedSelected) {
+            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
+        }
     });
 
     const deleteButton = document.getElementById('delete_connection_profile');
@@ -1962,11 +2013,17 @@ export async function init() {
             return;
         }
 
-        await deleteConnectionProfile();
+        // SillyBunny: skip re-render and LOADED(NONE) when deletion is cancelled, and emit LOADED(NONE) only if the active profile was cleared.
+        const { deleted, clearedSelected } = await deleteConnectionProfile();
+        if (!deleted) {
+            return;
+        }
         renderConnectionProfiles(profiles);
         await renderDetailsContent(detailsContent);
         toggleProfileSpecificButtons();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
+        if (clearedSelected) {
+            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
+        }
     });
 
     const editButton = document.getElementById('edit_connection_profile');
@@ -2151,10 +2208,18 @@ export async function init() {
             }
 
             if (value === NONE) {
+                // SillyBunny: await CONNECTION_PROFILE_LOADED after the async scripted keep-read so chained /profile commands see None settled.
+                const shouldAwait = !isFalseBoolean(String(args?.await));
+                const awaitPromise = shouldAwait
+                    ? new Promise((resolve) => eventSource.once(event_types.CONNECTION_PROFILE_LOADED, resolve))
+                    : null;
                 profiles.selectedIndex = 0;
                 markScriptedProfileSwitch({ notify: false }); // SillyBunny: a script's switch to None keeps the unsaved values of the profile it leaves.
                 profiles.dispatchEvent(new Event('change'));
                 clearProfileSwitchOrigin(); // SillyBunny: drop the mark if no listener took it.
+                if (awaitPromise) {
+                    await awaitPromise;
+                }
                 return NONE;
             }
 

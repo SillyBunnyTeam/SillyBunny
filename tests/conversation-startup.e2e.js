@@ -51,7 +51,7 @@ test.describe('the parts of Conversation Mode that load after the page has start
 
         const modules = await fetchedModules(page);
 
-        expect(modules).toContain('index.js');
+        expect(modules).toContain('init.js');
         for (const name of [...RUNTIME_MODULES, ...WORKSPACE_MODULES]) {
             expect(modules).not.toContain(name);
         }

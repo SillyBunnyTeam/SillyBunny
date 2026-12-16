@@ -314,7 +314,6 @@ await jest.unstable_mockModule('../public/scripts/power-user.js', () => ({
 }));
 
 await jest.unstable_mockModule('../public/scripts/sillybunny-action-menu.js', () => ({
-    MOBILE_QUERY: '(pointer: coarse)',
     getRevealScrollTop: jest.fn(() => 0),
     positionPopover: jest.fn(),
     openActionMenu: jest.fn(),
@@ -520,7 +519,7 @@ const {
 const {
     createOffscreenMessageTracker,
     OFFSCREEN_MESSAGE_SIZED_CLASS,
-} = await import('../public/scripts/chat-render-lifecycle/offscreen-messages.js');
+} = await import('../public/scripts/chat-render-lifecycle/message-dom.js');
 
 const {
     bindConversationMessageMenuTimeline,
@@ -1392,7 +1391,9 @@ describe('Workstream 4: editor session, picker windowing, list-focus cleanup, mo
         expect(tagSrc).toContain('createDocumentFragment');
 
         const tabsSrc = readPublic('scripts/sillybunny-tabs.js');
-        expect(tabsSrc).toContain('sbNormalizedSettingsPanels');
+        const presentationSrc = readPublic('scripts/sillybunny-settings-presentation.js');
+        expect(tabsSrc).toContain('composeSettingsPanel(');
+        expect(presentationSrc).toContain('sbNormalizedSettingsPanels');
         expect(tabsSrc).toContain('disconnectExtensionSettingsObservers()');
         expect(tabsSrc).toContain('reconnectExtensionSettingsObservers()');
 

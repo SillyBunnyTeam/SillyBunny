@@ -6,7 +6,7 @@ import { createSelectionMode } from '../selection-mode.js';
 import { createStatusPage } from '../status-page.js';
 
 // The rows and their lists are shared entity rows, which this deferred panel sheet draws. The idle activation skips panel sheets, so the manager requests it.
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
 
 /**
  * Resolves when the row sheet applies. A failed load resolves too, so the manager opens unstyled instead of not at all.
@@ -196,7 +196,7 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     else page.append(selectionBar);
     // The upstream row template sits in the same root, so only rows inside a list count.
     const ROW_SELECTOR = '.attachmentsList .attachmentListItem';
-    bindListFocus(managerRoot, { rowSelector: ROW_SELECTOR });
+    const listFocus = bindListFocus(managerRoot, { rowSelector: ROW_SELECTOR });
     const rowKey = row => `${row.dataset.attachmentSource ?? ''}:${row.dataset.attachmentUrl ?? ''}`;
     const syncBulk = active => {
         if (bulkInput instanceof HTMLInputElement) bulkInput.checked = active;
@@ -273,6 +273,7 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
         },
         destroy() {
             if (activeSelection === selection) activeSelection = null;
+            listFocus.destroy();
             selection.destroy();
             selectionBar.remove();
             bulkInput?.removeEventListener('change', onBulkChange);

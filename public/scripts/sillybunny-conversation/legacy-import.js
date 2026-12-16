@@ -1,10 +1,10 @@
 /**
  * The one-time move of the data that the first versions of Conversation Mode kept in `localStorage`.
  *
- * Only the browser can read those keys, so the page collects them into threads and posts them to
- * `/api/sillybunny-conversation/import-legacy`, which writes them as conversations. A thread here has the shape of the
+ * Only the browser can read those keys, so the page collects them and posts them to
+ * `/api/sillybunny-conversation/import-legacy`, which writes them as conversations. Each record keeps the shape of the
  * store that the server migration reads (`branches`, `activeBranchId`, the role `partner`), not the shape of the
- * conversations that the rest of the mode uses; this file is excluded from the rename of the stored names for that reason.
+ * conversations that the rest of the mode uses.
  */
 
 import {
@@ -65,9 +65,9 @@ function readJson(key) {
 
 /**
  * @param {string} avatar
- * @returns {object} A thread of the old store: what `localStorage` held for one character.
+ * @returns {object} Old-store record (`branches`, `activeBranchId`) built from `localStorage` for `avatar`.
  */
-export function buildLegacyThread(avatar) {
+export function buildLegacyConversation(avatar) {
     const now = Date.now();
     const settingsRaw = localStorage.getItem(`${SETTINGS_KEY_PREFIX}${avatar}`);
     const conversationRaw = localStorage.getItem(`${CONVERSATION_KEY_PREFIX}${avatar}`);
@@ -121,7 +121,7 @@ export async function importLegacyLocalStorage() {
 
     const answer = await conversationData.importLegacy({
         personaId: getConversationPersonaId(),
-        characters: Object.fromEntries(avatars.map(avatar => [avatar, buildLegacyThread(avatar)])),
+        characters: Object.fromEntries(avatars.map(avatar => [avatar, buildLegacyConversation(avatar)])),
     });
     // The legacy keys stay in `localStorage` as a copy of what was moved; the server has set the flag in `settings.json`.
     store.localStorageMigrated = true;

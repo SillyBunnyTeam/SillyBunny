@@ -39,7 +39,6 @@ describe('the prefetch of the workspace', () => {
             disableConversationModeForCurrentCharacter: jest.fn(),
             getDefaultConversationAvatar: jest.fn(() => 'default.png'),
             openConversationWorkspaceForAvatar: jest.fn(async () => true),
-            openConversationWorkspaceFromWelcome: jest.fn(async () => true),
             selectConversation: jest.fn(async () => true),
         };
         runtime = {

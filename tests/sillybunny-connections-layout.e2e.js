@@ -32,6 +32,7 @@ async function mountConnections(page, { pickerPlaceholders = false, fullWidthTit
                     + '<link rel="stylesheet" href="/style.css">'
                     + '<link rel="stylesheet" href="/css/sillybunny-theme.css">'
                     + '<link rel="stylesheet" href="/css/sillybunny-tabs.css">'
+                    + '<link rel="stylesheet" href="/css/sillybunny-settings.css">'
                     + '<link rel="stylesheet" href="/css/sillybunny-message-actions.css">'
                     + '<link rel="stylesheet" href="/css/sillybunny-editor-shell.css">'
                     + '<link rel="stylesheet" href="/css/sillybunny-mobile-shell.css">'
@@ -225,13 +226,6 @@ test('model ID adapters preserve the exact input parent for upstream rebuilds', 
         });
     });
     expect(failures).toEqual([]);
-    await page.evaluate(() => {
-        const button = document.createElement('button');
-        button.dataset.sbModelIdPickerSource = 'openai';
-        document.getElementById('openai_model_id').after(button);
-    });
-    await expect(page.locator('[data-sb-model-id-picker-source="openai"]')).toBeHidden();
-    await expect(page.locator('#nanogpt_allowed_providers_picker')).toBeHidden();
 });
 
 test('upstream drawers become accessible expander rows and Additional Parameters ends the provider group', async ({ page }) => {

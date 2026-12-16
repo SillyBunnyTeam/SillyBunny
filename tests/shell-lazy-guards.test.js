@@ -307,11 +307,13 @@ describe('the Presets page waits for the Sampling page without leaving an unhand
 });
 
 describe('a settings search that follows the open page does not reject when that page cannot load', () => {
-    function compile(shellKey, tab) {
+    function compile(shellKey, tab, { pending = null } = {}) {
         const errors = [];
         const names = ['logHeldPageFailure', 'whenSettingsTabReady'];
         const sandbox = {
             Promise,
+            settingsStylesheetPending: pending !== null,
+            settingsStylesheetLoad: pending,
             window: { requestAnimationFrame: callback => callback() },
             console: { error: (...args) => errors.push(args) },
             sbSettingsState: { activeShell: shellKey },
@@ -330,6 +332,20 @@ describe('a settings search that follows the open page does not reject when that
 
         expect(shell.errors).toHaveLength(1);
         expect(shell.errors[0][0]).toContain('editor page');
+    });
+
+    test('a search waits for the settings sheet to apply before it asks the page to be ready, and goes on when the load has failed', async () => {
+        let applied;
+        const ensureReady = jest.fn(() => Promise.resolve());
+        const shell = compile('left', { ensureReady }, { pending: new Promise(resolve => { applied = resolve; }) });
+
+        const ready = shell.whenSettingsTabReady('editor');
+        await Promise.resolve();
+        expect(ensureReady).not.toHaveBeenCalled();
+
+        applied();
+        await ready;
+        expect(ensureReady).toHaveBeenCalledTimes(1);
     });
 
     test('a page that builds, and a page with nothing to build, log nothing', async () => {

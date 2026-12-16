@@ -6,7 +6,7 @@ import { getConnectionProfiles, getUserPersonaStatus, getUserStatus, setUserPers
 import { readModeSettings, writeModeKey } from '../access.js';
 import { getPageTitle } from '../details-logic.js';
 import { applyEmojiFont } from '../../emoji/emoji-font.js';
-import { copyPlaceholder, createGroup, createPage, el } from '../page-kit.js';
+import { createGroup, createPage, el } from '../page-kit.js';
 
 const STATUS_CHOICES = Object.freeze([
     { value: 'online', label: 'Online' },
@@ -58,7 +58,9 @@ function createQuietHourRow({ label, key, value, placeholder }) {
 
 /** The status of the user is the app's, so the footer of the list is told when it changes, if the list has one. */
 function refreshUserFooter() {
-    void import('../../pickers.js').then(pickers => pickers.updateUserFooter?.());
+    void import('../../pickers.js')
+        .then(pickers => pickers.updateUserFooter?.())
+        .catch(error => console.warn('Conversation Mode: could not update the user footer', error));
 }
 
 /** The mode-wide settings and the status of the persona. It belongs to no conversation, so every row applies to all of them. */
@@ -84,13 +86,17 @@ export function buildPreferences({ nav }) {
         },
     });
 
-    // What the switch does is for the maintainer to say.
-    const lorebooks = createSwitchRow({ label: 'Use Character Lorebooks', field: 'lorebooks-enabled', checked: settings.lorebooks_enabled, onChange: value => writeModeKey('lorebooks_enabled', value) });
-    lorebooks.row.querySelector('.ds-row-text')?.append(copyPlaceholder('small', 'ds-row-subtitle'));
+    const lorebooks = createSwitchRow({
+        label: 'Use Lorebooks',
+        subtitle: 'Add lorebook entries that match the chat to the prompt',
+        field: 'lorebooks-enabled',
+        checked: settings.lorebooks_enabled,
+        onChange: value => writeModeKey('lorebooks_enabled', value),
+    });
 
-    // What the switch does is for the maintainer to say.
     const deviceEmoji = createSwitchRow({
         label: 'Use Device Emoji',
+        subtitle: 'Show emoji in the device’s own font, not the bundled one',
         field: 'use-device-emoji',
         checked: settings.use_device_emoji,
         onChange: (value) => {
@@ -98,7 +104,13 @@ export function buildPreferences({ nav }) {
             applyEmojiFont({ useDeviceEmoji: value });
         },
     });
-    deviceEmoji.row.querySelector('.ds-row-text')?.append(copyPlaceholder('small', 'ds-row-subtitle'));
+
+    const connectionProfile = createSelectRow({
+        select: createProfileSelect(settings.connection_profile),
+        label: 'Connection Profile',
+        field: 'connection-profile',
+        onChange: value => writeModeKey('connection_profile', value),
+    });
 
     clamp.append(
         createGroup({
@@ -106,7 +118,7 @@ export function buildPreferences({ nav }) {
             field: 'prefs-replies',
             rows: [
                 createSwitchRow({ label: 'Simulate Reply Delay', field: 'simulate-reply-delay', checked: settings.simulate_reply_delay, onChange: value => writeModeKey('simulate_reply_delay', value) }),
-                createSelectRow({ select: createProfileSelect(settings.connection_profile), label: 'Connection Profile', field: 'connection-profile', onChange: value => writeModeKey('connection_profile', value) }),
+                connectionProfile,
                 lorebooks,
             ],
         }).section,
@@ -169,7 +181,13 @@ export function buildPreferences({ nav }) {
             ],
         }).section,
     );
-    return { title: getPageTitle('preferences'), content: page };
+    return {
+        title: getPageTitle('preferences'),
+        content: page,
+        dispose() {
+            connectionProfile.destroy?.();
+        },
+    };
 }
 
 /** The rules text that is added to the prompts while Grounded Dialogue Rules is on. Save keeps it; Cancel leaves it as it was. */

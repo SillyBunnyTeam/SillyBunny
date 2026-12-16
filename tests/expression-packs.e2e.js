@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { REISEN_AVATAR, TEWI_AVATAR, withoutAssistantAccount } from './helpers/assistant-library.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
@@ -16,9 +15,26 @@ test.describe.configure({ timeout: 90_000 });
 
 const STARTUP_TIMEOUT = 30_000;
 
-// The extension asks for these labels, so a pack that lacks one falls back to another sprite or to none.
-const LABELS = [...readFileSync(new URL('../public/scripts/extensions/expressions/index.js', import.meta.url), 'utf8')
-    .match(/const DEFAULT_EXPRESSIONS = \[([^\]]+)\]/)[1].matchAll(/'([a-z]+)'/g)].map(([, label]) => label).sort();
+async function readShippedDefaultExpressionLabels(page) {
+    await page.route('**/api/extra/classify/labels', route => route.fulfill({ status: 404, body: '' }));
+    await bootApp(page, { writes: 'stubbed' });
+    return page.evaluate(async () => {
+        const context = window.SillyTavern.getContext();
+        const expressionsSettings = context.extensionSettings.expressions;
+        const previousApi = expressionsSettings.api;
+        const previousCustom = expressionsSettings.custom;
+        expressionsSettings.api = 99;
+        expressionsSettings.custom = [];
+        try {
+            const mod = await import('/scripts/extensions/expressions/index.js');
+            const labels = await mod.getExpressionsList();
+            return [...labels].sort();
+        } finally {
+            expressionsSettings.api = previousApi;
+            expressionsSettings.custom = previousCustom;
+        }
+    });
+}
 
 // The folder of a pack is the name of its card, because the extension looks sprites up by the name of the character.
 const PACKS = [
@@ -36,17 +52,19 @@ test.beforeEach(({ baseURL }) => {
 });
 
 test.describe('the expression packs that the server seeded', () => {
-    test('are the 28 labels of the extension', () => {
-        expect(LABELS).toHaveLength(28);
+    test('are the 28 labels of the extension', async ({ page }) => {
+        const labels = await readShippedDefaultExpressionLabels(page);
+        expect(labels).toHaveLength(28);
     });
 
     for (const { folder } of PACKS) {
-        test(`${folder} lists every label, and each file is served as WebP`, async ({ request }) => {
+        test(`${folder} lists every label, and each file is served as WebP`, async ({ page, request }) => {
+            const labels = await readShippedDefaultExpressionLabels(page);
             const response = await request.get(`/api/sprites/get?name=${encodeURIComponent(folder)}`);
             expect(response.ok()).toBe(true);
             const sprites = await response.json();
 
-            expect(sprites.map(sprite => sprite.label).sort()).toEqual(LABELS);
+            expect(sprites.map(sprite => sprite.label).sort()).toEqual(labels);
             for (const sprite of sprites) {
                 expect(sprite.path).toMatch(new RegExp(`^/characters/${folder}/${sprite.label}\\.webp(\\?t=\\d+)?$`));
             }

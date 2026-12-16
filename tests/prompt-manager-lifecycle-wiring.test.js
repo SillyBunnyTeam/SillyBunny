@@ -35,16 +35,14 @@ await jest.unstable_mockModule(resolvePublic('scripts/prompt-token-counts.js'), 
     getRuntimePreparedPromptContent: () => '',
     mergePromptTokenCounts: () => ({}),
 }));
-await jest.unstable_mockModule(resolvePublic('scripts/prompt-manager-marker-preview.js'), () => ({
-    getRenderedMarkerPrompt: () => '',
-}));
-await jest.unstable_mockModule(resolvePublic('scripts/prompt-manager-order.js'), () => ({
-    reorderPromptOrder: order => order,
-}));
-await jest.unstable_mockModule(resolvePublic('scripts/prompt-variable-cleanup.js'), () => ({
-    clearPromptSetVariables: () => {},
+await jest.unstable_mockModule(resolvePublic('scripts/variables.js'), () => ({
+    deleteGlobalVariable: () => {},
+    deleteLocalVariable: () => {},
 }));
 await jest.unstable_mockModule(resolvePublic('scripts/prompt-manager-lifecycle/index.js'), () => ({
+    clearPromptSetVariables: () => {},
+    getRenderedMarkerPrompt: () => '',
+    reorderPromptOrder: order => order,
     resolvePromptManagerRenderState: resolveRenderStateSpy,
     resolvePromptManagerScrollRestore: resolveScrollRestoreSpy,
 }));

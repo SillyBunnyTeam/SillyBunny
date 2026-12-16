@@ -376,6 +376,7 @@ for (const width of [1440, 390]) {
                 for (let iteration = 0; iteration < 3; iteration++) {
                     const root = await destination(page, driver, label, id);
                     await expect(root.locator('.ds-pref-group')).toHaveCount(groups);
+                    await expect(root.locator('.ds-pref-group-subtitle')).toHaveCount(0);
                     const before = await root.locator('.ds-row-subtitle').allTextContents();
                     // eslint-disable-next-line no-restricted-syntax -- openPage() waits for each page to settle, and this test switches away and back while the page it leaves may still be working.
                     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
@@ -421,6 +422,7 @@ for (const width of [1440, 390]) {
             expect(await listenerCount(page)).toBe(baseline + 1);
             await page.evaluate(() => document.getElementById('sheld').dataset.sbConversationMode = 'on');
             await expect(overview.locator('.sb-status-page')).toBeVisible();
+            await expect(overview.locator('.sb-status-page')).toContainText('Companions are not available in Conversation mode');
             expect(await listenerCount(page)).toBe(baseline);
             await expect(page.locator('#ica_companions_wand_item')).toBeHidden();
             await page.evaluate(() => document.getElementById('sheld').dataset.sbConversationMode = 'off');
@@ -428,7 +430,7 @@ for (const width of [1440, 390]) {
             expect(await listenerCount(page)).toBe(baseline + 1);
             await page.evaluate(async () => (await import('/scripts/extensions/in-chat-agents/agent-store.js')).setGlobalSettings({ enabled: false }));
             await refresh(page);
-            await expect(overview.locator('.ica-agents-page-notice')).toBeVisible();
+            await expect(overview.locator('.ica-agents-page-notice')).toHaveText('Agents are off, so companions do not run');
             await expect(overview.getByRole('button', { name: 'Run All on Last Message', exact: true })).toBeDisabled();
             const outer = await page.evaluate(() => window.scrollY);
             await notes.first().getByRole('button', { name: 'Jump', exact: true }).click();

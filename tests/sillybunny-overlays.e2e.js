@@ -242,6 +242,43 @@ inEngines(() => {
                 const historyRows = frame.locator('#select_chat_div .select_chat_block');
                 const currentRow = frame.locator('#select_chat_div .select_chat_block[highlight="true"]');
                 await expect(currentRow).toHaveAttribute('aria-current', 'true');
+                const listGeometry = await page.evaluate((wide) => {
+                    const previousSheld = document.documentElement.style.getPropertyValue('--sheldWidth');
+                    try {
+                        if (wide) {
+                            // Widen past the legacy 860px popup cap so any leftover max-width creates a measurable right gap.
+                            document.documentElement.style.setProperty('--sheldWidth', '1200px');
+                        }
+                        const body = document.querySelector('.sb-chat-history-dialog .sb-dialog__body');
+                        const popup = document.querySelector('.sb-chat-history-dialog #select_chat_popup');
+                        const row = document.querySelector('.sb-chat-history-dialog .select_chat_block');
+                        const suffix = row?.querySelector('.ds-entity-row__suffix');
+                        const bodyStyle = getComputedStyle(body);
+                        const scrollbarWidth = Math.max(0, body.offsetWidth - body.clientWidth);
+                        const br = body.getBoundingClientRect();
+                        const pr = popup.getBoundingClientRect();
+                        const rr = row.getBoundingClientRect();
+                        const sr = suffix.getBoundingClientRect();
+                        return {
+                            popupWidth: pr.width,
+                            availableWidth: body.clientWidth - parseFloat(bodyStyle.paddingLeft) - parseFloat(bodyStyle.paddingRight),
+                            popupLeftGap: pr.left - br.left,
+                            popupRightGap: (br.right - scrollbarWidth) - pr.right,
+                            rowLeftGap: rr.left - br.left,
+                            rowRightGap: (br.right - scrollbarWidth) - rr.right,
+                            suffixRightGap: rr.right - sr.right,
+                        };
+                    } finally {
+                        if (wide) {
+                            if (previousSheld) document.documentElement.style.setProperty('--sheldWidth', previousSheld);
+                            else document.documentElement.style.removeProperty('--sheldWidth');
+                        }
+                    }
+                }, width === 1440);
+                expect(Math.abs(listGeometry.popupWidth - listGeometry.availableWidth), 'Chat History popup fills the dialog body content box').toBeLessThanOrEqual(1.5);
+                expect(Math.abs(listGeometry.popupLeftGap - listGeometry.popupRightGap), 'Chat History popup has symmetric inline insets').toBeLessThanOrEqual(1.5);
+                expect(Math.abs(listGeometry.rowLeftGap - listGeometry.rowRightGap), 'Chat History rows span the dialog body with no right gap').toBeLessThanOrEqual(1.5);
+                expect(listGeometry.suffixRightGap, 'row action menu stays near the row end edge').toBeLessThanOrEqual(20);
                 await page.mouse.move(10, 10);
                 const rowBackgrounds = await historyRows.evaluateAll(rows => rows.map(row => ({ current: row.hasAttribute('highlight'), background: getComputedStyle(row).backgroundColor })));
                 // The open chat takes the shared selected fill; every other row rests on the same one.

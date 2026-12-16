@@ -1,0 +1,117 @@
+body.bubblechat .mes {
+    position: relative;
+    isolation: isolate;
+    background-color: transparent;
+}
+
+body.bubblechat .mes::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    /* The theme message tints often equal the chat view colour, so a ring in the text colour keeps each card visible, and a
+       user turn takes a stronger ring. A fill mixed toward the text colour would lower the contrast of every text colour on it. */
+    background: var(--SmartThemeBotMesBlurTintColor);
+    box-shadow: var(--sb-bubble-ring-shadow);
+    opacity: var(--sb-page-card-opacity);
+    --sb-bubble-ring-shadow: inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+}
+
+body.bubblechat .mes[is_user='true']::before {
+    background: var(--SmartThemeUserMesBlurTintColor);
+    --sb-bubble-ring-shadow: inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeBodyColor) 18%, transparent);
+}
+
+/* libadwaita card: toggle-dependent.css outlines Bubbles cards; they separate by tone instead. */
+body.bubblechat #chat .mes {
+    border: 0;
+    border-radius: var(--sb-radius-card);
+    box-shadow: none;
+}
+
+/* Documents has no avatars or cards, so user turns sit on a tonal card. Scoped to Documents:
+   unscoped, it boxed user turns a second time inside the Moonlit Echoes cards. */
+body.documentstyle .mes[is_user='true'] .mes_block {
+    box-sizing: border-box;
+    border: 0;
+    border-radius: var(--sb-radius-card);
+    padding: 10px 12px;
+    background: var(--sb-raised-bg);
+}
+
+body.flatchat .mes[is_user='true'] .mes_block,
+body.bubblechat .mes[is_user='true'] .mes_block {
+    border: 0;
+    padding: 0 0 0 10px;
+    background: transparent;
+}
+
+/* libadwaita expander row: neutral raised fill, button radius, no border. */
+#chat .mes_reasoning_header {
+    box-sizing: border-box;
+    min-block-size: var(--sb-density-floor);
+    align-items: center;
+    border: 0;
+    border-radius: var(--sb-radius-button);
+    background: var(--sb-raised-bg);
+    transition: background-color var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    #chat .mes_reasoning_details[data-has-content='true'] .mes_reasoning_header:hover {
+        background: var(--sb-raised-hover-bg);
+    }
+}
+
+#chat .mes_reasoning_summary:focus-visible {
+    outline: none;
+}
+
+#chat .mes_reasoning_summary:focus-visible .mes_reasoning_header {
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+/* `anywhere` shrinks a table's min-content to one letter and breaks words; `break-word` keeps them whole. */
+#chat :is(.mes_text, .mes_reasoning) :is(th, td) {
+    overflow-wrap: break-word;
+}
+
+/* A bare <pre> keeps the UA `white-space: pre`, so a message wrapped in one
+   runs past the message block in every chat style. */
+.mes_text pre,
+.mes_reasoning pre {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    max-width: 100%;
+}
+
+@media screen and (max-width: 768px) {
+    .mes .mes_media_wrapper,
+    .mes .mes_img_container,
+    .mes .mes_video_container {
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    #chat .mes .mes_buttons,
+    #chat .mes .extraMesButtons {
+        align-items: center;
+        row-gap: 4px;
+    }
+}
+
+/* Message action sizes follow the pointer, not the width. */
+@media (pointer: coarse) {
+    :root {
+        --sb-message-icon-size: clamp(28px, calc(var(--bottomFormBlockSize, 44px) * 0.62), 34px);
+        --sb-message-glyph-size: 18px;
+    }
+
+    :root[data-sb-compact-mode='true'] {
+        --sb-message-icon-size: clamp(24px, calc(var(--bottomFormBlockSize, 36px) * 0.62), 30px);
+        --sb-message-glyph-size: 17px;
+    }
+}
+

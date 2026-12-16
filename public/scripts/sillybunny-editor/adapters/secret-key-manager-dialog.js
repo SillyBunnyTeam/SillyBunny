@@ -7,11 +7,12 @@ import { createListSearch } from '../list-search.js';
 import { createEntryRow, createPrefGroup, createPropertyRow, moveCaption, releaseRowIds } from '../rows.js';
 import { createStatusPage } from '../status-page.js';
 import { getTooltipText } from '../tooltip-text.js';
+import { focusAutoTarget, focusOnlyTextEntry } from '../touch-focus.js';
 
 const DEFERRED_SHEETS = Object.freeze([
-    { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=20261211k7', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-secrets-manager.css?v=20261201a', id: 'sillybunny-secrets-manager-css' },
+    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-secrets-manager.css?v=bde499acae', id: 'sillybunny-secrets-manager-css' },
 ]);
 
 let stylesPromise = null;
@@ -22,11 +23,20 @@ let stylesPromise = null;
  * @returns {Promise<void>}
  */
 export async function loadSecretKeyManagerStyles() {
-    stylesPromise ??= Promise.all(DEFERRED_SHEETS.map(sheet =>
-        loadStylesheetAsync(sheet.href, { id: sheet.id }).catch(error => {
-            console.warn(`Failed to load ${sheet.href}:`, error);
-        }),
-    )).then(() => undefined);
+    if (!stylesPromise) {
+        let hadFailure = false;
+        const pending = Promise.all(DEFERRED_SHEETS.map(sheet =>
+            loadStylesheetAsync(sheet.href, { id: sheet.id }).catch(error => {
+                hadFailure = true;
+                console.warn(`Failed to load ${sheet.href}:`, error);
+            }),
+        )).then(() => {
+            if (hadFailure && stylesPromise === pending) {
+                stylesPromise = null;
+            }
+        });
+        stylesPromise = pending;
+    }
     return stylesPromise;
 }
 
@@ -324,9 +334,7 @@ export function createSecretKeyManagerAdapter(source, { key, name }) {
                 alignment: 'end',
                 bounds: row.closest('.sb-dialog') ?? activeDialog,
                 sections: [{ items: primaryItems }, { items: destructiveItems }],
-                onClose: () => menuButton.setAttribute('aria-expanded', 'false'),
             });
-            menuButton.setAttribute('aria-expanded', 'true');
         };
 
         menuButton.addEventListener('click', event => {
@@ -525,7 +533,7 @@ export function adaptAddSecretOptions({ mainLabel = t`Secret Value (Can Be Empty
             popup.content.append(createPrefGroup({ field: 'add-secret-fields', rows }).section);
             popup.inputControls.replaceChildren();
             popup.inputControls.style.display = 'none';
-            popup.mainInput.focus({ preventScroll: true });
+            focusAutoTarget(popup.mainInput);
         },
         onClose(popup) {
             rows.forEach(row => row.destroy());
@@ -567,8 +575,9 @@ export function adaptRenameSecretOptions() {
             replacement.push(group.section);
             popup.content.classList.add('sb-dialog-rows', 'sb-rename-secret-alert');
             popup.content.replaceChildren(...replacement);
-            popup.mainInput.focus({ preventScroll: true });
-            popup.mainInput.select?.();
+            if (focusAutoTarget(popup.mainInput) || focusOnlyTextEntry(popup.dlg, popup.mainInput)) {
+                popup.mainInput.select?.();
+            }
         },
         onClose(popup) {
             labelRow?.destroy();

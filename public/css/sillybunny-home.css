@@ -237,7 +237,7 @@
     }
 }
 
-/* header-fit.js sets this when the version no longer fits between the title and the menu button. The version
+/* footer-fit.js sets this when the version no longer fits between the title and the menu button. The version
    then hangs under the title, outside the centred row, so the header grows by exactly what it takes. A title
    line taller than the 44px row makes the row grow with it, so there is no spare space to count then. */
 .sbHomeHeader[data-sb-version-below] {

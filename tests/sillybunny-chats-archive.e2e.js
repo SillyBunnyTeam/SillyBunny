@@ -192,7 +192,7 @@ inEngines(() => {
         await expect(filenames(page)).toHaveText(['favorite-chat']);
         await filterCheck(page, 'Favorites').uncheck();
         await expect(filenames(page)).toHaveCount(0);
-        await expect(page.getByText('No chats match these filters.')).toBeVisible();
+        await expect(dialog(page).getByText('No Matching Chats')).toBeVisible();
         await filterCheck(page, 'Favorites').check();
         await expect(filenames(page)).toHaveText(['favorite-chat']);
         await filterCheck(page, 'Characters').check();
@@ -1122,7 +1122,7 @@ inEngines(() => {
         await openMenuItem(page, 'Rescan Orphaned Files');
         await expect.poll(() => scans).toBe(2);
         await expect(page.locator('.sbca-location[aria-pressed="true"]')).toContainText('All Chats');
-        await expect(page.getByText('No chats match these filters.')).toBeVisible();
+        await expect(dialog(page).getByText('No Matching Chats')).toBeVisible();
         await expect.poll(() => archive.uploads.at(-1)?.lastView?.kinds).not.toEqual(['orphan']);
 
         await openMenu(page);

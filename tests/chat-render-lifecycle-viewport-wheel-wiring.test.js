@@ -272,8 +272,7 @@ describe('mobile viewport suppression through script.js', () => {
         expect(geom.writes).toHaveLength(1);
     });
 
-    // With the lifecycle off, clearChat does not reset the reader suppression. Remove `.failing` when that is fixed.
-    test.failing('clearChat resets the reader suppression when the lifecycle is off', async () => {
+    test('clearChat resets the reader suppression when the lifecycle is off', async () => {
         const { runtime, chatEl, geom } = await startViewportChat({ rolloutEnabled: false });
 
         fireEvent(chatEl, 'touchstart');
@@ -289,26 +288,35 @@ describe('mobile viewport suppression through script.js', () => {
         const removed = window.visualViewport.removeEventListener.mock.calls;
         return window.visualViewport.addEventListener.mock.calls
             .filter(([type, listener]) => !removed.some(([removedType, removedListener]) => removedType === type && removedListener === listener))
-            .map(([type]) => type);
+            .map(([type]) => type)
+            .sort();
     };
 
-    test('the lifecycle removes the visualViewport listeners that it added when the page unloads', async () => {
-        const { runtime } = await startViewportChat({ rolloutEnabled: true });
+    const pageHide = persisted => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted }));
 
-        runtime.$(window).trigger('beforeunload');
+    test.each([true, false])('rollout %s: a page that unloads removes the visualViewport listeners that it added', async (rolloutEnabled) => {
+        await startViewportChat({ rolloutEnabled });
+
+        pageHide(false);
 
         expect(addedViewportListenerTypes()).toEqual(['resize', 'scroll']);
         expect(viewportListenerTypesNotRemoved()).toEqual([]);
     });
 
-    // With the lifecycle off, the visualViewport listeners are never removed. Remove `.failing` when that is fixed.
-    test.failing('the legacy path removes the visualViewport listeners that it added when the page unloads', async () => {
-        const { runtime } = await startViewportChat({ rolloutEnabled: false });
+    test.each([true, false])('rollout %s: a cancelled beforeunload keeps the viewport handling', async (rolloutEnabled) => {
+        const { runtime } = await startViewportChat({ rolloutEnabled });
 
         runtime.$(window).trigger('beforeunload');
 
-        expect(addedViewportListenerTypes()).toEqual(['resize', 'scroll']);
-        expect(viewportListenerTypesNotRemoved()).toEqual([]);
+        expect(viewportListenerTypesNotRemoved()).toEqual(['resize', 'scroll']);
+    });
+
+    test.each([true, false])('rollout %s: a page that goes into the back/forward cache keeps the viewport handling', async (rolloutEnabled) => {
+        await startViewportChat({ rolloutEnabled });
+
+        pageHide(true);
+
+        expect(viewportListenerTypesNotRemoved()).toEqual(['resize', 'scroll']);
     });
 });
 

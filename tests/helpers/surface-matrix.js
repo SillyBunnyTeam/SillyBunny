@@ -7,6 +7,7 @@
  * app has booted; `applyVariant()` refuses a page whose pointer type does not match the viewport.
  */
 
+import { readdirSync, readFileSync } from 'node:fs';
 import { DESKTOP, LANDSCAPE_PHONE, PHONE, SMALL_PHONE } from './matrix.js';
 
 /**
@@ -117,6 +118,19 @@ export const LEGACY_THEMES = Object.freeze([
     { id: 'solarized-light', name: 'Solarized Light', tone: 'light' },
 ]);
 
+const BUNDLED_THEMES_DIRECTORY = new URL('../../default/content/themes/', import.meta.url);
+const themeId = name => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/**
+ * The other themes that ship with SillyBunny, by the name the theme selector uses. Only a run that asks for them goes through them
+ * (`CAPTURE_SET=themes`, or `CAPTURE_VARIANTS` with `normal-<id>`): the default and full sets keep the four themes above.
+ * @type {readonly { id: string, name: string }[]}
+ */
+export const BUNDLED_THEMES = Object.freeze(readdirSync(BUNDLED_THEMES_DIRECTORY).filter(file => file.endsWith('.json')).sort()
+    .map(file => JSON.parse(readFileSync(new URL(file, BUNDLED_THEMES_DIRECTORY), 'utf8')).name)
+    .filter(name => ![...THEMES, ...LEGACY_THEMES].some(theme => theme.name === name))
+    .map(name => Object.freeze({ id: themeId(name), name })));
+
 /**
  * Axes that run at `EXTRA_AXIS_VIEWPORT_IDS` only. Each is a switch on top of the default variant.
  * `text-200` doubles the app's own text scale (`--fontScale`), which is how a user's text size reaches the shell.
@@ -132,7 +146,7 @@ export const EXTRA_AXES = Object.freeze([
  * @typedef {object} Variant
  * @property {string} viewport A viewport id.
  * @property {'normal' | 'compact'} density
- * @property {string} theme A theme id of `THEMES` or `LEGACY_THEMES`.
+ * @property {string} theme A theme id of `THEMES`, `LEGACY_THEMES` or `BUNDLED_THEMES`.
  * @property {'active' | 'none'} forcedColors
  * @property {number} textScale 1 is the app's default.
  * @property {'reduce' | 'no-preference'} reducedMotion `no-preference` runs the animated path, which is what the app does by default;
@@ -159,7 +173,7 @@ export function resolveVariant(variant = {}) {
     if (!DENSITIES.some(density => density.id === resolved.density)) {
         throw new Error(`Unknown density "${resolved.density}".`);
     }
-    if (![...THEMES, ...LEGACY_THEMES].some(theme => theme.id === resolved.theme)) {
+    if (![...THEMES, ...LEGACY_THEMES, ...BUNDLED_THEMES].some(theme => theme.id === resolved.theme)) {
         throw new Error(`Unknown theme "${resolved.theme}".`);
     }
     return resolved;
@@ -220,7 +234,7 @@ export async function applyVariant(page, variant) {
     }
     const resolved = resolveVariant(variant);
     const viewport = viewportById(resolved.viewport);
-    const theme = [...THEMES, ...LEGACY_THEMES].find(candidate => candidate.id === resolved.theme);
+    const theme = [...THEMES, ...LEGACY_THEMES, ...BUNDLED_THEMES].find(candidate => candidate.id === resolved.theme);
 
     const pointer = await page.evaluate(() => (matchMedia('(pointer: coarse)').matches ? 'coarse' : 'fine'));
     if (pointer !== viewport.pointer) {
@@ -237,6 +251,8 @@ export async function applyVariant(page, variant) {
     }, { themeName: theme.name });
     if (theme.tone) {
         await page.waitForFunction(tone => document.documentElement.getAttribute('data-sb-surface-tone') === tone, theme.tone);
+    } else {
+        await page.waitForFunction(themeName => document.querySelector('#themes')?.value === themeName, theme.name);
     }
 
     // The Compact Mode switch is built into the Appearance page only when that page is mounted, and opening the page would leave a

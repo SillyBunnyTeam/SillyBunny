@@ -63,7 +63,8 @@ test.describe('General and the people of a conversation', () => {
         await general.getByRole('button', { name: `Remove ${names[avatars[2]]}` }).click();
         await expect(general.getByRole('listitem')).toHaveCount(2);
         await general.getByRole('button', { name: `Remove ${names[avatars[1]]}` }).click();
-        await expect(alertHost(page).locator('[data-sb-copy-placeholder="true"]')).toHaveCount(1);
+        await expect(alertHost(page).getByText('The group becomes a conversation with the member who stays.', { exact: true })).toHaveCount(1);
+        await expect(alertHost(page).locator('[data-sb-copy-placeholder]')).toHaveCount(0);
         await alertHost(page).getByRole('button', { name: 'Cancel' }).click();
         expect((await readStored(page, conversationId)).kind, 'cancelling leaves the group').toBe('group');
 
@@ -122,9 +123,11 @@ test.describe('General and the people of a conversation', () => {
         const extras = shownPage(page);
         await expect(extras.getByRole('list', { name: 'Extras' }).getByRole('listitem')).toHaveCount(1);
         await expect(extras.getByRole('button', { name: 'Add Member' })).toHaveCount(0);
-        await expect(extras.locator('[data-sb-copy-placeholder="true"]')).toHaveCount(1);
+        await expect(extras.locator('.sb-details-note')).toHaveText('Extras come from older conversations, so they do not speak and none can be added');
+        await expect(extras.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
 
         await extras.getByRole('button', { name: `Remove ${names[avatars[1]]}` }).click();
+        await expect(alertHost(page).getByText('An extra cannot be added back after it is removed.', { exact: true })).toHaveCount(1);
         await alertHost(page).getByRole('button', { name: 'Cancel' }).click();
         expect(removed, 'cancelling removes nothing').toEqual([]);
         await extras.getByRole('button', { name: `Remove ${names[avatars[1]]}` }).click();
@@ -386,8 +389,9 @@ test.describe('Behaviour and Advanced', () => {
 
         const patience = behaviour.getByRole('spinbutton', { name: 'Patience (Mins)' });
         await expect(patience).toBeDisabled();
-        // One subtitle waits for the maintainer's words under Messaging First, and one under Characters React.
-        await expect(behaviour.locator('[data-sb-copy-placeholder="true"]')).toHaveCount(2);
+        await expect(behaviour.locator('[data-sb-editor-field="proactive-messaging"] .ds-row-subtitle')).toHaveText('A character can send a message without waiting for one');
+        await expect(behaviour.locator('[data-sb-editor-field="characters-react"] .ds-row-subtitle')).toHaveText('Characters can react to messages with an emoji');
+        await expect(behaviour.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
         await behaviour.getByRole('switch', { name: 'Messaging First' }).check();
         await expect(patience).toBeEnabled();
         await expectSetting(page, conversationId, 'proactive_messaging', true);
@@ -486,8 +490,8 @@ test.describe('Preferences', () => {
         const preferences = shownPage(page);
         await expect(preferences.getByRole('button', { name: 'Back' })).toHaveCount(0);
 
-        // The explanation of the lorebooks switch is for the maintainer to write, and its place is kept.
-        await expect(preferences.locator('[data-sb-editor-field="lorebooks-enabled"] .ds-row-subtitle[data-sb-copy-placeholder="true"]')).toHaveText('TODO(copy)');
+        await expect(preferences.locator('[data-sb-editor-field="lorebooks-enabled"] .ds-row-subtitle')).toHaveText('Add lorebook entries that match the chat to the prompt');
+        await expect(preferences.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
 
         await preferences.getByRole('switch', { name: 'Simulate Reply Delay' }).uncheck();
         await expect.poll(async () => (await readModeSettings(page)).simulate_reply_delay).toBe(false);

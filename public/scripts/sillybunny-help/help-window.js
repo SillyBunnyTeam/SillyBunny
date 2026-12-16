@@ -4,11 +4,12 @@ import { openDialog } from '../sillybunny-editor/dialog.js';
 import { DIALOG_ASIDE_EVENT } from '../sillybunny-editor/dialog-aside.js';
 import { LAYOUT_MOBILE_QUERY } from '../sillybunny-editor/breakpoints.js';
 import { layoutArtNow } from '../sillybunny-home/art-layout.js';
-import { COPY_PLACEHOLDER, markRowSubtitle } from '../sillybunny-home/copy.js';
 import { createListEditor, isListEditorCollapsed } from '../sillybunny-editor/list-shell.js';
 import { createPrefGroup, createRow } from '../sillybunny-editor/rows.js';
+import { syncClassicScrollbars } from '../sillybunny-settings-content.js';
 import { ensureWindowStyles } from '../sillybunny-window-styles.js';
 import {
+    createLinkRow,
     createNoMatchPage,
     createRowIcon,
     createView,
@@ -23,6 +24,7 @@ import {
     sectionView,
     topicView,
 } from './help-views.js';
+import { openHelpTarget, rememberHelpReturn, takeHelpReturn } from './help-targets.js';
 import { createMoveRunner } from './move-runner.js';
 import { filterHelpSections, findHelpTopic, getHelpSections, validateHelpSections } from './topics.js';
 
@@ -50,14 +52,18 @@ const countTopics = sections => sections.reduce((sum, section) => sum + section.
  * not in the stack, makes the first pushed page that page, so Back and the trail agree.
  * @param {object} [options]
  * @param {() => import('./topics.js').HelpSection[]} [options.getSections] The model to show, for a window that needs more topics than the shipped ones.
- * @param {string | null} [options.topicId] A topic to open the window at, instead of the front page.
+ * @param {string | null} [options.topicId] A topic to open the window at, instead of the front page. An opening
+ *   without one returns to the topic whose open-page button was used last, once; a topic that the sections do not
+ *   hold is then ignored.
  * @returns {Promise<ReturnType<typeof openDialog>>}
  */
 export async function openHelpWindow({ getSections = getHelpSections, topicId = null } = {}) {
+    // Taken before the first await, so every opening uses the return up, also an opening that fails.
+    const returnTopicId = takeHelpReturn();
     await ensureWindowStyles({ codeFace: true });
     const sections = getSections();
     validateHelpSections(sections);
-    const found = topicId === null ? null : findHelpTopic(sections, topicId);
+    const found = findHelpTopic(sections, topicId ?? returnTopicId ?? '');
     if (topicId !== null && !found) {
         throw new Error(`Unknown Help topic: ${topicId}`);
     }
@@ -102,7 +108,22 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
     const isCollapsed = () => isListEditorCollapsed({ viewportMobile: phone.matches, width: pagesNode.clientWidth, collapseAt: COLLAPSE_AT });
 
     /** @param {boolean} heading */
-    const viewContext = heading => ({ sections, heading, navigate, bodies });
+    const viewContext = heading => ({ sections, heading, navigate, openPage, bodies });
+
+    // The target opens only after Help has gone, as Show Me does, so focus and the inert backdrop are settled first.
+    // The return is set once Help is closed, so a close that Help refuses leaves no stale return behind.
+    let openingPage = false;
+    function openPage(topic) {
+        if (openingPage) {
+            return;
+        }
+        openingPage = true;
+        void dialog.close('open-page');
+        void dialog.closed.then(() => {
+            rememberHelpReturn(topic.id);
+            openHelpTarget(topic.target);
+        });
+    }
 
     function markCurrent() {
         if (!editor) {
@@ -144,14 +165,13 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         }
         return matching.map((section) => {
             const rows = section.topics.map((topic) => {
-                const row = createRow({
+                const row = createLinkRow({
                     label: topic.title,
-                    subtitle: COPY_PLACEHOLDER,
+                    description: topic.description,
+                    slot: topic.descriptionSlot,
                     field: `help-topic-${topic.id}`,
-                    activatable: true,
                     onActivate: () => openFromSidebar(topicView(section, topic)),
                 });
-                markRowSubtitle(row, topic.descriptionSlot);
                 row.row.dataset.sbHelpTopic = topic.id;
                 row.row.classList.add('sbHelpNavRow');
                 return row;
@@ -178,17 +198,25 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         }
     }
 
+    let paneSelection = 0;
+
     /**
      * @param {import('./help-views.js').HelpView} target
-     * @param {{ focus: boolean }} options Whether focus follows to the new page. It stays on the sidebar row that was used.
+     * @param {{ focus: boolean, animate?: boolean }} options `focus` moves focus to the new page instead of keeping it on
+     *   the sidebar row. `animate: false` opens the split pane settled with no slide.
      */
-    async function showInPane(target, { focus }) {
+    async function showInPane(target, { focus, animate = true }) {
+        const token = ++paneSelection;
         view = target;
         const key = getNavigationKey(target);
+        const used = document.activeElement;
         if (editor.isOpen && editor.selectedKey === key) {
             renderPane();
         } else {
-            await editor.selectItem(entries.find(entry => entry.key === key));
+            await editor.selectItem(entries.find(entry => entry.key === key), { animate });
+        }
+        if (token !== paneSelection || !dialog.isOpen) {
+            return;
         }
         if (firstPagePending && editor.isOpen) {
             firstPagePending = false;
@@ -201,6 +229,9 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         markCurrent();
         if (focus) {
             focusPane();
+        } else if (used instanceof HTMLElement && used.isConnected && document.activeElement !== used) {
+            // The list editor focuses the first button of a newly selected detail, which would pull focus off the sidebar row.
+            used.focus({ preventScroll: true });
         }
     }
 
@@ -237,6 +268,10 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
     }
 
     function goUpTo(target) {
+        if (pages.length === 0) {
+            pushPage(target);
+            return;
+        }
         const found = pages.findIndex(entry => isSameView(entry.view, target));
         const keep = Math.max(found, 0);
         if (found < 0) {
@@ -287,18 +322,29 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         if (!editor || !dialog.isOpen) {
             return;
         }
+        const initial = startingView;
+        startingView = null;
         if (collapsed) {
             if (editor.isOpen) {
                 editor.deselectNow();
                 getViewAncestry(view).forEach(pushPage);
+            } else if (initial) {
+                getViewAncestry(initial).forEach(pushPage);
             }
             return;
         }
-        const target = pages.at(-1)?.view ?? view;
+        const target = initial ?? pages.at(-1)?.view ?? view;
         closePagesAbove(-1);
         editor.layout();
-        void showInPane(target, { focus: false });
+        // Open settled in split view on desktop so the window scale or resize does not race a List-to-Split slide.
+        void showInPane(target, { focus: Boolean(initial), animate: false });
     }
+
+    const syncDesktopScrollbars = () => {
+        if (dialog.isOpen && !phone.matches) {
+            syncClassicScrollbars();
+        }
+    };
 
     function syncLayout() {
         if (!dialog.isOpen || pagesNode.clientWidth === 0) {
@@ -307,22 +353,10 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         const collapsed = isCollapsed();
         if (collapsed !== collapsedNow) {
             collapsedNow = collapsed;
+            if (!collapsed) {
+                syncDesktopScrollbars();
+            }
             reconcileLayout(collapsed);
-            showStartingView();
-        }
-    }
-
-    /** Opens the page that the window was asked to open at, the first time the layout is known. A narrow window stacks the pages above it. */
-    function showStartingView() {
-        const target = startingView;
-        startingView = null;
-        if (!target) {
-            return;
-        }
-        if (collapsedNow) {
-            getViewAncestry(target).forEach(pushPage);
-        } else {
-            void showInPane(target, { focus: true });
         }
     }
 
@@ -353,11 +387,13 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
     const layoutWatcher = new ResizeObserver(syncLayout);
     layoutWatcher.observe(pagesNode);
     phone.addEventListener('change', syncLayout);
+    window.addEventListener('focus', syncDesktopScrollbars, { passive: true });
     syncLayout();
 
     void dialog.closed.then(() => {
         layoutWatcher.disconnect();
         phone.removeEventListener('change', syncLayout);
+        window.removeEventListener('focus', syncDesktopScrollbars);
         editor.destroy();
     });
     return dialog;

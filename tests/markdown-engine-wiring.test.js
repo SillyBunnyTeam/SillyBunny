@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { afterAll, describe, expect, test } from '@jest/globals';
+import { afterAll, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { MARKDOWN_ENGINES } from '../public/scripts/markdown-engine.js';
 import { SILLYBUNNY_SHOWDOWN_OPTIONS } from './util/sillybunny-showdown.js';
 import { importPowerUserModule } from './util/power-user-harness.js';
+import { importTabsModule } from './util/tabs-harness.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...segments) => readFileSync(path.join(repoRoot, ...segments), 'utf8').replace(/\r\n/g, '\n');
@@ -123,11 +124,36 @@ describe('markdown engine wiring', () => {
         expect(powerUser.power_user.markdown_engine).toBe(MARKDOWN_ENGINES.SHOWDOWN);
     });
 
-    test('the shell presents the select as a toggle row before it splits the settings', () => {
-        const tabsSource = read('public', 'scripts', 'sillybunny-tabs.js');
-        expect(tabsSource).toContain('import { presentMarkdownEngineRow } from \'./sillybunny-markdown-engine-row.js\';');
-        expect(tabsSource.indexOf('presentMarkdownEngineRow(originalContent);')).toBeGreaterThan(0);
-        expect(tabsSource.indexOf('presentMarkdownEngineRow(originalContent);')).toBeLessThan(tabsSource.indexOf('splitUserSettingsContent(originalContent);'));
+    test('the shell presents the select as a toggle row before it splits the settings', async () => {
+        const callOrder = [];
+        const realContent = await import('../public/scripts/sillybunny-settings-content.js');
+        const loaded = await importTabsModule({
+            mocks: {
+                'scripts/sillybunny-editor/status-page.js': {
+                    createStatusPage: jest.fn(() => ({ element: document.createElement('div') })),
+                },
+                'scripts/sillybunny-markdown-engine-row.js': {
+                    presentMarkdownEngineRow: jest.fn(() => {
+                        callOrder.push('presentMarkdownEngineRow');
+                    }),
+                },
+                'scripts/sillybunny-settings-content.js': {
+                    ...realContent,
+                    splitUserSettingsContent: jest.fn((...args) => {
+                        callOrder.push('splitUserSettingsContent');
+                        return realContent.splitUserSettingsContent(...args);
+                    }),
+                },
+            },
+        });
+        try {
+            const presentIndex = callOrder.indexOf('presentMarkdownEngineRow');
+            const splitIndex = callOrder.indexOf('splitUserSettingsContent');
+            expect(presentIndex).toBeGreaterThanOrEqual(0);
+            expect(splitIndex).toBeGreaterThan(presentIndex);
+        } finally {
+            loaded.cleanup();
+        }
     });
 
     test('Customize > Messages lists the engine in Message Display right after Auto-fix Markdown', () => {
@@ -137,12 +163,12 @@ describe('markdown engine wiring', () => {
         expect(selectors.indexOf('#auto_fix_generated_markdown')).toBeGreaterThanOrEqual(0);
     });
 
-    test('the settings markup has a labelled engine select after Auto-fix Markdown, with markdown-it first and a marked subtitle placeholder', () => {
+    test('the settings markup has a labelled engine select after Auto-fix Markdown, with markdown-it first and its subtitle', () => {
         const row = [
             '                                <div>',
             '                                    <label for="markdown_engine">',
             '                                        <small data-i18n="Markdown Engine">Markdown Engine</small>',
-            '                                        <small class="ds-row-subtitle" data-sb-copy-placeholder="true">TODO(copy)</small>',
+            '                                        <small class="ds-row-subtitle" data-i18n="Changes how Markdown in messages is formatted and reloads the chat">Changes how Markdown in messages is formatted and reloads the chat</small>',
             '                                    </label>',
             '                                    <select id="markdown_engine">',
             '                                        <option value="markdown-it">markdown-it</option>',

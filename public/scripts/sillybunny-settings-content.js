@@ -8,8 +8,9 @@
  * left unpainted.
  *
  * Sections are relocated with `appendChild`, which preserves node identity, so event handlers,
- * jQuery data, and SillyTavern's own settings bindings survive the move. Nothing is cloned and no
- * markup is authored here.
+ * jQuery data, and SillyTavern's own settings bindings survive the move. The split clones nothing
+ * and authors no markup. The drawer builders author the frames of grouped settings drawers and
+ * move live nodes into them.
  */
 
 export const SB_USER_SETTINGS_CONTAINER_IDS = Object.freeze({
@@ -133,16 +134,9 @@ const SB_REQUIRED_SECTIONS = Object.freeze({
     ]),
 });
 
-/** Sections that must end up on Data & Security; see `SB_DATA_SECURITY_SECTIONS`. */
-const SB_DATA_SECURITY_REQUIRED_SECTIONS = Object.freeze([
-    'UI-language-block',
-    'account_controls',
-    'user_stats_controls',
-    'version_display',
-    'user-settings-utility-actions',
-    'user_backup_controls',
-    'settings_snapshots_controls',
-]);
+const SB_DATA_SECURITY_REQUIRED_SECTIONS = Object.freeze(
+    SB_DATA_SECURITY_SECTIONS.map(selector => selector.slice(1)),
+);
 
 /**
  * Class given to a drawer that has been unwrapped into a static subsection.
@@ -325,7 +319,7 @@ const SB_SETTINGS_CATEGORY_CLASS = 'sb-settings-category';
  *
  * Connections, Sampling, and Prompting are not listed. Connections reads as one top-to-bottom
  * setup flow, Sampling is assembled in priority order by `buildSamplingPanel`, and Prompting's
- * groups are built in reading order by `groupOpenAISettingsIntoDrawers`.
+ * groups are built in reading order by `groupSettingsIntoDrawers` and `OPENAI_SETTINGS_GROUPS`.
  */
 export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
     context: Object.freeze({
@@ -486,6 +480,7 @@ export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
                     '#auto_scroll_chat_to_bottom',
                     '#auto_save_msg_edits',
                     '#confirm_message_delete',
+                    '#delete_messages_select_to_end',
                 ],
             },
             {
@@ -735,8 +730,6 @@ function createSettingsCategory(entry, contract = false) {
             description.dataset.i18n = entry.descriptionKey ?? entry.description;
             description.textContent = entry.description;
             heading.appendChild(description);
-        } else if (contract) {
-            category.dataset.sbDescription = 'none';
         }
 
         category.setAttribute('aria-label', entry.title);
@@ -1171,3 +1164,319 @@ export function syncClassicScrollbars(root = document.documentElement) {
     }
     return classic;
 }
+
+/**
+ * The drawers that the Chat Completion settings are grouped into, in reading order. Each entry names the upstream blocks that
+ * the drawer takes, by selector. `searchAliases` lists the former titles of a group, so the settings search still finds it.
+ * `samplingDocsLink` adds the sampling documentation link to the heading. `categoryHeading` marks the heading as a settings
+ * category and lets the description be translated; a group without it keeps a plain heading.
+ */
+export const OPENAI_SETTINGS_GROUPS = Object.freeze([
+    {
+        id: 'sb-openai-budget',
+        categoryHeading: true,
+        title: 'Generation Settings',
+        description: 'Context, response limits, swipes, and costs',
+        selectors: [
+            '#range_block_openai > .range-block:has(#openai_max_context)',
+            '#range_block_openai > .range-block:has(#openai_max_tokens)',
+            '#range_block_openai > .range-block:has(#n_openai)',
+            '#range_block_openai > .range-block:has(#openrouter_middleout)',
+            '#range_block_openai > div:has(#openrouter_max_prompt_cost)',
+            '#range_block_openai > div:has(#electronhub_max_prompt_cost)',
+            '#range_block_openai > div:has(#chutes_max_prompt_cost)',
+            '#range_block_openai > .range-block:has(#stream_toggle)',
+        ],
+    },
+    {
+        id: 'sb-openai-sampling',
+        categoryHeading: true,
+        title: 'Sampling',
+        description: 'Temperature, penalties, probability controls, seed, and logit bias',
+        samplingDocsLink: true,
+        selectors: [
+            '#range_block_openai > .flex-container.gap10h5v.justifyCenter:has([data-tg-samplers])',
+            '#range_block_openai > .range-block:has(#temp_openai)',
+            '#range_block_openai > .range-block:has(#claude_disable_temperature)',
+            '#range_block_openai > .range-block:has(#freq_pen_openai)',
+            '#range_block_openai > .range-block:has(#pres_pen_openai)',
+            '#range_block_openai > .range-block:has(#top_k_openai)',
+            '#range_block_openai > .range-block:has(#top_p_openai)',
+            '#range_block_openai > .range-block:has(#claude_disable_top_p)',
+            '#range_block_openai > .range-block:has(#repetition_penalty_openai)',
+            '#range_block_openai > .range-block:has(#min_p_openai)',
+            '#range_block_openai > .range-block:has(#top_a_openai)',
+            '#range_block_openai > .range-block:has(#seed_openai)',
+            '#openai_settings > .range-block:has(#openai_logit_bias_preset)',
+        ],
+    },
+    {
+        id: 'sb-openai-names',
+        categoryHeading: true,
+        title: 'System Messages',
+        description: 'Choose how system messages and the system prompt are sent.',
+        searchAliases: ['Character Names & Prompt Formatting'],
+        selectors: [
+            '#openai_settings > div > :is(.inline-drawer, .sb-settings-flat-section):has(#character_names_none)',
+            '#openai_settings > div > :is(.inline-drawer, .sb-settings-flat-section):has(#continue_postfix_none)',
+            '#openai_settings > div > .range-block:has(#squash_system_messages)',
+            '#openai_settings > div > .range-block:has(#use_sysprompt)',
+        ],
+    },
+    {
+        id: 'sb-openai-prefill',
+        categoryHeading: true,
+        title: 'Reply Prefill',
+        description: 'Set starting text for replies and adjust continuation prefill.',
+        selectors: [
+            '#openai_settings > div > .range-block:has(#continue_prefill)',
+            '#openai_settings > div > .range-block:has(#openai_kimi_partial_prefill)',
+            '#openai_settings > div > .range-block:has(#claude_assistant_prefill)',
+        ],
+    },
+    {
+        id: 'sb-openai-request',
+        categoryHeading: true,
+        title: 'Request Options',
+        description: 'Tools, media, and reasoning',
+        selectors: [
+            '#openai_settings > div > .range-block:has(#openai_enable_web_search)',
+            '#openai_settings > div > .range-block:has(#openai_function_calling)',
+            '#openai_settings > div > .range-block:has(#tool_reasoning_mode)',
+            '#openai_settings > div > .range-block:has(#openai_media_inlining)',
+            '#openai_settings > div > #request_images_block',
+            '#openai_settings > div > .range-block:has(#openai_show_thoughts)',
+            '#openai_settings > div > .range-block:has(#openai_auto_append_reasoning_tags)',
+            '#openai_settings > div > .flex-container:has(#openai_reasoning_effort)',
+            '#openai_settings > div > .range-block:has(#openai_reasoning_tag_style)',
+            '#openai_settings > div > .flex-container:has(#openai_verbosity)',
+        ],
+    },
+    // Only the quick prompts stay in Prompting. The other prompt groups belong to the Editor page.
+    {
+        id: 'sb-openai-prompts',
+        categoryHeading: true,
+        title: 'Quick Prompts Edit / Utility Prompts',
+        description: '',
+        selectors: [
+            '#range_block_openai > :is(.inline-drawer, .sb-settings-flat-section):has(#main_prompt_quick_edit_textarea)',
+            '#range_block_openai > :is(.inline-drawer, .sb-settings-flat-section):has(#impersonation_prompt_textarea)',
+        ],
+    },
+    {
+        id: 'sb-openai-prompt-manager',
+        title: 'Prompt Manager',
+        description: 'Inspect, reorder, toggle, and edit injected prompts',
+        selectors: [
+            '#openai_settings > div > .range-block:has(#completion_prompt_manager)',
+        ],
+    },
+].map(group => Object.freeze({
+    ...group,
+    selectors: Object.freeze(group.selectors),
+    ...(group.searchAliases ? { searchAliases: Object.freeze(group.searchAliases) } : {}),
+})));
+
+/**
+ * Builds a collapsed inline drawer with a header and an empty content box.
+ * @param {{ id: string, title: string, description?: string, samplingDocsLink?: boolean, categoryHeading?: boolean }} group
+ * @param {object} options
+ * @param {string} options.drawerClass Class that marks the drawer, so its visibility can be synced.
+ * @returns {JQuery} The drawer.
+ */
+export function createSettingsDrawer(group, options) {
+    const { id, title, description } = group;
+    const { drawerClass } = options;
+    const $drawer = $('<div>', {
+        id,
+        class: `inline-drawer wide100p flexFlowColumn ${drawerClass}`,
+    });
+    const $header = $('<div>', { class: 'inline-drawer-toggle inline-drawer-header' });
+    const $title = $('<b>').text(title);
+    const $label = $('<div>', { class: 'flex-container flexFlowColumn' })
+        .append($title);
+    const isCategory = Boolean(group.categoryHeading);
+    if (isCategory) {
+        $title.addClass('sb-settings-category-title');
+        $label.addClass('sb-settings-category-heading');
+    }
+
+    if (group.samplingDocsLink) {
+        const $helpLink = $('<a>', {
+            class: 'notes-link sb-sampling-docs-link',
+            href: 'https://docs.sillytavern.app/usage/common-settings/',
+            target: '_blank',
+            title: 'Documentation on sampling parameters.',
+            'data-i18n': '[title]Documentation on sampling parameters',
+        }).append($('<span>', {
+            name: 'samplerHelpButton',
+            class: 'note-link-span fa-solid fa-circle-question',
+        }));
+
+        $helpLink.on('click', event => event.stopPropagation());
+        $label.empty().append($('<div>', { class: 'sb-sampling-title-row' }).append($title, $helpLink));
+    }
+
+    if (description) {
+        const $description = $('<small>', { class: 'sb-group-meta' }).text(description);
+        if (isCategory) $description.attr('data-i18n', description);
+        $label.append($description);
+    }
+
+    $header.append($label);
+    $header.append($('<div>', { class: 'fa-solid fa-circle-chevron-down inline-drawer-icon down' }));
+    $drawer.append($header);
+    $drawer.append($('<div>', { class: 'inline-drawer-content', style: 'display:none' }));
+
+    return $drawer;
+}
+
+/**
+ * Moves the live settings blocks of a container into drawers, once. Blocks keep their identity, so their direct event
+ * bindings survive. A group that matches no block still gets its drawer, and the visibility sync hides it.
+ * @param {JQuery} $container The block that holds the settings.
+ * @param {readonly { id: string, title: string, description?: string, searchAliases?: readonly string[], selectors: readonly string[] }[]} groups
+ * @param {Parameters<typeof createSettingsDrawer>[1]} options
+ */
+export function groupSettingsIntoDrawers($container, groups, options) {
+    if ($container.length === 0 || $container.data('sb-grouped')) {
+        return;
+    }
+
+    const groupedBlocks = groups.map(config => ({
+        ...config,
+        blocks: config.selectors
+            .map(selector => {
+                const $block = $(selector).first();
+
+                if ($block.length > 0) {
+                    // Preserve direct event bindings while moving the settings blocks into drawers.
+                    $block.detach();
+                }
+
+                return $block;
+            })
+            .filter($block => $block.length > 0),
+    }));
+
+    $container.empty();
+
+    groupedBlocks.forEach(group => {
+        const $drawer = createSettingsDrawer(group, options);
+        // Names a group had before its regrouping, for the settings search (`data-sb-search-aliases`).
+        if (group.searchAliases?.length) $drawer.attr('data-sb-search-aliases', group.searchAliases.join('|'));
+        const $content = $drawer.children('.inline-drawer-content');
+
+        group.blocks.forEach($block => $content.append($block));
+        $container.append($drawer);
+    });
+
+    $container.data('sb-grouped', true);
+    syncGroupedSettingsVisibility($container.find(`.${options.drawerClass}`));
+}
+
+/**
+ * Gets the settings blocks a grouped section holds.
+ *
+ * A collapsible group keeps them in its `.inline-drawer-content`. The settings page flattens the
+ * group into a static section (`flattenNestedSettingsDrawers`), which lifts the blocks out of that
+ * wrapper and drops it, so they become the group's own children after its heading. Reading only the
+ * wrapper finds no blocks once flattened, and every group would be hidden as empty.
+ * @param {HTMLElement} group
+ * @returns {Element[]}
+ */
+function getGroupedSettingsBlocks(group) {
+    // Prompting boxes the live blocks without changing their provider visibility contract.
+    const body = group.querySelector(':scope > .sb-prompting-group-body');
+    if (body) {
+        return Array.from(body.children);
+    }
+    const content = group.querySelector(':scope > .inline-drawer-content');
+    if (content) {
+        return Array.from(content.children);
+    }
+
+    return Array.from(group.children).filter(child => !child.classList.contains(SB_FLAT_SECTION_HEADER_CLASS));
+}
+
+/**
+ * Hides each grouped section that holds no visible block, and shows the others. A block counts when it is shown and either
+ * names a `data-source` or has no source-bound child, or has a shown source-bound child.
+ * @param {string | JQuery} groups The sections, as a selector or a jQuery set.
+ */
+export function syncGroupedSettingsVisibility(groups) {
+    $(groups).each(function () {
+        const blocks = getGroupedSettingsBlocks(this);
+        const hasVisibleContent = blocks.some(block => {
+            if (!(block instanceof HTMLElement) || getComputedStyle(block).display === 'none') {
+                return false;
+            }
+
+            if (block.hasAttribute('data-source')) {
+                return true;
+            }
+
+            const sourceChildren = Array.from(block.querySelectorAll('[data-source]'));
+            if (sourceChildren.length > 0) {
+                return sourceChildren.some(child => child instanceof HTMLElement && getComputedStyle(child).display !== 'none');
+            }
+
+            return true;
+        });
+        $(this).toggle(hasVisibleContent);
+    });
+}
+
+export const SB_FORMATTING_GROUPS = Object.freeze([
+    Object.freeze({ key: 'tokenizer', id: 'sb-af-tokenizer', title: 'Tokenizer & Padding', description: 'Choose a tokenizer and adjust prompt token counts with padding' }),
+    Object.freeze({ key: 'stopping', id: 'sb-af-stopping', title: 'Stopping Strings', description: 'Choose text that stops generation, with optional macro replacement' }),
+    Object.freeze({ key: 'replyPrefix', id: 'sb-af-reply-prefix', title: 'Reply Prefix', description: 'Set how replies begin and whether that text appears in chat' }),
+    Object.freeze({ key: 'cleanup', id: 'sb-af-cleanup', title: 'Text Cleanup', description: 'Control line breaks, extra spaces, and unfinished sentences in replies' }),
+    // SillyBunny: the caption of the Reasoning group says that its settings are global.
+    Object.freeze({ key: 'reasoning', id: 'sb-af-reasoning', title: 'Reasoning', description: 'These settings apply to every chat, whichever template is chosen' }),
+    Object.freeze({ key: 'prompts', id: 'sb-af-reasoning-prompts', title: 'Add to Prompts' }),
+    Object.freeze({ key: 'rendering', id: 'sb-af-rendering', title: 'Rendering', description: 'Keep specified standalone text from being treated as Markdown' }),
+    // SillyBunny: the upstream page heading, its documentation link and Master Import/Export are this group (filled by sillybunny-backend-pages.js).
+    Object.freeze({ key: 'advanced', id: 'sb-af-advanced', title: 'Advanced Formatting' }),
+]);
+
+export const SB_PROMPTING_BASE_GROUPS = Object.freeze([
+    Object.freeze({ id: 'respective-presets-block', title: 'Presets', description: 'Choose and manage presets for the current backend' }),
+    Object.freeze({ id: 'common-gen-settings-block', title: 'Generation Settings', description: 'Set context and reply limits, streaming, and other generation options' }),
+]);
+
+export const SB_PROMPTING_TC_GROUPS = Object.freeze([
+    Object.freeze({ id: 'sb-tc-sysprompt', title: 'System Prompt', description: 'Choose and manage system prompt presets' }),
+    Object.freeze({ id: 'sb-tc-instruct', title: 'Instruct Template', description: 'Choose an instruct template and adjust how it formats messages for the AI' }),
+    Object.freeze({ id: 'sb-tc-context', title: 'Context Template', description: 'Choose a context template and adjust its stopping rules' }),
+    Object.freeze({ id: 'sb-tc-names', title: 'Character Names', description: 'Choose whether to add the character\'s name outside Instruct Mode' }),
+]);
+
+export const SB_PROMPTING_REASONING_GROUP = Object.freeze({
+    id: 'sb-reasoning-template',
+    title: 'Reasoning Template',
+    description: 'Saves the reasoning prefix, suffix and separator under a name',
+});
+
+export const SB_EDITOR_GROUPS = Object.freeze([
+    Object.freeze({ id: 'sb-editor-utility', title: 'Utility Prompts', mode: 'chat' }),
+    Object.freeze({ id: 'sb-editor-sysprompt', title: 'System Prompt', mode: 'text' }),
+    Object.freeze({ id: 'sb-editor-instruct', title: 'Instruct Template', mode: 'text' }),
+    Object.freeze({ id: 'sb-editor-context', title: 'Context Template', mode: 'text' }),
+]);
+
+/** Includes groups added dynamically by sillybunny-backend-pages.js so updatePromptingPanel restores complete Chat Completions order. */
+export const SB_OPENAI_PROMPTING_ORDER = Object.freeze([
+    'sb-openai-budget',
+    'sb-openai-names-behavior',
+    'sb-openai-continue-postfix',
+    'sb-openai-names',
+    'sb-openai-prefill',
+    'sb-openai-request',
+    'sb-openai-function-calling',
+    'sb-openai-inline-media',
+    'sb-openai-request-images',
+    'sb-openai-request-reasoning',
+    'sb-openai-reasoning-tags',
+    'sb-openai-prompt-caching',
+]);

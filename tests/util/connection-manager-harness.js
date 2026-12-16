@@ -227,6 +227,12 @@ export async function importConnectionManagerModule(options = {}) {
     const utilsMock = {
         cancelDebounce,
         collapseSpaces: value => String(value ?? '').replace(/\s+/g, ' ').trim(),
+        escapeHtml: value => String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;'),
         getUniqueName: jest.fn(name => name),
         isFalseBoolean: value => value === false || value === 'false' || value === '0',
         isTrueBoolean: value => value === true || value === 'true' || value === '1',
@@ -352,7 +358,7 @@ export async function importConnectionManagerModule(options = {}) {
         performFuzzySearch: jest.fn(() => []),
     }));
     await jest.unstable_mockModule(pub('scripts/streaming-display.js'), () => ({
-        StreamingDisplay: class {},
+        StreamingDisplay: options.StreamingDisplay ?? class {},
     }));
     await jest.unstable_mockModule(pub('scripts/reasoning.js'), () => ({
         formatReasoning: jest.fn(text => text),

@@ -569,7 +569,6 @@ function getEmptyState(state, searched) {
         const element = document.createElement('li');
         element.className = 'sb-picker__empty';
         element.setAttribute('role', 'presentation');
-        // HUMAN: replace — a title that names the state in header capitalisation ("No Results"); the callers supply `emptyText`.
         element.append(createStatusPage({ state: searched ? 'no-results' : 'empty', title: state.emptyText, description: searched ? t`Try a different search` : undefined, compact: true }).element);
         state.emptyElement = { searched, element };
     }

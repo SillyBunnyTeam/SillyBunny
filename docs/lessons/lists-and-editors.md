@@ -1,6 +1,6 @@
 # Lists, row handlers and editors
 
-**Read this when you change:** `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/list-rows.js`, `public/scripts/sillybunny-editor/list-focus.js`, `public/scripts/sillybunny-editor/list-search.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-character-editor.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-tag-manager.js`, `public/scripts/sillybunny-folder-manager.js`, `tests/helpers/parity/`.
+**Read this when you change:** `public/scripts/sillybunny-editor/object-navigation.js`, `public/scripts/sillybunny-editor/navigation.js`, `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/list-rows.js`, `public/scripts/sillybunny-editor/list-focus.js`, `public/scripts/sillybunny-editor/list-search.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-character-editor.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-tag-manager.js`, `public/scripts/sillybunny-folder-manager.js`, `tests/helpers/parity/`.
 
 ## Row-background click handlers
 
@@ -91,3 +91,15 @@
 - **Rule:** Call `chrome?.dispose()` before `mountEditorChrome` runs again, and keep what must outlive a render (the draft, the counted total, the dirty state) in variables outside the DOM.
 - **Why:** The editor rebuilds its whole detail on each render (a mode change, Reset to Default, a live reload). An old chrome that is not disposed keeps its listeners, its resize observer and its open menu.
 - **Guard:** partial: `tests/unit/sillybunny-editor-chrome-navigation.test.js` (`dispose()` removes the control listeners and disconnects the resize observer), `tests/unit/sillybunny-prompt-editor.test.js` (a re-rendered detail disposes the old chrome before it mounts the next); the other editors are not tested
+
+## Focus after `selectItem()` of a list editor
+
+- **Rule:** `createListEditor()` focuses the first enabled button of a newly selected detail, even when `focusTarget` returns null. A caller that keeps focus on the row that was used puts it back after `selectItem()` resolves.
+- **Why:** Otherwise a click on a sidebar row moves focus into the page, as Help's sidebar did.
+- **Guard:** `tests/home-windows.e2e.js`
+
+## Document click listeners and controls that stop their click
+
+- **Rule:** A document listener that must see the click of a control that calls `stopPropagation()` (the settings tabs do) listens in the capture phase. Ask `isLeaveGuarded(event)` first, because the unsaved-changes guard holds a dirty click back and replays it after the user chose.
+- **Why:** A bubble listener never sees a stopped click. A capture listener that skips the question acts on a click that Cancel then cancels.
+- **Guard:** `tests/unit/sillybunny-object-navigation.test.js` (stopped click, held click, `isLeaveGuarded`) and `tests/characters-navigation.e2e.js`.

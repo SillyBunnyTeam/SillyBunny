@@ -34,8 +34,8 @@ import { mountWorldInfoSettings } from './sillybunny-world-info-settings.js';
 import { mountWorldInfoEntry, worldInfoDraftKey } from './sillybunny-world-info-entry.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-world-info-editor.css?v=20261211k7', id: 'deferred-world-info-editor-css' },
+    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-world-info-editor.css?v=17360192c5', id: 'deferred-world-info-editor-css' },
 ];
 const WI_VIRTUAL_THRESHOLD = 100;
 const WI_VIRTUAL_OVERSCAN = 12;
@@ -350,8 +350,7 @@ export function mountWorldInfoEditor(container) {
         variant: 'bar', className: 'sb-wi-search-entry', inputClassName: 'sb-wi-search',
         placeholder: t`Search…`, label: t`Search`, clearOnEscape: false,
     });
-    // HUMAN: replace — Sort control label.
-    const sortLabel = t`lorum ipsum`;
+    const sortLabel = t`Sort`;
     const filterButton = element('button', 'sb-list-header__button sb-header-icon-button sb-wi-sort-button');
     filterButton.type = 'button';
     filterButton.dataset.actionId = 'sort';
@@ -510,7 +509,7 @@ export function mountWorldInfoEditor(container) {
                 value: user.value, label: user.label,
                 icon: user.relation === 'persona' ? 'fa-solid fa-user' : 'fa-solid fa-address-card',
                 subtitle: user.relation === 'persona' ? relations.persona
-                    : `${relations[user.relation]} · ${t`lorum ipsum`}`, // HUMAN: replace — opens this character's chat.
+                    : `${relations[user.relation]} · ${t`Opens the character and its chat`}`,
             })),
             onSelect: value => run(() => {
                 if (state.name !== name) return;
@@ -618,8 +617,9 @@ export function mountWorldInfoEditor(container) {
     async function deleteSelectedEntries(uids) {
         const { name, data } = state;
         if (!(await shell.guardLeave()) || state.data !== data) return;
-        // HUMAN: replace — bulk delete confirmation; the selected count remains explicit.
-        if (!await Popup.show.confirm(`${t`lorum ipsum`} (${uids.length})`, t`This action is irreversible!`, {
+        const count = uids.length;
+        const heading = count === 1 ? t`Delete Entry?` : t`Delete ${count} Entries?`;
+        if (!await Popup.show.confirm(heading, t`This action is irreversible!`, {
             ...confirmVerb(t`Delete`, { destructive: true }),
         })) return;
         if (state.data !== data) return;

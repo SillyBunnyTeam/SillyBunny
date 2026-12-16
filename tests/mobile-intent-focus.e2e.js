@@ -47,6 +47,36 @@ async function addPromptButton(page) {
     });
 }
 
+/** Mounts #sb-test-popover and stores the active element's id or tag name in window.__sbFocusInTap inside the click task. */
+async function addPopoverButton(page, fields) {
+    await page.evaluate(async fields => {
+        const { openPopover } = await import('/scripts/sillybunny-action-menu.js');
+        document.getElementById('sb-test-popover')?.remove();
+        const button = document.createElement('button');
+        button.id = 'sb-test-popover';
+        button.textContent = 'Open';
+        button.style.cssText = 'position:fixed;top:80px;left:20px;z-index:99999;width:120px;height:48px';
+        button.addEventListener('click', () => {
+            const content = document.createElement('div');
+            for (let index = 0; index < fields; index++) {
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.id = `sb-test-popover-field-${index}`;
+                input.setAttribute('aria-label', `Field ${index}`);
+                content.append(input);
+            }
+            openPopover({ trigger: button, content, title: 'Prompt', initialFocus: () => content.querySelector('input') });
+            window.__sbFocusInTap = document.activeElement?.id || document.activeElement?.localName || '';
+        });
+        document.body.append(button);
+    }, fields);
+}
+async function nextFrames(page, count) {
+    await page.evaluate(async count => {
+        for (let frame = 0; frame < count; frame++) await new Promise(requestAnimationFrame);
+    }, count);
+}
+
 inEngines(() => {
     test.describe('a tap that asks to type focuses the field on a touch device', () => {
         test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -119,6 +149,100 @@ inEngines(() => {
             await expect(twoFieldInput).not.toBeFocused();
             await page.locator('dialog.popup[open] .popup-button-cancel').tap();
             await page.evaluate(() => window.__sbTwoFieldPrompt);
+        });
+
+        test('Add Secret keeps the keyboard closed on touch while Rename Secret focuses and selects its only field', async ({ page, baseURL }) => {
+            test.setTimeout(120000);
+            await bootTouchPage(page, baseURL);
+            await page.evaluate(async () => {
+                const { Popup } = await import('/scripts/popup.js');
+                const { adaptAddSecretOptions, adaptRenameSecretOptions } = await import('/scripts/sillybunny-editor/adapters/secret-key-manager-dialog.js');
+                const addBtn = document.createElement('button');
+                addBtn.id = 'sb-test-add-secret';
+                addBtn.textContent = 'Add Secret';
+                addBtn.style.cssText = 'position:fixed;top:80px;left:20px;z-index:99999;width:140px;height:48px';
+                addBtn.addEventListener('click', () => {
+                    window.__sbAddSecret = Popup.show.input('Add Secret', 'Secret Value', '', {
+                        ...adaptAddSecretOptions({ mainLabel: 'Secret Value' }),
+                        customInputs: [{ id: 'newSecretLabel', type: 'text', label: 'Label (Optional)' }],
+                    });
+                });
+                const renameBtn = document.createElement('button');
+                renameBtn.id = 'sb-test-rename-secret';
+                renameBtn.textContent = 'Rename Secret';
+                renameBtn.style.cssText = 'position:fixed;top:140px;left:20px;z-index:99999;width:140px;height:48px';
+                renameBtn.addEventListener('click', () => {
+                    window.__sbRenameSecret = Popup.show.input('Rename Secret', 'Enter new label:', 'Primary', adaptRenameSecretOptions());
+                });
+                document.body.append(addBtn, renameBtn);
+            });
+
+            await page.locator('#sb-test-add-secret').tap();
+            const addInput = page.locator('dialog.popup[open] textarea.popup-input');
+            await expect(addInput).toBeVisible();
+            await expect(page.locator('#newSecretLabel')).toBeVisible();
+            await expect(addInput).not.toBeFocused();
+            await page.locator('dialog.popup[open] .popup-button-cancel').tap();
+            await page.evaluate(() => window.__sbAddSecret);
+
+            await page.locator('#sb-test-rename-secret').tap();
+            const renameInput = page.locator('dialog.popup[open] textarea.popup-input');
+            await expect(renameInput).toBeVisible();
+            await expect(renameInput).toBeFocused();
+            expect(await renameInput.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('Primary');
+            await page.locator('dialog.popup[open] .popup-button-cancel').tap();
+            await page.evaluate(() => window.__sbRenameSecret);
+        });
+    });
+
+    test.describe('a popover that a tap opens', () => {
+        test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+        test('focuses its only field in the task of the tap, so that iOS opens the keyboard', async ({ page, baseURL }) => {
+            test.setTimeout(120000);
+            await bootTouchPage(page, baseURL);
+            await addPopoverButton(page, 1);
+
+            await page.locator('#sb-test-popover').tap();
+
+            expect(await page.evaluate(() => window.__sbFocusInTap)).toBe('sb-test-popover-field-0');
+            await nextFrames(page, 6);
+            await expect(page.locator('#sb-test-popover-field-0')).toBeFocused();
+        });
+
+        test('leaves its fields alone when it has two', async ({ page, baseURL }) => {
+            test.setTimeout(120000);
+            await bootTouchPage(page, baseURL);
+            await addPopoverButton(page, 2);
+
+            await page.locator('#sb-test-popover').tap();
+
+            await expect(page.locator('#sb-test-popover-field-1')).toBeVisible();
+            expect(await page.evaluate(() => window.__sbFocusInTap)).not.toMatch(/^sb-test-popover-field-/);
+            // Wait past the opening frame so deferred auto-focus has run before checking that neither field took focus.
+            await nextFrames(page, 6);
+            await expect(page.locator('#sb-test-popover-field-0')).not.toBeFocused();
+            await expect(page.locator('#sb-test-popover-field-1')).not.toBeFocused();
+        });
+    });
+
+    test.describe('a popover that a tap opens on a tablet', () => {
+        // Wide enough for a popover where a phone gets a sheet, and a touch screen all the same.
+        test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+
+        test('focuses its only field in the task of the tap, and keeps it through the frame that follows', async ({ page, baseURL }) => {
+            test.setTimeout(120000);
+            await bootTouchPage(page, baseURL);
+            expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+            await addPopoverButton(page, 1);
+
+            await page.locator('#sb-test-popover').tap();
+
+            await expect(page.locator('.sb-custom-popover')).toBeVisible();
+            await expect(page.locator('.sb-action-sheet:visible')).toHaveCount(0);
+            expect(await page.evaluate(() => window.__sbFocusInTap)).toBe('sb-test-popover-field-0');
+            await nextFrames(page, 6);
+            await expect(page.locator('#sb-test-popover-field-0')).toBeFocused();
         });
     });
 

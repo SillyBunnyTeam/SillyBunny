@@ -22,7 +22,7 @@
 
 ## Controls that an extension shows and hides itself
 
-- **Rule:** When an extension calls `.toggle()` on a control that the adapter turns into a row, build a select row with `createSelectRow({ followsHidden: true })` and list the select's id in `SB_EXT_TOGGLED_SELECTS`. A button row follows its button's inline `display` (`adoptWrappedButtonRows()`).
+- **Rule:** When an extension calls `.toggle()` on a control that the adapter turns into a row, build a select row with `createSelectRow({ followsHidden: true })` and list the select's id in `SB_EXTENSION_TOGGLED_SELECTS`. A button row follows its button's inline `display` (`adoptWrappedButtonRows()`).
 - **Why:** The adopted select is a hidden source of truth, so the row stays on screen with its title while the extension thinks the control is hidden.
 - **Guard:** partial: `tests/unit/sillybunny-extension-settings.test.js` covers `deepl_api_endpoint` and the Translate buttons; an unlisted select has no test.
 
@@ -48,7 +48,7 @@
 
 - **Rule:** Read the tooltip text of an upstream control through `getTooltipText()`, `getTitleAttributeText()` or `getActionLabel()` from `public/scripts/sillybunny-editor/tooltip-text.js`, never from `.title`. A settings row reads only `title` and `data-sttt--title` (`TITLE_SELECTOR`), not `data-tooltip`.
 - **Why:** Tooltip extensions such as SillyTavern-Tooltips move `title` to `data-sttt--title`. Menu items then show blank or `[title]…` labels, and rows lose their subtitles.
-- **Guard:** partial: `tests/unit/sillybunny-tooltip-text.test.js`, `tests/unit/extension-row-adapters.test.js`, `tests/unit/extension-rest-adapters.test.js` cover the listed adapters; a new adapter has no test, and `adapters/misc-dialogs.js` still reads `input.title`.
+- **Guard:** partial: `tests/unit/sillybunny-tooltip-text.test.js`, `tests/unit/extension-row-adapters.test.js`, `tests/unit/extension-rest-adapters.test.js` cover the listed adapters; a new adapter has no test.
 
 ## Adopting an upstream control into a row
 
@@ -109,3 +109,9 @@
 - **Rule:** Write `extension_settings.inChatAgents` only in `public/scripts/extensions/in-chat-agents/agent-store.js`. Other code reads it or calls the store.
 - **Why:** A second writer keeps its own copy of `globalSettings` or `autoSeededTemplateIds`, and the next `persistAgentGlobalSettings()` overwrites it.
 - **Guard:** partial: `tests/in-chat-agents-store.test.js` parses `public/script.js` and `public/scripts/**` for writes, `delete`, `Object.assign()` and array mutators, also through a variable, bracket access or `getContext().extensionSettings`. It does not follow an object passed to another function, a write of the whole settings object, or a key imported from another file.
+
+## An extension that restores its own drawer state
+
+- **Rule:** Code that sets the open state of an extension's drawer from the extension's saved state skips a drawer with `data-sb-detail-opened="true"`. The Extensions page opens such a drawer as the body of its subpage and hides its header.
+- **Why:** The saved state shuts the drawer on the next settings event, and nothing on the page can open it again.
+- **Guard:** partial: `tests/bpt-bootstrap-observer.test.js` (Bunny Preset Tools only; another extension that keeps a state of its own is not covered).

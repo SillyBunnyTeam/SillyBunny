@@ -16,7 +16,7 @@
 
 ## Constants copied into a spec
 
-- **Rule:** When a spec needs a timing constant of production code that it cannot import, keep the copy equal and say so in a comment. `tests/chat-scroll-regressions.e2e.js` uses 80 ms, the first entry of `CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS` in `public/script.js`.
+- **Rule:** When a spec needs a timing constant of production code that it cannot import, keep the copy equal and say so in a comment. `tests/chat-scroll-regressions.e2e.js` uses 80 ms, the first entry of `CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS` in `public/scripts/chat-render-lifecycle/scroll-state.js`.
 - **Why:** Another value lets the test pass without the race that it should reproduce.
 - **Guard:** none: no test compares the two values.
 

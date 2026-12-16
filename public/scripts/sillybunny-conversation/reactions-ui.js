@@ -17,6 +17,7 @@ import { getCharacterForAvatar } from './media.js';
 import { registerMessageMenuReactions } from './message-menu.js';
 import { CLICK_SWALLOW_MS, LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from './message-long-press.js';
 import {
+    MAX_DISTINCT_REACTIONS,
     USER_REACTOR,
     describeReactionChip,
     getQuickReactions,
@@ -106,8 +107,7 @@ export function reactConversationMessage(messageId, emoji, { name = '' } = {}) {
     if (status === 'added') {
         rememberReaction(emoji, name);
     } else if (status === 'refused') {
-        // The maintainer words what a message that holds 20 distinct emoji says.
-        toast('info', 'TODO(copy)');
+        toast('info', `A message cannot hold more than ${MAX_DISTINCT_REACTIONS} different emoji.`);
     }
     return status;
 }
@@ -163,7 +163,7 @@ export function createToolbarReactionButtons(message) {
  * Brings the toolbar of a message up to date with the recent reactions, which change without a message changing. Called
  * when the pointer or the focus reaches the message, so that a toolbar nobody looks at costs nothing.
  */
-export function syncToolbarReactions(item) {
+function syncToolbarReactions(item) {
     const buttons = item.querySelectorAll(':scope .sb-conversation-message-actions > .sb-conversation-reaction-button:not(.sb-conversation-reaction-more)');
     if (!buttons.length) {
         return;
@@ -188,7 +188,7 @@ function getPressedKeys(item) {
  * @param {HTMLElement} trigger What opened the menu; the chooser opens at it.
  * @returns {import('../sillybunny-action-menu.js').ActionMenuReaction[]}
  */
-export function buildMenuReactions(item, trigger) {
+function buildMenuReactions(item, trigger) {
     const messageId = item.dataset.messageId || '';
     const mine = getPressedKeys(item);
     const reactions = getQuickReactionRow(MENU_QUICK_SLOTS).map(({ e, n }) => ({
@@ -345,12 +345,18 @@ function openReactionPeople(chipButton) {
 
 const getChip = target => (target instanceof Element ? target.closest(CHIP_SELECTOR) : null);
 
+let unbindReactionChips = null;
+
 /**
  * The commands that open the list of who reacted: the secondary click, the Menu key and Shift+F10, and a long press on a
  * touch screen, which sends no secondary click on every platform. The same list serves all of them, so a chip never needs
  * a hover to say who is behind it.
  */
 export function bindReactionChips() {
+    if (unbindReactionChips) {
+        return unbindReactionChips;
+    }
+
     let press = null;
     // The list was opened by a press that the finger has not left yet.
     let longPressActive = false;
@@ -373,7 +379,7 @@ export function bindReactionChips() {
         cancelPress();
     };
 
-    document.addEventListener('contextmenu', (event) => {
+    const onContextMenu = (event) => {
         const chip = getChip(event.target);
         if (!(chip instanceof HTMLElement)) {
             return;
@@ -391,9 +397,9 @@ export function bindReactionChips() {
         if (!isEndOfLongPress()) {
             openReactionPeople(chip);
         }
-    });
+    };
 
-    window.addEventListener('keydown', (event) => {
+    const onKeyDown = (event) => {
         const isMenuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
         const chip = isMenuKey ? getChip(document.activeElement) : null;
         if (!(chip instanceof HTMLElement)) {
@@ -403,9 +409,9 @@ export function bindReactionChips() {
         event.stopPropagation();
         swallowContextMenuUntil = Date.now() + CLICK_SWALLOW_MS;
         openReactionPeople(chip);
-    }, true);
+    };
 
-    document.addEventListener('pointerdown', (event) => {
+    const onPointerDown = (event) => {
         if (event.pointerType === 'mouse') {
             swallowContextMenuUntil = 0;
             return;
@@ -424,26 +430,51 @@ export function bindReactionChips() {
                 openReactionPeople(chip);
             }, LONG_PRESS_MS),
         };
-    }, { passive: true });
+    };
 
-    document.addEventListener('pointermove', (event) => {
+    const onPointerMove = (event) => {
         if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > LONG_PRESS_SLOP_PX) {
             cancelPress();
         }
-    }, { passive: true });
-    document.addEventListener('pointerup', releasePress, { passive: true });
+    };
+
     // A cancelled press sends no click, so nothing is left to swallow.
-    document.addEventListener('pointercancel', () => {
+    const onPointerCancel = () => {
         longPressActive = false;
         cancelPress();
-    }, { passive: true });
+    };
 
-    window.addEventListener('click', (event) => {
+    const onClick = (event) => {
         if (isEndOfLongPress() && getChip(event.target)) {
             event.preventDefault();
             event.stopImmediatePropagation();
         }
-    }, true);
+    };
+
+    document.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    document.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('pointerup', releasePress, { passive: true });
+    document.addEventListener('pointercancel', onPointerCancel, { passive: true });
+    window.addEventListener('click', onClick, true);
+
+    const teardown = () => {
+        cancelPress();
+        longPressActive = false;
+        document.removeEventListener('contextmenu', onContextMenu);
+        window.removeEventListener('keydown', onKeyDown, true);
+        document.removeEventListener('pointerdown', onPointerDown);
+        document.removeEventListener('pointermove', onPointerMove);
+        document.removeEventListener('pointerup', releasePress);
+        document.removeEventListener('pointercancel', onPointerCancel);
+        window.removeEventListener('click', onClick, true);
+        if (unbindReactionChips === teardown) {
+            unbindReactionChips = null;
+        }
+    };
+    unbindReactionChips = teardown;
+    return teardown;
 }
 
 registerMessageMenuReactions({ buildMenuReactions, syncToolbarReactions, bindReactionChips });

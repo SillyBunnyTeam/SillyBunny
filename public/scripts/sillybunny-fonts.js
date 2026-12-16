@@ -40,17 +40,18 @@ const MAX_TABLES = 256;
 const PRESET_STYLE_ID = 'sb-preset-font-style';
 const IMPORTED_STYLE_ID = 'sb-imported-fonts';
 const GOOGLE_STYLE_ID = 'google-font-style';
-/** Key of the preset stylesheet links; the files themselves are versioned by their own stylesheets. */
-export const PRESET_STYLESHEET_KEY = '20261118q';
 const FONT_STACK_TAIL = '\'Adwaita Sans\', system-ui, sans-serif';
 
-/** The bundled presets: the name that `google_font` stores and the folder under `public/webfonts/`. */
+/**
+ * The bundled presets: the name that `google_font` stores, the folder under `public/webfonts/` and the href of its
+ * stylesheet. Each href is a literal so that `npm run stamp:css` finds it and writes its `?v=` key.
+ */
 export const FONT_PRESETS = Object.freeze([
-    Object.freeze({ name: 'Inter', directory: 'Inter' }),
-    Object.freeze({ name: 'JetBrains Mono', directory: 'JetBrainsMono' }),
-    Object.freeze({ name: 'Roboto', directory: 'Roboto' }),
-    Object.freeze({ name: 'Public Sans', directory: 'PublicSans' }),
-    Object.freeze({ name: 'Source Serif 4', directory: 'SourceSerif4' }),
+    Object.freeze({ name: 'Inter', directory: 'Inter', href: 'webfonts/Inter/stylesheet.css?v=2d34345483' }),
+    Object.freeze({ name: 'JetBrains Mono', directory: 'JetBrainsMono', href: 'webfonts/JetBrainsMono/stylesheet.css?v=2d249aca35' }),
+    Object.freeze({ name: 'Roboto', directory: 'Roboto', href: 'webfonts/Roboto/stylesheet.css?v=d2bde5465b' }),
+    Object.freeze({ name: 'Public Sans', directory: 'PublicSans', href: 'webfonts/PublicSans/stylesheet.css?v=1fa115e189' }),
+    Object.freeze({ name: 'Source Serif 4', directory: 'SourceSerif4', href: 'webfonts/SourceSerif4/stylesheet.css?v=db02cde7a0' }),
 ]);
 
 const FORMAT_BY_EXTENSION = Object.freeze({ woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' });
@@ -166,7 +167,7 @@ export function canonicalFontName(name, fonts) {
  * legacy Google Fonts name.
  * @param {unknown} name
  * @param {FontEntry[]} fonts
- * @returns {{ kind: 'none'|'imported'|'preset'|'google', name: string, preset?: { name: string, directory: string } }}
+ * @returns {{ kind: 'none'|'imported'|'preset'|'google', name: string, preset?: { name: string, directory: string, href: string } }}
  */
 export function resolveFont(name, fonts) {
     const text = String(name ?? '').trim();
@@ -185,7 +186,7 @@ export function buildGoogleFontHref(name) {
 
 /** The href of a preset's stylesheet. */
 export function buildPresetHref(preset) {
-    return `webfonts/${preset.directory}/stylesheet.css?v=${PRESET_STYLESHEET_KEY}`;
+    return preset.href;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -690,8 +691,7 @@ export async function openFontNamingDialog({ fileName, suggestion = guessFromFil
         value: style,
         onChange: value => { style = value; },
     });
-    const { section } = createPrefGroup({ field: 'font-import', subtitle: t`TODO(copy)`, rows: [family, weight, styleRow] });
-    section.querySelector('.ds-pref-group-subtitle')?.setAttribute('data-sb-copy-placeholder', 'true');
+    const { section } = createPrefGroup({ field: 'font-import', subtitle: t`The file has no readable name, so enter the family, weight and style`, rows: [family, weight, styleRow] });
 
     const dialog = openDialog({
         title: t`Import Font`,
@@ -720,10 +720,10 @@ export async function importFontFiles(files, host) {
     let fonts = normalizeFonts(original);
     const added = [];
     const replaced = [];
-    const rejected = file => toastr.error(t`TODO(copy)`, file.name);
+    const rejected = file => toastr.error(t`This file cannot be used as a font.`, file.name);
 
     if (fonts.length + list.length > MAX_FONT_FILES) {
-        toastr.error(t`TODO(copy)`);
+        toastr.error(t`No more than ${MAX_FONT_FILES} font files can be saved.`);
         return [];
     }
 
@@ -740,7 +740,7 @@ export async function importFontFiles(files, host) {
             if (!face) continue;
         }
         if (!listImportedFamilies([...fonts, ...added]).includes(face.family) && listImportedFamilies([...fonts, ...added]).length >= MAX_FONT_FAMILIES) {
-            toastr.error(t`TODO(copy)`);
+            toastr.error(t`No more than ${MAX_FONT_FAMILIES} font families can be saved.`);
             continue;
         }
         if (!await browserAccepts(face.family, bytes, face)) {
@@ -796,7 +796,7 @@ export async function removeFontFamily(family, host) {
     const { openAlert } = await import('./sillybunny-editor/dialog.js');
     const response = await openAlert({
         heading: t`Remove Font`,
-        body: t`TODO(copy)`,
+        body: t`The font file is deleted.`,
         responses: [
             { id: 'cancel', label: t`Cancel` },
             { id: 'delete', label: t`Delete`, appearance: 'destructive' },

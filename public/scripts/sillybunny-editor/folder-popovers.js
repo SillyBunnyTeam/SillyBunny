@@ -10,7 +10,6 @@ import { COLOR_PICKER_CLOSED_EVENT } from '../sillybunny-color-picker.js';
 import { openAlert } from './dialog.js';
 
 export const DEFAULT_FOLDER_COLOR = 'rgba(128, 128, 128, 1)';
-export const PLACEHOLDER_COPY = 'TODO(copy)';
 
 function element(tag, className = '', text = '') {
     const node = document.createElement(tag);
@@ -67,9 +66,6 @@ export function openFolderNamePopover({ trigger, bounds = null, title, submitLab
     const showError = (message) => {
         error.textContent = message;
         error.hidden = false;
-        // A message that is not written yet says so in markup, as the other placeholders do.
-        if (message === PLACEHOLDER_COPY) error.setAttribute('data-sb-copy-placeholder', 'true');
-        else error.removeAttribute('data-sb-copy-placeholder');
     };
     const finish = (result) => {
         if (result === false) return;
@@ -156,13 +152,12 @@ export function openFolderColorPopover({ trigger, bounds = null, value = '', tra
 }
 
 /**
- * Asks whether to delete a folder, with Cancel focused. The body is the placeholder until it is written, and says so in markup.
+ * Asks whether to delete a folder, with Cancel focused.
  * @param {string} body
  * @returns {Promise<boolean>} True when the user chose Delete.
  */
 export async function confirmFolderDelete(body) {
     const bodyNode = element('span', '', body);
-    if (body === PLACEHOLDER_COPY) bodyNode.setAttribute('data-sb-copy-placeholder', 'true');
     const response = await openAlert({
         heading: t`Delete Folder?`,
         bodyNode,

@@ -21,6 +21,8 @@ export function createMoveRunner({ isOpen, load }) {
             if (thisMove === latestMove && isOpen()) {
                 move();
             }
+        }).catch((error) => {
+            console.error('Help move failed while loading the page.', error);
         });
     };
 }

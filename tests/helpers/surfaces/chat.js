@@ -469,7 +469,7 @@ export const surfaces = [
             },
             {
                 // The indicator is built by a generation round of the group, and a send would add a message to the saved group
-                // chat, which the page cannot load again; so the markup of `setGroupTypingIndicator` is set here instead.
+                // chat, which the page cannot load again; so the typing markup from groupSpeakerControls.setTyping is set here instead.
                 id: 'typing',
                 async open(page) {
                     await page.evaluate((name) => {
@@ -483,7 +483,7 @@ export const surfaces = [
         ],
         masks: TRANSCRIPT_MASKS,
         needs: ['group', 'group-chat'],
-        sources: [`${SCRIPTS}/group-chats.js`, 'public/index.html', 'public/style.css'],
+        sources: [`${SCRIPTS}/group-chats.js`, `${SCRIPTS}/group-turn-routing.js`, 'public/index.html', 'public/style.css'],
     },
     {
         id: 'chat.group.transcript',
@@ -505,7 +505,7 @@ export const surfaces = [
         }],
         masks: TRANSCRIPT_MASKS,
         needs: ['group', 'group-chat'],
-        sources: [`${SCRIPTS}/group-chats.js`, ...TRANSCRIPT_SOURCES],
+        sources: [`${SCRIPTS}/group-chats.js`, `${SCRIPTS}/group-turn-routing.js`, ...TRANSCRIPT_SOURCES],
     },
     {
         id: 'chat.conversation.timeline',

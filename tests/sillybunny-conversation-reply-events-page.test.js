@@ -41,6 +41,15 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/consta
     GROUP_ASIDE_RANDOM_CHANCE: 0,
     CONVERSATION_DETAILS_CLOSE_EVENT: 'sb:conversation-details-close',
     CONVERSATION_STORE_KEY: 'sillybunny_conversation',
+    CONVERSATION_KEY_PREFIX: 'sb_conv_thread_',
+    FOLLOWUP_COUNT_PREFIX: 'sb_conv_followup_count_',
+    LAST_AUTO_MESSAGE_PREFIX: 'sb_conv_last_auto_msg_',
+    LAST_PREVIEW_PREFIX: 'sb_conv_last_preview_',
+    LAST_SCHEDULE_TRIGGER_PREFIX: 'sb_conv_last_trigger_',
+    LAST_USER_ACTIVITY_PREFIX: 'sb_conv_last_user_activity_',
+    SCHEDULE_PREFIX: 'sb_conv_schedule_',
+    SETTINGS_KEY_PREFIX: 'sb_conv_settings_',
+    UNREAD_PREFIX: 'sb_conv_unread_',
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-data-browser.js', () => ({
     conversationData: data,
@@ -232,13 +241,13 @@ describe('a reply that the server wrote', () => {
 describe('the notice of a lost reply', () => {
     const item = { id: 'lost-1', conversation: 'conv_2', chat: 'main', member: 'Nova.png', round: ['Orion.png'] };
 
-    test('has a short title and a placeholder for its text, marked as one', () => {
+    test('has a short title and a line that says the server restarted', () => {
         showLostReplyNotice({ item, regenerate: null });
 
         const [content, title, options] = toastr.warning.mock.calls[0];
         expect(title).toBe('Reply lost');
-        expect(content.children[0].textContent).toBe('TODO(copy)');
-        expect(content.children[0].dataset.sbCopyPlaceholder).toBe('true');
+        expect(content.children[0].textContent).toBe('The server restarted before the reply was finished.');
+        expect(content.children[0].dataset.sbCopyPlaceholder).toBeUndefined();
         expect(content.children).toHaveLength(1);
         expect(options).toMatchObject({ escapeHtml: false, timeOut: 0, extendedTimeOut: 0, closeButton: true });
     });
@@ -261,10 +270,10 @@ describe('the notice of a lost reply', () => {
 });
 
 describe('the notice of a failed reply', () => {
-    test('has a short title, and a placeholder for its text', () => {
+    test('has a short title, and a line that says the model returned no reply', () => {
         showFailedReplyNotice({ id: 'gen-1', reason: 'status-500' });
 
-        expect(toastr.error).toHaveBeenCalledWith('TODO(copy)', 'Reply failed', expect.objectContaining({ escapeHtml: true }));
+        expect(toastr.error).toHaveBeenCalledWith('The model did not return a reply.', 'Reply failed', expect.objectContaining({ escapeHtml: true }));
     });
 });
 

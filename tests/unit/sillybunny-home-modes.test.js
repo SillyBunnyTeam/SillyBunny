@@ -1,6 +1,6 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for pure functions. */
 import { describe, expect, test } from '@jest/globals';
-import { DISPLAY_MODES, getVisibleRegions, parseDisplayMode } from '../../public/scripts/sillybunny-home/modes.js';
+import { DISPLAY_MODES, getVisibleRegions, parseDisplayMode } from '../../public/scripts/sillybunny-home/focus.js';
 
 const sorted = regions => [...regions].sort();
 

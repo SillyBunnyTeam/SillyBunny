@@ -9,6 +9,7 @@ import {
     createMobileDocumentPanTouchStart,
     shouldBlockMobileDocumentPan,
 } from '../../public/scripts/mobile-shell-lifecycle/index.js';
+import { stylesheetHref } from '../util/stylesheet-keys.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const publicRoot = path.join(repoRoot, 'public');
@@ -528,7 +529,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
                 stopImmediatePropagation: jest.fn(),
             });
             expect(loadStylesheetAsync).toHaveBeenCalledTimes(1);
-            expect(loadStylesheetAsync).toHaveBeenCalledWith('css/sillybunny-color-picker.css?v=20261126a', { id: 'deferred-color-picker-css' });
+            expect(loadStylesheetAsync).toHaveBeenCalledWith(stylesheetHref('css/sillybunny-color-picker.css'), { id: 'deferred-color-picker-css' });
             expect(linkChildLayer).toHaveBeenCalledTimes(1);
             expect(hostedMenu).not.toBeNull();
             expect(hostedMenu.style.visibility).toBe('hidden');
@@ -552,6 +553,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             expect(indexHtml).not.toMatch(/<link\b[^>]*rel="preload"[^>]*data-sb-deferred-style/);
 
             for (const panelSheet of [
+                'css/sillybunny-settings.css',
                 'css/sillybunny-entity-list.css',
                 'css/sillybunny-character-list.css',
                 'css/sillybunny-character-editor.css',
@@ -559,7 +561,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             ]) {
                 expect(indexHtml).toEqual(expect.stringContaining(`data-sb-panel-style data-sb-href="${panelSheet}`));
             }
-            expect(indexHtml).toContain('data-sb-deferred-style data-sb-href="css/brands.min.css"');
+            expect(indexHtml).toContain(`data-sb-deferred-style data-sb-href="${stylesheetHref('css/brands.min.css')}"`);
         });
 
         test('dynamic-styles.js adopts data-sb-panel-style data-sb-href and data-sb-source-href placeholders in place before css/user.css', async () => {
@@ -601,14 +603,14 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             const entityPlaceholder = new FakeLinkElement({
                 'data-sb-deferred-style': '',
                 'data-sb-panel-style': '',
-                'data-sb-href': 'css/sillybunny-entity-list.css?v=20261118zza',
+                'data-sb-href': stylesheetHref('css/sillybunny-entity-list.css'),
                 'data-sb-media': 'all',
             });
             const hashedPlaceholder = new FakeLinkElement({
                 'data-sb-deferred-style': '',
                 'data-sb-panel-style': '',
                 'data-sb-href': '/frontend-assets/css/sillybunny-character-list-abcdef123456.css',
-                'data-sb-source-href': 'css/sillybunny-character-list.css?v=20261211a',
+                'data-sb-source-href': stylesheetHref('css/sillybunny-character-list.css'),
                 'data-sb-media': 'all',
             });
             const userCss = new FakeLinkElement({ rel: 'stylesheet', href: 'css/user.css' });
@@ -644,10 +646,10 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
 
             const { loadStylesheetAsync } = module.namespace;
 
-            const entityPromise = loadStylesheetAsync('css/sillybunny-entity-list.css?v=20261118zza', { id: 'deferred-entity-list-css' });
+            const entityPromise = loadStylesheetAsync(stylesheetHref('css/sillybunny-entity-list.css'), { id: 'deferred-entity-list-css' });
             expect(headChildren).toEqual([entityPlaceholder, hashedPlaceholder, userCss]);
             expect(entityPlaceholder.id).toBe('deferred-entity-list-css');
-            expect(entityPlaceholder.getAttribute('href')).toBe('css/sillybunny-entity-list.css?v=20261118zza');
+            expect(entityPlaceholder.getAttribute('href')).toBe(stylesheetHref('css/sillybunny-entity-list.css'));
             expect(entityPlaceholder.rel).toBe('stylesheet');
             // WebKit restarts a link's load when its media changes, so the final media is set before the rel that starts the request and never changed after.
             expect(entityPlaceholder.media).toBe('all');
@@ -659,7 +661,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             expect(entityPlaceholder.dataset.sbStyleState).toBe('loaded');
 
             // Compatible with data-sb-source-href (rewritten frontend-assets URLs) too.
-            const listPromise = loadStylesheetAsync('css/sillybunny-character-list.css?v=20261211a', { id: 'deferred-character-list-css' });
+            const listPromise = loadStylesheetAsync(stylesheetHref('css/sillybunny-character-list.css'), { id: 'deferred-character-list-css' });
             expect(headChildren).toEqual([entityPlaceholder, hashedPlaceholder, userCss]);
             expect(hashedPlaceholder.getAttribute('href')).toBe('/frontend-assets/css/sillybunny-character-list-abcdef123456.css');
             expect(hashedPlaceholder.rel).toBe('stylesheet');
@@ -741,7 +743,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
                 media: '',
                 attributes: new Map([
                     ['data-sb-panel-style', ''],
-                    ['data-sb-href', 'css/sillybunny-entity-list.css?v=20261118zza'],
+                    ['data-sb-href', stylesheetHref('css/sillybunny-entity-list.css')],
                     ['data-sb-media', 'all'],
                 ]),
                 getAttribute(name) {
@@ -814,7 +816,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
     });
 
     describe('Conversation Mode lazy-parts startup boundary', () => {
-        test('keeps runtime.js and chrome.js out of static startup imports while index.js stays lightweight', () => {
+        test('keeps runtime.js and chrome.js out of static startup imports while init.js stays lightweight', () => {
             const html = readPublic('index.html');
             expect(html).toContain('<script type="module" src="scripts/sillybunny-conversation.js"></script>');
             expect(html).not.toContain('sillybunny-conversation-boot.js');
@@ -828,7 +830,6 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             const conversationDir = path.join(publicRoot, 'scripts', 'sillybunny-conversation');
 
             expect(eager.has(path.join(publicRoot, 'scripts', 'sillybunny-conversation.js'))).toBe(true);
-            expect(eager.has(path.join(conversationDir, 'index.js'))).toBe(true);
             expect(eager.has(path.join(conversationDir, 'init.js'))).toBe(true);
             expect(eager.has(path.join(conversationDir, 'lazy-parts.js'))).toBe(true);
 
@@ -839,12 +840,12 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
         });
 
         test('routes runtime.js and chrome.js through lazy-parts.js dynamic imports and keeps welcome-screen on loadConversationWelcomeChats', () => {
-            const indexSource = readPublic('scripts', 'sillybunny-conversation', 'index.js');
+            const initSource = readPublic('scripts', 'sillybunny-conversation', 'init.js');
             const lazyPartsSource = readPublic('scripts', 'sillybunny-conversation', 'lazy-parts.js');
             const welcomeSource = readPublic('scripts', 'welcome-screen.js');
 
-            expect(indexSource).not.toMatch(/from\s+['"]\.\/(?:runtime|chrome)\.js['"]/);
-            expect(indexSource).toContain('from \'./lazy-parts.js\'');
+            expect(initSource).not.toMatch(/from\s+['"]\.\/(?:runtime|chrome)\.js['"]/);
+            expect(initSource).toContain('from \'./lazy-parts.js\'');
             expect(lazyPartsSource).not.toMatch(/(?:^|\n)\s*import\s+[^('"]*from\s+['"]\.\/(?:runtime|chrome)\.js['"]/);
             expect(lazyPartsSource).toContain('import(\'./runtime.js\')');
             expect(lazyPartsSource).toContain('import(\'./chrome.js\')');

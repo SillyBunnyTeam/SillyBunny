@@ -31,3 +31,9 @@
 - **Rule:** Pass an attachment or image URL from a chat record through `toSafeAttachmentUrl()` before it reaches `href` or `src`. Keep `safe-url.js` free of imports.
 - **Why:** A record can hold `javascript:`, `vbscript:` or `data:` links. An import there breaks prompt tests that mock `constants.js`.
 - **Guard:** `tests/sillybunny-conversation-details-logic.test.js` (the function and its callers in the details logic), `tests/sillybunny-conversation-url-sinks.test.js` (every `src` and `href` of the mode is gated or listed), `tests/sillybunny-conversation-focus-and-popovers.test.js` (the attachments and the picture in the timeline).
+
+## Interpolated names in callGenericPopup strings
+
+- **Rule:** Escape any user- or theme-supplied name with `escapeHtml()` from `public/scripts/utils.js` before interpolating it into a string passed to `callGenericPopup()`, because the popup renders string input as HTML.
+- **Why:** An unescaped name with angle brackets or quotes injects markup into the confirmation dialog.
+- **Guard:** partial: `tests/theme-custom-css-import.test.js` (covers the theme switch confirmation only; other callers are untested)

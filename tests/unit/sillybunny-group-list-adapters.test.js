@@ -275,7 +275,7 @@ describe('group rows on the shared factory', () => {
         const page = rows.nextElementSibling;
         expect(rows.childElementCount).toBe(0);
         expect(page.matches('.sb-status-page.sb-status-page--compact[data-state="empty"]')).toBe(true);
-        expect(page.querySelector('h3').textContent).toBe('Group is empty.');
+        expect(page.querySelector('h3').textContent).toBe('Empty Group');
 
         mocks.groupEditor.beginGroupEditorLoad.mockReturnValue('reconciled');
         groupChats.select_group_chats('group-1', false);
@@ -879,10 +879,13 @@ describe('group-editor opening boundary', () => {
         expect(staleApp.groupChats.openGroupId).toBe('group-1');
 
         let current = true;
-        document.getElementById('rm_group_chats_block').getClientRects = () => [];
-        staleApp.mocks.utils.delay.mockImplementation(async () => { current = false; });
-        await expect(staleApp.groupChats.openGroupEditor('group-2', { isCurrent: () => current })).resolves.toBe(false);
-        expect(staleApp.mocks.utils.delay).toHaveBeenCalledTimes(1);
+        const root = document.getElementById('rm_group_chats_block');
+        root.getClientRects = () => [];
+        const pendingOpen = staleApp.groupChats.openGroupEditor('group-2', { isCurrent: () => current });
+        current = false;
+        root.style.display = 'flex';
+        await expect(pendingOpen).resolves.toBe(false);
+        expect(staleApp.mocks.utils.delay).not.toHaveBeenCalled();
 
         let finishFlush;
         const switchApp = await setupGroupApp({ groups: twoGroups, openGroup: 'group-1', selectEditor: 'group-1' });

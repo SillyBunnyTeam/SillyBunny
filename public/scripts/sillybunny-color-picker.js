@@ -10,7 +10,7 @@ const PICKER_SELECTOR = 'toolcool-color-picker';
 export const COLOR_PICKER_CLOSED_EVENT = 'sb-color-picker-closed';
 const MENU_ID = 'sb-color-picker-menu';
 const COLOR_PICKER_STYLESHEET = Object.freeze({
-    href: 'css/sillybunny-color-picker.css?v=20261126a',
+    href: 'css/sillybunny-color-picker.css?v=011ddeeb28',
     id: 'deferred-color-picker-css',
 });
 const MARGIN = 12;

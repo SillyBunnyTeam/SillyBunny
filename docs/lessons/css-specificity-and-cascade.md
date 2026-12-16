@@ -1,6 +1,6 @@
 # CSS specificity, cascade and upstream rules
 
-**Read this when you change:** `public/css/**`, `public/style.css`, `public/css/sillybunny-theme.css`, `public/css/sillybunny-tabs.css`, `public/css/sillybunny-editor-shell.css`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-windows.css`, `public/css/sillybunny-paper-theme.css`.
+**Read this when you change:** `public/css/**`, `public/style.css`, `public/css/sillybunny-theme.css`, `public/css/sillybunny-tabs.css`, `public/css/sillybunny-theme/**`, `public/css/sillybunny-tabs/**`, `public/css/sillybunny-settings/**`, `public/css/sillybunny-editor-shell.css`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-windows.css`, `public/css/sillybunny-paper-theme.css`.
 
 ## `hidden` loses to a `display` rule
 
@@ -37,6 +37,12 @@
 - **Rule:** In the mode, build a heading inside a surface that `sillybunny-theme.css` styles by element (`h3` outside `.popup`, `.sb-dialog`, `#chat`, `.sb-action-menu`) as a `div`. Name the group with `aria-labelledby`.
 - **Why:** The `h3` rule draws a border, a radius and padding that a class selector does not beat, and the header looks boxed.
 - **Guard:** none: the chooser builds `div`s (`emoji-chooser-view.js`), and no test checks the element name.
+
+## Theme rules for bare headings in a window
+
+- **Rule:** Give a heading of a SillyBunny window (`h1` to `h4`) a class rule that sets `border`, `padding`, `background` and `color`, as `.sbHelpPageTitle` and the release-notes headings do in `sillybunny-windows.css`.
+- **Why:** Most bundled themes' custom CSS gives every `h3` a 5px bar and the accent colour, and the exemption in `sillybunny-theme.css` does not reach that CSS.
+- **Guard:** partial: `tests/home-windows.e2e.js` (Help titles and sub-headings only)
 
 ## A rule scoped to a container that the element can leave
 
@@ -103,3 +109,9 @@
 - **Rule:** Reset `text-shadow: none` on a surface root and on its descendants (`#top-bar, #top-bar *`), never on the root alone. A new SillyBunny shell surface joins the list in `public/css/sillybunny-theme.css`.
 - **Why:** Upstream's `* { text-shadow }` gives every element its own halo, so an inherited reset loses to it.
 - **Guard:** partial: `tests/shell-text-shadow.e2e.js` (Home, top bar title, toast); a new surface has no guard.
+
+## The order of the parts is the order of the cascade
+
+- **Rule:** Put a rule in the part of its concept, numbered after the rules it must beat. Before you move a rule to another part, compare the computed styles of the surfaces it styles.
+- **Why:** The parts join in number order, and a rule of equal specificity wins by coming later, so a moved rule can win or lose against a rule it tied with.
+- **Guard:** partial: `tests/unit/compose-stylesheets.test.js` (the join keeps the order); no test compares computed styles.

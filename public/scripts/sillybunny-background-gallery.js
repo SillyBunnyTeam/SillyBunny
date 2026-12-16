@@ -29,17 +29,16 @@ import {
 } from './sillybunny-folders.js';
 
 const SCOPE = 'backgrounds';
-const PLACEHOLDER_COPY = 'TODO(copy)';
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_SLOP = 8;
 // A touch long press ends with a `contextmenu` event on some browsers, a moment after the finger lifts.
 const TOUCH_GRACE_MS = 800;
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=20261211k7', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-    { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-background-gallery.css?v=20261127a', id: 'deferred-background-gallery-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-background-gallery.css?v=7c6b571b6a', id: 'deferred-background-gallery-css' },
 ];
 
 /** @type {ReturnType<typeof attachBackgroundGallery>|null} */
@@ -276,8 +275,6 @@ export function buildBackgroundImageMap(images) {
     }
     return map;
 }
-
-export const indexBackgroundImages = buildBackgroundImageMap;
 
 function getActiveImageMap(images) {
     const hookMap = hooks?.getImageMap?.();
@@ -776,9 +773,8 @@ async function deleteSelected(keys) {
     if (!keys.length || bulkBusy) return;
     bulkBusy = true;
     try {
-        // HUMAN: replace, the bulk delete confirmation; the count stays explicit.
-        const text = `${PLACEHOLDER_COPY} ${folderCountLabel(keys.length, SCOPE)}`;
-        if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete`, copyPlaceholder: true })) return;
+        const text = keys.length === 1 ? t`Delete this background? This cannot be undone.` : t`Delete ${keys.length} backgrounds? This cannot be undone.`;
+        if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete` })) return;
         const { failed } = await hooks.deleteBackgrounds(keys);
         selection.exit();
         if (failed.length) globalThis.toastr?.error(failed.join(', '), t`Delete failed`);

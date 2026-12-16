@@ -361,8 +361,11 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
         { file: 'sampling-panel.js', factory: 'createSamplingPanelController' },
         { file: 'backend-panels.js', factory: 'createBackendPanelsController' },
         { file: 'importer-ui.js', factory: 'createImporterUiController' },
+        { file: 'interface-settings-ui.js', factory: 'createInterfaceSettingsUiController' },
+        { file: 'character-panel.js', factory: 'createCharacterPanelController' },
         { file: 'chat-actions-search.js', factory: 'createChatActionsSearchController' },
         { file: 'universal-search-panel.js', factory: 'createUniversalSearchController' },
+        { file: 'persona-picker.js', factory: 'createPersonaPickerController' },
     ];
 
     test('shrinks eager public/scripts/sillybunny-tabs.js boot chunk by >120 KiB from the ~579 KiB monolith', () => {
@@ -518,7 +521,7 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
             const loadUniversalSearchController = failingLoader();
             const compiled = compileShell(['prepareShellSearch'], {
                 loadUniversalSearchController,
-                sbState: { shells: {} },
+                sbShells: {},
                 Promise,
                 Object,
                 Array,
@@ -619,11 +622,13 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
 
     test('preserves PR #1030 prompt-caching wiring, eager revealSetting helpers, chat sidebar race guard, and error logging', () => {
         const backendPanelsSource = readRepoFile('public', 'scripts', 'sillybunny-tabs', 'backend-panels.js');
+        const settingsContentSource = readRepoFile('public', 'scripts', 'sillybunny-settings-content.js');
 
         // PR #1030 prompt-caching wiring must survive the backend-panels split.
         expect(tabsSource).toContain('refreshPresets() {');
         expect(tabsSource).toContain('if (prompting?.panel instanceof HTMLElement) updatePromptingPanel(prompting.panel);');
-        expect(backendPanelsSource).toContain('\'sb-openai-prompt-caching\'');
+        expect(settingsContentSource).toContain('\'sb-openai-prompt-caching\'');
+        expect(backendPanelsSource).toContain('SB_OPENAI_PROMPTING_ORDER');
 
         // revealSetting / revealBackendGroup helpers stay inline so they work before Universal Search opens.
         expect(tabsSource).toContain('function expandHiddenAccordions(');
@@ -638,6 +643,6 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
         expect(tabsSource).toContain('if (token !== chatSidebarOpenRequestToken || !getChatbarState().sidebarOpen)');
 
         // Lazy sub-module loads log failures instead of swallowing rejections silently.
-        expect(tabsSource).not.toMatch(/load(?:SamplingPanel|BackendPanels|ChatActionsSearch|UniversalSearch)Controller\(\)[\s\S]{0,240}\.catch\(\(\) => \{\s*\}\)/);
+        expect(tabsSource).not.toMatch(/load(?:SamplingPanel|BackendPanels|InterfaceSettingsUi|CharacterPanel|ChatActionsSearch|UniversalSearch)Controller\(\)[\s\S]{0,240}\.catch\(\(\) => \{\s*\}\)/);
     });
 });

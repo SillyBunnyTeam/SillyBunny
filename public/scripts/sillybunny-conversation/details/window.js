@@ -109,7 +109,10 @@ function pushPage(current, id, args = {}) {
         const committed = spec.responses && response !== 'cancel' && response !== 'back' && response !== 'close';
         spec.dispose?.();
         releaseRowIds(spec.content);
-        current.pages.splice(current.pages.indexOf(entry), 1);
+        const index = current.pages.indexOf(entry);
+        if (index !== -1) {
+            current.pages.splice(index, 1);
+        }
         if (committed && spec.onResponse) {
             try {
                 Promise.resolve(spec.onResponse(response)).catch((error) => {
@@ -163,7 +166,10 @@ function pushPicture(current, { title, src, kind = 'image', alt = '', onRemove =
     const entry = { handle, spec: { content: body } };
     current.pages.push(entry);
     handle.closed.then(() => {
-        current.pages.splice(current.pages.indexOf(entry), 1);
+        const index = current.pages.indexOf(entry);
+        if (index !== -1) {
+            current.pages.splice(index, 1);
+        }
     });
     return handle;
 }

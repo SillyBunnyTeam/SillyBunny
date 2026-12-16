@@ -371,9 +371,6 @@ describe('bottom sheets and the safe area', () => {
             isActionMenuOpen: () => false,
             openActionMenu: () => {},
         }));
-        await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-conversation/message-menu.js'), () => ({
-            initializeConversationMessageMenu: () => {},
-        }));
         await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-motion.js'), () => ({
             animateIn: () => null,
             MOTION_FAST: 120,

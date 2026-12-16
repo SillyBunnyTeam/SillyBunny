@@ -3,7 +3,7 @@
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for DOM helpers. */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { beginPanelLifetime } from '../../public/scripts/sillybunny-home/panel-lifetime.js';
+import { beginPanelLifetime } from '../../public/scripts/sillybunny-home/footer-fit.js';
 
 /** Waits for the callbacks of a MutationObserver. */
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));

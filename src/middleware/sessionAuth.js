@@ -3,7 +3,7 @@ import storage from 'node-persist';
 import { RateLimiterMemory, RateLimiterRes } from 'rate-limiter-flexible';
 
 import { color, getConfigValue } from '../util.js';
-import { getAllUserHandles, toKey, getPasswordHash } from '../users.js';
+import { getAllUserHandles, toKey, getPasswordHash, getAccountVersion, timingSafeEqualStrings } from '../users.js';
 import { getIpAddress, retryAfter } from '../express-common.js';
 import getWhitelistMiddleware from './whitelist.js';
 import hostWhitelistMiddleware from './hostWhitelist.js';
@@ -12,8 +12,12 @@ const SESSION_DURATION_MS = getConfigValue('sessionAuth.durationMinutes', 480, '
 const SESSION_AUTH_ENABLED = getConfigValue('sessionAuth.enabled', false, 'boolean');
 const PREFER_REAL_IP_HEADER = !!getConfigValue('rateLimiting.preferRealIpHeader', false, 'boolean');
 const LOGIN_ATTEMPTS = getConfigValue('rateLimiting.basicAuthMaxAttempts', 5, 'number');
+// SillyBunny: bound active in-memory Bearer tokens and prune expired entries so repeated logins cannot exhaust memory.
+const MAX_ACTIVE_SESSIONS = 1000;
+const SESSION_PRUNE_INTERVAL = 64;
+let createsSincePrune = 0;
 
-/** @type {Map<string, {username: string, expires: number}>} */
+/** @type {Map<string, {username: string, expires: number, accountVersion: string | null}>} */
 const sessions = new Map();
 
 const loginLimiter = new RateLimiterMemory({
@@ -22,25 +26,53 @@ const loginLimiter = new RateLimiterMemory({
 });
 
 /**
+ * @param {number} [now] Current timestamp in milliseconds
+ */
+function pruneExpiredSessions(now = Date.now()) {
+    for (const [token, session] of sessions) {
+        if (now > session.expires) {
+            sessions.delete(token);
+        }
+    }
+}
+
+/**
  * Creates a new session for the given username.
  * @param {string} username
+ * @param {string | null} [accountVersion=null] Account version bound to per-user Bearer sessions
  * @returns {string} Session token
  */
-export function createSession(username) {
+export function createSession(username, accountVersion = null) {
+    const now = Date.now();
+    createsSincePrune += 1;
+    if (sessions.size >= MAX_ACTIVE_SESSIONS || createsSincePrune >= SESSION_PRUNE_INTERVAL) {
+        pruneExpiredSessions(now);
+        createsSincePrune = 0;
+    }
+    // SillyBunny: evict oldest sessions when full so the in-memory token table stays bounded.
+    while (sessions.size >= MAX_ACTIVE_SESSIONS) {
+        const oldestToken = sessions.keys().next().value;
+        if (oldestToken === undefined) {
+            break;
+        }
+        sessions.delete(oldestToken);
+    }
+
     const token = crypto.randomBytes(48).toString('base64url');
     sessions.set(token, {
         username,
-        expires: Date.now() + SESSION_DURATION_MS,
+        expires: now + SESSION_DURATION_MS,
+        accountVersion,
     });
     return token;
 }
 
+// SillyBunny: deny Bearer tokens immediately after an account is disabled, deleted, or has its password changed.
 /**
- * Validates a session token and returns the session if valid.
- * @param {string} token
- * @returns {{username: string, expires: number}|null}
+ * @param {string} token Session token
+ * @returns {Promise<{username: string, expires: number}|null>}
  */
-export function validateSession(token) {
+export async function validateActiveSession(token) {
     const session = sessions.get(token);
     if (!session) {
         return null;
@@ -49,7 +81,24 @@ export function validateSession(token) {
         sessions.delete(token);
         return null;
     }
-    return session;
+
+    if (usesAccountPasswords()) {
+        /** @type {import('../users.js').User} */
+        const user = await storage.getItem(toKey(session.username));
+        if (!user || !user.enabled) {
+            sessions.delete(token);
+            return null;
+        }
+        if (session.accountVersion !== null && !timingSafeEqualStrings(session.accountVersion, getAccountVersion(user))) {
+            sessions.delete(token);
+            return null;
+        }
+    }
+
+    return {
+        username: session.username,
+        expires: session.expires,
+    };
 }
 
 /**
@@ -58,6 +107,26 @@ export function validateSession(token) {
  */
 export function destroySession(token) {
     sessions.delete(token);
+}
+
+// SillyBunny: cut off existing Bearer sessions immediately when credentials rotate or access is revoked.
+/**
+ * @param {string} handle Account handle
+ * @returns {number} Number of revoked sessions
+ */
+export function invalidateUserBearerSessions(handle) {
+    if (typeof handle !== 'string' || !handle) {
+        return 0;
+    }
+
+    let removed = 0;
+    for (const [token, session] of sessions) {
+        if (session.username === handle) {
+            sessions.delete(token);
+            removed += 1;
+        }
+    }
+    return removed;
 }
 
 /**
@@ -99,10 +168,37 @@ function matchesConfiguredUser(username, password) {
         return false;
     }
 
-    const digest = value => crypto.createHash('sha256').update(value).digest();
-    const usernameMatches = crypto.timingSafeEqual(digest(username), digest(configured.username));
-    const passwordMatches = crypto.timingSafeEqual(digest(password), digest(configured.password));
+    const usernameMatches = timingSafeEqualStrings(username, configured.username);
+    const passwordMatches = timingSafeEqualStrings(password, configured.password);
     return usernameMatches && passwordMatches;
+}
+
+/**
+ * Checks credentials and returns the matching account version when per-user accounts are active.
+ * @param {string} username
+ * @param {string} password
+ * @returns {Promise<{valid: boolean, accountVersion: string | null}>}
+ */
+async function authenticateCredentials(username, password) {
+    if (typeof username !== 'string' || typeof password !== 'string') {
+        return { valid: false, accountVersion: null };
+    }
+
+    if (!usesAccountPasswords()) {
+        return { valid: matchesConfiguredUser(username, password), accountVersion: null };
+    }
+
+    const userHandles = await getAllUserHandles();
+    for (const userHandle of userHandles) {
+        if (username === userHandle) {
+            const user = await storage.getItem(toKey(userHandle));
+            // SillyBunny: compare password hashes in constant time and bind sessions to the current account version.
+            if (user && user.enabled && user.password && timingSafeEqualStrings(user.password, getPasswordHash(password, user.salt))) {
+                return { valid: true, accountVersion: getAccountVersion(user) };
+            }
+        }
+    }
+    return { valid: false, accountVersion: null };
 }
 
 /**
@@ -113,24 +209,8 @@ function matchesConfiguredUser(username, password) {
  * @returns {Promise<boolean>}
  */
 export async function validateCredentials(username, password) {
-    if (typeof username !== 'string' || typeof password !== 'string') {
-        return false;
-    }
-
-    if (!usesAccountPasswords()) {
-        return matchesConfiguredUser(username, password);
-    }
-
-    const userHandles = await getAllUserHandles();
-    for (const userHandle of userHandles) {
-        if (username === userHandle) {
-            const user = await storage.getItem(toKey(userHandle));
-            if (user && user.enabled && user.password && user.password === getPasswordHash(password, user.salt)) {
-                return true;
-            }
-        }
-    }
-    return false;
+    const result = await authenticateCredentials(username, password);
+    return result.valid;
 }
 
 /**
@@ -148,13 +228,13 @@ async function handleLogin(request, response) {
         const ip = getIpAddress(request, PREFER_REAL_IP_HEADER);
         await loginLimiter.consume(ip);
 
-        const valid = await validateCredentials(username, password);
-        if (!valid) {
+        const auth = await authenticateCredentials(username, password);
+        if (!auth.valid) {
             return response.status(401).json({ error: 'Invalid credentials.' });
         }
 
         await loginLimiter.delete(ip);
-        const token = createSession(username);
+        const token = createSession(username, auth.accountVersion);
         return response.json({ token });
     } catch (error) {
         if (error instanceof RateLimiterRes) {

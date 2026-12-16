@@ -1,0 +1,36 @@
+/* ── Topbar search and mode buttons ─────────────────────────────────────── */
+
+#sb-topbar-search-toggle,
+#sb-mode-toggle {
+    flex-shrink: 0;
+}
+
+/* The unread count of Conversation Mode on the chat mode button (`syncModeToggleButton()`) and on the Conversation item of
+   its menu: a small Accent pill with the ink of a solid Accent fill, as the counts of the conversation list. The proxy button
+   clips its content, so this one lets the badge hang over its corner. A badge is drawn only while the workspace is closed. */
+#sb-mode-toggle {
+    overflow: visible;
+}
+
+.sb-mode-badge {
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: 16px;
+    block-size: 16px;
+    padding-inline: 3px;
+    border-radius: var(--sb-radius-pill);
+    background: var(--sb-accent);
+    color: var(--sb-on-solid-accent);
+    font-size: var(--sb-type-caption);
+    font-weight: var(--sb-weight-title);
+    line-height: 1;
+    pointer-events: none;
+}
+
+#sb-mode-toggle > .sb-mode-badge {
+    position: absolute;
+    inset-block-start: -1px;
+    inset-inline-end: -3px;
+}
+

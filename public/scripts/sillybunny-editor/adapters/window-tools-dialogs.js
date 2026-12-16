@@ -97,17 +97,20 @@ export function adaptSamplerSelectList(source) {
         selectAll.row.querySelector('.ds-row-label').dataset.i18n = 'Select All';
 
         const updateSelectAll = () => {
-            const selectedCount = inputs.filter(sampler => sampler.checked).length;
-            selectAll.control.checked = selectedCount === inputs.length;
-            selectAll.control.indeterminate = selectedCount > 0 && selectedCount < inputs.length;
+            const enabled = inputs.filter(sampler => !sampler.disabled);
+            const selectedCount = enabled.filter(sampler => sampler.checked).length;
+            selectAll.control.disabled = enabled.length === 0;
+            selectAll.control.checked = enabled.length > 0 && selectedCount === enabled.length;
+            selectAll.control.indeterminate = selectedCount > 0 && selectedCount < enabled.length;
         };
         const synchronizeSamplers = () => {
             const checked = selectAll.control.checked;
             for (const sampler of inputs) {
-                if (sampler.checked === checked) continue;
+                if (sampler.disabled || sampler.checked === checked) continue;
                 sampler.checked = checked;
                 sampler.dispatchEvent(new Event('change', { bubbles: true }));
             }
+            updateSelectAll();
         };
 
         selectAll.control.addEventListener('change', synchronizeSamplers);

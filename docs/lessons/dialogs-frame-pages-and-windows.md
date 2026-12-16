@@ -79,3 +79,15 @@
 - **Rule:** `replaceWith()`, `remove()` and `append()` into another parent blur a focused node. Code that moves a focused title or button focuses it again afterwards; use `dialog.adoptTitle()` for a title.
 - **Why:** The focus falls to the page, and a keyboard user tabs through the page behind the dialog. The chat actions sheet did it twice.
 - **Guard:** `tests/unit/sillybunny-dialog.test.js` (`adoptTitle …`), `tests/sillybunny-mobile-overlays.e2e.js` (the chat actions sheet), `tests/persona-editor.e2e.js` (the property sheet)
+
+## Scrollable boxes inside a flex-column dialog page
+
+- **Rule:** Give a horizontally scrolling box inside a flex-column page `flex: none`, set `overflow-wrap: normal` and `word-break: normal` on table cells, and add `tabindex="0"` with a region label so keyboard users can scroll it.
+- **Why:** Without `flex: none` the box collapses to 1px when the page scrolls, inherited `overflow-wrap: anywhere` crushes columns, and Safari cannot focus it without `tabindex="0"`.
+- **Guard:** partial: `tests/help-layout.e2e.js`, `tests/unit/help-sync.test.js` (Chromium only; Safari keyboard Tab behaviour is untested)
+
+## Keycaps inside tinted boxes and inline text
+
+- **Rule:** Inside a tinted note or table, drop a keycap's translucent fill and draw a 1px `--sb-shell-border` ring beside its lower edge. Give inline topic keycaps `line-height: 1.2` and `0.08em` block padding to fit inside `--sb-line-body`.
+- **Why:** A 10% body-ink fill over a tint drops contrast under 4.5:1 on bundled themes, and a taller inline keycap inflates paragraph line spacing.
+- **Guard:** `tests/help-topic-theme-contrast.test.js`, `tests/help-layout.e2e.js`

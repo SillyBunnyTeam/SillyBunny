@@ -18,8 +18,12 @@ const HELP = `${OPEN_HOSTS} .sbHelpDialog`;
 const SHORTCUTS = `${OPEN_HOSTS} .sbShortcutsDialog`;
 const MODE_TOGGLE = '#sb-mode-toggle';
 
-/** The first copy slot of a topic body. */
-const topicBody = (page, id) => page.locator(`${HELP} [data-sb-copy-slot="HELP-TOPIC-${id}"]`);
+/**
+ * The first heading of a topic page's body. Every topic's template has one, and a status page has none. A body heading is an
+ * `h4` under the page's own `h3` title, and an `h3` on a pushed phone page, which has no title heading.
+ */
+const BODY_HEADING = ':is(h3, h4):not(.sbHelpPageTitle)';
+const topicBody = (page, id) => page.locator(`${HELP} .sbHelpPage[data-sb-help-view="topic"][data-sb-help-id="${id}"] > ${BODY_HEADING}`).first();
 
 const TOPIC_PAGE = '.sbHelpPage[data-sb-help-view="topic"]';
 
@@ -40,26 +44,26 @@ async function openConnectTopic(page) {
 }
 
 /**
- * Records how topic pages enter the document. A page that has its body in place enters once, with the slot inside
- * it. A slot that enters on its own was swapped in after the page.
+ * Records how topic pages enter the document. A page that has its body in place enters once, with the body's headings
+ * inside it. A heading that enters on its own was swapped in after the page.
  */
 async function watchTopicPages(page) {
-    await page.evaluate(() => {
+    await page.evaluate((bodyHeading) => {
         const pageSelector = '.sbHelpPage[data-sb-help-view="topic"]';
-        const slotSelector = '[data-sb-copy-slot^="HELP-TOPIC-"]:not([data-sb-copy-slot$="-DESC"])';
+        const slotSelector = `${pageSelector} > ${bodyHeading}`;
         window.__topicPageEvents = [];
         new MutationObserver((records) => {
             for (const node of records.flatMap(record => [...record.addedNodes])) {
                 if (!(node instanceof Element)) continue;
                 const topicPage = node.matches(pageSelector) ? node : node.querySelector(pageSelector);
                 if (topicPage) {
-                    window.__topicPageEvents.push({ event: 'page', id: topicPage.dataset.sbHelpId, slot: topicPage.querySelector(slotSelector) !== null });
+                    window.__topicPageEvents.push({ event: 'page', id: topicPage.dataset.sbHelpId, slot: topicPage.querySelector(`:scope > ${bodyHeading}`) !== null });
                 } else if (node.matches(slotSelector) || node.querySelector(slotSelector)) {
                     window.__topicPageEvents.push({ event: 'slot-after-page' });
                 }
             }
         }).observe(document.body, { childList: true, subtree: true });
-    });
+    }, BODY_HEADING);
 }
 
 /**
@@ -320,6 +324,48 @@ for (const { name, options } of VIEWPORTS) {
                 await expect(note).toHaveCount(1);
                 await expect(note).toHaveText(SHORTCUTS_COPY.formattingNote);
                 await expect(note).not.toHaveAttribute('data-sb-copy-placeholder', /.*/);
+            });
+
+            sizeFreeTest('a key of Keyboard Shortcuts is libadwaita\'s keycap, with a lower edge that is lighter on the light tone', async ({ page }) => {
+                await page.keyboard.press('Control+?');
+                const window = page.locator(SHORTCUTS);
+                await expect(window).toBeVisible({ timeout: 15_000 });
+
+                const read = () => window.locator('kbd.sbKeys > kbd', { hasText: /^\?$/ }).evaluate((key) => {
+                    const style = getComputedStyle(key);
+                    const row = key.closest('.ds-row').getBoundingClientRect();
+                    const probe = document.createElement('div');
+                    probe.style.cssText = 'position:absolute;visibility:hidden;border-radius:var(--sb-radius-inner);background-color:var(--sb-raised-bg);padding-left:var(--spacing-xs)';
+                    key.closest('dialog').append(probe);
+                    const expected = getComputedStyle(probe);
+                    const look = {
+                        radius: [style.borderTopLeftRadius, expected.borderTopLeftRadius],
+                        fill: [style.backgroundColor, expected.backgroundColor],
+                        padding: [[style.paddingLeft, style.paddingRight], [expected.paddingLeft, expected.paddingLeft]],
+                        minWidth: style.minWidth,
+                        width: key.getBoundingClientRect().width,
+                        edge: style.boxShadow,
+                        keyHeight: key.getBoundingClientRect().height,
+                        rowHeight: row.height,
+                    };
+                    probe.remove();
+                    return look;
+                });
+
+                const dark = await read();
+                expect(dark.radius[0]).toBe(dark.radius[1]);
+                expect(dark.fill[0]).toBe(dark.fill[1]);
+                expect(dark.padding[0]).toEqual(dark.padding[1]);
+                expect(dark.minWidth).toBe('20px');
+                expect(dark.width, 'a short key is its minimum width and its padding, as in libadwaita').toBeCloseTo(32, 0);
+                expect(dark.edge).toMatch(/ 0px -2px 0px 0px inset$/);
+                expect(dark.keyHeight, 'a key fits inside its row').toBeLessThan(dark.rowHeight);
+                const alpha = edge => Number(/ \/ ([\d.]+)\)/.exec(edge)?.[1] ?? 1);
+                await page.evaluate(() => { document.documentElement.dataset.sbSurfaceTone = 'light'; });
+                const light = await read();
+                expect(light.edge).toMatch(/ 0px -2px 0px 0px inset$/);
+                expect(alpha(dark.edge)).toBeCloseTo(0.36, 2);
+                expect(alpha(light.edge)).toBeCloseTo(0.07, 2);
             });
 
             sizeFreeTest('Keyboard Shortcuts has a search that filters the rows by label and by key, hides a group with no row, and shows a status page when nothing matches', async ({ page }) => {
@@ -589,15 +635,15 @@ for (const { name, options } of VIEWPORTS) {
                 await boot(page);
             });
 
-            test('a topic page shows the body of its template, which is still copy that is missing', async ({ page }) => {
+            test('a topic page shows the written body of its template, with no copy placeholder', async ({ page }) => {
                 const requested = page.waitForRequest(request => new URL(request.url()).pathname === '/scripts/templates/help/connect-to-a-model.html');
                 await openConnectTopic(page);
 
                 await requested;
                 const body = topicBody(page, 'connect-to-a-model');
                 await expect(body).toHaveCount(1);
-                await expect(body).toHaveText('TODO(copy)');
-                await expect(body).toHaveAttribute('data-sb-copy-placeholder', 'true');
+                await expect(body).toHaveText('Before You Start');
+                await expect(page.locator(`${HELP} ${TOPIC_PAGE} [data-sb-copy-placeholder]`)).toHaveCount(0);
             });
 
             test('the text of a topic page comes from the file of its template', async ({ page }) => {
@@ -627,27 +673,40 @@ for (const { name, options } of VIEWPORTS) {
                 await expect(page.locator(TOPIC_PAGE)).toHaveCount(0);
                 release();
 
-                await expect(topicBody(page, 'connect-to-a-model')).toHaveText('TODO(copy)');
+                await expect(topicBody(page, 'connect-to-a-model')).toHaveText('Before You Start');
                 await settle(page);
                 expect(await page.evaluate(() => window.__topicPageEvents)).toEqual([{ event: 'page', id: 'connect-to-a-model', slot: true }]);
             });
 
-            test('a template that does not load leaves the placeholder of the topic, and the failure is logged', async ({ page }) => {
+            test('a template that does not load shows Topic Not Loaded, the failure is logged, and Try Again shows the body once the template loads', async ({ page }) => {
                 const errors = [];
                 page.on('console', (message) => {
                     if (message.type() === 'error') errors.push(message.text());
                 });
-                await page.route('**/scripts/templates/help/connect-to-a-model.html', route => route.abort());
+                let reachable = false;
+                await page.route('**/scripts/templates/help/connect-to-a-model.html', route => (reachable ? route.fallback() : route.abort()));
                 await watchTopicPages(page);
 
                 await openConnectTopic(page);
 
-                const body = topicBody(page, 'connect-to-a-model');
-                await expect(body).toHaveText('TODO(copy)');
-                await expect(body).toHaveAttribute('data-sb-copy-placeholder', 'true');
+                const status = page.locator(`${HELP} ${TOPIC_PAGE} .sb-status-page`);
+                await expect(status.locator('.sb-status-page__title')).toHaveText('Topic Not Loaded');
+                await expect(status.locator('.sb-status-page__description')).toHaveText('The topic could not be loaded.');
+                await expect(topicBody(page, 'connect-to-a-model')).toHaveCount(0);
                 await settle(page);
                 expect(errors.some(text => text.includes('"connect-to-a-model"') && text.includes('help/connect-to-a-model'))).toBe(true);
-                expect(await page.evaluate(() => window.__topicPageEvents)).toEqual([{ event: 'page', id: 'connect-to-a-model', slot: true }]);
+
+                await status.getByRole('button', { name: 'Try Again' }).click();
+                await expect(status.locator('.sb-status-page__title')).toHaveText('Topic Not Loaded');
+                await expect(status.getByRole('button', { name: 'Try Again' })).toBeFocused();
+
+                reachable = true;
+                await status.getByRole('button', { name: 'Try Again' }).click();
+                await expect(topicBody(page, 'connect-to-a-model')).toHaveText('Before You Start');
+                await expect(page.locator(`${HELP} .sb-status-page`)).toHaveCount(0);
+                await expect(page.locator(`${HELP} ${TOPIC_PAGE} .sbHelpOpenPage button`)).toBeVisible();
+                const pageEvents = await page.evaluate(() => window.__topicPageEvents);
+                expect(pageEvents.filter(event => event.event === 'page')).toEqual([{ event: 'page', id: 'connect-to-a-model', slot: false }]);
             });
 
             test('two quick clicks on two topics show the body of the second, even when the first template answers last', async ({ page }) => {
@@ -665,7 +724,7 @@ for (const { name, options } of VIEWPORTS) {
                 await expect(topicBody(page, 'connect-to-a-model')).toHaveCount(1);
 
                 await clickTopic(page, 'Choose a Preset');
-                await clickTopic(page, 'Fix a Connection Problem');
+                await clickTopic(page, 'A Connection Error Appears');
                 await expect(page.locator(`${HELP} [data-from-template="second"]`)).toHaveText('Body of the second');
                 releaseFirst();
                 await settle(page);
@@ -686,10 +745,11 @@ for (const { name, options } of VIEWPORTS) {
                     }));
                 });
 
-                expect(results).toHaveLength(26);
+                expect(results).toHaveLength(79);
                 for (const { id, status, text } of results) {
                     expect(status, id).toBe(200);
-                    expect(text, id).toContain(`data-sb-copy-slot="HELP-TOPIC-${id}"`);
+                    expect(text, id).toContain('<h4>');
+                    expect(text, id).not.toContain('data-sb-copy-placeholder');
                 }
             });
         });

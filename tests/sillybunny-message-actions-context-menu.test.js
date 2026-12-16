@@ -13,9 +13,6 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-action-menu.js', ()
     getActionMenuTrigger: () => null,
     isActionMenuOpen: () => false,
 }));
-await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/message-menu.js', () => ({
-    initializeConversationMessageMenu: jest.fn(),
-}));
 
 const { initializeMessageActions } = await import('../public/scripts/sillybunny-message-actions.js');
 

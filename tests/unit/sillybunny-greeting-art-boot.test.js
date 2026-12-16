@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 
 const handlers = new Map();
 const sync = jest.fn();
+const openGreetingArtViewer = jest.fn();
+let capturedOpenViewer = null;
 
 function emit(event, ...args) {
     for (const handler of handlers.get(event) ?? []) {
@@ -14,6 +16,8 @@ async function boot() {
     jest.resetModules();
     handlers.clear();
     sync.mockClear();
+    openGreetingArtViewer.mockClear();
+    capturedOpenViewer = null;
     document.body.innerHTML = '<div id="chat"></div>';
     await jest.unstable_mockModule('../../public/script.js', () => ({ characters: [], chat: [], this_chid: undefined }));
     await jest.unstable_mockModule('../../public/scripts/group-chats.js', () => ({ selected_group: null }));
@@ -35,9 +39,12 @@ async function boot() {
         },
     }));
     await jest.unstable_mockModule('../../public/scripts/sillybunny-home/greeting-art.js', () => ({
-        createGreetingArt: () => ({ chatOpened: jest.fn(), sync, start: jest.fn() }),
+        createGreetingArt: ({ openViewer }) => {
+            capturedOpenViewer = openViewer;
+            return { chatOpened: jest.fn(), sync, start: jest.fn() };
+        },
     }));
-    await jest.unstable_mockModule('../../public/scripts/sillybunny-home/greeting-art-viewer.js', () => ({ openGreetingArtViewer: jest.fn() }));
+    await jest.unstable_mockModule('../../public/scripts/sillybunny-home/greeting-art-viewer.js', () => ({ openGreetingArtViewer }));
     await import('../../public/scripts/sillybunny-home/greeting-art-boot.js');
 }
 
@@ -72,5 +79,20 @@ describe('the greeting picture and a burst of deletions', () => {
         emit('message_edited', 0);
         emit('message_swiped', 0);
         expect(sync).toHaveBeenCalledTimes(3);
+    });
+
+    test('rapid double-clicks on openViewer while greeting-art-viewer.js loads open only one viewer', async () => {
+        jest.useRealTimers();
+        await boot();
+        const art = { name: 'Reisen', src: '/img/reisen.webp', width: 768, height: 512 };
+
+        capturedOpenViewer(art);
+        capturedOpenViewer(art);
+        await new Promise(resolve => setTimeout(resolve, 15));
+        expect(openGreetingArtViewer).toHaveBeenCalledTimes(1);
+
+        capturedOpenViewer(art);
+        await new Promise(resolve => setTimeout(resolve, 15));
+        expect(openGreetingArtViewer).toHaveBeenCalledTimes(2);
     });
 });

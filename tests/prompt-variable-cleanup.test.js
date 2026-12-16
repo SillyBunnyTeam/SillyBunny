@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { collectPromptSetVariableNames } from '../public/scripts/prompt-variable-names.js';
+import { collectPromptSetVariableNames } from '../public/scripts/prompt-manager-lifecycle/index.js';
 
 describe('prompt variable cleanup', () => {
     test('collects colon-syntax setvar names', () => {

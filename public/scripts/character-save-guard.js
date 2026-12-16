@@ -1,4 +1,4 @@
-export const CHARACTER_DEFINITION_SAVE_FIELDS = [
+const CHARACTER_DEFINITION_SAVE_FIELDS = [
     { formName: 'description', characterKey: 'description', label: 'Description' },
     { formName: 'personality', characterKey: 'personality', label: 'Personality' },
     { formName: 'scenario', characterKey: 'scenario', label: 'Scenario' },

@@ -109,4 +109,38 @@ describe('startup module graph', () => {
         expect(removed.length === 0 ? '' : `${removed.length} module(s) left the start-up set (or were renamed): ${removed.join(', ')}. ` +
             'Remove them from tests/fixtures/startup-modules.txt (one sorted path per line, relative to public/).').toBe('');
     });
+
+    test('keeps modules that load on a user action out of the eager graph', () => {
+        const { visited: eager } = getStartupModules();
+        const lazy = [
+            'scripts/sillybunny-data-security.js',
+            'scripts/sillybunny-splash-setting.js',
+            'scripts/sillybunny-tabs/backend-panels.js',
+            'scripts/sillybunny-tabs/character-panel.js',
+            'scripts/sillybunny-tabs/importer-ui.js',
+            'scripts/sillybunny-tabs/interface-settings-ui.js',
+            'scripts/sillybunny-tabs/persona-picker.js',
+            'scripts/sillybunny-conversation/legacy-import.js',
+            'scripts/sillybunny-conversation/conversation-store-utils.js',
+            'scripts/sillybunny-conversation/schedule-utils.js',
+            'scripts/sillybunny-conversation/message-menu.js',
+            'scripts/sillybunny-conversation/memory-utils.js',
+            'scripts/sillybunny-editor/adapters/data-bank-dialog.js',
+            'scripts/sillybunny-editor/adapters/misc-dialogs.js',
+            'scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js',
+            'scripts/sillybunny-editor/adapters/window-content-dialogs.js',
+            'scripts/sillybunny-editor/adapters/window-tools-dialogs.js',
+            'scripts/sillybunny-home/greeting-art-viewer.js',
+            'scripts/sillybunny-home/getting-started-toast.js',
+            'scripts/sillybunny-home/menu.js',
+            'scripts/sillybunny-home/assistant-chat.js',
+            'scripts/sillybunny-home/assistant-actions.js',
+            'scripts/sillybunny-home/assistant-managed-actions.js',
+            'scripts/sillybunny-tabs/universal-search-panel.js',
+        ];
+        for (const file of lazy) {
+            expect(existsSync(path.join(publicRoot, file))).toBe(true);
+            expect(eager.has(path.join(publicRoot, file))).toBe(false);
+        }
+    });
 });

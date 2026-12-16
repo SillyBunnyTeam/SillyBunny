@@ -62,6 +62,12 @@
 - **Why:** Jest never resets the directory between files in a worker, so a leak breaks a later file that reads `process.cwd()`. `afterAll()` does not run when every block is skipped.
 - **Guard:** `tests/working-directory-guard.test.js`, `tests/util/working-directory-guard.js` (the test runner fails a file that ends in another directory; a `setupFilesAfterEnv` hook cannot, because it runs before the file's own `afterAll()`)
 
+## Paths from `import.meta.url`
+
+- **Rule:** Turn a file URL into a path with `fileURLToPath()`, never with `URL.pathname`.
+- **Why:** On Windows, `pathname` gives `/D:/…`, which `fs` and the Jest module resolver cannot find.
+- **Guard:** none: the failure shows on Windows only.
+
 ## Teardown of a server that a test starts
 
 - **Rule:** Read every response body to its end, and call `server.closeAllConnections()` before `server.close()` in the `finally` block or the `afterEach` hook, as `tests/perf-esm-importmap-and-frontend-build.test.js` does.
@@ -85,6 +91,12 @@
 - **Rule:** Create a directory link with `createDirectoryLink()`, which falls back to a junction. Run a test of a file symlink only when `canCreateFileSymlinks()` is true, and skip it with a stated reason when it is false.
 - **Why:** Unprivileged Windows rejects `symlinkSync` with `EPERM` or `EACCES`, so a test that links directly fails on the Windows job and never reaches its assertion.
 - **Guard:** none: no test asserts that a symlink test uses the helpers.
+
+## Fixture names and links in a git test on Windows
+
+- **Rule:** Leave a newline and `<>:"|?*` out of fixture file names on Windows. In a git test, read a committed link from the link or from the plain file that holds its target.
+- **Why:** Windows rejects those characters in a name, and Git for Windows writes a link as a plain file when `core.symlinks` is off, so `readlinkSync` fails with `EINVAL`.
+- **Guard:** none: Linux and macOS runs pass with either form; only the Windows unit job fails.
 
 ## Android update tests and the build versionCode
 

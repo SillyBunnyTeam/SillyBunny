@@ -1,0 +1,38 @@
+<p><em>Context caching</em> lets your model service remember your prompt's unchanged start between messages. Frontends (including SillyBunny) usually send your whole context with every request, and the majority of the context can end up the same as the last request. Without a cache, your model is forced to read all of it again, and you pay for the model reading the entire stack. With a cache, your service only processes the new part at full price, which can make long chats considerably cheaper and faster! SillyBunny calls this feature <strong>Prompt Caching</strong>, and you may also see it under that name elsewhere.</p>
+<h4>Before You Start</h4>
+<p>Keep in mind that different services handle caching in different ways:</p>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>Service</th><th>How caching works</th></tr></thead>
+<tbody>
+<tr><td>Claude models</td><td>They only cache where a request asks them to. <strong>Enable Prompt Caching</strong> adds those requests for you.</td></tr>
+<tr><td>OpenAI and Gemini models</td><td>They typically cache on their own. You don't need to turn anything on.</td></tr>
+<tr><td>Local backends, such as KoboldCpp and llama.cpp</td><td>They typically keep your context in memory on their own. Their caching depends on the backend's own settings, not on SillyBunny.</td></tr>
+</tbody>
+</table></div>
+<p>Be mindful that a cache only helps while your prompt's start stays exactly the same from one message to the next. A single changed word near the top makes your service read everything after it again. Even worse, you then pay extra to write a new cache that you never get to use. Before you turn caching on, we suggest checking your setup for anything that changes your prompt's start:</p>
+<ul>
+<li>A random macro in your preset or your character card</li>
+<li>A lorebook entry that lands before the chat history</li>
+<li>An agent that changes your prompt before each reply</li>
+<li>An edit to an older message, or a switch to a different preset or character</li>
+<li>A full context. When your chat outgrows your context size, SillyBunny drops the oldest messages, which shifts everything after them.</li>
+</ul>
+<p>Please note that only an admin account can see these settings, and that online services typically only apply these to <strong>Chat Completions</strong> endpoints.</p>
+<h4>Steps</h4>
+<ol class="sbHelpSteps">
+<li>Open <strong>Backend ▸ Presets</strong>.</li>
+<li>Under <strong>Prompt Caching</strong>, turn on <strong>Enable Prompt Caching</strong>.</li>
+<li>If you'd like to choose where Claude's cache ends, set <strong>Caching at Depth</strong>. A depth of 0 caches up to your newest message, and should suit most chats. A higher depth ends the cache earlier in your chat, which can help if your newest messages often change.</li>
+<li>If you'd like a longer cache lifetime, turn on <strong>Extended Cache TTL</strong>. Claude then keeps your cache for one hour instead of five minutes. This can be useful if you take your time between messages, but keep in mind that the longer cache costs more to write.</li>
+</ol>
+<p>SillyBunny saves each change immediately, and it applies from your next message. You don't need to restart anything.</p>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A service charges more to write a cache than to read a normal prompt, and much less to read from a cache afterwards. Caching will only save you money if you send several messages before your cache expires. Prices also change over time, so please check your service's own pricing page.</p></div>
+<p>If you'd like to confirm that your cache works, check your service's usage page after a few messages. Most services list cached tokens separately from normal ones.</p>
+<h4>Troubleshooting</h4>
+<ul>
+<li><strong>Enable Prompt Caching</strong> works with Claude models directly, and through OpenRouter, NanoGPT, and Electron Hub. It also works with Gemini models through OpenRouter.</li>
+<li>Please note that Claude models through the <strong>Custom (OpenAI-compatible)</strong> Source don't get a cache from this setting.</li>
+<li>If your costs go up after you turn caching on, something likely changes your prompt's start with every message. Go through the list under <strong>Before You Start</strong> again.</li>
+<li>If your cache expires between messages, you likely pause for longer than its lifetime. Try <strong>Extended Cache TTL</strong>.</li>
+<li>If you can't change a row, a server environment variable sets its value.</li>
+</ul>

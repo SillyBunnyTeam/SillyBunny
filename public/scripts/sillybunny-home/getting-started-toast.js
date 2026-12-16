@@ -1,5 +1,5 @@
 import { t } from '../i18n.js';
-import { getHomeDestination } from './destinations.js';
+import { getHomeDestination } from './tiles-view.js';
 import { openShellTarget } from './shell-targets.js';
 
 /** @type {unknown} */
@@ -73,9 +73,14 @@ function showToast({ title: titleText, lines, onShowMe, toast, moveIntoDialog })
     current = shown;
     moveIntoDialog();
 
-    showMe.addEventListener('click', async () => {
+    const handleShowMe = async () => {
         toast.clear(shown, { force: true });
         await onShowMe();
+    };
+    showMe.addEventListener('click', () => {
+        handleShowMe().catch((error) => {
+            console.error('Getting Started toast action failed.', error);
+        });
     }, { once: true });
 }
 

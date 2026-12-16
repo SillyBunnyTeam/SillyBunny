@@ -292,14 +292,9 @@ describe('In-Chat Agent prompt inspection', () => {
                 getRuntimePreparedPromptContent: () => '',
                 mergePromptTokenCounts: () => ({}),
             }));
-            await jest.unstable_mockModule(pub('scripts/prompt-manager-marker-preview.js'), () => ({
-                getRenderedMarkerPrompt: () => '',
-            }));
-            await jest.unstable_mockModule(pub('scripts/prompt-manager-order.js'), () => ({
-                reorderPromptOrder: order => order,
-            }));
-            await jest.unstable_mockModule(pub('scripts/prompt-variable-cleanup.js'), () => ({
-                clearPromptSetVariables: () => {},
+            await jest.unstable_mockModule(pub('scripts/variables.js'), () => ({
+                deleteGlobalVariable: () => {},
+                deleteLocalVariable: () => {},
             }));
             const loaded = await importOpenAiModule({
                 mockPromptManager: false,

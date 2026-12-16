@@ -35,6 +35,7 @@ await jest.unstable_mockModule('../public/script.js', () => ({
     name1: 'User',
 }));
 await jest.unstable_mockModule('../public/scripts/constants.js', () => ({ debounce_timeout: { short: 50 } }));
+await jest.unstable_mockModule('../public/scripts/i18n.js', () => ({ t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), '') }));
 await jest.unstable_mockModule('../public/scripts/dynamic-styles.js', () => ({ loadStylesheetAsync: jest.fn(async () => undefined) }));
 await jest.unstable_mockModule('../public/scripts/mobile-send-button.js', () => ({ isIOSWebKitPlatform: () => false, keepTextareaFocusOnPress: () => false }));
 await jest.unstable_mockModule('../public/scripts/RossAscends-mods.js', () => ({ shouldSendOnEnter: () => true }));
@@ -171,6 +172,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/messag
     bindMessageLongPress: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/message-menu.js', () => ({
+    initializeConversationMessageMenu: jest.fn(),
     openConversationMessageMenuAt: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/timeline-render.js', () => ({

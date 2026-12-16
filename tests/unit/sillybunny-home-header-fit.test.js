@@ -3,7 +3,7 @@
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for DOM helpers. */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { fitHomeHeader, updateVersionPlacement, versionTouchesButton } from '../../public/scripts/sillybunny-home/header-fit.js';
+import { fitHomeHeader, updateVersionPlacement, versionTouchesButton } from '../../public/scripts/sillybunny-home/footer-fit.js';
 
 const BELOW = 'data-sb-version-below';
 

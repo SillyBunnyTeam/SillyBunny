@@ -9,8 +9,8 @@ import {
     CONVERSATION_ATTACHMENT_ACCEPT,
     SELFIE_COMMAND_RE,
 } from './constants.js';
-import { truncateConversationReplyPreview } from './preview-utils.js';
-import { avoidsAutoTextFocus } from '../sillybunny-editor/touch-focus.js';
+import { truncateConversationReplyPreview } from './conversation-summary.js';
+import { avoidsAutoTextFocus, focusForTyping } from '../sillybunny-editor/touch-focus.js';
 import {
     getActiveConversationChat,
     getConversationChats,
@@ -61,13 +61,7 @@ import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { bindTranscriptFocus } from '../sillybunny-editor/list-focus.js';
 import { toSafeAttachmentUrl } from './safe-url.js';
 
-export { escapeHtmlAttribute, escapeHtmlText } from './render-utils.js';
-export { getConversationTimelineMessages } from './timeline-search.js';
 export {
-    appendConversationOocNote,
-    handleConversationSlashAction,
-    parseConversationReminderArgs,
-    parseConversationSlashCommand,
     quickConversationSummarize,
 } from './timeline-slash-commands.js';
 
@@ -774,27 +768,79 @@ function removeTimelineTransientNodes(timeline) {
     timeline.querySelectorAll('.sb-conversation-timeline-empty, .sb-conversation-typing-indicator, .sb-conversation-image-pending').forEach(node => node.remove());
 }
 
-function requestConversationFrame(callback) {
-    if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(callback);
-        return;
-    }
-
-    setTimeout(callback, 0);
-}
+const TIMELINE_SCROLL_CANCEL_EVENTS = Object.freeze(['wheel', 'touchstart', 'pointerdown']);
 
 let timelineBottomScrollToken = 0;
+let activeBottomScrollCleanup = null;
+
+function cancelConversationTimelineBottomScroll() {
+    timelineBottomScrollToken += 1;
+    activeBottomScrollCleanup?.();
+    activeBottomScrollCleanup = null;
+}
 
 function scrollConversationTimelineToBottom(timeline) {
     timeline.scrollTop = Math.max(0, timeline.scrollHeight - timeline.clientHeight);
 }
 
 function anchorConversationTimelineToBottom(timeline, renderConversationKey) {
-    const token = ++timelineBottomScrollToken;
+    cancelConversationTimelineBottomScroll();
+    const token = timelineBottomScrollToken;
     /** @type {number|null} */
     let anchoredTop = null;
+    const timerIds = new Set();
+    const frameIds = new Set();
+
+    const cleanup = () => {
+        for (const timerId of timerIds) {
+            clearTimeout(timerId);
+        }
+        timerIds.clear();
+        if (typeof cancelAnimationFrame === 'function') {
+            for (const frameId of frameIds) {
+                cancelAnimationFrame(frameId);
+            }
+        }
+        frameIds.clear();
+        if (typeof timeline.removeEventListener === 'function') {
+            for (const eventName of TIMELINE_SCROLL_CANCEL_EVENTS) {
+                timeline.removeEventListener(eventName, onUserScrollIntent, true);
+            }
+        }
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+            window.removeEventListener('sb:conversation-workspace-state-changed', onWorkspaceStateChange);
+        }
+        if (activeBottomScrollCleanup === cleanup) {
+            activeBottomScrollCleanup = null;
+        }
+    };
+
+    const onUserScrollIntent = () => {
+        if (token === timelineBottomScrollToken) {
+            timelineBottomScrollToken += 1;
+        }
+        cleanup();
+    };
+
+    const onWorkspaceStateChange = (event) => {
+        if (!event?.detail?.open) {
+            onUserScrollIntent();
+        }
+    };
+
+    activeBottomScrollCleanup = cleanup;
+    if (typeof timeline.addEventListener === 'function') {
+        for (const eventName of TIMELINE_SCROLL_CANCEL_EVENTS) {
+            timeline.addEventListener(eventName, onUserScrollIntent, { capture: true, passive: true });
+        }
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('sb:conversation-workspace-state-changed', onWorkspaceStateChange);
+    }
+
     const applyScroll = () => {
         if (token !== timelineBottomScrollToken || !timeline.isConnected || conversationState.lastRenderedConversationKey !== renderConversationKey) {
+            cleanup();
             return false;
         }
         // Layout that settles after the render (an image, a font) changes the height of the timeline but leaves scrollTop
@@ -810,16 +856,44 @@ function anchorConversationTimelineToBottom(timeline, renderConversationKey) {
         return true;
     };
 
-    applyScroll();
-    requestConversationFrame(() => {
+    const scheduleFrame = (callback) => {
+        if (typeof requestAnimationFrame === 'function') {
+            const frameId = requestAnimationFrame(() => {
+                frameIds.delete(frameId);
+                callback();
+            });
+            frameIds.add(frameId);
+            return;
+        }
+        const timerId = setTimeout(() => {
+            timerIds.delete(timerId);
+            callback();
+        }, 0);
+        timerIds.add(timerId);
+    };
+
+    const scheduleTimer = (delay, isFinal = false) => {
+        const timerId = setTimeout(() => {
+            timerIds.delete(timerId);
+            applyScroll();
+            if (isFinal && token === timelineBottomScrollToken) {
+                cleanup();
+            }
+        }, delay);
+        timerIds.add(timerId);
+    };
+
+    if (!applyScroll()) {
+        return;
+    }
+    scheduleFrame(() => {
         if (!applyScroll()) {
             return;
         }
-
-        requestConversationFrame(applyScroll);
+        scheduleFrame(applyScroll);
     });
-    setTimeout(applyScroll, 75);
-    setTimeout(applyScroll, 250);
+    scheduleTimer(75);
+    scheduleTimer(250, true);
 }
 
 function findPreferredMenuTrigger(node) {
@@ -1053,6 +1127,7 @@ export function renderConversationTimeline() {
         conversationState.lastRenderedConversationKey = '';
         conversationState.lastRenderedMessageCount = 0;
         conversationState.timelineBottomScrollPending = false;
+        cancelConversationTimelineBottomScroll();
         updateConversationToolsState();
         return;
     }
@@ -1075,6 +1150,7 @@ export function renderConversationTimeline() {
             conversationState.lastRenderedAvatar = avatar;
             conversationState.lastRenderedConversationKey = renderConversationKey;
             conversationState.lastRenderedMessageCount = 0;
+            cancelConversationTimelineBottomScroll();
         }
         updateConversationToolsState();
         return;
@@ -1118,6 +1194,7 @@ export function renderConversationTimeline() {
         if (contextChanged || messagesAdded || isNearBottom || needsBottomScroll) {
             anchorConversationTimelineToBottom(timeline, renderConversationKey);
         } else {
+            cancelConversationTimelineBottomScroll();
             timeline.scrollTop = previousScrollTop;
         }
         return;
@@ -1132,6 +1209,7 @@ export function renderConversationTimeline() {
         conversationState.lastRenderedConversationKey = renderConversationKey;
         conversationState.lastRenderedMessageCount = allMessages.length;
         conversationState.timelineBottomScrollPending = false;
+        cancelConversationTimelineBottomScroll();
         updateConversationToolsState();
         return;
     }
@@ -1197,6 +1275,7 @@ export function renderConversationTimeline() {
     if (contextChanged || messagesAdded || isNearBottom || needsBottomScroll) {
         anchorConversationTimelineToBottom(timeline, renderConversationKey);
     } else {
+        cancelConversationTimelineBottomScroll();
         timeline.scrollTop = previousScrollTop;
     }
 }
@@ -1242,7 +1321,7 @@ export function toggleConversationSearchBar(open = !isConversationSearchBarOpen(
 
     conversationState.conversationSearchOpen = true;
     updateConversationToolsState();
-    document.getElementById(CHROME_IDS.search)?.focus?.({ preventScroll: true });
+    focusForTyping(document.getElementById(CHROME_IDS.search));
 }
 
 export function updateConversationSearchQuery(value) {
@@ -1262,7 +1341,7 @@ function getConversationMessageById(messageId, { avatar = getCurrentCharAvatar()
     return message ? { avatar, chatId: resolvedChatId, groupId, messages, message, personaId } : null;
 }
 
-export function saveConversationContextMessages(context, { shrink = false } = {}) {
+function saveConversationContextMessages(context, { shrink = false } = {}) {
     if (!context?.avatar) {
         return;
     }

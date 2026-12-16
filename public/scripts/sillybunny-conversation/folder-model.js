@@ -13,6 +13,7 @@
 
 const FOLDER_FILE_VERSION = 1;
 export const MAX_FOLDERS_PER_PERSONA = 50;
+export const FOLDER_LIMIT_MESSAGE = `No more than ${MAX_FOLDERS_PER_PERSONA} folders can be made.`;
 export const MAX_FOLDER_NAME_LENGTH = 100;
 const MAX_FOLDER_COLOR_LENGTH = 64;
 export const MAX_PERSONAS_IN_FILE = 1000;
@@ -190,11 +191,6 @@ export function withPersonaFolders(file, personaId, record) {
         personas[personaId] = toStoredRecord(record);
     }
     return { version: FOLDER_FILE_VERSION, personas };
-}
-
-/** @returns {string} The id of the folder of a conversation, or an empty string. */
-export function folderIdOf(record, conversationId) {
-    return Object.hasOwn(record.members, conversationId) ? record.members[conversationId] : '';
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

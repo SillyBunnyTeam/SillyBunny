@@ -10,7 +10,6 @@
 import { eventSource, event_types } from './events.js';
 import { translate } from './i18n.js';
 import { closeActionMenu, getActionMenuTrigger, isActionMenuOpen, openActionMenu } from './sillybunny-action-menu.js';
-import { initializeConversationMessageMenu } from './sillybunny-conversation/message-menu.js';
 import { bindTranscriptFocus } from './sillybunny-editor/list-focus.js';
 import { animateIn, MOTION_FAST, MOTION_EASE_OUT_QUAD, stopMotion } from './sillybunny-motion.js';
 
@@ -968,7 +967,6 @@ export function initializeMessageActions() {
         role: 'feed',
         edgeButtons: () => ({ older: document.getElementById('show_more_messages'), newer: document.getElementById('show_newer_messages') }),
     });
-    initializeConversationMessageMenu();
 
     const closeImmediately = () => closeActionMenu({ animate: false });
     // Dry runs (prompt/token previews) and auxiliary jobs also emit GENERATION_STARTED.

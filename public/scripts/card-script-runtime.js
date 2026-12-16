@@ -389,7 +389,7 @@ async function getCardScriptRuntimePolicy() {
     });
 }
 
-export function normalizeMessageId(messageId) {
+function normalizeMessageId(messageId) {
     if (messageId === null || messageId === undefined || messageId === '') {
         return null;
     }

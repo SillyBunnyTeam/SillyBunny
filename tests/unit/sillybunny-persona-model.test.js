@@ -150,6 +150,20 @@ describe('persona schema parity', () => {
         },
     );
 
+    test('getPersonaAppendixList lists the normalised notes as copies of id, name and description', async () => {
+        const { personas, state } = await setupPersonas();
+        const descriptor = state.power_user.persona_descriptions['ari.png'];
+        descriptor.appendices = [{ id: 'one', name: ' First ', description: 'Text', extra: true }];
+
+        const listed = personas.getPersonaAppendixList('ari.png');
+        expect(listed).toEqual([{ id: 'one', name: 'First', description: 'Text' }]);
+
+        listed[0].name = 'Changed';
+        listed.push({ id: 'two', name: 'Two', description: '' });
+        expect(descriptor.appendices).toEqual([{ id: 'one', name: 'First', description: 'Text' }]);
+        expect(personas.getPersonaAppendixList('nobody.png')).toEqual([]);
+    });
+
     test.each(['', undefined])('appendix id falls back to "appendix" for blank %p', name => {
         expect(model.createAppendixId(name, 123)).toBe('appendix-123');
     });

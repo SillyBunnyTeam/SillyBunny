@@ -1,34 +1,162 @@
-import fs from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { parse } from 'acorn';
 import { inEngines } from './support/engines.js';
 
-const publicRoot = new URL('../public/', import.meta.url);
+const readPublic = rel => readFileSync(new URL(`../public/${rel}`, import.meta.url), 'utf8');
 const firefoxAndroidUA = 'Mozilla/5.0 (Android 15; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0';
 
-function extractFunction(source, name) {
-    const match = source.match(new RegExp(`^(?:export )?(function ${name}\\([\\s\\S]*?^}$)`, 'm'));
-    if (!match) throw new Error(`Missing production function: ${name}`);
-    return match[1];
-}
+const NOOP_PROXY_SNIPPET = `
+const __noop = () => {
+    const fn = function () { return proxy; };
+    const proxy = new Proxy(fn, {
+        get: (_t, prop) => {
+            if (prop === Symbol.iterator) return function* () {};
+            if (prop === Symbol.toPrimitive) return () => '';
+            if (prop === 'then') return undefined;
+            return proxy;
+        },
+        construct: () => proxy,
+    });
+    return proxy;
+};
+const __stub = __noop();
+`;
 
-function extractDeclaration(source, name) {
-    const match = source.match(new RegExp(`^(?:export )?((?:const|let) ${name} = [\\s\\S]*?;)`, 'm'));
-    if (!match) throw new Error(`Missing production declaration: ${name}`);
-    return match[1];
-}
+const realModuleFiles = new Map([
+    ['/lib/jquery-3.5.1.min.js', readPublic('lib/jquery-3.5.1.min.js')],
+    ['/scripts/sillybunny-tabs.js', readPublic('scripts/sillybunny-tabs.js')],
+    ['/scripts/sillybunny-settings-subpage-descriptors.js', readPublic('scripts/sillybunny-settings-subpage-descriptors.js')],
+    ['/scripts/deferred-panel.js', readPublic('scripts/deferred-panel.js')],
+    ['/scripts/mobile-shell-lifecycle/index.js', readPublic('scripts/mobile-shell-lifecycle/index.js')],
+    ['/scripts/mobile-shell-lifecycle/viewport-bounds.js', readPublic('scripts/mobile-shell-lifecycle/viewport-bounds.js')],
+    ['/scripts/mobile-send-button.js', readPublic('scripts/mobile-send-button.js')],
+    ['/scripts/sillybunny-editor/breakpoints.js', readPublic('scripts/sillybunny-editor/breakpoints.js')],
+    ['/scripts/sillybunny-editor/search-entry.js', readPublic('scripts/sillybunny-editor/search-entry.js')],
+    ['/scripts/viewport-coordinator.js', readPublic('scripts/viewport-coordinator.js')],
+    ['/scripts/browser-fixes.js', readPublic('scripts/browser-fixes.js')],
+]);
 
-function stripModuleSyntax(source) {
-    return source
-        .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?.*$/gm, '')
-        .replace(/^export\s+\{[\s\S]*?\};?.*$/gm, '')
-        .replace(/^export\s+(?=(?:async\s+)?function\b|const\b|let\b|var\b|class\b)/gm, '');
-}
-
-// Every request of the fixture is aborted, and WebKit fires `error` on a `<style>` whose `@import` fails, which makes
-// `addStyleTag()` reject. The imports never load in Chromium either, so dropping them tests the same CSS.
+// Every request of the fixture is aborted, and WebKit fires `error` on a `<style>` whose `@import` fails. The imports never
+// load in Chromium either, so dropping them tests the same CSS.
 function withoutImports(css) {
     return css.replace(/^@import .*$/gm, '');
 }
+
+const stylesheets = [
+    ['style.css', 'all'],
+    ['css/mobile-styles.css', '(max-width: 768px)'],
+    ['css/sillybunny-theme.css', 'all'],
+    ['css/sillybunny-paper-theme.css', '(max-width: 768px)'],
+    ['css/sillybunny-tabs.css', 'all'],
+    ['css/sillybunny-mobile-shell.css', '(max-width: 768px)'],
+    ['css/sillybunny-mobile-navigation.css', '(max-width: 768px), (pointer: coarse) and (max-height: 450px)'],
+].map(([file, media]) => ({ content: withoutImports(readPublic(file)), media }));
+
+function buildAutoStubMap(realFiles, overrides) {
+    const importsByPath = new Map();
+    const realPaths = new Set(realFiles.keys());
+    for (const [importerPath, source] of realFiles) {
+        if (importerPath.startsWith('/lib/')) continue;
+        const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
+        for (const node of ast.body) {
+            if (node.type !== 'ImportDeclaration') continue;
+            const target = new URL(node.source.value, `http://mobile-firefox.test${importerPath}`).pathname;
+            if (realPaths.has(target)) continue;
+            if (!importsByPath.has(target)) importsByPath.set(target, { hasDefault: false, named: new Set() });
+            const entry = importsByPath.get(target);
+            for (const spec of node.specifiers) {
+                if (spec.type === 'ImportDefaultSpecifier') entry.hasDefault = true;
+                else if (spec.type === 'ImportSpecifier') {
+                    if (spec.imported.name === 'default') entry.hasDefault = true;
+                    else entry.named.add(spec.imported.name);
+                }
+            }
+        }
+    }
+    const stubs = new Map();
+    for (const [pathname, { hasDefault, named }] of importsByPath) {
+        const extra = overrides.get(pathname) ?? {};
+        const lines = [NOOP_PROXY_SNIPPET];
+        for (const name of named) {
+            lines.push(`export const ${name} = ${extra[name] ?? '__stub'};`);
+        }
+        if (hasDefault) {
+            lines.push(`export default ${extra.default ?? '__stub'};`);
+        }
+        stubs.set(pathname, lines.join('\n'));
+    }
+    return stubs;
+}
+
+const stubModules = buildAutoStubMap(realModuleFiles, new Map([
+    ['/scripts/RossAscends-mods.js', {
+        getParsedUA: '() => ({ browser: { name: "Firefox" }, os: { name: "Android" }, platform: { type: "mobile" } })',
+        isMobile: '() => window.innerWidth <= 768 || (window.innerHeight <= 450 && navigator.maxTouchPoints > 0)',
+    }],
+    ['/scripts/events.js', {
+        eventSource: `{
+            _listeners: new Map(),
+            on(event, fn) {
+                if (!this._listeners.has(event)) this._listeners.set(event, []);
+                this._listeners.get(event).push(fn);
+            },
+            once(event, fn) { this.on(event, fn); },
+            off() {},
+            removeListener() {},
+            emit(event, ...args) {
+                for (const fn of this._listeners.get(event) ?? []) fn(...args);
+            },
+        }`,
+        event_types: 'new Proxy({}, { get: (_t, prop) => String(prop) })',
+    }],
+    ['/scripts/power-user.js', { power_user: '{}' }],
+    ['/scripts/extensions.js', { extension_settings: '{}' }],
+    ['/scripts/util/AccountStorage.js', { accountStorage: '{ getItem: () => null, setItem() {}, removeItem() {} }' }],
+    ['/scripts/i18n.js', {
+        t: '(strings, ...values) => Array.isArray(strings) ? strings.reduce((out, part, i) => out + part + (values[i] ?? \'\'), \'\') : String(strings ?? \'\')',
+        translate: 'value => String(value ?? \'\')',
+    }],
+    ['/scripts/sillybunny-home-state.js', {
+        HOME_STATE_CHANGED_EVENT: '\'sb:home-state-changed\'',
+        initHomeState: '() => {}',
+        isHomeActive: '() => false',
+    }],
+    ['/scripts/sillybunny-conversation/state.js', {
+        conversationState: '{ active: false }',
+    }],
+    ['/scripts/sillybunny-editor/touch-focus.js', {
+        avoidsAutoTextFocus: '() => false',
+        blurActiveTextEntry: '() => {}',
+        focusAutoTarget: '() => {}',
+        focusForTyping: '() => {}',
+        isCoarseTouchDevice: '() => true',
+    }],
+    ['/scripts/sillybunny-platform.js', {
+        isApplePlatform: '() => false',
+    }],
+    ['/scripts/sillybunny-connections-panel.js', {
+        createConnectionsPanel: '() => ({ column: document.createElement("div"), onActivate() {}, setActive() {} })',
+    }],
+    ['/scripts/sillybunny-settings-content.js', {
+        splitUserSettingsContent: '() => null',
+    }],
+    ['/scripts/sillybunny-editor/rows.js', {
+        createSwitchRow: '() => ({ row: document.createElement("div"), control: document.createElement("input") })',
+        createEntryRow: '() => ({ row: document.createElement("div"), control: document.createElement("input") })',
+    }],
+    ['/scripts/sillybunny-editor/select-row.js', {
+        createSelectRow: '() => ({ row: document.createElement("div"), select: document.createElement("select") })',
+    }],
+    ['/scripts/sillybunny-editor/status-page.js', {
+        createStatusPage: '() => document.createElement("div")',
+    }],
+    ['/scripts/sillybunny-splash-setting.js', {
+        createSplashCharacterRow: '() => document.createElement("div")',
+    }],
+]));
+
+const servedModules = new Map([...stubModules, ...realModuleFiles]);
 
 test.use({
     viewport: { width: 390, height: 844 },
@@ -41,44 +169,8 @@ test.use({
 async function mountComposerFixture(page, { mobileUiMode = 'mobile' } = {}) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.route('**/*', route => route.abort());
-    await page.setContent(`<!doctype html>
-        <html data-sb-mobile-ui="chat-bar" data-sb-mobile-ui-mode="${mobileUiMode}">
-        <head><meta name="viewport" content="width=device-width, viewport-fit=cover, initial-scale=1, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-visual"></head>
-        <body class="sb-topbar-compact">
-            <div id="bg1"></div>
-            <div id="top-bar"><div id="sb-topbar-stack"><div id="sb-topbar-primary"><button id="sb-left-shell-toggle" class="sb-proxy-button" type="button">B</button></div></div></div>
-            <div id="sheld">
-                <div id="chat">
-                    ${Array.from({ length: 12 }, (_, i) => `<div class="mes"><div class="mes_block"><div class="mes_text"><p>Message ${i}</p></div></div></div>`).join('')}
-                </div>
-                <div id="form_sheld">
-                    <div id="sb-bottom-chat-bar"></div>
-                    <form id="send_form">
-                        <div id="nonQRFormItems">
-                            <div id="leftSendForm"><div id="options_button" class="interactable"></div></div>
-                            <textarea id="send_textarea" rows="3"></textarea>
-                            <div id="rightSendForm"><div id="send_but" class="interactable"></div></div>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </body></html>`);
 
-    for (const [file, media] of [
-        ['style.css', 'all'],
-        ['css/mobile-styles.css', '(max-width: 768px)'],
-        ['css/sillybunny-theme.css', 'all'],
-        ['css/sillybunny-paper-theme.css', '(max-width: 768px)'],
-        ['css/sillybunny-tabs.css', 'all'],
-        ['css/sillybunny-mobile-shell.css', '(max-width: 768px)'],
-        ['css/sillybunny-mobile-navigation.css', '(max-width: 768px), (pointer: coarse) and (max-height: 450px)'],
-    ]) {
-        const style = await page.addStyleTag({ content: withoutImports(await fs.readFile(new URL(file, publicRoot), 'utf8')) });
-        await style.evaluate((element, mediaValue) => { element.media = mediaValue; }, media);
-    }
-
-    await page.evaluate((ua) => {
+    await page.addInitScript((ua) => {
         Object.defineProperties(navigator, {
             platform: { configurable: true, value: 'Linux armv8l' },
             userAgent: { configurable: true, value: ua },
@@ -113,56 +205,67 @@ async function mountComposerFixture(page, { mobileUiMode = 'mobile' } = {}) {
         };
     }, firefoxAndroidUA);
 
-    const [tabs, lifecycle, viewportBounds, sendButton, breakpoints, coordinator, browserFixes] = await Promise.all([
-        'scripts/sillybunny-tabs.js',
-        'scripts/mobile-shell-lifecycle/index.js',
-        'scripts/mobile-shell-lifecycle/viewport-bounds.js',
-        'scripts/mobile-send-button.js',
-        'scripts/sillybunny-editor/breakpoints.js',
-        'scripts/viewport-coordinator.js',
-        'scripts/browser-fixes.js',
-    ].map(file => fs.readFile(new URL(file, publicRoot), 'utf8')));
-
-    const bindings = tabs.match(/ {4}sbMobileShellLifecycle\.viewportSync\.subscribeWithKeyboardPath\([\s\S]*?(?= {4}initializeMobileShellUi\(\);)/)?.[0];
-    if (!bindings) throw new Error('Missing production viewport/focus bindings');
-
-    await page.addScriptTag({
-        content: [
-            'function getParsedUA() { return { browser: { name: "Firefox" }, os: { name: "Android" }, platform: { type: "mobile" } }; }',
-            'function isMobile() { return window.innerWidth <= 768 || (window.innerHeight <= 450 && navigator.maxTouchPoints > 0); }',
-            stripModuleSyntax(coordinator),
-            stripModuleSyntax(lifecycle),
-            stripModuleSyntax(viewportBounds),
-            'const resolveViewportBoundsFromSnapshot = resolveViewportBounds;',
-            extractDeclaration(breakpoints, 'LAYOUT_MOBILE_QUERY'),
-            extractDeclaration(sendButton, 'IOS_STABLE_COMPOSER_VIEWPORT_MAJOR'),
-            extractFunction(sendButton, 'isIOSWebKitPlatform'),
-            extractFunction(sendButton, 'isLegacyIOSWebKitPlatform'),
-            stripModuleSyntax(browserFixes),
-            ...[
-                'SB_MOBILE_MEDIA_QUERY', 'MOBILE_COMPOSER_KEYBOARD_PAN_EPSILON_PX', 'MOBILE_COMPOSER_KEYBOARD_PRESHIFT_WINDOW_MS',
-                'sbLastIOSKeyboardHeight', 'sbComposerKeyboardPreShiftDeadline', 'sbShellTopbarOffsetCache',
-                'sbComposerKeyboardSettleTimer', 'sbMobileViewportStateFrameId', 'sbMobileFocusedInputScrollTimer',
-            ].map(name => extractDeclaration(tabs, name)),
-            ...[
-                'isMobileViewport', 'isTouchOnlyDesktopViewport',
-                'isEditableElement', 'isMobileShellPanelEditableElement', 'isChatComposerEditableElement',
-                'shouldUseStableIOSPanelViewport', 'getComposerKeyboardInset',
-                'handleComposerKeyboardFocusIn', 'handleMobileKeyboardFocusOut', 'syncIOSKeyboardBottomInset',
-                'getShellViewportSize', 'getShellTopbarOffset', 'syncShellViewportBounds', 'getResolvedShellTopbarOffset',
-                'runMobileViewportSyncPlan', 'syncMobileViewportState', 'syncMobileViewportKeyboardState', 'queueMobileViewportStateSync',
-                'getMobileFocusedInputScroller', 'syncMobileFocusedInputScroll', 'scheduleMobileFocusedInputScroll',
-            ].map(name => extractFunction(tabs, name)),
-            ...['syncDesktopShellSizing', 'applyTopbarOffset',
-                'syncChatbarVisibilityState', 'updateTopBarBrand', 'scheduleTopbarContextRefresh', 'syncMobileModalState', 'scheduleMobilePopupKeyboardSync',
-            ].map(name => `function ${name}() {}`),
-            'const sbMobileShellLifecycle = createMobileShellLifecycle();',
-            'function hasOpenMobileShellDrawer() { return false; }',
-            'applyBrowserFixes();',
-            bindings,
-            'syncMobileViewportState();',
-        ].join('\n'),
+    await page.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        if (url.hostname !== 'mobile-firefox.test') {
+            await route.abort();
+            return;
+        }
+        if (url.pathname === '/') {
+            const styleTags = stylesheets.map(({ content, media }) => `<style media="${media}">${content}</style>`).join('');
+            await route.fulfill({
+                status: 200,
+                contentType: 'text/html',
+                body: `<!doctype html>
+                    <html data-sb-mobile-ui="chat-bar" data-sb-mobile-ui-mode="${mobileUiMode}">
+                    <head><meta name="viewport" content="width=device-width, viewport-fit=cover, initial-scale=1, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-visual">${styleTags}</head>
+                    <body class="sb-topbar-compact">
+                        <div id="bg1"></div>
+                        <div id="left-nav-panel" hidden></div>
+                        <div id="user-settings-block" hidden></div>
+                        <div id="top-bar"><div id="sb-topbar-stack"><div id="sb-topbar-primary"><button id="sb-left-shell-toggle" class="sb-proxy-button" type="button">B</button></div></div></div>
+                        <div id="sheld">
+                            <div id="chat">
+                                ${Array.from({ length: 12 }, (_, i) => `<div class="mes"><div class="mes_block"><div class="mes_text"><p>Message ${i}</p></div></div></div>`).join('')}
+                            </div>
+                            <div id="form_sheld">
+                                <div id="sb-bottom-chat-bar"></div>
+                                <form id="send_form">
+                                    <div id="nonQRFormItems">
+                                        <div id="leftSendForm"><div id="options_button" class="interactable"></div></div>
+                                        <textarea id="send_textarea" rows="3"></textarea>
+                                        <div id="rightSendForm"><div id="send_but" class="interactable"></div></div>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                        <script src="/lib/jquery-3.5.1.min.js"></script>
+                    </body></html>`,
+            });
+            return;
+        }
+        const body = servedModules.get(url.pathname);
+        if (body !== undefined) {
+            await route.fulfill({ status: 200, contentType: 'text/javascript', body });
+            return;
+        }
+        await route.abort();
     });
+
+    await page.goto('http://mobile-firefox.test/');
+    await page.evaluate(async (expectedMode) => {
+        const [eventsMod, browserFixesMod] = await Promise.all([
+            import('/scripts/events.js'),
+            import('/scripts/browser-fixes.js'),
+        ]);
+        window.SillyTavern = { getContext: () => ({ eventSource: eventsMod.eventSource, event_types: eventsMod.event_types }) };
+        browserFixesMod.applyBrowserFixes();
+        await import('/scripts/sillybunny-tabs.js');
+        eventsMod.eventSource.emit(eventsMod.event_types.APP_READY);
+        document.documentElement.dataset.sbMobileUiMode = expectedMode;
+    }, mobileUiMode);
+    if (errors.length) throw new Error(errors.join('\n'));
+    await expect.poll(() => page.evaluate(() => Boolean(window.SillyBunnyShell))).toBe(true);
 
     if (errors.length) throw new Error(errors.join('\n'));
     return errors;

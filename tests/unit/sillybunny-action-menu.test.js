@@ -33,13 +33,18 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () =>
 }));
 const { openActionMenu, openPopover, closeActionMenu, isActionMenuOpen, positionPopover, getRevealScrollTop } = await import('../../public/scripts/sillybunny-action-menu.js');
 let mobileMatches = false;
+let coarseMatches = false;
 
 beforeEach(() => {
     document.body.replaceChildren();
     mobileMatches = false;
+    coarseMatches = false;
     exitMotion = false;
     pendingExits.length = 0;
-    window.matchMedia = () => ({ get matches() { return mobileMatches; }, addEventListener: jest.fn() });
+    window.matchMedia = query => ({
+        get matches() { return query.includes('pointer: coarse') ? coarseMatches : mobileMatches; },
+        addEventListener: jest.fn(),
+    });
     jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(); return 1; });
 });
 afterEach(() => {
@@ -431,6 +436,47 @@ describe('a closed bottom sheet leaves nothing behind', () => {
     });
 });
 
+describe('openPopover initialFocus', () => {
+    test('defers initialFocus until the frame on a fine pointer and calls it once', () => {
+        const frames = [];
+        window.requestAnimationFrame.mockImplementation(callback => { frames.push(callback); return frames.length; });
+        const content = document.createElement('form');
+        const input = document.createElement('input');
+        content.append(input);
+        const initialFocus = jest.fn(() => input);
+
+        openPopover({ trigger: trigger(), content, title: 'Create', initialFocus });
+
+        expect(initialFocus).not.toHaveBeenCalled();
+        for (const runFrame of frames.splice(0)) runFrame();
+        expect(initialFocus).toHaveBeenCalledTimes(1);
+        expect(document.activeElement).toBe(input);
+    });
+
+    test.each([
+        ['popover', false],
+        ['sheet', true],
+    ])('calls initialFocus once on a coarse pointer in %s layout even when it returns undefined', (_label, isMobile) => {
+        const frames = [];
+        window.requestAnimationFrame.mockImplementation(callback => { frames.push(callback); return frames.length; });
+        mobileMatches = isMobile;
+        coarseMatches = true;
+        const content = document.createElement('form');
+        const first = document.createElement('input');
+        const second = document.createElement('input');
+        content.append(first, second);
+        const initialFocus = jest.fn(() => undefined);
+
+        openPopover({ trigger: trigger(), content, title: 'Create', initialFocus });
+        for (const runFrame of frames.splice(0)) runFrame();
+
+        const surface = document.querySelector(isMobile ? '.sb-action-sheet' : '.sb-custom-popover');
+        expect(surface).not.toBeNull();
+        expect(document.activeElement).toBe(surface);
+        expect(initialFocus).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe('popover placement inside its bounds', () => {
     function place({ anchor, bounds, scrollHeight = 335 }) {
         const button = trigger();
@@ -783,6 +829,15 @@ describe('a menu that is open while the focus is elsewhere', () => {
         expect(closed).toHaveBeenCalledTimes(1);
         expect(closed.mock.calls[0][0].detail).toBe('sb-menu-layer-test');
         document.removeEventListener('sb-menu-layer-closed', closed);
+    });
+
+    test('ignores a detached trigger so async menu callers cannot open an orphaned popover', () => {
+        const detached = document.createElement('button');
+
+        openActionMenu({ trigger: detached, title: 'Orphan', sections: [{ items: [{ label: 'One', onSelect() {} }] }] });
+
+        expect(isActionMenuOpen()).toBe(false);
+        expect(document.querySelector('.sb-action-popover')).toBeNull();
     });
 });
 

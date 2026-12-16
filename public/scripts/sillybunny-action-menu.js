@@ -12,10 +12,8 @@ import { MENU_LAYER_CLOSED_EVENT, hostOverlayLayer, isChildLayerOf } from './sil
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
 import { bindSheetSwipeClose, createSheetHandle, FOCUSABLE_SELECTOR, getMenuKeyTarget, ownsMenuKey } from './sillybunny-editor/sheet-gestures.js';
 import { HOST_KEYBOARD_INSET_EVENT, getVisibleViewportRect } from './viewport-coordinator.js';
-import { focusAutoTarget, focusOnlyTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, focusAutoTarget, focusOnlyTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
-/** @deprecated Use MENU_SHEET_QUERY or LAYOUT_MOBILE_QUERY from sillybunny-editor/breakpoints.js. */
-export const MOBILE_QUERY = MENU_SHEET_QUERY;
 const POPOVER_GAP = 6;
 const POPOVER_MARGIN = 8;
 const POPOVER_MIN_HEIGHT = 120;
@@ -563,6 +561,9 @@ function releaseSheetIds({ frame, menu }) {
  * Menu key opened on a message returns to the message, whose own buttons are not Tab stops.
  */
 export function openActionMenu({ trigger, sections, title = translate('Message Actions'), subtitle = '', point = null, keyboard = false, bounds = null, forcePopover = false, alignment = 'auto', onClose = null, trackTrigger = true, returnFocusTo = null }) {
+    if (trigger && !trigger.isConnected) {
+        return;
+    }
     initialize();
     if (open?.trigger === trigger && !point) {
         closeActionMenu({ restoreFocus: true });
@@ -638,6 +639,17 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return isActionMenuOpen(trigger); } };
     }
     closeActionMenu({ animate: false, restoreFocus: false });
+    let resolvedInitialFocus = false;
+    let cachedInitialFocus = null;
+    const getInitialFocus = typeof initialFocus === 'function'
+        ? () => {
+            if (!resolvedInitialFocus) {
+                resolvedInitialFocus = true;
+                cachedInitialFocus = initialFocus();
+            }
+            return cachedInitialFocus;
+        }
+        : null;
     if (isMobileLayout()) {
         const frame = createSheet();
         if (titleLabel && titleInput) {
@@ -650,12 +662,15 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         frame.body.replaceChildren(content);
         hostOverlayLayer(frame.backdrop, frame.element);
         if (arrowKeys) frame.element.addEventListener('keydown', handleControlsKeydown);
-        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus, onClose, trackTrigger, arrowKeys };
+        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus: getInitialFocus, onClose, trackTrigger, arrowKeys };
         if (trackTrigger) {
             setTriggerExpanded(trigger, true);
         }
         frame.controller.open();
-        focusPromptField(frame.element, titleInput, initialFocus);
+        // A prompt of one field, opened by a tap, takes the focus in the tap's own task: iOS opens the keyboard for no later focus.
+        if (getInitialFocus && avoidsAutoTextFocus()) {
+            focusOnlyTextEntry(content, getInitialFocus());
+        }
         return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
     }
 
@@ -675,7 +690,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
     blockUpstreamDrawerClose(popover);
     hostOverlayLayer(popover);
     const origin = positionPopover(popover, trigger, null, bounds);
-    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus, onClose, bounds, trackTrigger, arrowKeys };
+    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus: getInitialFocus, onClose, bounds, trackTrigger, arrowKeys };
     watchVisualViewport();
     if (trackTrigger) {
         setTriggerExpanded(trigger, true);
@@ -685,19 +700,16 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         easing: MOTION_EASE_OUT_CUBIC,
         styles: { 'transform-origin': origin },
     });
-    focusPromptField(popover, titleInput, initialFocus);
+    if (getInitialFocus && avoidsAutoTextFocus()) {
+        focusOnlyTextEntry(content, getInitialFocus());
+    }
     requestAnimationFrame(() => {
-        if (open?.popover === popover && !popover.contains(document.activeElement)) focusAutoTarget(initialFocus?.(), { fallback: popover });
+        // Preserve synchronous one-field prompt focus so focusAutoTarget does not fall back to the popover on touch.
+        if (open?.popover === popover && !popover.contains(document.activeElement)) {
+            focusAutoTarget(getInitialFocus?.(), { fallback: popover });
+        }
     });
     return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
-}
-
-/**
- * A popover titled by its own field is a one-field prompt, such as a name. The tap that opened it asks to type, so on a
- * touch device the field takes the focus here, in the tap, and the frame step that follows leaves it there.
- */
-function focusPromptField(root, titleInput, initialFocus) {
-    if (titleInput) focusOnlyTextEntry(root, initialFocus?.());
 }
 
 export function closeActionMenu({ animate = true, restoreFocus = false } = {}) {

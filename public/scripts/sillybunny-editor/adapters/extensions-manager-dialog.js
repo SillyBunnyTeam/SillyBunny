@@ -6,7 +6,17 @@ import { createStatusPage } from '../status-page.js';
 let extensionsManagerStyles;
 
 export function loadExtensionsManagerStyles() {
-    extensionsManagerStyles ??= loadStylesheetAsync('/css/sillybunny-extensions-manager.css?v=20261118zm', { id: 'sillybunny-extensions-manager-css' });
+    if (!extensionsManagerStyles) {
+        const loading = loadStylesheetAsync('/css/sillybunny-extensions-manager.css?v=dd3735ce2c', { id: 'sillybunny-extensions-manager-css' })
+            .catch((error) => {
+                // Clear the cached promise on failure so the next open retries stylesheet loading.
+                if (extensionsManagerStyles === loading) {
+                    extensionsManagerStyles = undefined;
+                }
+                throw error;
+            });
+        extensionsManagerStyles = loading;
+    }
     return extensionsManagerStyles;
 }
 
@@ -104,9 +114,7 @@ function appendMenu(trigger, title, sections) {
             title,
             sections,
             bounds: trigger.closest('.sb-dialog'),
-            onClose: () => trigger.setAttribute('aria-expanded', 'false'),
         });
-        trigger.setAttribute('aria-expanded', 'true');
     });
 }
 

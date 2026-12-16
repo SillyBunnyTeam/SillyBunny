@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeAtomically } from './atomic-write.js';
 import { stampCardVersion } from './card.js';
 import { deriveAsset } from './derive.js';
 import { outputFile } from './manifest.js';
@@ -183,12 +184,6 @@ export async function planManaged(root, manifest) {
         changes.push({ asset: state.asset, item: state.filename, type: state.type, path: state.path, from: state.version, to: state.version + 1 });
     }
     return { changes, problems };
-}
-
-function writeAtomically(path, bytes) {
-    const temporary = `${path}.${process.pid}.tmp`;
-    writeFileSync(temporary, bytes);
-    renameSync(temporary, path);
 }
 
 /**

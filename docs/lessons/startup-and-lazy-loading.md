@@ -8,6 +8,12 @@
 - **Why:** Each start-up module is one more request on every start, and the user waits for it before the first paint.
 - **Guard:** `tests/startup-module-graph.test.js` (the files reached by static import equal the recorded list), `tests/frontend-performance.e2e.js` (`STARTUP_RESOURCE_LIMIT`), `tests/sillybunny-conversation-startup.test.js`
 
+## The start-up budget
+
+- **Rule:** Do not raise `STARTUP_RESOURCE_LIMIT` or add a module to `tests/fixtures/startup-modules.txt` to fit new code. Move start code into a module or stylesheet that start already loads, or load it on first use. Raise a limit, or add to the list, only with a maintainer's approval.
+- **Why:** Every request at start slows each start for every user, a stylesheet as much as a module. A raised limit also hides the next addition.
+- **Guard:** partial: `tests/frontend-performance.e2e.js`, `tests/startup-module-graph.test.js`; nothing stops an edit of a limit or of the list.
+
 ## The bar does not import the mode
 
 - **Rule:** The mode publishes its unread count on the root element (`data-sb-conversation-unread`, `data-sb-conversation-unread-name`, event `sb:conversation-unread-changed`). The bar draws it. `sillybunny-tabs.js` imports `constants.js` and `state.js` of the mode only, never `notifications.js`.
@@ -37,6 +43,12 @@
 - **Rule:** Load a lazy tab module through `loadControllerOrReport()` or `reportLazyModuleFailure()` in `sillybunny-tabs.js`. They log, show one `toastr.error` with `preventDuplicates` per failed import, and the action stops. A page that a lazy module builds shows its own error page and makes no toast.
 - **Why:** Without a report, the settings search shows "No matching pages" and a chat action does nothing.
 - **Guard:** partial: `tests/perf-viewport-template-tabs-split.test.js` ("a lazy controller that cannot load is reported, not dropped"; the search, the results, a chat pick and the Editor panel)
+
+## A dialog adapter that fails to load is reported
+
+- **Rule:** Load a dialog adapter on demand with `importOrReport(import('./…/adapters/x.js'), label)` from `deferred-module.js`, and stop the opener when it gives `undefined`. Pass the `import()` expression itself, so the build sees the literal specifier. It logs and shows one `toastr.error` with `preventDuplicates` per failed import.
+- **Why:** A bare `await import()` in an opener rejects with nothing to report it, so the dialog does not open and the user sees nothing.
+- **Guard:** `tests/dialog-adapter-load-failure.test.js` (each dialog opener file wraps its adapter imports; `changePassword()` reports once and does not open), `tests/deferred-module.test.js`
 
 ## A wait on a lazy page ends in a handler
 

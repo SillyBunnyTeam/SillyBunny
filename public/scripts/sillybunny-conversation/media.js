@@ -100,7 +100,7 @@ function addUniqueAvatar(avatars, avatar, currentAvatar = '') {
     avatars.push(avatar);
 }
 
-export function getConversationMemberAvatars(avatar = getCurrentCharAvatar(), settings = null, { chatId = '', includeConversationMembers = true, groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+function getConversationMemberAvatars(avatar = getCurrentCharAvatar(), settings = null, { chatId = '', includeConversationMembers = true, groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const resolvedSettings = settings || getSettings(avatar, { groupId, personaId });
     const memberAvatars = [];
     parseAvatarList(resolvedSettings?.multi_char_names).forEach(memberAvatar => addUniqueAvatar(memberAvatars, memberAvatar, avatar));

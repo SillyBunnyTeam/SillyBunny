@@ -1,0 +1,353 @@
+/* ── Preference group primitives ────────────────────────────────────────── */
+
+/* libadwaita boxed list: the preference pill.
+   This is the one pill primitive: every preference group on the settings page resolves to it,
+   whether the order pass boxed the rows or a normalizer wrapped a loose flex container. A second
+   definition with other values would make ordered tabs read as pills and raw upstream markup read
+   as a second, flatter kind of card. */
+.ds-pref-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-card-fill);
+    border: 0;
+    box-shadow: var(--sb-shadow-card);
+    overflow: hidden;
+    margin-bottom: 0;
+    contain: layout style;
+}
+
+/* `contain: layout` makes the group the containing block of an absolutely positioned descendant, which is how jQuery UI draws
+   the row that a drag lifts. jQuery UI places that row from the nearest positioned ancestor and skips the group, so the lifted
+   row would sit away from the pointer by the distance between the two. A positioned list is both the containing block and the
+   ancestor that jQuery UI measures from. */
+.ds-pref-group .ui-sortable {
+    position: relative;
+}
+
+/* The group heading is the Title role (Body at 700), the description the Caption role (400), and the
+   block sits one heading gap above its box; none of the two carries an icon. */
+.ds-pref-group-heading {
+    font-size: var(--sb-type-body);
+    font-weight: 700;
+    color: var(--sb-shell-text);
+    text-transform: none;
+    letter-spacing: 0;
+    padding: 10px var(--sb-density-row-padding-inline) 4px;
+}
+
+.ds-pref-group-subtitle {
+    display: block;
+    padding: 0 var(--sb-density-row-padding-inline) 8px;
+    font-size: var(--sb-type-caption);
+    font-weight: 400;
+    color: var(--sb-input-placeholder, color-mix(in srgb, var(--SmartThemeBodyColor) 55%, transparent));
+    line-height: 1.4;
+}
+
+.ds-pref-group-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-settings-heading-gap);
+    padding: 0 4px;
+    margin: 0 0 var(--sb-settings-heading-gap);
+    font-weight: 700;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .ds-pref-group-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sb-settings-heading-gap);
+    padding: 0 4px;
+    margin: 0 0 var(--sb-settings-heading-gap);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .ds-pref-group-header > :is(.ds-pref-group-heading, .ds-pref-group-subtitle) {
+    grid-column: 1;
+    margin: 0;
+    padding: 0;
+    text-align: start;
+}
+
+/* Upstream `#user-settings-block h4` and `#left-nav-panel h4` make an h4 an uppercase, tracked kicker; a group heading is sentence case. */
+#sb-settings-page .sb-settings-mounted-shell .ds-pref-group-header > .ds-pref-group-heading {
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: var(--sb-type-body);
+    line-height: 1.3;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--sb-shell-text);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .ds-pref-group-header > .ds-pref-group-subtitle {
+    font-size: var(--sb-type-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--sb-muted-fg);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .ds-pref-group-header > :not(.ds-pref-group-heading, .ds-pref-group-subtitle) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+}
+
+#right-nav-panel :is(#form_create, #rm_group_chats_block) .ds-pref-group-header > :is(.ds-pref-group-heading, .ds-pref-group-subtitle) {
+    margin: 0;
+    padding: 0;
+    font-weight: inherit;
+}
+
+/* SillyBunny: rows own their separator and inset; text wraps without compressing the suffix. */
+.ds-row {
+    display: flex;
+    /* The control stays beside the title; it wraps under it only when both no longer fit (--sb-row-title-min). */
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sb-density-row-gap);
+    min-width: 0;
+    min-height: var(--sb-density-row-min-height);
+    margin: 0;
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    border: 0;
+    border-bottom: 1px solid var(--sb-shell-border);
+    background: transparent;
+    color: var(--sb-shell-text);
+    font-family: var(--mainFontFamily);
+    text-align: start;
+    box-sizing: border-box;
+}
+
+.ds-pref-group > :is(.ds-row, .ds-row-expander):last-child {
+    border-bottom: 0;
+}
+
+/* The title and version of an extension row ellipsize on one line, so the row never wraps. */
+.extensions_info .extension_block.ds-row {
+    flex-wrap: nowrap;
+}
+
+.ds-row-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 var(--sb-row-title-min);
+    gap: var(--sb-density-row-text-gap);
+    /* A title wraps at word boundaries. The column keeps its automatic minimum (its longest word, next to the
+       button that sits beside it), so the row wraps its control under the title before a word is cut, and `max-width` keeps
+       a word longer than the row inside it, where `break-word` breaks it. `anywhere` counted every letter as a break and let
+       the column shrink to a letter. */
+    min-width: auto;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+/* In a row laid out as a column, the title's minimum width as a basis would become its height. */
+.ds-row.ds-row--stacked > .ds-row-text {
+    flex-basis: auto;
+}
+
+.ds-row-label {
+    margin: 0;
+    font-size: var(--sb-type-body);
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--sb-shell-text);
+}
+
+.ds-row-subtitle {
+    margin: 0;
+    font-size: var(--sb-type-caption);
+    line-height: 1.4;
+    color: var(--sb-input-placeholder);
+    opacity: 1;
+}
+
+/* An upstream description that became a row subtitle keeps `.toggle-description { width: max-content }`. Its row text is a flex
+   column, so the subtitle would take the width of its longest line and be cut off where that is wider than the row. Inside
+   the Chat Completion drawers a rule with ids sets `width: 100%`, which a row moved out of them no longer meets. */
+.ds-row-subtitle.toggle-description {
+    width: auto;
+}
+
+.ds-row-suffix {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: var(--sb-density-row-gap);
+    min-width: 0;
+    max-width: 100%;
+}
+
+.ds-row-suffix > :is(input, select, textarea) {
+    margin: 0;
+}
+
+/* Spin row: the value takes the free width and is right-aligned, beside a round minus and plus button.
+   The buttons draw 30px; their hit area is the 32px (44px coarse) box, which reaches out of the row through
+   the suffix's negative margin, so the row keeps its height. The circles sit 6px apart (14px coarse), and
+   on a coarse pointer the two 44px boxes abut. The row draws the focus ring, not the field. */
+.ds-row--spin {
+    --sb-spin-draw: 30px;
+    --sb-spin-hit: 32px;
+    --sb-spin-gap: 6px;
+    /* A short placeholder ("Use global setting") is kept whole; a long one, help text in a placeholder, is cut. */
+    --sb-spin-number-min: min(10em, max(3.5em, calc(var(--sb-spin-chars, 0) * 0.55 * var(--sb-type-caption))));
+    --sb-spin-overhang: calc((var(--sb-spin-hit) - var(--sb-spin-draw)) / 2);
+    --sb-spin-before-minus: max(0px, calc(6px - var(--sb-spin-overhang)));
+    --sb-spin-between: calc(var(--sb-spin-gap) - 2 * var(--sb-spin-overhang));
+}
+
+@media (pointer: coarse) {
+    .ds-row--spin {
+        --sb-spin-hit: 44px;
+        --sb-spin-gap: 14px;
+    }
+}
+
+/* The title starts from the shared minimum, so a long title wraps its own lines before the row wraps; it takes the
+   free width up to its own, and the number the rest. */
+.ds-row.ds-row--spin > .ds-row-text {
+    flex: 100 1 var(--sb-row-title-min);
+    max-width: max-content;
+}
+
+.ds-row.ds-row--spin > .ds-row-suffix {
+    flex: 1 1 0;
+    gap: 0;
+    min-width: calc(var(--sb-spin-number-min) + var(--sb-spin-before-minus) + 2 * var(--sb-spin-hit) + var(--sb-spin-between));
+    margin-block: calc(-1 * var(--sb-spin-overhang));
+    margin-inline-end: calc(-1 * var(--sb-spin-overhang));
+}
+
+.ds-row.ds-row--spin > .ds-row-suffix > input.ds-spin {
+    flex: 1 1 0;
+    box-sizing: border-box;
+    height: var(--sb-spin-hit);
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+    transition: none;
+    text-align: end;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+    -webkit-appearance: textfield;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+/* The entry focus rules of the theme match as many classes as the rule above; the same :not() chain wins over them. */
+.ds-row.ds-row--spin > .ds-row-suffix > input.ds-spin:is(:focus, :focus-visible):not([disabled]):not([readonly]) {
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.ds-row--spin > .ds-row-suffix > input.ds-spin::-webkit-inner-spin-button,
+.ds-row--spin > .ds-row-suffix > input.ds-spin::-webkit-outer-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+}
+
+.ds-row--spin > .ds-row-suffix > input.ds-spin::placeholder {
+    font-size: var(--sb-type-caption);
+    text-align: end;
+}
+
+.ds-row--spin:has(> .ds-row-suffix > input.ds-spin:focus-visible) {
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.ds-spin-btn {
+    position: relative;
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    box-sizing: border-box;
+    width: var(--sb-spin-hit);
+    height: var(--sb-spin-hit);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: transparent;
+    color: var(--sb-shell-text);
+    font-size: var(--sb-type-caption);
+    line-height: 1;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ds-spin-btn--down {
+    margin-inline-start: var(--sb-spin-before-minus);
+}
+
+.ds-spin-btn--up {
+    margin-inline-start: var(--sb-spin-between);
+}
+
+.ds-spin-btn::before {
+    content: '';
+    position: absolute;
+    inset-block-start: calc((100% - var(--sb-spin-draw)) / 2);
+    inset-inline-start: calc((100% - var(--sb-spin-draw)) / 2);
+    width: var(--sb-spin-draw);
+    height: var(--sb-spin-draw);
+    border-radius: var(--sb-radius-pill);
+    background: var(--sb-raised-bg);
+}
+
+.ds-spin-btn > i {
+    position: relative;
+    pointer-events: none;
+}
+
+@media (hover: hover) {
+    .ds-spin-btn:not(:disabled):hover::before {
+        background: var(--sb-raised-hover-bg);
+    }
+}
+
+.ds-spin-btn:not(:disabled):active::before {
+    background: var(--sb-raised-active-bg);
+}
+
+.ds-spin-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.ds-spin-btn:disabled {
+    cursor: default;
+    opacity: var(--sb-disabled-opacity);
+}
+
+/* Forced colours paint no shadow and no fill: the circle and the focus ring become outlines. */
+@media (forced-colors: active) {
+    .ds-spin-btn {
+        outline: 1px solid ButtonBorder;
+        outline-offset: calc(-1 * var(--sb-spin-overhang));
+    }
+
+    .ds-spin-btn:focus-visible {
+        outline: 2px solid Highlight;
+        outline-offset: calc(-1 * var(--sb-spin-overhang));
+    }
+
+    .ds-row--spin:has(> .ds-row-suffix > input.ds-spin:focus-visible) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}
+

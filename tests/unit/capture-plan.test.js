@@ -148,6 +148,23 @@ describe('the capture sets', () => {
     test('without legacy themes the full set has seven variants', () => {
         expect(selectCaptures({ CAPTURE_SET: 'full' }, { ...MATRIX, legacyThemes: [] }).variants).toHaveLength(7);
     });
+
+    describe('the bundled themes', () => {
+        const withBundled = { ...MATRIX, bundledThemes: [{ id: 'nord', name: 'Nord' }, { id: 'rose-pine', name: 'Rosé Pine' }] };
+
+        test('are cells of the catalogue that only a run names gets, so the full set stays as it was', () => {
+            expect(variantCatalogue(withBundled).slice(-2).map(cell => [cell.id, cell.optIn, cell.extra])).toEqual([['normal-nord', true, true], ['normal-rose-pine', true, true]]);
+            expect(selectCaptures({ CAPTURE_SET: 'full' }, withBundled).variants).toEqual(selectCaptures({ CAPTURE_SET: 'full' }, MATRIX).variants);
+            expect(selectCaptures({ CAPTURE_VARIANTS: 'normal-nord' }, withBundled)).toMatchObject({ variants: ['normal-nord'], problems: [] });
+            expect(selectCaptures({ CAPTURE_VARIANTS: 'normal-nord' }, MATRIX).problems).toEqual([expect.stringContaining('CAPTURE_VARIANTS "normal-nord"')]);
+        });
+
+        test('the themes set is every theme at normal density, at the two reference viewports', () => {
+            const selection = selectCaptures({ CAPTURE_SET: 'themes' }, withBundled);
+            expect(selection).toMatchObject({ set: 'themes', viewports: ['1440x900', '390x844'], problems: [] });
+            expect(selection.variants).toEqual(['normal-libadwaita', 'normal-libadwaita-light', 'normal-dracula', 'normal-paper', 'normal-nord', 'normal-rose-pine']);
+        });
+    });
 });
 
 describe('the plan of a run', () => {

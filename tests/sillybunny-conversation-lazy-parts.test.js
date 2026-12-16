@@ -62,7 +62,6 @@ describe('the functions of the startup that reach the workspace and the runtime'
             disableConversationModeForCurrentCharacter: jest.fn(),
             getDefaultConversationAvatar: jest.fn(() => 'default.png'),
             openConversationWorkspaceForAvatar: jest.fn(async () => true),
-            openConversationWorkspaceFromWelcome: jest.fn(async () => true),
             selectConversation: jest.fn(async () => true),
         };
         runtime = {

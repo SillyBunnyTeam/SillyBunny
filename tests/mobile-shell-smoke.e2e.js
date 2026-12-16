@@ -495,8 +495,10 @@ inEngines(() => {
             await expect(settingsPage).toHaveAttribute('hidden', '');
 
             await page.evaluate(() => document.getElementById('sb-persona-bubble')?.click());
+            await expect(page.locator('#sb-persona-picker')).toBeVisible();
             await checkpoint('Persona picker · open');
             await page.evaluate(() => document.getElementById('sb-persona-bubble')?.click());
+            await expect(page.locator('#sb-persona-picker')).toHaveCount(0);
             await checkpoint('Persona picker · closed');
 
             for (const buttonId of ['options_button', 'extensionsMenuButton']) {

@@ -1,5 +1,7 @@
-import { createButtonRow, createEntryRow, createPrefGroup, createPropertyRow, createRow, createSwitchRow, moveCaption } from './sillybunny-editor/rows.js';
+import { createButtonRow, createEntryRow, createPropertyRow, createRow, createSwitchRow, moveCaption } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { createSettingsGroup, readSettingsText as textOf } from './sillybunny-settings-subpage-descriptors.js';
+import { t } from './i18n.js';
 
 /**
  * Data & Security groups. The upstream rows of General and Export are moved, never recreated, because
@@ -19,8 +21,6 @@ function element(tag, className, text) {
     return node;
 }
 
-const textOf = node => node?.textContent.trim() ?? '';
-
 /**
  * A boxed-list group that the settings normaliser leaves alone.
  * @param {object} options
@@ -33,15 +33,16 @@ const textOf = node => node?.textContent.trim() ?? '';
  * @param {string[]} [options.searchAliases]  The names the group had before, which the settings search finds it by.
  */
 export function createDataSecurityGroup({ title, description, field, id, headerSuffix, translated = false, searchAliases = [] }) {
-    const group = createPrefGroup({ title, subtitle: description, field, id, headerSuffix });
-    group.section.classList.add(GROUP_CLASS);
-    group.section.dataset.sbPresentation = 'manual';
-    if (searchAliases.length) group.section.setAttribute('data-sb-search-aliases', searchAliases.join('|'));
-    if (translated) {
-        group.section.querySelector('.ds-pref-group-heading').dataset.i18n = title;
-        group.section.querySelector('.ds-pref-group-subtitle').dataset.i18n = description;
-    }
-    return group;
+    return createSettingsGroup({
+        title,
+        description,
+        field,
+        id,
+        className: GROUP_CLASS,
+        headerSuffix,
+        translated,
+        searchAliases,
+    });
 }
 
 /** Moves an upstream caption into a row's own, when both exist. */
@@ -246,4 +247,182 @@ export function buildImportGroup() {
         reportHelp,
         reportList,
     };
+}
+
+function getCookieClearDomains(hostname) {
+    if (!hostname || hostname === 'localhost' || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) {
+        return [''];
+    }
+
+    const parts = hostname.split('.').filter(Boolean);
+    const domains = [''];
+
+    for (let index = 0; index < parts.length - 1; index++) {
+        const domain = parts.slice(index).join('.');
+        domains.push(domain, `.${domain}`);
+    }
+
+    return [...new Set(domains)];
+}
+
+function getCookieClearPaths(pathname) {
+    const paths = new Set(['/']);
+    const segments = pathname.split('/').filter(Boolean);
+    let currentPath = '';
+
+    for (const segment of segments) {
+        currentPath += `/${segment}`;
+        paths.add(currentPath);
+        paths.add(`${currentPath}/`);
+    }
+
+    return [...paths];
+}
+
+function getCookieClearNames(cookieName) {
+    const names = new Set([cookieName]);
+
+    try {
+        names.add(encodeURIComponent(decodeURIComponent(cookieName)));
+    } catch {
+        names.add(encodeURIComponent(cookieName));
+    }
+
+    return [...names];
+}
+
+// SillyBunny: iOS WebKit keeps cookies outside cache/storage APIs, so expire them explicitly.
+function clearAllBrowserCookies() {
+    if (!document.cookie) {
+        return 0;
+    }
+
+    const cookieNames = document.cookie
+        .split(';')
+        .map(cookie => cookie.trim().split('=')[0])
+        .filter(Boolean);
+    const domains = getCookieClearDomains(window.location.hostname);
+    const paths = getCookieClearPaths(window.location.pathname);
+    const expires = 'expires=Thu, 01 Jan 1970 00:00:00 GMT';
+
+    for (const cookieName of cookieNames) {
+        for (const clearName of getCookieClearNames(cookieName)) {
+            for (const path of paths) {
+                document.cookie = `${clearName}=; ${expires}; max-age=0; path=${path}; SameSite=Lax`;
+
+                for (const domain of domains) {
+                    if (!domain) {
+                        continue;
+                    }
+
+                    document.cookie = `${clearName}=; ${expires}; max-age=0; path=${path}; domain=${domain}; SameSite=Lax`;
+                }
+            }
+        }
+    }
+
+    return cookieNames.length;
+}
+
+async function confirmClearCookiesAndCache(openAlert) {
+    const response = await openAlert({
+        heading: 'Clear Cookies & Cache?',
+        body: 'This removes browser cache, service worker data, temporary session data, and IndexedDB cache stores for SillyBunny, then reloads the page. Saved settings and account data stay intact. Clearing browser cookies may require you to sign in again.',
+        responses: [
+            { id: 'cancel', label: t`Cancel` },
+            { id: 'clear', label: 'Clear Cookies & Cache', appearance: 'destructive' },
+        ],
+        // The affirmative label is too wide for two responses at 372px, so the Alert widens to keep Cancel first in a row like its siblings.
+        preferWide: true,
+    });
+    return response === 'clear';
+}
+
+async function clearServerCookies(getRequestHeaders) {
+    const response = await fetch('/api/cookies/clear', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        cache: 'no-store',
+    });
+
+    if (!response.ok) {
+        throw new Error(`Server cookie clear failed: ${response.status} ${response.statusText}`);
+    }
+
+    try {
+        return await response.json();
+    } catch {
+        return { success: true };
+    }
+}
+
+function resetClearCookiesButton(button) {
+    button.disabled = false;
+    button.classList.remove('disabled');
+    button.removeAttribute('aria-busy');
+}
+
+async function handleClearCookiesAndCacheClick(event, button, { openAlert, getRequestHeaders }) {
+    event?.preventDefault();
+
+    if (!(button instanceof HTMLButtonElement) || button.disabled) {
+        return;
+    }
+
+    button.disabled = true;
+    button.classList.add('disabled');
+    button.setAttribute('aria-busy', 'true');
+
+    try {
+        const confirmed = await confirmClearCookiesAndCache(openAlert);
+        if (!confirmed) {
+            resetClearCookiesButton(button);
+            return;
+        }
+
+        const clearFrontendCache = window.SillyBunnyClearFrontendCache;
+        if (typeof clearFrontendCache !== 'function') {
+            throw new Error('Cache clear helper is not available yet. Reload the page and try again.');
+        }
+
+        const didClear = await clearFrontendCache({ skipConfirmation: true });
+        if (!didClear) {
+            resetClearCookiesButton(button);
+            return;
+        }
+
+        // The server clears the cookies that the page cannot reach, but a failed call, such as a refused CSRF token, must not leave the browser cookies in place.
+        let serverCookieResult = null;
+        try {
+            serverCookieResult = await clearServerCookies(getRequestHeaders);
+        } catch (serverError) {
+            console.warn('Server cookie clear failed; clearing the browser cookies only', serverError);
+        }
+        const clearedCookieCount = clearAllBrowserCookies();
+        globalThis.toastr?.success?.('Cookies and cache cleared. Reloading SillyBunny…', 'Cookies cleared');
+        console.info(`[Cache] Expired ${clearedCookieCount} browser cookies and queued ${serverCookieResult?.expirationAttempts ?? 0} server cookie expirations before reload`);
+        window.setTimeout(() => window.location.reload(), 1000);
+    } catch (error) {
+        console.error('Failed to clear cookies and cache', error);
+        globalThis.toastr?.error?.(String(error?.message || error), 'Clear failed');
+        resetClearCookiesButton(button);
+    }
+}
+
+/**
+ * @param {Document|HTMLElement|null|undefined} root
+ * @param {object} deps
+ * @param {typeof import('./sillybunny-editor/dialog.js').openAlert} deps.openAlert
+ * @param {() => Record<string, string>} deps.getRequestHeaders
+ */
+export function bindClearCookiesAndCacheButton(root, { openAlert, getRequestHeaders }) {
+    const button = root?.querySelector?.('#clear_cookies_cache_button');
+    if (!(button instanceof HTMLButtonElement) || button.dataset.sbCookiesCacheBound === 'true') {
+        return;
+    }
+
+    button.dataset.sbCookiesCacheBound = 'true';
+    button.addEventListener('click', event => {
+        void handleClearCookiesAndCacheClick(event, button, { openAlert, getRequestHeaders });
+    });
 }

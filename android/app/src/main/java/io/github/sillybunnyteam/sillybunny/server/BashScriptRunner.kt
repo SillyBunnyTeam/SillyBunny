@@ -35,10 +35,10 @@ internal class BashScriptRunner(
         val launch = prepare()
         val spec = LaunchSpec(launch.interpreter + script.absolutePath + args, workingDir, launch.environment, null)
         val process = launcher.launch(spec)
-        val lines = LinkedBlockingQueue<Any>()
+        val lines = LinkedBlockingQueue<Any>(MAX_QUEUED_LINES)
         val reader = Thread({
-            pumpLines(process.output, RedactingLineSplitter(null) { lines.put(it) })
-            lines.put(END)
+            pumpLines(process.output, RedactingLineSplitter(null) { enqueue(lines, it) })
+            enqueue(lines, END)
         }, "script-output").apply {
             isDaemon = true
             start()
@@ -73,6 +73,13 @@ internal class BashScriptRunner(
         }
     }
 
+    private fun enqueue(lines: LinkedBlockingQueue<Any>, item: Any) {
+        // Drop the oldest queued line instead of blocking so a noisy script cannot grow memory or stall pipe draining during cancel.
+        while (!lines.offer(item)) {
+            lines.poll()
+        }
+    }
+
     private fun drain(lines: LinkedBlockingQueue<Any>, onLine: (String) -> Unit) {
         while (true) {
             val next = lines.poll() ?: return
@@ -84,6 +91,9 @@ internal class BashScriptRunner(
         /** 128 + SIGTERM, the status a script stopped by a cancel normally reports. */
         const val CANCELLED_BEFORE_START = 143
         const val UNKNOWN_STATUS = -1
+
+        /** Upper bound on buffered stdout lines when the caller is blocked inside stop escalation. */
+        internal const val MAX_QUEUED_LINES = 2_048
 
         /** No supervisor for scripts: SIGTERM the group, then SIGKILL after 5 s. */
         val CANCEL_STOP = StopConfig(supervisorGraceMillis = 0, groupTermGraceMillis = 5_000, killGraceMillis = 2_000)

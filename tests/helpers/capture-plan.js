@@ -12,6 +12,7 @@
  */
 
 import {
+    BUNDLED_THEMES,
     DENSITIES,
     EXTRA_AXES,
     EXTRA_AXIS_VIEWPORT_IDS,
@@ -24,7 +25,7 @@ import { backendsOf, selectSurfaces, statesFor, validateSurfaces } from './surfa
 
 export const AS_FOUND = 'as-found';
 const NAME_SEPARATOR = '__';
-const CAPTURE_SETS = Object.freeze(['quick', 'full']);
+const CAPTURE_SETS = Object.freeze(['quick', 'full', 'themes']);
 const DEFAULT_CAPTURE_SET = 'quick';
 /** The variant that a run boots in, and the only one of the quick set. */
 export const BASE_VARIANT_ID = 'normal-libadwaita';
@@ -262,7 +263,7 @@ export const pageOverlap = ({ top = 0, bottom = 0, clientHeight = Infinity } = {
 /** The most pages of one capture, the first included. */
 export const MAX_PAGES = 40;
 
-const MATRIX = { densities: DENSITIES, themes: THEMES, legacyThemes: LEGACY_THEMES, extraAxes: EXTRA_AXES, extraViewportIds: EXTRA_AXIS_VIEWPORT_IDS, viewportIds: VIEWPORT_IDS };
+const MATRIX = { densities: DENSITIES, themes: THEMES, legacyThemes: LEGACY_THEMES, bundledThemes: BUNDLED_THEMES, extraAxes: EXTRA_AXES, extraViewportIds: EXTRA_AXIS_VIEWPORT_IDS, viewportIds: VIEWPORT_IDS };
 
 /**
  * The file name of a capture.
@@ -304,7 +305,7 @@ export const testKey = (surfaceId, viewportId) => `${surfaceId}${NAME_SEPARATOR}
  * Every variant cell that exists, in the order a test runs them: density and theme cells first, then the extra axes, then
  * the legacy themes. The legacy themes come last because loading one rewrites many app settings that switching back to
  * Libadwaita does not restore, so no cell may follow them on the same page.
- * `extra` is true for the cells that run at the extra-axis viewports only.
+ * `extra` is true for the cells that run at the extra-axis viewports only. `optIn` marks the cells that only a run that names them gets.
  * @param {typeof MATRIX} [matrix]
  * @returns {{ id: string, extra: boolean, variant: Record<string, unknown> }[]}
  */
@@ -321,13 +322,19 @@ export function variantCatalogue(matrix = MATRIX) {
     for (const theme of matrix.legacyThemes) {
         cells.push({ id: `normal-${theme.id}`, extra: true, variant: { density: 'normal', theme: theme.id } });
     }
+    // The other bundled themes are opt-in (`optIn`): the full set leaves them out, and `CAPTURE_SET=themes` goes through all themes.
+    // A cell loads the page again before its captures, and a save never reaches the server, so a theme cell does not start from the one before it.
+    for (const theme of matrix.bundledThemes ?? []) {
+        cells.push({ id: `normal-${theme.id}`, extra: true, optIn: true, variant: { density: 'normal', theme: theme.id } });
+    }
     return cells;
 }
 
 const listOf = value => String(value ?? '').split(',').map(item => item.trim()).filter(Boolean);
 
 /**
- * What a run covers, from the environment: `CAPTURE_SET` (`quick`, the default, or `full`), and optionally
+ * What a run covers, from the environment: `CAPTURE_SET` (`quick`, the default, `full`, or `themes`, which is the quick set's
+ * viewports in every bundled theme), and optionally
  * `CAPTURE_VIEWPORTS` and `CAPTURE_VARIANTS`, comma-separated ids that replace the set's list for that axis.
  * @param {Record<string, string | undefined>} [env]
  * @param {typeof MATRIX} [matrix]
@@ -341,8 +348,11 @@ export function selectCaptures(env = process.env, matrix = MATRIX) {
     }
     const catalogue = variantCatalogue(matrix);
     const quick = set === 'quick';
-    let viewports = quick ? [...matrix.extraViewportIds] : [...matrix.viewportIds];
-    let variants = quick ? [BASE_VARIANT_ID] : catalogue.map(cell => cell.id);
+    const themes = set === 'themes';
+    let viewports = quick || themes ? [...matrix.extraViewportIds] : [...matrix.viewportIds];
+    let variants = quick
+        ? [BASE_VARIANT_ID]
+        : themes ? catalogue.filter(cell => cell.variant.density === 'normal' && cell.variant.theme).map(cell => cell.id) : catalogue.filter(cell => !cell.optIn).map(cell => cell.id);
     const wantedViewports = listOf(env.CAPTURE_VIEWPORTS);
     if (wantedViewports.length) {
         problems.push(...wantedViewports.filter(id => !matrix.viewportIds.includes(id)).map(id => `CAPTURE_VIEWPORTS "${id}" is not one of ${matrix.viewportIds.join(', ')}.`));

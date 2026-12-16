@@ -6,7 +6,7 @@ import {
     buildConversationRoleplayContext,
     hasConversationMessageContent,
 } from '../public/scripts/sillybunny-conversation/shared-helpers.js';
-import { truncateConversationReplyPreview } from '../public/scripts/sillybunny-conversation/preview-utils.js';
+import { truncateConversationReplyPreview } from '../public/scripts/sillybunny-conversation/conversation-summary.js';
 
 describe('conversation shared browser helpers', () => {
     test('normalizes and bounds reply previews through one browser/server-safe helper', () => {

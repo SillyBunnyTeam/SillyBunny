@@ -1,5 +1,6 @@
 package io.github.sillybunnyteam.sillybunny.repair
 
+import io.github.sillybunnyteam.sillybunny.checkout.DataRootConfig
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -16,9 +17,8 @@ import java.nio.file.Path
  * absolute root is reused in place. The file is only ever read, never modified.
  */
 internal object DataRoot {
-    const val DEFAULT = "./data"
+    const val DEFAULT = DataRootConfig.DEFAULT
     private const val MAX_CONFIG_BYTES = 8 * 1024 * 1024
-    private const val PREFIX = "dataRoot:"
 
     /**
      * The root, or [DEFAULT] when `config.yaml` is not a regular file. Throws when it exists but cannot be read,
@@ -40,50 +40,13 @@ internal object DataRoot {
         }
         // Bash drops NUL bytes from command substitutions, so the installer would read another value.
         if ('\u0000' in text) throw IOException("config.yaml holds a NUL byte")
-        if (hasAmbiguousYamlDataRoot(text)) {
+        if (DataRootConfig.hasAmbiguousInstallerYaml(text)) {
             throw IOException("config.yaml uses a YAML dataRoot form that install.sh cannot parse safely")
         }
         return parse(text)
     }
 
-    /**
-     * Fails closed when YAML syntax differs from `install.sh`'s line-based `read_data_root` (for example a quoted
-     * `"dataRoot":` key or a `#` inside a quoted value), so Repair and leftover protection never misread live data.
-     */
-    private fun hasAmbiguousYamlDataRoot(text: String): Boolean {
-        for (raw in text.split('\n')) {
-            val line = raw.removeSuffix("\r")
-            if (QUOTED_DATA_ROOT_KEY.containsMatchIn(line)) return true
-            if (line.startsWith(PREFIX)) {
-                val value = line.substring(PREFIX.length).trimStart(::isPosixSpace)
-                val quote = value.firstOrNull()?.takeIf { it == '"' || it == '\'' }
-                if (quote != null) {
-                    val closing = value.indexOf(quote, startIndex = 1)
-                    if (closing > 1 && '#' in value.substring(1, closing)) return true
-                }
-            }
-        }
-        return false
-    }
-
-    private val QUOTED_DATA_ROOT_KEY = Regex("""^(?:"dataRoot"|'dataRoot')[ \t]*:""")
-
-    /**
-     * The rest of the first line that starts with `dataRoot:`, minus the whitespace after the key (the
-     * installer's `sed -n` substitution piped to `head -n 1`), then the installer's trims in its order: from
-     * the first `#` on, one trailing CR, trailing whitespace, one leading quote and one trailing quote. An
-     * empty result means [DEFAULT].
-     */
-    fun parse(text: String): String {
-        val line = text.split('\n').firstOrNull { it.startsWith(PREFIX) } ?: return DEFAULT
-        var value = line.substring(PREFIX.length).trimStart(::isPosixSpace)
-        val comment = value.indexOf('#')
-        if (comment >= 0) value = value.substring(0, comment)
-        value = value.removeSuffix("\r").trimEnd(::isPosixSpace)
-        if (value.startsWith('"') || value.startsWith('\'')) value = value.substring(1)
-        if (value.endsWith('"') || value.endsWith('\'')) value = value.dropLast(1)
-        return value.ifEmpty { DEFAULT }
-    }
+    fun parse(text: String): String = DataRootConfig.parseInstaller(text)
 
     fun isAbsolute(root: String): Boolean = root.startsWith('/')
 
@@ -96,10 +59,6 @@ internal object DataRoot {
         if (segments.any { it == ".." }) return true
         return segments.none { it.isNotEmpty() && it != "." }
     }
-
-    /** `[[:space:]]` in the C locale the app runs install.sh in. */
-    private fun isPosixSpace(char: Char): Boolean =
-        char == ' ' || char == '\t' || char == '\n' || char == '\r' || char == '\u000B' || char == '\u000C'
 }
 
 /** Component-wise path containment, never a string-prefix test (`SillyBunny2` is not inside `SillyBunny`). */

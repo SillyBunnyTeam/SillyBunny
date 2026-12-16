@@ -20,7 +20,6 @@ import {
 } from '../agent-store.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from '../regex-scripts.js';
 import { resolveCompanionContentMacros } from './companion-macros.js';
-import { isLorebookAgent, sendCompanionResultToLorebook } from './lorebook-sender.js';
 import {
     COMPANION_RESULTS_UPDATED_EVENT,
     deleteCompanionResult,
@@ -38,7 +37,7 @@ import {
     isAssistantMessage,
     isChatOnlyAgent,
     isChatroomAgent,
-    isMessageInboxAgent,
+    isLorebookAgent,
     isPlotCompassAgent,
     isSuppressedCompanionResult,
     isValidCompanionMessage,
@@ -293,10 +292,6 @@ export function isHiddenCompanionResult(agentId, result = {}) {
 
     const agent = getAgentById(agentId);
     return Boolean(agent && OFF_LEDGER_DISPLAY_MODES.has(getCompanionConfig(agent).displayMode));
-}
-
-export function isSilentCompanionAgent(agent = {}) {
-    return isMessageInboxAgent(agent);
 }
 
 export { isSuppressedCompanionResult };
@@ -885,10 +880,24 @@ async function handleCompanionAction(event) {
     }
 
     if (action === 'send-to-lorebook') {
+        const startChatId = globalThis.SillyTavern?.getContext?.()?.chatId;
+        const startSwipeId = Number.isInteger(message?.swipe_id) ? message.swipe_id : 0;
         const button = $(event.currentTarget);
         button.prop('disabled', true);
         try {
+            const { sendCompanionResultToLorebook } = await import('./lorebook-sender.js');
+            const currentSwipeId = Number.isInteger(message?.swipe_id) ? message.swipe_id : 0;
+            if (
+                chat[messageIndex] !== message
+                || currentSwipeId !== startSwipeId
+                || globalThis.SillyTavern?.getContext?.()?.chatId !== startChatId
+            ) {
+                return;
+            }
             await sendCompanionResultToLorebook(result?.content);
+        } catch (error) {
+            console.error('[InChatAgents] Could not send companion note to lorebook:', error);
+            toastr.error('Could not send entries to the lorebook.');
         } finally {
             button.prop('disabled', false);
         }

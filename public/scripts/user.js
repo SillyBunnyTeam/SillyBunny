@@ -3,11 +3,9 @@ import { POPUP_RESULT, POPUP_TYPE, callGenericPopup } from './popup.js';
 import { canViewSecrets } from './secrets.js';
 import { renderTemplateAsync } from './templates.js';
 import { ensureImageFormatSupported, getBase64Async, humanFileSize } from './utils.js';
-// SillyBunny: account rows keep native password types, autocomplete, and upstream request handlers.
-import { accountFormOptions } from './sillybunny-editor/adapters/misc-dialogs.js';
-// SillyBunny: account windows adopt their source content without changing route or result contracts.
-import { accountProfileOptions, adminPanelOptions, loadAdminPanelStyles, snapshotsOptions } from './sillybunny-editor/adapters/window-content-dialogs.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 
 /**
  * @type {import('../../src/users.js').UserViewModel} Logged in user
@@ -319,7 +317,14 @@ async function backupUserData(handle, callback) {
  */
 async function changePassword(handle, callback) {
     try {
-        const template = $(await renderTemplateAsync('changePassword'));
+        // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+        const [templateMarkup, adapter] = await Promise.all([
+            renderTemplateAsync('changePassword'),
+            importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+        ]);
+        if (!adapter) return;
+        const { accountFormOptions } = adapter;
+        const template = $(templateMarkup);
         template.find('.currentPasswordBlock').toggle(!isAdmin());
         let newPassword = '';
         let confirmPassword = '';
@@ -378,7 +383,14 @@ async function deleteUser(handle, callback) {
         let purge = false;
         let confirmHandle = '';
 
-        const template = $(await renderTemplateAsync('deleteUser'));
+        // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+        const [templateMarkup, adapter] = await Promise.all([
+            renderTemplateAsync('deleteUser'),
+            importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+        ]);
+        if (!adapter) return;
+        const { accountFormOptions } = adapter;
+        const template = $(templateMarkup);
         template.find('#deleteUserName').text(handle);
         template.find('input[name="deleteUserData"]').on('input', function () {
             purge = $(this).is(':checked');
@@ -433,7 +445,14 @@ async function deleteUser(handle, callback) {
 async function resetSettings(handle, callback) {
     try {
         let password = '';
-        const template = $(await renderTemplateAsync('resetSettings'));
+        // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+        const [templateMarkup, adapter] = await Promise.all([
+            renderTemplateAsync('resetSettings'),
+            importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+        ]);
+        if (!adapter) return;
+        const { accountFormOptions } = adapter;
+        const template = $(templateMarkup);
         template.find('input[name="password"]').on('input', function () {
             password = String($(this).val());
         });
@@ -658,8 +677,13 @@ async function viewSettingsSnapshots() {
     // SillyBunny: snapshots use the shared Window body and preserve the existing action/list nodes.
     // SillyBunny: bind before framing moves the header action so the live handler is never lost.
     template.find('.makeSnapshotButton').on('click', () => makeSnapshot(renderSnapshots));
-    // SillyBunny: load the list first, so that the Window opens at its final height.
-    await renderSnapshots();
+    // SillyBunny: load the list and adapter first so the Window opens at its final height.
+    const [, adapter] = await Promise.all([
+        renderSnapshots(),
+        importOrReport(import('./sillybunny-editor/adapters/window-content-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { snapshotsOptions } = adapter;
     callGenericPopup(template, POPUP_TYPE.TEXT, '', { okButton: 'Close', wide: false, large: false, allowVerticalScrolling: true, ...snapshotsOptions(template) });
 }
 
@@ -683,7 +707,14 @@ async function resetEverything(callback) {
         let password = '';
         let code = '';
 
-        const template = $(await renderTemplateAsync('userReset'));
+        // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+        const [templateMarkup, adapter] = await Promise.all([
+            renderTemplateAsync('userReset'),
+            importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+        ]);
+        if (!adapter) return;
+        const { accountFormOptions } = adapter;
+        const template = $(templateMarkup);
         template.find('input[name="password"]').on('input', function () {
             password = String($(this).val());
         });
@@ -723,7 +754,14 @@ async function resetEverything(callback) {
 
 async function openUserProfile() {
     await getCurrentUser();
-    const template = $(await renderTemplateAsync('userProfile'));
+    // SillyBunny: load the Window adapter alongside the profile template so startup skips dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('userProfile'),
+        importOrReport(import('./sillybunny-editor/adapters/window-content-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { accountProfileOptions } = adapter;
+    const template = $(templateMarkup);
     // SillyBunny: bind the account role to its adopted property row.
     template.find('.sb-account-properties .userRole').text(currentUser.admin ? 'Admin' : 'User');
     template.find('.userName').text(currentUser.name);
@@ -871,7 +909,14 @@ async function openAdminPanel() {
         }
     }
 
-    const template = $(await renderTemplateAsync('admin'));
+    // SillyBunny: load the Window adapter alongside the admin template so startup skips dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('admin'),
+        importOrReport(import('./sillybunny-editor/adapters/window-content-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { adminPanelOptions, loadAdminPanelStyles } = adapter;
+    const template = $(templateMarkup);
     // SillyBunny: frame the source form before its nodes move into the Window.
     const adminOptions = adminPanelOptions(template);
 

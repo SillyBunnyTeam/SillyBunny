@@ -1,16 +1,28 @@
 /** @jest-environment jsdom */
+/* global globalThis */
 /* eslint-disable playwright/no-standalone-expect -- Jest test.each tables are not Playwright tests. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
-import { createGroupTurnRouting } from '../public/scripts/group-turn-routing.js';
+import { createGroupSpeakerControls, createGroupTurnRouting, getGroupEnabledMembers } from '../public/scripts/group-turn-routing.js';
 import { createGroupChatsRuntime } from './util/group-chats-sandbox.js';
+import { importScriptModule } from './util/script-harness.js';
+
+if (typeof globalThis.$ !== 'function') {
+    (0, eval)(readFileSync(fileURLToPath(new URL('../public/lib/jquery-3.5.1.min.js', import.meta.url)), 'utf8'));
+}
 
 const members = new Map([['alice.png', 0], ['bob.png', 1], ['carol.png', 2]]);
 const resolveMember = avatar => members.get(avatar) ?? -1;
 
 afterEach(() => {
     jest.restoreAllMocks();
+    if (typeof globalThis.$ === 'function') {
+        globalThis.$(document).off('click', '#wand_group_speaker_controls');
+    }
     document.body.replaceChildren();
+    document.body.className = '';
 });
 
 /**
@@ -57,6 +69,448 @@ function startPlannedTurn(routing) {
 }
 
 const twoSpeakers = () => ({ avatars: ['alice.png', 'bob.png'], isCurrent: () => true });
+
+describe('group speaker controls and greetings', () => {
+    const defaultCharacters = () => [
+        { avatar: 'alice.png', name: 'Alice', first_mes: 'Hi from Alice', data: { alternate_greetings: ['Alt Alice'] } },
+        { avatar: 'bob.png', name: 'Bob', first_mes: '', data: { alternate_greetings: [] } },
+        { avatar: 'carol.png', name: 'Carol', first_mes: 'Hi from Carol', data: {} },
+    ];
+    const openGroup = { id: 'group-1', members: ['alice.png', 'bob.png', 'carol.png', 'ghost.png'], disabled_members: ['carol.png'] };
+    const eventTypes = {
+        GROUP_SPEAKER_SELECTION_CHANGED: 'group_speaker_selection_changed',
+        CHARACTER_FIRST_MESSAGE_SELECTED: 'character_first_message_selected',
+        MESSAGE_RECEIVED: 'message_received',
+        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+    };
+
+    function mountControlsDom() {
+        document.body.innerHTML = `
+            <div id="group_speaker_controls" class="group_speaker_controls displayNone">
+                <div id="group_typing_indicator" class="group_typing_indicator displayNone"></div>
+                <div class="group_speaker_list"></div>
+                <button id="group_add_greeting" type="button">Add New Greeting</button>
+                <button id="group_speaker_now" type="button">Speak Now</button>
+                <button id="group_speaker_hide" type="button">Hide</button>
+            </div>
+            <button id="wand_group_speaker_controls" type="button"></button>
+        `;
+    }
+
+    function createControls({
+        group = openGroup,
+        groupId = 'group-1',
+        characters = defaultCharacters(),
+        chat = [],
+        generation = 1,
+        onEvent = null,
+        formatGreeting = text => text,
+    } = {}) {
+        let currentGroup = group;
+        let currentGroupId = groupId;
+        let currentGeneration = generation;
+        const events = [];
+        const changes = [];
+        const store = new Map();
+        const toastr = { warning: jest.fn() };
+        const saveGroupChat = jest.fn(async () => true);
+        const printMessages = jest.fn(async () => {});
+        const generateForMember = jest.fn();
+
+        const controls = createGroupSpeakerControls({
+            getSelectedGroupId: () => currentGroupId,
+            getOpenGroup: () => currentGroup,
+            getCharacters: () => characters,
+            getChat: () => chat,
+            getChatGeneration: () => currentGeneration,
+            getThumbnailUrl: avatarId => `/thumb/${avatarId}`,
+            getMessageTimeStamp: () => '2026-12-13',
+            formatGreeting,
+            emitEvent: async (typeKey, ...args) => {
+                const type = eventTypes[typeKey];
+                events.push([type, ...args]);
+                if (type === eventTypes.GROUP_SPEAKER_SELECTION_CHANGED) {
+                    changes.push(args[0]);
+                }
+                if (onEvent) {
+                    return onEvent(type, args, controls);
+                }
+            },
+            getStorage: () => ({
+                getItem: key => store.get(key) ?? null,
+                setItem: (key, value) => store.set(key, value),
+            }),
+            saveGroupChat,
+            printMessages,
+            generateForMember,
+            toastr,
+            $: globalThis.$,
+        });
+
+        return {
+            controls,
+            chat,
+            events,
+            changes,
+            store,
+            toastr,
+            saveGroupChat,
+            printMessages,
+            generateForMember,
+            setGroup: next => { currentGroup = next; },
+            setGroupId: next => { currentGroupId = next; },
+            bumpGeneration: () => { currentGeneration += 1; },
+        };
+    }
+
+    test('getGroupEnabledMembers excludes disabled members and handles missing groups', () => {
+        expect(getGroupEnabledMembers(openGroup)).toEqual(['alice.png', 'bob.png', 'ghost.png']);
+        expect(getGroupEnabledMembers(null)).toEqual([]);
+        expect(getGroupEnabledMembers({})).toEqual([]);
+    });
+
+    test('starts with no pick', () => {
+        expect(createControls().controls.getSelectedAvatar()).toBe('');
+    });
+
+    test('setSelectedAvatar applies an enabled member pick, is idempotent, and reports changes once', () => {
+        const { controls, changes } = createControls();
+
+        expect(controls.setSelectedAvatar('bob.png')).toBe(true);
+        expect(controls.setSelectedAvatar('bob.png')).toBe(true);
+        expect(controls.setSelectedAvatar('')).toBe(true);
+
+        expect(changes).toEqual(['bob.png', '']);
+        expect(controls.getSelectedAvatar()).toBe('');
+    });
+
+    test('the pick is stored before the change event runs, so a listener can pick again', () => {
+        const seen = [];
+        const { controls } = createControls({
+            onEvent: (type, [avatar], ctrl) => {
+                if (type !== eventTypes.GROUP_SPEAKER_SELECTION_CHANGED) return;
+                seen.push([avatar, ctrl.getSelectedAvatar()]);
+                if (avatar === '') ctrl.setSelectedAvatar('bob.png');
+            },
+        });
+        controls.setSelectedAvatar('alice.png');
+
+        controls.clearSelection('alice.png');
+
+        expect(seen).toEqual([['alice.png', 'alice.png'], ['', ''], ['bob.png', 'bob.png']]);
+        expect(controls.getSelectedAvatar()).toBe('bob.png');
+    });
+
+    test.each([
+        ['an avatar that is not a string', 7, openGroup],
+        ['a muted member', 'carol.png', openGroup],
+        ['an avatar from outside the group', 'dave.png', openGroup],
+        ['a member whose character is gone', 'ghost.png', openGroup],
+        ['any avatar when no group is open', 'alice.png', null],
+    ])('setSelectedAvatar refuses %s and keeps the pick', (_name, avatar, group) => {
+        const { controls, changes, setGroup } = createControls();
+        controls.setSelectedAvatar('alice.png');
+        setGroup(group);
+
+        expect(controls.setSelectedAvatar(avatar)).toBe(false);
+
+        expect(controls.getSelectedAvatar()).toBe('alice.png');
+        expect(changes).toEqual(['alice.png']);
+    });
+
+    test('setSelectedAvatar clears the pick with an empty string even when no group is open', () => {
+        const { controls, changes, setGroup } = createControls();
+        controls.setSelectedAvatar('alice.png');
+        setGroup(null);
+
+        expect(controls.setSelectedAvatar('')).toBe(true);
+
+        expect(controls.getSelectedAvatar()).toBe('');
+        expect(changes).toEqual(['alice.png', '']);
+    });
+
+    test('getSelectedChid returns -1 without a pick, resolves an enabled pick, drops a muted pick, and keeps a ghost pick', () => {
+        const { controls, changes } = createControls();
+        expect(controls.getSelectedChid(openGroup)).toBe(-1);
+
+        controls.setSelectedAvatar('bob.png');
+        expect(controls.getSelectedChid(openGroup)).toBe(1);
+
+        const mutedBobGroup = { ...openGroup, disabled_members: ['carol.png', 'bob.png'] };
+        expect(controls.getSelectedChid(mutedBobGroup)).toBe(-1);
+        expect(controls.getSelectedAvatar()).toBe('');
+        expect(changes).toEqual(['bob.png', '']);
+
+        const removable = [{ avatar: 'alice.png', name: 'Alice', first_mes: '' }];
+        const { controls: dropCharControls, changes: dropChanges } = createControls({
+            group: openGroup,
+            characters: removable,
+        });
+        dropCharControls.setSelectedAvatar('alice.png');
+        removable.length = 0;
+
+        expect(dropCharControls.getSelectedChid(openGroup)).toBe(-1);
+        expect(dropCharControls.getSelectedAvatar()).toBe('alice.png');
+        expect(dropChanges).toEqual(['alice.png']);
+    });
+
+    test('clearSelection respects expectedAvatar so a mid-reply repick is preserved', () => {
+        const { controls, changes } = createControls();
+        controls.setSelectedAvatar('bob.png');
+
+        controls.clearSelection('alice.png');
+        expect(controls.getSelectedAvatar()).toBe('bob.png');
+        expect(changes).toEqual(['bob.png']);
+
+        controls.clearSelection('bob.png');
+        expect(controls.getSelectedAvatar()).toBe('');
+        expect(changes).toEqual(['bob.png', '']);
+    });
+
+    test('seedFreshGreeting prefers the selected speaker, formats extension output into swipe 0, and emits events on demand', async () => {
+        const { controls, chat, events } = createControls({
+            formatGreeting: text => (text ? `[rx:${text}]` : ''),
+            onEvent: (type, [args]) => {
+                if (type === eventTypes.CHARACTER_FIRST_MESSAGE_SELECTED && args.character.avatar === 'alice.png') {
+                    args.output = 'Override Alice';
+                }
+            },
+        });
+        controls.setSelectedAvatar('bob.png');
+
+        const result = await controls.seedFreshGreeting(openGroup);
+
+        expect(result.aborted).toBe(false);
+        expect(result.messageId).toBe(0);
+        expect(chat).toHaveLength(1);
+        expect(chat[0].original_avatar).toBe('alice.png');
+        expect(chat[0].mes).toBe('[rx:Override Alice]');
+        expect(chat[0].swipes).toEqual(['[rx:Override Alice]', '[rx:Alt Alice]']);
+        expect(events.filter(([t]) => t === eventTypes.CHARACTER_FIRST_MESSAGE_SELECTED).map(([, a]) => a.character.avatar))
+            .toEqual(['bob.png', 'alice.png']);
+        expect(events.filter(([t]) => t === eventTypes.MESSAGE_RECEIVED)).toHaveLength(0);
+
+        await result.emitEvents();
+        expect(events.slice(-2)).toEqual([
+            [eventTypes.MESSAGE_RECEIVED, 0, 'first_message'],
+            [eventTypes.CHARACTER_MESSAGE_RENDERED, 0, 'first_message'],
+        ]);
+    });
+
+    test('seedFreshGreeting returns aborted when the chat changes while an extension holds the greeting event', async () => {
+        let bump = null;
+        const ctx = createControls({
+            characters: [{ avatar: 'bob.png', name: 'Bob', first_mes: '', data: {} }],
+            group: { id: 'group-1', members: ['bob.png'], disabled_members: [] },
+            onEvent: type => {
+                if (type === eventTypes.CHARACTER_FIRST_MESSAGE_SELECTED) {
+                    bump();
+                }
+            },
+        });
+        bump = ctx.bumpGeneration;
+
+        const result = await ctx.controls.seedFreshGreeting({ id: 'group-1', members: ['bob.png'], disabled_members: [] });
+
+        expect(result.aborted).toBe(true);
+        expect(ctx.chat).toHaveLength(0);
+    });
+
+    test('DOM update, hide/restore persistence, typing indicator, and Shift+click wire through init()', () => {
+        mountControlsDom();
+        const { controls, store, generateForMember } = createControls();
+        controls.init();
+        controls.update();
+
+        const chips = document.querySelectorAll('.group_speaker_avatar');
+        expect(chips).toHaveLength(2);
+        expect(chips[0].getAttribute('title')).toBe('Alice: Speak Next / Now');
+        expect(chips[0].getAttribute('aria-pressed')).toBe('false');
+
+        globalThis.$(chips[1]).trigger(globalThis.$.Event('click', { shiftKey: true }));
+        expect(controls.getSelectedAvatar()).toBe('bob.png');
+        expect(chips[1].getAttribute('aria-pressed')).toBe('true');
+        expect(generateForMember).toHaveBeenCalledWith(1);
+
+        controls.setTyping('Bob');
+        expect(document.getElementById('group_typing_indicator').textContent).toBe('Bob is typing...');
+        expect(document.getElementById('group_speaker_controls').classList.contains('is-typing')).toBe(true);
+
+        globalThis.$('#group_speaker_hide').trigger('click');
+        expect(store.get('GroupSpeakerControlsHidden')).toBe('true');
+        expect(document.body.classList.contains('groupSpeakerControlsHidden')).toBe(true);
+        expect(document.getElementById('group_speaker_controls').classList.contains('displayNone')).toBe(true);
+
+        globalThis.$('#wand_group_speaker_controls').trigger('click');
+        expect(store.get('GroupSpeakerControlsHidden')).toBe('false');
+        expect(document.body.classList.contains('groupSpeakerControlsHidden')).toBe(false);
+        expect(document.getElementById('group_speaker_controls').classList.contains('displayNone')).toBe(false);
+    });
+
+    test('Add New Greeting warns when unselected or empty, saves and emits when valid, and ignores overlapping clicks', async () => {
+        mountControlsDom();
+        let releaseEvent = null;
+        const { controls, chat, events, toastr, saveGroupChat, printMessages } = createControls({
+            onEvent: type => {
+                if (type === eventTypes.CHARACTER_FIRST_MESSAGE_SELECTED) {
+                    return new Promise(resolve => { releaseEvent = resolve; });
+                }
+            },
+        });
+        controls.init();
+        controls.update();
+
+        globalThis.$('#group_add_greeting').trigger('click');
+        expect(toastr.warning).toHaveBeenCalledWith('Pick a group member first');
+
+        controls.setSelectedAvatar('alice.png');
+        globalThis.$('#group_add_greeting').trigger('click');
+        globalThis.$('#group_add_greeting').trigger('click');
+        expect(events.filter(([t]) => t === eventTypes.CHARACTER_FIRST_MESSAGE_SELECTED)).toHaveLength(1);
+
+        releaseEvent();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(chat).toHaveLength(1);
+        expect(saveGroupChat).toHaveBeenCalledWith('group-1');
+        expect(printMessages).toHaveBeenCalledTimes(1);
+        expect(events.slice(-2)).toEqual([
+            [eventTypes.MESSAGE_RECEIVED, 0, 'first_message'],
+            [eventTypes.CHARACTER_MESSAGE_RENDERED, 0, 'first_message'],
+        ]);
+    });
+
+    test('Speak Now warns when unselected and triggers forced generation for a selected member', () => {
+        mountControlsDom();
+        const { controls, toastr, generateForMember } = createControls();
+        controls.init();
+        controls.update();
+
+        globalThis.$('#group_speaker_now').trigger('click');
+        expect(toastr.warning).toHaveBeenCalledWith('Pick a group member first');
+        expect(generateForMember).not.toHaveBeenCalled();
+
+        controls.setSelectedAvatar('bob.png');
+        globalThis.$('#group_speaker_now').trigger('click');
+        expect(generateForMember).toHaveBeenCalledWith(1);
+    });
+
+    test('Add New Greeting clears a muted pick and warns when the selected member has no greeting', async () => {
+        mountControlsDom();
+        const { controls, setGroup, toastr, chat } = createControls();
+        controls.init();
+        controls.update();
+
+        controls.setSelectedAvatar('bob.png');
+        globalThis.$('#group_add_greeting').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(toastr.warning).toHaveBeenCalledWith('Selected group member has no greeting');
+        expect(chat).toHaveLength(0);
+
+        setGroup({ ...openGroup, disabled_members: ['carol.png', 'bob.png'] });
+        globalThis.$('#group_add_greeting').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(controls.getSelectedAvatar()).toBe('');
+        expect(toastr.warning).toHaveBeenCalledWith('Pick a group member first');
+    });
+
+    test('seedFreshGreeting promotes the first alternate greeting when first_mes is empty and handles no-greeting groups without aborting', async () => {
+        const altGroup = { id: 'group-1', members: ['alt.png'], disabled_members: [] };
+        const altCtx = createControls({
+            group: altGroup,
+            characters: [{ avatar: 'alt.png', name: 'Alt', first_mes: '', data: { alternate_greetings: ['Alt One', 'Alt Two'] } }],
+        });
+        const altResult = await altCtx.controls.seedFreshGreeting(altGroup);
+        expect(altResult.aborted).toBe(false);
+        expect(altCtx.chat[0].mes).toBe('Alt One');
+        expect(altCtx.chat[0].swipes).toEqual(['Alt One', 'Alt Two']);
+
+        const emptyGroup = { id: 'group-1', members: ['bob.png'], disabled_members: [] };
+        const emptyCtx = createControls({
+            group: emptyGroup,
+            characters: [{ avatar: 'bob.png', name: 'Bob', first_mes: '', data: {} }],
+        });
+        const emptyResult = await emptyCtx.controls.seedFreshGreeting(emptyGroup);
+        expect(emptyResult.aborted).toBe(false);
+        expect(emptyResult.messageId).toBe(-1);
+        expect(emptyCtx.chat).toHaveLength(0);
+        const eventCountBefore = emptyCtx.events.length;
+        await emptyResult.emitEvents();
+        expect(emptyCtx.events).toHaveLength(eventCountBefore);
+    });
+
+    test('update resets selection, typing indicator, and render cache when the group becomes unavailable', () => {
+        mountControlsDom();
+        const { controls, setGroup } = createControls();
+        controls.init();
+        controls.setSelectedAvatar('alice.png');
+        controls.setTyping('Alice');
+
+        setGroup(null);
+        controls.update();
+
+        expect(controls.getSelectedAvatar()).toBe('');
+        expect(document.getElementById('group_speaker_controls').classList.contains('displayNone')).toBe(true);
+        expect(document.getElementById('group_speaker_controls').classList.contains('is-typing')).toBe(false);
+        expect(document.getElementById('group_typing_indicator').textContent).toBe('');
+
+        // Reopening the same group must rebuild chips cleanly because avatarRenderKey was cleared.
+        setGroup(openGroup);
+        document.querySelector('.group_speaker_list').replaceChildren();
+        controls.update();
+        expect(document.querySelectorAll('.group_speaker_avatar')).toHaveLength(2);
+    });
+
+    test('circular ESM evaluation via script.js resolves eventSource, event_types, and accountStorage lazily', async () => {
+        const loaded = await importScriptModule({
+            keepReal: ['scripts/group-chats.js'],
+            fetch: jest.fn(async () => ({ ok: true, json: async () => [], text: async () => '[]' })),
+            dom: `
+                <div id="group_speaker_controls" class="group_speaker_controls displayNone">
+                    <div id="group_typing_indicator" class="group_typing_indicator displayNone"></div>
+                    <div class="group_speaker_list"></div>
+                </div>
+            `,
+            mocks: {
+                'scripts/sillybunny-action-menu.js': { openActionMenu: jest.fn() },
+                'scripts/sillybunny-editor/object-navigation.js': { objectNavigation: { navigate: jest.fn(async () => ({ ok: true })) } },
+                'scripts/csrf-token-refresh.js': { fetchWithCsrfRetry: jest.fn(async () => ({ ok: true, json: async () => ({}) })) },
+                'scripts/sillybunny-editor/list-pagination.js': { createListPagination: jest.fn() },
+                'scripts/sillybunny-editor/list-search.js': { createListSearch: jest.fn() },
+                'scripts/sillybunny-group-editor.js': {
+                    beginGroupEditorLoad: jest.fn(),
+                    openGroupEditorSession: jest.fn(),
+                    openGroupEditorCreateSession: jest.fn(),
+                    captureGroupEditorSave: jest.fn(),
+                    readGroupEditorBaseline: jest.fn(),
+                    isGroupEditorOwner: jest.fn(() => false),
+                    notifyGroupEditorChanged: jest.fn(),
+                    rebaseGroupEditor: jest.fn(),
+                    initGroupEditor: jest.fn(),
+                    discardGroupEditorForEntity: jest.fn(),
+                    attachGroupTagFilterMenus: jest.fn(),
+                    prepareGroupEditorReveal: jest.fn(async () => true),
+                    setGroupEditorFolderValue: jest.fn(),
+                },
+            },
+        });
+        try {
+            const groupChats = await import('../public/scripts/group-chats.js');
+            const received = [];
+            loaded.eventSource.on(loaded.script.event_types.GROUP_SPEAKER_SELECTION_CHANGED, avatar => received.push(avatar));
+            loaded.script.characters.push({ avatar: 'alice.png', name: 'Alice', first_mes: 'Hi' });
+            groupChats.groups.push({ id: 'g-1', chat_id: 'chat-1', members: ['alice.png'], disabled_members: [] });
+            await groupChats.openGroupById('g-1', { switchMenu: false });
+
+            expect(groupChats.setSelectedGroupSpeakerAvatar('alice.png')).toBe(true);
+            expect(groupChats.getSelectedGroupSpeakerAvatar()).toBe('alice.png');
+            expect(received).toContain('alice.png');
+            expect(groupChats.setSelectedGroupSpeakerAvatar('')).toBe(true);
+        } finally {
+            loaded.cleanup();
+        }
+    });
+});
 
 describe('group turn routing leases', () => {
     test('offers version 1 of the contract as one frozen object', () => {

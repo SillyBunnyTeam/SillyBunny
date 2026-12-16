@@ -120,3 +120,153 @@ export function createPromptManagerLifecycle() {
         },
     };
 }
+
+/**
+ * Flattens a rendered prompt message or message collection into message-like items.
+ *
+ * @param {object|null|undefined} item Rendered message or message collection.
+ * @returns {object[]} Rendered message-like items.
+ */
+function flattenRenderedMessages(item) {
+    if (!item) {
+        return [];
+    }
+
+    if (typeof item.flatten === 'function') {
+        return item.flatten();
+    }
+
+    if (typeof item.getCollection === 'function') {
+        return item.getCollection().flatMap(flattenRenderedMessages);
+    }
+
+    return [item];
+}
+
+/**
+ * Gets the latest rendered content for a marker prompt from a chat completion message tree.
+ * Marker prompt definitions usually have empty content; the resolved runtime content lives in
+ * the generated MessageCollection keyed by marker identifier.
+ *
+ * @param {string} identifier Prompt identifier, e.g. worldInfoBefore.
+ * @param {object|null|undefined} messages Root message collection.
+ * @returns {{ role: string, content: string }} Rendered marker role and content.
+ */
+export function getRenderedMarkerPrompt(identifier, messages) {
+    const renderedItem = messages?.getItemByIdentifier?.(identifier);
+    const renderedMessages = flattenRenderedMessages(renderedItem)
+        .filter(message => typeof message?.content === 'string' && message.content.length > 0);
+
+    return {
+        role: renderedMessages[0]?.role || 'system',
+        content: renderedMessages.map(message => message.content).join('\n\n'),
+    };
+}
+
+/**
+ * Reorders rendered prompts while keeping omitted entries with their preceding row.
+ * @template {{ identifier: string }} T
+ * @param {T[]} promptOrder Complete persisted order.
+ * @param {string[]} reorderedIdentifiers Identifiers in the new rendered order.
+ * @returns {T[]} Complete order, including collapsed marker children.
+ */
+export function reorderPromptOrder(promptOrder, reorderedIdentifiers) {
+    const renderedIdentifiers = new Set(reorderedIdentifiers);
+    const orderIdentifiers = new Set(promptOrder.map(entry => entry.identifier));
+    if (orderIdentifiers.size !== promptOrder.length
+        || renderedIdentifiers.size !== reorderedIdentifiers.length
+        || reorderedIdentifiers.some(identifier => !orderIdentifiers.has(identifier))) {
+        return [...promptOrder];
+    }
+    const blocks = new Map();
+    const leadingEntries = [];
+    let currentBlock = leadingEntries;
+
+    // SillyBunny: collapsed children have no DOM rows, but must move with their marker.
+    for (const entry of promptOrder) {
+        if (renderedIdentifiers.has(entry.identifier)) {
+            currentBlock = [];
+            blocks.set(entry.identifier, currentBlock);
+        }
+        currentBlock.push(entry);
+    }
+
+    const reordered = [...leadingEntries];
+    for (const identifier of reorderedIdentifiers) {
+        const block = blocks.get(identifier);
+        if (block) {
+            reordered.push(...block);
+        }
+    }
+    return reordered;
+}
+
+const PROMPT_INLINE_SET_VARIABLE_REGEX = /{{\s*(setvar|setglobalvar)\s*::\s*([^:}]+?)\s*::|{{\s*(setvar|setglobalvar)\s+([^\s}]+)/gi;
+const PROMPT_SCOPED_SET_VARIABLE_REGEX = /{{\s*#?\s*(setvar|setglobalvar)\s*::\s*([^:}]+?)\s*}}/gi;
+
+function normalizePromptVariableName(name) {
+    return String(name ?? '').trim();
+}
+
+function getVariableScopeName(macroName) {
+    return String(macroName ?? '').toLowerCase().includes('global') ? 'global' : 'local';
+}
+
+function addPromptVariableName(names, macroName, name) {
+    const variableName = normalizePromptVariableName(name);
+
+    if (!variableName) {
+        return;
+    }
+
+    names[getVariableScopeName(macroName)].add(variableName);
+}
+
+/**
+ * Extracts variable names written by setvar/setglobalvar macros in prompt content.
+ * @param {string} content Prompt content
+ * @returns {{ local: string[], global: string[] }} Local and global variable names
+ */
+export function collectPromptSetVariableNames(content) {
+    const names = {
+        local: new Set(),
+        global: new Set(),
+    };
+
+    if (typeof content !== 'string') {
+        return { local: [], global: [] };
+    }
+
+    for (const match of content.matchAll(PROMPT_INLINE_SET_VARIABLE_REGEX)) {
+        const macroName = match[1] ?? match[3];
+        const name = match[2] ?? match[4];
+
+        addPromptVariableName(names, macroName, name);
+    }
+
+    for (const match of content.matchAll(PROMPT_SCOPED_SET_VARIABLE_REGEX)) {
+        addPromptVariableName(names, match[1], match[2]);
+    }
+
+    return {
+        local: [...names.local],
+        global: [...names.global],
+    };
+}
+
+/**
+ * Deletes local and global variables written by a disabled prompt so stale toggle values do not persist.
+ * @param {string} content Prompt content.
+ * @param {{ deleteLocalVariable: (name: string) => void, deleteGlobalVariable: (name: string) => void }} deleters
+ */
+export function clearPromptSetVariables(content, { deleteLocalVariable, deleteGlobalVariable }) {
+    const { local, global } = collectPromptSetVariableNames(content);
+
+    for (const name of local) {
+        deleteLocalVariable(name);
+    }
+
+    for (const name of global) {
+        deleteGlobalVariable(name);
+    }
+}

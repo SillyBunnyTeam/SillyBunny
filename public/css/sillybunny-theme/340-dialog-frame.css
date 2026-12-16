@@ -1,0 +1,578 @@
+.sb-dialog-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--sb-dialog-backdrop);
+    contain: strict;
+}
+
+.sb-dialog {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    max-height: 100%;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: var(--sb-radius-overlay);
+    text-shadow: none;
+    background: var(--sb-layer-window);
+    box-shadow: var(--sb-shadow-dialog);
+    color: var(--SmartThemeBodyColor);
+    overflow: hidden;
+    isolation: isolate;
+    /* Keep style containment only: `contain: layout` would trap fixed-position toasts inside dialog.popup.sb-dialog. */
+    contain: style;
+}
+
+.sb-dialog * {
+    text-shadow: none;
+}
+
+/* Upstream's `* { text-shadow }` gives every element a halo of the theme's shadow colour. These surfaces draw libadwaita's text, which has none; the chat keeps the halo that a theme sets for its messages. */
+#top-bar,
+#top-bar *,
+#sb-toast-overlay,
+#sb-toast-overlay *,
+#toast-container,
+#toast-container *,
+.welcomePanel,
+.welcomePanel * {
+    text-shadow: none;
+}
+
+/* AdwAlertDialog: 300px preferred, 372px at most (600px with preferWide). */
+.sb-dialog--alert {
+    width: max-content;
+    min-width: min(300px, 100%);
+    max-width: min(372px, 100%);
+    border-radius: var(--sb-radius-alert);
+    background: var(--sb-layer-alert);
+}
+
+.sb-dialog--dialog,
+.sb-dialog--window {
+    background: var(--sb-layer-window);
+}
+
+.sb-dialog--alert.sb-dialog--wide {
+    max-width: min(600px, 100%);
+}
+
+/* AdwDialog follows its content, up to AdwPreferencesDialog's 640px. */
+.sb-dialog--dialog {
+    width: min(640px + var(--sb-dialog-aside, 0px), 100%);
+    min-width: min(360px, 100%);
+    max-height: min(90dvh, 100%);
+}
+
+/* The shell's large pop-out footprint (Tag Manager). */
+.sb-dialog--window {
+    width: min(max(640px, var(--sheldWidth, 64vw)) + var(--sb-dialog-aside, 0px), 100%, var(--sb-window-ceiling));
+    min-height: min(360px, 100%);
+    height: fit-content;
+    max-height: 90dvh;
+}
+
+.sb-dialog--window.sb-dialog--fill {
+    height: 90dvh;
+}
+
+.sb-dialog__handle {
+    display: none;
+}
+
+.sb-dialog__pages {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    min-height: 0;
+    /* Clip, not hidden: a box that hides its overflow is still scrollable, and Tab into the page that slides in scrolls it to show the focus. */
+    overflow: clip;
+}
+
+.sb-dialog__page {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    min-height: 0;
+    /* During a push or pop two pages overlap, so a z-index inside one page must not paint above the other. */
+    isolation: isolate;
+    background: var(--sb-layer-window);
+}
+
+.sb-dialog--window :is(.sb-dialog__pages, .sb-dialog__page) {
+    flex: 1 1 auto;
+}
+
+.sb-dialog--window:not(.sb-dialog--fill) :is(.sb-dialog__pages, .sb-dialog__page) {
+    flex: 0 1 auto;
+}
+
+/* In document windows even pushed pages stay on the View surface. */
+.sb-dialog--window.sb-dialog--view :is(.sb-dialog__pages, .sb-dialog__page) {
+    background: var(--sb-layer-view-surface);
+}
+
+/* Pushed pages: the entering page stays in flow so a content-sized dialog follows it. */
+.sb-dialog__page.is-underlay,
+.sb-dialog__page.is-leaving {
+    position: absolute;
+    inset: 0;
+}
+
+.sb-dialog__page.is-leaving {
+    z-index: 1;
+}
+
+/* Header bar: start | centred title | end, as AdwHeaderBar. */
+.sb-dialog__header {
+    display: grid;
+    grid-template-columns: minmax(var(--sb-dialog-header-side, 0px), auto) minmax(0, 1fr) minmax(var(--sb-dialog-header-side, 0px), auto);
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    min-height: 56px;
+    padding: 6px;
+    border-bottom: 1px solid transparent;
+    background: var(--sb-layer-window);
+}
+
+.sb-dialog__header[data-header-centering-loose] {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.sb-dialog--dialog .sb-dialog__header[data-scrolled='true'] {
+    border-bottom-color: var(--sb-shell-border);
+}
+
+.sb-dialog--window .sb-dialog__header {
+    border-bottom-color: var(--sb-shell-border);
+    background: var(--sb-layer-headerbar);
+}
+
+.sb-dialog__header-start,
+.sb-dialog__header-end {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.sb-dialog__header.is-selection-mode .sb-dialog__titles {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.sb-dialog__header.is-selection-mode .sb-dialog__header-start,
+.sb-dialog__header.is-selection-mode .sb-dialog__header-end {
+    grid-row: 1;
+}
+
+.sb-dialog__header.is-selection-mode .sb-dialog__selection-cancel,
+.sb-dialog__header.is-selection-mode .sb-dialog__selection-select-all {
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 70%, transparent);
+    border-radius: var(--sb-radius-control);
+    background: var(--sb-raised-bg);
+    color: var(--SmartThemeBodyColor);
+}
+
+.sb-dialog__header.is-selection-mode .sb-dialog__selection-title {
+    max-width: 100%;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sb-dialog__header-start {
+    justify-content: flex-start;
+    justify-self: start;
+    width: max-content;
+}
+
+.sb-dialog__header-end {
+    justify-content: flex-end;
+    justify-self: end;
+    width: max-content;
+}
+
+.sb-dialog__titles {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    padding-inline: 6px;
+    text-align: center;
+}
+
+.sb-dialog__title {
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    overflow: hidden;
+    color: var(--sb-shell-text, var(--SmartThemeBodyColor));
+    font-size: var(--sb-type-title);
+    font-weight: var(--sb-weight-title, 700);
+    line-height: var(--sb-line-title, 1.18);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sb-dialog__subtitle {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-meta);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sb-dialog :is(.sb-dialog__icon-button, .sb-dialog__close) {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    box-shadow: none;
+    cursor: pointer;
+}
+
+/* Responses keep the primary (suggested, .menu_button_primary) and ghost button families. */
+.sb-dialog .sb-dialog__response {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 38px;
+    margin: 0;
+    padding: 9px 12px;
+    font-size: var(--sb-type-control);
+    font-weight: var(--sb-weight-control, 600);
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: normal;
+}
+
+.sb-dialog__header .sb-dialog__response {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+/* Mirrors the base .menu_button enabled-state :not() chain so the destructive fill wins on specificity. */
+.menu_button.sb-dialog__response.is-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
+    border-color: transparent;
+    background: var(--sb-color-danger);
+    color: var(--sb-on-solid-accent);
+    text-shadow: none;
+}
+
+.sb-dialog .sb-dialog__response:disabled {
+    opacity: var(--sb-disabled-opacity);
+    cursor: not-allowed;
+}
+
+.sb-dialog__search {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    min-height: 0;
+    padding: 6px 6px 7px;
+    border-bottom: 1px solid var(--sb-headerbar-shade);
+    background: var(--sb-layer-headerbar);
+    color: var(--sb-shell-text);
+    overflow: hidden;
+}
+
+.sb-dialog__search-entry {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    min-height: 34px;
+    border-radius: var(--sb-radius-control);
+    background: transparent;
+}
+
+.sb-dialog__search-entry > i {
+    position: absolute;
+    z-index: 1;
+    inset-inline-start: 9px;
+    top: 50%;
+    color: currentColor;
+    opacity: 0.7;
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+:is(.sb-dialog, .sb-dialog-host, dialog.popup, .sb-action-popover, .sb-action-sheet) .text_pole.sb-dialog__entry {
+    box-sizing: border-box;
+    width: 100%;
+    height: 34px;
+    min-height: 34px;
+    margin: 0;
+    padding-inline: 9px;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: color-mix(in srgb, var(--sb-shell-text) 10%, transparent);
+    color: var(--sb-shell-text);
+    box-shadow: none;
+}
+
+.sb-dialog__search .sb-dialog__search-input { text-indent: 20px; }
+
+:is(.sb-dialog, .sb-dialog-host, dialog.popup, .sb-action-popover, .sb-action-sheet) .text_pole.sb-dialog__entry:focus {
+    outline: 2px solid var(--sb-focus-ring);
+    outline-offset: -2px;
+    box-shadow: none;
+}
+
+.sb-dialog__search[data-state='closed'] {
+    display: none;
+}
+
+.sb-dialog__search[data-state='opening'],
+.sb-dialog__search[data-state='closing'] {
+    will-change: height, opacity;
+}
+
+@media (pointer: coarse) {
+    .sb-dialog__entry,
+    .sb-dialog__search .sb-dialog__search-input {
+        height: 44px;
+        min-height: 44px;
+    }
+
+    :is(.sb-dialog, .sb-dialog-host, dialog.popup, .sb-action-popover, .sb-action-sheet) .text_pole.sb-dialog__entry {
+        height: 44px;
+        min-height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sb-dialog__search {
+        transition: none;
+    }
+}
+
+.sb-dialog__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    box-sizing: border-box;
+    padding: 16px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    background: var(--sb-layer-window);
+}
+
+/* Document windows (maximized editors, notes, inspectors, debugger output) use a View body
+   instead of a Window body, and their textareas and output lose their own frames. */
+.sb-dialog--window.sb-dialog--view,
+.sb-dialog--window.sb-dialog--view .sb-dialog__body {
+    background: var(--sb-layer-view-surface);
+}
+
+.sb-dialog--window.sb-dialog--view textarea,
+.sb-dialog--window.sb-dialog--view .regex-popup-content {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+.sb-dialog__bottom-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex: 0 0 auto;
+    padding: 8px 12px;
+    border-top: 1px solid var(--SmartThemeBorderColor);
+    background: var(--sb-sidebar-bg);
+}
+
+/* Extra responses stay end-aligned; `width: auto` undoes upstream's `min-content`, which wraps a label per word. */
+.sb-dialog .sb-dialog__bottom-bar > :is(.popup-button-custom, .sb-dialog__response) {
+    flex: 0 1 auto;
+    width: auto;
+}
+
+.sb-dialog__status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.sb-dialog .ds-pref-group-header {
+    margin: 0 0 8px;
+    padding: 0 4px;
+}
+
+/* Group headings as in Connections: body size, weight 700, no box. */
+.sb-dialog .ds-pref-group-heading,
+dialog.popup.sb-dialog .popup-content .ds-pref-group-heading {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--sb-shell-text, var(--SmartThemeBodyColor));
+    font-size: var(--sb-type-body);
+    font-weight: 700;
+}
+
+.sb-dialog .ds-pref-group-subtitle {
+    padding: 0;
+}
+
+.sb-dialog :is(.ds-pref-group, .sb-editor-section) + :is(.ds-pref-group, .sb-editor-section, .ds-pref-group-header) {
+    margin-top: 16px;
+}
+
+.sb-dialog__extra > .ds-row {
+    border-bottom: 0;
+}
+
+/* Alert: centred heading and body, fixed responses below the scrolling body. */
+.sb-dialog--alert .sb-dialog__body {
+    padding: 24px 24px 12px;
+    text-align: center;
+    background: var(--sb-layer-alert);
+}
+
+.sb-dialog__heading {
+    margin: 0 0 10px;
+    color: var(--sb-shell-text, var(--SmartThemeBodyColor));
+    font-size: var(--sb-type-headline);
+    font-weight: 800;
+    line-height: var(--sb-line-title, 1.18);
+    text-wrap: balance;
+}
+
+.sb-dialog__message {
+    margin: 0;
+    font-size: var(--sb-type-body);
+    line-height: var(--sb-line-body, 1.4);
+}
+
+.sb-dialog__extra {
+    margin-top: 16px;
+    text-align: start;
+}
+
+.sb-dialog__responses {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 12px;
+    padding: 12px 24px 24px;
+}
+
+.sb-dialog__responses > .sb-dialog__response {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.sb-dialog__responses.is-measuring > .sb-dialog__response {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+/* !important because a theme can set `transition: all` on these buttons with !important. */
+.sb-dialog__responses.is-laying-out > .sb-dialog__response {
+    transition: none !important;
+}
+
+/* Stacked: keep Cancel at the bottom within thumb reach. The DOM is reversed to match (`arrangeResponses`), so Tab follows the drawing. */
+.sb-dialog__responses.is-stacked {
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sb-dialog__responses.is-stacked > .sb-dialog__response {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 44px;
+}
+
+/* Bottom sheets (AdwDialog under max-width 450px or max-height 360px). */
+.sb-dialog-host[data-presentation='sheet'][open] {
+    align-items: flex-end;
+    padding: calc(env(safe-area-inset-top, 0px) + 24px) env(safe-area-inset-right, 0px) var(--sb-dialog-keyboard-inset, 0px) env(safe-area-inset-left, 0px);
+}
+
+.sb-dialog-host[data-presentation='sheet'] .sb-dialog {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    max-height: 100%;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-width: 1px 0 0;
+    border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0;
+}
+
+.sb-dialog-host[data-presentation='sheet'] .sb-dialog--window.sb-dialog--fill {
+    height: 100%;
+}
+
+:is(.sb-dialog-host[data-presentation='sheet'] .sb-dialog, .sb-dialog-host > .sb-dialog[data-covers-sheet], .sb-action-sheet) > .sb-dialog__handle {
+    display: block;
+    position: absolute;
+    z-index: 2;
+    inset: 0 50% auto auto;
+    width: 80px;
+    height: 20px;
+    translate: 50% 0;
+    touch-action: none;
+}
+
+:is(.sb-dialog-host[data-presentation='sheet'] .sb-dialog, .sb-dialog-host > .sb-dialog[data-covers-sheet], .sb-action-sheet) > .sb-dialog__handle::before {
+    content: '';
+    position: absolute;
+    inset: 8px 19px auto;
+    height: 4px;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 36%, transparent);
+}
+
+:is(.sb-dialog-host[data-presentation='sheet'], .sb-dialog-host > .sb-dialog[data-covers-sheet]) .sb-dialog__header {
+    grid-auto-rows: minmax(44px, auto);
+    padding-top: 16px;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+}
+
+.sb-dialog-host[data-presentation='sheet'] .sb-dialog__body {
+    padding: 12px;
+}
+
+.sb-dialog-host[data-presentation='sheet'] .sb-dialog--alert .sb-dialog__body {
+    padding: 28px 20px 12px;
+}
+
+.sb-dialog-host[data-presentation='sheet'] .sb-dialog__responses {
+    padding: 8px 16px 16px;
+}
+

@@ -34,7 +34,6 @@ import {
     getEnabledToolAgents,
     getGlobalSettings,
     getPromptTransformMode,
-    isAgentRuntimeAllowed,
     isCompanionAgent,
     isTrackerFixAgent,
     isPathfinderSubmoduleEnabled,
@@ -84,6 +83,10 @@ import {
     mergeTrackerRepairPayload,
     TRACKER_REPAIR_INSTRUCTION,
 } from './tracker-state.js';
+import {
+    createGenerationLifecycle,
+    createMessageRefreshScheduler,
+} from './generation-lifecycle.js';
 
 const PROMPT_KEY_PREFIX = 'inchat_agent_';
 const PATHFINDER_AUTO_SUMMARY_PROMPT_KEY = 'pathfinder_zz_auto_summary';
@@ -96,7 +99,6 @@ const PRE_GENERATION_INTERCEPT_HISTORY_KEY = 'inChatAgentPreGenerationInterceptH
 const MAX_TRANSFORM_HISTORY = 10;
 const MAX_PATHFINDER_RETRIEVAL_CACHE = 6;
 const PATHFINDER_RETRIEVAL_CONTEXT_MESSAGE_LIMIT = 10;
-const pendingRefreshTimeouts = new Map();
 const pendingRegexSnapshotSaves = new WeakSet();
 const migratedLegacyRegexSnapshotChatIds = new Set();
 const GREETING_GENERATION_TYPE = 'first_message';
@@ -124,85 +126,80 @@ const PATHFINDER_SUMMARIZE_TOOL_NAME = 'Pathfinder_Summarize';
 const PRE_GENERATION_INTERCEPT_TIMING = 'pre-generation';
 const POST_MAIN_GENERATION_INTERCEPT_TIMING = 'post-main-generation';
 
-/** @type {{ generationType: string, activeAgentIds: string[], chatId: string } | null} */
-let pendingGenerationSnapshot = null;
-let internalPromptTransformDepth = 0;
-/** @type {{ chatId: string, entries: string[] } | null} Entry texts that the running main generation activated, until its reply arrives. */
-let activatedLore = null;
 /**
  * Entry texts by the reply they were activated for, for {{active-lore}}. Keyed by message object so
  * nothing is saved to the chat file, and a reloaded chat or an older message has none.
  * @type {WeakMap<object, string[]>}
  */
 const replyActivatedLore = new WeakMap();
-let isGenerationInProgress = false;
-let generationStopRequested = false;
-const deferredPostProcessingQueue = new Map();
-let deferredPostProcessingTimeout = null;
-let latestAssistantPostProcessingFallbackTimeout = null;
-let latestAssistantPostProcessingFallbackDeadline = 0;
-let postGenerationRecoveryTimeout = null;
-let missedGenerationEndRecoveryTimeout = null;
 let agentRunnerInitialized = false;
 let postGenerationRecoveryHooksInitialized = false;
 let postGenerationRecoveryObserver = null;
 let postGenerationRecoveryObserverArmed = false;
-const activePromptTransformToasts = new Set();
-const agentGenerationStateListeners = new Set();
-const manualAgentRunQueue = [];
-let manualAgentRunQueueProcessing = false;
-let manualAgentRunCancelRequested = false;
-let activeManualAgentRun = null;
-let parallelManualRunCount = 0;
-let agentGenerationCancelRevision = 0;
-const promptTransformIdleResolvers = new Set();
-let pendingPreGenerationInterceptRuns = [];
-let generationStartChatId = '';
-let postProcessingInvalidatedByChatChange = false;
-let generationStartChatLength = 0;
-let generationStartLastAssistantIndex = -1;
-let generationStartLastAssistantMessage = null;
-let generationStartLastAssistantRevision = '';
-let generationStartedAt = 0;
-let lastMainGenerationEndedAt = 0;
-let currentMainGenerationType = 'normal';
-let postProcessingGenerationRunId = 0;
-let swipeNavigationPending = false;
-const activeAgentRequestAbortControllers = new Set();
-const activePathfinderRetrievalAbortControllers = new Set();
-const activeToolApprovals = new Map();
+let postGenerationRecoveryCleanup = null;
+const registeredEventListeners = [];
+let manualRunQueue = null;
+let manualRunQueuePromise = null;
+const pendingManualRunLoadTokens = new Set();
+let chatChangedRafId = null;
 const pathfinderRetrievalCacheSession = uuidv4();
 // ponytail: invalidate all retrieval caches on book changes; use per-book revisions only if this becomes costly.
 let pathfinderRetrievalCacheRevision = 0;
 let pathfinderToolRevision = 0;
-let pathfinderRetrievalRun = null;
 let pathfinderChatSyncRevision = 0;
-let activePathfinderRetrievalToast = null;
-let activeInitialGenerationToast = null;
 let companionRuntime = null;
+
+function dismissDomPromptTransformToasts() {
+    if (typeof globalThis.$ !== 'function' || typeof globalThis.toastr?.clear !== 'function') {
+        return;
+    }
+
+    globalThis.$('.toast').filter((_, element) => {
+        const title = globalThis.$(element).find('.toast-title').text().trim();
+        const message = globalThis.$(element).find('.toast-message').text().trim();
+        return globalThis.$(element).find('.ica--toast-cancel-agent').length > 0 ||
+            (title === 'In-Chat Agent' && /^Running (?:prompt (?:rewrite|append) via |pre-generation )/u.test(message));
+    }).each((_, element) => globalThis.toastr.clear(globalThis.$(element), { force: true }));
+}
+
+const lifecycle = createGenerationLifecycle({
+    getCurrentChatId: getCurrentSnapshotChatId,
+    bodyGeneratingFlagGraceMs: BODY_GENERATING_FLAG_GRACE_MS,
+    latestAssistantFallbackWindowMs: LATEST_ASSISTANT_POST_PROCESSING_FALLBACK_WINDOW_MS,
+    isManualQueueActive: () => pendingManualRunLoadTokens.size > 0 || Boolean(manualRunQueue?.isActive()),
+    dismissToast: (toast, options) => {
+        if (options) {
+            globalThis.toastr?.clear?.(toast, options);
+        } else {
+            globalThis.toastr?.clear?.(toast);
+        }
+    },
+    dismissDomPromptTransformToasts,
+});
+
+const messageRefreshScheduler = createMessageRefreshScheduler({
+    getMessage: messageIndex => chat[messageIndex],
+    refresh: refreshMessageAfterMutation,
+});
 
 export function registerCompanionRuntime(runtime = null) {
     companionRuntime = runtime && typeof runtime === 'object' ? runtime : null;
 }
 
 export function getAgentGenerationCancelRevision() {
-    return agentGenerationCancelRevision;
+    return lifecycle.getCancelRevision();
 }
 
 export function isAgentGenerationStopped() {
-    return generationStopRequested;
+    return lifecycle.isStopRequested();
 }
 
 export function getAgentGenerationContext() {
-    return {
-        chatId: getCurrentSnapshotChatId(),
-        runId: postProcessingGenerationRunId,
-        cancelRevision: agentGenerationCancelRevision,
-    };
+    return lifecycle.getContext();
 }
 
 function shouldDeferAgentRegularBackup() {
-    return Boolean(isGenerationInProgress || internalPromptTransformDepth > 0 || isMainGenerationStillActive());
+    return Boolean(lifecycle.isRunActive() || lifecycle.getInternalPromptTransformDepth() > 0 || isMainGenerationStillActive());
 }
 
 function getLatestUserMessageText() {
@@ -268,19 +265,8 @@ function migrateLegacyRegexSnapshotsForCurrentChat(chatId = getCurrentChatId()) 
 /** Track which tool names were registered by the agent system so we can cleanly unregister only our own. */
 const agentRegisteredToolNames = new Set();
 
-/** Guard to prevent re-registration during generation when WORLDINFO_UPDATED fires. */
-let toolSyncDuringGeneration = false;
-let pendingToolSync = false;
-
-/** Recursion depth tracker for tool-call passes. */
-let toolRecursionDepth = 0;
-
 /** Tracks automatic post-processing per generated message revision so fallback events cannot double-apply agents. */
 const processedPostProcessingRuns = new WeakMap();
-const processedPostProcessingRunsByIndex = new Map();
-const postProcessingInFlightKeys = new Set();
-const stoppedStreamingMessageIndexes = new Set();
-let stoppedGenerationRunId = -1;
 
 function escapeToastHtml(value) {
     return String(value ?? '')
@@ -292,86 +278,63 @@ function escapeToastHtml(value) {
 }
 
 export function isAgentGenerationActive() {
-    return internalPromptTransformDepth > 0 || manualAgentRunQueueProcessing || manualAgentRunQueue.length > 0 || parallelManualRunCount > 0 || activePathfinderRetrievalAbortControllers.size > 0;
+    return lifecycle.isActive();
 }
 
 export function onAgentGenerationStateChanged(listener) {
-    if (typeof listener !== 'function') {
-        return () => {};
-    }
-
-    agentGenerationStateListeners.add(listener);
-    return () => agentGenerationStateListeners.delete(listener);
+    return lifecycle.onActivityChanged(listener);
 }
 
 function notifyAgentGenerationStateChanged() {
-    const active = isAgentGenerationActive();
-
-    for (const listener of agentGenerationStateListeners) {
-        try {
-            listener(active);
-        } catch (error) {
-            console.warn('[InChatAgents] Agent generation state listener failed:', error);
-        }
-    }
+    lifecycle.notifyActivityChanged();
 }
 
-function notifyPromptTransformIdle() {
-    if (internalPromptTransformDepth > 0) {
-        return;
+function getManualRunQueue() {
+    if (manualRunQueue) {
+        return Promise.resolve(manualRunQueue);
+    }
+    if (manualRunQueuePromise) {
+        return manualRunQueuePromise;
     }
 
-    const resolvers = [...promptTransformIdleResolvers];
-    promptTransformIdleResolvers.clear();
+    const loadPromise = import('./manual-run-queue.js')
+        .then(({ createManualRunQueue }) => {
+            const queue = createManualRunQueue({
+                execute: executeManualAgentRun,
+                waitForIdle: lifecycle.waitForPromptTransformIdle,
+                isPromptTransformOrRetrievalActive: lifecycle.isPromptTransformOrRetrievalActive,
+                onChange: notifyAgentGenerationStateChanged,
+                notice: message => toastr.info(message),
+            });
+            if (manualRunQueuePromise === loadPromise) {
+                manualRunQueue = queue;
+            }
+            return queue;
+        })
+        .catch(error => {
+            if (manualRunQueuePromise === loadPromise) {
+                manualRunQueuePromise = null;
+            }
+            console.error('[InChatAgents] Could not load manual run queue:', error);
+            throw error;
+        });
 
-    for (const resolve of resolvers) {
-        resolve();
-    }
-
-    scheduleDeferredPostProcessingFlush(0);
-}
-
-function waitForPromptTransformIdle() {
-    if (internalPromptTransformDepth === 0) {
-        return Promise.resolve();
-    }
-
-    return new Promise(resolve => promptTransformIdleResolvers.add(resolve));
-}
-
-function clearManualAgentRunQueue() {
-    const queuedRuns = manualAgentRunQueue.splice(0);
-
-    for (const queuedRun of queuedRuns) {
-        queuedRun.resolve(null);
-    }
-
-    return queuedRuns.length;
+    manualRunQueuePromise = loadPromise;
+    return loadPromise;
 }
 
 export function cancelAgentGeneration() {
     const wasActive = isAgentGenerationActive();
-    const queuedCount = clearManualAgentRunQueue();
-    manualAgentRunCancelRequested = true;
-    agentGenerationCancelRevision++;
+    const hadActiveManualRun = Boolean(manualRunQueue?.hasActiveRun());
+    const queuedCount = manualRunQueue?.cancel() ?? 0;
+    pendingManualRunLoadTokens.clear();
 
-    generationStopRequested = true;
-    invalidateToolApprovals();
+    lifecycle.terminateForCancel();
     releaseToolAgentRegistrations();
-
     clearLastStreamRegexSnapshot();
-    clearLatestAssistantPostProcessingFallback();
-    clearDeferredPostProcessing();
-    clearMissedGenerationEndRecoveryCheck();
-    clearAllPromptTransformRunningToasts();
-    clearInitialGenerationToast();
-    clearPathfinderRetrievalToast();
-    abortActiveAgentRequests('Agent generation cancelled by user.');
-    abortActivePathfinderRetrieval('Pathfinder retrieval cancelled by user.');
     clearPathfinderExtensionPrompts();
 
-    const stopped = wasActive || activeManualAgentRun ? stopGeneration() : false;
-    notifyAgentGenerationStateChanged();
+    const stopped = wasActive || hadActiveManualRun ? stopGeneration() : false;
 
     if (stopped || wasActive || queuedCount > 0) {
         toastr.info(queuedCount > 0 ? `Stopping agent generation and clearing ${queuedCount} queued run${queuedCount === 1 ? '' : 's'}…` : 'Stopping agent generation…');
@@ -382,128 +345,43 @@ export function cancelAgentGeneration() {
     return false;
 }
 
-function abortActiveAgentRequests(reason = 'Agent generation cancelled.') {
-    const error = reason instanceof Error ? reason : new Error(String(reason));
-
-    for (const controller of activeAgentRequestAbortControllers) {
-        controller.abort(error);
-    }
-
-    activeAgentRequestAbortControllers.clear();
-}
-
 function isAbortSignalTriggered(error, signal = null) {
     return Boolean(signal?.aborted || error?.name === 'AbortError');
 }
 
 function abortActivePathfinderRetrieval(reason = 'Pathfinder retrieval cancelled.') {
-    const error = reason instanceof Error ? reason : new Error(String(reason));
-    pathfinderRetrievalRun?.controller.abort(error);
-    pathfinderRetrievalRun = null;
-
-    for (const controller of activePathfinderRetrievalAbortControllers) {
-        controller.abort(error);
-    }
-
-    activePathfinderRetrievalAbortControllers.clear();
-    notifyAgentGenerationStateChanged();
+    lifecycle.abortPathfinderRetrieval(reason);
 }
 
 function invalidateToolApprovals(force = false) {
-    for (const [controller, isCurrent] of activeToolApprovals) {
-        if (force || !isCurrent()) controller.abort();
-    }
+    lifecycle.invalidateToolApprovals(force);
 }
 
 function releaseToolAgentRegistrations() {
-    toolSyncDuringGeneration = false;
-    if (pendingToolSync) syncToolAgentRegistrations();
+    if (lifecycle.releaseToolSync()) {
+        syncToolAgentRegistrations();
+    }
 }
 
 function showPathfinderRetrievalToast() {
-    if (activePathfinderRetrievalToast) {
-        return;
-    }
-
-    activePathfinderRetrievalToast = toastr.info('Pathfinder is processing lore for this reply…', 'Please wait', { timeOut: 0, extendedTimeOut: 0 });
+    lifecycle.showPathfinderRetrievalToast(() => toastr.info('Pathfinder is processing lore for this reply…', 'Please wait', { timeOut: 0, extendedTimeOut: 0 }));
 }
 
 function clearPathfinderRetrievalToast() {
-    if (!activePathfinderRetrievalToast) {
-        return;
-    }
-
-    toastr.clear(activePathfinderRetrievalToast);
-    activePathfinderRetrievalToast = null;
+    lifecycle.clearPathfinderRetrievalToast();
 }
 
 function showInitialGenerationToast() {
-    if (activeInitialGenerationToast) {
-        return;
-    }
-
-    activeInitialGenerationToast = toastr.info('Generating initial message', 'In-Chat Agents', { timeOut: 0, extendedTimeOut: 0 });
+    lifecycle.showInitialGenerationToast(() => toastr.info('Generating initial message', 'In-Chat Agents', { timeOut: 0, extendedTimeOut: 0 }));
 }
 
 function clearInitialGenerationToast() {
-    if (!activeInitialGenerationToast) {
-        return;
-    }
-
-    toastr.clear(activeInitialGenerationToast);
-    activeInitialGenerationToast = null;
+    lifecycle.clearInitialGenerationToast();
 }
 
 function shouldShowPathfinderRetrievalToast(pathfinderAgent) {
     const settings = pathfinderAgent?.settings ?? {};
     return Boolean(settings.pipelineEnabled || settings.sidecarEnabled);
-}
-
-async function processManualAgentRunQueue() {
-    if (manualAgentRunQueueProcessing) {
-        return;
-    }
-
-    manualAgentRunQueueProcessing = true;
-    notifyAgentGenerationStateChanged();
-
-    try {
-        while (manualAgentRunQueue.length > 0) {
-            if (manualAgentRunCancelRequested) {
-                break;
-            }
-
-            await waitForPromptTransformIdle();
-
-            if (manualAgentRunCancelRequested) {
-                break;
-            }
-
-            const queuedRun = manualAgentRunQueue.shift();
-            if (!queuedRun) {
-                continue;
-            }
-
-            activeManualAgentRun = queuedRun;
-            notifyAgentGenerationStateChanged();
-
-            try {
-                const result = await executeManualAgentRun(queuedRun.agentId, queuedRun.target, queuedRun.cancelRevision);
-                queuedRun.resolve(result);
-            } catch (error) {
-                queuedRun.reject(error);
-            } finally {
-                activeManualAgentRun = null;
-                notifyAgentGenerationStateChanged();
-            }
-        }
-    } finally {
-        clearManualAgentRunQueue();
-        manualAgentRunCancelRequested = false;
-        manualAgentRunQueueProcessing = false;
-        activeManualAgentRun = null;
-        notifyAgentGenerationStateChanged();
-    }
 }
 
 /**
@@ -530,48 +408,30 @@ function normalizeManualRunTarget(target) {
 }
 
 function enqueueManualAgentRun(agentId, target) {
-    const wasAlreadyActive = isAgentGenerationActive();
-    manualAgentRunCancelRequested = false;
-    if (!isGenerationInProgress) {
-        generationStopRequested = false;
+    lifecycle.clearStopIfIdle();
+
+    const parallel = getGlobalSettings().appendAgentsExecutionMode !== 'sequential';
+    const cancelRevision = lifecycle.getCancelRevision();
+
+    if (manualRunQueue) {
+        return manualRunQueue.enqueue(agentId, target, { parallel, cancelRevision });
     }
 
-    const executionMode = getGlobalSettings().appendAgentsExecutionMode === 'sequential' ? 'sequential' : 'parallel';
-    const cancelRevision = agentGenerationCancelRevision;
+    const loadToken = Symbol('manual-run-load');
+    pendingManualRunLoadTokens.add(loadToken);
+    notifyAgentGenerationStateChanged();
 
-    if (executionMode === 'parallel') {
-        if (wasAlreadyActive) {
-            toastr.info('Running agent in parallel');
+    return getManualRunQueue().then(queue => {
+        const stillPending = pendingManualRunLoadTokens.delete(loadToken);
+        if (!stillPending || cancelRevision !== lifecycle.getCancelRevision()) {
+            notifyAgentGenerationStateChanged();
+            return null;
         }
-
-        parallelManualRunCount++;
+        return queue.enqueue(agentId, target, { parallel, cancelRevision });
+    }, error => {
+        pendingManualRunLoadTokens.delete(loadToken);
         notifyAgentGenerationStateChanged();
-
-        return (async () => {
-            try {
-                return await executeManualAgentRun(agentId, target, cancelRevision);
-            } finally {
-                parallelManualRunCount = Math.max(0, parallelManualRunCount - 1);
-                notifyAgentGenerationStateChanged();
-            }
-        })();
-    }
-
-    return new Promise((resolve, reject) => {
-        manualAgentRunQueue.push({
-            agentId,
-            target,
-            cancelRevision,
-            resolve,
-            reject,
-        });
-
-        if (wasAlreadyActive) {
-            toastr.info('Queued agent run');
-        }
-
-        notifyAgentGenerationStateChanged();
-        void processManualAgentRunQueue();
+        throw error;
     });
 }
 
@@ -586,7 +446,7 @@ export function getPathfinderRuntimeAgent(agents = getEnabledToolAgents()) {
         return null;
     }
 
-    return agents.find(agent => isPathfinderToolAgent(agent) && isAgentRuntimeAllowed(agent)) ?? null;
+    return agents.find(agent => isPathfinderToolAgent(agent)) ?? null;
 }
 
 function getAgentToolByName(agent, toolName) {
@@ -671,7 +531,7 @@ function isPathfinderSummarizeToolEnabled(agent) {
 
 export function getToolRecursionState() {
     return {
-        depth: toolRecursionDepth,
+        depth: lifecycle.getToolRecursionDepth(),
         limit: ToolManager.RECURSE_LIMIT ?? 5,
         registeredToolNames: [...agentRegisteredToolNames],
     };
@@ -682,7 +542,7 @@ export async function syncPathfinderAgentLorebooksForCurrentChat(agent = getPath
         return false;
     }
 
-    if (!agent || !isPathfinderToolAgent(agent) || !isAgentRuntimeAllowed(agent)) {
+    if (!agent || !isPathfinderToolAgent(agent)) {
         return false;
     }
 
@@ -725,16 +585,16 @@ export async function syncPathfinderAgentLorebooksForCurrentChat(agent = getPath
  */
 export function syncToolAgentRegistrations() {
     invalidateToolApprovals();
-    if (pathfinderRetrievalRun && !pathfinderRetrievalRun.isCurrent()) {
+    const activeRetrievalRun = lifecycle.getPathfinderRetrievalRun();
+    if (activeRetrievalRun && !activeRetrievalRun.isCurrent()) {
         abortActivePathfinderRetrieval();
-        clearPathfinderRetrievalToast();
         clearPathfinderExtensionPrompts();
     }
-    if (toolSyncDuringGeneration) {
-        pendingToolSync = true;
+    if (lifecycle.isToolSyncDeferred()) {
+        lifecycle.setPendingToolSync(true);
         return;
     }
-    pendingToolSync = false;
+    lifecycle.setPendingToolSync(false);
 
     const desiredTools = new Set();
     const allEnabledToolAgents = areAgentsGloballyEnabled() ? getEnabledToolAgents() : [];
@@ -773,16 +633,15 @@ export function syncToolAgentRegistrations() {
                 description: toolDef.description,
                 parameters: toolDef.parameters,
                 action: async (args) => {
-                    if (!isAgentRuntimeAllowed(agent)) return '';
                     const { cancelRevision, runId, chatId } = getAgentGenerationContext();
                     const lorebookRevision = pathfinderToolRevision;
                     const controller = new AbortController();
                     const isCurrent = () => {
                         const liveAgent = getEnabledToolAgents().find(item => item.id === agent.id);
-                        return !controller.signal.aborted && !generationStopRequested && areAgentsGloballyEnabled()
-                            && cancelRevision === agentGenerationCancelRevision && runId === postProcessingGenerationRunId
+                        return !controller.signal.aborted && !lifecycle.isStopRequested() && areAgentsGloballyEnabled()
+                            && cancelRevision === lifecycle.getCancelRevision() && runId === lifecycle.getRunId()
                             && lorebookRevision === pathfinderToolRevision
-                            && chatId === getCurrentSnapshotChatId() && liveAgent && isAgentRuntimeAllowed(liveAgent)
+                            && chatId === getCurrentSnapshotChatId() && liveAgent
                             && (!isPathfinderToolAgent(liveAgent) || getPathfinderRuntimeAgent()?.id === agent.id)
                             && getRegisterableAgentTools(liveAgent).some(tool => tool.name === toolDef.name && tool.actionKey === toolDef.actionKey)
                             && getToolAction(toolDef.actionKey) === action;
@@ -790,21 +649,19 @@ export function syncToolAgentRegistrations() {
                     const declined = 'The user declined this tool call. Continue the response without it and do not retry.';
                     if (!isCurrent()) return declined;
 
-                    activeToolApprovals.set(controller, isCurrent);
+                    lifecycle.trackToolApproval(controller, isCurrent);
                     try {
                         if (shouldConfirmToolCall(toolDef.name, getEnabledToolAgents().find(item => item.id === agent.id)?.settings)) {
                             const approved = await confirmToolCall(toolDef.displayName ?? toolDef.name, args, controller.signal);
                             if (!approved) return declined;
                         }
-                        if (!isAgentRuntimeAllowed(agent)) return '';
                         if (!isCurrent()) return declined;
                         return await action(args, { signal: controller.signal, isCurrent });
                     } finally {
-                        activeToolApprovals.delete(controller);
+                        lifecycle.untrackToolApproval(controller);
                     }
                 },
                 formatMessage,
-                shouldRegister: async () => isAgentRuntimeAllowed(agent),
                 stealth: toolDef.stealth ?? false,
             });
 
@@ -866,32 +723,17 @@ function isStreamingMessageStillActive(messageIndex) {
 
     return Boolean(
         !liveStreamingProcessor.isFinished ||
-        isGenerationInProgress ||
+        lifecycle.isRunActive() ||
         isBodyGenerationFlagBlocking(),
     );
 }
 
 function isBodyGenerationFlagBlocking() {
-    if (document.body?.dataset?.generating !== 'true') {
-        return false;
-    }
-
-    if (isGenerationInProgress) {
-        return true;
-    }
-
-    if (!lastMainGenerationEndedAt) {
-        return false;
-    }
-
-    return Date.now() - lastMainGenerationEndedAt < BODY_GENERATING_FLAG_GRACE_MS;
+    return lifecycle.isBodyGenerationFlagBlocking(document.body?.dataset?.generating === 'true');
 }
 
 function isMainGenerationStillActive() {
-    return Boolean(
-        isGenerationInProgress ||
-        isBodyGenerationFlagBlocking(),
-    );
+    return lifecycle.isMainGenerationStillActive(document.body?.dataset?.generating === 'true');
 }
 
 function wasStreamingMessageStopped(messageIndex) {
@@ -900,7 +742,7 @@ function wasStreamingMessageStopped(messageIndex) {
         return false;
     }
 
-    if (stoppedStreamingMessageIndexes.has(numericMessageIndex)) {
+    if (lifecycle.isStreamingMessageMarkedStopped(numericMessageIndex)) {
         return true;
     }
 
@@ -910,80 +752,36 @@ function wasStreamingMessageStopped(messageIndex) {
     }
 
     const isStopped = Boolean(
-        generationStopRequested ||
+        lifecycle.isStopRequested() ||
         liveStreamingProcessor.isStopped ||
         liveStreamingProcessor.abortController?.signal?.aborted,
     );
 
     if (isStopped) {
-        stoppedStreamingMessageIndexes.add(numericMessageIndex);
+        lifecycle.markStreamingMessageStopped(numericMessageIndex);
     }
 
     return isStopped;
 }
 
 function clearDeferredPostProcessing(messageIndex = null) {
-    if (messageIndex !== null && messageIndex !== undefined) {
-        const numericMessageIndex = Number(messageIndex);
-        if (Number.isInteger(numericMessageIndex)) {
-            deferredPostProcessingQueue.delete(numericMessageIndex);
-        }
-    } else {
-        deferredPostProcessingQueue.clear();
-    }
-
-    if (deferredPostProcessingQueue.size === 0 && deferredPostProcessingTimeout) {
-        clearTimeout(deferredPostProcessingTimeout);
-        deferredPostProcessingTimeout = null;
-    }
+    lifecycle.clearDeferredPostProcessing(messageIndex);
 }
 
 function clearLatestAssistantPostProcessingFallback() {
-    if (!latestAssistantPostProcessingFallbackTimeout) {
-        latestAssistantPostProcessingFallbackDeadline = 0;
-        return;
-    }
-
-    clearTimeout(latestAssistantPostProcessingFallbackTimeout);
-    latestAssistantPostProcessingFallbackTimeout = null;
-    latestAssistantPostProcessingFallbackDeadline = 0;
+    lifecycle.clearLatestAssistantFallback();
 }
 
 function clearPostGenerationRecoveryCheck() {
-    if (!postGenerationRecoveryTimeout) {
-        return;
-    }
-
-    clearTimeout(postGenerationRecoveryTimeout);
-    postGenerationRecoveryTimeout = null;
-}
-
-function clearMissedGenerationEndRecoveryCheck() {
-    if (!missedGenerationEndRecoveryTimeout) {
-        return;
-    }
-
-    clearTimeout(missedGenerationEndRecoveryTimeout);
-    missedGenerationEndRecoveryTimeout = null;
+    lifecycle.clearPostGenerationRecovery();
 }
 
 function clearPostGenerationStateAfterCompletion() {
-    if (
-        isGenerationInProgress ||
-        internalPromptTransformDepth > 0 ||
-        postProcessingInFlightKeys.size > 0 ||
-        deferredPostProcessingQueue.size > 0 ||
-        generationStopRequested ||
-        postProcessingInvalidatedByChatChange
-    ) {
+    if (!lifecycle.completePostProcessingIfIdle()) {
         return;
     }
 
-    pendingGenerationSnapshot = null;
     clearLastStreamRegexSnapshot();
-    clearLatestAssistantPostProcessingFallback();
-    clearPostGenerationRecoveryCheck();
-    clearMissedGenerationEndRecoveryCheck();
 }
 
 function normalizeSnapshotChatId(chatId) {
@@ -1007,36 +805,22 @@ function isActivationSnapshotForCurrentChat(snapshot) {
 }
 
 function isCurrentGenerationChatStale() {
-    return generationStartChatId && generationStartChatId !== getCurrentSnapshotChatId();
+    return lifecycle.isChatStale();
 }
 
 function clearPendingPostProcessingForChatChange() {
-    if (isGenerationInProgress || pendingGenerationSnapshot || deferredPostProcessingQueue.size > 0) {
-        postProcessingInvalidatedByChatChange = true;
-    }
-
-    isGenerationInProgress = false;
-    agentGenerationCancelRevision++;
-    invalidateToolApprovals();
-    abortActiveAgentRequests();
-    abortActivePathfinderRetrieval();
-    clearPathfinderRetrievalToast();
+    messageRefreshScheduler.cancelAll();
+    manualRunQueue?.cancel();
+    pendingManualRunLoadTokens.clear();
+    lifecycle.terminateForChatChange(getCurrentSnapshotChatId());
     clearInChatAgentExtensionPrompts();
     releaseToolAgentRegistrations();
-    generationStopRequested = false;
-    generationStartChatId = getCurrentSnapshotChatId();
-    pendingGenerationSnapshot = null;
-    processedPostProcessingRunsByIndex.clear();
     clearLastStreamRegexSnapshot();
-    clearDeferredPostProcessing();
-    clearLatestAssistantPostProcessingFallback();
-    clearPostGenerationRecoveryCheck();
-    clearMissedGenerationEndRecoveryCheck();
-    notifyAgentGenerationStateChanged();
 }
 
 function clearStalePendingGenerationSnapshot() {
-    if (!pendingGenerationSnapshot || isActivationSnapshotForCurrentChat(pendingGenerationSnapshot)) {
+    const snapshot = lifecycle.getPendingGenerationSnapshot();
+    if (!snapshot || isActivationSnapshotForCurrentChat(snapshot)) {
         return false;
     }
 
@@ -1188,7 +972,7 @@ function getPostProcessingIndexRunKey(message, messageIndex, generationType, act
         : '';
 
     return [
-        postProcessingGenerationRunId,
+        lifecycle.getRunId(),
         numericMessageIndex,
         Number.isInteger(Number(message?.swipe_id)) ? Number(message.swipe_id) : 0,
         normalizeGenerationType(activationSnapshot?.generationType ?? generationType),
@@ -1219,18 +1003,19 @@ function getPathfinderRetrievalCacheTarget(generationType) {
         return null;
     }
 
-    if (generationStartLastAssistantIndex < 0 || generationStartLastAssistantIndex !== chat.length - 1) {
+    const startLastAssistantIndex = lifecycle.getGenerationStartLastAssistantIndex();
+    if (startLastAssistantIndex < 0 || startLastAssistantIndex !== chat.length - 1) {
         return null;
     }
 
-    const message = chat[generationStartLastAssistantIndex];
-    if (!message || message !== generationStartLastAssistantMessage || message.is_user || message.is_system) {
+    const message = chat[startLastAssistantIndex];
+    if (!message || message !== lifecycle.getGenerationStartLastAssistantMessage() || message.is_user || message.is_system) {
         return null;
     }
 
     return {
         message,
-        messageIndex: generationStartLastAssistantIndex,
+        messageIndex: startLastAssistantIndex,
     };
 }
 
@@ -1432,7 +1217,7 @@ function storePathfinderRetrievalCache(message, signature, retrieval) {
 function hasProcessedPostProcessingRun(message, runKey, messageIndex = null, indexRunKey = '') {
     const numericMessageIndex = Number(messageIndex);
     const indexRuns = Number.isInteger(numericMessageIndex)
-        ? processedPostProcessingRunsByIndex.get(numericMessageIndex)
+        ? lifecycle.getProcessedPostProcessingIndexRuns(numericMessageIndex)
         : null;
 
     return Boolean(
@@ -1461,24 +1246,14 @@ function markPostProcessingRunProcessed(message, runKey, messageIndex = null, in
     const storedRuns = getStoredPostProcessingRuns(message).filter(value => value !== runKey);
     storedRuns.push(runKey);
     setAgentExtraValue(message, POST_PROCESSING_RUNS_EXTRA_KEY, storedRuns.slice(-MAX_TRANSFORM_HISTORY));
-
-    const numericMessageIndex = Number(messageIndex);
-    if (Number.isInteger(numericMessageIndex)) {
-        const indexRuns = (processedPostProcessingRunsByIndex.get(numericMessageIndex) ?? [])
-            .filter(value => value !== runKey && value !== indexRunKey);
-        indexRuns.push(runKey);
-        if (indexRunKey) {
-            indexRuns.push(indexRunKey);
-        }
-        processedPostProcessingRunsByIndex.set(numericMessageIndex, indexRuns.slice(-MAX_TRANSFORM_HISTORY));
-    }
+    lifecycle.recordProcessedPostProcessingIndexRun(messageIndex, runKey, indexRunKey, MAX_TRANSFORM_HISTORY);
 
     return true;
 }
 
 function getDeferredActivationSnapshot(generationType) {
     return cloneActivationSnapshot(
-        pendingGenerationSnapshot ?? buildActivationSnapshot(generationType),
+        lifecycle.getPendingGenerationSnapshot() ?? buildActivationSnapshot(generationType),
         generationType,
     );
 }
@@ -1497,7 +1272,7 @@ function deferPostProcessing(messageIndex, generationType, activationSnapshot = 
         ? cloneActivationSnapshot(activationSnapshot, generationType)
         : getDeferredActivationSnapshot(generationType);
 
-    deferredPostProcessingQueue.set(numericMessageIndex, {
+    lifecycle.setDeferredPostProcessing(numericMessageIndex, {
         messageIndex: numericMessageIndex,
         generationType: snapshot.generationType,
         message: chat[numericMessageIndex] ?? null,
@@ -1505,7 +1280,7 @@ function deferPostProcessing(messageIndex, generationType, activationSnapshot = 
         wasStreamingStopped: wasStreamingMessageStopped(numericMessageIndex),
     });
 
-    if (!isGenerationInProgress) {
+    if (!lifecycle.isRunActive()) {
         scheduleDeferredPostProcessingFlush(DEFERRED_POST_PROCESSING_RETRY_MS);
         schedulePostGenerationRecoveryCheck(DEFERRED_POST_PROCESSING_RETRY_MS);
     } else {
@@ -1532,7 +1307,7 @@ function isDeferredPostProcessingMessageCurrent(pendingMessage) {
         return true;
     }
 
-    if (pendingMessage.messageIndex >= generationStartChatLength) {
+    if (pendingMessage.messageIndex >= lifecycle.getGenerationStartChatLength()) {
         return true;
     }
 
@@ -1540,22 +1315,16 @@ function isDeferredPostProcessingMessageCurrent(pendingMessage) {
 }
 
 function scheduleDeferredPostProcessingFlush(delayMs = 0) {
-    if (deferredPostProcessingTimeout) {
-        clearTimeout(deferredPostProcessingTimeout);
-    }
-
-    deferredPostProcessingTimeout = setTimeout(async () => {
-        deferredPostProcessingTimeout = null;
-
-        if (deferredPostProcessingQueue.size === 0 || generationStopRequested) {
+    lifecycle.scheduleDeferredFlush(delayMs, async () => {
+        if (lifecycle.getDeferredPostProcessingSize() === 0 || lifecycle.isStopRequested()) {
             return;
         }
 
-        if (isGenerationInProgress) {
+        if (lifecycle.isRunActive()) {
             return;
         }
 
-        if (internalPromptTransformDepth > 0) {
+        if (lifecycle.getInternalPromptTransformDepth() > 0) {
             scheduleDeferredPostProcessingFlush();
             return;
         }
@@ -1565,21 +1334,21 @@ function scheduleDeferredPostProcessingFlush(delayMs = 0) {
             return;
         }
 
-        const pendingMessages = [...deferredPostProcessingQueue.values()]
+        const pendingMessages = lifecycle.getDeferredPostProcessingEntries()
             .sort((a, b) => a.messageIndex - b.messageIndex);
 
         for (const pendingMessage of pendingMessages) {
-            if (!deferredPostProcessingQueue.has(pendingMessage.messageIndex)) {
+            if (!lifecycle.hasDeferredPostProcessing(pendingMessage.messageIndex)) {
                 continue;
             }
 
             if (!isDeferredPostProcessingMessageCurrent(pendingMessage)) {
-                deferredPostProcessingQueue.delete(pendingMessage.messageIndex);
+                lifecycle.deleteDeferredPostProcessing(pendingMessage.messageIndex);
                 continue;
             }
 
             if (pendingMessage.wasStreamingStopped || wasStreamingMessageStopped(pendingMessage.messageIndex)) {
-                deferredPostProcessingQueue.delete(pendingMessage.messageIndex);
+                lifecycle.deleteDeferredPostProcessing(pendingMessage.messageIndex);
                 continue;
             }
 
@@ -1588,10 +1357,10 @@ function scheduleDeferredPostProcessingFlush(delayMs = 0) {
                 return;
             }
 
-            deferredPostProcessingQueue.delete(pendingMessage.messageIndex);
+            lifecycle.deleteDeferredPostProcessing(pendingMessage.messageIndex);
             await processReceivedMessage(pendingMessage.messageIndex, pendingMessage.generationType, pendingMessage.activationSnapshot);
 
-            if (generationStopRequested) {
+            if (lifecycle.isStopRequested()) {
                 clearDeferredPostProcessing();
                 return;
             }
@@ -1604,46 +1373,31 @@ function scheduleDeferredPostProcessingFlush(delayMs = 0) {
 
         clearPostGenerationStateAfterCompletion();
 
-        if (deferredPostProcessingQueue.size > 0) {
+        if (lifecycle.getDeferredPostProcessingSize() > 0) {
             scheduleDeferredPostProcessingFlush();
         }
-    }, delayMs);
-}
-
-function clearLatestAssistantPostProcessingFallbackTimer() {
-    if (!latestAssistantPostProcessingFallbackTimeout) {
-        return;
-    }
-
-    clearTimeout(latestAssistantPostProcessingFallbackTimeout);
-    latestAssistantPostProcessingFallbackTimeout = null;
+    });
 }
 
 function scheduleLatestAssistantPostProcessingFallback(delayMs = DEFERRED_POST_PROCESSING_RETRY_MS) {
-    clearLatestAssistantPostProcessingFallbackTimer();
+    lifecycle.clearLatestAssistantFallbackTimer();
 
     if (clearStalePendingGenerationSnapshot()) {
-        latestAssistantPostProcessingFallbackDeadline = 0;
+        lifecycle.clearLatestAssistantFallback();
         return;
     }
 
-    if (!latestAssistantPostProcessingFallbackDeadline) {
-        latestAssistantPostProcessingFallbackDeadline = Date.now() + LATEST_ASSISTANT_POST_PROCESSING_FALLBACK_WINDOW_MS;
-    }
-
-    latestAssistantPostProcessingFallbackTimeout = setTimeout(() => {
-        latestAssistantPostProcessingFallbackTimeout = null;
-
-        if (!pendingGenerationSnapshot || generationStopRequested || isGenerationInProgress) {
-            latestAssistantPostProcessingFallbackDeadline = 0;
+    lifecycle.scheduleLatestAssistantFallback(delayMs, () => {
+        if (!lifecycle.getPendingGenerationSnapshot() || lifecycle.isStopRequested() || lifecycle.isRunActive()) {
+            lifecycle.clearLatestAssistantFallback();
             return;
         }
 
-        if (internalPromptTransformDepth > 0 || isBodyGenerationFlagBlocking()) {
-            if (Date.now() < latestAssistantPostProcessingFallbackDeadline) {
+        if (lifecycle.getInternalPromptTransformDepth() > 0 || isBodyGenerationFlagBlocking()) {
+            if (lifecycle.isWithinLatestAssistantFallbackWindow()) {
                 scheduleLatestAssistantPostProcessingFallback(DEFERRED_POST_PROCESSING_RETRY_MS);
             } else {
-                latestAssistantPostProcessingFallbackDeadline = 0;
+                lifecycle.clearLatestAssistantFallback();
             }
             return;
         }
@@ -1651,17 +1405,20 @@ function scheduleLatestAssistantPostProcessingFallback(delayMs = DEFERRED_POST_P
         const queueResult = queueLatestAssistantPostProcessingFromSnapshot();
         scheduleDeferredPostProcessingFlush();
 
-        if (queueResult.retry && Date.now() < latestAssistantPostProcessingFallbackDeadline) {
+        if (queueResult.retry && lifecycle.isWithinLatestAssistantFallbackWindow()) {
             scheduleLatestAssistantPostProcessingFallback(DEFERRED_POST_PROCESSING_RETRY_MS);
         } else {
-            latestAssistantPostProcessingFallbackDeadline = 0;
+            lifecycle.clearLatestAssistantFallback();
         }
-    }, delayMs);
+    });
 }
 
 function hasPostGenerationRecoveryWork() {
-    if (postProcessingInvalidatedByChatChange || isCurrentGenerationChatStale()) {
+    if (isCurrentGenerationChatStale()) {
         clearPendingPostProcessingForChatChange();
+        return false;
+    }
+    if (lifecycle.isInvalidatedByChatChange()) {
         return false;
     }
 
@@ -1670,50 +1427,44 @@ function hasPostGenerationRecoveryWork() {
     }
 
     return Boolean(
-        !generationStopRequested &&
+        !lifecycle.isStopRequested() &&
         (
-            deferredPostProcessingQueue.size > 0 ||
-            pendingGenerationSnapshot?.activeAgentIds?.length > 0
+            lifecycle.getDeferredPostProcessingSize() > 0 ||
+            lifecycle.getPendingGenerationSnapshot()?.activeAgentIds?.length > 0
         ),
     );
 }
 
 function schedulePostGenerationRecoveryCheck(delayMs = 0) {
-    if (!hasPostGenerationRecoveryWork() || isGenerationInProgress) {
+    if (!hasPostGenerationRecoveryWork() || lifecycle.isRunActive()) {
         return;
     }
 
-    if (postGenerationRecoveryTimeout) {
-        clearTimeout(postGenerationRecoveryTimeout);
-    }
-
-    postGenerationRecoveryTimeout = setTimeout(() => {
-        postGenerationRecoveryTimeout = null;
-
-        if (!hasPostGenerationRecoveryWork() || isGenerationInProgress) {
+    lifecycle.schedulePostGenerationRecovery(delayMs, () => {
+        if (!hasPostGenerationRecoveryWork() || lifecycle.isRunActive()) {
             return;
         }
 
         queueLatestAssistantPostProcessingFromSnapshot();
         scheduleDeferredPostProcessingFlush();
-
-        if (deferredPostProcessingQueue.size > 0 && !isBodyGenerationFlagBlocking()) {
-            scheduleDeferredPostProcessingFlush();
-        }
-    }, delayMs);
+    });
 }
 
 function hasRecoverableAssistantPostProcessingCandidate() {
-    if (postProcessingInvalidatedByChatChange || isCurrentGenerationChatStale()) {
+    if (isCurrentGenerationChatStale()) {
         clearPendingPostProcessingForChatChange();
         return false;
     }
-
-    if (clearStalePendingGenerationSnapshot() || !pendingGenerationSnapshot || generationStopRequested || internalPromptTransformDepth > 0) {
+    if (lifecycle.isInvalidatedByChatChange()) {
         return false;
     }
 
-    const activationSnapshot = cloneActivationSnapshot(pendingGenerationSnapshot, pendingGenerationSnapshot.generationType);
+    const snapshot = lifecycle.getPendingGenerationSnapshot();
+    if (clearStalePendingGenerationSnapshot() || !snapshot || lifecycle.isStopRequested() || lifecycle.getInternalPromptTransformDepth() > 0) {
+        return false;
+    }
+
+    const activationSnapshot = cloneActivationSnapshot(snapshot, snapshot.generationType);
     if (!isAssistantPostProcessingGenerationType(activationSnapshot.generationType)) {
         return false;
     }
@@ -1751,7 +1502,7 @@ function hasActiveStreamingProcessorIgnoringGenerationFlag(messageIndex) {
 }
 
 function canRecoverMissedGenerationEnd() {
-    if (!isGenerationInProgress || !hasRecoverableAssistantPostProcessingCandidate()) {
+    if (!lifecycle.isRunActive() || !hasRecoverableAssistantPostProcessingCandidate()) {
         return false;
     }
 
@@ -1770,7 +1521,7 @@ function canRecoverMissedGenerationEnd() {
         return true;
     }
 
-    return Date.now() - generationStartedAt > BODY_GENERATING_FLAG_GRACE_MS;
+    return Date.now() - lifecycle.getGenerationStartedAt() > BODY_GENERATING_FLAG_GRACE_MS;
 }
 
 function recoverMissedGenerationEnd(reason = 'fallback') {
@@ -1779,41 +1530,31 @@ function recoverMissedGenerationEnd(reason = 'fallback') {
     }
 
     console.warn(`[InChatAgents] Recovering missed generation end via ${reason}; flushing queued post-processing.`);
-    isGenerationInProgress = false;
-    lastMainGenerationEndedAt = Date.now() - BODY_GENERATING_FLAG_GRACE_MS;
+    lifecycle.recoverMissedEnd();
     releaseToolAgentRegistrations();
-    generationStopRequested = false;
-    clearMissedGenerationEndRecoveryCheck();
-    clearInitialGenerationToast();
     queueLatestAssistantPostProcessingFromSnapshot();
     scheduleDeferredPostProcessingFlush();
     observePostGenerationRecoveryTargets();
     schedulePostGenerationRecoveryCheck();
-    latestAssistantPostProcessingFallbackDeadline = Date.now() + LATEST_ASSISTANT_POST_PROCESSING_FALLBACK_WINDOW_MS;
+    lifecycle.resetLatestAssistantFallbackDeadline();
     scheduleLatestAssistantPostProcessingFallback();
     return true;
 }
 
 function scheduleMissedGenerationEndRecoveryCheck(delayMs = MISSED_GENERATION_END_RECOVERY_MS) {
-    if (!isGenerationInProgress || generationStopRequested) {
+    if (!lifecycle.isRunActive() || lifecycle.isStopRequested()) {
         return;
     }
 
-    if (missedGenerationEndRecoveryTimeout) {
-        clearTimeout(missedGenerationEndRecoveryTimeout);
-    }
-
-    missedGenerationEndRecoveryTimeout = setTimeout(() => {
-        missedGenerationEndRecoveryTimeout = null;
-
+    lifecycle.scheduleMissedGenerationEndRecovery(delayMs, () => {
         if (recoverMissedGenerationEnd('watchdog')) {
             return;
         }
 
-        if (isGenerationInProgress && hasRecoverableAssistantPostProcessingCandidate()) {
+        if (lifecycle.isRunActive() && hasRecoverableAssistantPostProcessingCandidate()) {
             scheduleMissedGenerationEndRecoveryCheck();
         }
-    }, delayMs);
+    });
 }
 
 function isStreamingActiveForRecoveryObserver() {
@@ -1887,16 +1628,28 @@ function initPostGenerationRecoveryHooks() {
         }
     }
 
-    if (typeof document.addEventListener === 'function') {
-        document.addEventListener('visibilitychange', scheduleRecovery);
-        document.addEventListener('DOMContentLoaded', observeAndScheduleRecovery);
+    const docTarget = typeof document !== 'undefined' ? document : null;
+    if (typeof docTarget?.addEventListener === 'function') {
+        docTarget.addEventListener('visibilitychange', scheduleRecovery);
+        docTarget.addEventListener('DOMContentLoaded', observeAndScheduleRecovery);
     }
 
     const windowTarget = globalThis.window ?? globalThis;
-    if (typeof windowTarget.addEventListener === 'function') {
+    if (typeof windowTarget?.addEventListener === 'function') {
         windowTarget.addEventListener('pageshow', scheduleRecovery);
         windowTarget.addEventListener('focus', scheduleRecovery);
     }
+
+    postGenerationRecoveryCleanup = () => {
+        postGenerationRecoveryObserver?.disconnect();
+        postGenerationRecoveryObserver = null;
+        postGenerationRecoveryObserverArmed = false;
+        docTarget?.removeEventListener?.('visibilitychange', scheduleRecovery);
+        docTarget?.removeEventListener?.('DOMContentLoaded', observeAndScheduleRecovery);
+        windowTarget?.removeEventListener?.('pageshow', scheduleRecovery);
+        windowTarget?.removeEventListener?.('focus', scheduleRecovery);
+        postGenerationRecoveryHooksInitialized = false;
+    };
 }
 
 /**
@@ -1948,30 +1701,35 @@ function isGenerationAssistantCandidate(messageIndex, message) {
         return false;
     }
 
-    if (messageIndex >= generationStartChatLength) {
+    if (messageIndex >= lifecycle.getGenerationStartChatLength()) {
         return true;
     }
 
-    if (message === generationStartLastAssistantMessage) {
-        return getMessageRevisionKey(message) !== generationStartLastAssistantRevision;
+    if (message === lifecycle.getGenerationStartLastAssistantMessage()) {
+        return getMessageRevisionKey(message) !== lifecycle.getGenerationStartLastAssistantRevision();
     }
 
-    return generationStartLastAssistantIndex >= 0 &&
-        messageIndex === generationStartLastAssistantIndex &&
+    const startLastAssistantIndex = lifecycle.getGenerationStartLastAssistantIndex();
+    return startLastAssistantIndex >= 0 &&
+        messageIndex === startLastAssistantIndex &&
         messageIndex === chat.length - 1;
 }
 
 function queueLatestAssistantPostProcessingFromSnapshot() {
-    if (postProcessingInvalidatedByChatChange || isCurrentGenerationChatStale()) {
+    if (isCurrentGenerationChatStale()) {
         clearPendingPostProcessingForChatChange();
         return { queued: false, retry: false };
     }
-
-    if (clearStalePendingGenerationSnapshot() || !pendingGenerationSnapshot || generationStopRequested) {
+    if (lifecycle.isInvalidatedByChatChange()) {
         return { queued: false, retry: false };
     }
 
-    const activationSnapshot = cloneActivationSnapshot(pendingGenerationSnapshot, pendingGenerationSnapshot.generationType);
+    const snapshot = lifecycle.getPendingGenerationSnapshot();
+    if (clearStalePendingGenerationSnapshot() || !snapshot || lifecycle.isStopRequested()) {
+        return { queued: false, retry: false };
+    }
+
+    const activationSnapshot = cloneActivationSnapshot(snapshot, snapshot.generationType);
     if (!isAssistantPostProcessingGenerationType(activationSnapshot.generationType)) {
         return { queued: false, retry: false };
     }
@@ -2032,11 +1790,11 @@ function getSnapshotAgents(snapshot) {
 
     return snapshot.activeAgentIds
         .map(id => getAgentById(id))
-        .filter(agent => agent && isAgentRuntimeAllowed(agent));
+        .filter(Boolean);
 }
 
 function getActiveAgentsForMessage(generationType, activationSnapshot = null) {
-    const snapshot = activationSnapshot ?? pendingGenerationSnapshot ?? buildActivationSnapshot(generationType);
+    const snapshot = activationSnapshot ?? lifecycle.getPendingGenerationSnapshot() ?? buildActivationSnapshot(generationType);
     return getSnapshotAgents(snapshot);
 }
 
@@ -2080,7 +1838,8 @@ function readActivatedLore(message, messageIndex) {
         return replyActivatedLore.get(message) ?? [];
     }
 
-    return activatedLore?.chatId === getCurrentSnapshotChatId() ? activatedLore.entries : [];
+    const lore = lifecycle.getActivatedLore();
+    return lore?.chatId === getCurrentSnapshotChatId() ? lore.entries : [];
 }
 
 function bindActivatedLoreToReply(messageIndex, generationType) {
@@ -2089,12 +1848,13 @@ function bindActivatedLoreToReply(messageIndex, generationType) {
         return;
     }
 
-    if (activatedLore?.chatId === getCurrentSnapshotChatId() && activatedLore.entries.length > 0) {
-        replyActivatedLore.set(message, activatedLore.entries);
+    const lore = lifecycle.getActivatedLore();
+    if (lore?.chatId === getCurrentSnapshotChatId() && lore.entries.length > 0) {
+        replyActivatedLore.set(message, lore.entries);
     } else {
         replyActivatedLore.delete(message);
     }
-    activatedLore = null;
+    lifecycle.setActivatedLore(null);
 }
 
 // The synthetic message of a pass over user text carries the persona name, which is not {{char}}.
@@ -2146,7 +1906,7 @@ export function buildPromptDynamicMacros(messageText = '', message = null, agent
 
 function updateMessageRegexSnapshot(message, activeAgents, generationType) {
     message.extra ??= {};
-    const inlineAgents = activeAgents.filter(agent => !isCompanionAgent(agent) && isAgentRuntimeAllowed(agent));
+    const inlineAgents = activeAgents.filter(agent => !isCompanionAgent(agent));
     const regexScriptRefs = inlineAgents.flatMap(agent => {
         const scripts = getAgentRegexScripts(agent);
         cacheAgentRegexScripts(agent?.id, scripts);
@@ -2232,7 +1992,7 @@ function ensureMessageRegexSnapshot(messageIndex, generationType, activationSnap
 }
 
 function isRegexRefreshAgentCandidate(agent, generationType, { respectGenerationTypes = true } = {}) {
-    if (!agent || !isAgentRuntimeAllowed(agent) || isCompanionAgent(agent) || getAgentRegexScripts(agent).length === 0) {
+    if (!agent || isCompanionAgent(agent) || getAgentRegexScripts(agent).length === 0) {
         return false;
     }
 
@@ -2428,9 +2188,6 @@ function applyAgentRegexScriptsToText(agents, text, { characterOverride = '' } =
     };
 
     for (const agent of agents) {
-        if (!isAgentRuntimeAllowed(agent)) {
-            continue;
-        }
         const scripts = getAgentRegexScripts(agent);
         if (scripts.length === 0) {
             continue;
@@ -2609,34 +2366,14 @@ function showPromptTransformRunningToast(agent, mode, profileId = '', options = 
     });
 
     if (toast) {
-        activePromptTransformToasts.add(toast);
+        lifecycle.trackPromptTransformToast(toast);
     }
 
     return toast;
 }
 
 function clearPromptTransformRunningToast(toast) {
-    if (!toast) {
-        return;
-    }
-
-    activePromptTransformToasts.delete(toast);
-    toastr.clear(toast, { force: true });
-}
-
-function clearAllPromptTransformRunningToasts() {
-    for (const toast of activePromptTransformToasts) {
-        toastr.clear(toast, { force: true });
-    }
-
-    activePromptTransformToasts.clear();
-
-    $('.toast').filter((_, element) => {
-        const title = $(element).find('.toast-title').text().trim();
-        const message = $(element).find('.toast-message').text().trim();
-        return $(element).find('.ica--toast-cancel-agent').length > 0 ||
-            (title === 'In-Chat Agent' && /^Running (?:prompt (?:rewrite|append) via |pre-generation )/u.test(message));
-    }).each((_, element) => toastr.clear($(element), { force: true }));
+    lifecycle.clearPromptTransformToast(toast);
 }
 
 async function commitOpenEditorForMessage(messageIndex) {
@@ -2802,10 +2539,11 @@ function shouldRefreshTransformHistoryUi(messageIndex, message) {
     return Boolean(messageElement && hasAgentDocumentHistory(message) && !messageElement.querySelector('.agent-transform-badge'));
 }
 
-function getPromptTransformHistoryForText(history, currentText) {
+function getAppliedPromptTransformHistory(history, currentText) {
     const entries = Array.isArray(history) ? history : [];
     const scopedHistory = [];
     let expectedAfterText = normalizeContentText(currentText);
+    let lastMatchedIndex = -1;
 
     // Keep only the contiguous edit chain that produced the active message text.
     for (let i = entries.length - 1; i >= 0; i--) {
@@ -2819,16 +2557,53 @@ function getPromptTransformHistoryForText(history, currentText) {
             continue;
         }
 
+        if (lastMatchedIndex === -1) {
+            lastMatchedIndex = i;
+        }
         scopedHistory.unshift(entry);
         expectedAfterText = normalizeContentText(entry.beforeText);
     }
 
-    return scopedHistory;
+    return { entries: scopedHistory, lastMatchedIndex };
+}
+
+function getRedoPromptTransformHistory(history, currentText, startIndex = 0) {
+    const entries = Array.isArray(history) ? history : [];
+    const redoEntries = [];
+    let expectedBeforeText = normalizeContentText(currentText);
+
+    for (let i = Math.max(0, startIndex); i < entries.length; i++) {
+        const entry = entries[i];
+        if (!entry || typeof entry !== 'object') {
+            continue;
+        }
+
+        const beforeText = normalizeContentText(entry.beforeText);
+        const afterText = normalizeContentText(entry.afterText);
+        if (beforeText !== expectedBeforeText || afterText === expectedBeforeText) {
+            continue;
+        }
+
+        redoEntries.push(entry);
+        expectedBeforeText = afterText;
+    }
+
+    return redoEntries;
+}
+
+function getPromptTransformHistoryForText(history, currentText) {
+    return getAppliedPromptTransformHistory(history, currentText).entries;
 }
 
 export function getPromptTransformHistoryForMessage(message) {
     const storedHistory = getAgentExtraValue(message, PROMPT_TRANSFORM_HISTORY_KEY);
-    return getPromptTransformHistoryForText(storedHistory, message?.mes);
+    const applied = getAppliedPromptTransformHistory(storedHistory, message?.mes);
+    const redoEntries = getRedoPromptTransformHistory(
+        storedHistory,
+        message?.mes,
+        applied.lastMatchedIndex >= 0 ? applied.lastMatchedIndex + 1 : 0,
+    );
+    return [...applied.entries, ...redoEntries];
 }
 
 function getPreGenerationInterceptHistoryFromValue(history) {
@@ -3129,12 +2904,6 @@ function sanitizePreGenerationInterceptRunForStorage(result) {
     };
 }
 
-function takePendingPreGenerationInterceptRuns() {
-    const runs = pendingPreGenerationInterceptRuns;
-    pendingPreGenerationInterceptRuns = [];
-    return runs;
-}
-
 function storePreGenerationInterceptHistory(message, runs) {
     if (!message || !Array.isArray(runs) || runs.length === 0) {
         return false;
@@ -3166,9 +2935,6 @@ function consolidateAppendPromptTransformOutputs(baseText, agents, results) {
         }
 
         const agent = agentMap.get(result.agentId);
-        if (!isAgentRuntimeAllowed(agent)) {
-            continue;
-        }
         const shouldPrepend = shouldPrependPromptTransformOutput(agent, outputText);
         const dedupeKey = `${shouldPrepend ? 'prepend' : 'append'}:${outputText}`;
         if (seenSegments.has(dedupeKey)) {
@@ -3267,7 +3033,7 @@ async function requestMainChatCompletionPromptTransform(context, promptMessages,
     };
 }
 
-async function requestProfilePromptTransform(isRuntimeAllowed, CMRS, profileId, promptMessages, maxTokens, modelOverride = '', signal = null) {
+async function requestProfilePromptTransform(CMRS, profileId, promptMessages, maxTokens, modelOverride = '', signal = null) {
     const requestOptions = {
         extractData: true,
         includePreset: true,
@@ -3323,9 +3089,6 @@ async function requestProfilePromptTransform(isRuntimeAllowed, CMRS, profileId, 
         fallbackOptions.modelOverride = modelOverride.trim();
     }
 
-    if (!isRuntimeAllowed()) {
-        throw new DOMException('', 'AbortError');
-    }
     const fallbackResponse = await CMRS.sendRequest(profileId, fallbackRequestPrompt, maxTokens, fallbackOptions);
 
     return {
@@ -3337,15 +3100,16 @@ async function requestProfilePromptTransform(isRuntimeAllowed, CMRS, profileId, 
 
 export async function runAsInternalPromptTransform(requestFn, signal = null) {
     signal?.throwIfAborted();
-    internalPromptTransformDepth++;
-    notifyAgentGenerationStateChanged();
+    lifecycle.enterPromptTransform();
     let active = true;
     const finish = () => {
         if (!active) return;
         active = false;
-        internalPromptTransformDepth = Math.max(0, internalPromptTransformDepth - 1);
-        notifyPromptTransformIdle();
-        notifyAgentGenerationStateChanged();
+        lifecycle.leavePromptTransform(() => {
+            if (lifecycle.getDeferredPostProcessingSize() > 0 && !lifecycle.isStopRequested()) {
+                scheduleDeferredPostProcessingFlush(0);
+            }
+        });
     };
     signal?.addEventListener('abort', finish, { once: true });
     try {
@@ -3361,24 +3125,17 @@ export async function runAsInternalPromptTransform(requestFn, signal = null) {
  * so the request goes where the caller said. Without it the profile is resolved here, once.
  */
 export async function requestPromptTransform(agent, promptMessages, maxTokens, options = {}) {
-    const isRuntimeAllowed = () => isAgentRuntimeAllowed(agent) && (options.runtimeAgents ?? []).every(isAgentRuntimeAllowed);
-    if (!isRuntimeAllowed()) {
-        throw new DOMException('', 'AbortError');
-    }
     const modelOverride = typeof agent.modelOverride === 'string' ? agent.modelOverride.trim() : '';
     const context = getContext();
     const CMRS = context?.ConnectionManagerRequestService;
     const requestAbortController = new AbortController();
-    const runAllowedRequest = requestFn => runAsInternalPromptTransform(() => {
-        if (!isRuntimeAllowed()) throw new DOMException('', 'AbortError');
-        return requestFn();
-    }, requestAbortController.signal);
+    const runInternalRequest = requestFn => runAsInternalPromptTransform(requestFn, requestAbortController.signal);
     // The controller is registered before the first await, so a Stop during the read of the profile reaches this request.
-    activeAgentRequestAbortControllers.add(requestAbortController);
+    lifecycle.trackAgentRequestController(requestAbortController);
 
     try {
         const profileId = typeof options.profileId === 'string' ? options.profileId : await resolveAgentConnectionProfile(agent);
-        if (requestAbortController.signal.aborted || !isRuntimeAllowed()) {
+        if (requestAbortController.signal.aborted) {
             throw new DOMException('', 'AbortError');
         }
         if (profileId) {
@@ -3386,13 +3143,13 @@ export async function requestPromptTransform(agent, promptMessages, maxTokens, o
                 throw new Error(`${describePromptTransformTarget(profileId, 'profile')} is set, but Connection Manager is unavailable.`);
             }
 
-            return await runAllowedRequest(
-                () => requestProfilePromptTransform(isRuntimeAllowed, CMRS, profileId, promptMessages, maxTokens, modelOverride, requestAbortController.signal),
+            return await runInternalRequest(
+                () => requestProfilePromptTransform(CMRS, profileId, promptMessages, maxTokens, modelOverride, requestAbortController.signal),
             );
         }
 
         if (canUseMainChatCompletionHelper(context)) {
-            return await runAllowedRequest(
+            return await runInternalRequest(
                 () => requestMainChatCompletionPromptTransform(context, promptMessages, maxTokens, options, requestAbortController.signal),
             );
         }
@@ -3409,7 +3166,7 @@ export async function requestPromptTransform(agent, promptMessages, maxTokens, o
         }
 
         try {
-            return await runAllowedRequest(async () => ({
+            return await runInternalRequest(async () => ({
                 output: await generateQuietPrompt({
                     quietPrompt,
                     quietName: 'In-Chat Agent',
@@ -3422,15 +3179,14 @@ export async function requestPromptTransform(agent, promptMessages, maxTokens, o
                 profileId: '',
             }));
         } finally {
-            if (!requestAbortController.signal.aborted && origin.chatId === getCurrentSnapshotChatId()
-                && origin.runId === postProcessingGenerationRunId && origin.cancelRevision === agentGenerationCancelRevision) {
+            if (!requestAbortController.signal.aborted && lifecycle.isContextCurrent(origin)) {
                 for (const [key, value] of preservedPrompts) {
                     if (!Object.hasOwn(extension_prompts, key)) extension_prompts[key] = value;
                 }
             }
         }
     } finally {
-        activeAgentRequestAbortControllers.delete(requestAbortController);
+        lifecycle.untrackAgentRequestController(requestAbortController);
     }
 }
 
@@ -3462,14 +3218,12 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
     let runMetadata = getPromptTransformRunMetadata(agent, profileId);
     const showNotifications = shouldShowPromptTransformNotifications(agent);
 
-    const isRuntimeAllowed = () => isAgentRuntimeAllowed(agent) && (options.runtimeAgents ?? []).every(isAgentRuntimeAllowed);
-    const runtimeAllowed = isRuntimeAllowed();
-    if (!runtimeAllowed || !transformMessageText.trim()) {
+    if (!transformMessageText.trim()) {
         const result = {
             agentId: agent.id,
             agentName: agent.name,
             changed: false,
-            status: runtimeAllowed ? 'skipped-empty-message' : 'skipped-runtime-filter',
+            status: 'skipped-empty-message',
             mode: promptTransformMode,
             profileId,
             ...runMetadata,
@@ -3517,15 +3271,15 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
         formatRecentChat(chat, getRecentChatEndIndex(message, messageIndex), agent.postProcess?.promptTransformContextMessages),
     ));
     // Taken before the read of the profile, so a Stop during the read is seen.
-    const cancelRevision = agentGenerationCancelRevision;
+    const cancelRevision = lifecycle.getCancelRevision();
     profileId = await resolveAgentConnectionProfile(agent);
     runMetadata = getPromptTransformRunMetadata(agent, profileId);
-    if (agentGenerationCancelRevision !== cancelRevision || !isRuntimeAllowed()) {
+    if (lifecycle.getCancelRevision() !== cancelRevision) {
         return {
             agentId: agent.id,
             agentName: agent.name,
             changed: false,
-            status: agentGenerationCancelRevision !== cancelRevision ? 'cancelled' : 'skipped-runtime-filter',
+            status: 'cancelled',
             mode: promptTransformMode,
             profileId,
             ...runMetadata,
@@ -3546,7 +3300,7 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
             agent,
             helperRequest.promptMessages,
             maxTokens,
-            { allowAssistantPrefillTail: helperRequest.allowAssistantPrefillTail, runtimeAgents: options.runtimeAgents, profileId },
+            { allowAssistantPrefillTail: helperRequest.allowAssistantPrefillTail, profileId },
         );
         const promptOutputText = unwrapAssistantResponseWrapper(response.output).trim();
 
@@ -3578,12 +3332,12 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
             ? appendPromptTransformOutput(transformMessageText, promptOutputText)
             : promptOutputText;
         const nextMessageText = protectedPartialPrefill + transformedMessageText;
-        if (agentGenerationCancelRevision !== cancelRevision || !isRuntimeAllowed()) {
+        if (lifecycle.getCancelRevision() !== cancelRevision) {
             return {
                 agentId: agent.id,
                 agentName: agent.name,
                 changed: false,
-                status: agentGenerationCancelRevision !== cancelRevision ? 'cancelled' : 'skipped-runtime-filter',
+                status: 'cancelled',
                 mode: promptTransformMode,
                 profileId: response.profileId,
                 ...getPromptTransformRunMetadata(agent, response.profileId),
@@ -3624,7 +3378,7 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
 
         return result;
     } catch (error) {
-        if (agentGenerationCancelRevision !== cancelRevision || generationStopRequested || isAbortSignalTriggered(error)) {
+        if (lifecycle.getCancelRevision() !== cancelRevision || lifecycle.isStopRequested() || isAbortSignalTriggered(error)) {
             return {
                 agentId: agent.id,
                 agentName: agent.name,
@@ -3668,11 +3422,11 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
     }
 }
 
-async function runPromptTransformAppendBatch(agents, message, generationType, messageTextOverride = null, messageIndex = null, { applyToMessage = true, cancelRevision = null, runtimeAgents = [] } = {}) {
+async function runPromptTransformAppendBatch(agents, message, generationType, messageTextOverride = null, messageIndex = null, { applyToMessage = true, cancelRevision = null } = {}) {
     const currentMessageText = unwrapAssistantResponseWrapper(
         messageTextOverride !== null ? messageTextOverride : message?.mes,
     );
-    const isCancelled = () => (cancelRevision !== null && agentGenerationCancelRevision !== cancelRevision) || !runtimeAgents.every(isAgentRuntimeAllowed);
+    const isCancelled = () => cancelRevision !== null && lifecycle.getCancelRevision() !== cancelRevision;
     const globalSettings = getGlobalSettings();
     const executionMode = globalSettings.appendAgentsExecutionMode === 'sequential' ? 'sequential' : 'parallel';
 
@@ -3697,7 +3451,6 @@ async function runPromptTransformAppendBatch(agents, message, generationType, me
             try {
                 const result = await runPromptTransformAgent(agent, message, generationType, currentMessageText, messageIndex, {
                     applyToMessage: false,
-                    runtimeAgents,
                 });
                 results.push(result);
                 if (isCancelled() || result.status === 'cancelled') {
@@ -3725,7 +3478,6 @@ async function runPromptTransformAppendBatch(agents, message, generationType, me
                 try {
                     return await runPromptTransformAgent(agent, message, generationType, currentMessageText, messageIndex, {
                         applyToMessage: false,
-                        runtimeAgents,
                     });
                 } catch (error) {
                     return {
@@ -3815,42 +3567,41 @@ async function refreshMessageAfterMutation(messageIndex, message, { deferBackup 
     }
 }
 
-function scheduleMessageRefresh(messageIndex, expectedMessage, { deferBackup = false, skipReloadFallback = false } = {}) {
-    const existingRefresh = pendingRefreshTimeouts.get(messageIndex);
-    if (existingRefresh) {
-        clearTimeout(existingRefresh.timeoutId);
-    }
-
-    // When a pending refresh for the same message is replaced, a full-fallback request must never be
-    // downgraded to a bookkeeping-only one, or a genuine text mutation could miss its refresh.
-    const mergedSkipReloadFallback = existingRefresh
-        ? (existingRefresh.skipReloadFallback && skipReloadFallback)
-        : skipReloadFallback;
-
-    const timeoutId = setTimeout(async () => {
-        pendingRefreshTimeouts.delete(messageIndex);
-
-        const liveMessage = chat[messageIndex];
-        if (!liveMessage || liveMessage !== expectedMessage) {
-            return;
-        }
-
-        await refreshMessageAfterMutation(messageIndex, liveMessage, { deferBackup, skipReloadFallback: mergedSkipReloadFallback });
-    }, 0);
-
-    pendingRefreshTimeouts.set(messageIndex, { timeoutId, skipReloadFallback: mergedSkipReloadFallback });
+function scheduleMessageRefresh(messageIndex, expectedMessage, options = {}) {
+    messageRefreshScheduler.schedule(messageIndex, expectedMessage, options);
 }
 
-export function resetAgentRunnerTimersForTests() {
-    for (const { timeoutId } of pendingRefreshTimeouts.values()) {
-        clearTimeout(timeoutId);
+export function disposeAgentRunner() {
+    if (chatChangedRafId !== null && typeof globalThis.cancelAnimationFrame === 'function') {
+        globalThis.cancelAnimationFrame(chatChangedRafId);
     }
-    pendingRefreshTimeouts.clear();
+    chatChangedRafId = null;
+    pathfinderChatSyncRevision++;
+
+    messageRefreshScheduler.cancelAll();
+    manualRunQueue?.cancel();
+    manualRunQueue = null;
+    manualRunQueuePromise = null;
+    pendingManualRunLoadTokens.clear();
+
+    postGenerationRecoveryCleanup?.();
+    postGenerationRecoveryCleanup = null;
+
+    for (const [eventName, handler] of registeredEventListeners.splice(0)) {
+        if (typeof eventSource?.removeListener === 'function') {
+            eventSource.removeListener(eventName, handler);
+        } else if (typeof eventSource?.off === 'function') {
+            eventSource.off(eventName, handler);
+        }
+    }
+
     clearLastStreamRegexSnapshot();
-    clearDeferredPostProcessing();
-    clearLatestAssistantPostProcessingFallback();
-    clearPostGenerationRecoveryCheck();
-    clearMissedGenerationEndRecoveryCheck();
+    lifecycle.dispose();
+    if (agentRunnerInitialized) {
+        setAgentGenerationContextProvider(null);
+        setPromptStorePersistHook(null);
+    }
+    agentRunnerInitialized = false;
 }
 
 function clearInChatAgentExtensionPrompts() {
@@ -3872,18 +3623,16 @@ function clearPathfinderExtensionPrompts() {
 
 export function deactivatePathfinderRuntime() {
     invalidateToolApprovals();
-    clearPathfinderRetrievalToast();
     abortActivePathfinderRetrieval('Pathfinder disabled.');
     clearPathfinderExtensionPrompts();
-    toolRecursionDepth = 0;
-    pendingToolSync = true;
+    lifecycle.resetToolRecursionDepth();
+    lifecycle.setPendingToolSync(true);
     releaseToolAgentRegistrations();
     notifyAgentGenerationStateChanged();
 }
 
 function injectPreGenerationAgentPrompts(activeAgents, generationType) {
     const promptAgents = activeAgents.filter(agent =>
-        isAgentRuntimeAllowed(agent) &&
         !isCompanionAgent(agent) &&
         (agent.phase === 'pre' || agent.phase === 'both') &&
         agent.preProcess?.mode !== 'intercept',
@@ -3919,9 +3668,7 @@ function injectPreGenerationAgentPrompts(activeAgents, generationType) {
  * Cleans up all in-chat agent extension prompts before a new generation.
  */
 function onGenerationStarted(generationType, options, dryRun) {
-    swipeNavigationPending = false;
-
-    if (dryRun || options?.isAuxiliaryGeneration || (internalPromptTransformDepth > 0 && normalizeGenerationType(generationType) === 'quiet')) {
+    if (dryRun || options?.isAuxiliaryGeneration || (lifecycle.getInternalPromptTransformDepth() > 0 && normalizeGenerationType(generationType) === 'quiet')) {
         return;
     }
 
@@ -3931,131 +3678,79 @@ function onGenerationStarted(generationType, options, dryRun) {
     abortActivePathfinderRetrieval();
     releaseToolAgentRegistrations();
 
-    currentMainGenerationType = normalizeGenerationType(generationType);
+    const normalizedGenerationType = normalizeGenerationType(generationType);
     clearLastStreamRegexSnapshot();
     resetChatBackupSequence();
-    isGenerationInProgress = true;
-    generationStartChatId = getCurrentSnapshotChatId();
-    postProcessingInvalidatedByChatChange = false;
-    toolSyncDuringGeneration = true;
-    generationStopRequested = false;
-    generationStartedAt = Date.now();
-    lastMainGenerationEndedAt = 0;
-    postProcessingGenerationRunId++;
-    activatedLore = null;
-    invalidateToolApprovals();
-    stoppedGenerationRunId = -1;
-    stoppedStreamingMessageIndexes.clear();
-    clearLatestAssistantPostProcessingFallback();
-    clearPostGenerationRecoveryCheck();
-    clearMissedGenerationEndRecoveryCheck();
-    clearAllPromptTransformRunningToasts();
-    clearInitialGenerationToast();
-    takePendingPreGenerationInterceptRuns();
-    pendingGenerationSnapshot = buildActivationSnapshot(currentMainGenerationType);
-    generationStartChatLength = chat.length;
-    const latestAssistantMessageIndex = getLatestAssistantMessageIndex();
-    generationStartLastAssistantIndex = latestAssistantMessageIndex;
-    generationStartLastAssistantMessage = latestAssistantMessageIndex >= 0 ? chat[latestAssistantMessageIndex] : null;
-    generationStartLastAssistantRevision = getMessageRevisionKey(generationStartLastAssistantMessage);
-    processedPostProcessingRunsByIndex.clear();
 
+    const latestAssistantMessageIndex = getLatestAssistantMessageIndex();
+    const latestAssistantMessage = latestAssistantMessageIndex >= 0 ? chat[latestAssistantMessageIndex] : null;
     const lastMsg = chat[chat.length - 1];
-    const isRecursiveToolPass = lastMsg?.extra?.tool_invocations != null;
-    if (isRecursiveToolPass) {
-        toolRecursionDepth++;
-    } else {
-        toolRecursionDepth = 0;
-    }
+
+    lifecycle.beginRun({
+        generationType: normalizedGenerationType,
+        chatId: getCurrentSnapshotChatId(),
+        activationSnapshot: buildActivationSnapshot(normalizedGenerationType),
+        chatLength: chat.length,
+        lastAssistantIndex: latestAssistantMessageIndex,
+        lastAssistantMessage: latestAssistantMessage,
+        lastAssistantRevision: getMessageRevisionKey(latestAssistantMessage),
+        isRecursiveToolPass: lastMsg?.extra?.tool_invocations != null,
+    });
 
     clearInChatAgentExtensionPrompts();
 }
 
 function onGenerationEnded(_chatLength, generationContext) {
-    if (generationContext && (generationContext.runId !== postProcessingGenerationRunId
-        || generationContext.chatId !== getCurrentSnapshotChatId()
-        || generationContext.cancelRevision !== agentGenerationCancelRevision)) {
-        return;
-    }
-    if (internalPromptTransformDepth > 0 && activePathfinderRetrievalAbortControllers.size === 0) {
+    const result = lifecycle.endRun({
+        generationContext,
+        currentChatId: getCurrentSnapshotChatId(),
+    });
+    if (!result.accepted) {
         return;
     }
 
     clearLastStreamRegexSnapshot();
-    clearInitialGenerationToast();
-    invalidateToolApprovals(true);
-    abortActivePathfinderRetrieval();
-    clearPathfinderRetrievalToast();
     releaseToolAgentRegistrations();
 
-    if (stoppedGenerationRunId === postProcessingGenerationRunId) {
-        isGenerationInProgress = false;
-        lastMainGenerationEndedAt = Date.now();
-        clearLatestAssistantPostProcessingFallback();
-        clearPostGenerationRecoveryCheck();
-        clearMissedGenerationEndRecoveryCheck();
-        clearDeferredPostProcessing();
-        clearAllPromptTransformRunningToasts();
+    if (result.outcome === 'stopped') {
         observePostGenerationRecoveryTargets();
         return;
     }
 
-    if (postProcessingInvalidatedByChatChange || isCurrentGenerationChatStale()) {
-        isGenerationInProgress = false;
-        generationStopRequested = false;
-        clearPendingPostProcessingForChatChange();
+    if (result.outcome === 'chat-changed') {
+        if (isCurrentGenerationChatStale()) {
+            clearPendingPostProcessingForChatChange();
+        }
         observePostGenerationRecoveryTargets();
         return;
     }
 
-    pendingGenerationSnapshot ??= buildActivationSnapshot(currentMainGenerationType);
-    isGenerationInProgress = false;
-    lastMainGenerationEndedAt = Date.now();
-    generationStopRequested = false;
-    clearMissedGenerationEndRecoveryCheck();
-    clearAllPromptTransformRunningToasts();
+    if (!lifecycle.getPendingGenerationSnapshot()) {
+        lifecycle.setPendingGenerationSnapshot(buildActivationSnapshot(lifecycle.getCurrentMainGenerationType()));
+    }
     queueLatestAssistantPostProcessingFromSnapshot();
     scheduleDeferredPostProcessingFlush();
     observePostGenerationRecoveryTargets();
     schedulePostGenerationRecoveryCheck();
-    latestAssistantPostProcessingFallbackDeadline = Date.now() + LATEST_ASSISTANT_POST_PROCESSING_FALLBACK_WINDOW_MS;
+    lifecycle.resetLatestAssistantFallbackDeadline();
     scheduleLatestAssistantPostProcessingFallback();
 }
 
 function onGenerationStopped(generationContext) {
-    if (generationContext && (generationContext.runId !== postProcessingGenerationRunId
-        || generationContext.chatId !== getCurrentSnapshotChatId()
-        || generationContext.cancelRevision !== agentGenerationCancelRevision)) {
+    const stoppedMessageIndex = Number(streamingProcessor?.messageId);
+    if (!lifecycle.terminateForStop({
+        generationContext,
+        currentChatId: getCurrentSnapshotChatId(),
+        stoppedMessageIndex,
+    })) {
         return;
     }
 
     clearLastStreamRegexSnapshot();
     resetChatBackupSequence();
-
-    generationStopRequested = true;
-    agentGenerationCancelRevision++;
-    invalidateToolApprovals();
-    abortActiveAgentRequests();
     releaseToolAgentRegistrations();
-    stoppedGenerationRunId = postProcessingGenerationRunId;
-    const stoppedMessageIndex = Number(streamingProcessor?.messageId);
-    if (Number.isInteger(stoppedMessageIndex) && stoppedMessageIndex >= 0) {
-        stoppedStreamingMessageIndexes.add(stoppedMessageIndex);
-    }
-    isGenerationInProgress = false;
-    lastMainGenerationEndedAt = Date.now();
-    clearLatestAssistantPostProcessingFallback();
-    clearPostGenerationRecoveryCheck();
-    clearMissedGenerationEndRecoveryCheck();
-    clearDeferredPostProcessing();
-    clearAllPromptTransformRunningToasts();
-    clearPathfinderRetrievalToast();
-    clearInitialGenerationToast();
-    takePendingPreGenerationInterceptRuns();
-    abortActivePathfinderRetrieval('Pathfinder retrieval cancelled because generation stopped.');
     clearPathfinderExtensionPrompts();
     observePostGenerationRecoveryTargets();
-    notifyAgentGenerationStateChanged();
 }
 
 /**
@@ -4065,7 +3760,7 @@ function onGenerationStopped(generationContext) {
  * @param {boolean} dryRun
  */
 async function onGenerationAfterCommands(generationType, options, dryRun) {
-    if (options?.isAuxiliaryGeneration || (internalPromptTransformDepth > 0 && (dryRun || normalizeGenerationType(generationType) === 'quiet'))) {
+    if (options?.isAuxiliaryGeneration || (lifecycle.getInternalPromptTransformDepth() > 0 && (dryRun || normalizeGenerationType(generationType) === 'quiet'))) {
         return;
     }
 
@@ -4073,26 +3768,29 @@ async function onGenerationAfterCommands(generationType, options, dryRun) {
 
     const normalizedGenerationType = normalizeGenerationType(generationType);
 
-    if (dryRun && isGenerationInProgress) {
+    if (dryRun && lifecycle.isRunActive()) {
         return;
     }
 
     if (dryRun) {
         clearInChatAgentExtensionPrompts();
+    } else {
+        lifecycle.markPreparing();
     }
 
     if (!areAgentsGloballyEnabled()) {
         return;
     }
 
+    const currentSnapshot = lifecycle.getPendingGenerationSnapshot();
     const activationSnapshot = dryRun
         ? buildActivationSnapshot(normalizedGenerationType)
-        : pendingGenerationSnapshot?.generationType === normalizedGenerationType
-            ? cloneActivationSnapshot(pendingGenerationSnapshot, normalizedGenerationType)
+        : currentSnapshot?.generationType === normalizedGenerationType
+            ? cloneActivationSnapshot(currentSnapshot, normalizedGenerationType)
             : buildActivationSnapshot(normalizedGenerationType);
 
     if (!dryRun) {
-        pendingGenerationSnapshot = activationSnapshot;
+        lifecycle.setPendingGenerationSnapshot(activationSnapshot);
     }
 
     const activeAgents = getSnapshotAgents(activationSnapshot);
@@ -4108,14 +3806,14 @@ async function onGenerationAfterCommands(generationType, options, dryRun) {
             nativeApplied: false,
             skipWIAN: options?.skipWIAN,
         };
-        run.isCurrent = () => pathfinderRetrievalRun === run && !run.controller.signal.aborted && !options?.signal?.aborted
-            && !generationStopRequested && run.cancelRevision === agentGenerationCancelRevision
-            && run.runId === postProcessingGenerationRunId && run.chatId === getCurrentSnapshotChatId()
+        run.isCurrent = () => lifecycle.getPathfinderRetrievalRun() === run && !run.controller.signal.aborted && !options?.signal?.aborted
+            && !lifecycle.isStopRequested() && run.cancelRevision === lifecycle.getCancelRevision()
+            && run.runId === lifecycle.getRunId() && run.chatId === getCurrentSnapshotChatId()
             && run.cacheRevision === pathfinderRetrievalCacheRevision && areAgentsGloballyEnabled()
             && getPathfinderRuntimeAgent(getEnabledAgents())?.id === pathfinderAgent.id
             && JSON.stringify(getPathfinderRetrievalSettingsSnapshot(getAgentById(pathfinderAgent.id))) === run.settingsSignature;
         run.writePrompt = (...args) => run.isCurrent() ? setExtensionPrompt(...args) : false;
-        pathfinderRetrievalRun = run;
+        lifecycle.setPathfinderRetrievalRun(run);
         syncPathfinderRuntimeSettings(pathfinderAgent);
         run.settingsSignature = JSON.stringify(getPathfinderRetrievalSettingsSnapshot(pathfinderAgent));
         const retrievalCacheTarget = getPathfinderRetrievalCacheTarget(normalizedGenerationType);
@@ -4130,8 +3828,7 @@ async function onGenerationAfterCommands(generationType, options, dryRun) {
             const onAbort = () => run.controller.abort(options.signal.reason);
             options?.signal?.addEventListener('abort', onAbort, { once: true });
             if (options?.signal?.aborted) onAbort();
-            activePathfinderRetrievalAbortControllers.add(run.controller);
-            notifyAgentGenerationStateChanged();
+            lifecycle.trackPathfinderRetrievalController(run.controller);
 
             try {
                 if (shouldShowPathfinderRetrievalToast(pathfinderAgent)) {
@@ -4141,27 +3838,23 @@ async function onGenerationAfterCommands(generationType, options, dryRun) {
                     chatMessages: getPathfinderRetrievalContextSnapshot(retrievalCacheTarget?.messageIndex ?? chat.length),
                 });
             } finally {
-                if (pathfinderRetrievalRun === run) clearPathfinderRetrievalToast();
-                activePathfinderRetrievalAbortControllers.delete(run.controller);
+                if (lifecycle.getPathfinderRetrievalRun() === run) clearPathfinderRetrievalToast();
+                lifecycle.untrackPathfinderRetrievalController(run.controller);
                 options?.signal?.removeEventListener('abort', onAbort);
-                notifyAgentGenerationStateChanged();
             }
 
-            if (run.isCurrent() && run.result?.success && run.result.cacheable !== false && isAgentRuntimeAllowed(pathfinderAgent)) {
+            if (run.isCurrent() && run.result?.success && run.result.cacheable !== false) {
                 storePathfinderRetrievalCache(retrievalCacheTarget?.message, retrievalCacheSignature, run.result);
             }
         }
 
-        if (run.controller.signal.aborted || pathfinderRetrievalRun !== run || (!run.isCurrent() && isAgentRuntimeAllowed(pathfinderAgent))
-            || generationStopRequested || options?.signal?.aborted || run.cancelRevision !== agentGenerationCancelRevision
-            || run.runId !== postProcessingGenerationRunId || run.chatId !== getCurrentSnapshotChatId()) {
+        if (run.controller.signal.aborted || lifecycle.getPathfinderRetrievalRun() !== run || !run.isCurrent()
+            || lifecycle.isStopRequested() || options?.signal?.aborted || run.cancelRevision !== lifecycle.getCancelRevision()
+            || run.runId !== lifecycle.getRunId() || run.chatId !== getCurrentSnapshotChatId()) {
             return;
         }
 
-        // A runtime exclusion must not suppress other agents belonging to this response.
-        if (!isAgentRuntimeAllowed(pathfinderAgent)) {
-            clearPathfinderExtensionPrompts();
-        } else if (shouldAutoSummarize() && isPathfinderSummarizeToolEnabled(pathfinderAgent)) {
+        if (shouldAutoSummarize() && isPathfinderSummarizeToolEnabled(pathfinderAgent)) {
             setExtensionPrompt(
                 PATHFINDER_AUTO_SUMMARY_PROMPT_KEY,
                 'Pathfinder memory summary is due. If the recent conversation contains a meaningful scene, event, state change, or resolved arc, call Pathfinder_Summarize with a concise title, useful content, significance, and arc when applicable. If nothing important happened, do not call it.',
@@ -4179,11 +3872,12 @@ async function onGenerationAfterCommands(generationType, options, dryRun) {
     }
 
     injectPreGenerationAgentPrompts(activeAgents, generationType);
-    companionRuntime?.injectCompanionFeedbackPrompts?.(activeAgents.filter(isAgentRuntimeAllowed), {
+    companionRuntime?.injectCompanionFeedbackPrompts?.(activeAgents, {
         excludeMessage: options?.companionHistoryTarget ?? null,
     });
 
     if (!dryRun) {
+        lifecycle.markGenerating();
         syncToolAgentRegistrations();
     }
 }
@@ -4204,19 +3898,28 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
         return;
     }
 
+    const startChatId = getCurrentSnapshotChatId();
+    const startCancelRevision = lifecycle.getCancelRevision();
+    let startSwipeId = message.swipe_id;
+    const isTargetCurrent = () => getCurrentSnapshotChatId() === startChatId
+        && chat[messageIndex] === message
+        && message.swipe_id === startSwipeId;
+    const isCancelled = () => lifecycle.getCancelRevision() !== startCancelRevision || lifecycle.isStopRequested();
+
     const swipeId = Number(message?.swipe_id);
-    const inFlightKey = `${messageIndex}:${Number.isInteger(swipeId) ? swipeId : 0}`;
-    if (postProcessingInFlightKeys.has(inFlightKey)) {
+    const inFlightKey = `${startChatId}:${messageIndex}:${Number.isInteger(swipeId) ? swipeId : 0}`;
+    if (lifecycle.isPostProcessingInFlight(inFlightKey)) {
         return;
     }
 
-    postProcessingInFlightKeys.add(inFlightKey);
+    lifecycle.addPostProcessingInFlight(inFlightKey);
     try {
         syncAssistantMessageTextToSwipe(message);
+        startSwipeId = message.swipe_id;
 
         const resolvedActivationSnapshot = activationSnapshot
             ? cloneActivationSnapshot(activationSnapshot, generationType)
-            : cloneActivationSnapshot(pendingGenerationSnapshot ?? buildActivationSnapshot(generationType), generationType);
+            : cloneActivationSnapshot(lifecycle.getPendingGenerationSnapshot() ?? buildActivationSnapshot(generationType), generationType);
         const runKey = getPostProcessingRunKey(message, generationType, resolvedActivationSnapshot);
         const indexRunKey = getPostProcessingIndexRunKey(message, messageIndex, generationType, resolvedActivationSnapshot);
         if (hasProcessedPostProcessingRun(message, runKey, messageIndex, indexRunKey)) {
@@ -4232,15 +3935,17 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
         if (typeof cleanedAuxiliaryEchoes === 'string' && cleanedAuxiliaryEchoes !== normalizeContentText(message.mes)) {
             message.mes = cleanedAuxiliaryEchoes;
             await syncPromptTransformMessageStateAsync(message, messageIndex);
+            if (!isTargetCurrent()) return;
             await refreshMessageAfterMutation(messageIndex, message, { deferBackup: true });
             chatStateChanged = true;
+            if (!isTargetCurrent()) return;
         }
 
         // Companions normally run last so they see the post-transform reply; the concurrent
         // option trades that for speed and runs them against the current reply alongside the passes.
         const companionStageArgs = { messageIndex, message, generationType };
         const concurrentCompanionStage = getGlobalSettings().companionConcurrentWithPostGen && companionRuntime?.runCompanionStage
-            ? companionRuntime.runCompanionStage({ ...companionStageArgs, activeAgents: activeAgents.filter(isAgentRuntimeAllowed) }).catch(error => {
+            ? companionRuntime.runCompanionStage({ ...companionStageArgs, activeAgents }).catch(error => {
                 console.warn('[InChatAgents] Companion stage failed:', error);
             })
             : null;
@@ -4258,7 +3963,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
                 ),
             );
 
-        if (storePreGenerationInterceptHistory(message, takePendingPreGenerationInterceptRuns())) {
+        if (storePreGenerationInterceptHistory(message, lifecycle.takePreGenerationInterceptRuns())) {
             chatStateChanged = true;
             messageDisplayChanged = true;
         }
@@ -4270,10 +3975,15 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
             await syncPromptTransformMessageStateAsync(message, messageIndex);
             chatStateChanged = true;
             messageDisplayChanged = true;
+            if (!isTargetCurrent()) return;
         }
         let appendBatch = [];
         const flushAppendBatch = async () => {
             if (appendBatch.length === 0) {
+                return;
+            }
+            if (!isTargetCurrent() || isCancelled()) {
+                appendBatch = [];
                 return;
             }
 
@@ -4286,34 +3996,70 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
                 generationType,
                 currentPromptTransformText,
                 messageIndex,
+                { applyToMessage: false, cancelRevision: startCancelRevision },
             );
-            promptRuns.push(...batchResult.results);
-            currentPromptTransformText = batchResult.nextMessageText;
-
+            if (!isTargetCurrent() || batchResult.cancelled) {
+                return;
+            }
             if (batchResult.changed) {
+                message.mes = batchResult.nextMessageText;
+                await syncPromptTransformMessageStateAsync(message, messageIndex);
+                if (!isTargetCurrent()) {
+                    return;
+                }
                 chatStateChanged = true;
                 messageDisplayChanged = true;
             }
+            promptRuns.push(...batchResult.results);
+            currentPromptTransformText = batchResult.nextMessageText;
         };
 
         for (const agent of promptTransformAgents) {
+            if (!isTargetCurrent()) {
+                return;
+            }
+            if (isCancelled()) {
+                break;
+            }
+
             if (getPromptTransformMode(agent) === 'append') {
                 appendBatch.push(agent);
                 continue;
             }
 
             await flushAppendBatch();
+            if (!isTargetCurrent()) {
+                return;
+            }
+            if (isCancelled()) {
+                break;
+            }
 
             try {
-                const result = await runPromptTransformAgent(agent, message, generationType, currentPromptTransformText, messageIndex);
-                promptRuns.push(result);
-                currentPromptTransformText = result.nextMessageText;
-
+                const result = await runPromptTransformAgent(agent, message, generationType, currentPromptTransformText, messageIndex, {
+                    applyToMessage: false,
+                });
+                if (!isTargetCurrent()) {
+                    return;
+                }
+                if (isCancelled() || result.status === 'cancelled') {
+                    break;
+                }
                 if (result.changed) {
+                    message.mes = result.nextMessageText;
+                    await syncPromptTransformMessageStateAsync(message, messageIndex);
+                    if (!isTargetCurrent()) {
+                        return;
+                    }
                     chatStateChanged = true;
                     messageDisplayChanged = true;
                 }
+                promptRuns.push(result);
+                currentPromptTransformText = result.nextMessageText;
             } catch (error) {
+                if (!isTargetCurrent()) {
+                    return;
+                }
                 promptRuns.push({
                     agentId: agent.id,
                     agentName: agent.name,
@@ -4324,10 +4070,16 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
                     runner: 'error',
                     timestamp: new Date().toISOString(),
                 });
+                if (isCancelled()) {
+                    break;
+                }
             }
         }
 
         await flushAppendBatch();
+        if (!isTargetCurrent()) {
+            return;
+        }
 
         if (updatePromptTransformRuns(message, promptRuns)) {
             chatStateChanged = true;
@@ -4342,10 +4094,18 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
             chatStateChanged = true;
         }
 
-        for (const agent of utilityAgents) {
-            if (!isAgentRuntimeAllowed(agent)) {
-                continue;
+        if (isCancelled()) {
+            if (chatStateChanged) {
+                syncAssistantMessageStateToSwipe(message, messageIndex);
+                saveChatDebouncedForAgent({ deferBackup: false });
             }
+            if (messageDisplayChanged) {
+                scheduleMessageRefresh(messageIndex, message, { deferBackup: true });
+            }
+            return;
+        }
+
+        for (const agent of utilityAgents) {
             const postProcess = agent.postProcess;
 
             switch (postProcess.type) {
@@ -4399,15 +4159,15 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
 
         if (concurrentCompanionStage) {
             await concurrentCompanionStage;
-        } else if (companionRuntime?.runCompanionStage) {
+        } else if (isTargetCurrent() && !isCancelled() && companionRuntime?.runCompanionStage) {
             try {
-                await companionRuntime.runCompanionStage({ ...companionStageArgs, activeAgents: activeAgents.filter(isAgentRuntimeAllowed) });
+                await companionRuntime.runCompanionStage({ ...companionStageArgs, activeAgents });
             } catch (error) {
                 console.warn('[InChatAgents] Companion stage failed:', error);
             }
         }
     } finally {
-        postProcessingInFlightKeys.delete(inFlightKey);
+        lifecycle.deletePostProcessingInFlight(inFlightKey);
     }
 }
 
@@ -4417,13 +4177,16 @@ async function onMessageReceived(messageIndex, generationType) {
     }
 
     if (isGreetingGenerationType(generationType)) {
-        swipeNavigationPending = false;
+        lifecycle.setSwipeNavigationPending(false);
         clearDeferredPostProcessing(Number(messageIndex));
         return;
     }
 
-    if (postProcessingInvalidatedByChatChange || isCurrentGenerationChatStale()) {
+    if (isCurrentGenerationChatStale()) {
         clearPendingPostProcessingForChatChange();
+        return;
+    }
+    if (lifecycle.isInvalidatedByChatChange()) {
         return;
     }
 
@@ -4431,7 +4194,7 @@ async function onMessageReceived(messageIndex, generationType) {
         return;
     }
 
-    if (internalPromptTransformDepth > 0) {
+    if (lifecycle.getInternalPromptTransformDepth() > 0) {
         deferPostProcessing(Number(messageIndex), generationType, buildActivationSnapshot(generationType));
         return;
     }
@@ -4444,7 +4207,7 @@ async function onMessageReceived(messageIndex, generationType) {
 
     ensureMessageRegexSnapshot(numericMessageIndex, generationType);
 
-    if (generationStopRequested || wasStreamingMessageStopped(numericMessageIndex)) {
+    if (lifecycle.isStopRequested() || wasStreamingMessageStopped(numericMessageIndex)) {
         clearDeferredPostProcessing(numericMessageIndex);
         return;
     }
@@ -4484,7 +4247,7 @@ function onStreamTokenReceived() {
         observePostGenerationRecoveryTargets();
     }
 
-    if (internalPromptTransformDepth > 0 || !areAgentsGloballyEnabled()) {
+    if (lifecycle.getInternalPromptTransformDepth() > 0 || !areAgentsGloballyEnabled()) {
         return;
     }
 
@@ -4505,14 +4268,15 @@ function onStreamTokenReceived() {
     lastStreamRegexSnapshotProcessor = liveStreamingProcessor;
     lastStreamRegexSnapshotMessageId = numericMessageIndex;
 
-    const generationType = pendingGenerationSnapshot?.generationType
-        ?? currentMainGenerationType
+    const snapshot = lifecycle.getPendingGenerationSnapshot();
+    const generationType = snapshot?.generationType
+        ?? lifecycle.getCurrentMainGenerationType()
         ?? liveStreamingProcessor.type;
 
     ensureMessageRegexSnapshot(
         numericMessageIndex,
         generationType,
-        pendingGenerationSnapshot,
+        snapshot,
         { refresh: false, save: false },
     );
 }
@@ -4526,15 +4290,15 @@ async function onCharacterMessageRendered(messageIndex, generationType) {
     const message = chat[numericMessageIndex];
 
     if (isGreetingGenerationType(generationType)) {
-        swipeNavigationPending = false;
+        lifecycle.setSwipeNavigationPending(false);
         if (shouldRefreshTransformHistoryUi(numericMessageIndex, message)) {
             scheduleMessageRefresh(numericMessageIndex, message);
         }
         return;
     }
 
-    if (swipeNavigationPending) {
-        swipeNavigationPending = false;
+    if (lifecycle.isSwipeNavigationPending()) {
+        lifecycle.setSwipeNavigationPending(false);
         if (shouldRefreshTransformHistoryUi(numericMessageIndex, message)) {
             scheduleMessageRefresh(numericMessageIndex, message);
         }
@@ -4564,7 +4328,7 @@ function onMessageEdited(messageIndex) {
     saveChatDebouncedForAgent();
 }
 
-async function runPromptTransformAgentsForText(promptTransformAgents, initialText, generationType, { messageContext = {}, cancelRevision = null, stopOnFailure = false, runtimeAgents = [] } = {}) {
+async function runPromptTransformAgentsForText(promptTransformAgents, initialText, generationType, { messageContext = {}, cancelRevision = null, stopOnFailure = false } = {}) {
     const message = {
         mes: initialText,
         name: getUserMessageName(),
@@ -4575,7 +4339,7 @@ async function runPromptTransformAgentsForText(promptTransformAgents, initialTex
     };
     const promptRuns = [];
     const initialPromptTransformText = unwrapAssistantResponseWrapper(initialText);
-    const isCancelled = () => (cancelRevision !== null && agentGenerationCancelRevision !== cancelRevision) || !runtimeAgents.every(isAgentRuntimeAllowed);
+    const isCancelled = () => cancelRevision !== null && lifecycle.getCancelRevision() !== cancelRevision;
     const cancelledResult = () => ({
         promptRuns,
         text: initialPromptTransformText,
@@ -4609,7 +4373,7 @@ async function runPromptTransformAgentsForText(promptTransformAgents, initialTex
             generationType,
             currentPromptTransformText,
             null,
-            { cancelRevision, runtimeAgents },
+            { cancelRevision },
         );
         promptRuns.push(...batchResult.results);
 
@@ -4646,7 +4410,6 @@ async function runPromptTransformAgentsForText(promptTransformAgents, initialTex
         try {
             const result = await runPromptTransformAgent(agent, message, generationType, currentPromptTransformText, null, {
                 applyToMessage: false,
-                runtimeAgents,
             });
             promptRuns.push(result);
 
@@ -4711,7 +4474,7 @@ export async function runCompanionOutputPostPasses(companionAgent, initialText, 
         return { text: baseText, changed: false };
     }
 
-    const isCancelled = () => agentGenerationCancelRevision !== cancelRevision || !isAgentRuntimeAllowed(companionAgent);
+    const isCancelled = () => lifecycle.getCancelRevision() !== cancelRevision;
     if (isCancelled()) {
         return { text: baseText, changed: false, cancelled: true };
     }
@@ -4736,7 +4499,6 @@ export async function runCompanionOutputPostPasses(companionAgent, initialText, 
                 messageContext: characterName ? { name: characterName } : {},
                 cancelRevision,
                 stopOnFailure: true,
-                runtimeAgents: [companionAgent],
             },
         );
         if (promptResult.cancelled || isCancelled()) {
@@ -4794,11 +4556,10 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
         dynamicMacros: buildPromptDynamicMacros(currentContextText, null, agent, generationType),
     }).trim();
 
-    const runtimeAllowed = isAgentRuntimeAllowed(agent);
-    if (!runtimeAllowed || !expandedPrompt || !currentContextText.trim()) {
+    if (!expandedPrompt || !currentContextText.trim()) {
         return {
             ...baseResult,
-            status: runtimeAllowed ? 'skipped-empty-prompt' : 'skipped-runtime-filter',
+            status: 'skipped-empty-prompt',
         };
     }
 
@@ -4806,12 +4567,12 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
         buildContextInterceptMessages(expandedPrompt, currentContextText, generationType, contextFormat, timing),
     );
     // Taken before the read of the profile, so a Stop during the read is seen.
-    const cancelRevision = agentGenerationCancelRevision;
+    const cancelRevision = lifecycle.getCancelRevision();
     const profileId = await resolveAgentConnectionProfile(agent);
-    if (agentGenerationCancelRevision !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+    if (lifecycle.getCancelRevision() !== cancelRevision) {
         return {
             ...baseResult,
-            status: agentGenerationCancelRevision !== cancelRevision ? 'cancelled' : 'skipped-runtime-filter',
+            status: 'cancelled',
             profileId,
         };
     }
@@ -4834,10 +4595,10 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
             { allowAssistantPrefillTail: helperRequest.allowAssistantPrefillTail, profileId },
         );
 
-        if (agentGenerationCancelRevision !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+        if (lifecycle.getCancelRevision() !== cancelRevision) {
             return {
                 ...baseResult,
-                status: agentGenerationCancelRevision !== cancelRevision ? 'cancelled' : 'skipped-runtime-filter',
+                status: 'cancelled',
                 profileId: response.profileId,
                 runner: response.runner,
             };
@@ -4864,7 +4625,7 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
             runner: response.runner,
         };
     } catch (error) {
-        if (agentGenerationCancelRevision !== cancelRevision || generationStopRequested || isAbortSignalTriggered(error)) {
+        if (lifecycle.getCancelRevision() !== cancelRevision || lifecycle.isStopRequested() || isAbortSignalTriggered(error)) {
             return {
                 ...baseResult,
                 status: 'cancelled',
@@ -4880,10 +4641,11 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
 }
 
 function getGenerationContextSnapshot(generationType = null) {
-    const normalizedGenerationType = normalizeGenerationType(generationType ?? currentMainGenerationType);
+    const normalizedGenerationType = normalizeGenerationType(generationType ?? lifecycle.getCurrentMainGenerationType());
+    const snapshot = lifecycle.getPendingGenerationSnapshot();
 
-    if (pendingGenerationSnapshot?.generationType === normalizedGenerationType) {
-        return cloneActivationSnapshot(pendingGenerationSnapshot, normalizedGenerationType);
+    if (snapshot?.generationType === normalizedGenerationType) {
+        return cloneActivationSnapshot(snapshot, normalizedGenerationType);
     }
 
     return buildActivationSnapshot(normalizedGenerationType);
@@ -4924,7 +4686,7 @@ function partitionInterceptAgentBatches(interceptAgents) {
 }
 
 async function runPreGenerationInterceptorsOnText(initialContextText, generationType, contextFormat) {
-    if (internalPromptTransformDepth > 0 || !areAgentsGloballyEnabled()) {
+    if (lifecycle.getInternalPromptTransformDepth() > 0 || !areAgentsGloballyEnabled()) {
         return { text: initialContextText, runs: [] };
     }
 
@@ -4959,7 +4721,7 @@ async function runPreGenerationInterceptorsOnText(initialContextText, generation
     const runs = [];
     const batches = partitionInterceptAgentBatches(interceptAgents);
     outer: for (const batch of batches) {
-        if (generationStopRequested) {
+        if (lifecycle.isStopRequested()) {
             break;
         }
 
@@ -4977,7 +4739,7 @@ async function runPreGenerationInterceptorsOnText(initialContextText, generation
             for (let i = 0; i < batch.agents.length; i++) {
                 const agent = batch.agents[i];
                 const result = batchResults[i];
-                if (generationStopRequested || result.status === 'cancelled') {
+                if (lifecycle.isStopRequested() || result.status === 'cancelled') {
                     runs.push({ ...result, status: 'cancelled', changed: false, beforeText: currentContextText, afterText: currentContextText });
                     break outer;
                 }
@@ -5048,7 +4810,7 @@ function insertContextInterceptChatMessage(chatMessages, content, agent) {
 }
 
 async function runPreGenerationInterceptorsOnChat(initialChatMessages, generationType) {
-    if (internalPromptTransformDepth > 0 || !areAgentsGloballyEnabled()) {
+    if (lifecycle.getInternalPromptTransformDepth() > 0 || !areAgentsGloballyEnabled()) {
         return { chat: initialChatMessages, runs: [] };
     }
 
@@ -5116,7 +4878,7 @@ async function runPreGenerationInterceptorsOnChat(initialChatMessages, generatio
     const runs = [];
     const batches = partitionInterceptAgentBatches(interceptAgents);
     outer: for (const batch of batches) {
-        if (generationStopRequested) {
+        if (lifecycle.isStopRequested()) {
             break;
         }
 
@@ -5135,7 +4897,7 @@ async function runPreGenerationInterceptorsOnChat(initialChatMessages, generatio
                 const agent = batch.agents[i];
                 const result = batchResults[i];
                 const currentText = serializeChatContext(currentChatMessages);
-                if (generationStopRequested || result.status === 'cancelled') {
+                if (lifecycle.isStopRequested() || result.status === 'cancelled') {
                     runs.push({ ...result, status: 'cancelled', changed: false, beforeText: currentText, afterText: currentText });
                     break outer;
                 }
@@ -5181,7 +4943,7 @@ async function runPreGenerationInterceptorsOnChat(initialChatMessages, generatio
 }
 
 async function runPostMainGenerationInterceptorsOnText(initialOutputText, generationType, options = {}) {
-    if (internalPromptTransformDepth > 0 || !areAgentsGloballyEnabled()) {
+    if (lifecycle.getInternalPromptTransformDepth() > 0 || !areAgentsGloballyEnabled()) {
         return { text: initialOutputText, runs: [], cancelled: false };
     }
 
@@ -5190,7 +4952,7 @@ async function runPostMainGenerationInterceptorsOnText(initialOutputText, genera
         return { text: currentOutputText, runs: [], cancelled: false };
     }
 
-    if (generationStopRequested) {
+    if (lifecycle.isStopRequested()) {
         return { text: currentOutputText, runs: [], cancelled: true };
     }
 
@@ -5204,7 +4966,7 @@ async function runPostMainGenerationInterceptorsOnText(initialOutputText, genera
 
     const runs = [];
     for (const agent of interceptAgents) {
-        if (generationStopRequested) {
+        if (lifecycle.isStopRequested()) {
             return { text: currentOutputText, runs, cancelled: true };
         }
 
@@ -5221,7 +4983,7 @@ async function runPostMainGenerationInterceptorsOnText(initialOutputText, genera
                 },
             );
 
-            if (generationStopRequested || result.status === 'cancelled') {
+            if (lifecycle.isStopRequested() || result.status === 'cancelled') {
                 runs.push({ ...result, status: 'cancelled', changed: false, afterText: currentOutputText });
                 return { text: currentOutputText, runs, cancelled: true };
             }
@@ -5255,7 +5017,7 @@ async function runPostMainGenerationInterceptorsOnText(initialOutputText, genera
                 timestamp: new Date().toISOString(),
             });
 
-            if (generationStopRequested) {
+            if (lifecycle.isStopRequested()) {
                 return { text: currentOutputText, runs, cancelled: true };
             }
         }
@@ -5301,7 +5063,7 @@ async function showPostMainInterceptReviewPopup(text) {
 }
 
 function getPostMainGenerationInterceptorsForGeneration(generationType) {
-    if (internalPromptTransformDepth > 0 || !areAgentsGloballyEnabled()) {
+    if (lifecycle.getInternalPromptTransformDepth() > 0 || !areAgentsGloballyEnabled()) {
         return [];
     }
 
@@ -5310,7 +5072,7 @@ function getPostMainGenerationInterceptorsForGeneration(generationType) {
 }
 
 async function onGenerateAfterCombinePrompts(eventData) {
-    if (eventData?.dryRun || internalPromptTransformDepth > 0 || !isGenerationInProgress) {
+    if (eventData?.dryRun || lifecycle.getInternalPromptTransformDepth() > 0 || !lifecycle.isRunActive()) {
         return;
     }
 
@@ -5320,15 +5082,15 @@ async function onGenerateAfterCombinePrompts(eventData) {
 
     const result = await runPreGenerationInterceptorsOnText(
         eventData.prompt,
-        currentMainGenerationType,
+        lifecycle.getCurrentMainGenerationType(),
         'text',
     );
     eventData.prompt = result.text;
-    pendingPreGenerationInterceptRuns.push(...result.runs);
+    lifecycle.pushPreGenerationInterceptRuns(result.runs);
 }
 
 async function onChatCompletionPromptReady(eventData) {
-    if (eventData?.dryRun || internalPromptTransformDepth > 0 || !isGenerationInProgress) {
+    if (eventData?.dryRun || lifecycle.getInternalPromptTransformDepth() > 0 || !lifecycle.isRunActive()) {
         return;
     }
 
@@ -5337,9 +5099,9 @@ async function onChatCompletionPromptReady(eventData) {
     }
 
     const originalChat = eventData.chat;
-    const result = await runPreGenerationInterceptorsOnChat(originalChat, currentMainGenerationType);
+    const result = await runPreGenerationInterceptorsOnChat(originalChat, lifecycle.getCurrentMainGenerationType());
     const nextChat = result.chat;
-    pendingPreGenerationInterceptRuns.push(...result.runs);
+    lifecycle.pushPreGenerationInterceptRuns(result.runs);
     if (nextChat === originalChat || !result.runs.some(run => run.changed)) {
         return;
     }
@@ -5350,11 +5112,11 @@ async function onChatCompletionPromptReady(eventData) {
 }
 
 async function onGenerationOutputBufferingDecision(eventData) {
-    if (!eventData || eventData.dryRun || internalPromptTransformDepth > 0 || !isGenerationInProgress) {
+    if (!eventData || eventData.dryRun || lifecycle.getInternalPromptTransformDepth() > 0 || !lifecycle.isRunActive()) {
         return;
     }
 
-    const interceptAgents = getPostMainGenerationInterceptorsForGeneration(eventData.type ?? currentMainGenerationType);
+    const interceptAgents = getPostMainGenerationInterceptorsForGeneration(eventData.type ?? lifecycle.getCurrentMainGenerationType());
     if (interceptAgents.length > 0) {
         eventData.hasPostMainInterceptors = true;
         if (interceptAgents.some(shouldShowPreInterceptNotifications) || shouldShowPostMainInterceptMessageFirst()) {
@@ -5364,22 +5126,22 @@ async function onGenerationOutputBufferingDecision(eventData) {
 }
 
 async function onMainGenerationOutputReady(eventData) {
-    if (!eventData || eventData.dryRun || internalPromptTransformDepth > 0) {
+    if (!eventData || eventData.dryRun || lifecycle.getInternalPromptTransformDepth() > 0) {
         return;
     }
 
     clearInitialGenerationToast();
 
-    if (generationStopRequested) {
+    if (lifecycle.isStopRequested()) {
         eventData.cancelled = true;
         return;
     }
 
-    if (!isGenerationInProgress || typeof eventData.text !== 'string') {
+    if (!lifecycle.isRunActive() || typeof eventData.text !== 'string') {
         return;
     }
 
-    const generationType = eventData.type ?? currentMainGenerationType;
+    const generationType = eventData.type ?? lifecycle.getCurrentMainGenerationType();
     const activationSnapshot = getGenerationContextSnapshot(generationType);
     const interceptAgents = getPostMainGenerationInterceptAgents(getSnapshotAgents(activationSnapshot));
     if (interceptAgents.length === 0) {
@@ -5389,7 +5151,7 @@ async function onMainGenerationOutputReady(eventData) {
     const shouldShowMessageFirst = shouldShowPostMainInterceptMessageFirst();
     if (shouldShowMessageFirst) {
         const runPostMainIntercepts = await showPostMainInterceptReviewPopup(eventData.text);
-        if (generationStopRequested) {
+        if (lifecycle.isStopRequested()) {
             eventData.cancelled = true;
             return;
         }
@@ -5403,9 +5165,9 @@ async function onMainGenerationOutputReady(eventData) {
         activationSnapshot,
         skipChanges: false,
     });
-    pendingPreGenerationInterceptRuns.push(...result.runs);
+    lifecycle.pushPreGenerationInterceptRuns(result.runs);
 
-    if (result.cancelled || generationStopRequested) {
+    if (result.cancelled || lifecycle.isStopRequested()) {
         eventData.cancelled = true;
         return;
     }
@@ -5414,7 +5176,7 @@ async function onMainGenerationOutputReady(eventData) {
 }
 
 async function onImpersonateReady(text = '') {
-    if (internalPromptTransformDepth > 0 || !areAgentsGloballyEnabled()) {
+    if (lifecycle.getInternalPromptTransformDepth() > 0 || !areAgentsGloballyEnabled()) {
         return;
     }
 
@@ -5430,8 +5192,11 @@ async function onImpersonateReady(text = '') {
         return;
     }
 
-    const activationSnapshot = pendingGenerationSnapshot?.generationType === IMPERSONATE_GENERATION_TYPE
-        ? cloneActivationSnapshot(pendingGenerationSnapshot, IMPERSONATE_GENERATION_TYPE)
+    const startCancelRevision = lifecycle.getCancelRevision();
+    const startChatId = getCurrentSnapshotChatId();
+    const snapshot = lifecycle.getPendingGenerationSnapshot();
+    const activationSnapshot = snapshot?.generationType === IMPERSONATE_GENERATION_TYPE
+        ? cloneActivationSnapshot(snapshot, IMPERSONATE_GENERATION_TYPE)
         : buildActivationSnapshot(IMPERSONATE_GENERATION_TYPE);
     const activeAgents = getSnapshotAgents(activationSnapshot);
     const promptTransformAgents = getPromptTransformAgentsForImpersonate(activeAgents);
@@ -5445,7 +5210,12 @@ async function onImpersonateReady(text = '') {
     let changed = false;
 
     if (promptTransformAgents.length > 0) {
-        const result = await runPromptTransformAgentsForText(promptTransformAgents, transformedText, IMPERSONATE_GENERATION_TYPE);
+        const result = await runPromptTransformAgentsForText(promptTransformAgents, transformedText, IMPERSONATE_GENERATION_TYPE, {
+            cancelRevision: startCancelRevision,
+        });
+        if (result.cancelled || lifecycle.getCancelRevision() !== startCancelRevision || getCurrentSnapshotChatId() !== startChatId) {
+            return;
+        }
         transformedText = result.text;
         changed = changed || result.changed;
     }
@@ -5476,16 +5246,16 @@ async function onMessageSwiped(data) {
     // Re-running prompt-transform / append agents here mutates the current swipe again,
     // which makes agents like Prose Polisher fire just from browsing swipes.
     // Real swipe generations are handled later by `MESSAGE_RECEIVED`.
-    swipeNavigationPending = true;
+    lifecycle.setSwipeNavigationPending(true);
     void data;
 }
 
 function onMessageSwipeDeleted(data) {
-    if (internalPromptTransformDepth > 0) {
+    if (lifecycle.getInternalPromptTransformDepth() > 0) {
         return;
     }
 
-    pendingGenerationSnapshot = null;
+    lifecycle.setPendingGenerationSnapshot(null);
     clearLatestAssistantPostProcessingFallback();
     clearPostGenerationRecoveryCheck();
     clearDeferredPostProcessing(Number(data?.messageId));
@@ -5501,12 +5271,12 @@ function onMessageSwipeDeleted(data) {
  * @param {object} data Generation data being prepared for the API call
  */
 function onChatCompletionSettingsReady(data) {
-    if (internalPromptTransformDepth > 0 || !areAgentsGloballyEnabled() || agentRegisteredToolNames.size === 0) {
+    if (lifecycle.getInternalPromptTransformDepth() > 0 || !areAgentsGloballyEnabled() || agentRegisteredToolNames.size === 0) {
         return;
     }
 
     const recurseLimit = ToolManager.RECURSE_LIMIT ?? 5;
-    if (toolRecursionDepth >= recurseLimit - 1) {
+    if (lifecycle.getToolRecursionDepth() >= recurseLimit - 1) {
         delete data.tools;
         delete data.tool_choice;
         return;
@@ -5515,7 +5285,7 @@ function onChatCompletionSettingsReady(data) {
     // "Require tool use on every response": force only the first pass of a
     // turn. Forcing recursive passes too would make every turn consume the
     // whole recursion budget before the model may write its reply.
-    if (toolRecursionDepth === 0 && getPathfinderRuntimeAgent()) {
+    if (lifecycle.getToolRecursionDepth() === 0 && getPathfinderRuntimeAgent()) {
         const forcedToolChoice = getForcedToolChoice(data.chat_completion_source, data.model);
         if (forcedToolChoice) {
             data.tool_choice = forcedToolChoice;
@@ -5537,22 +5307,22 @@ function onWorldInfoEntriesLoaded(data) {
 // without it comes from a quiet or an agent request, and its entries are not the reply's lore.
 function recordActivatedLore(entries, generationContext) {
     const origin = getAgentGenerationContext();
-    if (internalPromptTransformDepth > 0 || !isGenerationInProgress || !Array.isArray(entries)
+    if (lifecycle.getInternalPromptTransformDepth() > 0 || !lifecycle.isRunActive() || !Array.isArray(entries)
         || generationContext?.runId !== origin.runId || generationContext?.chatId !== origin.chatId
         || generationContext?.cancelRevision !== origin.cancelRevision) {
         return;
     }
 
-    activatedLore = { chatId: origin.chatId, entries: entries.map(entry => String(entry?.content ?? '')) };
+    lifecycle.setActivatedLore({ chatId: origin.chatId, entries: entries.map(entry => String(entry?.content ?? '')) });
 }
 
 function onWorldInfoActivated(entries, generationContext) {
     recordActivatedLore(entries, generationContext);
 
-    const run = pathfinderRetrievalRun;
+    const run = lifecycle.getPathfinderRetrievalRun();
     // Native activation is emitted after retrieval, before either prompt builder
     // reads extension prompts. Untagged events cannot identify overlapping scans.
-    if (internalPromptTransformDepth > 0 || !isGenerationInProgress || !run?.isCurrent()
+    if (lifecycle.getInternalPromptTransformDepth() > 0 || !lifecycle.isRunActive() || !run?.isCurrent()
         || !run.result?.success || run.nativeApplied || run.skipWIAN || !Array.isArray(entries)
         || generationContext?.runId !== run.runId || generationContext?.chatId !== run.chatId
         || generationContext?.cancelRevision !== run.cancelRevision) {
@@ -5562,26 +5332,30 @@ function onWorldInfoActivated(entries, generationContext) {
     injectPathfinderRetrieval(run.result, run.writePrompt, extension_prompt_types, extension_prompt_roles, entries);
 }
 
-let _onChatChangedToolSync = false;
-
 function onChatChangedToolSync() {
     pathfinderChatSyncRevision++;
     clearPendingPostProcessingForChatChange();
     resetAutoSummaryCount();
 
     if (!areAgentsGloballyEnabled()) {
+        if (chatChangedRafId !== null && typeof globalThis.cancelAnimationFrame === 'function') {
+            globalThis.cancelAnimationFrame(chatChangedRafId);
+        }
+        chatChangedRafId = null;
         syncToolAgentRegistrations();
         return;
     }
 
-    if (_onChatChangedToolSync) {
+    if (chatChangedRafId !== null) {
         return;
     }
-    _onChatChangedToolSync = true;
 
-    requestAnimationFrame(() => {
-        _onChatChangedToolSync = false;
-        toolRecursionDepth = 0;
+    chatChangedRafId = requestAnimationFrame(() => {
+        chatChangedRafId = null;
+        if (!agentRunnerInitialized) {
+            return;
+        }
+        lifecycle.resetToolRecursionDepth();
         const revision = pathfinderChatSyncRevision;
         void (async () => {
             try {
@@ -5601,7 +5375,6 @@ function onChatChangedToolSync() {
 function invalidatePathfinderRetrieval() {
     pathfinderRetrievalCacheRevision++;
     abortActivePathfinderRetrieval();
-    clearPathfinderRetrievalToast();
     clearPathfinderExtensionPrompts();
 }
 
@@ -5651,24 +5424,60 @@ async function onWorldInfoRenamedOrDeleted(oldName, newName = '') {
     syncToolAgentRegistrations();
 }
 
+async function applyUndoRedoTransformText(message, messageIndex, nextText) {
+    const startChatId = getCurrentSnapshotChatId();
+    const initialSwipeInfo = getActiveSwipeInfo(message);
+    const hadSwipeExtra = Boolean(initialSwipeInfo?.extra && typeof initialSwipeInfo.extra === 'object');
+
+    message.mes = nextText;
+    // Initialize swipes and seed swipe_info.extra synchronously before awaiting token accounting
+    // so rapid Undo/Redo clicks and legacy swipes without .extra keep their transform history.
+    syncPromptTransformMessageState(message, messageIndex);
+    const seededSwipeInfo = getActiveSwipeInfo(message);
+    if (seededSwipeInfo && !hadSwipeExtra) {
+        seededSwipeInfo.extra = cloneAgentExtraValue(message.extra ?? {});
+    }
+    const effectiveSwipeId = message.swipe_id;
+
+    await syncPromptTransformMessageStateAsync(message, messageIndex);
+
+    if (
+        getCurrentSnapshotChatId() !== startChatId
+        || chat[messageIndex] !== message
+        || message.swipe_id !== effectiveSwipeId
+        || normalizeContentText(message.mes) !== normalizeContentText(nextText)
+    ) {
+        return false;
+    }
+
+    const swipeInfo = getActiveSwipeInfo(message);
+    if (swipeInfo?.extra && typeof swipeInfo.extra === 'object') {
+        delete swipeInfo.extra.display_text;
+        if (message.extra?.token_count !== undefined) {
+            swipeInfo.extra.token_count = message.extra.token_count;
+        }
+    }
+
+    saveChatDebouncedForAgent();
+    scheduleMessageRefresh(messageIndex, message);
+    return true;
+}
+
 export async function undoPromptTransform(messageIndex) {
     const message = chat[messageIndex];
     if (!message || message.is_user || message.is_system) {
         return false;
     }
 
-    const history = getPromptTransformHistoryForMessage(message);
+    const storedHistory = getAgentExtraValue(message, PROMPT_TRANSFORM_HISTORY_KEY);
+    const { entries: appliedHistory } = getAppliedPromptTransformHistory(storedHistory, message.mes);
 
-    if (history.length === 0) {
+    if (appliedHistory.length === 0) {
         return false;
     }
 
-    const lastEntry = history[history.length - 1];
-    message.mes = lastEntry.beforeText;
-    await syncPromptTransformMessageStateAsync(message, messageIndex);
-    saveChatDebouncedForAgent();
-    scheduleMessageRefresh(messageIndex, message);
-    return true;
+    const lastEntry = appliedHistory[appliedHistory.length - 1];
+    return await applyUndoRedoTransformText(message, messageIndex, lastEntry.beforeText);
 }
 
 export async function redoPromptTransform(messageIndex) {
@@ -5677,18 +5486,20 @@ export async function redoPromptTransform(messageIndex) {
         return false;
     }
 
-    const history = getPromptTransformHistoryForMessage(message);
+    const storedHistory = getAgentExtraValue(message, PROMPT_TRANSFORM_HISTORY_KEY);
+    const applied = getAppliedPromptTransformHistory(storedHistory, message.mes);
+    const redoHistory = getRedoPromptTransformHistory(
+        storedHistory,
+        message.mes,
+        applied.lastMatchedIndex >= 0 ? applied.lastMatchedIndex + 1 : 0,
+    );
 
-    if (history.length === 0) {
+    if (redoHistory.length === 0) {
         return false;
     }
 
-    const lastEntry = history[history.length - 1];
-    message.mes = lastEntry.afterText;
-    await syncPromptTransformMessageStateAsync(message, messageIndex);
-    saveChatDebouncedForAgent();
-    scheduleMessageRefresh(messageIndex, message);
-    return true;
+    const nextEntry = redoHistory[0];
+    return await applyUndoRedoTransformText(message, messageIndex, nextEntry.afterText);
 }
 
 /**
@@ -5706,6 +5517,14 @@ async function persistPathfinderRuntimeSettingsToAgent() {
         : null });
 }
 
+function subscribeRunnerEvent(eventName, handler) {
+    if (!eventName) {
+        return;
+    }
+    eventSource.on(eventName, handler);
+    registeredEventListeners.push([eventName, handler]);
+}
+
 export function initAgentRunner() {
     if (agentRunnerInitialized) {
         return;
@@ -5716,77 +5535,35 @@ export function initAgentRunner() {
     initPostGenerationRecoveryHooks();
     setPromptStorePersistHook(() => { void persistPathfinderRuntimeSettingsToAgent(); });
 
-    eventSource.on(event_types.GENERATION_STARTED, onGenerationStarted);
-    eventSource.on(event_types.GENERATION_AFTER_COMMANDS, onGenerationAfterCommands);
-    eventSource.on(event_types.GENERATION_ENDED, onGenerationEnded);
-    eventSource.on(event_types.GENERATION_STOPPED, onGenerationStopped);
-    eventSource.on(event_types.MESSAGE_RECEIVED, onReplyReceived);
-    eventSource.on(event_types.MESSAGE_EDITED, onMessageEdited);
-
-    if (event_types.STREAM_TOKEN_RECEIVED) {
-        eventSource.on(event_types.STREAM_TOKEN_RECEIVED, onStreamTokenReceived);
-    }
-
-    if (event_types.CHARACTER_MESSAGE_RENDERED) {
-        eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, onCharacterMessageRendered);
-    }
-
-    if (event_types.IMPERSONATE_READY) {
-        eventSource.on(event_types.IMPERSONATE_READY, onImpersonateReady);
-    }
-
-    if (event_types.MESSAGE_SWIPED) {
-        eventSource.on(event_types.MESSAGE_SWIPED, onMessageSwiped);
-    }
-
-    if (event_types.MESSAGE_SWIPE_DELETED) {
-        eventSource.on(event_types.MESSAGE_SWIPE_DELETED, onMessageSwipeDeleted);
-    }
-
-    if (event_types.CHAT_COMPLETION_SETTINGS_READY) {
-        eventSource.on(event_types.CHAT_COMPLETION_SETTINGS_READY, onChatCompletionSettingsReady);
-    }
-
-    if (event_types.GENERATE_AFTER_COMBINE_PROMPTS) {
-        eventSource.on(event_types.GENERATE_AFTER_COMBINE_PROMPTS, onGenerateAfterCombinePrompts);
-    }
-
-    if (event_types.CHAT_COMPLETION_PROMPT_READY) {
-        eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, onChatCompletionPromptReady);
-    }
-
-    if (event_types.GENERATION_OUTPUT_BUFFERING_DECISION) {
-        eventSource.on(event_types.GENERATION_OUTPUT_BUFFERING_DECISION, onGenerationOutputBufferingDecision);
-    }
-
-    if (event_types.MAIN_GENERATION_OUTPUT_READY) {
-        eventSource.on(event_types.MAIN_GENERATION_OUTPUT_READY, onMainGenerationOutputReady);
-    }
-
-    if (event_types.WORLDINFO_ENTRIES_LOADED) {
-        eventSource.on(event_types.WORLDINFO_ENTRIES_LOADED, onWorldInfoEntriesLoaded);
-    }
-
-    if (event_types.WORLD_INFO_ACTIVATED) {
-        eventSource.on(event_types.WORLD_INFO_ACTIVATED, onWorldInfoActivated);
-    }
+    subscribeRunnerEvent(event_types.GENERATION_STARTED, onGenerationStarted);
+    subscribeRunnerEvent(event_types.GENERATION_AFTER_COMMANDS, onGenerationAfterCommands);
+    subscribeRunnerEvent(event_types.GENERATION_ENDED, onGenerationEnded);
+    subscribeRunnerEvent(event_types.GENERATION_STOPPED, onGenerationStopped);
+    subscribeRunnerEvent(event_types.MESSAGE_RECEIVED, onReplyReceived);
+    subscribeRunnerEvent(event_types.MESSAGE_EDITED, onMessageEdited);
+    subscribeRunnerEvent(event_types.STREAM_TOKEN_RECEIVED, onStreamTokenReceived);
+    subscribeRunnerEvent(event_types.CHARACTER_MESSAGE_RENDERED, onCharacterMessageRendered);
+    subscribeRunnerEvent(event_types.IMPERSONATE_READY, onImpersonateReady);
+    subscribeRunnerEvent(event_types.MESSAGE_SWIPED, onMessageSwiped);
+    subscribeRunnerEvent(event_types.MESSAGE_SWIPE_DELETED, onMessageSwipeDeleted);
+    subscribeRunnerEvent(event_types.CHAT_COMPLETION_SETTINGS_READY, onChatCompletionSettingsReady);
+    subscribeRunnerEvent(event_types.GENERATE_AFTER_COMBINE_PROMPTS, onGenerateAfterCombinePrompts);
+    subscribeRunnerEvent(event_types.CHAT_COMPLETION_PROMPT_READY, onChatCompletionPromptReady);
+    subscribeRunnerEvent(event_types.GENERATION_OUTPUT_BUFFERING_DECISION, onGenerationOutputBufferingDecision);
+    subscribeRunnerEvent(event_types.MAIN_GENERATION_OUTPUT_READY, onMainGenerationOutputReady);
+    subscribeRunnerEvent(event_types.WORLDINFO_ENTRIES_LOADED, onWorldInfoEntriesLoaded);
+    subscribeRunnerEvent(event_types.WORLD_INFO_ACTIVATED, onWorldInfoActivated);
 
     if (event_types.CHAT_CHANGED) {
-        eventSource.on(event_types.CHAT_CHANGED, migrateLegacyRegexSnapshotsForCurrentChat);
-        eventSource.on(event_types.CHAT_CHANGED, onChatChangedToolSync);
+        subscribeRunnerEvent(event_types.CHAT_CHANGED, migrateLegacyRegexSnapshotsForCurrentChat);
+        subscribeRunnerEvent(event_types.CHAT_CHANGED, onChatChangedToolSync);
         eventSource.on(event_types.CHAT_CHANGED, observePostGenerationRecoveryTargets);
+        registeredEventListeners.push([event_types.CHAT_CHANGED, observePostGenerationRecoveryTargets]);
     }
 
-    if (event_types.WORLDINFO_UPDATED) {
-        eventSource.on(event_types.WORLDINFO_UPDATED, onWorldInfoUpdatedToolSync);
-    }
-
-    if (event_types.WORLDINFO_RENAMED) {
-        eventSource.on(event_types.WORLDINFO_RENAMED, onWorldInfoRenamedOrDeleted);
-    }
-    if (event_types.WORLDINFO_DELETED) {
-        eventSource.on(event_types.WORLDINFO_DELETED, name => onWorldInfoRenamedOrDeleted(name));
-    }
+    subscribeRunnerEvent(event_types.WORLDINFO_UPDATED, onWorldInfoUpdatedToolSync);
+    subscribeRunnerEvent(event_types.WORLDINFO_RENAMED, onWorldInfoRenamedOrDeleted);
+    subscribeRunnerEvent(event_types.WORLDINFO_DELETED, name => onWorldInfoRenamedOrDeleted(name));
 
     migrateLegacyRegexSnapshotsForCurrentChat();
 }
@@ -5800,19 +5577,16 @@ export function initAgentRunner() {
  * @param {{ characterOverride?: string, messageContext?: object }} [options]
  * @returns {Promise<{ text: string, changed: boolean }>}
  */
-export async function runSingleAgentPostPassesOnText(agent, text, generationType, { characterOverride = '', messageContext = {}, runtimeAgents = [] } = {}) {
+export async function runSingleAgentPostPassesOnText(agent, text, generationType, { characterOverride = '', messageContext = {} } = {}) {
     let currentText = String(text ?? '');
     let changed = false;
 
     if (String(agent?.prompt ?? '').trim()) {
-        const promptResult = await runPromptTransformAgentsForText([agent], currentText, generationType, { messageContext, runtimeAgents });
+        const promptResult = await runPromptTransformAgentsForText([agent], currentText, generationType, { messageContext });
         currentText = promptResult.text;
         changed = changed || promptResult.changed;
     }
 
-    if (!isAgentRuntimeAllowed(agent) || !runtimeAgents.every(isAgentRuntimeAllowed)) {
-        return { text: String(text ?? ''), changed: false };
-    }
     if (getAgentRegexScripts(agent).length > 0) {
         const regexText = applyAgentRegexScriptsToText([agent], currentText, { characterOverride });
         if (regexText !== currentText) {
@@ -5846,7 +5620,7 @@ async function executeManualComposerAgentRun(agent, cancelRevision) {
         characterOverride: getUserMessageName(),
     });
 
-    if (agentGenerationCancelRevision !== cancelRevision) {
+    if (lifecycle.getCancelRevision() !== cancelRevision) {
         return null;
     }
 
@@ -5865,14 +5639,16 @@ async function executeManualComposerAgentRun(agent, cancelRevision) {
     return result;
 }
 
-async function executeManualAgentRun(agentId, target, cancelRevision = agentGenerationCancelRevision) {
+async function executeManualAgentRun(agentId, target, cancelRevision = lifecycle.getCancelRevision()) {
+    if (lifecycle.getCancelRevision() !== cancelRevision) {
+        return null;
+    }
+
+    const startChatId = getCurrentSnapshotChatId();
     const runTarget = normalizeManualRunTarget(target);
     const agent = getAgentById(agentId);
     if (!agent) {
         toastr.error('Agent not found');
-        return null;
-    }
-    if (!isAgentRuntimeAllowed(agent)) {
         return null;
     }
 
@@ -5897,9 +5673,10 @@ async function executeManualAgentRun(agentId, target, cancelRevision = agentGene
     const messageIndex = runTarget.messageIndex;
     await commitOpenEditorForMessage(messageIndex);
 
-    if (!isAgentRuntimeAllowed(agent)) {
+    if (lifecycle.getCancelRevision() !== cancelRevision || getCurrentSnapshotChatId() !== startChatId) {
         return null;
     }
+
     const message = chat[messageIndex];
     if (!message || message.is_user || message.is_system) {
         return null;
@@ -5915,6 +5692,8 @@ async function executeManualAgentRun(agentId, target, cancelRevision = agentGene
     }
 
     const generationType = 'normal';
+    const getEffectiveSwipeId = targetMessage => (Number.isInteger(targetMessage?.swipe_id) ? targetMessage.swipe_id : 0);
+    const startSwipeId = getEffectiveSwipeId(message);
     const regexSnapshotChanged = refreshRegexSnapshotForAgentOnMessage(agent.id, messageIndex, {
         generationType,
         includeForcedAgent: true,
@@ -5925,13 +5704,27 @@ async function executeManualAgentRun(agentId, target, cancelRevision = agentGene
     const result = await runPromptTransformAgent(agent, message, generationType, null, messageIndex, {
         applyToMessage: false,
     });
-    if (agentGenerationCancelRevision !== cancelRevision) {
+    if (
+        lifecycle.getCancelRevision() !== cancelRevision
+        || getCurrentSnapshotChatId() !== startChatId
+        || chat[messageIndex] !== message
+        || getEffectiveSwipeId(message) !== startSwipeId
+    ) {
         return null;
     }
 
     if (result.changed) {
         message.mes = result.nextMessageText;
+        syncPromptTransformMessageState(message, messageIndex);
+        const effectiveSwipeId = getEffectiveSwipeId(message);
         await syncPromptTransformMessageStateAsync(message, messageIndex);
+        if (
+            getCurrentSnapshotChatId() !== startChatId
+            || chat[messageIndex] !== message
+            || getEffectiveSwipeId(message) !== effectiveSwipeId
+        ) {
+            return null;
+        }
     }
 
     const promptTransformRunsChanged = updatePromptTransformRuns(message, [result]);
@@ -5978,14 +5771,22 @@ export async function runAgentOnTarget(agentId, target) {
     return await enqueueManualAgentRun(agentId, target);
 }
 
-export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = agentGenerationCancelRevision } = {}) {
+export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = lifecycle.getCancelRevision() } = {}) {
     resetChatBackupSequence();
     if (!areAgentsGloballyEnabled()) {
         toastr.warning('In-Chat Agents are disabled');
         return;
     }
 
+    lifecycle.clearStopIfIdle();
+    const fixChatId = getCurrentChatId();
+    const fixCancelRevision = cancelRevision;
+    const isFixCancelled = () => lifecycle.getCancelRevision() !== fixCancelRevision;
+
     await commitOpenEditorForMessage(messageIndex);
+    if (isFixCancelled() || getCurrentChatId() !== fixChatId) {
+        return;
+    }
 
     const message = chat[messageIndex];
     if (!message || message.is_user || message.is_system) {
@@ -5993,10 +5794,11 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
     }
 
     const generationType = 'normal';
-    const fixChatId = getCurrentChatId();
-    const fixCancelRevision = cancelRevision;
-    const isFixCancelled = () => agentGenerationCancelRevision !== fixCancelRevision;
-    const isFixTargetCurrent = () => getCurrentChatId() === fixChatId && chat[messageIndex] === message;
+    const getEffectiveSwipeId = targetMessage => (Number.isInteger(targetMessage?.swipe_id) ? targetMessage.swipe_id : 0);
+    const fixSwipeId = getEffectiveSwipeId(message);
+    const isFixTargetCurrent = () => getCurrentChatId() === fixChatId
+        && chat[messageIndex] === message
+        && getEffectiveSwipeId(message) === fixSwipeId;
     const enabledAgents = getEnabledAgents();
     const trackerAgents = enabledAgents.filter(agent => !isCompanionAgent(agent) && isTrackerFixAgent(agent));
 
@@ -6040,6 +5842,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
     if (currentPromptTransformText !== normalizeContentText(message.mes)) {
         message.mes = currentPromptTransformText;
         await syncPromptTransformMessageStateAsync(message, messageIndex);
+        if (!isFixTargetCurrent()) return;
         chatStateChanged = true;
         messageDisplayChanged = true;
     }
@@ -6061,7 +5864,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
             messageIndex,
             { applyToMessage: false, cancelRevision: fixCancelRevision },
         );
-        if (!isFixTargetCurrent()) return;
+        if (!isFixTargetCurrent() || batchResult.cancelled) return;
         promptRuns.push(...batchResult.results);
         currentPromptTransformText = batchResult.nextMessageText;
 
@@ -6080,12 +5883,15 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
         }
 
         await flushAppendBatch();
+        if (!isFixTargetCurrent()) return;
+        if (isFixCancelled()) break;
 
         try {
             const result = await runPromptTransformAgent(agent, message, generationType, currentPromptTransformText, messageIndex, {
                 applyToMessage: false,
             });
             if (!isFixTargetCurrent()) return;
+            if (isFixCancelled() || result.status === 'cancelled') break;
             promptRuns.push(result);
             currentPromptTransformText = result.nextMessageText;
 
@@ -6113,6 +5919,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
     if (currentPromptTransformText !== message.mes) {
         message.mes = currentPromptTransformText;
         await syncPromptTransformMessageStateAsync(message, messageIndex);
+        if (!isFixTargetCurrent()) return;
         chatStateChanged = true;
         messageDisplayChanged = true;
     }
@@ -6121,7 +5928,6 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
     // derives metadata from that validated text instead of discarding model output.
     for (const agent of trackerExtractAgents) {
         if (isFixCancelled()) break;
-        if (!isAgentRuntimeAllowed(agent)) continue;
 
         const inspection = inspectTrackerState(agent, message.mes);
         if (inspection.status === 'valid') {
@@ -6146,7 +5952,8 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
                 applyToMessage: false,
             });
             if (!isFixTargetCurrent()) return;
-            if (!String(result.outputText ?? '').trim() || result.status === 'error' || result.status === 'cancelled') {
+            if (isFixCancelled() || result.status === 'cancelled') break;
+            if (!String(result.outputText ?? '').trim() || result.status === 'error') {
                 trackerRepairErrors++;
                 continue;
             }
@@ -6162,6 +5969,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
             message.mes = merged.text;
             currentPromptTransformText = merged.text;
             await syncPromptTransformMessageStateAsync(message, messageIndex);
+            if (!isFixTargetCurrent()) return;
             chatStateChanged = true;
             messageDisplayChanged = true;
             trackerRepairs++;
@@ -6173,6 +5981,19 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
 
     if (!isFixTargetCurrent()) {
         return;
+    }
+
+    if (promptRuns.length > 0 && updatePromptTransformRuns(message, promptRuns)) {
+        chatStateChanged = true;
+    }
+
+    let promptHistoryChanged = false;
+    for (const run of promptRuns) {
+        promptHistoryChanged = updatePromptTransformHistory(message, run) || promptHistoryChanged;
+    }
+
+    if (promptHistoryChanged) {
+        chatStateChanged = true;
     }
 
     if (isFixCancelled()) {
@@ -6187,7 +6008,6 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
     }
 
     for (const agent of trackerExtractAgents) {
-        if (!isAgentRuntimeAllowed(agent)) continue;
         const metadataKey = getTrackerMetadataKey(agent);
         if (!metadataKey) continue;
 
@@ -6217,7 +6037,6 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
     }
 
     const utilityAgents = trackerAgents.filter(agent =>
-        isAgentRuntimeAllowed(agent) &&
         agent.postProcess?.enabled &&
         agent.postProcess.type !== 'regex' &&
         agent.postProcess.type !== 'extract',
@@ -6241,19 +6060,6 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
                 break;
             }
         }
-    }
-
-    if (promptRuns.length > 0 && updatePromptTransformRuns(message, promptRuns)) {
-        chatStateChanged = true;
-    }
-
-    let promptHistoryChanged = false;
-    for (const run of promptRuns) {
-        promptHistoryChanged = updatePromptTransformHistory(message, run) || promptHistoryChanged;
-    }
-
-    if (promptHistoryChanged) {
-        chatStateChanged = true;
     }
 
     if (!isFixTargetCurrent()) {

@@ -19,7 +19,8 @@ afterEach(() => {
 
 describe('SillyBunny settings theme drawers', () => {
     const indexSource = readSource('public', 'index.html');
-    const shellTabsCssSource = readSource('public', 'css', 'sillybunny-tabs.css');
+    const shellTabsCssSource = readSource('public', 'css', 'sillybunny-tabs.css')
+        + readSource('public', 'css', 'sillybunny-settings.css');
 
     test('keeps full theme controls in their original HTML injection target and omits retired drawer CSS', () => {
         const themeBlockMatch = indexSource.match(/<div id="UI-presets-block"[^>]*>([\s\S]*?)<div class="sb-theme-presets">/);

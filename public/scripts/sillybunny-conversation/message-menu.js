@@ -19,9 +19,8 @@ const TOOLBAR_PULL_PROPERTY = '--sb-toolbar-pull';
 let initialized = false;
 let coarseQuery = null;
 /**
- * The reactions of the workspace. This module starts with the page (`sillybunny-message-actions.js` imports it), so it
- * imports nothing of the mode's runtime: `reactions-ui.js` registers itself when the workspace loads, and a menu opens
- * only in the workspace.
+ * The reactions of the workspace. `reactions-ui.js` registers itself when the workspace loads so this module stays
+ * decoupled from the reaction runtime.
  * @type {{ buildMenuReactions: (item: HTMLElement, trigger: HTMLElement) => import('../sillybunny-action-menu.js').ActionMenuReaction[], syncToolbarReactions: (item: HTMLElement) => void, bindReactionChips: () => void }|null}
  */
 let reactions = null;

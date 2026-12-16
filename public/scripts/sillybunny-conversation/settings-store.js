@@ -16,9 +16,6 @@ import {
     safeParseSettings,
 } from './context.js';
 import { conversationData } from './conversation-data-browser.js';
-import { collectGroupConversationMemorySummaries, collectSoloConversationMemorySummary } from './memory-utils.js';
-
-export { collectGroupConversationMemorySummaries, collectSoloConversationMemorySummary };
 
 const MAX_RELATED_MEMORY_CONVERSATIONS = 4;
 
@@ -207,21 +204,6 @@ export function getConversationMemorySummary(avatar = getCurrentCharAvatar(), { 
     return String(getActiveConversationChat(avatar, { chatId, groupId, personaId })?.memorySummary ?? '').trim();
 }
 
-/** Each conversation of the persona with the memory summary of its active chat, when that chat is loaded. */
-function getMemorySources(personaId) {
-    return conversationData.list({ personaId }).map((view) => {
-        const loaded = conversationData.chat({ conversationId: view.id, chatId: view.activeChatId });
-        const memory = loaded?.header?.chat_metadata?.sb_conversation ?? {};
-        return {
-            groupId: view.kind === 'group' ? view.id : '',
-            avatar: view.characters[0],
-            members: view.characters,
-            summary: String(memory.memory_summary ?? ''),
-            updatedAt: Number(memory.memory_updated_at) || 0,
-        };
-    });
-}
-
 /**
  * Loads the active chat of each conversation that a related memory of this one can come from, so that the summaries
  * are there when the prompt is built. At most four chats are read.
@@ -231,18 +213,6 @@ export async function loadRelatedMemoryChats(avatar, { groupId = getConversation
         .filter(view => (groupId ? view.kind === 'direct' && view.characters[0] === avatar : view.kind === 'group' && view.characters.includes(avatar) && view.id !== groupId))
         .slice(0, MAX_RELATED_MEMORY_CONVERSATIONS);
     await Promise.all(targets.map(view => conversationData.loadChat({ conversationId: view.id, chatId: view.activeChatId }).catch(() => null)));
-}
-
-export function getConversationGroupMemorySummaries(avatar = getCurrentCharAvatar(), { excludeGroupId = '', max = MAX_RELATED_MEMORY_CONVERSATIONS, personaId = getConversationPersonaId() } = {}) {
-    return collectGroupConversationMemorySummaries(getMemorySources(personaId), avatar, {
-        excludeGroupId,
-        max,
-        getGroupName: groupId => conversationData.get(groupId)?.name || '',
-    });
-}
-
-export function getConversationSoloMemorySummary(avatar = getCurrentCharAvatar(), { personaId = getConversationPersonaId() } = {}) {
-    return collectSoloConversationMemorySummary(getMemorySources(personaId), avatar);
 }
 
 export function saveConversationMemorySummary(avatar, summary, messageCount, { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {

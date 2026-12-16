@@ -28,7 +28,7 @@
 
 ## Former names of a regrouped settings group
 
-- **Rule:** When a regrouping or a rename changes the title of a settings group, put the former title in the group's `data-sb-search-aliases` (names joined by `|`). Set it from `searchAliases` in the group's entry in `sillybunny-settings-content.js`, or on the drawer, as `openai.js` does.
+- **Rule:** When a regrouping or a rename changes the title of a settings group, put the former title in the group's `data-sb-search-aliases` (names joined by `|`). Set it from `searchAliases` in the group's entry in `sillybunny-settings-content.js`; `groupSettingsIntoDrawers()` writes it for `OPENAI_SETTINGS_GROUPS`.
 - **Why:** Search matches the titles that exist, so a user who types the old name finds nothing.
 - **Guard:** partial: `tests/unit/sillybunny-settings-content.test.js` (`Search aliases of regrouped settings`) and `tests/unit/sillybunny-settings-search.test.js` (`a group name keeps all of its rows, and so does a name it had before`) cover the present groups; a new regrouping without an alias fails no test.
 
@@ -36,10 +36,16 @@
 
 - **Rule:** The universal search reads one cached index per tab (`tabState.searchIndex`). Set it to `null` when the rows of a tab change. `setActiveTab()` drops the index of the tab that opens.
 - **Why:** A row that a tab gains after its first search is missing from the universal results until another path drops the index.
-- **Guard:** partial: `tests/sillybunny-tabs-search-index.test.js` (a row added after the first search is found once its tab opens); a row change that drops the index outside `setActiveTab()` has no test.
+- **Guard:** partial: `tests/unit/sillybunny-observer-search-hotfixes.test.js` and `tests/sillybunny-tabs-search-index.test.js` (a row added after the first search is found once its tab opens); a row change that drops the index outside `setActiveTab()` has no test.
 
 ## Search module loads on demand
 
 - **Rule:** Load `public/scripts/sillybunny-settings-search.js` through `createDeferredModule` (`loadSettingsSearchModule` in `sillybunny-tabs.js`), never through a static import. Opening the search field preloads it.
 - **Why:** A static import adds a request to every start.
 - **Guard:** `tests/startup-module-graph.test.js` (the module is not reachable by static import), `tests/frontend-performance.e2e.js` (`STARTUP_RESOURCE_LIMIT`)
+
+## A document Escape listener under an open window
+
+- **Rule:** A `document` keydown listener for Escape in the capture phase returns early when the event's target sits inside an open `dialog` that the listener does not own.
+- **Why:** The capture phase runs before the window's own handler, so the top-bar search closed behind Help and Help stayed open on that Escape.
+- **Guard:** `tests/help-shortcuts.e2e.js`

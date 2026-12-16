@@ -12,9 +12,9 @@ import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=20261211k7', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-tag-manager.css?v=20261117h', id: 'deferred-tag-manager-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-tag-manager.css?v=ecb20f3d9e', id: 'deferred-tag-manager-css' },
 ];
 const BATCH_SIZE = 50;
 /** @type {typeof import('./sillybunny-editor/list-show-more.js').createListShowMore|null} */
@@ -310,7 +310,6 @@ export function createTagManager(adapter) {
         bulkBusy = true;
         selectionBar.inert = true;
         try {
-            // HUMAN: replace — bulk delete confirmation; the selected count remains explicit.
             const text = ids.length === 1 ? t`Delete this tag? This cannot be undone.` : t`Delete ${ids.length} tags? This cannot be undone.`;
             if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete` })) return;
             await actions.deleteMany(existingSelected(ids));

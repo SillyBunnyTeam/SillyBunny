@@ -64,16 +64,19 @@ export async function openGettingStartedWindow({ state = getSharedGettingStarted
     await ensureWindowStyles();
     /** @type {ReturnType<typeof openDialog>} */
     let dialog;
+    let closing = false;
+    const closeAndThen = (reason, afterClose) => {
+        if (closing) {
+            return;
+        }
+        closing = true;
+        void dialog.close(reason);
+        void dialog.closed.then(afterClose);
+    };
     // The target opens only after the window has gone, so focus and the inert backdrop are settled first.
-    const showMe = (target) => {
-        void dialog.close('show-me');
-        void dialog.closed.then(() => openTarget(target));
-    };
+    const showMe = target => closeAndThen('show-me', () => openTarget(target));
     // Learn More leaves the window the way Show Me does, so Help does not open as a page over it.
-    const learnMore = (topicId) => {
-        void dialog.close('learn-more');
-        void dialog.closed.then(() => openHelpTopic(topicId));
-    };
+    const learnMore = topicId => closeAndThen('learn-more', () => openHelpTopic(topicId));
     const steps = getGettingStartedSteps().map(step => createStepRow({
         step,
         field: `getting-started-${step.id}`,
@@ -91,9 +94,11 @@ export async function openGettingStartedWindow({ state = getSharedGettingStarted
     const { intro, show } = createArtIntro(pose());
     const { section } = createPrefGroup({ field: 'getting-started-group', rows: steps });
     const hideGettingStarted = () => {
+        if (closing) {
+            return;
+        }
         state.hideFinished();
-        void dialog.close('hide');
-        void dialog.closed.then(focusFirstHomeTile);
+        closeAndThen('hide', focusFirstHomeTile);
     };
     const finishedActions = createFinishedActions(hideGettingStarted);
     // The intro replaces its line when the state changes, so the actions are placed before the list and not after the line.

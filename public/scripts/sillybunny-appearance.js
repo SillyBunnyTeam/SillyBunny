@@ -1,8 +1,9 @@
 import { t } from './i18n.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
-import { createButtonRow, createEntryRow, createPrefGroup, createRow, createSwitchRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
+import { createButtonRow, createEntryRow, createRow, createSwitchRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
 import { createProfileRow, createSelectRow } from './sillybunny-editor/select-row.js';
 import { createToggleRow } from './sillybunny-editor/toggle-row.js';
+import { createSettingsGroup, readSettingsText as textOf, retireSettingsNode as retire } from './sillybunny-settings-subpage-descriptors.js';
 
 /**
  * Customize > Appearance groups that SillyBunny builds. Upstream rows are moved into them, never recreated, because
@@ -10,19 +11,6 @@ import { createToggleRow } from './sillybunny-editor/toggle-row.js';
  */
 
 const GROUP_CLASS = 'sb-appearance-group';
-
-const textOf = node => node?.textContent.replace(/\s+/g, ' ').trim() ?? '';
-
-/**
- * Hides a leftover of an upstream block whose rows have moved into a group. `[hidden]` alone loses to the
- * `display` of the flex and grid classes these nodes carry, so the order pass's own marker hides it as well.
- * @param {Element|null|undefined} node
- */
-function retire(node) {
-    if (!(node instanceof HTMLElement)) return;
-    node.hidden = true;
-    node.dataset.sbEmptiedByOrder = 'true';
-}
 
 /**
  * A boxed-list group that the settings normaliser leaves alone.
@@ -34,19 +22,15 @@ function retire(node) {
  * @param {{ title?: Element|null, description?: Element|null }} [options.source]  Upstream captions whose content and `data-i18n` move into the heading.
  */
 export function createAppearanceGroup({ id, elementId, title, description, source = {} }) {
-    const group = createPrefGroup({ title, subtitle: description, field: id, id: elementId });
-    const { section } = group;
-    section.classList.add(GROUP_CLASS);
-    section.dataset.sbPresentation = 'manual';
-    section.dataset.sbCategory = id;
-    const heading = section.querySelector('.ds-pref-group-heading');
-    const subtitle = section.querySelector('.ds-pref-group-subtitle');
-    for (const [target, caption, text] of [[heading, source.title, title], [subtitle, source.description, description]]) {
-        if (!target) continue;
-        if (caption) moveCaption(target, caption, { keepSource: true });
-        else target.dataset.i18n = text;
-    }
-    return group;
+    return createSettingsGroup({
+        id: elementId,
+        field: id,
+        title,
+        description,
+        className: GROUP_CLASS,
+        category: id,
+        source,
+    });
 }
 
 /**
@@ -256,12 +240,10 @@ function presentFont(container) {
         if (!subtitle) return;
         const google = presetSelect.dataset.sbFontSource === 'google';
         if (google) {
-            subtitle.textContent = t`TODO(copy)`;
-            subtitle.dataset.sbCopyPlaceholder = 'true';
+            subtitle.textContent = t`This font loads from Google Fonts`;
             delete subtitle.dataset.i18n;
         } else {
             subtitle.textContent = localSubtitle.text;
-            delete subtitle.dataset.sbCopyPlaceholder;
             if (localSubtitle.i18n) subtitle.dataset.i18n = localSubtitle.i18n;
         }
     };

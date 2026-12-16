@@ -171,4 +171,31 @@ describe('BunnyPresetTools bootstrap observer', () => {
         expect(list.querySelector('.bpt-section-row')).not.toBeNull();
         expect(sectionsToggle.checked).toBe(true);
     });
+
+    test('keeps its drawer open while the Extensions page holds it open, and follows its own state again once the page lets go', async () => {
+        const { eventSource } = await import('../public/script.js');
+        const { document: pageDocument } = testWindow;
+        const flush = () => new Promise(resolve => setTimeout(resolve, 80));
+        const report = async (eventName) => {
+            const handlers = eventSource.on.mock.calls.filter(([name]) => name === eventName);
+            expect(handlers.length).toBeGreaterThan(0);
+            handlers.forEach(([, handler]) => handler());
+            await flush();
+        };
+        const panel = pageDocument.getElementById('bpt-settings');
+        const content = panel.querySelector(':scope > .inline-drawer-content');
+        expect(content.style.display).toBe('none');
+
+        // The page opens the drawer the way a click leaves it, and hides the header that could close or open it again.
+        content.style.display = 'block';
+        panel.dataset.sbDetailOpened = 'true';
+        await report('settings_updated');
+        expect(content.style.display).toBe('block');
+        await report('chat_changed');
+        expect(content.style.display).toBe('block');
+
+        delete panel.dataset.sbDetailOpened;
+        await report('settings_updated');
+        expect(content.style.display).toBe('none');
+    });
 });

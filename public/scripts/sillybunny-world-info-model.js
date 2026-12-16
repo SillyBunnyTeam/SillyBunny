@@ -16,7 +16,7 @@ export const WI_LOGIC = Object.freeze({ AND_ANY: 0, NOT_ALL: 1, NOT_ANY: 2, AND_
 /** Mirrors `extension_prompt_roles` (script.js). */
 const WI_ROLE = Object.freeze({ SYSTEM: 0, USER: 1, ASSISTANT: 2 });
 
-export const MAX_SCAN_DEPTH = 1000;
+const MAX_SCAN_DEPTH = 1000;
 const MAX_GROUP_WEIGHT = 999999;
 
 // Labels are the legacy option text; `i18n` is the existing data-i18n key the UI translates with.
@@ -118,7 +118,7 @@ function parseLogic(raw) {
 }
 
 /** Position combo value ('4:1', '7', …) → `{ position, role }`; role is null off @D (legacy). */
-export function parsePosition(raw) {
+function parsePosition(raw) {
     const [positionText, roleText] = String(raw).split(':');
     const position = Number(positionText);
     if (Number.isNaN(position)) return { position: 0, role: null };
@@ -127,7 +127,7 @@ export function parsePosition(raw) {
     return { position, role: Number.isNaN(role) ? WI_ROLE.SYSTEM : role };
 }
 
-export function positionValue(entry) {
+function positionValue(entry) {
     const position = Number(entry?.position ?? 0);
     if (position === WI_POSITION.atDepth) return `${position}:${Number(entry?.role ?? WI_ROLE.SYSTEM)}`;
     return String(position);

@@ -22,7 +22,7 @@ To find the entries for a file, search this document for its path. Every entry n
 | File | Every upstream-origin file that the entry changes, as a path, with the function, selector or block that carries the change in brackets. |
 | Area | The part of the product. At most 15 words. |
 | Divergence reason | Why SillyBunny must differ from upstream here. At most 50 words. |
-| Target seam | The SillyBunny modules that own the behaviour, or `none yet`. At most 40 words. |
+| Target seam | The SillyBunny modules that own the behaviour; `planned:` and the module in words for a module a planned change creates (a path only once it exists); `none: permanent hook` and the reason in brackets for a hook that stays in the upstream file; or `none yet` with the open question. At most 40 words. |
 | Adapter shape | What is in each upstream file because of this entry, so that a person can restore it after a conflict. At most 100 words, and 20 more for each upstream file after the fifth. |
 | Protecting tests | The tests that fail when the divergence is lost: at most ten paths, with a few words each. At most 80 words. |
 | Validation | The latest validation: its date and its commands or checks. At most 30 words. |
@@ -105,7 +105,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Adapter shape | One marked `CustomEvent('sb:chat-list-mutated')` dispatch on `window` after each of the three paths writes a chat file. Upstream return values and `eventSource` events are unchanged. |
 | Protecting tests | `tests/unit/perf-shell-css-and-large-lists.test.js` (cache invalidation signal). |
 | Validation | 2026-11-26: root and `tests/` lint, Jest suite `perf-shell-css-and-large-lists.test.js`. |
-| Rollback path | Delete the three marked `window.dispatchEvent(new CustomEvent('sb:chat-list-mutated', ...))` calls in `script.js` and `bookmarks.js` and the listeners in `sillybunny-tabs.js`. |
+| Rollback path | Delete the three marked `window.dispatchEvent(new CustomEvent('sb:chat-list-mutated', ...))` calls in `script.js` and `bookmarks.js` and the listeners in `sillybunny-tabs.js` and `sillybunny-mobile-bottom-bar.js`. |
 | Last reviewed | 2026-11-26, PR #1035 (Performance Optimization Series: PR 7). |
 | Owner | UI shell and performance integrator. |
 
@@ -173,15 +173,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`applyCharacterEditorQuickEdit` and `applyCharacterEditorSpoilerFree`, one class each on `#form_create`; the `#spoiler_free_mode` handler writes only `power_user.spoiler_free_mode`; migration from `spoiler_free_mode` into `characterEditorQuickEdit` removed]; `public/index.html` [reveal row `#sb_character_spoiler_reveal` in the character editor] |
+| File | `public/scripts/power-user.js` [`applyCharacterEditorQuickEdit` and `applyCharacterEditorSpoilerFree`, one class each on `#form_create`; the `#spoiler_free_mode` handler writes only `power_user.spoiler_free_mode`; migration from `spoiler_free_mode` into `characterEditorQuickEdit` removed]; `public/index.html` [reveal row `#sb_character_spoiler_reveal` in the character editor, with its written subtitle] |
 | Area | Character editor Quick Edit view and Spoiler Free Mode. |
 | Divergence reason | Quick Edit (the beginner's view) and Spoiler Free Mode (upstream's `spoiler_free_mode` key) are separate settings that each only add a class to the character sheet, so the sets they hide combine. Spoiler Free Mode hides the definitions until the user reveals them for the open character. |
 | Target seam | `public/css/sillybunny-character-editor.css` (hidden sets of the two classes); `createDefinitionsReveal()` in `public/scripts/sillybunny-editor/rows.js`; `public/scripts/sillybunny-character-editor.js` (toolbar toggle, reveal reset). |
-| Adapter shape | Two class toggles and the checkbox handler in `power-user.js`, and one marked reveal row in `index.html`. Upstream's `spoiler_free_mode` key keeps its meaning; no new stored key. |
+| Adapter shape | Two class toggles and the checkbox handler in `power-user.js`, and one marked reveal row in `index.html` with subtitle "Definitions are hidden until Show Definitions is chosen". Upstream's `spoiler_free_mode` key keeps its meaning; no new stored key. |
 | Protecting tests | `tests/character-editor-quick-edit.test.js` (the two classes); `tests/unit/sillybunny-definitions-reveal.test.js` (reveal row); `tests/character-editor-modes.e2e.js` (both modes); `tests/frontend-performance.e2e.js` (startup module count). |
-| Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts, design rules, `tests/character-editor-modes.e2e.js` at 1440x900 and 390x844, `e2e-related --since 50619e454`. |
+| Validation | 2026-12-04: root and `tests/` lint, full unit run, `tests/character-editor-modes.e2e.js` at 1440x900 and 390x844, and live reveal-row check. |
 | Rollback path | Restore upstream's `switchSpoilerMode()`, `peekSpoilerMode()` and the `#spoiler_free_desc_button` handler from `refs/remotes/upstream/release`. Delete the two `applyCharacterEditor…` functions with their setters, the `characterEditorQuickEdit` default, the reveal row and the hidden sets in `sillybunny-character-editor.css`. `spoiler_free_mode` stays readable. |
-| Last reviewed | 2026-11-17, UI polish sweep (task 5.8). |
+| Last reviewed | 2026-12-04, v2.0 placeholder replacement. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - character editor Group-only greetings expander
@@ -192,27 +192,27 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Character editor, the Group-only greetings expander. |
 | Divergence reason | The Group-only greetings expander uses the shared expander row, as the other expanders of the rebuilt character editor do, so toggle, arrow and hidden content behave alike. `adoptExpanderRow` wires it. Upstream release has no such block. |
 | Target seam | `adoptExpanderRow` in `public/scripts/sillybunny-editor/rows.js` (called from `_bindGreetingExpanders` in `public/scripts/sillybunny-character-editor.js`); the `.ds-row-expander*` rules in `public/css/sillybunny-tabs.css`. |
-| Adapter shape | `#sb_character_group_greetings` is the shared expander row markup: a header row with a toggle button and an arrow, and content that is `hidden` while closed. Upstream's character editor has no group-only greetings block, only the Alt. Greetings button (`.open_alternate_greetings`). Its id, the count badge and the greeting list stay. A `SillyBunny:` comment marks it. |
+| Adapter shape | `#sb_character_group_greetings` is the shared expander row markup: a header row with a toggle button, an arrow, and subtitle "Greetings used only in group chats", and content that is `hidden` while closed. Upstream's character editor has no group-only greetings block, only `.open_alternate_greetings`. Its id, count badge and greeting list stay under a `SillyBunny:` comment. |
 | Protecting tests | `tests/unit/sillybunny-editor-rows.test.js` (expander row); `tests/foundation/shared-ui.e2e.js`; `tests/character-editor-rendering.e2e.js`; `tests/helpers/surfaces/editor.js` (group greetings state). |
-| Validation | 2026-11-13: root and `tests/` lint, full unit run, foundation config, e2e specs that name the changed classes. |
+| Validation | 2026-12-04: root and `tests/` lint, full unit run, and live header-row check. |
 | Rollback path | Delete the marked block in `index.html`, the group expander's `adoptExpanderRow` call in `_bindGreetingExpanders()` and the count badge code in `sillybunny-character-editor.js`. This removes the editor for group-only greetings, which upstream release lacks. Stored `group_only_greetings` data stays. |
-| Last reviewed | 2026-11-13, UI polish sweep (task 2.13). |
+| Last reviewed | 2026-12-04, v2.0 placeholder replacement. |
 | Owner | UI overhaul integrator. |
 
-### `public/index.html` - character editor Role row is a div
+### `public/index.html` - group editor section descriptions and row subtitles
 
 | Field | Value |
 | --- | --- |
-| File | `public/index.html` [`.ds-inline-control` row around `#depth_prompt_role`, with `#depth_prompt_role_label`] |
-| Area | Character editor, the depth prompt Role control. |
-| Divergence reason | Upstream's Role heading is an `h4` beside the select. SillyBunny's row was a `<label>` with no `for`, whose text joined the name of the first radio of the Role segment ("Role Role System"). The row is a `div`; the text names the group. |
-| Target seam | `_mountRoleSegment` in `public/scripts/sillybunny-character-editor.js` (sets `aria-labelledby` on the segment). |
-| Adapter shape | The row is `<div class="ds-inline-control">` with `<span id="depth_prompt_role_label">Role</span>` and the hidden `#depth_prompt_role` select. A `SillyBunny:` comment marks it. Upstream release has none of this row. Ids and the select's options stay. |
-| Protecting tests | `tests/focus-ring-character-editor.e2e.js` (one group named Role; each radio named by its own option). |
-| Validation | 2026-12-11: root and `tests/` lint, full unit run, frontend budgets, `tests/focus-ring-character-editor.e2e.js` in Chromium, WebKit and Firefox. |
-| Rollback path | Delete the marked row in `index.html` and the `aria-labelledby` line in `_mountRoleSegment()`. Stored `depth_prompt` data stays. |
-| Last reviewed | 2026-12-11, FW-90 fix (`fix/fw90-role-name`). |
-| Owner | UI overhaul integrator. |
+| File | `public/index.html` [`#sb_group_editor_content`: section descriptions, join field caption, row subtitles, and `id="group_join_templates"` moved onto the enclosing `.ds-field`] |
+| Area | Group editor section descriptions, join field caption, and row subtitles. |
+| Divergence reason | Upstream's group editor uses checkboxes and icon buttons with tooltips and no section descriptions, field captions or row subtitles. SillyBunny formats group editor sections as settings pages and moves `#group_join_templates` onto the `.ds-field` wrapper so `toggleHiddenControls()` hides the join caption with its fields. |
+| Target seam | `public/scripts/sillybunny-group-editor.js` (editor shell); `toggleHiddenControls()` in `public/scripts/group-chats.js` (join fields visibility). |
+| Adapter shape | Each written line uses `p.ds-pref-group-subtitle`, `small.ds-field-subtitle` or `small.ds-row-subtitle` under a `SillyBunny:` marker with its `group_*_subtitle` `data-i18n` key. Sections whose titles explain their content omit descriptions and leave a `SillyBunny:` comment. `group-chats.js` still toggles `#group_join_templates`. |
+| Protecting tests | `tests/group-editor-member-lists.e2e.js` (join fields follow generation mode through `#group_join_templates`). |
+| Validation | 2026-12-04: desktop and phone captures of all six sections, root and `tests/` lint, full unit run, and `group-editor-member-lists.e2e.js`. |
+| Rollback path | Remove the marked description, caption and subtitle elements in `public/index.html` and move `id="group_join_templates"` back to `.ds-inline-controls`. No saved data changes. |
+| Last reviewed | 2026-12-04, v2.0 placeholder replacement. |
+| Owner | Feature maintainer. |
 
 ### `public/script.js` - keyboard moves for upstream sortable lists
 
@@ -267,11 +267,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Account profile, administrator user list and settings snapshots. |
 | Divergence reason | Upstream shows the account profile, administrator panel and settings snapshots as loose popup markup with buttons in a row. SillyBunny shows the profile in a content-sized Dialog and the user and snapshot lists as shared Window rows, so the actions fit on phones and match the other windows. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/window-content-dialogs.js` (`accountProfileOptions`, `adminPanelOptions`, `snapshotsOptions`, `loadAdminPanelStyles`). |
-| Adapter shape | Source nodes, IDs, classes, request handlers and confirmation results stay. `user.js` spreads the three option helpers into the popups (profile in a content-sized Dialog; user and snapshot lists as Window rows with the existing admin actions in the row overflow menu) and renders the lists before `callGenericPopup()`. `openAdminPanel()` waits for `loadAdminPanelStyles()`; a failed load still opens the Window. |
+| Adapter shape | Source nodes, IDs, classes, request handlers and confirmation results stay. `user.js` loads `window-content-dialogs.js` lazily on open, spreads the three option helpers into the popups (profile in a content-sized Dialog; user and snapshot lists as Window rows with the existing admin actions in the row overflow menu), and renders lists before `callGenericPopup()`. `openAdminPanel()` waits for `loadAdminPanelStyles()`; a failed load still opens the Window. A failed adapter load goes through `importOrReport()` and the dialog does not open. |
 | Protecting tests | `tests/unit/window-content-dialogs.test.js` (account cases); `tests/unit/admin-panel-styles.test.js`; `tests/window-content-dialogs.e2e.js`; `tests/dialog-opening-layout.e2e.js` (Account, Admin, Snapshots); `tests/sillybunny-dialog-tiers.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/window-dialogs.e2e.js`; `tests/utility-dialog-first-paint.e2e.js`. |
 | Validation | 2026-11-04: `tests/window-content-dialogs.e2e.js` and the Account, Admin and Snapshots checks in `tests/dialog-opening-layout.e2e.js`, Chromium at 1440×900 and 390×844. |
 | Rollback path | In `user.js`, remove the three option spreads and `tier: 'window'`, move `renderUsers()` and `renderSnapshots()` back after `callGenericPopup()`, drop `loadAdminPanelStyles()`. Revert the marked hunks in `admin.html`, `snapshotsView.html`, `accounts.css` and the `userProfile.html` layout; keep its two popup buttons removed (the Data & Security Export entry needs that). |
-| Last reviewed | 2026-11-28, PR #1033 (the Admin Window waits for the entity list sheet). |
+| Last reviewed | 2026-12-14, startup module budget reclaim. |
 | Owner | UI overhaul integrator. |
 
 ### Swipe Selection Window
@@ -302,21 +302,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-11-18: root and `tests/` lint, full unit run, budgets, contracts, design rules, `tests/frontend-performance.e2e.js`, related run, the five audit surfaces, extensions inventory, `tests/window-dialogs.e2e.js`. |
 | Rollback path | Remove the marked imports and calls: `adoptSummarizeSettings`, `adoptImageGenerationSettings`, `adoptQuickReplyRow`, `adoptQuickReplySetLink`, `adoptQuickReplySetPicker` and the `adaptRegexEditor` import in `regex/index.js`. Restore the listed stylesheets and templates from `refs/remotes/upstream/release`. Delete `regex/sillybunny-editor.js`. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 10.1c). |
-| Owner | UI overhaul integrator. |
-
-### `public/scripts/extensions/regex/index.js` - chat reload after a regex change
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/extensions/regex/index.js` [`reloadChatIfOpen()`; its six uses in place of `reloadCurrentChat()`: delete a script, allow embedded scripts, delete every script of a type, reorder, and the scoped and preset toggles] |
-| Area | Regex extension: redrawing the chat after a script change. |
-| Divergence reason | Upstream reloads the chat after these changes even when none is open, which refetches the whole character list and redraws the neutral screen for nothing. Upstream guards only `applyPreset`. |
-| Target seam | None: one local helper in the file. |
-| Adapter shape | `reloadChatIfOpen()` calls `reloadCurrentChat()` only when `getCurrentChatId()` returns a chat. The call sites that already check for an open chat stay as they are. |
-| Protecting tests | `tests/regex-preset-reload-guard.test.js`. |
-| Validation | 2026-12-09: the guard test, which also fails on a new unguarded call, and root lint. |
-| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()` and delete the helper. No saved data changes. |
-| Last reviewed | 2026-12-09, six unguarded chat reloads. |
 | Owner | UI overhaul integrator. |
 
 ### The Regex, Quick Reply, Summarize and Vector Storage extensions - settings rows and script rows
@@ -473,15 +458,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/token-counter/index.js` [`tokenCounterOptions()` spread]; `public/scripts/extensions/token-counter/style.css` [marked rules]; `public/scripts/samplerSelect.js` [`adaptSamplerSelectList()` call]; `public/scripts/power-user.js` [`adaptDebugMenu()` import and call]; `public/scripts/data-maid-dialog.js` [Data Maid dialog code split out of upstream's `data-maid.js`; port upstream changes to that dialog here]; `public/scripts/templates/dataMaidCategory.html` [category as an expander row, with no upstream drawer classes and no `Show or Hide Files` label]; `public/scripts/templates/dataMaidDialog.html` [marked hunks]; `public/css/data-maid.css` [marked rules]; `public/style.css` [`data-maid.css` import cache key]; `public/index.html` [`style.css` cache key] |
+| File | `public/scripts/extensions/token-counter/index.js` [`tokenCounterOptions()` spread]; `public/scripts/extensions/token-counter/style.css` [marked rules]; `public/scripts/samplerSelect.js` [`adaptSamplerSelectList()` call]; `public/scripts/power-user.js` [`adaptDebugMenu()` lazy import and call]; `public/scripts/data-maid-dialog.js` [Data Maid dialog code split out of upstream's `data-maid.js`; port upstream changes to that dialog here]; `public/scripts/templates/dataMaidCategory.html` [category as an expander row, with no upstream drawer classes and no `Show or Hide Files` label]; `public/scripts/templates/dataMaidDialog.html` [marked hunks]; `public/css/data-maid.css` [marked rules]; `public/style.css` [`data-maid.css` import cache key]; `public/index.html` [stylesheet keys, see the "stylesheet cache keys" entry] |
 | Area | Token Counter, sampler visibility, Data Maid and viewer, Debug Menu. |
 | Divergence reason | Upstream opens these tools as popups with loose checkboxes and buttons. SillyBunny presents them as Windows with shared rows, so long lists scroll, switches sit at the row end and destructive Data Maid actions default to Cancel. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/window-tools-dialogs.js` (`tokenCounterOptions`, `adaptSamplerSelectList`, `adaptDebugMenu`); shared Popup frame and row factories. |
 | Adapter shape | Token Counter, sampler visibility, debug actions and Data Maid results keep their sources of truth. The adapter adopts sampler checkboxes and delegated debug action nodes and sets explicit Window tiers; the Popup frame pushes nested Window and Dialog pages. Data Maid keeps its `dataMaid*` classes, action nodes and translation keys; delete confirmations default to Cancel. The results list is one boxed list (`.dataMaidResultsList.ds-pref-group`). Each category is a closed expander row (`.ds-row-expander`, bound by `adoptExpanderRow()` from `sillybunny-editor/rows.js`), and its toggle holds the name, the description and the totals. A refused delete keeps the rows and shows the error toast. A delete that succeeds updates the totals, releases row ids (`releaseRowIds()`) and moves focus to a neighbouring row, else to Scan. The category template has no upstream drawer classes, so the global `.inline-drawer-toggle` handler does not reach it. `setupDialogUI()` builds a banner with `createBanner()` from the two warning lines and removes the template header. `frameHeader()` puts Scan in `.sb-dialog__header-end` before Close and the banner under the header bar. `open()` awaits `loadBannerStyles()`. Scan is disabled while a report loads. The warning's English text is newer than its translation keys, which stay. The Extensions manager keeps its Window tier and row identities. |
 | Protecting tests | `tests/unit/window-tools-dialogs.test.js`; `tests/unit/data-maid-dialog-rows.test.js` (expander rows, focus, refused delete); `tests/window-tools-dialogs.e2e.js` (Scan in the header bar, banner outside the body, toggle name; destructive actions intercepted); `tests/unit/sillybunny-dialog-responses.test.js` (delete confirmations default to Cancel); `tests/dialog-opening-layout.e2e.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/sillybunny-backend-settings.e2e.js`; `tests/startup-on-demand.e2e.js`. |
 | Validation | 2026-12-06: root and `tests/` lint, budgets, contracts, design rules, `data-maid-dialog-rows.test.js`, related unit suites, Chromium E2E (`window-tools-dialogs`, `dialog-opening-layout`, `startup-on-demand`, `focus-rings-dialog-order`, `dialogs-accessibility`). |
-| Rollback path | Remove the `tokenCounterOptions()` spread, the `adaptSamplerSelectList()` call and the `adaptDebugMenu()` call. Revert the marked hunks in `data-maid-dialog.js`, the two Data Maid templates and `data-maid.css`, and bump the `style.css` and `data-maid.css` cache keys. Delete the Token Counter rules and the added tests. No stored data changes. |
-| Last reviewed | 2026-12-06, Data Maid expander rows, banner and header Scan. |
+| Rollback path | Remove the `tokenCounterOptions()` spread, the `adaptSamplerSelectList()` call and the `adaptDebugMenu()` call. Revert the marked hunks in `data-maid-dialog.js`, the two Data Maid templates and `data-maid.css`, and run `npm run stamp:css`. Delete the Token Counter rules and the added tests. No stored data changes. |
+| Last reviewed | 2026-12-14, startup module budget reclaim. |
 | Owner | UI overhaul integrator. |
 
 ### Window-tier account, override, editor and prompt adapters
@@ -492,11 +477,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Character overrides, maximized editor, prompt itemization, Custom Endpoint parameters. |
 | Divergence reason | Upstream shows these editors and viewers as plain popups that do not fit small screens. SillyBunny presents them in the shared Window with shared rows, so they scroll, fit phones and keep the on-screen keyboard clear of the text. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/window-content-dialogs.js`; shared Popup frame, rows and `bindKeyboardInset()`. |
-| Adapter shape | Existing scenario and YAML controls move into explicit Window content with their IDs and native attributes. Expanded text and itemization popups pass Window tiers; the frame's visual viewport inset is reused. The maximized editor's title (the source field's label, then its `h4` or `.ds-field-header`, then the heading of the group that holds it) also names its text area (`aria-label`). |
+| Adapter shape | `script.js` and `openai.js` load `window-content-dialogs.js` lazily on open, through `importOrReport()`, so a failed load shows one toast and the dialog does not open. Scenario and YAML controls move into Window content with their IDs and attributes. Expanded text and itemization popups pass Window tiers and reuse `bindKeyboardInset()`. The maximized editor title (source label, `h4` or `.ds-field-header`, then group heading) also sets `aria-label`. |
 | Protecting tests | `tests/unit/window-content-dialogs.test.js`; `tests/window-content-dialogs.e2e.js` (snapshot restore and account writes intercepted); `tests/expanded-editor-touch.e2e.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/window-dialogs.e2e.js`; `tests/misc-form-dialogs.e2e.js`; `tests/character-editor-rendering.e2e.js`; `tests/prompt-manager-characterization.e2e.js`; `tests/sillybunny-backend-settings.e2e.js`. |
 | Validation | 2026-10-22: root lint, `git diff --check`, `npm run check:frontend-budgets`, full Jest, Chromium e2e of `window-content-dialogs`, `expanded-editor-touch`, dialog tiers and popup scroll. |
 | Rollback path | Remove the `scenarioOverrideOptions()` spread in `script.js`, and the `customEndpointParametersOptions()` spread in `openai.js`. Remove the `tier: 'window'` options and titles under a `SillyBunny:` marker in `itemized-prompts.js` and `chats.js`. Drop `tests/unit/window-content-dialogs.test.js` and `tests/window-content-dialogs.e2e.js`. |
-| Last reviewed | 2026-11-16, UI polish sweep (task 6.9). |
+| Last reviewed | 2026-12-14, startup module budget reclaim. |
 | Owner | UI overhaul integrator. |
 
 ### Window-tier media adapters
@@ -597,11 +582,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Utility forms: Recent Chats, persona, regex import, Quick Reply, scrapers, icon picker. |
 | Divergence reason | Upstream builds these small forms as popups with loose labels, checkboxes and numeric inputs that overflow on phones. SillyBunny adopts the same inputs into shared rows, so each form scrolls in one body and keeps its IDs, values and validation. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/utility-dialogs.js` (`utilityFormOptions`, `regexImportOptions`, `quickReplyTransferOptions`, `scraperDialogOptions`, `iconPickerOptions`). |
-| Adapter shape | Each caller spreads an adapter options function into its Popup and calls cleanup `onClose`. Source controls, IDs, native handlers, `mainInput`/`inputResults` and upstream validation stay. Quick Reply Copy is a custom response appended after the main one, so Transfer stays default; `QuickReplySet.js` loads the transfer adapter lazily. Icon search stays in the body. `clearContent` keeps its Alert heading. YouTube's post-close language-listener timing stays. |
+| Adapter shape | Each caller spreads an adapter options helper into its Popup and calls cleanup `onClose`; `QuickReplySet.js` loads `utility-dialogs.js` lazily. Source controls, IDs, native handlers, `mainInput`/`inputResults` and upstream validation stay. Quick Reply Copy appends after Transfer, so Transfer stays default. Icon search stays in the body. `clearContent` keeps its Alert heading. YouTube's post-close listener timing stays. |
 | Protecting tests | `tests/unit/utility-dialogs.test.js`; `tests/utility-dialogs.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/utility-dialog-first-paint.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/misc-form-dialogs.e2e.js`; `tests/persona-editor.e2e.js`; `tests/character-list.e2e.js`; `tests/quick-reply-bar-layout.e2e.js`; `tests/sillybunny-dialog-tiers.e2e.js`. |
 | Validation | 2026-11-04: `tests/utility-dialogs.e2e.js` and the utility checks of `tests/dialog-opening-layout.e2e.js` in Chromium at 1440×900 and 390×844. |
 | Rollback path | Remove the `utilityFormOptions()`, `regexImportOptions()`, `quickReplyTransferOptions()`, `scraperDialogOptions()` and `iconPickerOptions()` spreads and their `onClose` calls in the listed files. Delete the marked rules in `quick-reply/style.css`. Drop `tests/unit/utility-dialogs.test.js` and `tests/utility-dialogs.e2e.js`. |
-| Last reviewed | 2026-11-05, PR #870. |
+| Last reviewed | 2026-12-14, startup module budget reclaim. |
 | Owner | UI overhaul integrator. |
 
 ### Miscellaneous form dialogs - shared content rows
@@ -612,11 +597,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Creator Notes CSS, external media, AI Custom CSS, screenshot range, extension install, account forms. |
 | Divergence reason | Upstream builds these forms as popups with raw radios and inputs. SillyBunny adopts the same controls into shared rows, so they fit phones and scroll in one body while keeping their IDs, values and native events. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/misc-dialogs.js` (`creatorStylesPreferenceOptions`, `externalMediaOptions`, `customCssAiOptions`, `messageScreenshotOptions`, `installExtensionOptions`, `switchBranchOptions`, `accountFormOptions`). |
-| Adapter shape | Each caller spreads an adapter options function into its Popup. Source inputs, native events, IDs, password types and autocomplete stay; radios are adopted, not mirrored. URL/branch and screenshot inputs move into the body; `mainInput` and `inputResults` stay. Screenshot rows keep `parseInt` semantics with no new clamping. Reset and delete affirmatives default to Cancel. `script.js` composes the adapter's `onOpening` with its own start-field focus, and waits for the previous screenshot dialog's `show()` before it builds the next (fixed IDs would exist twice). |
+| Adapter shape | Callers load `misc-dialogs.js` lazily on open and spread its options into Popup. Source inputs, native events, IDs, password types and autocomplete stay; radios are adopted, not mirrored. URL/branch and screenshot inputs move into the body; `mainInput` and `inputResults` stay. Screenshot rows keep `parseInt` semantics with no new clamping. Reset and delete affirmatives default to Cancel. `script.js` composes `onOpening` with start-field focus and waits for the prior screenshot dialog's `show()` before building the next (fixed IDs would exist twice). A failed load goes through `importOrReport()` and the dialog does not open. |
 | Protecting tests | `tests/unit/misc-dialogs.test.js`; `tests/misc-form-dialogs.e2e.js`; `tests/message-screenshot.e2e.js` (no two screenshot forms when reopened while closing); `tests/utility-dialog-first-paint.e2e.js`; `tests/unit/popup-contract.test.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/preset-lorebook-dialogs.e2e.js`; `tests/connection-manager-dialogs.e2e.js`. |
 | Validation | Root lint, full Jest, frontend budgets, Chromium e2e at 1440×900 and 390×844 with intercepted settings, extension and account writes. |
 | Rollback path | Remove the seven `*Options()` spreads in `chats.js`, `power-user.js`, `script.js`, `extensions.js` and `user.js`. Remove the Cancel defaults on the reset and delete confirmations. Drop `tests/unit/misc-dialogs.test.js` and `tests/misc-form-dialogs.e2e.js`. |
-| Last reviewed | 2026-11-18, UI polish sweep (task 7.16). |
+| Last reviewed | 2026-12-14, startup module budget reclaim. |
 | Owner | UI overhaul integrator. |
 
 ### Preset and lorebook dialogs - shared content rows
@@ -627,11 +612,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Preset import, export and deletion; lorebook import, sorting and assignment. |
 | Divergence reason | Upstream shows these choices as popups with raw checkboxes and selects. SillyBunny builds shared rows from the same controls, with Select All only for long lists, so they fit phones while writes and persistence stay upstream. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js` (`presetChoicesOptions`, `embeddedLorebookOptions`, `lorebookSortingOptions`, `lorebookSelectOptions`). |
-| Adapter shape | Each caller spreads an adapter options function into its Popup. Native choices are prepared before Popup construction; Select All shows above five candidates and is excluded from preset results. Sorting inputs move into the content in `onOpening` without changing `inputResults`. Lorebook selects are mirrored; desktop Select2 initialisation stays. Final preset deletion defaults to Cancel. `script.js` binds the two select handlers in `onOpening` and sets up Select2 in `onOpen`; the shared row hides its container. Writes, sorting, imports and persistence stay upstream. |
+| Adapter shape | Callers load `preset-lorebook-dialogs.js` lazily on open and spread its options into Popup. Native choices prepare before Popup construction; Select All shows above five candidates and is excluded from preset results. Sorting inputs move in `onOpening` without changing `inputResults`. Lorebook selects mirror; desktop Select2 stays. Final preset deletion defaults to Cancel. `script.js` binds the two select handlers in `onOpening` and sets up Select2 in `onOpen`; the row hides its container. Writes, sorting, imports and persistence stay upstream. A failed load goes through `importOrReport()` and the dialog does not open. |
 | Protecting tests | `tests/unit/preset-lorebook-dialogs.test.js`; `tests/unit/sillybunny-editor-rows.test.js`; `tests/unit/popup-contract.test.js`; `tests/preset-lorebook-dialogs.e2e.js`; `tests/frontend/WorldInfoSorting.e2e.js`; `tests/world-info-editor.e2e.js`; `tests/persona-editor.e2e.js`; `tests/popup-opening-listeners.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/utility-dialog-first-paint.e2e.js`. |
 | Validation | 2026-11-04: `tests/preset-lorebook-dialogs.e2e.js` and the preset and lorebook checks of `tests/dialog-opening-layout.e2e.js` in Chromium at 1440×900 and 390×844. |
 | Rollback path | Remove the `presetChoicesOptions()` spread in `preset-manager.js`, the `embeddedLorebookOptions()` and `lorebookSortingOptions()` calls in `world-info.js`, and the `lorebookSelectOptions()` calls in `script.js`, `personas.js` and `world-info.js`. Remove the Cancel default on final preset deletion. Drop `tests/unit/preset-lorebook-dialogs.test.js` and `tests/preset-lorebook-dialogs.e2e.js`. |
-| Last reviewed | 2026-12-09, select handlers bind in `onOpening`. |
+| Last reviewed | 2026-12-16, merge of the staging train (lazy dialog load; select handlers bind in `onOpening`). |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js` and `style.css` - profile dialog rows
@@ -653,7 +638,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/popup.js` [`framePopup` import; `tier`, `title`, `size`, `onOpening` options; `this.sbFrame` with `opened()` after `showModal()`, `closing()`, `dispose()`]; `public/css/popup.css` [marked cascade overrides for sizing and hidden overflow]; `public/css/popup-safari-fix.css` [Chat History height rules only] |
+| File | `public/scripts/popup.js` [`framePopup` import; `tier`, `title`, `size`, `onOpening` options; `this.sbFrame` with `opened()` after `showModal()`, `closing()`, `dispose()`]; `public/css/popup.css` [marked cascade overrides for sizing and hidden overflow; `@import` keys, see the "stylesheet cache keys" entry]; `public/css/popup-safari-fix.css` [Chat History height rules only] |
 | Area | Popup lifecycle and dialog presentation. |
 | Divergence reason | Upstream Popup clips content with fixed heights and hidden overflow, so long dialogs cannot scroll. SillyBunny frames each Popup as an Alert, Dialog or Window through one small hook, with one scrolling body and a sheet on phones. The Popup API and results stay the same. |
 | Target seam | `public/scripts/sillybunny-editor/popup-frame.js` (`framePopup`, `runOpening`); `public/scripts/sillybunny-editor/page-chain.js`; `public/scripts/sillybunny-editor/dialog.js`; tier CSS in `public/css/sillybunny-theme.css`. |
@@ -661,7 +646,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/unit/popup-contract.test.js`; `tests/unit/sillybunny-popup-frame.test.js`; `tests/unit/sillybunny-dialog.test.js`; `tests/unit/sillybunny-page-chain.test.js`; `tests/popup-scroll.e2e.js`; `tests/sillybunny-dialog-frame.e2e.js` (page chains); `tests/window-dialogs.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/utility-dialog-first-paint.e2e.js` (also in the WebKit config). |
 | Validation | 2026-11-05: lint, focused and full Jest, frontend budgets, dialog, Window, tier, scroll and Manager Chromium e2e; first-paint spec in Chromium and WebKit. Firefox not run. |
 | Rollback path | In `popup.js`, remove the `framePopup` import, the `tier`, `title`, `size` and `onOpening` options with typedefs, the `this.sbFrame = framePopup(...)` call and the `opened()`, `closing()`, `dispose()` calls; rename `onOpening` to `onOpen` in callers. Delete `popup-frame.js` and `page-chain.js` after every adapter is gone; drop `tests/unit/sillybunny-popup-frame.test.js` and `tests/sillybunny-dialog-frame.e2e.js`; update `tests/unit/popup-contract.test.js`. |
-| Last reviewed | 2026-11-05, PR #870. |
+| Last reviewed | 2026-12-11, `build/content-stamped-css-cache-keys`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js` and `public/scripts/user.js` - destructive Popup defaults
@@ -683,15 +668,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [exported compatibility functions that delegate to the lifecycle module; the Show More and Show Newer buttons in a `role="article"` host (`ensureChatHistoryWindowControl`, `removeChatHistoryWindowControl`, `showMoreMessages`, `showNewerMessages`); `scrollChatElementToBottom` (`shouldHoldChatAtTop()` early return); `chatRenderLifecycleRolloutCache` and `globalThis.__sbResetChatRenderLifecycleRolloutCache`]; `public/scripts/RossAscends-mods.js` [resize compensation skips while `shouldHoldChatAtTop()`]; `public/style.css` [`content-visibility: auto` on laid-out history] |
+| File | `public/script.js` [exported compatibility functions that delegate to the lifecycle module; the Show More and Show Newer buttons in a `role="article"` host (`ensureChatHistoryWindowControl`, `removeChatHistoryWindowControl`, `showMoreMessages`, `showNewerMessages`); `scrollChatElementToBottom` (`shouldHoldChatAtTop()` early return); `chatRenderLifecycleRolloutCache` and `globalThis.__sbResetChatRenderLifecycleRolloutCache`; `chatScroll`; the readers and writers of upstream's `scrollLock`: `StreamingProcessor` stream start (`chatScroll.streamStarted()`) and stream progress (`chatScroll.streamProgress()`, called at the start of `onProgressStreaming`, and the function that it returns, called at its end); the init `chatScroll.attach()` call; `clearChat` (`chatCleared()`); the `pagehide` `chatScroll.dispose()`]; `public/scripts/RossAscends-mods.js` [resize compensation skips while `shouldHoldChatAtTop()`]; `public/style.css` [`content-visibility: auto` on laid-out history] |
 | Area | Chat lifecycle. |
 | Divergence reason | SillyBunny adds mobile batching, bottom pinning, manual-scroll suppression, long-chat anchoring, streaming DOM throttles, `#167` scroll stability and `#911` off-screen message skipping (`content-visibility`; swipe refreshes that touch only changed buttons). |
 | Target seam | `public/scripts/chat-render-lifecycle/`; `public/scripts/sillybunny-home/greeting-art-opening.js` (`shouldHoldChatAtTop`) for the greeting picture's opening hold. |
-| Adapter shape | `script.js` keeps the exported compatibility functions and delegates initial-load bottom landing, scroll decisions, scheduling, scroll intent and state, anchoring, off-screen tracking and update batching to the lifecycle module. `scrollChatElementToBottom` returns early while `shouldHoldChatAtTop()` holds a greeting-only Reisen or Tewi chat at its top; `force` does not skip it. The resize compensation in `RossAscends-mods.js` skips while held. The hold ends on a second message, user scroll input, a native scroll from the top, or 3 s. `script.js` creates one `createChatRenderLifecycleRolloutCache()` from `rollout-guard.js`, binds `isChatRenderLifecycleRolloutEnabled` to its `isEnabled` and sets the global to its `reset`. |
-| Protecting tests | `tests/chat-render-lifecycle-script-wiring.test.js` (the Show More button stands in an article); `tests/chat-render-lifecycle-mobile-scroll-wiring.test.js` (touch window, pins, streaming throttle); `tests/chat-render-lifecycle-load-lock-wiring.test.js` (load settle delays, scroll lock); `tests/chat-render-lifecycle-viewport-wheel-wiring.test.js` (wheel routing, viewport hold, batch size, listener order); `tests/chat-render-lifecycle-inline-edit-wiring.test.js`; `tests/chat-render-lifecycle-rollout-wiring.test.js` (rollout switch); `tests/chat-scroll-regressions.e2e.js`; `tests/chat-send-scroll.e2e.js`; `tests/unit/sillybunny-greeting-art-opening.test.js` (hold, release paths, wiring guards); `tests/greeting-art.e2e.js` (opens at top; releases). |
-| Validation | 2026-12-08: root lint, full unit suite, frontend budgets; `chat-scroll-regressions`, `chat-send-scroll`, `mobile-message-edit` and `chat-scroll-state-machine` e2e in Chromium. Not run: WebKit, a real phone. |
-| Rollback path | Disable affected lifecycle routes with the permanent device-local kill switch while the routed implementation is corrected. |
-| Last reviewed | 2026-12-08, PR #1111 (scroll timing tests, rollout cache move). |
+| Adapter shape | `script.js` keeps the exported compatibility functions and delegates initial-load bottom landing, scroll decisions, scheduling, scroll intent and state, anchoring, off-screen tracking and update batching to the lifecycle module. `scrollChatElementToBottom` returns early while `shouldHoldChatAtTop()` holds a greeting-only Reisen or Tewi chat at its top; `force` does not skip it. The resize compensation in `RossAscends-mods.js` skips while held. `script.js` creates the rollout cache (`isChatRenderLifecycleRolloutEnabled`, the global reset), `chatScroll` (`createChatScrollGuard()`: the scroll flags, upstream's `scrollLock` among them, the load lock, manual-scroll suppression and the pins), which also binds the `#chat` and shell wheel listeners and owns the scroll handler. |
+| Protecting tests | `tests/chat-render-lifecycle-script-wiring.test.js` (delegation, unload; the Show More button stands in an article); `tests/chat-render-lifecycle-mobile-scroll-wiring.test.js` (touch window, pins); `tests/chat-render-lifecycle-load-lock-wiring.test.js` (load lock, scroll lock); `tests/chat-render-lifecycle-viewport-wheel-wiring.test.js` (listener order, wheel, viewport); `tests/chat-render-lifecycle-rollout-wiring.test.js` (rollout switch); `tests/chat-render-lifecycle-keyboard-viewport-wiring.test.js` (keyboard open); `tests/chat-render-lifecycle-tap-grace-wiring.test.js` (tap grace); `tests/chat-render-lifecycle-stream-progress-wiring.test.js` (chunk follow); `tests/chat-render-lifecycle-stream-start-wiring.test.js` (stream start); `tests/unit/sillybunny-greeting-art-opening-wiring.test.js` (opening hold). |
+| Validation | 2026-12-13: lint, full unit suite, budgets, start-up count; scroll, keyboard and viewport e2e in Chromium. Not run: WebKit e2e, a real phone. |
+| Rollback path | Disable affected lifecycle routes with the permanent device-local kill switch while the routed implementation is corrected. Reverting `chatScroll` itself requires restoring the inline scroll flags and `#chat` listeners in `public/script.js` from git. |
+| Last reviewed | 2026-12-13, chat-scroll seam close-out. |
 | Owner | Refactor integrator. |
 
 ### `public/script.js` - generation lifecycle
@@ -708,21 +693,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Revert the lifecycle calls in `script.js`; keep the provider and prompt paths. For the chunk, remove the two `if (!isContinue)` conditions after the `applyMainGenerationOutputInterceptors()` calls; auto-continue then repeats a continuation that adds no text until Stop. No cleanup needed. |
 | Last reviewed | 2026-11-12, issue #972. |
 | Owner | Refactor integrator. |
-
-### `public/script.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js`, `src/util.js`, `src/endpoints/backends/chat-completions.js`, `src/endpoints/backends/text-completions.js`, `src/endpoints/anthropic.js`, and `src/endpoints/google.js` - provider request errors
-
-| Field | Value |
-| --- | --- |
-| File | `public/script.js` [`onError`; error branch of `Generate`]; `public/scripts/openai.js` [failure paths; `tryParseStreamingError` returns a boolean]; `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js` [failure paths]; `src/util.js` [`getRelayedStatus()`; `forwardFetchResponse`: `X-Upstream-Status`]; `src/endpoints/backends/chat-completions.js` [non-streaming error bodies; `getRelayedStatus()` on every non-streamed error status, in `sendClaudeRequest()`, `forwardResponsesApiStream()`, `forwardInteractionStream()`]; `src/endpoints/backends/text-completions.js`, `src/endpoints/anthropic.js`, `src/endpoints/google.js` [`getRelayedStatus()` on the error status] |
-| Area | Generation lifecycle: failed provider requests. |
-| Divergence reason | Upstream shows only the HTTP reason phrase, so a bad key, a missing model, a rate limit and an outage look alike. SillyBunny shows the provider's message with a hint for 401/403, 404, 429 and 5xx, and keeps the provider's status in `X-Upstream-Status` when a 401 maps to 400. |
-| Target seam | `public/scripts/sillybunny-request-errors.js` (error toast and hints); `public/scripts/sillybunny-provider-message.js` (finds the provider's sentence; the server imports it too). |
-| Adapter shape | Browser: one import and one `showRequestError(...)` or `createFailedResponseError(...)` call at each failed-response site in the seven browser files; `tryParseStreamingError` returns a boolean. Server: `getRelayedStatus()` in `src/util.js` maps a provider 401 to 400 and sends the provider's status in `X-Upstream-Status`; `forwardFetchResponse` and every route that sends a provider's error status call it (`chat-completions.js`, `text-completions.js`, `anthropic.js`, `google.js`); `chat-completions.js` puts the provider's message, at most 300 characters, in non-streaming error bodies. |
-| Protecting tests | `tests/sillybunny-request-errors.test.js`; `tests/sillybunny-request-error-sites.test.js`; `tests/util.test.js`; `tests/nai-settings.test.js`; `tests/sillybunny-conversation-core-generation-regressions.test.js`; `tests/request-errors.e2e.js`; `tests/provider-contract-chat-completions.test.js`; `tests/provider-contract-text-completions.test.js`; `tests/provider-contract-anthropic.test.js`; `tests/lower-risk-speech-contract.test.js`. |
-| Validation | 2026-11-04: lint, focused and full unit suites, frontend budgets, `tests/request-errors.e2e.js` 10/10 on a Bun server. |
-| Rollback path | Restore the original failure handling at each site that calls `showRequestError()` or `createFailedResponseError()`. Restore the three `toastr.error` branches in `tryParseStreamingError`. Remove `getRelayedStatus()` and its calls, so that the provider's status passes unchanged, and the provider message from the `chat-completions.js` error bodies. Delete the two seam files. No saved data changes. |
-| Last reviewed | 2026-12-09, phase 5 fix f1: one 401 rule for every route. |
-| Owner | Generation lifecycle owner. |
 
 ### `public/script.js` and `public/scripts/openai.js` - Send and Connect feedback without a connection
 
@@ -761,7 +731,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/script.js` [`stopGeneration()`; `StreamingProcessor.finalizeStoppedMessage()`; `#isOriginMessage()` split from `#isCurrent()`; the `#isCurrent()` guard in the `generate()` loop; `pagehide` handler] |
 | Area | Generation lifecycle and chat persistence. |
 | Divergence reason | SillyBunny finishes and saves a reply that Stop interrupts. Stop clears `streamingProcessor` before `Generate()` reaches `onFinishStreaming()`, so a reply stopped in reasoning would stay on Thinking, and one stopped in its text would be lost on reload. A stream that another run, chat or swipe replaced stops writing. |
-| Target seam | `none yet`: the steps use private `StreamingProcessor` state. `public/scripts/generation-lifecycle/` keeps the stop decision. |
+| Target seam | `none: permanent hook` (the steps use private `StreamingProcessor` state). `public/scripts/generation-lifecycle/` keeps the stop decision. |
 | Adapter shape | `stopGeneration()` calls `finalizeStoppedMessage()` after `onStopStreaming()`, without awaiting. The method removes `extra[GENERATION_PLACEHOLDER_KEY]`, applies pending reasoning, calls `reasoningHandler.finish()`, then `syncMesToSwipe()`, `updateMessageBlock()` and `saveChatConditional()`. It does not emit `MESSAGE_RECEIVED`. `#isOriginMessage()` stops it when the chat or the message changes. The `generate()` loop returns when `#isCurrent()` fails, not only on `isStopped` or an abort. `pagehide` calls only `onStopStreaming()`. |
 | Protecting tests | `tests/story-mode-request-controls.test.js` (Stop during reasoning; chat change after Stop); `tests/server-generation-commit.e2e.js` (Stop during reasoning); `tests/generation-lifecycle-wiring.test.js`; `tests/pathfinder-streaming-origin.test.js`; `tests/resumable-generation-frontend.test.js`. |
 | Validation | 2026-10-29: root and `tests/` lint, focused and full unit suites, frontend budgets, `server-generation-commit.e2e.js` on a Bun server at 1440x900 and 390x844. |
@@ -791,12 +761,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/script.js` [`StreamingProcessor.providerLengthFinish` set first in `#applyProseLimit()`; `warnsOnGenerationLengthFinish()` branch before each reasoning-only toast in `Generate()`]; `src/endpoints/backends/chat-completions.js` [`timeout: 0` on generateContent and Interactions fetches; `sendMakerSuiteRequest()` length finish and empty-reply error for `MAX_TOKENS` and `CONTINUATION`; `INTERACTION_CUT_OFF_STATUSES` in `transformInteractionToChatCompletion()`; `finishStream()` in `forwardInteractionStream()`]; `src/prompt-converters.js` [`getGemini3ThinkingLevel()`: `xhigh` and `max` send `high` on Gemini 4] |
 | Area | Generation lifecycle: Gemini finish reporting, fetch idle timeout, thinking levels. |
 | Divergence reason | SillyBunny tells the user when a Gemini reply stops at a token limit, because thinking counts against the output limit and a stopped reply looks finished or is saved blank. It keeps long thinking from hitting Bun's fetch idle timeout, and sends `high` for `xhigh` and `max` on Gemini 4. |
-| Target seam | `public/scripts/generation-request-controls.js` (finish checks). The server changes are `none yet`. |
+| Target seam | `public/scripts/generation-request-controls.js` (finish checks). The server changes are `none: permanent hook` (a fetch option, finish-status checks and one thinking-level branch in upstream backend functions). |
 | Adapter shape | See File: the `providerLengthFinish` field and `warnsOnGenerationLengthFinish()` branches in `script.js`; the two `timeout: 0` options, the length finish and empty-reply error, `INTERACTION_CUT_OFF_STATUSES` and the final length chunk in `chat-completions.js`; the Gemini 4 branch in `getGemini3ThinkingLevel()`. |
 | Protecting tests | `tests/story-mode-request-controls.test.js`; `tests/google-model-request.test.js`; `tests/gemini-interactions.test.js`; `tests/prompt-converters.test.js`. |
 | Validation | 2026-11-04: lint, focused and full unit suites, frontend budgets, `server-generation-commit.e2e.js`, Bun and Node.js boots, browser replay against a local Gemini stub. |
 | Rollback path | Remove the two `warnsOnGenerationLengthFinish()` branches, `providerLengthFinish`, the cut-off handling in `chat-completions.js`, the two `timeout: 0` options and the Gemini 4 branch in `getGemini3ThinkingLevel()`. No persistent data. |
-| Last reviewed | 2026-11-04, Gemini long decode reporting fix. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Generation lifecycle owner. |
 
 ### `src/endpoints/backends/chat-completions.js` - Gemini long decode
@@ -836,12 +806,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/endpoints/chats.js` [`trySaveChat()` rotates the integrity token; normal and group save routes return it]; `public/script.js` [`applyQueuedChatIntegrity`, `rememberQueuedChatIntegrity`: store the returned token after saves]; `public/scripts/group-chats.js` [`applyQueuedGroupChatIntegrity`]; `public/scripts/extensions.js` [debounced metadata save checks `getChatGeneration()`] |
 | Area | Chat persistence and data-loss prevention. |
 | Divergence reason | SillyBunny rejects stale cross-device chat saves instead of last-write-wins overwrites that destroy newer messages. |
-| Target seam | `none yet`; keep the save-contract adapter minimal until chat persistence has a fork seam. |
+| Target seam | Client token queues in `script.js` and `group-chats.js`: `none yet`. Open question: move the near-identical queues into `public/scripts/chat-save-guard.js`, which holds two abort-reason helpers today? Token rotation in `trySaveChat()`: `none: permanent hook` (one step in the upstream save function). |
 | Adapter shape | `trySaveChat()` rotates chat metadata integrity; normal and group save routes return the new token; the client stores it in the active chat metadata after a successful save; debounced metadata saves are bound to the active chat generation. |
 | Protecting tests | `tests/chat-integrity-rotation.test.js`; manual two-instance stale-save smoke before release. |
 | Validation | 2026-08-11: `chat-integrity-rotation.test.js` and `chat-save-guard.test.js`, `node --check` of the four files, lint, Node.js and Bun server smoke. |
 | Rollback path | Revert the integrity rotation response contract and the client adoption to the earlier per-load integrity behaviour. |
-| Last reviewed | 2026-08-11, PR #754. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Bugfix integrator. |
 
 ### `src/endpoints/files.js`, `src/endpoints/chats.js`, `src/endpoints/groups.js`, `src/endpoints/vectors.js`, and `src/endpoints/assets.js` - user folder paths and route errors
@@ -851,34 +821,34 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/endpoints/files.js` [`/delete`, `/verify`]; `src/endpoints/chats.js` [`getGroupChatPath()`; `/search`, `/recent`; `/export`; `getChatInfo()`]; `src/endpoints/groups.js` [`hasValidChatIds()`; `/create`, `/edit`, `/delete`]; `src/endpoints/vectors.js` [`getIndex()`, `InvalidVectorFolderError`, `regenerateCorruptedIndexErrorHandler()`, `/purge`]; `src/endpoints/assets.js` [`validateAssetFileName()`; `/download`, `/delete`, `/character`] |
 | Area | Data Bank files, group chats, chat export, vector indexes, assets. |
 | Divergence reason | SillyBunny keeps user-supplied file, group chat, vector and asset paths inside their folders and answers bad input from the route itself. Upstream checks with a string prefix that accepts sibling folders, or not at all, and a throw in a stream or readline event crashes the server. |
-| Target seam | `none yet`. |
+| Target seam | `none: permanent hook` (path checks and 400 answers inside route handlers). |
 | Adapter shape | `files.js`: `/delete` and `/verify` use `isPathUnderParent()` instead of `startsWith()`. `chats.js`: `getGroupChatPath()` returns a path inside the group chats folder or null; `/search` and `/recent` skip a refused ID; `/export` runs in one `try`, answers 400 for a bad `file`, and awaits a promise that the read stream and readline settle, with `error` listeners on both; `getChatInfo()` reads `mes` only when it is a string. `groups.js`: `hasValidChatIds()` gives 400 on `/create` and `/edit`; `/delete` gives 400 for an `id` that is not a string or number. `vectors.js`: `getIndex()` throws `InvalidVectorFolderError` for an empty sanitised name; the error handler answers 400 and catches its own regeneration errors; `/purge` answers 400. `assets.js`: `validateAssetFileName()` refuses non-strings; the category is compared with `===`; `/character` answers 400 for a non-string `name`; `/download` uses `pipeline()` and its catch answers only when `response.headersSent` is false. |
 | Protecting tests | `tests/route-guards-scenarios.test.js`; `tests/route-guards-rows.test.js` (rows use the hostile file name harness in `tests/util/hostile-file-names-*.js`); `tests/base64-atomic-writes.test.js` (its `util.js` mock must export `isPathUnderParent`). |
 | Validation | 2026-11-05: the two route-guard suites and the suites that load these routers, lint, one request per guard on Bun 1.4.4 and Node 24.22.1 scratch servers. |
 | Rollback path | Revert the hunks in the five files. Delete `tests/route-guards-scenarios.test.js` and `tests/route-guards-rows.test.js`. Remove `isPathUnderParent` from the `util.js` mock in `tests/base64-atomic-writes.test.js`. No stored data or settings change. |
-| Last reviewed | 2026-11-05, user folder paths and route errors, with the asset routes. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `public/index.html`, `public/style.css`, `public/css/mobile-styles.css`, `public/script.js`, and `public/scripts/group-chats.js` - group chat branch creation
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`doNewChat()` passes `chatAlreadyPrepared`]; `public/scripts/group-chats.js` [`createNewGroupChat(groupId, { chatAlreadyPrepared })`; `getGroupChat(..., { newlyCreated })`; fresh-chat detection and member greeting before the first save; `applyFirstMessageSelectedEvent`]; `public/index.html` [`#group_add_greeting` in `#group_speaker_controls`]; `public/style.css` [`.group_speaker_controls` rule for `#group_add_greeting`]; `public/css/mobile-styles.css` [`#group_add_greeting` mobile rules] |
+| File | `public/script.js` [`doNewChat()` passes `chatAlreadyPrepared`]; `public/scripts/group-chats.js` [`createNewGroupChat(groupId, { chatAlreadyPrepared })`; `getGroupChat(..., { newlyCreated })`; fresh-chat detection and `groupSpeakerControls.seedFreshGreeting(group)` call]; `public/index.html` [`#group_add_greeting` in `#group_speaker_controls`]; `public/style.css` [`.group_speaker_controls` rule for `#group_add_greeting`]; `public/css/mobile-styles.css` [`#group_add_greeting` mobile rules] |
 | Area | Chat lifecycle and mobile shell. |
 | Divergence reason | The Start new chat menu already flushes saves and clears the chat, so the group branch creator must not run a second navigation-save guard that can abort and repaint the chat. New group branches need fresh integrity metadata, a member greeting before the first save, and a greeting action beside Speak Now. |
-| Target seam | `none yet`: group chat branch creation lives in the upstream-origin chat modules. |
-| Adapter shape | `doNewChat()` stays the stock menu adapter and passes `chatAlreadyPrepared`; standalone group creation stays guarded. `getGroupChat()` gets `newlyCreated` so validation trusts the active empty branch until its JSONL exists. Empty, untainted group chats start as fresh, with one member greeting seeded before the first save. `getGroupGreetingMember` emits `CHARACTER_FIRST_MESSAGE_SELECTED` for each member in turn, an empty one too, until one has text; a non-empty `output` goes through the AI-output regex and replaces the text and the first swipe. When the group or chat changes during the event, the greeting loop and fresh-chat load abort without saving. Add New Greeting emits too. |
-| Protecting tests | `tests/group-chat-greetings-qol.test.js` (the event, its payload, stale-load abort and a set `output`); `tests/group-chat-info.test.js`; `tests/chat-integrity-rotation.test.js` (static checks). |
-| Validation | 2026-12-11: `tests/group-chat-greetings-qol.test.js`, root and `tests/` lint, unit suite. |
-| Rollback path | Revert the state-based fresh-chat detection, option plumbing, `newlyCreated` hint and `applyFirstMessageSelectedEvent` greeting event path to restore the earlier `createNewGroupChat(groupId)` flow. |
-| Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
+| Target seam | `public/scripts/group-turn-routing.js` (`createGroupSpeakerControls` owns greeting seeding and `#group_add_greeting`). The `chatAlreadyPrepared` and `newlyCreated` options are `none: permanent hook` (options on upstream functions). |
+| Adapter shape | `doNewChat()` stays the stock menu adapter and passes `chatAlreadyPrepared`; standalone group creation stays guarded. `getGroupChat()` gets `newlyCreated` so validation trusts the active empty branch until its JSONL exists. Empty, untainted group chats call `groupSpeakerControls.seedFreshGreeting(group)` before the first save, abort when `freshGreeting.aborted` is true, and call `freshGreeting.emitEvents()` after `GROUP_CHAT_CREATED`. `createGroupSpeakerControls` owns member order, `CHARACTER_FIRST_MESSAGE_SELECTED` overrides, regex formatting, stale-load abort, and `#group_add_greeting`. |
+| Protecting tests | `tests/group-chat-greetings-qol.test.js`; `tests/group-turn-routing.test.js`; `tests/group-chat-info.test.js`; `tests/chat-integrity-rotation.test.js`. |
+| Validation | 2026-12-13: `group-chat-greetings-qol`, `group-turn-routing`, lint, full unit suite, `composer-bar-controls.e2e.js`. |
+| Rollback path | Revert the fresh-chat detection, option plumbing, `newlyCreated` hint, and `seedFreshGreeting` call in `group-chats.js`, and remove greeting seeding from `group-turn-routing.js`. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
 | Owner | Bugfix integrator. |
 
 ### `public/scripts/sillybunny-tabs.js` - shell chat controls, menu layout and character drawer (fork seam reference)
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/sillybunny-tabs.js` [`resolveTopbarFit()`, `fitTopbar()`, `observeTopbarFit()`; `SB_TOPBAR_GROUP_ORDER`; `createTopbarIconsOnlyRow()`; `syncSettingsPageActiveButton()`, `syncHomeButtonState()`; `buildTopBar()`, `stopProxyPointerPropagation()`, `syncCharacterShellTabs()`, `syncCharacterDrawerStateFromDom()`, `setActiveTab()`, `updateTopBarBrand()`, `updateShortcutButton()`, `initAll()` (calls `initRetiredKeys(...)`)]; `public/index.html` [`<script type="module" src="scripts/sillybunny-tabs.js">` and its `modulepreload` link] |
+| File | `public/scripts/sillybunny-tabs.js` [`resolveTopbarFit()`, `fitTopbar()`, `observeTopbarFit()`; `SB_TOPBAR_GROUP_ORDER`; `syncSettingsPageActiveButton()`, `syncHomeButtonState()`; `buildTopBar()`, `stopProxyPointerPropagation()`, `syncCharacterShellTabs()`, `syncCharacterDrawerStateFromDom()`, `setActiveTab()`, `updateTopBarBrand()`, `updateShortcutButton()`, `initAll()` (calls `initRetiredKeys(...)`)]; `public/scripts/sillybunny-tabs/interface-settings-ui.js` [`createTopbarIconsOnlyRow()`]; `public/index.html` [`<script type="module" src="scripts/sillybunny-tabs.js">` and its `modulepreload` link] |
 | Area | Mobile shell, top bar, chat navigation, Character Menu, preset/API sync. |
 | Divergence reason | The SillyBunny shell owns top and bottom navigation, chat controls, drawers and mirrored connection-profile controls. The top bar keeps every control clear at any width, with at most one active destination. Character Menu controls route through the canonical drawer. Retired rail storage keys stay for older builds and extensions. |
 | Target seam | `public/scripts/chat-render-lifecycle/` (chat scroll requests); `public/scripts/mobile-shell-lifecycle/` (drawer, nav, viewport); `public/scripts/preset-api-sync-lifecycle/` (active API and connection-profile mirror). No seam yet for Character Menu tab copy and canonical DOM targeting. |
@@ -938,7 +908,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/mobile-streaming.js` [pure policy helpers for smooth streaming, reduced DOM work, update intervals]; `public/script.js` [imports and calls: `getMobileStreamingBottomPinBehavior()`, `formatMobileStreamingPreview()`, `isAndroidStreamingPlatform()`, `getStreamingUpdateInterval()`, `shouldReduceStreamingDomWork()`]; `public/scripts/sse-stream.js` [`getEventSourceStream()`: `isSmoothStreamingEffectivelyEnabled()`]; `public/scripts/logprobs.js` [`isSmoothStreamingEffectivelyEnabled()` for `usingSmoothStreaming`]; `public/scripts/reasoning.js` [`ReasoningHandler.updateDom()`: `shouldRenderLiveReasoningContent()`, `getStreamingReasoningRenderInterval()`]; `public/scripts/power-user.js` [`ANDROID_STREAMING_SETTING_DEFAULTS` spread; `initializeAndroidStreamingSettings()` call in `loadPowerUserSettings()`] |
+| File | `public/scripts/mobile-streaming.js` [pure policy helpers for smooth streaming, reduced DOM work, update intervals]; `public/script.js` [imports and calls: `formatMobileStreamingPreview()`, `isAndroidStreamingPlatform()`, `getStreamingUpdateInterval()`, `shouldReduceStreamingDomWork()`]; `public/scripts/sse-stream.js` [`getEventSourceStream()`: `isSmoothStreamingEffectivelyEnabled()`]; `public/scripts/logprobs.js` [`isSmoothStreamingEffectivelyEnabled()` for `usingSmoothStreaming`]; `public/scripts/reasoning.js` [`ReasoningHandler.updateDom()`: `shouldRenderLiveReasoningContent()`, `getStreamingReasoningRenderInterval()`]; `public/scripts/power-user.js` [`ANDROID_STREAMING_SETTING_DEFAULTS` spread; `initializeAndroidStreamingSettings()` call in `loadPowerUserSettings()`] |
 | Area | Mobile streaming. |
 | Divergence reason | SillyBunny needs conservative streaming on iOS WebKit and an optional bypass of smooth streaming. |
 | Target seam | `public/scripts/chat-render-lifecycle/` consumes this policy; this file does not own DOM orchestration. |
@@ -946,7 +916,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/mobile-streaming.test.js`. |
 | Validation | Existing unit tests. No date recorded. |
 | Rollback path | Disable the conservative policy flags and keep the base streaming path. |
-| Last reviewed | 2026-05-26, refactor plan. |
+| Last reviewed | 2026-12-13, chat-scroll seam close-out. |
 | Owner | Refactor integrator. |
 
 ### `public/scripts/extensions.js` - extension boot lifecycle
@@ -1032,22 +1002,22 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Chat message rendering and settings. |
 | Divergence reason | SillyBunny renders chat Markdown with markdown-it by default and keeps Showdown as a user choice. Showdown 2.1.0 has had no release since April 2022 and renders nested emphasis, `#hashtag`, escaped underscores and unclosed code fences wrongly (issue `#955`). Upstream has only Showdown. |
 | Target seam | `public/scripts/markdown-engine.js` (`createMarkdownItConverter`, `normalizeMarkdownEngine`, `MARKDOWN_ENGINES`); `public/scripts/sillybunny-markdown-engine-row.js` (`presentMarkdownEngineRow`); `public/scripts/sillybunny-settings-content.js` (`#markdown_engine` in `message-display` rows). |
-| Adapter shape | `reloadMarkdownProcessor()` starts with a block: for every value except the exact `showdown` id, it sets `converter` to `createMarkdownItConverter({ markdownit, markdownItEmoji, markdownItCjkFriendly }, { getNonMarkdownStrings })` and returns it; Showdown runs the unchanged block. `power-user.js`: default `MARKDOWN_ENGINES.MARKDOWN_IT`; load sets `#markdown_engine` to the normalised value without writing it back and dispatches `input`; `change` stores the normalised value, calls `saveSettingsDebounced()` and `reloadMarkdownProcessor()`, then awaits `reloadCurrentChat()`. `index.html`: the labelled select, markdown-it first, subtitle unwritten, marked `data-sb-copy-placeholder`. `sillybunny-tabs.js` calls `presentMarkdownEngineRow()`, which wraps the hidden select in a toggle row. `lib.js` and `package.json` as in File. The markdown-it converter has the Showdown methods as no-ops that warn once each. |
+| Adapter shape | `reloadMarkdownProcessor()` starts with a block: for every value except the exact `showdown` id, it sets `converter` to `createMarkdownItConverter({ markdownit, markdownItEmoji, markdownItCjkFriendly }, { getNonMarkdownStrings })` and returns it; Showdown runs the unchanged block. `power-user.js`: default `MARKDOWN_ENGINES.MARKDOWN_IT`; load sets `#markdown_engine` to the normalised value without writing it back and dispatches `input`; `change` stores the normalised value, calls `saveSettingsDebounced()` and `reloadMarkdownProcessor()`, then awaits `reloadCurrentChat()`. `index.html`: the labelled select, markdown-it first, with its written subtitle. `sillybunny-tabs.js` calls `presentMarkdownEngineRow()`, which wraps the hidden select in a toggle row. `lib.js` and `package.json` as in File. The markdown-it converter has the Showdown methods as no-ops that warn once each. |
 | Protecting tests | `tests/markdown-engine.test.js`; `tests/markdown-engine-parity.test.js` (structure against Showdown); `tests/markdown-engine-wiring.test.js` (adapter, `lib.js` exports, setting, select, save-then-reload order); `tests/markdown-engine-converter-api.test.js` (Showdown methods); `tests/unit/sillybunny-markdown-engine-row.test.js`; `tests/script-export-surface.test.js`; `tests/markdown-engine.e2e.js` (choice, save, reload, unknown value). |
-| Validation | 2026-11-21: the seven unit suites, `markdown-engine.e2e.js`, suites that read the changed files as text, lint, `tests/` lint, frontend budgets; `lib.js` built through webpack on Node.js 24.22.1 and Bun 1.4.4. |
+| Validation | 2026-12-04: root and `tests/` lint, full unit run, `markdown-engine-wiring.test.js`, `sillybunny-markdown-engine-row.test.js`, and `markdown-engine.e2e.js`. |
 | Rollback path | Showdown as default: `normalizeMarkdownEngine()` returns markdown-it only for the exact `markdown-it` id; the `markdown_engine` default becomes `MARKDOWN_ENGINES.SHOWDOWN`; Showdown first in the select. Profiles that saved while markdown-it was the default keep `markdown-it`. Remove markdown-it: delete the block in `reloadMarkdownProcessor()`, the `power-user.js` default, load line and handler, the `index.html` select, the `sillybunny-tabs.js` call and import, the `sillybunny-settings-content.js` row, `sillybunny-markdown-engine-row.js`, the `lib.js` entries; remove the packages and regenerate both lockfiles. A saved `markdown_engine` value stays unread. |
-| Last reviewed | 2026-11-21, PR `#991`. |
+| Last reviewed | 2026-12-04, v2.0 placeholder replacement. |
 | Owner | Feature maintainer. |
 
 ### `public/index.html` - boot assets and settings copy
 
 | Field | Value |
 | --- | --- |
-| File | `public/index.html` [`script.js` tag with no `?v=`; Adwaita Sans/Mono preload and stylesheet links; `<!-- SillyBunny: favicons -->` block of four `rel="icon"` links; fork stylesheet cache keys and deferred loader keys; theme reset tooltip `Libadwaita Dark`; OOC retention settings copy; background transparency sliders (`#background_opacity`, `#background_blur`, `#sheld_blur_strength`)] |
+| File | `public/index.html` [`script.js` tag with no `?v=`; Adwaita Sans/Mono preload and stylesheet links; `<!-- SillyBunny: favicons -->` block of four `rel="icon"` links; stylesheet `?v=` keys (see the "stylesheet cache keys" entry); theme reset tooltip `Libadwaita Dark`; OOC retention settings copy; background transparency sliders (`#background_opacity`, `#background_blur`, `#sheld_blur_strength`)] |
 | Area | Settings and frontend boot. |
 | Divergence reason | `script.js` loads by its canonical URL: every module imports `../script.js` bare, so a `?v=` query would split the ES-module identity, evaluate it twice and register every delegated handler twice. SillyBunny also keeps the OOC retention copy true and exposes background transparency sliders without Moonlit Echoes. |
 | Target seam | `public/scripts/ooc-blocks.js` (retention); `public/css/sillybunny-chat-styles.css` and `public/scripts/power-user.js` (core transparency); `src/middleware/frontend-assets.js` (JS served with `Cache-Control: no-cache`). |
-| Adapter shape | Only static boot references and settings labels and tooltips change. `script.js` never carries `?v=`. Adwaita Sans and Mono links replace Figtree; saved `Figtree` values still load as a custom Google Font. Each fork stylesheet has one cache key at every call site and in its deferred loader (`login.html` loads `css/login.css` with a key, `style.css` with none). The favicon block links `img/sillybunny/logo-{16,32,48,64}.png`; the apple-touch links keep `img/apple-icon-*`. |
+| Adapter shape | Only static boot references and settings labels and tooltips change. `script.js` never carries `?v=`. Adwaita Sans and Mono links replace Figtree; saved `Figtree` values still load as a custom Google Font. Stylesheet `?v=` keys follow the "stylesheet cache keys" entry; `style.css` carries none. The favicon block links `img/sillybunny/logo-{16,32,48,64}.png`; the apple-touch links keep `img/apple-icon-*`. |
 | Protecting tests | `tests/script-module-identity.test.js`; `tests/frontend-assets.test.js`; `tests/ooc-blocks.test.js`; `tests/core-message-transparency.test.js`; `tests/mobile-css-budgets.test.js`; `tests/header-icon-button-parity.e2e.js`; `tests/in-chat-agents-list.e2e.js`; `tests/mobile-character-toggle-and-panels.e2e.js`; `tests/sillybunny-conversation-favicon-badge.test.js` (badge starts from the 32 px link); `tests/frontend-asset-middleware.test.js`. |
 | Validation | 2026-12-12: `stylesheet-cache-keys.test.js` passes; keys: theme `20261212a1`, paper theme `20261211p1`, `style.css` `20261211m1`, tabs `20261212m2`, mobile shell and mobile navigation `20261211k7`. |
 | Rollback path | Restore versioned `script.js` references, the earlier settings copy, and remove the transparency slider markup if cache behaviour or settings meaning regresses. Chat transparency CSS loading rolls back through `public/scripts/power-user.js`. |
@@ -1091,12 +1061,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/index.html` [`<link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-list.css?v=...">` placeholder] |
 | Area | Characters and Groups list stylesheet boot. |
 | Divergence reason | SillyBunny loads the Characters and Groups list stylesheet after startup, which upstream's static links do not. The placeholder and both loader URLs must carry the same cache key, or the browser keeps a stale stylesheet. |
-| Target seam | `public/scripts/dynamic-styles.js`; `public/scripts/sillybunny-character-list.js`; `public/scripts/sillybunny-tabs.js`. |
-| Adapter shape | The placeholder and both deferred loader URLs (`sillybunny-character-list.js`, `sillybunny-tabs.js`) carry the same cache version, so `loadStylesheetAsync` adopts the placeholder in place before `css/user.css`. |
+| Target seam | `public/scripts/dynamic-styles.js`; `public/scripts/sillybunny-character-list.js`; `public/scripts/sillybunny-settings-subpage-descriptors.js`. |
+| Adapter shape | The placeholder and both deferred loader URLs (`sillybunny-character-list.js`, `sillybunny-settings-subpage-descriptors.js`) carry the same cache version, so `loadStylesheetAsync` adopts the placeholder in place before `css/user.css`. |
 | Protecting tests | `tests/character-list.e2e.js` (Groups filter toolbar padding at desktop and mobile widths); `tests/unit/perf-compositor-scroll-and-preload.test.js`; `tests/unit/stylesheet-cache-keys.test.js`. |
 | Validation | Focused unit tests, `npm run check:frontend-budgets`, `npm run check:frontend-contracts`. No date recorded. |
-| Rollback path | Remove the deferred `<link>` for `sillybunny-character-list.css` and its `SillyBunny:` comments from `index.html`. The stylesheet then loads only through the two loaders; keep their keys equal when bumped. |
-| Last reviewed | 2026-12-06, `sillybunny-character-list.css` cache key (desktop top inset). |
+| Rollback path | Remove the deferred `<link>` for `sillybunny-character-list.css` and its `SillyBunny:` comments from `index.html`. The stylesheet then loads only through the two loaders; `npm run stamp:css` keeps their keys equal. |
+| Last reviewed | 2026-12-11, `build/content-stamped-css-cache-keys`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - mobile stylesheet media gates
@@ -1189,19 +1159,34 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-17, UI polish sweep (task 9.5a). |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/openai.js` and `public/scripts/textgen-models.js` - mobile OpenRouter selects
+### `public/scripts/openai.js` - model ID search fields and favorites
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [inline select picker block: `modelIdSearchControlState`, `sb-inline-select-picker-*` classes]; `public/scripts/textgen-models.js` [document `click` handler for `.select2-selection--multiple`] |
-| Area | Settings and mobile shell. |
-| Divergence reason | Touch browsers open Select2 search as a keyboard-only field. The OpenRouter and API model and provider selects must avoid it and keep their native select values and change handlers. |
-| Target seam | None yet. A future API settings UI helper can own reusable inline select rendering. |
-| Adapter shape | The inline picker is a thin DOM adapter around the existing `<select>` elements. It dispatches native `change` and `input` events, so the settings logic stays authoritative. |
-| Protecting tests | The OpenAI and textgen settings unit tests where they apply. Browser smoke of the OpenRouter model, provider and quantization menus on mobile, and Select2 parity on desktop. |
-| Validation | `node --check public/scripts/openai.js`, `node --check public/scripts/textgen-models.js`, `git diff --check`, mobile browser smoke of the OpenRouter model, provider and quantization menus. |
-| Rollback path | Remove the inline picker binding. Restore the Select2 and native select initialisation of the mobile branch. |
-| Last reviewed | 2026-06-02, PR #315 (mobile dropdown fix). |
+| File | `public/scripts/openai.js` [`openAIModelSearch` controller instance, its adapter calls, and `model_favorites` default], which upstream lacks; `public/index.html` [`#openai_model_id`, `#claude_model_id`, `#ai21_model_id`, `#makersuite_model_id`, `#vertexai_model_id`, `#perplexity_model_id`, `#cohere_model_id`, `#zai_model_id`, `#linkapi_model_id`, `#model_openai_favorite_toggle`] |
+| Area | Connections: the model ID field of the OpenAI, Claude and other API forms. |
+| Divergence reason | Upstream has a datalist model ID field for Custom only, and plain selects for the other APIs. SillyBunny gives each a model ID field that filters the select's options in a datalist, a Favorites group, and a star button with one favorites list per source, and per URL for Custom. |
+| Target seam | `public/scripts/openai-preset-utils.js` (`createOpenAIModelSearchController`, `getModelFavoritesForSource`, `setModelFavoritesForSource`, `ensureModelFavoritesStore`). |
+| Adapter shape | `openai.js` creates one `openAIModelSearch` controller with live `oai_settings` and `model_list` getters, `shouldUseNativeApiSelects`, and `getApiSelect2DropdownParent`, then calls its seven methods from `initOpenAI()`, `scheduleOpenAIUiRefresh()`, `saveModelList()`, `loadOpenAISettings()`, `onSettingsPresetChange()`, `onModelChange()`, `toggleChatCompletionForms()`, `setCustomEndpointPreset()`, and model-input handlers. All select rebuilding, datalist filtering, and favorite button state live in `openai-preset-utils.js`. |
+| Protecting tests | `tests/unit/openai-model-search.test.js`; `tests/openai-custom-favorites.test.js`; `tests/openai-preset-utils.test.js`; `tests/openai-status-reconnect.test.js`. |
+| Validation | 2026-12-13: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `openrouter-picker-touch.e2e.js`, `sillybunny-connections-layout.e2e.js`. |
+| Rollback path | Remove `openAIModelSearch`, its calls, and the `model_favorites` default from `openai.js`, remove `createOpenAIModelSearchController` from `openai-preset-utils.js`, and remove the ten `index.html` elements (`custom_model_id` is upstream). Saved `model_favorites` stay in settings. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
+| Owner | Refactor integrator and settings owner. |
+
+### `public/scripts/openai.js` and `public/scripts/textgen-models.js` - native API selects on phones and narrow windows
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`shouldUseNativeApiSelects()`, which upstream lacks; passed into `openAIModelSearch` and called in `initOpenAI()`, where it replaces upstream's `!isMobile()` before the Select2 setup]; `public/scripts/textgen-models.js` [`shouldUseNativeApiSelects()`; its call in `initTextGenModels()`, where it replaces upstream's `!isMobile()`] |
+| Area | Connections: Select2 on the model and provider selects of the API forms. |
+| Divergence reason | Select2's search field opens the soft keyboard on touch screens. Upstream drops Select2 only when `isMobile()` is true. SillyBunny also keeps the native selects in a window of 768px or less, where the select rows open the shared picker. |
+| Target seam | `none: permanent hook` (a one-line test that both files need before their own Select2 setup). |
+| Adapter shape | Each file holds a private `shouldUseNativeApiSelects()`, `isMobile() \|\| matchMedia('(max-width: 768px)').matches`, under a `SillyBunny:` marker. The Select2 setup of `initOpenAI()` and `initTextGenModels()` runs only when it is false, and `openAIModelSearch` receives it to skip Select2 on `#model_openai_select`. |
+| Protecting tests | `tests/unit/openai-model-search.test.js`; `tests/openrouter-providers.e2e.js`; `tests/nanogpt-controls.e2e.js`. |
+| Validation | 2026-12-13: root and `tests/` lint, full unit suite, `tests/openrouter-providers.e2e.js`, `tests/nanogpt-controls.e2e.js`. |
+| Rollback path | In both files, delete `shouldUseNativeApiSelects()` and restore `!isMobile()` before the Select2 setup of `initOpenAI()` and `initTextGenModels()`, and pass `isMobile` to `openAIModelSearch`. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
 | Owner | Refactor integrator and settings owner. |
 
 ### `public/scripts/openai.js`, `public/scripts/textgen-models.js`, and `public/scripts/horde.js` - model details for the Connections select rows
@@ -1234,21 +1219,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-14, UI polish sweep (task 4.16). |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/openai.js` - Chutes and Electron Hub model sort and group helpers
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/openai.js` [`chutesSortBy`, `appendElectronHubOptions`, `electronHubSortBy`, `electronHubGroupByVendor`; their calls in `saveModelList()`] |
-| Area | Chat Completion model lists of Chutes and Electron Hub. |
-| Divergence reason | This file keeps the sort, group and append helpers that SillyTavern had before #5536. Upstream (`82b64a45c`) replaced them with `sortModelsBy()`, `groupModelsByVendor()` and the shared `sort_models` and `group_models` settings. This file has not taken that change; history does not say why. |
-| Target seam | `none yet` |
-| Adapter shape | The four helpers equal upstream's before #5536 and have not changed since the first SillyBunny commit. `saveModelList()` calls them with `chutes_sort_models`, `electronhub_sort_models` and `electronhub_group_models`. A sync that takes #5536 replaces helpers, calls and per-source settings together. |
-| Protecting tests | None. No test loads these helpers. |
-| Validation | 2026-12-12: root and `tests/` lint, unit suite, `check:frontend-budgets`; no browser run. |
-| Rollback path | Replace the four helpers and their calls with upstream's `sortModelsBy()` and `groupModelsByVendor()`, and move the three per-source settings to the shared ones so saved presets keep working. |
-| Last reviewed | 2026-12-12, `test/marker-keys-stable` (marker added). |
-| Owner | UI overhaul integrator. |
-
 ### `public/scripts/openai.js` - impersonate first-person defaults
 
 | Field | Value |
@@ -1256,12 +1226,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/openai.js` [`getEffectiveImpersonationPrompt()`, `getEffectiveAssistantImpersonationPrefill()`, Claude `assistant_prefill` for `impersonate`, control-prompt guard `!promptManager.isPromptDisabledForActiveCharacter('impersonate')`] |
 | Area | Generation lifecycle and settings. |
 | Divergence reason | Impersonate generations on chat-completion backends need a first-person user-voice control prompt even when the editable impersonation fields are empty. The control prompt must also respect Prompt Manager disabling. |
-| Target seam | none yet. |
+| Target seam | `none: permanent hook` (two small fallback helpers and one guard). |
 | Adapter shape | Fallback selection sits in two small helpers: the default impersonation prompt for empty system directives, and the default Claude user-speaker prefill for plain impersonate. The impersonate control prompt respects prompt-manager disabling. |
 | Protecting tests | `tests/openai-impersonate-defaults.test.js`, `tests/guided-generations-steering.test.js` |
 | Validation | `npm run test:unit --prefix tests -- openai-impersonate-defaults.test.js guided-generations-steering.test.js`, `node --check public/scripts/openai.js`, `node --check public/script.js`, live impersonate smoke when API access exists. |
 | Rollback path | Restore the empty-string behaviour of the impersonation prompt and prefill. Remove the prompt-manager guard. |
-| Last reviewed | 2026-06-13, Guided Impersonate neutral core mode. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Refactor integrator and settings owner. |
 
 ### `public/scripts/openai.js`, `public/index.html`, `default/content/settings.json`, `default/content/presets/openai/Default.json`, `src/endpoints/backends/text-completions.js`, and `public/scripts/textgen-settings.js` - Chat Completion and Text Completion context and response defaults
@@ -1301,27 +1271,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/script.js` [`generateRawData()`: before `TempResponseLength.save()`, an awaited `adjustHordeGenerationParams()` call sets `rawMaxContext` and `rawMaxLength`; the `kobold` and `koboldhorde` case sends both in both request shapes] |
 | Area | Generation lifecycle: raw requests to AI Horde. |
 | Divergence reason | `Generate()` lowers the AI Horde context and response length to the selected workers' caps when auto-adjust is on, but upstream's `generateRawData()` sends `max_context` and `amount_gen` as they are. A Horde worker takes only requests whose limits fit, so a raw request could match no worker. |
-| Target seam | None yet. |
+| Target seam | `none: permanent hook` (one awaited call in `generateRawData()`). |
 | Adapter shape | One awaited call in a `try` block before the temporary response length is saved, because `adjustHordeGenerationParams()` shows its response length argument in the Horde settings. Finite worker caps apply; the response length stays between `MIN_LENGTH` and `amount_gen`, or the explicit `responseLength` when response auto-adjust is on, and `TempResponseLength.save()` stores that length; configured values stay when the call throws. Both request shapes take the result. |
 | Protecting tests | `tests/story-mode-request-controls.test.js` (`generateRaw` AI Horde cases: context, response length, `MIN_LENGTH` floor, unreadable workers, explicit `responseLength` with and without auto-adjust). |
 | Validation | 2026-12-09: root and `tests/` lint, `tests/story-mode-request-controls.test.js`. |
 | Rollback path | Send `amount_gen` and `max_context` in both request shapes again, and remove `rawMaxLength`, `rawMaxContext` and the `adjustHordeGenerationParams()` call. Drop the added Horde tests and the `hordeMocks` option of `makeRuntime()`. No saved data changes. |
-| Last reviewed | 2026-12-09, phase 5 conversation defects. |
-| Owner | Generation lifecycle owner. |
-
-### `public/script.js` - a chat reload keeps its group target while the speaking member changes
-
-| Field | Value |
-| --- | --- |
-| File | `public/script.js` [`reloadCurrentChatUnsafe()`: `isReloadCharacterChanged()` and its three uses at the target checks after the abort, the flush and the fetch] |
-| Area | Chat lifecycle: reloading the open chat while a group turn runs. |
-| Divergence reason | A reload that stops a group turn sees `this_chid` go from the speaking member to `undefined`. Compared with the value read at the start, that looked like navigation and the reload was dropped without a message. A group is identified by its id. |
-| Target seam | `public/scripts/chat-reload-guard.js` holds the other reload checks. |
-| Adapter shape | `isReloadCharacterChanged()` is `!targetGroup && this_chid !== targetChid`. The three target checks that can run in a group use it in place of `this_chid !== targetChid`; `selected_group !== targetGroup` and the chat id check stay. The neutral-chat check is unchanged. |
-| Protecting tests | `tests/prove-368-differential.test.js` (a group reload asked for while a member speaks; navigation during abort still discards the reload). |
-| Validation | 2026-12-09: root and `tests/` lint, `tests/prove-368-differential.test.js`, `tests/temporary-chat-navigation.test.js`. |
-| Rollback path | Replace each `isReloadCharacterChanged()` by `this_chid !== targetChid` and delete the function. A reload that stops a group turn is then dropped again. No saved data changes. |
-| Last reviewed | 2026-12-09, phase 5 conversation defects. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Generation lifecycle owner. |
 
 ### `public/css/select2-overrides.css`, `public/css/sillybunny-tabs.css` and `public/css/sillybunny-mobile-shell.css` - menu polish assets
@@ -1343,15 +1298,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/PromptManager.js` [import of `resolvePromptManagerRenderState` and `resolvePromptManagerScrollRestore` from `./prompt-manager-lifecycle/index.js`; render gating, dry-run and live render selection, scroll restore] |
-| Area | Prompt manager lifecycle. |
-| Divergence reason | The Prompt Manager needs explicit render gating, waiting while a generation is active, dry-run or live render selection and scroll restoration. Prompt assembly, token counting and DOM rendering stay in the existing class. |
-| Target seam | `public/scripts/prompt-manager-lifecycle/`. |
-| Adapter shape | `PromptManager` keeps the prompt and render code. It delegates render gating, render mode and scroll-restore decisions to the lifecycle module. |
-| Protecting tests | `tests/prompt-manager-lifecycle.test.js`, `tests/prompt-manager-lifecycle-wiring.test.js` |
-| Validation | `npm run test:unit --prefix tests -- prompt-manager-lifecycle.test.js prompt-manager-lifecycle-wiring.test.js`, `npm run lint --prefix tests -- prompt-manager-lifecycle.test.js prompt-manager-lifecycle-wiring.test.js`, `npm run lint`, `npm run check:frontend-budgets`. |
-| Rollback path | Revert the lifecycle calls in `PromptManager.js`. Leave prompt data and service settings untouched. |
-| Last reviewed | 2026-05-28, prompt manager lifecycle wiring. |
+| File | `public/scripts/PromptManager.js` [import of `resolvePromptManagerRenderState`, `resolvePromptManagerScrollRestore`, `getRenderedMarkerPrompt`, `reorderPromptOrder`, and `clearPromptSetVariables` from `./prompt-manager-lifecycle/index.js`] |
+| Area | Prompt manager lifecycle, marker preview, order, and variable cleanup. |
+| Divergence reason | The Prompt Manager needs render gating, dry-run or live selection, scroll restore, collapsed-marker reordering, marker previews, and variable cleanup in one eager module without multiplying startup fetches. |
+| Target seam | `public/scripts/prompt-manager-lifecycle/index.js` (with `public/scripts/prompt-manager-order.js` shim for BunnyPresetTools). |
+| Adapter shape | `PromptManager` keeps prompt assembly and DOM rendering. It imports render gating, scroll restore, marker preview, order reordering, and disabled-prompt variable cleanup from `prompt-manager-lifecycle/index.js`. |
+| Protecting tests | `tests/prompt-manager-lifecycle.test.js`, `tests/prompt-manager-lifecycle-wiring.test.js`, `tests/prompt-manager-marker-preview.test.js`, `tests/prompt-manager-order.test.js`, `tests/prompt-variable-cleanup.test.js` |
+| Validation | 2026-12-14: `npm run lint`, `npm run lint --prefix tests`, `npm run test:unit --prefix tests -- prompt-manager-lifecycle prompt-manager-marker-preview prompt-manager-order prompt-variable-cleanup`, `npm run check:frontend-budgets`, `startup-module-graph.test.js`. |
+| Rollback path | Revert the `prompt-manager-lifecycle/index.js` import and calls in `PromptManager.js`. Leave prompt data and service settings untouched. |
+| Last reviewed | 2026-12-14, startup module budget reclaim. |
 | Owner | Refactor integrator and prompt manager owner. |
 
 ### `public/script.js`, `public/scripts/openai.js`, and `public/scripts/group-chats.js` - Companion retained prompt context
@@ -1373,15 +1328,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/group-chats.js` [`generateGroupWrapper()` routing branch, `renameGroupMember()`]; `public/script.js` [`Generate()` and `StreamingProcessor` auto-swipe checks]; `public/scripts/st-context.js` [`getContext()` members]; `public/scripts/events.js` [`CHARACTER_RENAMED_IN_PAST_CHAT`] |
+| File | `public/scripts/group-chats.js` [`generateGroupWrapper()` routing branch, `renameGroupMember()`; `groupSpeakerControls` and the `getSelectedGroupSpeakerAvatar()`, `setSelectedGroupSpeakerAvatar()`, and `updateGroupSpeakerControls()` wrappers]; `public/script.js` [`Generate()` and `StreamingProcessor` auto-swipe checks]; `public/scripts/st-context.js` [`getContext()` members]; `public/scripts/events.js` [`CHARACTER_RENAMED_IN_PAST_CHAT`, `GROUP_SPEAKER_SELECTION_CHANGED`] |
 | Area | Group chat lifecycle, generation lifecycle and extension APIs. |
 | Divergence reason | Extensions such as Group Chat Overhaul must read and set the speaker bar pick, plan who answers group messages, and keep per-chat data in step on a member rename. Upstream has no such hooks. The pick survives quiet generations, swipes, Continue and Impersonate. |
-| Target seam | `public/scripts/group-turn-routing.js` (routing lease, turn lifecycle, plan validation, save/load/tool-calling checks before replies, reply status). Speaker pick and rename hooks have no narrower seam. |
-| Adapter shape | `generateGroupWrapper()` starts a routed turn for eligible sends, computes native activation, shows and saves the user message, calls `turn.prepare()` and replaces the native speakers with the plan. Each reply calls `startReply`/`finishReply` and runs with `suppressAutoContinue` and `suppressAutoSwipe`. `Generate()` and `StreamingProcessor` honour `suppressAutoSwipe` at the three auto-swipe checks. `renameGroupMember()` emits `CHARACTER_RENAMED_IN_PAST_CHAT` for every group chat and saves it when the host or a listener (`rename.markChanged()`) changed it. `getContext()` exposes `getSelectedGroupSpeakerAvatar`, `setSelectedGroupSpeakerAvatar` and `groupTurnRouting`. |
-| Protecting tests | `tests/group-turn-routing.test.js`, `tests/group-speaker-selection-api.test.js`, `tests/group-member-rename.test.js` (all on `tests/util/group-chats-sandbox.js`), `tests/story-mode-request-controls.test.js` (`suppressAutoSwipe` cases) |
-| Validation | `npm run test:unit --prefix tests -- group-turn-routing.test.js group-speaker-selection-api.test.js group-member-rename.test.js story-mode-request-controls.test.js`, `node --check public/scripts/group-chats.js`, `npm run lint`, `npm run check:frontend-budgets`, `git diff --check`. |
-| Rollback path | Drop the routing branch and `prepare()` call from `generateGroupWrapper()`, the `suppressAutoSwipe` checks, the rename broadcast (emit only when the host rewrote a message) and the three `getContext()` members. No stored data changes. |
-| Last reviewed | 2026-10-10, PR #900. |
+| Target seam | `public/scripts/group-turn-routing.js` (routing lease, turn lifecycle, plan validation, save/load/tool-calling checks, reply status, `getGroupEnabledMembers`, `createGroupSpeakerControls`). The rename hook is `none: permanent hook` (loop inside upstream `renameGroupMember()`). |
+| Adapter shape | `generateGroupWrapper()` starts a routed turn for eligible sends, computes native activation, saves the user message, calls `turn.prepare()` and replaces native speakers with the plan. Replies call `startReply`/`finishReply` with `suppressAutoContinue` and `suppressAutoSwipe`, which `Generate()` and `StreamingProcessor` honour. `renameGroupMember()` emits `CHARACTER_RENAMED_IN_PAST_CHAT` and saves changed chats. `groupSpeakerControls`, created by `createGroupSpeakerControls()`, owns the pick, bar UI, typing indicator, and greeting seeding; `generateGroupWrapper()` calls `getSelectedChid(group)`, `setTyping()`, and `clearSelection()`. `getContext()` exposes `getSelectedGroupSpeakerAvatar`, `setSelectedGroupSpeakerAvatar`, and `groupTurnRouting`. |
+| Protecting tests | `tests/group-turn-routing.test.js`, `tests/group-speaker-selection-api.test.js`, `tests/group-member-rename.test.js`, `tests/story-mode-request-controls.test.js`. |
+| Validation | 2026-12-13: `group-turn-routing` and `group-speaker-selection-api` unit tests, full unit suite, lint, `npm run check:frontend-budgets`, `composer-bar-controls.e2e.js`. |
+| Rollback path | Drop the routing branch, `prepare()` call, `suppressAutoSwipe` checks, rename broadcast, `groupSpeakerControls` wiring (updating `authors-note.js`), and the three `getContext()` members. No stored data changes. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
 | Owner | Group chat maintainer and generation lifecycle owner. |
 
 ### `public/script.js`, `public/scripts/openai.js`, `public/scripts/PromptManager.js`, and `public/css/promptmanager.css` - runtime In-Chat Agent prompt inspection
@@ -1421,12 +1376,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/index.html` [AI Studio and Vertex AI model `<option>` entries and `(deprecated)` labels]; `public/scripts/extensions/caption/settings.html` [Google caption model list]; `public/scripts/openai.js` [`migrateChatCompletionSettings` AI Studio entries; context, vision, video and audio list entries]; `src/endpoints/backends/chat-completions.js` [`getGeminiBody` regexes]; `src/prompt-converters.js` [`convertGooglePrompt`, `calculateGoogleBudgetTokens` regexes and lists] |
 | Area | Settings and generation lifecycle (Google model pickers and Gemini request builders). |
 | Divergence reason | The newest Google models appear in the AI Studio, Vertex AI and caption pickers with the parameters they accept, ahead of upstream's catalogue. Models with an announced retirement date are labelled deprecated. Saved AI Studio IDs that AI Studio routes elsewhere move to the model that answers. |
-| Target seam | None yet. The changes follow upstream's per-model option lists and regex patterns. |
+| Target seam | `none: permanent hook` (entries in upstream's per-model option lists and regex patterns). |
 | Adapter shape | Static `<option>` entries and `(deprecated)` labels in both pickers and the caption list. Two AI Studio entries in `migrateChatCompletionSettings`. Context, vision, video and audio list entries in `openai.js`. Regex alternations and list entries in `getGeminiBody`, `convertGooglePrompt` and `calculateGoogleBudgetTokens`. |
 | Protecting tests | `tests/openai-static-models.test.js`, `tests/google-model-request.test.js`, `tests/prompt-converters.test.js`, `tests/story-mode-request-controls.test.js` |
 | Validation | Root and `tests/` lint, Jest for the four protecting tests, full `npm run test:unit`, `npm run check:frontend-budgets`, `node --check` on the changed files. |
 | Rollback path | Revert the option entries, the two AI Studio migration entries and the regex alternations. No data cleanup is needed; a saved `gemini-3.8-flash` or `gemini-3.6-flash` selection stays valid. |
-| Last reviewed | 2026-11-04, SillyTavern staging sync (`ad29cbda6`). |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Bugfix integrator. |
 
 ### `public/scripts/tool-calling.js` and `public/scripts/openai.js` - GPT-6 Sol and Luna reasoning off
@@ -1436,12 +1391,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/tool-calling.js` [`isToolCallingSupported`: `gpt-6-(sol\|luna)` branch compares `settings.reasoning_effort` with `'none'`]; `public/scripts/openai.js` [`getReasoningEffort`: None case regex with `gpt-6-(?:sol\|luna)`] |
 | Area | Generation lifecycle (OpenAI tool gate and reasoning effort). |
 | Divergence reason | The Chat Completions tool gate must open for GPT-6 Sol and Luna when Reasoning Effort is None, and `none` must be sent to them. SillyBunny sends Min as `minimal`, so upstream's Min check would allow tools on a request that still reasons. |
-| Target seam | None yet. Both changes are single conditions inside upstream functions. |
+| Target seam | `none: permanent hook` (two single conditions inside upstream functions). |
 | Adapter shape | `isToolCallingSupported` compares `settings.reasoning_effort` with `'none'` where upstream compares it with `'min'`, under a `// SillyBunny:` marker. The None case of `getReasoningEffort` adds `gpt-6-(?:sol\|luna)` to its GPT-5.1 regex. |
 | Protecting tests | `tests/reasoning-effort-none.test.js`, `tests/upstream-provider-parity.test.js` |
 | Validation | Root and `tests/` lint, Jest for the protecting tests, full `npm run test:unit`, `npm run check:frontend-budgets`, `node --check` on the changed files. |
 | Rollback path | Restore `'min'` in the tool gate and remove the Sol and Luna alternation. No data cleanup is needed. |
-| Last reviewed | 2026-11-04, SillyTavern staging sync (`ad29cbda6`). |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Bugfix integrator. |
 
 ### `public/index.html` - in-chat agent message action buttons
@@ -1496,12 +1451,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/express-common.js` [`getForwardedIps()`, `isIpInPatterns()`, `normalizeIpAddress()`, `getTrustedProxies()`, `getIpAddress()`]; `src/middleware/whitelist.js` [forwarded-address check; Docker host names resolved once]; `src/middleware/basicAuth.js` [`matchesConfiguredUser()`]; `src/middleware/hostWhitelist.js` [`hostWhitelist.enabled` read]; `default/config.yaml` [comments of `rateLimiting.preferRealIpHeader`, `forwardedHeaders`, `forwardedHeaders.xForwardedFor`] |
 | Area | Access control: IP whitelist, rate-limit keys, basic auth and host whitelist. |
 | Divergence reason | A forwarded client address counts only when a listed proxy set it, because a proxy adds the address it saw at the right end of `X-Forwarded-For` and passes other forwarded headers through unchanged. Basic auth must refuse an empty or non-string configured username or password. |
-| Target seam | None yet. |
+| Target seam | `none yet`: the forwarded-address logic in `src/express-common.js` (`compileIpPatterns`, `isIpInPatterns`, `getForwardedIps`, `getTrustedProxies`, `getTrustedForwardedIp`; about 180 lines) is inline. Open question: move it into its own `src/` module? Other guards: `none: permanent hook` (upstream middleware checks). |
 | Adapter shape | `express-common.js`: `getForwardedIps(req, trustedProxies)` replaces `getRealOrForwardedIp()`; it reads `X-Forwarded-For` from the right past trusted hops. `isIpInPatterns()` uses the strict `normalizeIpAddress()`. `getIpAddress()` adds a forwarded address only when the socket is a trusted hop and every enabled header names the same valid address. `whitelist.js` blocks unless every `getForwardedIps()` address is listed, and resolves the Docker host names once per process. `basicAuth.js`: `matchesConfiguredUser()` refuses empty or non-string credentials and compares SHA-256 digests with `crypto.timingSafeEqual()`. `hostWhitelist.js` reads `hostWhitelist.enabled` with the `'boolean'` converter. |
 | Protecting tests | `tests/forwarded-client-address.test.js`, `tests/basic-auth-configured-credentials.test.js`, `tests/host-whitelist-enabled-switch.test.js`, `tests/require-https-client-address.test.js` (`src/middleware/requireHttps.js`, which uses `getTrustedProxies()` and `isIpInPatterns()`) |
 | Validation | `npm run test:unit -- tests/forwarded-client-address.test.js tests/require-https-client-address.test.js tests/basic-auth-configured-credentials.test.js tests/host-whitelist-enabled-switch.test.js`, lint in the root and `tests/`, boot with `bun server.js` and `node server.js`. |
 | Rollback path | Revert the five commits `1b127a865` (whitelist), `06dc7a6e0` (rate-limit keys), `e059e5d23` (`requireHttps`), `0a836ed40` (basic auth) and `30ecce06d` (host whitelist switch), or the hunks of each file. `src/middleware/requireHttps.js` imports `getTrustedProxies()` and `isIpInPatterns()`, so it reverts with them. Restore the three `default/config.yaml` comments to upstream text. |
-| Last reviewed | 2026-12-09, Docker hosts resolved once. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server runtime integrator. |
 
 ### `src/transformers.js` - caption image decoding
@@ -1526,12 +1481,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/endpoints/characters.js` [`getPngName()`; `writeCharacterData()`; `importFromJson()` V2/V3 branch; `getPreservedName()`; `POST /create`] |
 | Area | Character import, create and rename file names. |
 | Divergence reason | Character file names must be sanitised on every platform, and a card must be written only as a PNG directly inside the characters folder. A name that sanitises to nothing or loses its extension to the 255-byte cut would otherwise decide where the card is written. |
-| Target seam | None yet. |
+| Target seam | `none: permanent hook` (file name guards inside upstream character functions). |
 | Adapter shape | `getPngName()` sanitises on every platform with `sanitizeSafeCharacterReplacements` (empty becomes `character`) and drops a trailing `.png`. `writeCharacterData()` fails when `resolveCharacterAvatarPath()` rejects the target. The V2/V3 JSON branch of `importFromJson()` sanitises `data.name` and `name` before `readFromV2()`. `getPreservedName()` keeps `sanitiseFilenameForWindows()`. `POST /create` answers 400 when `sanitize()` turns a given `file_name` into an empty string. |
 | Protecting tests | `tests/character-card-metadata-preservation.test.js`, `tests/entity-date-added-endpoints.test.js`, `tests/entity-last-chat-endpoints.test.js` (create, edit, rename through `getPngName()`, `writeCharacterData()`); `tests/character-route-names.test.js` (empty-sanitised `file_name`) |
 | Validation | `npm run test:unit --prefix tests -- character-route-names.test.js entity-date-added-endpoints.test.js entity-last-chat-endpoints.test.js`, `npm run lint`. |
 | Rollback path | Revert the `getPngName()`, `writeCharacterData()` and `importFromJson()` hunks and the `file_name` check in `POST /create`. |
-| Last reviewed | 2026-11-05, create file names that sanitise to nothing. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js` - archive card assets and import formats
@@ -1541,12 +1496,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/endpoints/characters.js` [`getCardAssetFolder()`, `isArchiveImage()`, `isImageFile` import, uses in `importFromCharX()` and `importFromByaf()`; `POST /import` format lookup `Object.hasOwn(formatImportFunctions, format)`] |
 | Area | CHARX and BYAF asset storage, and the format lookup of `POST /import`. |
 | Divergence reason | A CHARX or BYAF archive must not choose where its assets are stored or which file types are kept. Asset folders must be folders of their own, stored images must pass a signature check, and `POST /import` must run only import functions that exist for the format. |
-| Target seam | `src/image-file-type.js` (image check). None yet for the asset folders and the format lookup. |
+| Target seam | `src/image-file-type.js` (image check). The asset folder check and the format lookup are `none: permanent hook` (security guards in importer functions). |
 | Adapter shape | `getCardAssetFolder()` returns the sanitised card name or file name, or `null` when it is not a folder directly inside the characters and user images folders. `importFromCharX()` passes it to `persistCharXAssets()` and skips assets for `null`; `importFromByaf()` uses it for the alternate icon folder. `isArchiveImage()` calls `isImageFile()`; `importFromCharX()` filters auxiliary assets with it, and `importFromByaf()` filters chat backgrounds and alternate icons. `src/charx.js` and `src/byaf.js` stay as upstream. |
 | Protecting tests | `tests/character-archive-assets.test.js`, `tests/character-route-names.test.js` |
 | Validation | `npm run test:unit --prefix tests -- character-archive-assets.test.js character-route-names.test.js`, `npm run lint`. |
 | Rollback path | Revert `getCardAssetFolder()`, `isArchiveImage()`, the `isImageFile()` import, their uses in `importFromCharX()` and `importFromByaf()`, and the `Object.hasOwn()` lookup. `src/image-file-type.js` stays while `src/endpoints/sprites.js` uses it. |
-| Last reviewed | 2026-11-05, image check moved to `src/image-file-type.js`. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js` - route input types and errors
@@ -1556,12 +1511,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/endpoints/characters.js` [`POST /rename`, `POST /edit`, `POST /delete`, `POST /import` `preserved_name` recovery] |
 | Area | Request checks and error handling of `POST /rename`, `POST /edit`, `POST /delete` and `POST /import`. |
 | Divergence reason | A character route request with a wrong-typed field, or a file the route cannot recover or remove, gets a 400 or 500 instead of an escaped error. `sanitize()`, `path.parse()` and `path.join()` throw on a non-string, so the request otherwise gets no answer or a generic 500. |
-| Target seam | None yet. |
+| Target seam | `none: permanent hook` (input type guards inside upstream route handlers). |
 | Adapter shape | `POST /rename` answers 400 when `avatar_url` or `new_name` is not a string, before `sanitize()` and `path.parse()`. `POST /edit` answers 400 when `avatar_url` is not a non-empty string, before `path.join()`, and runs `charaFormatData()`, the `chat` and `create_date` assignments and `JSON.stringify()` in a `try` that answers 400. `POST /delete` answers 400 when `delete_chats` is an object, before `delete_chats == true`, and calls `invalidateThumbnail()` in a `try` that logs. `POST /import` calls `recoverFileWriteSync()` for `preserved_name` in a `try` that answers 500. |
 | Protecting tests | `tests/character-route-inputs.test.js` |
 | Validation | `npm run test:unit --prefix tests -- character-route-inputs.test.js`, `npm run lint`. |
 | Rollback path | Revert the type checks in `POST /rename`, `/edit` and `/delete`, and the `try` blocks around the formatting in `/edit`, `invalidateThumbnail()` in `/delete` and `recoverFileWriteSync()` in `/import`. |
-| Last reviewed | 2026-11-05, route input types and errors. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js`, `src/endpoints/worldinfo.js`, `public/script.js`, `public/scripts/world-info.js`, `public/scripts/power-user.js`, `public/index.html`, and `default/config.yaml` - external media download on import
@@ -1661,12 +1616,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/users.js` [`isUserRootInsideDataRoot()`; `setUserDataMiddleware()` `storage.getItem()` `try`]; `src/endpoints/users-public.js` [`/login` and handle checks]; `src/endpoints/users-private.js` [`passwordLimiter`, `checkAccountPassword()`, `/change-password`, `/reset-settings`, `/reset-step2`, `/delete`, `/backup`]; `src/endpoints/users-admin.js` [handle and field checks; `MAX_HANDLE_LENGTH`; `POST /create` `try` around the folder creation] |
 | Area | Account routes: request fields, password attempts, user folders and the user lookup for a session. |
 | Divergence reason | Account routes check request fields, handles and user folders before they act, and limit password attempts per account. `toKey()` reads an array as a handle and `getUserDirectories()` joins a handle into a path as it is, so a crafted request could reach a folder outside the data root. |
-| Target seam | None yet. |
+| Target seam | `none: permanent hook` (security guards inside upstream account routes). |
 | Adapter shape | Each route that reads a handle checks it is a non-empty string before `toKey()` or `getUserDirectories()`. Password, new password and avatar fields are checked for strings before `getPasswordHash()` or the data URL check; `/login` hashes a missing password as an empty one. `/create` refuses a slug over 255 characters and undoes the account when the folder fails. `users-private.js` adds `passwordLimiter` (`rateLimiting.accountsLoginMaxAttempts`, 60 s, keyed by handle) and `checkAccountPassword()`; the `catch` blocks answer 429 with Retry-After. `/reset-step2` checks the reset limiter first. `isUserRootInsideDataRoot()` guards `/delete` with `purge` and `/backup`. `setUserDataMiddleware()` answers 500 on a storage read failure. |
 | Protecting tests | `tests/users-request-fields.test.js`, `tests/users-password-attempts.test.js`, `tests/users-folder-guards.test.js`, `tests/users-session-read-failure.test.js`, `tests/users-admin-routes.test.js`, `tests/hostile-file-names-users.test.js` |
 | Validation | `npm run test:unit --prefix tests -- users-request-fields.test.js users-password-attempts.test.js users-folder-guards.test.js users-session-read-failure.test.js`, `npm run lint`, scratch servers under Bun and Node.js. |
 | Rollback path | Revert the hunks marked `SillyBunny:` in the four files. This removes `passwordLimiter`, `checkAccountPassword()`, `isUserRootInsideDataRoot()` and `MAX_HANDLE_LENGTH` with their calls. |
-| Last reviewed | 2026-12-09, handle length and account rollback in create. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js` and `src/server-main.js` - character card index
@@ -1736,12 +1691,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/extensions/quick-image-gen/index.js` [`ensureQuickImageGenReady()` and the `ensureReady` member of `quickImageGenCapability`; `UNCONFIRMED_SYNC_CACHE_ID_KEY`, `getCurrentUserHandle`, `loadSettings()`, `scheduleDeferredInitialSync()`, `disposeDeferredInitialSyncListener()`, `removeUnconfirmedClaimWhenSaved()`, `initializeGalleryRepository()`; `naiPreciseReference` in `defaultSettings`, `PROVIDER_KEYS.novelai` and the character-scoped helpers, `getGlobalConfigurationSettings()`, `genNovelAI()`, `regenerateImage()`, `refreshNaiPreciseReferenceEditor()`, `createUI()` container `#qig-nai-precise-reference`]; `public/scripts/extensions/quick-image-gen/style.css` [`#qig-settings` rules that exclude `.nai-precise-reference *`]; `.../lib/client-orchestration.js` [character records keep the state]; `.../lib/generation-semantics.js` [regeneration keeps references only when on; `hasPreciseReferencePath()`]; `.../lib/settings-transfer.js` [`PRIVATE_FIELD` covers `PreciseReference`] |
 | Area | Extension boot, image generation, settings sync cache id, NovelAI Precise Reference. |
 | Divergence reason | Conversation selfie actions can fire before Quick Image Gen boots, so it needs a readiness gate. An unconfirmed sync id claim stops its caches from looking like legacy data on every boot while the host skips settings saves. It also offers NovelAI Precise Reference, shared with Image Generation, and keeps it out of exports. |
-| Target seam | `public/scripts/sillybunny-conversation/media.js` (readiness guard); none yet for the sync id claim. `public/scripts/novelai-precise-reference.js` (request checks, user-file resolution, `director_reference_*` fields) and `public/scripts/novelai-precise-reference-ui.js` (shared-row editor, upload and delete), both also used by Image Generation. |
+| Target seam | `public/scripts/sillybunny-conversation/media.js` (readiness guard); `none yet` for the sync id claim (open question: extract despite shared `index.js` globals?); `public/scripts/novelai-precise-reference.js` (requests, resolution, `director_reference_*` fields) and `public/scripts/novelai-precise-reference-ui.js` (shared-row editor), both also used by Image Generation. |
 | Adapter shape | Readiness: `ensureQuickImageGenReady()` is reachable as the `ensureReady` capability member; Conversation modules decide when to await it. Sync claim: `qig_sync_cache_id_unconfirmed` in `localStorage` holds `{ id, user }`; `loadSettings()` reuses it as `_syncCacheId` only for the same user and an empty server id; the immediate `flushSettingsBackup()` is skipped while `settingsReady === false` and `scheduleDeferredInitialSync()` runs it on `SETTINGS_LOADED`; the claim is removed once the server stores the id. `initializeGalleryRepository()` returns quietly when `accountStorageScope` is null. Precise Reference: one `naiPreciseReference` state (`{ enabled, references }`, each `{ path, bytes, type, strength, fidelity }`) copied with `cloneNovelAIPreciseReferenceState()`; `genNovelAI()` refuses OpenAI-compatible proxies and resolves with `resolveNovelAIPreciseReferences()`; `regenerateImage()` sends only references kept from the original run; the editor mounts on `#qig-nai-precise-reference`, with `isNaiPreciseReferencePathInUse()` as `onRemoveFile`; `style.css` and the three `lib/` files carry the hunks named in File. Each block has a `SillyBunny divergence:` marker. |
 | Protecting tests | `tests/conversation-mode-scoped-profile.test.js` (readiness guard); `tests/quick-image-gen-legacy-import.test.js` (sync claim, deferred sync); `tests/quick-image-gen-first-run.e2e.js`; `tests/welcome-startup.e2e.js`; `tests/quick-image-gen-precise-reference.test.js`; `tests/sillybunny-extension-media-integration.test.js`; `tests/novelai-precise-reference-editor.test.js`; `tests/novelai-precise-reference-editor.e2e.js` |
 | Validation | `npm run test:unit -- quick-image-gen-precise-reference.test.js sillybunny-extension-media-integration.test.js quick-image-gen-artifact-persistence.test.js novelai-precise-reference-editor.test.js data-maid-precise-reference.test.js`, `node --check`, `novelai-precise-reference-editor.e2e.js` in Chromium. |
 | Rollback path | Readiness: remove the `ensureReady` member and revert Conversation callers to direct access. Sync claim: revert the hunks that use `getCurrentUserHandle`, `UNCONFIRMED_SYNC_CACHE_ID_KEY` or `removeUnconfirmedClaimWhenSaved()`. Precise Reference: revert the `SillyBunny divergence:` hunks in the five files and the `#qig-nai-precise-reference` container. Saved `naiPreciseReference` values stay unused. Keep both seam modules. |
-| Last reviewed | 2026-11-30, PR #918 (deferred initial sync and boot gallery warning guard). |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Extension maintainer. |
 
 ### `public/scripts/extensions/stable-diffusion/index.js`, `public/scripts/extensions/stable-diffusion/settings.html`, `src/endpoints/novelai.js`, and `src/endpoints/data-maid.js` - NovelAI Precise Reference
@@ -1856,7 +1811,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/slash-commands/SlashCommandParser.js` [`parseBlockComment()`; `parseParserFlag()`; `parseCommand()`; `parseUnnamedArgument()`; `parseQuotedValue()`; `parseListValue()`; `parseValue()`; `indexValueMacros()`; `replaceGetvar()`]; `public/scripts/slash-commands/SlashCommandParserError.js` [`hint`]; `public/scripts/slash-commands/SlashCommandExecutionError.js` [`hint`] |
 | Area | STscript parsing, parser errors and autocomplete positions. |
 | Divergence reason | SillyBunny parses STscript as written and reports malformed input as a parser error at the right position. Upstream skips a character after a nested block comment, mis-reads quoted values, escapes and closures in split-count commands, and throws a TypeError for an empty `/parser-flag` or `/let key=`. |
-| Target seam | none yet: each change is inside a parser method, and the methods share one index through the text. |
+| Target seam | `none: permanent hook` (parser fixes inside methods that share one index through the text). |
 | Adapter shape | `parseBlockComment()` takes a character only when no nested comment starts at it. `parseParserFlag()` throws `Unexpected end of unnamed argument` when no flag name follows. `parseCommand()` reports an unknown command at `start`, and lists a `/let` `key=` name only with a value. `parseUnnamedArgument()` leaves an escaped first character to the split branches, tests for the end again after the quoted rest of a split-count command, adds a quote flag per closure, gives its error text and index, and joins a closure as source text. `parseQuotedValue()` discards the closing character only when it is a quote. Value parsers index macros from the source span with `indexValueMacros()`, which slices only when a character was dropped; `replaceGetvar()` takes its offset. Both `hint` getters slice to the end of the error line. |
 | Protecting tests | `tests/frontend/StscriptParserFixes.e2e.js` (every test fails on the upstream parser; uses `tests/frontend/stscript-parser-harness.js`); `tests/frontend/MacroSlashCommands.e2e.js`; `tests/slash-command-execution-error-hint.test.js`. |
 | Validation | 2026-12-12: lint, unit suite, `perf-ui-smoothness-cold-load.test.js` (slice count), `frontend/StscriptParserFixes.e2e.js` and `frontend/MacroSlashCommands.e2e.js` in Chromium. |
@@ -1892,51 +1847,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-11: `npm run lint` in `tests/`; the macro and STscript specs of `tests/frontend/`, Chromium, `-s 2 -w 5`. |
 | Rollback path | Restore the two upstream import lines in each file, and delete `tests/frontend/shared-page.js` when no file imports it. The tests then boot the app per test, as upstream does. No app data changes. |
 | Last reviewed | 2026-12-11, Phase 10 preparation. |
-| Owner | Test and release integrator. |
-
-### `tests/frontend/frontent-test-utils.js` - Welcome and app-ready waits in `testSetup`
-
-| Field | Value |
-| --- | --- |
-| File | `tests/frontend/frontent-test-utils.js` [import of `../helpers/welcome-dialog.js`; `baseURL`; `keepWelcomeClosed` in `goST` and `awaitST`; `waitForAppReady` and its call at the end of `awaitST`] |
-| Area | Test infrastructure: first-run start-up in the upstream browser tests. |
-| Divergence reason | SillyBunny's first run holds the start-up on a Welcome dialog until the persona has a name, and its preloader goes before the async start-up ends. Upstream's `awaitST` returns at the preloader, so a test would start under Welcome or on a half-built app. |
-| Target seam | `tests/helpers/welcome-dialog.js` (`keepWelcomeClosed`, `answerFirstRunWelcome`). SillyBunny's own specs start the app with `bootApp()` of `tests/support/app/boot.js` and import nothing from this file. |
-| Adapter shape | The file imports the two Welcome helpers. `baseURL` reads `SILLYBUNNY_TEST_BASE_URL` first and defaults to port 4444. `goST` and `awaitST` call `keepWelcomeClosed(page.context())` before `page.goto('/')`. `awaitST` ends in `testSetup.waitForAppReady({ page })`, a SillyBunny method that answers Welcome and waits for `app_ready`. |
-| Protecting tests | `tests/frontend/MacroEnvBuilder.e2e.js`, `tests/frontend/MacrosParser.e2e.js` and `tests/frontend/MessageFormatter.e2e.js`, which start the app with `testSetup.awaitST`; the other upstream specs of `tests/frontend/` that import this file. |
-| Validation | 2026-12-11: root and `tests/` lint; `MacroEnvBuilder`, `MacrosParser` and `MessageFormatter` on a fresh data root. |
-| Rollback path | Delete the SillyBunny import, `keepWelcomeClosed` calls, `waitForAppReady` and its call, and restore the `8000` default of `baseURL`. The upstream specs then meet Welcome on a fresh profile. No app data changes. |
-| Last reviewed | 2026-12-11, Phase 10 preparation. |
-| Owner | Test and release integrator. |
-
-### `tests/frontend/DeleteToolCalls.e2e.js` - Delete messages through the selection mode
-
-| Field | Value |
-| --- | --- |
-| File | `tests/frontend/DeleteToolCalls.e2e.js` [the end of the first test, where upstream's fourth case was; the test 'the selection mode selects and deletes a tool call with its assistant message'] |
-| Area | Test of the Delete messages flow for tool calls. |
-| Divergence reason | Upstream's last case clicks Delete messages, a message and the confirmation bar. SillyBunny opens the selection mode there, where a tool call is a row and the message it belongs to is chosen with it. |
-| Target seam | `public/scripts/sillybunny-message-selection.js` (`openMessageSelection`), reached through `openMessageDelete()` of `public/script.js`. |
-| Adapter shape | The first test ends after its range case, with a `SillyBunny:` comment where upstream's fourth case was, and returns `{ automatic, disabled, range }`. A second test, under a `SillyBunny:` comment, opens Delete messages, chooses the tool call, checks the count and the selected rows, and confirms the deletion. |
-| Protecting tests | `tests/frontend/DeleteToolCalls.e2e.js` itself; `tests/message-selection-roleplay.e2e.js`, the selection mode of roleplay. |
-| Validation | 2026-12-11: `tests/` lint; the three FW-88 specs of `tests/frontend/` in Chromium; ledger format test. |
-| Rollback path | Restore upstream's fourth case and delete the second test, once `openMessageDelete()` of `public/script.js` is back to upstream's checkbox bar. No app data changes. |
-| Last reviewed | 2026-12-11, FW-88. |
-| Owner | Test and release integrator. |
-
-### `tests/frontend/ReasoningHiddenBlocks.e2e.js` - no second `initReasoning()` in three edit tests
-
-| Field | Value |
-| --- | --- |
-| File | `tests/frontend/ReasoningHiddenBlocks.e2e.js` [the three tests 'collapses whitespace-only reasoning after confirming message edit with reasoning edit open', 'keeps reasoning expanded after changing whitespace-only reasoning to visible content' and 'collapses reasoning after changing whitespace-only reasoning to different whitespace'] |
-| Area | Test of the reasoning edit flow with hidden blocks. |
-| Divergence reason | The app has set its reasoning handlers at start-up. Upstream's tests call `initReasoning()` again, and in these three the second edit-done handler then saves "undefined", because the first one has removed the textarea. |
-| Target seam | `public/scripts/reasoning.js` (`setReasoningEventHandlers`, the `.mes_reasoning_edit_done` handler), which `initReasoning()` of `public/script.js` starts. |
-| Adapter shape | The three tests omit the import of `reasoning.js` and the `initReasoning()` call, each under a `SillyBunny:` comment. The first of them imports only `script.js`. The other tests of the file stay as upstream has them. |
-| Protecting tests | `tests/frontend/ReasoningHiddenBlocks.e2e.js` itself; its three marked tests fail when the call comes back. |
-| Validation | 2026-12-11: `tests/` lint; the three FW-88 specs of `tests/frontend/` in Chromium; ledger format test. |
-| Rollback path | Put the import and the `initReasoning()` call back in the three tests. They then fail until the edit-done handler is idempotent, so roll back only with that change. No app data changes. |
-| Last reviewed | 2026-12-11, FW-88. |
 | Owner | Test and release integrator. |
 
 ### `src/endpoints/settings.js` and `public/script.js` - settings saves without a change
@@ -1988,15 +1898,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`fuzzySearchPersonas()`: the persona `title` field, weight 10]; `public/scripts/personas.js`; `public/scripts/preset-manager.js`; `public/scripts/authors-note.js` [fork state transitions] |
+| File | `public/scripts/power-user.js` [`fuzzySearchPersonas()`: the persona `title` field, weight 10]; `public/scripts/personas.js` [`getPersonaAppendixScopeKey()`; `normalizePersonaAppendices()`; `normalizePersonaAppendixSelections()`; the read order in `getActivePersonaAppendixIds()`; `composePersonaDescription()`; `setActivePersonaAppendixIds()`; `activeAppendices: {}` in the descriptor creators; the getters `getPersonaActiveAppendixIds()` and `getPersonaAppendixList()`]; `public/scripts/preset-manager.js`; `public/scripts/authors-note.js` [fork state transitions] |
 | Area | Settings, persona state, presets, and prompt context. |
 | Divergence reason | SillyBunny adds shell settings, scoped persona behaviour, preset synchronisation, and character and group Author's Notes, and keeps upstream persisted formats. |
-| Target seam | `public/scripts/sillybunny-tabs.js`; `public/scripts/sillybunny-conversation/`; `public/scripts/preset-api-sync-lifecycle/`; `public/scripts/authors-note.js`. |
-| Adapter shape | Upstream settings, preset and persona APIs stay authoritative. Fork state transitions sit in the named seams, and legacy keys stay. `fuzzySearchPersonas()` in `power-user.js` also searches `persona_descriptions[x].title` (weight 10), under a `SillyBunny:` marker. |
-| Protecting tests | `tests/persona-avatar-source-sync.test.js`; `tests/sillybunny-conversation-persona-runtime.test.js`; `tests/preset-api-sync-lifecycle.test.js`; `tests/preset-save-deleted-default.test.js`; `tests/openai-preset-utils.test.js`; `tests/sillybunny-settings-search.e2e.js` (persona title). |
-| Validation | Focused unit tests; `node --check` on each file; `npm run lint`. |
-| Rollback path | Revert the fork settings and scoped-state adapters. Upstream preset, persona and character schemas stay unchanged. |
-| Last reviewed | 2026-11-14, UI polish sweep (task 4.14, persona title in persona search). |
+| Target seam | `public/scripts/sillybunny-tabs.js`; `public/scripts/sillybunny-tabs/persona-picker.js`; `public/scripts/sillybunny-mobile-bottom-bar.js`; `public/scripts/sillybunny-conversation/`; `public/scripts/preset-api-sync-lifecycle/`; `public/scripts/authors-note.js`. |
+| Adapter shape | Upstream settings, preset and persona APIs stay authoritative. Fork state transitions sit in the named seams, and legacy keys stay. `fuzzySearchPersonas()` in `power-user.js` also searches `persona_descriptions[x].title` (weight 10), under a `SillyBunny:` marker. `personas.js` exports `getPersonaActiveAppendixIds()`, `getPersonaAppendixList()` and `normalizePersonaAppendixSelections()` under `SillyBunny:` markers; the last keeps a plain-list selection as the `__default__` scope and saves it, and Conversation Mode calls it too. |
+| Protecting tests | `tests/persona-avatar-source-sync.test.js`; `tests/persona-management-ui.test.js` (bubble and picker notes); `tests/unit/persona-appendix-selections.test.js` (plain-list selection survives roleplay start-up); `tests/sillybunny-conversation-persona-runtime.test.js`; `tests/preset-api-sync-lifecycle.test.js`; `tests/preset-save-deleted-default.test.js`; `tests/openai-preset-utils.test.js`; `tests/sillybunny-settings-search.e2e.js` (persona title). |
+| Validation | 2026-12-13: root and `tests/` lint, full unit run, budgets, `persona-management-ui.e2e.js` and `persona-picker-dismiss.e2e.js` (Chromium). |
+| Rollback path | Revert the fork settings and scoped-state adapters. Upstream preset, persona and character schemas stay unchanged. Un-export `normalizePersonaAppendixSelections()` and restore the copy in `sillybunny-conversation/personas.js` that migrates a plain list. |
+| Last reviewed | 2026-12-13, `refactor/tabs-cookies-and-persona-picker` (selection normaliser). |
 | Owner | Settings and conversation integrator. |
 
 ### Content/default management and server initialization
@@ -2051,12 +1961,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `start.sh` [`required_bun_version()`, `bun_version_is_older()`, `warn_if_bun_is_outdated()` and its call after `resolve_runtime_commands`]; `Start.bat` [`:warn_if_bun_is_outdated`, `:parse_semver` and the call after self-update] |
 | Area | Supported Bun version of the launchers. |
 | Divergence reason | SillyBunny pins its recommended Bun version in `packageManager` in `package.json` and requires at least that version in `engines.bun`. A launcher keeps the Bun that an install has, because other projects can share it, so an older Bun only gets a notice. |
-| Target seam | none yet for the inline warning; `scripts/install-prerequisites.sh` and `scripts/Install-Prerequisites.ps1` read the same `packageManager` line for fresh installs. |
+| Target seam | `none: permanent hook` for the inline warning (launcher functions in shell and batch run before any module loads); `scripts/install-prerequisites.sh` and `scripts/Install-Prerequisites.ps1` read the same `packageManager` line for fresh installs. |
 | Adapter shape | Before dependency installation, both launchers read `bun@X.Y.Z` from `package.json`, run `bun --version`, compare major, minor and patch (ignoring `-` or `+` suffixes), and print one `[SillyBunny] Bun <found> is older than the supported <required>. Update Bun to <required>.` line. Nothing prints in Node.js mode, in the Android app, or when either version cannot be read. The start goes on. |
 | Protecting tests | `tests/launcher-bun-version.test.js` (`start.sh` and `install-prerequisites.sh` on POSIX; `Start.bat` and `Install-Prerequisites.ps1` on `win32`); `tests/start-node-bat-syntax.test.js`. |
 | Validation | 2026-12-10: `tests/launcher-bun-version.test.js`, `tests/start-node-bat-syntax.test.js`, `tests/sillybunny-launcher-smol.test.js`, `tests/termux-bun-bootstrap.test.js`, root and `tests/` lint, and live `Start.bat`/`start.sh` probes. |
 | Rollback path | Delete the three functions of `start.sh` with their call, and `:warn_if_bun_is_outdated` and `:parse_semver` of `Start.bat` with the call. No stored data changes. |
-| Last reviewed | 2026-12-10, branch `fix/launcher-bun-1-4-5`. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Runtime and release integrator. |
 
 ### Repository policy, launchers, packaging, and build infrastructure
@@ -2134,19 +2044,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6e). |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/openai.js` and `public/index.html` - Logit Bias rows, model defaults and the inline model picker
+### `public/scripts/openai.js` and `public/index.html` - Logit Bias rows and model defaults
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`normalizeLogitBiasPresets()` and its call in `normalizeLogitBiasState()`; `bindInlineSelectPickerSelect()`; `moonshot_model` default]; `public/index.html` [the two Logit Bias row templates; one option of `#model_pollinations_select`] |
-| Area | Sampling (Logit Bias), Connections (Moonshot, Pollinations, the model picker). |
-| Divergence reason | The Logit Bias list keeps each row's entry object and the array its drag handler sorts, so Add must normalise the live state in place. The Moonshot default is a model that its select lists, and the Pollinations select lists its default until the catalogue loads. |
-| Target seam | `normalizeLogitBiasPresets()`; the Logit Bias row templates; `bindInlineSelectPickerSelect()`; `oai_settings.moonshot_model`; `#model_moonshot_select` and `#model_pollinations_select`. |
-| Adapter shape | A `keepEntries` mode normalises the live Logit Bias arrays and entries in place; a copy per call would cut the drawn rows off from the saved state when Add runs it. The row templates carry `ds-entity-row` and `ds-entity-row__button`. An `opensInline()` guard keeps the inline model list from opening over a select that a select row adopted. The Moonshot default is `kimi-k3`, which the select lists. The Pollinations select lists its default `openai` until the catalogue loads. |
-| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Adding a Logit Bias entry keeps the rows…"); `tests/openrouter-picker-touch.e2e.js` ("the hidden select of a row opens no second list…"); `tests/unit/sillybunny-connection-defaults.test.js`; `tests/sillybunny-connections-layout.e2e.js`. |
-| Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of nine Sampling and Connections surfaces; settings inventory; related e2e specs. |
-| Rollback path | In `openai.js`, delete the `keepEntries` branch of `normalizeLogitBiasPresets()` and its argument in `normalizeLogitBiasState()`, and the `opensInline()` guard; set `moonshot_model` to upstream's `kimi-latest`. In `index.html`, remove `ds-entity-row` classes from the two Logit Bias templates and the Pollinations `openai` option. |
-| Last reviewed | 2026-11-18, UI polish sweep (task 14.6c). |
+| File | `public/scripts/openai.js` [`normalizeLogitBiasPresets()` and its call in `normalizeLogitBiasState()`; `cohere_model` and `moonshot_model` defaults]; `public/index.html` [the two Logit Bias row templates; one option of `#model_pollinations_select`] |
+| Area | Sampling (Logit Bias), Connections (Cohere, Moonshot, Pollinations). |
+| Divergence reason | The Logit Bias list keeps each row's entry object and sortable array, so Add normalises live state in place. Cohere and Moonshot default to models their selects list, and Pollinations lists its default until the catalogue loads. |
+| Target seam | `normalizeLogitBiasPresets()`; the Logit Bias row templates; `oai_settings.cohere_model` and `oai_settings.moonshot_model`; `#model_cohere_select`, `#model_moonshot_select` and `#model_pollinations_select`. |
+| Adapter shape | A `keepEntries` mode normalises the live Logit Bias arrays and entries in place; a copy per call would cut the drawn rows off from the saved state when Add runs it. The row templates carry `ds-entity-row` and `ds-entity-row__button`. The Cohere default is `command-r-plus-08-2024` and the Moonshot default is `kimi-k3`, both listed in their selects. The Pollinations select lists its default `openai` until the catalogue loads. |
+| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Adding a Logit Bias entry keeps the rows…"); `tests/unit/sillybunny-connection-defaults.test.js`; `tests/openai-static-models.test.js`; `tests/audit/settings-inventory.e2e.js` (`settings.backend.connections@chat-completion:cohere`); `tests/sillybunny-connections-layout.e2e.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, unit tests (`sillybunny-connection-defaults.test.js`, `openai-static-models.test.js`, `upstream-touch-ledger-format.test.js`), `npm run check:frontend-budgets`, `tests/audit/settings-inventory.e2e.js` (`SURFACE_ID=settings.backend.connections`). |
+| Rollback path | In `openai.js`, delete the `keepEntries` branch of `normalizeLogitBiasPresets()` and its argument in `normalizeLogitBiasState()`; set `cohere_model` back to upstream's `command-r-plus` and `moonshot_model` to upstream's `kimi-latest`. In `index.html`, remove `ds-entity-row` classes from the two Logit Bias templates and the Pollinations `openai` option. |
+| Last reviewed | 2026-12-14, `fix/wave3-small-followups`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` and `public/scripts/openai.js` - the preset linking rows' descriptions
@@ -2168,16 +2078,16 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [capability icons of the Electron Hub, Chutes and NanoGPT model templates]; `public/scripts/group-chats.js` [`syncGroupListEmptyPage()`] |
+| File | `public/scripts/openai.js` [capability icons of the Electron Hub, Chutes and NanoGPT model templates]; `public/scripts/group-chats.js` [`syncGroupListEmptyPage()`, `printGroupCandidates()`, `printGroupMembers()`] |
 | Area | Connections model pickers; the group editor's member and candidate lists. |
-| Divergence reason | A `title` is a tooltip, not an accessible name, so each capability icon is an image with the same words as its label. A member list search without a match says what to do next, like every other no-result page. |
-| Target seam | The select2 result templates' icon markup; the values passed to the member lists' shared status page. |
-| Adapter shape | Each capability icon is `role="img"` with an `aria-label` equal to its tooltip, because a `title` is not an accessible name. A member list search without a match shows "Try a different search" as the status page's description. |
-| Protecting tests | `tests/unit/select2-model-templates.test.js`; surface audit of the `status` family. |
-| Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of the `status` family and changed surfaces; related e2e specs. |
-| Rollback path | In the Electron Hub, Chutes and NanoGPT templates of `openai.js`, remove `role="img"` and `aria-label` from the capability icons; `title` stays. In `syncGroupListEmptyPage()` in `group-chats.js`, set `description` to an empty string. |
-| Last reviewed | 2026-11-18, UI polish sweep (task 14.6h). |
-| Owner | UI overhaul integrator. |
+| Divergence reason | A `title` is not an accessible name, so capability icons carry `role="img"` and `aria-label`. Empty group member and candidate lists use `docs/DESIGN.md` header-capitalised status-page titles and a no-match next-step description. |
+| Target seam | The select2 result templates' icon markup; the values passed to the member lists' shared status page and `rows.dataset.emptyText`. |
+| Adapter shape | Each capability icon is `role="img"` with an `aria-label` equal to its tooltip. A member list search without a match shows "Try a different search" as the status page's description; `printGroupCandidates()` and `printGroupMembers()` set header-capitalised status-page titles (`No Results`, `No Characters Available`, `Empty Group`). |
+| Protecting tests | `tests/unit/select2-model-templates.test.js`; `tests/unit/sillybunny-group-list-adapters.test.js`; `tests/group-editor-member-lists.e2e.js`; surface audit of the `status` family. |
+| Validation | 2026-12-09: root and `tests/` lint, focused unit tests, frontend build/budgets/design rules, `group-editor-member-lists.e2e.js`, and the `status.group.members-empty` smoke/copy audit. |
+| Rollback path | Remove `role="img"` and `aria-label` from the capability icons in `openai.js`; clear the no-match description in `syncGroupListEmptyPage()` and restore upstream empty-text strings in `group-chats.js`. |
+| Last reviewed | 2026-12-09, v2.0 placeholder replacement. |
+| Owner | SillyBunny maintainers. |
 
 ### Spinners in upstream-origin files, and two unused keyframes
 
@@ -2273,15 +2183,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/keyboard.js` and `public/scripts/a11y.js` [`interactableSelectors` and `buttonSelectors`: a chevron inside its drawer header leaves them; `.inline-drawer-toggle:not(.ds-row, [aria-expanded], #sb-openai-prompt-manager .inline-drawer-toggle)` takes the Tab stop and the button role; display-only entity tag chips in `a11y.js` take no role]; `public/css/mobile-styles.css` [`#send_textarea` font size `max(16px, var(--mainFontSize))`]; `public/scripts/power-user.js` [`ACCENT_PRESET_COLORS`, read by the `.sb-accent-preset` click handler and by `syncAccentPresetState()` with its call in `applyThemeColor`; upstream has no accent presets] |
+| File | `public/scripts/keyboard.js` and `public/scripts/a11y.js` [`interactableSelectors` and `buttonSelectors`: a chevron inside its drawer header leaves them; `.inline-drawer-toggle:not(.ds-row, [aria-expanded], #sb-openai-prompt-manager .inline-drawer-toggle)` takes the Tab stop and the button role; display-only entity tag chips in `a11y.js` take no role]; `public/css/mobile-styles.css` [`#send_textarea` font size `max(16px, var(--mainFontSize))`]; `public/scripts/power-user.js` [`syncAccentPresetState()` calling `isAccentPresetPressed()` from `applyThemeColor`, and the `.sb-accent-preset` click handler reading `ACCENT_PRESET_COLORS` from the theme module; upstream has no accent presets] |
 | Area | Keyboard access to drawers; the composer on phones; Appearance accent presets. |
 | Divergence reason | A drawer is one Tab stop, its header, so its chevron leaves the keyboard and role lists and Enter does not click twice. The composer never goes under 16px on a phone, below which iOS zooms into a focused field. The accent preset that matches the accent is marked pressed. |
-| Target seam | The selector lists of `keyboard.js` and `a11y.js`; `applyThemeColor()`; `ACCENT_PRESET_COLORS`. |
+| Target seam | The selector lists of `keyboard.js` and `a11y.js`; `applyThemeColor()`; `ACCENT_PRESET_COLORS` and `isAccentPresetPressed()` in `public/scripts/sillybunny-theme-css.js`. |
 | Adapter shape | A drawer is one Tab stop, its header. A header that names itself with `aria-expanded`, is a row that binds Enter itself, or is the hidden legacy Prompt Manager drawer `#sb-openai-prompt-manager .inline-drawer-toggle` is left out, so Enter does not click twice. The composer follows the text size and never goes under 16px, below which iOS zooms into a focused field. The accent preset that matches the accent carries `aria-pressed="true"` and a ring. |
 | Protecting tests | `tests/focus-rings-dialog-order.e2e.js`; `tests/dialogs-accessibility.e2e.js`; `tests/unit/sillybunny-entity-tag-accessibility.test.js`; `tests/audit/surface-audit.e2e.js` (`dialog.window.data-maid`, `editor.group` and list surfaces). |
-| Validation | 2026-12-06: related unit tests, `focus-rings-dialog-order`, `dialogs-accessibility`, and the surface audit of `dialog.window.data-maid`. |
-| Rollback path | Restore `.inline-drawer-icon` in the lists of `keyboard.js` and `a11y.js`; drop the marked `.inline-drawer-toggle:not(…)` entries and the tag chip exemption. Remove `syncAccentPresetState()` and its call (keep `ACCENT_PRESET_COLORS`; the click handler reads it), and the `#send_textarea` rule in `mobile-styles.css`. |
-| Last reviewed | 2026-12-06, Data Maid expander rows (`sb-drawer-child-toggle` exclusion removed). |
+| Validation | 2026-12-13: `focus-rings-dialog-order`, `dialogs-accessibility`, `sillybunny-theme-css` and accent-profile unit tests, `home-contrast.e2e.js`. |
+| Rollback path | Restore `.inline-drawer-icon` in the lists of `keyboard.js` and `a11y.js`; drop the marked `.inline-drawer-toggle:not(…)` entries and the tag chip exemption. Remove `syncAccentPresetState()`, its call and the `isAccentPresetPressed` import (keep `ACCENT_PRESET_COLORS` in `sillybunny-theme-css.js`; the click handler reads it), and the `#send_textarea` rule in `mobile-styles.css`. |
+| Last reviewed | 2026-12-13, theme and group speaker moves. |
 | Owner | UI overhaul integrator. |
 
 ### Capitalisation of SillyBunny-written labels in upstream-origin files
@@ -2359,6 +2269,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, the font list saves with a result. |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/power-user.js` - palette presets, contrast inks and accent profiles
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/power-user.js` [`sillybunny-theme-css.js` import; `applyAccentContrastPalette()` and `applyLandingContrastPalette()` with the `applyThemeColor()` calls to both; `syncThemeColorPickersFromState()`, `applySillyBunnyPalettePreset()` and the `.sb-theme-preset-button` click handler; `sb_accent_profiles` and `ACCENT_PROFILE_SEED_VERSION` defaults; `hasAccentProfileSeedVersion` and `normalizeAccentProfiles()` in `loadPowerUserSettings()`; `applyThemeColors()` and `getThemePaletteObject()` reading `THEME_COLOR_PROPERTIES`] |
+| Area | Appearance: palette presets, accent contrast inks, surface tone, accent profiles. |
+| Divergence reason | SillyBunny writes `--sb-on-accent`, `--sb-on-solid-accent`, the landing inks and `data-sb-surface-tone` from the quote and blur tint colours, offers three palette presets, and keeps accent profiles. Upstream has none of these. |
+| Target seam | `public/scripts/sillybunny-theme-css.js`: `computeAccentInks()`, `computeSurfaceTone()`, `PALETTE_PRESETS`, `THEME_COLOR_PROPERTIES`, `ACCENT_PROFILE_SEED_VERSION`, `normalizeAccentProfiles()`, `getSeedAccentProfiles()`. |
+| Adapter shape | The two apply functions pass the saved colours to the theme module and write the returned inks, tone and landing inks to `document.documentElement`, and do nothing when the result is `null`. `applyThemeColor()` calls both apply functions. The picker, preset, `applyThemeColors()` and `getThemePaletteObject()` loops read `THEME_COLOR_PROPERTIES` and `PALETTE_PRESETS`. The load step stores the profiles and seed version that `normalizeAccentProfiles()` returns, and saves when `changed` is true. The `power_user` defaults take the seeds from `getSeedAccentProfiles()`. |
+| Protecting tests | `tests/sillybunny-theme-css.test.js`; `tests/sillybunny-accent-profiles.test.js`; `tests/bundled-theme-text-contrast.test.js`; `tests/bundled-theme-message-contrast.test.js`; `tests/toast-theme-contrast.test.js`; `tests/home-contrast.e2e.js`. |
+| Validation | 2026-12-13: CSS outputs of 56 bundled themes, 406 quote/body pairs and 58 blur tints identical before and after; theme and accent-profile unit tests; `home-contrast.e2e.js`. |
+| Rollback path | Remove the two apply functions and their `applyThemeColor()` calls, `applySillyBunnyPalettePreset()` and its handler, `sb_accent_profiles` defaults, `hasAccentProfileSeedVersion` and normalise call; restore inline colour loops in `applyThemeColors()`, `getThemePaletteObject()` and `syncThemeColorPickersFromState()`, then drop those names from the import. |
+| Last reviewed | 2026-12-13, theme and group speaker moves. |
+| Owner | UI overhaul integrator. |
+
 ### `public/scripts/power-user.js` - Reset Theme to Default Libadwaita Dark
 
 | Field | Value |
@@ -2374,20 +2299,20 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-19, UI polish sweep (task 14.10c). |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/power-user.js` - placeholder contrast share
+### `public/scripts/power-user.js` and `public/index.html` - Custom CSS save state and its two confirm dialogs
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`applyThemeColor()`: one `setProperty` of `--sb-placeholder-body-share`; `getPlaceholderBodyShare` import] |
-| Area | Customize, Appearance: the colours of every theme. |
-| Divergence reason | The search placeholder and the secondary text of lists use `--sb-input-placeholder`, which must keep 4.5:1 on the surfaces of any theme, including one the user colours. A fixed share of the body colour cannot do that for every theme. |
-| Target seam | `getPlaceholderBodyShare()` in `public/scripts/sillybunny-theme-css.js`; the token in `public/css/sillybunny-theme.css`. |
-| Adapter shape | After `applyAccentContrastPalette()`, `applyThemeColor()` sets `--sb-placeholder-body-share` from the body, blur tint and chat tint colours. The stylesheet mixes the placeholder with that share and falls back to 78%. No new stored key. |
-| Protecting tests | `tests/sillybunny-theme-css.test.js`; `tests/sillybunny-emoji-chooser-theme-contrast.test.js`; `tests/sillybunny-conversation-theme-contrast.test.js`. |
-| Validation | 2026-12-09: root and tests lint, unit suite, contrast tests over 56 bundled themes. |
-| Rollback path | Remove the `setProperty` line and the import in `power-user.js`, then the `var()` in `--sb-input-placeholder`. |
-| Last reviewed | 2026-12-09, OW-031.1 placeholder token. |
-| Owner | UI overhaul integrator. |
+| File | `public/scripts/power-user.js` [`updateThemeCssSaveState()`, `resolveGeneratedCustomCss()`, `confirmThemeCssReplace()`, `escapeHtml` import]; `public/index.html` [`#custom_css_save_state` static `title` and `aria-label`] |
+| Area | Appearance Custom CSS save button state and AI wand or theme-switch dialogs. |
+| Divergence reason | Upstream applies `custom_css` with no save state, AI wand confirm or theme-switch warning. Because SillyBunny stores Custom CSS inside themes, switching themes can lose unsaved edits, so the button reflects save state and both dialogs confirm first. |
+| Target seam | `public/scripts/sillybunny-theme-css.js`; `public/scripts/sillybunny-appearance.js` (button placement); `public/css/sillybunny-theme.css` (saved dimming and narrow label hiding). |
+| Adapter shape | `updateThemeCssSaveState()` syncs `title`, `aria-label` ("Save Custom CSS to Theme" or "Custom CSS Saved") and visible label ("Save" or "Saved") to satisfy WCAG 2.5.3. Both dialogs pass one translated string to `callGenericPopup` with explicit action buttons; the theme-switch dialog runs the theme name through `escapeHtml()`. Each hunk carries a `SillyBunny:` marker. |
+| Protecting tests | `tests/theme-custom-css-import.test.js`; `tests/sillybunny-theme-css.test.js`; `tests/custom-css-window.e2e.js`. |
+| Validation | 2026-12-04: live button check in both states, root and `tests/` lint, full unit run, and `custom-css-window.e2e.js`. |
+| Rollback path | Restore prior `callGenericPopup` strings, drop `title`, `aria-label` and `escapeHtml` additions in `power-user.js`, and restore static `#custom_css_save_state` attributes in `public/index.html`. No stored key changes. |
+| Last reviewed | 2026-12-04, v2.0 placeholder replacement. |
+| Owner | Feature maintainer. |
 
 ### `public/scripts/power-user.js` - bundled theme text repair
 
@@ -2411,7 +2336,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/style.css` [per-type, shrink and mobile-grid rules of the right-nav block deleted; `SillyBunny:` comment where they stood]; `public/css/mobile-styles.css` [same deletion]; `public/css/toggle-dependent.css` [no-hotswap layout rule deleted]; `public/index.html` [static `#sb_character_import_loading` line deleted] |
 | Area | Legacy right-nav block (`#rm_PinAndTabs`, `#CharListButtonAndHotSwaps`) and the Import tab's static loading line. |
 | Divergence reason | The legacy right-nav block keeps one rule that hides its transports, so the per-type, shrink and mobile-grid rules over several sheets go. The Import tab shows the shared loading page, so its static loading line goes. |
-| Target seam | `public/css/sillybunny-tabs.css` (one unconditional rule hides the right-nav pin and hot swaps as transports); `createStatusPage` in `public/scripts/sillybunny-tabs.js` (loading page for the Import tab); `public/scripts/sillybunny-character-import.js`. |
+| Target seam | `public/css/sillybunny-tabs.css` (one unconditional rule hides the right-nav pin and hot swaps as transports); `createStatusPage` in `public/scripts/sillybunny-tabs/character-panel.js` (loading page for the Import tab); `public/scripts/sillybunny-character-import.js`. |
 | Adapter shape | The rules and the static loading line are deleted. The Import tab script no longer writes the loading line. Ids, handlers and stored keys are unchanged. |
 | Protecting tests | `tests/mobile-character-toggle-and-panels.e2e.js`; `tests/character-import.e2e.js`; `tests/character-shell-performance.e2e.js`; `tests/unit/character-import-panel.test.js`; `tests/characters-menu-contrast-css.test.js`. |
 | Validation | 2026-11-15: lint, full unit run, budgets, contracts, design rules, related e2e specs, parity, axe and registry smoke of the settings family, Characters panel and Import tab. |
@@ -2429,7 +2354,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/css/sillybunny-theme.css` owns layer, radius, motion and light-tone tokens; `style.css` keeps only root defaults and base control styling. |
 | Adapter shape | Variable value swaps in `:root`, the checkbox rule block, and one `sb-chat-disclosure-in` keyframe with its two selectors. The status-colour and checkbox blocks carry inline `SillyBunny` comments. |
 | Protecting tests | `tests/ui-motion-css-compliance.test.js`; `tests/mobile-css-budgets.test.js`; `tests/frontend-assets.test.js`; `tests/unit/body-line-height-token.test.js` (Body line height token and its readers); `tests/field-height-body-line.e2e.js`. |
-| Validation | 2026-12-11: `style.css?v=20261211k7` at both `index.html` call sites; `stylesheet-cache-keys.test.js` passes. |
+| Validation | 2026-12-11: `npm run stamp:css -- --check` passes, so the `data-maid.css` import has a current key. |
 | Rollback path | Revert the variable values, checkbox block and disclosure keyframe. Persisted themes and user CSS are unaffected. |
 | Last reviewed | 2026-12-11, `style.css` cache key (`phase6/k7-rings`). |
 | Owner | UI and shell integrator. |
@@ -2456,12 +2381,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/style.css` [`.dragover` rule] |
 | Area | Drag-and-drop highlight. |
 | Divergence reason | A drop area takes SillyBunny's 2px accent ring and 10% accent fill (`docs/DESIGN.md`, Drop Target), in place of upstream's dashed outline, brightness filter and pulse animation, so it follows the theme and does not animate. |
-| Target seam | none yet. The rule stays in `style.css` and reads `--sb-accent` from `public/css/sillybunny-theme.css`. |
+| Target seam | `none: permanent hook` (one CSS rule on an upstream element). The rule stays in `style.css` and reads `--sb-accent` from `public/css/sillybunny-theme.css`. |
 | Adapter shape | Under a `/* SillyBunny: */` marker, `.dragover` draws a 2px inset outline at 40% accent and a 10% accent inset-shadow fill, in place of the dashed outline, the brightness filter and the pulse. The `.dragover.no_animation` rule is removed, and `dragdrop.js` still adds that class. The class contract is unchanged. |
 | Protecting tests | `tests/libadwaita-states-css.test.js`; `tests/window-dialogs.e2e.js` (class contract). |
 | Validation | 2026-11-12: computed-style check at 1440x900; full unit run. |
 | Rollback path | In `style.css`, restore upstream's `.dragover` rule and its `.dragover.no_animation` rule from `refs/remotes/upstream/release`. Restore `@keyframes pulse` in `animations.css`, which the spinner entry removes. The `dragover` class contract stays. |
-| Last reviewed | 2026-11-12, UI polish sweep. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/css/extensions-panel.css` - Extensions page action rows
@@ -2531,11 +2456,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/RossAscends-mods.js` [`OpenNavPanels()`: the `NavLockOn` and `NavOpened` condition, plus the `LAYOUT_MOBILE_QUERY` import] |
 | Area | `OpenNavPanels()`: the right panel opening on load when `NavLockOn` and `NavOpened` are `'true'`. |
 | Divergence reason | Upstream opens the right panel on load when it was pinned and open. In a narrow desktop window that opens it over the phone layout. SillyBunny applies the pin above the phone layout only. |
-| Target seam | `LAYOUT_MOBILE_QUERY` in `public/scripts/sillybunny-editor/breakpoints.js`; `createCharactersPinRow()` in `public/scripts/sillybunny-tabs.js` (the pin switch). |
+| Target seam | `LAYOUT_MOBILE_QUERY` in `public/scripts/sillybunny-editor/breakpoints.js`; `createCharactersPinRow()` in `public/scripts/sillybunny-tabs/interface-settings-ui.js` (the pin switch). |
 | Adapter shape | One import and one extra condition, `!window.matchMedia(LAYOUT_MOBILE_QUERY).matches`, under a `SillyBunny:` marker. Upstream's pin handler, `NavLockOn` and `#rm_button_panel_pin` are unchanged. The switch on Customize ▸ Interface ▸ Desktop proxies the hidden pin button. |
 | Protecting tests | `tests/unit/sillybunny-character-list.test.js`; `tests/sillybunny-settings-consistency.e2e.js`; `tests/character-list.e2e.js`. |
 | Validation | 2026-11-14: root and tests lint, full unit run, related e2e specs, settings inventory of Customize ▸ Interface. |
-| Rollback path | Remove the `LAYOUT_MOBILE_QUERY` import and the `!window.matchMedia(LAYOUT_MOBILE_QUERY).matches` term in `OpenNavPanels()`. Keep `createCharactersPinRow()` in `sillybunny-tabs.js`; it proxies the pin button and does not read the condition. |
+| Rollback path | Remove the `LAYOUT_MOBILE_QUERY` import and the `!window.matchMedia(LAYOUT_MOBILE_QUERY).matches` term in `OpenNavPanels()`. Keep `createCharactersPinRow()` in `sillybunny-tabs/interface-settings-ui.js`; it proxies the pin button and does not read the condition. |
 | Last reviewed | 2026-11-14, UI polish sweep (tasks 4.4 and 4.12). |
 | Owner | UI overhaul integrator. |
 
@@ -2546,7 +2471,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/index.html` [`#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label removed, each under a `<!-- SillyBunny: … -->` marker] |
 | Area | Customize ▸ Interface: the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label. |
 | Divergence reason | The Interface page follows the settings page contract. It builds boxed groups in place of upstream's two nested drawers, and the two parser flags are rows of STscript Settings, so the drawers and the "Parser Flags" label would show the settings twice. |
-| Target seam | `injectThemePicker()` in `public/scripts/sillybunny-tabs.js`; the Interface entry of `SB_SETTINGS_SECTION_ORDER` in `public/scripts/sillybunny-settings-content.js`. |
+| Target seam | `injectThemePicker()` in `public/scripts/sillybunny-tabs/interface-settings-ui.js`; the Interface entry of `SB_SETTINGS_SECTION_ORDER` in `public/scripts/sillybunny-settings-content.js`. |
 | Adapter shape | The two drawers and the label are removed. The page builds the Interface, Desktop, Mobile and Bottom Bar groups itself; its two Paper Texture storage keys stay unread. The two parser flag switches are rows of STscript Settings. Setting ids and stored keys are unchanged. |
 | Protecting tests | `tests/sillybunny-settings-consistency.e2e.js`; `tests/unit/sillybunny-interface-rows.test.js`; `tests/unit/sillybunny-settings-content.test.js` (group order, Bottom Bar); `tests/paper-texture-retired.test.js`; `tests/audit/settings-inventory.e2e.js`. |
 | Validation | 2026-12-06: root and `tests/` lint, design rules, budgets, contracts, `paper-texture-retired.test.js`, `sillybunny-settings-content.test.js`, Customize ▸ Interface settings inventory E2E. |
@@ -2614,21 +2539,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-13, UI polish sweep (task 2.6). |
 | Owner | UI overhaul integrator. |
 
-### `public/index.html` - the settings page block
-
-| Field | Value |
-| --- | --- |
-| File | `public/index.html` [`#sb-settings-page`: the sidebar (title, search toggle, Close, search row, tab list), the content header (Back, title, subtitle, Close) and the body with `#sb-settings-shell-host`] |
-| Area | Settings page: the full-screen page that holds the settings panels. |
-| Divergence reason | Upstream shows settings as drawers in the top bar. SillyBunny shows them in one page with a sidebar of tabs, so the markup for that page is new and upstream has no counterpart. |
-| Target seam | `public/scripts/sillybunny-tabs.js` (fills the tab list, mounts each panel in `#sb-settings-shell-host`, opens and closes the page); `public/css/sillybunny-tabs.css` (layout and phone views). |
-| Adapter shape | Static markup, hidden until the page opens, with `role="region"` named by `#sb-settings-sidebar-title` (`aria-labelledby`) and no `aria-modal`. The ids are the contract for the script and the styles. The two sub-entries below cover the search input and the sidebar Close. |
-| Protecting tests | `tests/settings-page-region.e2e.js`; `tests/sillybunny-overlays.e2e.js`; `tests/sillybunny-settings-consistency.e2e.js`; `tests/sillybunny-settings-pane-focus.e2e.js`; `tests/sillybunny-settings-search.e2e.js`; `tests/mobile-shell-lifecycle-wiring.test.js`. |
-| Validation | 2026-12-10: region spec in Chromium, WebKit and Firefox; the other protecting specs; root and tests lint; full unit run. |
-| Rollback path | Delete the block, `initSettingsPageClose()` and the page code in `sillybunny-tabs.js`, and the page rules in `sillybunny-tabs.css`. The upstream drawers open as before. |
-| Last reviewed | 2026-12-10, role changed from dialog to region. |
-| Owner | UI overhaul integrator. |
-
 ### `public/scripts/group-chats.js` and `public/scripts/slash-commands.js` - group member slash commands
 
 | Field | Value |
@@ -2636,12 +2546,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/group-chats.js` [`runGroupMemberCommand`; `enqueueGroupEditSave`; `saveDraft`; `reconcileEditorDraft`; `updateGroupAvatar`]; `public/scripts/slash-commands.js` [`performGroupMemberAction`; the `runGroupMemberCommand` import] |
 | Area | The `/member-up`, `/member-down`, `/member-remove`, `/member-enable` and `/member-disable` commands. |
 | Divergence reason | Upstream commands change the selected group and save it. The editor of this fork keeps an explicit-save draft, so a command through the editor changed only the draft, nothing after a list click, and another group's draft after a group switch. Scripts and extensions rely on the saved change. |
-| Target seam | `none yet`: the commands call the member helpers of `group-chats.js`. |
+| Target seam | `slash-commands.js`: `none: permanent hook` (one dispatch branch). `runGroupMemberCommand` in `group-chats.js`: `none yet` (open question: extract despite reading editor draft state `group-chats.js` owns?). |
 | Adapter shape | `performGroupMemberAction` sends `up`, `down`, `remove`, `enable` and `disable` to `runGroupMemberCommand`; `view` keeps `runGroupMemberActionByChid`. The command queues behind `enqueueGroupEditSave` alongside `saveDraft`, mutates `selected_group` via `moveGroupMember` or `applyMemberAction`, lets an owning editor adopt via `reconcileEditorDraft`, saves with `editGroup(id, true, false)` (rolling back memory and draft on error), updates the list avatar and emits `GROUP_UPDATED`. `reconcileEditorDraft` merges `members`, `disabled_members` and `member_models` as one unit. |
 | Protecting tests | `tests/group-member-draft-ownership.test.js` (list click, editor-owned group, cross-group, event); `tests/group-editor-member-lists.e2e.js` (a saved reorder after a list click). |
 | Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/group-editor-member-lists.e2e.js`, LALib `/memberpos` in a throwaway server. |
 | Rollback path | Remove `runGroupMemberCommand`, `enqueueGroupEditSave`, the `ROSTER_KEYS` roster grouping (`member_models` included) and the branch in `performGroupMemberAction`, which then sends every action to `runGroupMemberActionByChid`. Scripts that call these commands then change only the editor draft again. |
-| Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/group-chats.js` - group editor member list popout lifetime
@@ -2651,12 +2561,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/group-chats.js` [`doCurMemberListPopout`; `closeMemberListPopout`; calls in `select_group_chats` and `deleteGroup`] |
 | Area | The member list popout of the group editor. |
 | Divergence reason | The editor keeps an explicit-save draft. Its popout lists the draft, has no Save control and stayed open after the editor closed, so a change made in it was lost on reload without a sign. The popout closes with the editor. |
-| Target seam | `none yet`: the popout is a clone of the editor's own list, made in `group-chats.js`. |
+| Target seam | `none: permanent hook` (lifetime edits inside an upstream function; the popout is a clone of the editor's own list, made in `group-chats.js`). |
 | Adapter shape | `doCurMemberListPopout` keeps one release function and watches `#rm_group_chats_block` with an `IntersectionObserver`. `closeMemberListPopout` runs the release at once. `select_group_chats` calls it when it loads another group, `deleteGroup` when it deletes the open group, and the popout's Close control and a second press of its button call it after their fade. |
 | Protecting tests | `tests/unit/sillybunny-group-list-adapters.test.js` (closes on another group and when the editor leaves the screen, stays on a reload of the same group); `tests/group-editor-member-lists.e2e.js` (Back, closing the Characters panel, another group; the Close control). |
 | Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/group-editor-member-lists.e2e.js`. |
 | Rollback path | Remove `closeMemberListPopout`, its three calls and the observer. Restore the two fade callbacks that remove the clone and destroy its tag menus and search. |
-| Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/a11y.js` and `public/scripts/keyboard.js` - drawer toggle on an extension's Extensions page
@@ -2712,7 +2622,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Branding, localization, login, PWA metadata, compatibility, and static assets. Favicon, app icons and PWA icons. |
 | Divergence reason | SillyBunny replaces product identity and translated copy, removes duplicate keys in `ru-ru.json`, adds fork provider assets, and aligns browser and PWA boot metadata. It ships Adwaita Sans and Adwaita Mono (OFL, licences alongside) in place of Figtree, and the preset fonts. |
 | Target seam | Static assets and locale catalogs; no runtime seam. Icon masters in `assets-src/art/master/logo/` are listed in `assets-src/art/art-manifest.json`. `node scripts/art/cli.js derive --write` makes the icon and ICO files from them; `prove` checks them byte for byte. |
-| Adapter shape | Keep upstream locale keys, manifest structure, icon dimensions and browser compatibility contracts. Font preload and rewrite paths in `public/index.html` and `src/frontend-assets.js` match `public/webfonts/`. When font bytes change, change the `?v=` key on every URL in that family's `stylesheet.css` and at its `public/index.html` and `public/login.html` links together. Adwaita Mono files are WOFF2 subsets of GNOME `adwaita-fonts-50.0` (`https://download.gnome.org/sources/adwaita-fonts/50/adwaita-fonts-50.0.tar.xz`, SHA-256 `4c927fbfeec1c503801ba510c2c94e0054c82c522cf7ba0d3be5d4d41fcf5c86`, `mono/AdwaitaMono-{Regular,Bold,Italic,BoldItalic}.ttf`), made with fontTools 4.67.0 `pyftsubset --unicodes=<the face's unicode-range> --layout-features=* --name-IDs=* --name-languages=* --notdef-outline --flavor=woff2`. Favicon links of `index.html` and `login.html` are `img/sillybunny/logo-{16,32,48,64}.png` with no SVG link; the login logo is `img/sillybunny/logo.svg`. `favicon.ico`, `st.ico` and `st-launcher.ico` (same bytes; PNG entries at 16, 24, 32, 48, 64, 128 and 256), `img/logo.png`, `img/icon-*` and `img/apple-icon-*` keep their names and sizes. `manifest.json` has one `maskable` 512 entry, `img/sillybunny/maskable-512.png`. Never write these files by hand: change an approved SVG or a fix file and run the art tool. Eight unused images are removed (the four bunny frames, `sillybunny-bunny.gif`, `sillybunny-guide-bunny.png`, `sillybunny-guide-assistant-portrait.png`, `sillybunny-badge.svg`). `img/sillybunny-pixel-logo.png`, `-og.png` and `img/sillybunny-badge.png` stay, because saved chats store them as `force_avatar`. The preset fonts Inter, JetBrains Mono, Roboto, Public Sans and Source Serif 4 (SIL OFL 1.1, each upstream licence file beside its fonts; Source Serif 4 carries the Reserved Font Name "Source") are unmodified upstream files, never subset, converted or re-saved: Inter v4.1 `web/InterVariable{,-Italic}.woff2`, JetBrains Mono v2.304 `fonts/variable/JetBrainsMono{,-Italic}[wght].ttf`, Roboto v3.016 `web/split/Roboto{,-Italic}[wdth,wght].ttf`, Public Sans v2.001 `fonts/variable/PublicSans{,-Italic}[wght].ttf`, Source Serif 4 4.005R `WOFF2/VAR/SourceSerif4Variable-{Roman,Italic}.ttf.woff2`. Only brackets and commas are removed from file names. Each `stylesheet.css` declares the exact family name and the weight range from the font's `fvar` table. `index.html` does not link the preset fonts; a preset's sheet loads only when chosen. A header-case key with the same value sits beside its sentence-case upstream key in each locale that has it. No upstream key is renamed or removed. `ru-ru.json` keeps each key once, with the value of upstream's last copy. At a sync, remove repeats that return and confirm each deduplicated key still exists. |
+| Adapter shape | Keep upstream locale keys, manifest structure, icon dimensions and browser compatibility contracts. Font preload and rewrite paths in `public/index.html` and `src/frontend-assets.js` match `public/webfonts/`. When font bytes change, change the `?v=` key on every URL in that family's `stylesheet.css`, then run `npm run stamp:css` for its links. Adwaita Mono files are WOFF2 subsets of GNOME `adwaita-fonts-50.0` (`https://download.gnome.org/sources/adwaita-fonts/50/adwaita-fonts-50.0.tar.xz`, SHA-256 `4c927fbfeec1c503801ba510c2c94e0054c82c522cf7ba0d3be5d4d41fcf5c86`, `mono/AdwaitaMono-{Regular,Bold,Italic,BoldItalic}.ttf`), made with fontTools 4.67.0 `pyftsubset --unicodes=<the face's unicode-range> --layout-features=* --name-IDs=* --name-languages=* --notdef-outline --flavor=woff2`. Favicon links of `index.html` and `login.html` are `img/sillybunny/logo-{16,32,48,64}.png` with no SVG link; the login logo is `img/sillybunny/logo.svg`. `favicon.ico`, `st.ico` and `st-launcher.ico` (same bytes; PNG entries at 16, 24, 32, 48, 64, 128 and 256), `img/logo.png`, `img/icon-*` and `img/apple-icon-*` keep their names and sizes. `manifest.json` has one `maskable` 512 entry, `img/sillybunny/maskable-512.png`. Never write these files by hand: change an approved SVG or a fix file and run the art tool. Eight unused images are removed (the four bunny frames, `sillybunny-bunny.gif`, `sillybunny-guide-bunny.png`, `sillybunny-guide-assistant-portrait.png`, `sillybunny-badge.svg`). `img/sillybunny-pixel-logo.png`, `-og.png` and `img/sillybunny-badge.png` stay, because saved chats store them as `force_avatar`. The preset fonts Inter, JetBrains Mono, Roboto, Public Sans and Source Serif 4 (SIL OFL 1.1, each upstream licence file beside its fonts; Source Serif 4 carries the Reserved Font Name "Source") are unmodified upstream files, never subset, converted or re-saved: Inter v4.1 `web/InterVariable{,-Italic}.woff2`, JetBrains Mono v2.304 `fonts/variable/JetBrainsMono{,-Italic}[wght].ttf`, Roboto v3.016 `web/split/Roboto{,-Italic}[wdth,wght].ttf`, Public Sans v2.001 `fonts/variable/PublicSans{,-Italic}[wght].ttf`, Source Serif 4 4.005R `WOFF2/VAR/SourceSerif4Variable-{Roman,Italic}.ttf.woff2`. Only brackets and commas are removed from file names. Each `stylesheet.css` declares the exact family name and the weight range from the font's `fvar` table. `index.html` does not link the preset fonts; a preset's sheet loads only when chosen. A header-case key with the same value sits beside its sentence-case upstream key in each locale that has it. No upstream key is renamed or removed. `ru-ru.json` keeps each key once, with the value of upstream's last copy. At a sync, remove repeats that return and confirm each deduplicated key still exists. |
 | Protecting tests | `tests/frontend-assets.test.js`; `tests/locale-validators.test.js`; `tests/unit/webfonts-format.test.js` (WOFF2 and TTF signatures, URLs resolve, licence file per preset, family names, `?v=` keys); `tests/webfonts-load.e2e.js` (every face loads through `FontFace`); `scripts/art/test/` (`npm test --prefix scripts/art`: icon files derived again from the masters); `tests/unit/sillybunny-art-manifest.test.js` (every icon has the size of its grid); `tests/frontend-asset-middleware.test.js`; `tests/frontend-contract-audit.test.js` (every file the pages name exists); `tests/unit/sillybunny-saved-chat-images.test.js` (the three kept images exist). |
 | Validation | 2026-12-11: `tests/locale-validators.test.js` passes with zero repeated-key baseline entries and unchanged `ru-ru.json` parsed output; preset font SHA-256 digests match upstream releases; all 16 locales read for the `Loading Chat` value. |
 | Rollback path | Restore individual assets or translations without changing persisted data. |
@@ -2726,27 +2636,27 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/script.js` [`export const system_avatar`] |
 | Area | Frontend identity and chat message avatars. |
 | Divergence reason | SillyBunny must show its own logo as the avatar of `/sys`, tool-call and system messages, where upstream uses `img/five.png`. |
-| Target seam | None yet: one constant. The logo files are derived from the masters in `assets-src/art/master/logo/` by `node scripts/art/cli.js derive --write`. |
+| Target seam | `none: permanent hook` (one constant). The logo files are derived from the masters in `assets-src/art/master/logo/` by `node scripts/art/cli.js derive --write`. |
 | Adapter shape | `export const system_avatar = 'img/sillybunny/logo-64.png';` under one `// SillyBunny:` marker, as a `const`. `getSillyBunnyFrontendIconSrc`, `window.SillyBunnyFrontendIcon` and `data-sb-frontend-icon` are gone. No script sets the favicon: the links are static in `index.html` and `login.html`. `public/scripts/sillybunny-retired-keys.js` removes the retired `sb-frontend-icon` key from browsers. `system_avatar` is saved as `force_avatar`, so `img/sillybunny-pixel-logo.png`, `img/sillybunny-pixel-logo-og.png` and `img/sillybunny-badge.png` stay in `public/img/`. |
 | Protecting tests | `tests/__snapshots__/script-export-surface.test.js.snap` (export names); `tests/unit/sillybunny-saved-chat-images.test.js`; `tests/unit/sillybunny-retired-keys.test.js`. |
 | Validation | 2026-11-05: root and tests lint, full unit suite, `npm run check:frontend-budgets`. |
 | Rollback path | Set `system_avatar` in `public/script.js` back to upstream's `img/five.png`. Keep `img/sillybunny/logo-64.png` and the older `img/sillybunny-pixel-logo.png`, `img/sillybunny-pixel-logo-og.png` and `img/sillybunny-badge.png` in `public/img/`, because saved messages keep their `force_avatar` path. |
-| Last reviewed | 2026-11-05, PR #870. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI and localization integrator. |
 
 ### `public/login.html`, `public/css/login.css`, `public/scripts/login.js` and `public/scripts/a11y.js` - login page
 
 | Field | Value |
 | --- | --- |
-| File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `--sb-focus-ring` at 80% of Accent; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; `login.css` key `20261211r2`]; `public/scripts/login.js` [each `.userSelect` card, and `#loginButton`, `#sendRecovery` and `#cancelRecovery`, `role="button"`, `tabindex="0"`, Enter and Space run its click handler (`makeKeyboardButton()`), the card named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
+| File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `--sb-focus-ring` at 80% of Accent; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; stylesheet keys, see the "stylesheet cache keys" entry]; `public/scripts/login.js` [each `.userSelect` card, and `#loginButton`, `#sendRecovery` and `#cancelRecovery`, `role="button"`, `tabindex="0"`, Enter and Space run its click handler (`makeKeyboardButton()`), the card named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
 | Area | The login page. |
 | Divergence reason | The login page follows the Libadwaita design in the system colour scheme and shows the mascot picture beside or above the form. Each account card is a button that Tab, Enter and Space operate, and a failed login is announced. Upstream's page does none of this. |
-| Target seam | `login.css`'s own tokens (the page loads `style.css`, not `sillybunny-theme.css`); `createArtPlaceholder()` in `public/scripts/sillybunny-home/art.js` (the slot's name); `public/scripts/sillybunny-login-art.js` (the picture), which takes `createPixelFigure`, `sizePixelFigure`, `largestStepThatFits` and `watchPixelScale` from `public/scripts/sillybunny-home/pixel-art.js` and the `login-{column,banner}-{day,night}` rows of `PIXEL_ART` in `public/scripts/sillybunny-home/art-sources.js`. |
+| Target seam | `login.css`'s own tokens (the page loads `style.css`, not `sillybunny-theme.css`); `createArtPlaceholder()` and the `login-{column,banner}-{day,night}` rows of `PIXEL_ART` in `public/scripts/sillybunny-home/art-sources.js`; `public/scripts/sillybunny-login-art.js`, taking `createPixelFigure`, `sizePixelFigure`, `largestStepThatFits` and `watchPixelScale` from `public/scripts/sillybunny-home/pixel-art.js`. |
 | Adapter shape | Marked hunks in the four files. Every upstream id, field and handler is kept. `login.js` holds the dynamic `import()` with a `catch` and one call under one `// SillyBunny:` marker, so a failed load or a throw while the art starts only logs a warning and the art is never on the path of the form. The logic stays in `sillybunny-login-art.js`. |
 | Protecting tests | `tests/login-keyboard.e2e.js`; `tests/login-art.e2e.js`; `tests/unit/sillybunny-login-art.test.js`; `tests/unit/login-page.test.js`; `tests/density-tokens-css.test.js`; `tests/audit/surface-audit.e2e.js` (the `home.login` surface). |
 | Validation | 2026-12-11: root and `tests/` lint, full unit run, budgets, `tests/login-keyboard.e2e.js` in Chromium, `home.login` audit, focus ring at 80% of Accent (`9a93e5ac0`). |
 | Rollback path | Restore `login.html`, `login.css` and `login.js` from `refs/remotes/upstream/release`. In `a11y.js`, add `#userList` and `#userList .userSelect` back to the list selectors. Delete `sillybunny-login-art.js` and the `login-*` rows of `PIXEL_ART`, with their tests. |
-| Last reviewed | 2026-12-11, `9a93e5ac0` (login focus ring at 80% of Accent). |
+| Last reviewed | 2026-12-14, startup module budget reclaim. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/login.css` and `public/login.html` - logo rendering
@@ -2756,12 +2666,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/style.css` [`img[src*="img/sillybunny/logo-"]` rule]; `public/css/login.css` [`body.login .logo` rule]; `public/login.html` [favicon block; `login.css` key; logo path] |
 | Area | Frontend identity and login. |
 | Divergence reason | SillyBunny must draw its new logo files without distortion in system-message avatars and on the login page. They need `object-fit: contain` like the old pixel logo, and the vector login logo must not use `image-rendering: pixelated`. The login page also links the new files as favicons. |
-| Target seam | None yet: static markup and one CSS rule. |
+| Target seam | `none: permanent hook` (static markup and one CSS rule). |
 | Adapter shape | `style.css` gives the new logo files `object-fit: contain` and keeps the old `img[src*="sillybunny-pixel-logo"]` selector in the same rule, so saved narrator avatars look as before. `login.css` sets no `image-rendering: pixelated` on `.logo`, because the login logo is a vector. `login.html` carries the favicon block, the `login.css` key (the service worker answers `/css/` stale-while-revalidate) and the logo path, each under a `<!-- SillyBunny: -->` marker. |
 | Protecting tests | None dedicated: no test reads the `style.css` selector or the `login.css` rule. `tests/frontend-contract-audit.test.js` only checks that the files the pages name exist. |
 | Validation | 2026-11-05: Node and Bun boots serve every icon and logo URL that `index.html`, `login.html` and the manifest name. Not checked in a browser. |
-| Rollback path | Remove the logo-file selector from the `object-fit` rule in `public/style.css`; the old `sillybunny-pixel-logo` selector stays. Put `image-rendering: pixelated` back on `body.login .logo` in `public/css/login.css`. In `public/login.html`, restore the earlier favicon block and the pixel logo path, and change the `login.css?v=` key. No saved data changes; the older logo files stay in `public/img/` for saved chats. |
-| Last reviewed | 2026-11-05, PR #870. |
+| Rollback path | Remove the logo-file selector from the `object-fit` rule in `public/style.css`; the old `sillybunny-pixel-logo` selector stays. Put `image-rendering: pixelated` back on `body.login .logo` in `public/css/login.css`. In `public/login.html`, restore the earlier favicon block and the pixel logo path, and run `npm run stamp:css`. No saved data changes; the older logo files stay in `public/img/` for saved chats. |
+| Last reviewed | 2026-12-11, `build/content-stamped-css-cache-keys`. |
 | Owner | UI and localization integrator. |
 
 ### Upstream CSS surfaces and compatibility styling
@@ -2903,7 +2813,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/chats.js` [`frameDataBankManager()` in `onOpening`; `loadDataBankStyles()` started when `openAttachmentManager()` begins and awaited before `callGenericPopup()`; `decorateDataBankRow()`; import]; `public/scripts/extensions/attachments/manager.html` [marked hunks]; `public/scripts/extensions/attachments/style.css` [scoped `.sb-data-bank-window [hidden]` rule] |
+| File | `public/scripts/chats.js` [lazy `data-bank-dialog.js` import when `openAttachmentManager()` runs; `frameDataBankManager()` in `onOpening`; `loadDataBankStyles()` awaited before `callGenericPopup()`; `decorateDataBankRow()`]; `public/scripts/extensions/attachments/manager.html` [marked hunks]; `public/scripts/extensions/attachments/style.css` [scoped `.sb-data-bank-window [hidden]` rule] |
 | Area | Data Bank attachment manager presentation and row actions. |
 | Divergence reason | Upstream shows the Data Bank as a popup with its own toolbar and fixed layout. SillyBunny frames the same manager as a Window with shared search, sort and row menus, while the original controls, IDs and drop target stay in place. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/data-bank-dialog.js`. |
@@ -2911,82 +2821,22 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/window-dialogs.e2e.js` (search, sort, Close, keyboard, bulk, `.popup` drop, row overflow actions); `tests/dialog-opening-layout.e2e.js` (opening size); `tests/unit/data-bank-dialog-adapter.test.js` (source validation, forwarding, keyboard, sheet loader, Bulk Edit); `tests/tag-manager.e2e.js`; `tests/character-folders.e2e.js`; `tests/sillybunny-overlays.e2e.js`; `tests/sillybunny-dialog-frame.e2e.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/utility-dialog-first-paint.e2e.js`. |
 | Validation | 2026-11-16: lint, full unit run, related e2e specs, parity, axe and registry smoke of `list.databank`. |
 | Rollback path | In `public/scripts/chats.js`, remove the `frameDataBankManager()`, `decorateDataBankRow()` and `loadDataBankStyles()` calls and their import. Revert the marked hunks in `manager.html` and `style.css` of the attachments extension. Drop `tests/unit/data-bank-dialog-adapter.test.js` and the Data Bank cases in `tests/window-dialogs.e2e.js`. |
-| Last reviewed | 2026-11-28, PR #1033. |
-| Owner | UI overhaul integrator. |
-
-### `public/scripts/keyboard.js` - Enter on native controls, and Space
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/keyboard.js` [`handleGlobalKeyDown()`: early return for native controls, and a Space branch; `handleGlobalKeyUp()`; `findActivatableInteractable()`] |
-| Area | Keyboard activation of `.interactable` controls, by Enter and by Space. |
-| Divergence reason | Upstream turns Enter on any `.interactable` into a synthetic `click()`, and answers no other key. A real `<button>` ran its handler twice on one press. A `div` did nothing on Space. A click can move the focus, and the same Enter then clicked the control that took it. |
-| Target seam | `handleGlobalKeyDown()` and `handleGlobalKeyUp()` in `public/scripts/keyboard.js`. |
-| Adapter shape | One early return, under one `// SillyBunny:` marker, skips the synthetic click when the focused element is a native `button`, `summary`, `a[href]`, or a button, submit, reset or image `input`. Space on an interactable prevents the scroll on keydown and clicks on keyup. It leaves every native control, text field, contenteditable, modifier key and key that a handler already took. After the synthetic click of Enter the key's default action is prevented, except on a form field. |
-| Protecting tests | `tests/unit/sillybunny-keyboard-enter.test.js`; `tests/unit/sillybunny-keyboard-space.test.js`; `tests/keyboard-space-activation.e2e.js`; `tests/dialogs-accessibility.e2e.js` (Enter on a real button activates once); `tests/native-dialog-replacements.e2e.js`. |
-| Validation | 2026-12-11: Jest keyboard tests; `keyboard-space-activation` and `window-dialogs` (Bulk Edit by key) in Chromium. |
-| Rollback path | Delete the Space branch, `handleGlobalKeyUp()` and its listener, and the `preventDefault()` after the synthetic click of Enter. Keep the marked early return in `handleGlobalKeyDown()`, or first remove `.interactable` from the SillyBunny `<button>` controls, because a native button then activates twice. Drop the tests. |
-| Last reviewed | 2026-12-11, Enter keeps the default of a field. |
-| Owner | UI overhaul integrator. |
-
-### `public/scripts/keyboard.js` - Tab stops for the rows of two menus
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/keyboard.js` [`interactableSelectors`: `#sd_dropdown .list-group-item` and `.actionButtonsModal > .actionButton`] |
-| Area | Keyboard focus for the image-generation drop-down and the Data Bank Add menu. |
-| Divergence reason | Upstream's rows in these two menus are bare `li` and `div` elements that no key reaches. SillyBunny gives each a Tab stop so that the arrow keys of the menu presenter have rows to move between. |
-| Target seam | `presentMenuAsSheet()` and `getMenuKeyTarget()` in `public/scripts/sillybunny-editor/sheet-gestures.js`. |
-| Adapter shape | Two selectors after `'#options a'` in `interactableSelectors`, under one `// SillyBunny:` marker. |
-| Protecting tests | `tests/composer-menu-sheets.e2e.js` (arrow keys in the drop-down, desktop and phone); `tests/window-dialogs.e2e.js` (the Data Bank Add menu by keyboard). |
-| Validation | 2026-12-11: both specs in Chromium, WebKit and Firefox at 1440×900 and 390×844 (Firefox desktop only). |
-| Rollback path | Remove the two selectors. The rows leave the Tab order again and the arrow keys find no row in these two menus. |
-| Last reviewed | 2026-12-11, Phase 6 keyboard menus. |
-| Owner | UI overhaul integrator. |
-
-### `public/scripts/keyboard.js`, `public/scripts/a11y.js`, `public/scripts/templates/snapshotsView.html` and the Quick Reply context menu - keyboard routes for controls that only a click reached
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/keyboard.js` [`interactableSelectors`: `#mes_stop`, `.nGY2GThumbnail` and `.ctx-menu > .ctx-item`]; `public/scripts/a11y.js` [`.nGY2GThumbnail` in `buttonSelectors`; `:not(.ctx-menu)` in `listSelectors` and `listItemSelectors`; the button rule leaves a chip that holds a shown remove control without a role]; `public/scripts/templates/snapshotsView.html` [`interactable` on `.snapshotExpandButton`]; `public/scripts/tags.js` [`appendTagToList()`: every removable chip has a named remove button]; `public/scripts/extensions/gallery/index.js` [`keydown` listener in `initGallery()`; `showCharGallery()` hands the focus to the gallery only when the wand item or the dropdown opens it, and `initGallery()` takes an `onThumbnailsShown` callback that it runs when the first thumbnail is in the page (at once for a gallery with no picture); `makeDragImg()` to a picture]; `public/scripts/extensions/quick-reply/src/ui/ButtonUi.js` [the Popout button hands the focus to the popout]; `public/scripts/group-chats.js` [`doCurMemberListPopout()` hands the focus to the popout]; `public/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js` [import, `findItem()`, `findOwnerOfSubMenu()`, `handleKey()`, `show()`, the Escape handler, `hide()`]; `public/scripts/extensions/quick-reply/src/ui/ctx/MenuItem.js` [`role`, `tabIndex`, `aria-haspopup`, `aria-expanded`]; `public/scripts/extensions/quick-reply/src/ui/ctx/MenuHeader.js` [`role`]; `public/scripts/extensions/quick-reply/src/ui/ctx/SubMenu.js` [`role`, `aria-expanded` of its parent]; `public/scripts/extensions/quick-reply/src/QuickReply.js` [`bindContextMenuKeys()` call and `isEcho()`] |
-| Area | Keyboard access to controls that only a click reached, and focus into floating panels. |
-| Divergence reason | Upstream gives these controls a click handler and no Tab stop or key. A keyboard user could not stop a reply, open a gallery image or a snapshot, choose from the Quick Reply menu or remove a tag chip, and a floating panel left the focus behind. |
-| Target seam | `getMenuKeyTarget()` in `public/scripts/sillybunny-editor/sheet-gestures.js` for the arrow keys; the keyboard layer of `keyboard.js` for Enter and Space; `focusFloatingPanel()` in `side-panel.js` for the focus into a floating panel. |
-| Adapter shape | Three selectors in `interactableSelectors` and one in `buttonSelectors`, each under a `// SillyBunny:` marker. In the gallery, Enter and Space on a thumbnail send a whole mouse click, because nanogallery2 reads a Hammer tap and ignores a lone `click`. The two list selectors skip `.ctx-menu`. A chip with a shown remove control and no action of its own is no button. The snapshot header takes `interactable`, because the layer leaves out `.inline-drawer-toggle` with `aria-expanded`. The menu takes the focus when shown, walks its rows with the arrow keys, Home and End, opens and closes a submenu with Right, Left and Escape, and gives the focus back. The Menu key and Shift+F10 on a button open it, through `bindContextMenuKeys()` in `sillybunny-editor.js`. |
-| Protecting tests | `tests/keyboard-gap-routes.e2e.js` (abort button, a real gallery thumbnail opens its image); `tests/quick-reply-context-menu.e2e.js` (the context menu, three engines); `tests/window-content-dialogs.e2e.js` (snapshot header and Make a Snapshot); `tests/quick-reply-popout-focus.e2e.js` (the popout takes the focus, three engines); `tests/sillybunny-overlays.e2e.js` (bulk tag chips); `tests/unit/sillybunny-keyboard-enter.test.js`; `tests/unit/sillybunny-entity-tag-accessibility.test.js`. |
-| Validation | 2026-12-11: the specs in Chromium at 1440×900 and 390×844, the menu spec also in WebKit and Firefox; the unit test. |
-| Rollback path | Revert each marked hunk of the files in File, and in `tags.js` restore the `.sb-editor-sheet, .sb-character-list` condition. Delete `tests/quick-reply-popout-focus.e2e.js` and the added cases of the other specs. |
-| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
-| Owner | UI overhaul integrator. |
-
-### `public/scripts/extensions/quick-reply/src/QuickReply.js` and `public/scripts/extensions/quick-reply/html/qrEditor.html` - leaving the message field with the keyboard
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/extensions/quick-reply/src/QuickReply.js` [`bindLeaveFieldKeys()` call and `leaveKeys.claimed()` in the message field's `keydown` handler; `bindContextMenuKeys()` call in `render()`]; `public/scripts/extensions/quick-reply/html/qrEditor.html` [`#qr--modal-leaveHint` and `aria-describedby` on `#qr--modal-message`] |
-| Area | Quick Reply keyboard: leaving the editor's message field, and opening a button's context menu. |
-| Divergence reason | Upstream makes Tab and Shift+Tab indent in the message field, so a keyboard user could never reach the controls below it. Ctrl+Tab belongs to the browser tab bar and may never reach the page. |
-| Target seam | `bindLeaveFieldKeys()` in `public/scripts/extensions/quick-reply/src/sillybunny-editor.js`. |
-| Adapter shape | One call before the field's `keydown` listener and one early return on `leaveKeys.claimed()`. Escape arms the field, and the next Tab or Shift+Tab moves the focus as usual. Ctrl+Tab and Ctrl+Shift+Tab move it where the page sees them. Any other key, a click, a change of text and a blur disarm it. The hint names the keys, and the field takes it as its description. |
-| Protecting tests | `tests/quick-reply-editor.e2e.js` (Escape then Tab and Shift+Tab, the hint, Ctrl+Tab, and the ways to disarm). |
-| Validation | 2026-12-11: `quick-reply-editor` in Chromium at 1440×900 and 390×844. |
-| Rollback path | Delete the `bindLeaveFieldKeys()` call and the early return in `QuickReply.js`, the hint and `aria-describedby` in `qrEditor.html`, and the tests. |
-| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
+| Last reviewed | 2026-12-14, startup module budget reclaim. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css` - Home stylesheet import
 
 | Field | Value |
 | --- | --- |
-| File | `public/style.css` [`@import url(css/sillybunny-home.css?v=…)` in place of the `welcome.css` import]; `public/index.html` [`style.css?v=` key at both call sites, the preload and the stylesheet link] |
+| File | `public/style.css` [`@import url(css/sillybunny-home.css?v=…)` in place of the `welcome.css` import] |
 | Area | Home state, Home layout and shell width. |
 | Divergence reason | SillyBunny must load all Home styles from `sillybunny-home.css` in place of upstream's `welcome.css`, because its Home screen has its own state, shell width, art panels and Recent Chats layout. `welcome.css` stays on disk, unreferenced. |
 | Target seam | `public/css/sillybunny-home.css` (all Home rules: state, shell width, bottom gap, one-column layout, Recent Chats, art panels, hero, and two rules carried from `welcome.css`: `#chat .mes[type="assistant_message"] .mes_button` and `.welcomeForkNotice*`); `public/scripts/sillybunny-home-state.js` (`#sheld[data-sb-home='on']`). |
-| Adapter shape | The `welcome.css` import is replaced by one `@import url(css/sillybunny-home.css?v=…)` line under one `/* SillyBunny: */` marker. `public/css/welcome.css` stays on disk, unreferenced. A change to `style.css` needs a new `style.css?v=` key at both `public/index.html` call sites. The Home shell width is `min(max(1120px, var(--sheldWidth)), 100dvw - 32px)`, and the top bar keeps its chat width while Home is shown. |
+| Adapter shape | The `welcome.css` import is replaced by one `@import url(css/sillybunny-home.css?v=…)` line under one `/* SillyBunny: */` marker. `public/css/welcome.css` stays on disk, unreferenced. `style.css` carries no `?v=` key; the stamp keys its imports, `sillybunny-home.css` among them. The Home shell width is `min(max(1120px, var(--sheldWidth)), 100dvw - 32px)`, and the top bar keeps its chat width while Home is shown. |
 | Protecting tests | `tests/unit/sillybunny-home-state.test.js`; `tests/home-state.e2e.js` (composer hidden on Home, top-bar box equal on Home and in a chat); `tests/home-layout.e2e.js` (shell width, one column, header, tiles, bottom gap); `tests/unit/sillybunny-home-stylesheet-guard.test.js`; `tests/unit/side-panel.test.js`; `tests/side-panel-engine.e2e.js`; `tests/art-panels.e2e.js`; `tests/art-pixel-evenness.e2e.js`; `tests/home-hero-art.e2e.js`; `tests/unit/sillybunny-home-art-layout.test.js`. |
-| Validation | 2026-12-11: `sillybunny-home.css` import key and both `style.css` keys moved to `20261211k7`; `home-layout.e2e.js` and the ring check pass. |
-| Rollback path | Put the upstream `welcome.css` import back in `public/style.css` in place of the `sillybunny-home.css` import, and change the `style.css?v=` key at both `public/index.html` call sites. Revert it together with the Home skeleton adapter, because only `sillybunny-home.css` styles the Home markup. No saved data changes. |
-| Last reviewed | 2026-12-11, Home card focus ring (`phase6/k7-rings`). |
+| Validation | 2026-12-03 (art refresh): `art-panels`, `art-pixel-evenness`, `home-layout`, `home-windows`, `art-motion`, `art-motion-frames` and `home-hero-art` pass. |
+| Rollback path | Put the upstream `welcome.css` import back in `public/style.css` in place of the `sillybunny-home.css` import, and run `npm run stamp:css`. Revert it together with the Home skeleton adapter, because only `sillybunny-home.css` styles the Home markup. No saved data changes. |
+| Last reviewed | 2026-12-11, `build/content-stamped-css-cache-keys`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/welcome-screen.js` - Home recent chats that failed to load
@@ -3011,27 +2861,27 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/welcome-screen.js` [import of `sillybunny-home/`; template path and `?v=` key; `getWelcomePanelMode()`, `setWelcomePanelMode()`, `buildWelcomeTemplateData()`; `mountHome()` call in `sendWelcomePanel()`; `openWelcomeScreen({ force: true })`; `refreshWelcomeScreen()`; `getRecentChats()`; `refreshCharacterAvatarCache()`; assistant functions (see Adapter shape)]; `public/scripts/sillybunny-tabs.js` [mode switcher calls `resumeLatestRoleplayChat({ canOpen })`] |
 | Area | Home (template, Recent Chats, display modes) and the top-bar mode switcher. |
 | Divergence reason | SillyBunny must render its own Home screen from a fork template and the `sillybunny-home/` modules, with a hero, Full, Compact and List Only display modes, assistant cards and Recent Chats as a boxed list, while `welcome-screen.js` only mounts it and keeps upstream's Recent Chats behaviour. The top-bar mode switcher must also resume the newest Roleplay chat from Home, ignoring pins. |
-| Target seam | `public/scripts/sillybunny-home/` (mount, tiles, assistant cards, picker and registry, managed-content status and actions, Getting Started, Bundled Extras, menus, modes, focus, windows, `panel-lifetime.js`, `recent-chat.js`, `assistant-chat.js`); `public/scripts/templates/sillybunnyHome.html`; `public/scripts/sillybunny-chat-mode-memory.js`; `public/scripts/sillybunny-tabs.js`. |
-| Adapter shape | Under `// SillyBunny:` markers: the import of `sillybunny-home/`; the template path and its `?v=` key; `getWelcomePanelMode()` and `setWelcomePanelMode()`; the slimmed `buildWelcomeTemplateData()`; one `mountHome()` call after the template renders (it stops the panel's observers and subscriptions through `sillybunny-home/panel-lifetime.js`); a re-check after the template `await` that no chat opened meanwhile; in-place re-render (`openWelcomeScreen({ force: true })` removes only non-panel children); the row's pin plus a Chat Menu (Rename, Delete) through `resolveRecentChatTarget()`; focus capture and restore around `refreshWelcomeScreen()`; `resumeLatestRoleplayChat({ canOpen })` for the switcher. The tour, handbook, Launchpad deck, starter pack, hero action grid and Temporary Chat button are removed. Upstream Recent Chats behaviour stays. Assistants: `getBundledAssistantConfig()` and `getDefaultAssistantConfig()` resolve through the registry (an unknown id means the default assistant, Reisen with or without her card); `findBundledAssistantCharacter()` only looks a card up; `isBundledAssistantCharacter()` matches by avatar (the server seeds Reisen and Tewi, the browser never creates a card); no startup check or listener touches the account keys of an assistant not in the registry, so a Nahida card and its keys stay as they were; `migrateAssistantPointer()` runs after the startup checks; `getAssistantLibrary()` answers the cards model from the loaded characters and the account's deletion marks and lists library characters (`listCharacters`); one `createAppAssistantActions()` set is shared by every render. Thumbnails: the cards and the picker take thumbnails from `getMobileThumbnailUrl()` at every viewport (the marked import name and the `getThumbnailUrl` line in the marked assistants block of the `mountHome()` call); `refreshCharacterAvatarCache()` also refreshes the cached file of that preset and gives a picture that has it a new source on the same preset (four marked places: the `mobileThumbnailUrl` constant, its `fetch` with `cache: 'reload'`, the `cacheBustedMobileThumbnailUrl` constant, and the `img.src` line that picks between the two busted URLs; the desktop refresh is unchanged); a Recent Chats row takes `char_thumbnail` from `getMobileThumbnailUrl()` (one marked line in `getRecentChats()`; the `system_avatar` fallback and the group row collage on `getGroupAvatar()` are unchanged). `sendWelcomePanel()` reads the managed-content status in parallel with the template, waits for a first answer only for a short cap and otherwise reuses the last status, passes `assistants: { getCards, getPickerEntries, setPointer, actions, getThumbnailUrl }` with the Restore and Update offers and actions to `mountHome()`, and keeps the cards current through `managedAssistants.keepCardsCurrent()` on the handle that `mountHome()` returns. `showManagedChange()` clears a card's deleted mark after a Restore and renders Home again; `managedAssistants` holds the status client. The exported `setAssistantPointer()` writes or clears the Welcome Page Assistant pointer, refuses an avatar not in the library, and renders Home again. `chooseHomeAssistant()` calls it for the third card, the picker and the character list's Set as assistant (`assignCharacterAsAssistant()`), and reports a failure with the written toast (`reportAssistantFailure()` from `sillybunny-home/assistant-chat.js`). `openRecentConversationChat()` takes `{ enable }`, so a card can open a fresh Conversation without Conversation Mode. A Bunny Guide card that a user still has is an ordinary character; `bundled-cards.js` keeps its file name as a literal so Getting Started does not count it as the user's own. One-line markers sit at `getPermanentAssistantAvatar`, `openPermanentAssistantChat` and `assignCharacterAsAssistant`. |
+| Target seam | `public/scripts/sillybunny-home/` (mount, tiles, assistant cards, picker and registry, managed-content status and actions, Getting Started, Bundled Extras, menus, focus, windows, `assistant-chat.js`); `public/scripts/templates/sillybunnyHome.html`; `public/scripts/sillybunny-chat-mode-memory.js`; `public/scripts/sillybunny-tabs.js`. |
+| Adapter shape | Under `// SillyBunny:` markers: the import of `sillybunny-home/`; the template path and its `?v=` key; `getWelcomePanelMode()` and `setWelcomePanelMode()`; the slimmed `buildWelcomeTemplateData()`; one `mountHome()` call after the template renders (stopping the panel's observers and subscriptions via `beginPanelLifetime()` in `sillybunny-home/footer-fit.js`); a re-check after the template `await` that no chat opened meanwhile; in-place re-render (`openWelcomeScreen({ force: true })` removes only non-panel children); the row's pin plus a lazy-loaded Chat Menu (`sillybunny-home/menu.js`) through `resolveRecentChatTarget()`; focus capture and restore around `refreshWelcomeScreen()`; `resumeLatestRoleplayChat({ canOpen })` for the switcher. The tour, handbook, Launchpad deck, starter pack, hero action grid and Temporary Chat button are removed. Upstream Recent Chats behaviour stays. Assistants: `getBundledAssistantConfig()` and `getDefaultAssistantConfig()` resolve through the registry (an unknown id means the default assistant, Reisen with or without her card); `findBundledAssistantCharacter()` only looks a card up; `isBundledAssistantCharacter()` matches by avatar (the server seeds Reisen and Tewi, the browser never creates a card); no startup check or listener touches the account keys of an assistant not in the registry, so a Nahida card and its keys stay as they were; `migrateAssistantPointer()` runs after the startup checks; `getAssistantLibrary()` answers the cards model from the loaded characters and the account's deletion marks and lists library characters (`listCharacters`); one `createAppAssistantActions()` set, lazy-loaded from `sillybunny-home/assistant-chat.js` via `loadAssistantActions()`, serves every render. Thumbnails: the cards and the picker take thumbnails from `getMobileThumbnailUrl()` at every viewport (the marked import name and the `getThumbnailUrl` line in the marked assistants block of the `mountHome()` call); `refreshCharacterAvatarCache()` also refreshes the cached file of that preset and gives a picture that has it a new source on the same preset (four marked places: the `mobileThumbnailUrl` constant, its `fetch` with `cache: 'reload'`, the `cacheBustedMobileThumbnailUrl` constant, and the `img.src` line that picks between the two busted URLs; the desktop refresh is unchanged); a Recent Chats row takes `char_thumbnail` from `getMobileThumbnailUrl()` (one marked line in `getRecentChats()`; the `system_avatar` fallback and the group row collage on `getGroupAvatar()` are unchanged). `sendWelcomePanel()` reads the managed-content status in parallel with the template, waits for a first answer only for a short cap and otherwise reuses the last status, passes `assistants: { getCards, getPickerEntries, setPointer, actions, getThumbnailUrl }` with the Restore and Update offers and actions to `mountHome()`, and keeps the cards current through `managedAssistants.keepCardsCurrent()` on the handle that `mountHome()` returns. `showManagedChange()` clears a card's deleted mark after a Restore and renders Home again; `managedAssistants` holds the status client. The exported `setAssistantPointer()` writes or clears the Welcome Page Assistant pointer, refuses an avatar not in the library, and renders Home again. `chooseHomeAssistant()` calls it for the third card, the picker and the character list's Set as assistant (`assignCharacterAsAssistant()`), reporting failures via `globalThis.toastr?.error(...)`. `openRecentConversationChat()` takes `{ enable }`, so a card can open a fresh Conversation without Conversation Mode. A Bunny Guide card that a user still has is an ordinary character; `assistant-registry.js` (`BUNDLED_CARD_AVATARS`) keeps its file name as a literal so Getting Started does not count it as the user's own. One-line markers sit at `getPermanentAssistantAvatar`, `openPermanentAssistantChat` and `assignCharacterAsAssistant`. |
 | Protecting tests | `tests/unit/sillybunny-home-modes.test.js`; `tests/unit/sillybunny-home-menu.test.js`; `tests/unit/sillybunny-home-panel-lifetime.test.js`; `tests/home-observers.e2e.js` (observers stop when a chat opens); `tests/unit/sillybunny-home-stylesheet-guard.test.js` (nothing loads `welcome.css`); `tests/home-windows.e2e.js`; `tests/getting-started.e2e.js`; `tests/bundled-assistants.e2e.js` (registry, startup without Reisen, pointer migration, Nahida keys untouched); `tests/home-assistants.e2e.js` (card states, thumbnails, New Chat, picker, Set as assistant); `tests/managed-updates.e2e.js` (Restore, Update Available, Keep Mine). |
 | Validation | 2026-11-10: unit, lint and budgets; `home-assistants`, `managed-updates` (mobile preset at 1440 and 390, new source after an Update), `home-layout` and `home-offline-link` at the full matrix. |
 | Rollback path | Restore `public/scripts/welcome-screen.js` and its template path from before the Home scaffold, which drops the `sillybunny-home/` import, `mountHome()`, the pin and Chat Menu on Recent Chats rows, the assistant functions and `resumeLatestRoleplayChat()`. Delete `public/scripts/sillybunny-home/` and `public/scripts/templates/sillybunnyHome.html`, and revert the Home stylesheet import and the mode switcher's call to `resumeLatestRoleplayChat()` in `public/scripts/sillybunny-tabs.js`. The `assistant` account key keeps naming Reisen after the pointer migration, and the other `WelcomePage_*` keys that Home wrote stay stored and unused. |
-| Last reviewed | 2026-11-10, Home Recent Chats and card thumbnails. |
+| Last reviewed | 2026-12-14, startup module budget reclaim. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html`, `public/css/loader.css`, `public/style.css` and `public/script.js` - mascot boot splash
 
 | Field | Value |
 | --- | --- |
-| File | `public/index.html` [`#preloader > .sb-boot-splash` markup; `sillybunny-splash.js?v=` tag; `sillybunny-boot-guard.js?v=` key; `style.css?v=` at both call sites]; `public/css/loader.css` [mascot, line, dots and loop rules]; `public/style.css` [`loader.css?v=` import]; `public/script.js` [boot mark and `.splash-screen` class in `firstLoadInit()`] |
+| File | `public/index.html` [`#preloader > .sb-boot-splash` markup; `sillybunny-splash.js?v=` tag; `sillybunny-boot-guard.js?v=` key]; `public/css/loader.css` [mascot, line, dots and loop rules]; `public/style.css` [`loader.css?v=` import]; `public/script.js` [boot mark and `.splash-screen` class in `firstLoadInit()`] |
 | Area | Frontend boot and startup splash. |
 | Divergence reason | SillyBunny paints a pixel-art mascot splash with a flavour line on the first frame, in place of upstream's logo, throbber and message. A classic script picks the variant and sizes the picture before the module bundle loads. |
 | Target seam | `public/scripts/sillybunny-splash.js` (`window.SillyBunnySplash`, `ART`, `ART_VERSION`, `LOOP_FILES`); `sillybunny-splash-loop.js`; `sillybunny-splash-preferences.js`; `sillybunny-splash-setting.js`; `sillybunny-boot-marks.js`; `sillybunny-boot-guard.js`; `public/img/sillybunny/splash-{reisen,tewi,both}@native.webp`. |
-| Adapter shape | `index.html`: `#preloader > .sb-boot-splash` holds `img.sb-boot-mascot[alt=""]` and `p.sb-boot-line[role=status]` (hidden label, `.sb-boot-line-reader`, `aria-hidden` letter spans and four sparkles, dots), then one classic `<script src="scripts/sillybunny-splash.js?v=…">`, under `SillyBunny:` markers. The inline script keeps only boot-surface pinning. `loader.css` replaces the throbber, logo and message rules under one marker; the finished line is the base style, so a rule that removes animations leaves the whole line. `#load-spinner` and action-loader rules are unchanged. Keep the `?v=` keys on the `loader.css` import and the splash and `style.css` tags; they change with those files. `script.js` marks `sb-boot-init-start` and adds `.splash-screen` to `.sb-boot-splash` in `firstLoadInit()`. |
+| Adapter shape | `index.html`: `#preloader > .sb-boot-splash` holds `img.sb-boot-mascot[alt=""]` and `p.sb-boot-line[role=status]` (hidden label, `.sb-boot-line-reader`, `aria-hidden` letter spans and four sparkles, dots), then one classic `<script src="scripts/sillybunny-splash.js?v=…">`, under `SillyBunny:` markers. The inline script keeps only boot-surface pinning. `loader.css` replaces the throbber, logo and message rules under one marker; the finished line is the base style, so a rule that removes animations leaves the whole line. `#load-spinner` and action-loader rules are unchanged. Keep the `?v=` key on the `loader.css` import (see the "stylesheet cache keys" entry) and on the splash tag. `script.js` marks `sb-boot-init-start` and adds `.splash-screen` to `.sb-boot-splash` in `firstLoadInit()`. |
 | Protecting tests | `tests/unit/sillybunny-splash.test.js` (variant, fit, line pool); `tests/unit/sillybunny-splash-loop.test.js`; `tests/unit/sillybunny-splash-preferences.test.js`; `tests/unit/sillybunny-splash-setting.test.js`; `tests/unit/sillybunny-boot-marks.test.js`; `tests/splash.e2e.js` (boot held open, picture size, reduced motion); `tests/splash-loop.e2e.js`; `tests/splash-loop-frames.e2e.js` (loop frame 0 equals still); `tests/sillybunny-boot-guard.test.js`; `tests/art-pixel-evenness.e2e.js`. |
 | Validation | 2026-12-02 (art refresh): `tests/unit/sillybunny-splash.test.js` follows the `ART` sizes; `splash`, `splash-loop` and `art-pixel-evenness` e2e pass in Chromium. |
 | Rollback path | Revert the splash hunks in `index.html` (markup, splash tag, boot-guard key), `loader.css` and the `loader.css` import key in `style.css`. Remove the boot mark and `.splash-screen` class in `firstLoadInit()`. Remove the Splash Character row (`sillybunny-splash-setting.js`). Saved `sb-splash-character` and `sb-reduced-motion` (localStorage) and `WelcomePage_SplashCharacter` (account storage) stay. |
-| Last reviewed | 2026-12-02, art refresh. |
+| Last reviewed | 2026-12-11, `build/content-stamped-css-cache-keys`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/backgrounds.js` - Backgrounds tabs with a query string
@@ -3041,12 +2891,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/backgrounds.js` [`initBackgrounds()`: marked lines around the `$('#bg_tabs').tabs()` call] |
 | Area | Backgrounds panel tabs (Global, Chat) and app boot. |
 | Divergence reason | With `<base href="/">`, the tab links resolve to `/#id`. When the page URL has a query string, jQuery UI treats the tabs as remote and loads a second copy of the app into a panel. SillyBunny keeps the tabs local. |
-| Target seam | none yet. `public/index.html` (`<base href="/">`, `#bg_tabs`, anchors `#bg_global_tab` and `#bg_chat_tab`) stays unchanged. |
+| Target seam | `none: permanent hook` (a jQuery UI tab fix that `<base href="/">` requires). `public/index.html` (`<base href="/">`, `#bg_tabs`, anchors `#bg_global_tab` and `#bg_chat_tab`) stays unchanged. |
 | Adapter shape | Marked lines before and after the `tabs()` call: set each tab `<li>` `aria-controls` from its anchor hash; pass `beforeLoad: event => event.preventDefault()`; remove the `aria-live` that jQuery UI adds to the panels. |
 | Protecting tests | `tests/backgrounds-tabs-query.e2e.js` (one `#sheld` and `#chat`, no request for `/`). |
 | Validation | 2026-10-30: `tests/backgrounds-tabs-query.e2e.js` (`--repeat-each=2`), `sillybunny-settings-consistency` and `home-state` e2e, root and `tests/` lint, unit suite. |
 | Rollback path | Remove the `aria-controls` assignment, the `beforeLoad` option and the `aria-live` removal in `initBackgrounds()`. No saved data changes. |
-| Last reviewed | 2026-10-30, PR #870. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Bugfix integrator. |
 
 ### `public/script.js`, `public/scripts/stats.js`, `public/scripts/slash-commands.js`, `public/scripts/power-user.js`, `public/scripts/welcome-screen.js`, `public/scripts/bookmarks.js` and `public/scripts/extensions/vectors/index.js` - Temporary Chat write seams
@@ -3101,12 +2951,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/endpoints/content-manager.js` [`restoreDefaultPresetFiles`, exclusive copy]; `src/endpoints/presets.js` [`POST /restore-defaults`] |
 | Area | Bundled default presets: the Presets panel's "Restore default presets" button. |
 | Divergence reason | The Presets panel brings back bundled presets that a user deleted or never received. It never overwrites a preset file that is there, edited or not. The copy is exclusive, so a file that appears during the restore is kept. |
-| Target seam | none yet: `restoreDefaultPresetFiles` and the route are SillyBunny additions inside upstream-origin files. The button is in `public/scripts/preset-manager.js`. |
+| Target seam | `none yet` (open question: move `restoreDefaultPresetFiles` and the route out of upstream files into a default-preset module?). The button is in `public/scripts/preset-manager.js`. |
 | Adapter shape | The route passes the user's directories and the preset types to `restoreDefaultPresetFiles`. It restores each bundled preset whose file is missing, deleted or never seeded, with an exclusive copy (`COPYFILE_EXCL`, one-line marker). An existing file is never written over or reported as restored. A written preset gets its permissions set and its deletion record cleared. |
 | Protecting tests | `tests/default-preset-deletions.test.js` (empty folder, deleted preset, edited preset kept, file appearing mid-restore). |
 | Validation | 2026-11-01: root and `tests/` lint, unit suites `default-preset`, `content-manager`, `preset`; real route checked on Bun and Node. |
 | Rollback path | Remove `restoreDefaultPresetFiles()` from `content-manager.js`, the `POST /restore-defaults` route and its import from `presets.js`, and the button that calls the route in `public/scripts/preset-manager.js`. Restored presets stay, with their deletion records cleared. |
-| Last reviewed | 2026-11-01, PR #870. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Runtime and release integrator. |
 
 ### `src/endpoints/content-manager.js` - managed bundled content reconcile
@@ -3139,19 +2989,34 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-01, PR #870. |
 | Owner | Runtime and release integrator. |
 
-### `public/scripts/openai.js` - System Messages group and group search aliases
+### `public/scripts/openai.js` - Chat Completion settings drawers
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`groupOpenAISettingsIntoDrawers()`, which upstream lacks: `sb-openai-names` config, alias attribute in the drawer builder] |
-| Area | Presets page, Chat Completions: the group configs of `groupOpenAISettingsIntoDrawers()`. |
-| Divergence reason | The Chat Completion radio sets became groups of their own, so the group that keeps only the system message settings is titled System Messages. The settings search still finds it by its old title, "Character Names & Prompt Formatting", through an alias attribute. |
-| Target seam | `groupOpenAISettingsIntoDrawers()` group configs; `public/scripts/sillybunny-settings-search.js` reads `data-sb-search-aliases`. |
-| Adapter shape | Upstream has no `groupOpenAISettingsIntoDrawers()`; it keeps these settings as fixed markup in `index.html`, such as the Character Names Behavior radios. Two `SillyBunny:` markers. The `sb-openai-names` config is titled "System Messages" with a new description, and carries "Character Names & Prompt Formatting" in `searchAliases`. The drawer builder writes a config's aliases to `data-sb-search-aliases` on the group. Setting ids, inputs and stored keys are unchanged. |
-| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` (System Messages group, old title in search); `tests/sillybunny-settings-consistency.e2e.js` (Prompting group titles). |
-| Validation | 2026-11-15: root and `tests/` lint, unit suite, settings inventory, parity and axe of Backend ▸ Formatting, Presets and Sampling, related e2e specs. |
-| Rollback path | In the `sb-openai-names` config, restore the title "Character Names & Prompt Formatting" and its old description, and remove `searchAliases`. Remove the `data-sb-search-aliases` line in the drawer builder of `groupOpenAISettingsIntoDrawers()`; no other config in `openai.js` uses it. |
-| Last reviewed | 2026-11-15, UI polish sweep (Phase 4, wave 3 sheet). |
+| File | `public/scripts/openai.js` [`groupOpenAISettingsIntoDrawers()` and `updateOpenAISettingsGroupVisibility()`, which upstream lacks; import of `sillybunny-settings-content.js`] |
+| Area | Presets page, Chat Completions: grouping of the settings into drawers. |
+| Divergence reason | Upstream keeps the Chat Completion settings as fixed markup in `index.html`. SillyBunny groups the live blocks into drawers that keep preset-bound prompt controls together. The group titled System Messages keeps its former title, "Character Names & Prompt Formatting", as a search alias. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`OPENAI_SETTINGS_GROUPS`, `groupSettingsIntoDrawers`, `syncGroupedSettingsVisibility`); `public/scripts/sillybunny-settings-search.js` reads `data-sb-search-aliases`. |
+| Adapter shape | Upstream has no drawer grouping; it keeps these settings as fixed markup in `index.html`, such as the Character Names Behavior radios. `openai.js` imports the module and holds two one-line wrappers. The first passes `#range_block_openai`, `OPENAI_SETTINGS_GROUPS` and the `sb-openai-settings-drawer` class. The second syncs `#range_block_openai .sb-openai-settings-drawer`. Call sites keep their names. The drawers store no open state. Setting ids and inputs are unchanged. |
+| Protecting tests | `tests/unit/sillybunny-settings-drawers.test.js` (grouping, visibility, no stored state); `tests/openai-settings-drawers.test.js` (no `OpenAIDrawerState:` key); `tests/sillybunny-backend-settings.e2e.js` (System Messages group, old title in search); `tests/sillybunny-settings-consistency.e2e.js` (Prompting group titles). |
+| Validation | 2026-12-13: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `sillybunny-backend-settings.e2e.js`, `sillybunny-settings-search.e2e.js`. |
+| Rollback path | Remove the import, both wrappers and their calls in `openai.js`, plus `OPENAI_SETTINGS_GROUPS`, `groupSettingsIntoDrawers` and `syncGroupedSettingsVisibility` in `sillybunny-settings-content.js` (keep `createSettingsDrawer` for `textgen-settings.js`). The settings return to fixed markup. To drop only the alias, remove `searchAliases` of `sb-openai-names`. |
+| Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/textgen-settings.js` - Text Completion settings drawers
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/textgen-settings.js` [`groupTextGenSettingsIntoDrawers()`, which upstream lacks; its call in `loadTextGenSettings()`; import of `createSettingsDrawer`] |
+| Area | Sampling page, Text Completion: grouping of the sampler settings into drawers. |
+| Divergence reason | Upstream shows the Text Completion samplers and blocks as one flat list. SillyBunny groups them into drawers, as it does for Chat Completion, and keeps the live nodes, so the long list is easier to scan. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`createSettingsDrawer`). |
+| Adapter shape | Upstream has no drawer grouping; the samplers stay fixed markup in `index.html`. `groupTextGenSettingsIntoDrawers()` runs at the end of `loadTextGenSettings()`. It moves the live nodes into the five `sb-textgen-*` drawers that `createSettingsDrawer()` builds with the class `sb-textgen-settings-drawer`, keeps the toolbar first and stores no drawer state. Node identity, ids and stored keys are unchanged. |
+| Protecting tests | `tests/textgen-settings-drawers.test.js` (drawer order, plain headings, no stored state); `tests/unit/sillybunny-settings-drawers.test.js` (drawer builder). |
+| Validation | 2026-12-13: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `sillybunny-backend-settings.e2e.js`. |
+| Rollback path | Delete `groupTextGenSettingsIntoDrawers()`, its call in `loadTextGenSettings()` and the import. The samplers return to the flat list. Delete `tests/textgen-settings-drawers.test.js`. The `.sb-textgen-drawers` selectors in `sillybunny-tabs/backend-panels.js` then match nothing. |
+| Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` and `public/scripts/openai.js` - Preset API/Sampler Linking group
@@ -3191,27 +3056,27 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/extensions/regex/dropdown.html` [three list containers: `data-no-scripts-text`]; `public/scripts/extensions/regex/style.css` [`::after` rule]; `public/scripts/extensions/quick-reply/html/settings.html` [`#qr--set-qrList`: `data-no-qrs-text`]; `public/scripts/extensions/quick-reply/style.css` [`:has(> .qr--set-qrListContents:empty)::after` rule] |
 | Area | The empty Regex script lists (global, preset and scoped) and the empty Quick Reply set list. |
 | Divergence reason | `renderExtensionTemplateAsync` sanitises templates with DOMPurify, which drops the non-data `no-scripts-text` attribute, so upstream's empty Regex lists show no text. SillyBunny holds the text in `data-` attributes and draws it with `::after`; an empty Quick Reply set gets the same. |
-| Target seam | none yet. The `::after` rules read `data-no-scripts-text` and `data-no-qrs-text`. |
+| Target seam | `none: permanent hook` (CSS `::after` rules on upstream lists). The `::after` rules read `data-no-scripts-text` and `data-no-qrs-text`. |
 | Adapter shape | `renderExtensionTemplateAsync` sanitises templates with DOMPurify, which drops the non-data `no-scripts-text` attribute. The Regex lists use `data-no-scripts-text`, with `data-i18n="[data-no-scripts-text]…"` and the same locale key. `#qr--set-qrList` has `data-no-qrs-text="No Quick Replies"` and a matching `data-i18n` target. Do not mirror `quick-reply/style.less`; the manifest loads `style.css`. Each change carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/extension-settings-rows.e2e.js` (empty-list text shows; placeholder carrier with `::after: none` ignored). |
 | Validation | 2026-11-16: root and `tests/` lint, full unit run, `tests/extension-settings-rows.e2e.js`, Quick Reply specs, parity, axe and smoke audits. |
 | Rollback path | Put `no-scripts-text` and its `data-i18n` target back on the three Regex containers, and `attr(no-scripts-text)` in `regex/style.css`. Remove `data-no-qrs-text` from `#qr--set-qrList` and the `:has(> .qr--set-qrListContents:empty)::after` rule in `quick-reply/style.css`. |
-| Last reviewed | 2026-11-16, UI polish sweep (task 6.5a). |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/mobile-styles.css` and `public/scripts/group-chats.js` - group speaker bar
 
 | Field | Value |
 | --- | --- |
-| File | `public/style.css` [added `.group_speaker_controls` block and its `@container` queries]; `public/css/mobile-styles.css` [added phone group bar and `.group_speaker_controls.is-typing` row]; `public/scripts/group-chats.js` [`updateGroupSpeakerControls`, `clearSelectedGroupSpeaker`: `aria-pressed` beside `.selected`]; `public/index.html` [`#group_speaker_controls` block in `#form_sheld`] |
+| File | `public/style.css` [added `.group_speaker_controls` block and its `@container` queries]; `public/css/mobile-styles.css` [added phone group bar and `.group_speaker_controls.is-typing` row]; `public/scripts/group-chats.js` [`groupSpeakerControls` adapter wiring `updateGroupSpeakerControls` and `init`]; `public/index.html` [`#group_speaker_controls` block in `#form_sheld`] |
 | Area | The group chat's speaker bar above the composer: speaker chips, the typing line and the bar's buttons. |
 | Divergence reason | On a phone the speaker bar clipped the third chip under its buttons and hid the chips while a member typed. The bar now wraps its chips, drops button labels and then chip names as it narrows, keeps the speakers in view, and each chip states whether it is selected. |
-| Target seam | The bar's own rules in `style.css`, built on `@container` queries on the bar; the `.is-typing` grid areas in `mobile-styles.css`; the places in `group-chats.js` that set `.selected` on a chip. |
-| Adapter shape | The chips wrap, not clipped in a fixed 328px list. The bar is a size container: from 900px down its three buttons show icons only; from 520px down a chip shows its avatar only. On a phone the typing line has its own grid row above the chips, and no rule hides the chips while a member types. Each chip carries `aria-pressed` beside `.selected`. Upstream has no speaker bar: its markup, rules and script are SillyBunny's own. Each change carries a `SillyBunny:` marker. |
-| Protecting tests | `tests/composer-bar-controls.e2e.js`; `tests/group-chat-greetings-qol.test.js`; `tests/group-speaker-selection-api.test.js`. |
-| Validation | 2026-11-16: root and `tests/` lint, full unit run, related e2e specs, audit of `chat.group.speaker-controls` and `chat.group.transcript`. |
-| Rollback path | Remove the `container-type` and `@container` rules of `.group_speaker_controls` in `style.css`, the `.is-typing` grid rows in `mobile-styles.css`, and the `aria-pressed` lines beside `.selected` in `updateGroupSpeakerControls` and `clearSelectedGroupSpeaker`. Upstream has no speaker bar to restore. |
-| Last reviewed | 2026-11-16, UI polish sweep (task 7.3). |
+| Target seam | `public/scripts/group-turn-routing.js` (`createGroupSpeakerControls` owns speaker-bar DOM updates, `aria-pressed`, hide/restore, and typing state); `@container` rules in `style.css`; `.is-typing` grid areas in `mobile-styles.css`. |
+| Adapter shape | The chips wrap, not clipped in a fixed 328px list. The bar is a size container: from 900px down its three buttons show icons only; from 520px down a chip shows its avatar only. On a phone the typing line has its own grid row above the chips, and no rule hides the chips while a member types. `createGroupSpeakerControls` sets `aria-pressed` beside `.selected`. Upstream has no speaker bar: its markup, rules and script are SillyBunny's own. Each change carries a `SillyBunny:` marker. |
+| Protecting tests | `tests/composer-bar-controls.e2e.js`; `tests/group-chat-greetings-qol.test.js`; `tests/group-speaker-selection-api.test.js`; `tests/group-turn-routing.test.js`. |
+| Validation | 2026-12-13: `group-turn-routing`, `group-speaker-selection-api`, and `group-chat-greetings-qol` unit tests, `composer-bar-controls.e2e.js`. |
+| Rollback path | Remove the `container-type` and `@container` rules of `.group_speaker_controls` in `style.css`, the `.is-typing` grid rows in `mobile-styles.css`, and `createGroupSpeakerControls` wiring in `group-chats.js`. Upstream has no speaker bar to restore. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/index.html` and `public/css/toggle-dependent.css` - message edit row and delete bar
@@ -3251,12 +3116,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/extensions/tts/index.js` [`loadSettings()`: `$('body').toggleClass('tts', Boolean(extension_settings.tts.enabled))`] |
 | Area | `loadSettings()`: the `tts` class on `<body>`, which shows the TTS controls (Narrate All Chat in the wand menu, the message narrate buttons). |
 | Divergence reason | `enabled` is `undefined` until the TTS switch is first used, and jQuery's `toggleClass(name, undefined)` flips the class instead of removing it. That showed Narrate All Chat with TTS off, so SillyBunny passes a boolean. |
-| Target seam | none yet. The line is `$('body').toggleClass('tts', Boolean(extension_settings.tts.enabled))`. |
+| Target seam | `none: permanent hook` (one line). The line is `$('body').toggleClass('tts', Boolean(extension_settings.tts.enabled))`. |
 | Adapter shape | The setting is coerced to a boolean. A setting that was never switched is `undefined`, and `toggleClass(name, undefined)` flips the class instead of removing it. Marked `SillyBunny:`. |
 | Protecting tests | `tests/tts-body-class.test.js`. |
 | Validation | 2026-11-16: root and `tests/` lint, full unit run, related e2e specs. |
 | Rollback path | In `loadSettings()`, replace `Boolean(extension_settings.tts.enabled)` with `extension_settings.tts.enabled` and delete the marker. Delete `tests/tts-body-class.test.js`, which asserts the boolean. The class then flips on a fresh profile. |
-| Last reviewed | 2026-11-16, UI polish sweep (task 7.7). |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Built-in extensions and TTS integrator. |
 
 ### `public/scripts/keyboard.js`, `public/css/extensions-panel.css` and the Quick Reply and Regex extension sheets - target floors
@@ -3281,12 +3146,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/script.js` [delayed chat autofocus in `getChat()` and `getTemporaryChat()`]; `public/scripts/extensions/tts/index.js` [`addAudioControl()`: `#tts_media_control` class and closed `div`]; `public/index.html` [cache keys only] |
 | Area | Focus after a chat loads while a menu or picker is open; the TTS row of the wand menu. |
 | Divergence reason | After a chat loads, upstream's delayed autofocus moves focus to the message box, so an open menu, picker or greeting viewer stops answering Escape and the arrow keys. The TTS wand row starts with the play icon, so it never shows an empty icon slot. |
-| Target seam | `public/scripts/sillybunny-action-menu.js` (menu layers, Escape from outside); the persona picker's Escape handling; the `#tts_media_control` markup. |
+| Target seam | `public/scripts/sillybunny-action-menu.js` (menu layers, Escape from outside); `public/scripts/sillybunny-tabs/persona-picker.js` (Escape handling of the persona picker); the `#tts_media_control` markup. |
 | Adapter shape | One marked guard in each of the two delayed-focus callbacks returns early while focus is in `[role="menu"]`, `[role="listbox"]`, `.sb-action-popover`, `.sb-action-sheet`, `#sb-persona-picker`, `.sbGreetingArt` or `dialog[open]` (so closing the greeting picture viewer with Escape keeps focus on its opener, and a dialog that opens inside the wait keeps the focus it was given). One marked class on the TTS control: `fa-solid fa-circle-play` from the start. |
 | Protecting tests | `tests/persona-picker-dismiss.e2e.js`; `tests/unit/sillybunny-action-menu.test.js`; `tests/composer-menu-sheets.e2e.js`; `tests/audit/surface-audit.e2e.js` (`menu.composer.wand`); `tests/greeting-art.e2e.js` (delayed autofocus); `tests/dialogs-accessibility.e2e.js` (greeting picture viewer, Escape). |
-| Validation | 2026-12-11: root and `tests/` lint, full unit run, budgets, `dialogs-accessibility.e2e.js` and `greeting-art.e2e.js` in three engines, repeat runs of the viewer test. |
+| Validation | 2026-12-13: root and `tests/` lint, full unit run, budgets, `frontend-performance.e2e.js` (Chromium), `persona-picker-dismiss.e2e.js` (Chromium, WebKit). 2026-12-11: root and `tests/` lint, full unit run, budgets, `dialogs-accessibility.e2e.js` and `greeting-art.e2e.js` in three engines, repeat runs of the viewer test. |
 | Rollback path | Delete the two marked early-return guards in the delayed-focus callbacks of `getChat()` and `getTemporaryChat()`. In `addAudioControl()`, remove `fa-solid fa-circle-play` from the `#tts_media_control` class. Revert the related assertions in the protecting tests. |
-| Last reviewed | 2026-12-11, nightly flaky-test fixes. |
+| Last reviewed | 2026-12-13, `refactor/tabs-cookies-and-persona-picker` (lazy persona picker). |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/select2-overrides.css` and the Quick Reply and Regex extensions - type-ahead lists and list overlays
@@ -3300,8 +3165,8 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Adapter shape | Marked declarations and rules in the files above. jQuery UI's autocomplete list takes SillyBunny's popover surface, which draws its edge as a ring, so `.select2-dropdown` has no `!important` border. `SubMenu.place()` has one fallback branch: with room on neither side, the submenu opens under its parent item, or above it when the window ends there. |
 | Protecting tests | `tests/quick-reply-editor.e2e.js`; `tests/swipe-picker.e2e.js`; `tests/sillybunny-overlays.e2e.js`; `tests/characters-menu-contrast-css.test.js`; `tests/audit/surface-audit.e2e.js` (`menu.select2.extension-dropdown`, `menu.autocomplete.*`, `menu.quick-reply.context`, `list.quick-replies`, `list.regex-scripts`). |
 | Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts and design rules, related e2e run, audit of 18 surfaces (smoke, parity, axe). |
-| Rollback path | Remove `:not(.ui-autocomplete)` from the three `body .ui-widget-content` rules, restore the `!important` border of `.select2-dropdown`, and delete the marked rules in the Quick Reply and Regex sheets. In `SubMenu.place()`, remove the fallback branch. Update the cache keys. |
-| Last reviewed | 2026-11-17, UI polish sweep (task 9.3b). |
+| Rollback path | Remove `:not(.ui-autocomplete)` from the three `body .ui-widget-content` rules, restore the `!important` border of `.select2-dropdown`, and delete the marked rules in the Quick Reply and Regex sheets. In `SubMenu.place()`, remove the fallback branch. Run `npm run stamp:css`. |
+| Last reviewed | 2026-12-11, `build/content-stamped-css-cache-keys`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/secrets.js`, `public/scripts/user.js`, `public/scripts/group-chats.js`, `public/css/secrets.css` and the Summarize, Quick Reply, Regex and TTS extensions - upstream windows and dialogs
@@ -3416,12 +3281,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/openai.js` [`setCustomEndpointPreset()` `parameters` option; `bindCustomEndpointParameterFields()` and `writeCustomEndpointParameter()`, called in `onCustomizeParametersClick()`; Save handler; dropdown change, Delete and `/custom-endpoint-profile` calls; `loadCustomEndpointPresets()` fill; `syncCustomEndpointPresetSelectionBySecretId()`]; `public/scripts/extensions/shared.js` [imports; `getChatCompletionProfileRequestOverrides()` call]; `public/index.html` [Endpoint Profiles description] |
 | Area | Custom (OpenAI-compatible) endpoint profiles: the Additional Parameters (`custom_include_body`, `custom_exclude_body`, `custom_include_headers`) saved with a profile, applied when it is selected, and sent by requests through a connection profile that names it. |
 | Divergence reason | Upstream has no Custom endpoint profiles; its Additional Parameters are one set that every Custom URL uses. SillyBunny stores them with each endpoint profile (#551), so a switch of endpoint does not send one endpoint's body fields and headers (which can carry a token) to another. A connection profile request sends the values that applying the profile sets. |
-| Target seam | `public/scripts/openai-preset-utils.js`: `CUSTOM_ENDPOINT_PARAMETER_KEYS`, `pickCustomEndpointParameters()`, `fillMissingCustomEndpointParameters()`, `getCustomEndpointProfileRequestOverrides()`, `normalizeCustomEndpointPreset()`. |
+| Target seam | `public/scripts/openai-preset-utils.js`: `CUSTOM_ENDPOINT_PARAMETER_KEYS`, `pickCustomEndpointParameters()`, `fillMissingCustomEndpointParameters()`, `getCustomEndpointProfileRequestOverrides()`, `normalizeCustomEndpointPreset()`, `resolveSavedCustomEndpointSelection()`, `upsertCustomEndpointPreset()`, `resolveCustomEndpointSelectionBySecretId()`, `removeCustomEndpointPreset()`, `findCustomEndpointPresetByName()`. |
 | Adapter shape | `openai.js`: `setCustomEndpointPreset()` takes `parameters`, stores the picked values on the profile and writes them to `oai_settings`. `bindCustomEndpointParameterFields()` replaces the three upstream `input` handlers of the dialog; `writeCustomEndpointParameter()` writes each edit to `oai_settings` and the selected profile (None stores no edit; an edit after a selection change is dropped). The Save handler stores the live values. The dropdown change, Delete and `/custom-endpoint-profile` pass `parameters`. `loadCustomEndpointPresets()` fills only the selected profile and passes no `parameters` to its apply. `syncCustomEndpointPresetSelectionBySecretId()` writes the stored values of the newly selected profile (empty for None). `shared.js`: `getChatCompletionProfileRequestOverrides()` calls `getCustomEndpointProfileRequestOverrides()`. `index.html`: the Endpoint Profiles description. Each under a `SillyBunny:` marker. |
 | Protecting tests | `tests/openai-preset-utils.test.js`; `tests/openai-custom-endpoint-credentials.test.js` (Save, reload, selection, None, Delete, dialog edits, connection profile); `tests/openai-proxy-preset-wiring.test.js` (load-time apply, description text); `tests/connection-manager-profile-save.test.js`; `tests/connection-profile-request-fields.test.js`. |
-| Validation | 2026-11-21: root and `tests/` lint, the five test files, full unit suite, frontend budgets, contracts and design rules, related e2e specs, browser probes on a Bun server. Node.js boot not run (no server code changed). |
-| Rollback path | In `openai.js`, remove the `parameters` option, `parametersToApply` and its uses in `setCustomEndpointPreset()`, the `parameters:` arguments of the dropdown, Save, Delete and `/custom-endpoint-profile` calls, the `pickCustomEndpointParameters(oai_settings)` spread in Save, the `fillMissingCustomEndpointParameters()` call, `selectionChanged` and the two `Object.assign(oai_settings, ...)` calls in `syncCustomEndpointPresetSelectionBySecretId()`, and both imports. Restore the three upstream `input` handlers (write `oai_settings`, call `saveSettingsDebounced()`) in place of `bindCustomEndpointParameterFields()`. In `shared.js`, remove the marked imports and call. In `openai-preset-utils.js`, remove the keys, the three helpers, its field map and the two spreads in `normalizeCustomEndpointPreset()`. Restore the `index.html` description and the changed test expectations. The three keys are dropped from profiles at load and the next save removes them; live parameters stay; a value held only by a non-selected profile is lost. |
-| Last reviewed | 2026-11-21, PR #1006. |
+| Validation | 2026-12-13: root and `tests/` lint, the five test files, full unit suite, `npm run check:frontend-budgets`, `connection-profile-key-model-switch.e2e.js`. |
+| Rollback path | In `openai.js`, remove the `parameters` option, `parametersToApply` and its uses in `setCustomEndpointPreset()`, the `parameters:` arguments of the dropdown, Save, Delete and `/custom-endpoint-profile` calls, the `pickCustomEndpointParameters(oai_settings)` spread in Save, the `fillMissingCustomEndpointParameters()` call, the `applyParameters` check and `Object.assign(oai_settings, ...)` in `syncCustomEndpointPresetSelectionBySecretId()`, and both imports. Restore the three upstream `input` handlers (write `oai_settings`, call `saveSettingsDebounced()`) in place of `bindCustomEndpointParameterFields()`. In `shared.js`, remove the marked imports and call. In `openai-preset-utils.js`, remove the keys, the three helpers, its field map, the `parametersToApply` assignments in `upsertCustomEndpointPreset()` and the two spreads in `normalizeCustomEndpointPreset()`. Restore the `index.html` description and the changed test expectations. Profiles lose the three keys at the next save; live parameters stay; a value held only by a non-selected profile is lost. |
+| Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
 | Owner | Preset/API sync owner. |
 
 ### `src/private-request-filter.js` - addresses that reach a private host in another form
@@ -3461,27 +3326,27 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/byaf.js` [`getCharacterImages()`: `fullImagePath`] |
 | Area | BYAF character import: `getCharacterImages()`. |
 | Divergence reason | url-join 5.2 rewrites `&` in a path part to `?`, so `images/Tom & Jerry.png` was not found and the import fell back to the default avatar. ZIP entry names are POSIX paths, so `path.posix.join()` builds them without URL rules. |
-| Target seam | none yet; the change is one line. |
+| Target seam | `none: permanent hook` (one line). |
 | Adapter shape | One marked `path.posix.join(path.posix.dirname(characterPath), imagePath)` line in place of `urlJoin(path.dirname(characterPath), imagePath)`, and no `url-join` import. |
 | Protecting tests | `tests/byaf-import.test.js` (image whose file name has URL characters). |
 | Validation | 2026-11-23: root and `tests/` lint; the test fails with the upstream line and url-join 5.2.0 and passes with the change. |
 | Rollback path | Restore the upstream `urlJoin` line and import, then pin `url-join` to `~5.0.0` in `package.json` and regenerate both lockfiles. Imported cards keep their stored avatar. |
-| Last reviewed | 2026-11-23, #1016 (in-range dependency refresh). |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/prompt-converters.js`, `src/endpoints/backends/chat-completions.js`, `public/scripts/openai.js`, `public/style.css` and `public/index.html` - prompt cache markers, routing keys and the server request settings
 
 | Field | Value |
 | --- | --- |
-| File | `src/prompt-converters.js` [`cachingAtDepthForClaude()`, `cachingAtDepthForOpenRouterClaude()`, `cachingSystemPromptForOpenRouter()`]; `src/endpoints/backends/chat-completions.js` [removed start-up caching constants and `isOpenRouterModelCacheable()`; caching and routing calls; `claude.enableAdaptiveThinking`; `convertMessagesToResponsesFormat()`]; `public/scripts/openai.js` [`shouldForwardChatId()` in `createGenerationParameters()`; Request Options description; removed Server Config card]; `public/style.css` [removed `.sb-chat-completion-*` rules]; `public/index.html` [cache keys of `style.css`, `css/sillybunny-theme.css`, `css/sillybunny-tabs.css`] |
+| File | `src/prompt-converters.js` [`cachingAtDepthForClaude()`, `cachingAtDepthForOpenRouterClaude()`, `cachingSystemPromptForOpenRouter()`]; `src/endpoints/backends/chat-completions.js` [removed start-up caching constants and `isOpenRouterModelCacheable()`; caching and routing calls; `claude.enableAdaptiveThinking`; `convertMessagesToResponsesFormat()`]; `public/scripts/openai.js` [`shouldForwardChatId()` in `createGenerationParameters()`; Request Options description; removed Server Config card]; `public/style.css` [removed `.sb-chat-completion-*` rules]; `public/index.html` [cache keys of `css/sillybunny-theme.css`, `css/sillybunny-tabs.css`] |
 | Area | Chat Completions prompt caching: `cache_control` breakpoints, cache routing keys, the OpenAI Responses input, and the Presets rows for the `config.yaml` keys that the server reads for each request. |
 | Divergence reason | SillyBunny keeps cache marker placement, the OpenRouter catalog lookup and provider routing keys in `src/prompt-caching.js`, fixing upstream's system, empty, prefill and Responses `instructions` cases. It shows the server request settings in Backend ▸ Presets, where a change applies at once. Upstream's `config.yaml` keys and presets are unchanged. |
 | Target seam | `src/prompt-caching.js`; `src/endpoints/server-admin.js`; `public/scripts/local-url-utils.js` (`shouldForwardChatId`); `public/scripts/sillybunny-server-request-settings.js`. |
 | Adapter shape | `prompt-converters.js`: the three functions keep their signatures and call `src/prompt-caching.js`. `chat-completions.js`: one marked call each to `applyClaudeRequestCaching()`, `applyOpenRouterRequestCaching()`, `applyNanoGptRequestCaching()`, `applyElectronHubRequestCaching()`, `applyOpenAiSessionCacheKey()` (Chat Completions and Responses) and `applySessionRoutingKey()` (Mistral, Azure OpenAI, xAI); `claude.enableAdaptiveThinking` is read per request; `convertMessagesToResponsesFormat()` lifts only the leading `system`/`developer` run into `instructions`. `openai.js`: one import and one `shouldForwardChatId()` call in `createGenerationParameters()`; the Request Options description (`Tools, media, and reasoning`); the Server Config card removed. `style.css`: its `.sb-chat-completion-*` rules removed. `index.html`: stylesheet cache keys. |
 | Protecting tests | `tests/prompt-caching.test.js`; `tests/prompt-converters.test.js`; `tests/upstream-provider-parity.test.js`; `tests/story-mode-request-controls.test.js`; `tests/unit/sillybunny-cache-routing.test.js`; `tests/unit/sillybunny-server-request-settings.test.js`; `tests/unit/stylesheet-cache-keys.test.js`; `tests/prompt-caching-settings.e2e.js`; `tests/sillybunny-backend-settings.e2e.js`; `tests/sillybunny-settings-consistency.e2e.js`. |
 | Validation | 2026-11-25: root and `tests/` lint, frontend budgets, contracts and design rules, full unit run, `e2e-related --run`, `frontend-performance.e2e.js`, `prompt-caching-settings.e2e.js`, settings inventory of `settings.backend.presets`, live OpenRouter check. |
-| Rollback path | Restore upstream's bodies of the three `prompt-converters.js` functions. In `chat-completions.js`, restore the start-up caching constants, `isOpenRouterModelCacheable()`, the inline marker code of the Claude, OpenRouter, NanoGPT and Electron Hub paths and upstream's `convertMessagesToResponsesFormat()`; remove the marked calls. In `openai.js`, restore the Fireworks-only `chat_id` condition and remove the import. Remove the `createServerRequestSettings()` call from `public/scripts/sillybunny-backend-pages.js`, the `sb-openai-prompt-caching` entry from `public/scripts/sillybunny-tabs/backend-panels.js`, `refreshPresets()` from `public/scripts/sillybunny-tabs.js`, and the `data-sb-sensitivity-owned` check from `public/scripts/sillybunny-settings-presentation.js`. Delete `src/prompt-caching.js`, `sillybunny-server-request-settings.js`, `shouldForwardChatId()` and their tests; revert Lexicon entry A30 and the settings inventory fixture. `server-admin.js` may keep its `YAMLMap` read fix. The settings are then editable only in `config.yaml`, applied after a restart. No saved data changes. |
-| Last reviewed | 2026-11-25, issue `#1009`, PR `#1030`. |
+| Rollback path | Restore upstream's bodies of the three `prompt-converters.js` functions. In `chat-completions.js`, restore the start-up caching constants, `isOpenRouterModelCacheable()`, the inline marker code of the Claude, OpenRouter, NanoGPT and Electron Hub paths and upstream's `convertMessagesToResponsesFormat()`; remove the marked calls. In `openai.js`, restore the Fireworks-only `chat_id` condition and remove the import. Remove the `createServerRequestSettings()` call from `public/scripts/sillybunny-backend-pages.js`, the `sb-openai-prompt-caching` entry from `public/scripts/sillybunny-settings-content.js`, `refreshPresets()` from `public/scripts/sillybunny-tabs.js`, and the `data-sb-sensitivity-owned` check from `public/scripts/sillybunny-settings-presentation.js`. Delete `src/prompt-caching.js`, `sillybunny-server-request-settings.js`, `shouldForwardChatId()` and their tests; revert Lexicon entry A30 and the settings inventory fixture. `server-admin.js` may keep its `YAMLMap` read fix. The settings are then editable only in `config.yaml`, applied after a restart. No saved data changes. |
+| Last reviewed | 2026-12-11, `build/content-stamped-css-cache-keys`. |
 | Owner | Server and API compatibility integrator. |
 
 ### `src/endpoints/openai.js`, `public/scripts/extensions/stable-diffusion/index.js` and `settings.html` - retired Sora 2 video generation removal
@@ -3551,12 +3416,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/welcome-screen.js` [`PinnedChatsManager.getKey()`; recent chat fields; `getRecentChats()`; Home open, rename and delete calls] |
 | Area | Home Recent Chats rows of Conversation Mode: pin key, open, rename and delete. |
 | Divergence reason | Home lists recent chats of Conversation mode among those of roleplay. A conversation chat is no file in `chats/`, so a row names it by conversation id and chat id and pins it under a key built from them. Home waits briefly for the conversation list. |
-| Target seam | `public/scripts/sillybunny-conversation/` (`loadConversationWelcomeChats()`, `openConversationWorkspaceForAvatar()`, `renameConversationChat()`, `deleteConversationWelcomeChat()`); `public/scripts/sillybunny-home/recent-chat.js` (`readRecentChatIdentity()`); `public/scripts/templates/sillybunnyHome.html`. |
+| Target seam | `public/scripts/sillybunny-conversation/` (`loadConversationWelcomeChats()`, `openConversationWorkspaceForAvatar()`, `renameConversationChat()`, `deleteConversationWelcomeChat()`); `public/scripts/sillybunny-home/focus.js` (`readRecentChatIdentity()`); `public/scripts/templates/sillybunnyHome.html`. |
 | Adapter shape | A recent chat of a conversation carries `conversation_id` and `conversation_chat_id`; the template writes `data-conversation-id` and `data-conversation-chat-id`. `PinnedChatsManager.getKey()` returns `conversation_<conversationId>_<chatId>`. `getRecentChats()` awaits `loadConversationWelcomeChats()`, which waits three seconds at most. Open and delete await the Conversation functions. Home helper parameters are named `chatId`. |
 | Protecting tests | `tests/unit/sillybunny-home-recent-chat.test.js`; `tests/unit/sillybunny-home-focus.test.js`; `tests/sillybunny-conversation-settings-store.test.js` (recent chat fields); `tests/home-assistants.e2e.js`; `tests/home-layout.e2e.js`; `tests/home-state.e2e.js`. |
 | Validation | 2026-11-24: root and `tests/` lint; `npm run test:unit` in `tests/`; `e2e-related --run 0ac0cb9df` (the Home specs). |
 | Rollback path | Revert the marked conversation hunks in `welcome-screen.js` (the two fields, the pin key, the awaited `loadConversationWelcomeChats()`, open and delete calls), the matching template attributes and `readRecentChatIdentity()`. Roll back with the conversation storage entry. Pins already moved stop matching. No stored data changes. |
-| Last reviewed | 2026-11-24, conversation mode rework, task 2A. |
+| Last reviewed | 2026-12-14, startup module budget reclaim. |
 | Owner | UI overhaul integrator. |
 
 ### `src/endpoints/characters.js` - conversations of a deleted or renamed card
@@ -3848,15 +3713,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/index.html` [`window.__sbBootPrefetch` script; `<link rel="modulepreload" href="lib.js">`]; `public/script.js` [`DOMContentLoaded` startup gate; `dismissPreloader()`; `/sw.js` registration; `routeShellWheelToChat`; avatar `avatarImg`; code-block `hljs` observer; background list start; `onProgressStreaming()`: swipe-info `extra` shallow-copied on intermediate ticks, deep-cloned on `isFinal`]; `public/scripts/backgrounds.js` [`ensureBackgroundsLoaded()`, `getBackgrounds()`, `loadFolders()`]; `public/scripts/system-messages.js` [template fetch deferral]; `public/scripts/extensions.js` [`/api/extensions/discover?manifests=1`; wand templates; Kokoro prefetch; `extensionSettingsDedupeObserver`]; `public/scripts/extensions/tts/index.js` [lazy provider imports; worker interval]; `public/scripts/tokenizers.js` and `public/scripts/extensions/token-counter/index.js` [LRU cache; batching; `drawChunks`]; `public/scripts/extensions/quick-reply/index.js` [boot settings snapshot] |
+| File | `public/index.html` [`window.__sbBootPrefetch` script; `<link rel="modulepreload" href="lib.js">`]; `public/script.js` [`DOMContentLoaded` startup gate; `dismissPreloader()`; `/sw.js` registration; avatar `avatarImg`; code-block `hljs` observer; background list start; `onProgressStreaming()`: swipe-info `extra` shallow-copied on intermediate ticks, deep-cloned on `isFinal`]; `public/scripts/backgrounds.js` [`ensureBackgroundsLoaded()`, `getBackgrounds()`, `loadFolders()`]; `public/scripts/system-messages.js` [template fetch deferral]; `public/scripts/extensions.js` [`/api/extensions/discover?manifests=1`; wand templates; Kokoro prefetch; `extensionSettingsDedupeObserver`]; `public/scripts/extensions/tts/index.js` [lazy provider imports; worker interval]; `public/scripts/tokenizers.js` and `public/scripts/extensions/token-counter/index.js` [LRU cache; batching; `drawChunks`]; `public/scripts/extensions/quick-reply/index.js` [boot settings snapshot] |
 | Area | Boot waterfall, Service Worker lifecycle, extension activation, chat rendering and client tokenisation. |
 | Divergence reason | Upstream serialises startup behind `window.load` and sequential fetches, registers a loopback Service Worker that thrashes Cache Storage, imports all 28 TTS providers eagerly, re-fetches `/api/settings/get` per extension, highlights offscreen code, and uses unbatched tokenizer caches. SillyBunny parallelises boot, retires loopback and WebView Service Workers, lazy-loads extensions and batches tokenisation. |
-| Target seam | none yet (cross-cutting startup and tokenizer hot paths in upstream-origin modules). |
-| Adapter shape | `index.html`: one-shot `window.__sbBootPrefetch` (`csrf` `cache: 'no-store'`, `version`, `lang`, `extensionsDiscover`) and `lib.js` `modulepreload` before `script.js`. `script.js`: starts on `DOMContentLoaded`, consumes prefetch, parallelises post-CSRF reads keeping `SETTINGS_LOADED -> APP_INITIALIZED -> APP_READY`; non-blocking `dismissPreloader()`; retires `/sw.js` and `sillybunny-cache-*` caches on loopback and Android WebView (`wv`), using `/sw.js?v=20261124a` remotely; scopes `routeShellWheelToChat` to `#top-bar` and `#form_sheld`; desktop thumbnail `avatarImg` (`data-original-src` zoom, lazy load); memoises rollout flags via `createChatRenderLifecycleRolloutCache()` (`public/scripts/chat-render-lifecycle/rollout-guard.js`); defers offscreen `hljs` via `IntersectionObserver`/`beforeprint`; starts backgrounds beside avatars/characters and awaits before `APP_INITIALIZED`. `backgrounds.js`: `ensureBackgroundsLoaded()` joins a running load; `getBackgrounds()` queues one more; `loadFolders()` and `preloadImageMetadata()` run together. `system-messages.js`: template XHRs run post-`APP_READY` when idle. `extensions.js`: inline manifests with fallback; parallel wand templates; Kokoro prefetch when active; exposes boot `/api/settings/get` snapshot to `quick-reply` and `in-chat-agents`; observer `subtree: false`. `tts/index.js`: lazy-imports 28 providers; 1 s worker runs only on active TTS work. `tokenizers.js`, `token-counter/index.js`: two-level `Map` LRU (20x20,000 in memory; 500/chat IndexedDB), dirty-flag IDB saves, in-flight dedupe, `/api/tokenizers/openai/count?per_message=1` batching, `/api/tokenizers/count-batch` (`404` fallback), skipping cache writes on `estimated` or malformed counts, `getTextTokensAsync`, `DocumentFragment` `drawChunks`. |
+| Target seam | `none yet` (cross-cutting startup and tokenizer hot paths in upstream-origin modules; open question: should the tokenizer cache get its own module?). |
+| Adapter shape | `index.html`: one-shot `window.__sbBootPrefetch` (`csrf` `cache: 'no-store'`, `version`, `lang`, `extensionsDiscover`) and `lib.js` `modulepreload` before `script.js`. `script.js`: starts on `DOMContentLoaded`, consumes prefetch, parallelises post-CSRF reads keeping `SETTINGS_LOADED -> APP_INITIALIZED -> APP_READY`; non-blocking `dismissPreloader()`; retires `/sw.js` and `sillybunny-cache-*` caches on loopback and Android WebView (`wv`), using `/sw.js?v=20261124a` remotely; desktop thumbnail `avatarImg` (`data-original-src` zoom, lazy load); memoises rollout flags via `createChatRenderLifecycleRolloutCache()` (`public/scripts/chat-render-lifecycle/rollout-guard.js`); defers offscreen `hljs` via `IntersectionObserver`/`beforeprint`; starts backgrounds beside avatars/characters and awaits before `APP_INITIALIZED`. `backgrounds.js`: `ensureBackgroundsLoaded()` joins a running load; `getBackgrounds()` queues one more; `loadFolders()` and `preloadImageMetadata()` run together. `system-messages.js`: template XHRs run post-`APP_READY` when idle. `extensions.js`: inline manifests with fallback; parallel wand templates; Kokoro prefetch when active; exposes boot `/api/settings/get` snapshot to `quick-reply` and `in-chat-agents`; observer `subtree: false`. `tts/index.js`: lazy-imports 28 providers; 1 s worker runs only on active TTS work. `tokenizers.js`, `token-counter/index.js`: two-level `Map` LRU (20x20,000 in memory; 500/chat IndexedDB), dirty-flag IDB saves, in-flight dedupe, `/api/tokenizers/openai/count?per_message=1` batching, `/api/tokenizers/count-batch` (`404` fallback), skipping cache writes on `estimated` or malformed counts, `getTextTokensAsync`, `DocumentFragment` `drawChunks`. |
 | Protecting tests | `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`; `tests/android-avatar-resource-budget.test.js`; `tests/chat-render-lifecycle-script-wiring.test.js`; `tests/tokenizer-estimated-cache.test.js`; `tests/tokenizer-cache-priming.test.js`; `tests/tokenizers-openai-count-fallback.test.js`; `tests/extensions-discover.test.js`; `tests/extensions-disable.test.js`; `tests/tts-conversation-integration.test.js`; `tests/startup-module-graph.test.js`. |
 | Validation | 2026-12-09: root and `tests/` lint, frontend budgets, contracts, design rules, `tests/tokenizer-estimated-cache.test.js`, `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`, and live Chromium/Node/Bun checks. |
 | Rollback path | Revert the marked `SillyBunny:` hunks in the nine files and the companion updates in `sillybunny-splash.js`, `sillybunny-conversation/context.js` and `in-chat-agents/index.js`. Remove `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`. No settings schema changes; the `sillybunny_conv_unread_cleaned_v1` `localStorage` flag is harmless. |
-| Last reviewed | 2026-12-09, PR #1115 skip caching server-estimated token counts. |
+| Last reviewed | 2026-12-13, chat-scroll seam close-out. |
 | Owner | Frontend runtime integrator. |
 
 ### `src/middleware/webpack-serve.js` and `webpack.config.js` - prebuilt vendor bundle seeding
@@ -3866,12 +3731,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/middleware/webpack-serve.js` [`trySeedPrebuiltPublicLib` import; call in `compilePublicLib()` before `Reusing precompiled frontend libraries...`]; `webpack.config.js` [`getWebpackCacheVersion()` via `computePublicLibInputsHash()`] |
 | Area | Frontend vendor bundle (`lib.js`) startup caching. |
 | Divergence reason | Upstream compiles `public/lib.js` with Webpack on the first boot of each fresh install or version bump, which is slow and memory-heavy on Android/Termux and low-power machines. SillyBunny seeds a verified release-built `dist/lib/lib.js` and falls back to live compilation, with one log line naming the reason, on any mismatch. |
-| Target seam | `src/prebuilt-lib.js` (`computePublicLibInputsHash()`, `trySeedPrebuiltPublicLib()`, `tryReusePrebuiltPublicLib()`). |
+| Target seam | `src/prebuilt-lib.js` (`computePublicLibInputsHash()`, `trySeedPrebuiltPublicLib()`). |
 | Adapter shape | One marked import and one marked `trySeedPrebuiltPublicLib()` call ahead of the `Reusing precompiled frontend libraries...` check in `compilePublicLib()`, plus `webpack.config.js` delegating `getWebpackCacheVersion()` input hashing to `computePublicLibInputsHash()` so Node.js `cacheVersion` stays portable across checkout paths and line endings. A missing, stale, symlinked or corrupted artefact falls back to live Webpack. The seed checks `inputsHash`, `webpackVersion`, `cacheVersion` (Node.js only) and SHA-256. |
 | Protecting tests | `tests/perf-prebuilt-lib-and-zip.test.js`; `tests/perf-startup-webpack-version.test.js`. |
 | Validation | 2026-12-09: root and `tests/` lint, server typecheck, `tests/perf-prebuilt-lib-and-zip.test.js`, `tests/perf-startup-webpack-version.test.js`, and Bun/Node.js seeding parity checks. |
 | Rollback path | Remove the marked import and call in `webpack-serve.js`, restore local input hashing in `webpack.config.js`, delete `src/prebuilt-lib.js` and `scripts/build-prebuilt-lib.js`, and remove the prebuilt-lib step from `.github/workflows/release.yml`. `webpack-serve.js` then compiles live. No user data changes. |
-| Last reviewed | 2026-12-09, shared `computePublicLibInputsHash()` in `webpack.config.js`. |
+| Last reviewed | 2026-12-13, `refactor/export-lock-and-ledger-hygiene`. |
 | Owner | Runtime and release integrator. |
 
 ### `src/users.js` - lazy streaming fflate backup ZIP with ZIP64 fallback
@@ -3948,21 +3813,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Revert the marked hunks in the six files and the companion helpers in `src/outbound-keep-alive.js`, `src/prompt-caching.js`, `src/gemini-long-decode.js`, `src/connection-state-checker.js` and `src/generation-journal.js`. No stored credential, chat or configuration changes. |
 | Last reviewed | 2026-12-08, follow-ups of PR #1116. |
 | Owner | Server runtime and provider backend integrator. |
-
-### `public/scripts/tokenizers.js` and `src/endpoints/tokenizers.js` - server-estimated token counts stay out of the cache
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/tokenizers.js` [`parseServerTokenCount()`, `isSingleCountEstimated()`, `isBatchEntryEstimated()`, `resolveServerCountResponse()`, `callTokenizerWithMeta()`, `getEstimatedTokenCount()`, `rememberEstimatedTokenCount()`, `storeTokenCount()`, `ESTIMATED_TOKEN_COUNT_TTL_MS`; the cache writes of `getTokenCountAsync()`, `getTokenCount()`, `countTokensOpenAI()`, `countTokensOpenAIAsync()`, `primeOpenAITokenCache()`, the batch flushers and the three `countTokensFrom*()` functions]; `src/endpoints/tokenizers.js` [`estimated` on the `/openai/count` and `/openai/encode` replies and on the fallback replies of the SentencePiece, Tiktoken and web tokenizer `/encode` handlers] |
-| Area | Token count cache of the client and the fallback replies of the tokenizer routes. |
-| Divergence reason | Upstream caches every count that the server returns, so a length estimate that replaces an unavailable tokenizer stays in memory and IndexedDB as an exact count. SillyBunny flags such replies, keeps them out of the cache, and bounds their repeat requests with a short in-memory memo. |
-| Target seam | none yet (the helpers sit in the two upstream-origin modules). |
-| Adapter shape | Server: fallback and error replies of `/openai/count` (total and per message), `/openai/encode` and the `/*/encode` routes carry `estimated`; exact replies keep upstream's shape. Client: `parseServerTokenCount()` accepts only finite non-negative counts; an estimated or malformed reply is returned as a fallback count and never cached; a server-flagged estimate is remembered in memory for `ESTIMATED_TOKEN_COUNT_TTL_MS` under the key of the real cache, never in IndexedDB; a failed request is not remembered. Return values and the sync or async nature of each exported function stay. |
-| Protecting tests | `tests/tokenizer-estimated-cache.test.js` (client cache, memo, HTTP flow); `tests/perf-hot-apis-and-lazy-routers.test.js` (reply shape); `tests/tokenizers-openai-count-fallback.test.js`; `tests/tokenizer-cache-priming.test.js`; `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`. |
-| Validation | 2026-12-09: root and `tests/` lint, `npm run check:frontend-budgets`, `npm run check:server-types`, every tokenizer suite, full unit suite, Node and Bun live boots. |
-| Rollback path | Remove the `estimated` fields from the marked replies in `src/endpoints/tokenizers.js`. In `public/scripts/tokenizers.js`, restore `Number()` parsing, remove `callTokenizerWithMeta()`, the `syncMeta` argument and the memo, and cache every count as upstream does. Drop `tests/tokenizer-estimated-cache.test.js`. |
-| Last reviewed | 2026-12-09, follow-ups of PR #1115. |
-| Owner | Frontend runtime integrator. |
 
 ### `src/endpoints/tokenizers.js` - bounded WASM tokenizer residency and idle disposal
 
@@ -4046,12 +3896,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/slash-commands/SlashCommandParser.js` [`macroBraceDepth`, `macroBraceScannedIndex`, sticky regex cache, lazy `isExtension`, `isThirdParty` and `source` getters, `registerLanguage` guard]; `public/scripts/autocomplete/MacroAutoComplete.js` [`{{` gate before `MacroParser.parseDocument()`, leaf-element skip, observer callback] |
 | Area | STScript parser speed and free-text macro autocomplete gating. |
 | Divergence reason | Upstream rescans `this.text.slice(0, this.index)` on every `\|` and allocates per-token slices and regexes (`O(pipes × N)`), and `MacroAutoComplete` runs a synchronous `MacroParser.parseDocument()` on every keystroke. SillyBunny parses in `O(N)` and gates the macro parse. |
-| Target seam | none yet; the code lives in the two upstream-origin files. |
+| Target seam | `none: permanent hook` (parser state and gates inside upstream methods). |
 | Adapter shape | `SlashCommandParser.js`: incremental `macroBraceDepth` and `macroBraceScannedIndex`; cached sticky (`y`) regexes; lazy `isExtension`, `isThirdParty` and `source` getters; one-time `hljs.registerLanguage` guard. `MacroAutoComplete.js`: `shouldShowNormally && text.includes('{{')` short-circuit and the leaf-element skip. |
 | Protecting tests | `tests/perf-ui-smoothness-cold-load.test.js` (linear STScript parse, split-brace and strict-escape cases, lazy `Error.stack`, `MacroAutoComplete` gate); `tests/macro-comment-pipes.test.js`. |
 | Validation | 2026-11-26: root and `tests/` lint, `npm run check:frontend-budgets`, `check:frontend-contracts`, `check:design-rules`, focused Jest suites. |
 | Rollback path | Revert the marked blocks in both files to restore upstream parsing and observer handling. Caches are in memory; no script format changes. |
-| Last reviewed | 2026-11-26, Wave-2 Track C (`perf/pr17-ui-smoothness-cold-load`). |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Frontend runtime and UI performance integrator. |
 
 ### `public/scripts/extensions/quick-reply/src/QuickReply.js` and `public/scripts/extensions/quick-reply/style.css` - modal editor observer teardown, event-driven syntax highlighting, template cache and popup class toggles
@@ -4061,12 +3911,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/extensions/quick-reply/src/QuickReply.js` [modal editor open and close, `scheduleSyntaxUpdate()`, `qrEditor.html` cache, popup state classes]; `public/scripts/extensions/quick-reply/style.css` [every `#qr--modalEditor` popup selector] |
 | Area | Quick Reply modal editor lifecycle, syntax highlighting, template fetch and popup CSS selectors. |
 | Divergence reason | Upstream leaks `document.body` `MutationObserver` instances when the editor closes, runs a 60 Hz `requestAnimationFrame` copy loop while it is open, refetches `qrEditor.html` with `no-store` on each open, and uses 237 `.popup:has(#qr--modalEditor...)` selectors that force wide `:has()` invalidation. |
-| Target seam | none yet; popup state classes `sb-qr-modal-editor-popup`, `-executing` and `-minimized`, the session-cached template, event-driven `scheduleSyntaxUpdate()` and `try/finally` teardown live in `QuickReply.js` and `style.css`. |
+| Target seam | `none: permanent hook` (popup state classes `sb-qr-modal-editor-popup`, `-executing` and `-minimized`, the session-cached template, event-driven `scheduleSyntaxUpdate()` and `try/finally` teardown are edits inside `QuickReply.js` and `style.css`). |
 | Adapter shape | `QuickReply.js` toggles the popup classes, caches `qrEditor.html` per session, and tears down observers and listeners in `try/finally`. `style.css` replaces all 237 `:has(#qr--modalEditor...)` prefixes with `:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor)` plus the `-executing` and `-minimized` classes, and keeps the `-webkit-backdrop-filter` companions. `:where()` adds no specificity and `:not(#qr--modalEditor)` always matches, so specificity equals the `:has()` form. |
 | Protecting tests | `tests/perf-ui-smoothness-cold-load.test.js` (specificity of every marker selector); `tests/css-has-scope.test.js`; `tests/webkit-prefix-companions.test.js`; `npm run check:design-rules`. |
 | Validation | 2026-11-26: root and `tests/` lint, `npm run check:design-rules`, `tests/css-has-scope.test.js`, `tests/webkit-prefix-companions.test.js`, `tests/perf-ui-smoothness-cold-load.test.js`. |
 | Rollback path | Revert the marked blocks in both files to restore the `:has(#qr--modalEditor)` selectors and upstream's lifecycle. No saved Quick Reply set or setting changes. |
-| Last reviewed | 2026-11-26, Wave-2 Track C (`perf/pr17-ui-smoothness-cold-load`). |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI shell and performance integrator. |
 
 ### `public/css/brands.min.css` and `public/scripts/extensions.js` - cold-load font swap and wand-menu observer
@@ -4076,12 +3926,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/css/brands.min.css` [`font-display` of the brands `@font-face` rules]; `public/scripts/extensions.js` [`showHideExtensionsMenu`, `#extensionsMenu` observer, `APP_READY` handler] |
 | Area | Cold-load font rendering and the wand-menu visibility watcher. |
 | Divergence reason | Upstream's `brands.min.css` blocks icon paint with `font-display: block`, and `extensions.js` leaks a one-second `setInterval(showHideExtensionsMenu, 1000)` when the wand menu is empty. |
-| Target seam | none yet; marked edits in the two upstream-origin files. |
+| Target seam | `none: permanent hook` (a `font-display` value and one observer in two upstream-origin files). |
 | Adapter shape | `brands.min.css`: `font-display:swap`. `extensions.js`: an `#extensionsMenu` `MutationObserver` with an `APP_READY` check replaces `setInterval(showHideExtensionsMenu, 1000)`. |
 | Protecting tests | `tests/perf-ui-smoothness-cold-load.test.js`; `tests/css-has-scope.test.js`; `tests/webkit-prefix-companions.test.js`; `tests/audit-design-rules.test.js`; `tests/startup-module-graph.test.js`. |
 | Validation | 2026-11-26: root and `tests/` lint, `npm run check:frontend-budgets`, `check:frontend-contracts`, `check:design-rules`, focused Jest suites. |
 | Rollback path | Revert the marked hunks in `brands.min.css` and `extensions.js`. No saved data, locale file or settings key changes. |
-| Last reviewed | 2026-11-26, Wave-2 Track C (`perf/pr17-ui-smoothness-cold-load`). |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI shell and performance integrator. |
 
 ### `public/scripts/chats.js` - callers of `getFileAttachment()` stop on a failed download
@@ -4173,6 +4023,741 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove `getImportAvatarPath()`, restore `DEFAULT_AVATAR_PATH` in the four `writeCharacterData()` calls, delete `tests/character-replace-import.test.js`. Character files and thumbnails are untouched. Drop this entry at the sync that brings ST #6168. |
 | Last reviewed | 2026-11-28, PR #1053 review. |
 | Owner | Server and data compatibility integrator. |
+
+### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/vectors/index.js` [`llamacpp_model` setting, `#vectors_llamacpp_model` binding, `body.model`]; `public/scripts/extensions/vectors/settings.html` [`#vectors_llamacpp_model` label and input]; `src/endpoints/vectors.js` [`getSourceSettings()` `llamacpp` case, `getLlamaCppBatchVector` calls]; `src/vectors/llamacpp-vectors.js` [`getLlamaCppBatchVector`, `getLlamaCppVector`]. None carries a `SillyBunny:` marker. |
+| Area | Vector Storage extension and embeddings backend: optional model ID for llama.cpp router-mode servers. |
+| Divergence reason | Early port of upstream SillyTavern PR #6171, so router-mode llama.cpp embedding servers receive a model ID. The added lines equal upstream's; the one difference is that `getLlamaCppVector` stays `createSingleVectorFn(getLlamaCppBatchVector)`, which forwards `model` and `directories` through rest arguments. |
+| Target seam | `getLlamaCppBatchVector()` and `getLlamaCppVector` (`createSingleVectorFn`) in `src/vectors/llamacpp-vectors.js`; `getSourceSettings()` in `src/endpoints/vectors.js`; `#vectors_llamacpp_model`. |
+| Adapter shape | `llamacpp_model: ''` in the vector settings; `#vectors_llamacpp_model` bound in `#llamacpp_vectorsModel`; `body.model` forwarded through `src/endpoints/vectors.js` into `getLlamaCppBatchVector(texts, apiUrl, model, directories)`, sending `model: model \|\| undefined`, so a blank model leaves the request body and index folder unchanged; `createSingleVectorFn(getLlamaCppBatchVector)` export kept. `tests/fixtures/settings-inventory.json` lists the input. |
+| Protecting tests | `tests/llamacpp-vectors.test.js` (request body, index folder, route); `tests/unit/settings-inventory.test.js`. |
+| Validation | No date recorded: root and `tests/` lint; `npm run test:unit -- llamacpp-vectors.test.js unit/settings-inventory.test.js`; `npm run check:frontend-budgets`. |
+| Rollback path | Remove `llamacpp_model` and the binding, the label and input, the `model` forwarding in the two server files, the `settings-inventory.json` entry and the model test cases. Saved vector settings stay compatible; an index folder created for a model ID stays on disk. At the sync that brings ST #6171, keep `createSingleVectorFn`. |
+| Last reviewed | 2026-11-28, PR #1062 review. |
+| Owner | Built-in extensions and server compatibility integrator. |
+
+### `default/config.yaml`, `src/config-init.js`, `src/middleware/hostWhitelist.js`, `src/server-main.js` and `Remote-Link.cmd` - default host whitelist and CORS origin hardening
+
+| Field | Value |
+| --- | --- |
+| File | `default/config.yaml` [`hostWhitelist.enabled: true`, `cors.origin: []`, comments]; `src/config-init.js` [`addMissingConfigValues`, `hostWhitelist.enabled` preservation block]; `src/middleware/hostWhitelist.js` [`hostWhitelistEnabled` fallback and `'boolean'` converter]; `src/server-main.js` [`cors.origin` fallback and `"null"` warning]; `Remote-Link.cmd` [`cloudflared.exe` line] |
+| Area | Server security defaults: host header validation, default CORS origins, config upgrade, Cloudflare Quick Tunnel launcher. |
+| Divergence reason | Early port of upstream SillyTavern PR #6162 (still open upstream). SillyBunny adds three things: an existing `config.yaml` without `hostWhitelist.enabled` keeps the check off; `Remote-Link.cmd` passes `--http-host-header localhost:4444` so a Quick Tunnel passes the check; the `'boolean'` converter lets the environment variable turn the check off. |
+| Target seam | `addMissingConfigValues()` in `src/config-init.js`; `hostWhitelistMiddleware` in `src/middleware/hostWhitelist.js`; CORS setup in `src/server-main.js`; `Remote-Link.cmd`. |
+| Adapter shape | `default/config.yaml` sets `hostWhitelist.enabled: true` and `cors.origin: []`. `hostWhitelist.js` falls back to `true` with the `'boolean'` converter. `config-init.js` sets `hostWhitelist.enabled: false` before `_.defaultsDeep` for an existing object config without the key; an empty or comment-only file gets the defaults. `server-main.js` defaults `cors.origin` to `[]`, normalises it to an array and warns when it lists `"null"`. `Remote-Link.cmd` appends `--http-host-header localhost:4444`. Environment variables `SILLYTAVERN_HOSTWHITELIST_ENABLED` and `SILLYTAVERN_HOSTWHITELIST_HOSTS` override the file. |
+| Protecting tests | `tests/config-init.test.js`; `tests/config-key-migration.test.js`; `tests/middleware-host-whitelist.test.js`; `tests/host-whitelist-enabled-switch.test.js`. |
+| Validation | No date recorded: root and `tests/` lint; `npm run test:unit -- config-init.test.js config-key-migration.test.js middleware-host-whitelist.test.js host-whitelist-enabled-switch.test.js`; hand check on Bun and Node.js. |
+| Rollback path | Restore `hostWhitelist.enabled: false` and `cors.origin: ["null"]` in `default/config.yaml`, remove the preservation block, restore `false` in `hostWhitelist.js` and `getConfigValue('cors.origin', 'null')` without the warning, remove the `Remote-Link.cmd` flag, revert the tests. At the sync that brings ST #6162, keep the preservation block, the flag and the `'boolean'` converter. |
+| Last reviewed | 2026-11-28, PR #1064 review. |
+| Owner | Server runtime and security integrator. |
+
+### `public/script.js`, `public/scripts/extensions.js`, and `public/scripts/browser-fixes.js` - mobile 60 FPS drawer, menu-sheet, and viewport-reset fast paths
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`.inline-drawer-toggle` click handler, `showMenu()` and `hideMenu()` for `#options`]; `public/scripts/extensions.js` [`#extensionsMenuButton` and outside-click handlers]; `public/scripts/browser-fixes.js` [`resetTransientViewportPosition()`, `scheduleDocumentScrollReset()`, `focusout` handler] |
+| Area | Mobile responsiveness: inline drawers, `#options` and `#extensionsMenu` sheets, `focusout` viewport reset. |
+| Divergence reason | Upstream's `.slideToggle()` forces layout every frame, its `#options` and `#extensionsMenu` handlers run `.fadeIn()`, `.fadeOut()` and `Popper.update()` while `sheet-gestures.js` shows them as bottom sheets, and `browser-fixes.js` writes 11 empty inline styles and schedules a scroll reset on every `focusout`. SillyBunny skips that work. |
+| Target seam | `showMenu()` and `hideMenu()` and the `.inline-drawer-toggle` handler in `public/script.js`; `#extensionsMenuButton` handlers in `public/scripts/extensions.js`; `scheduleDocumentScrollReset()` and `resetTransientViewportPosition()` in `public/scripts/browser-fixes.js`. |
+| Adapter shape | `script.js`: `.inline-drawer-toggle` uses instant `.show()` and `.hide()` plus a 180 ms WAAPI `opacity` and `transform` reveal (skipped under reduced motion); `#options` on `(max-width: 768px), (max-height: 360px)` uses `.stop(true, true).css({ display: 'flex', opacity: '' })` and `.css('display', 'none')` without `optionsPopper.update()`. `extensions.js`: the same `.css('display', ...)` fast path for `#extensionsMenu`. `browser-fixes.js`: each of the 11 inline style clears in `resetTransientViewportPosition()` runs only `if (style[property])`; `focusout` from non-editable targets skips `scheduleDocumentScrollReset()`. |
+| Protecting tests | `tests/browser-fixes-viewport.test.js`; `tests/mobile-shell-lifecycle-wiring.test.js`; `tests/composer-menu-sheets.e2e.js`; `tests/sillybunny-mobile-overlays.e2e.js`. |
+| Validation | No date recorded: root and `tests/` lint, `npm run test:unit`, `npm run check:frontend-budgets`, affected Playwright specs, mobile frame-rate sweeps. |
+| Rollback path | Revert the marked hunks in the three files. No saved data, locale file or settings key changes. |
+| Last reviewed | 2026-11-30, mobile 60 FPS sweep. |
+| Owner | Mobile shell and UI performance maintainer. |
+
+### `public/scripts/browser-fixes.js` and `public/index.html` - mobile visual-viewport pan anchor and stylesheet cache keys
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/browser-fixes.js` [`resetDocumentScroll()`, `resetTransientViewportPosition()`, `visualViewport` offset checks]; `public/index.html` [`?v=` keys of `sillybunny-tabs.css`, `sillybunny-mobile-shell.css`, `sillybunny-mobile-navigation.css`] |
+| Area | Mobile viewport anchoring under `interactive-widget=resizes-visual` when text selection pans `visualViewport.offsetTop`. |
+| Divergence reason | With `interactive-widget=resizes-visual`, dragging a selection handle in `#send_textarea` can pan `visualViewport.offsetTop` while document scroll stays 0, and upstream's resets return early. SillyBunny checks the visual-viewport offsets, and bumps stylesheet keys so service workers do not serve stale shell sheets. |
+| Target seam | `resetDocumentScroll()` and `resetTransientViewportPosition()` in `public/scripts/browser-fixes.js`; the fork stylesheet `?v=` links in `public/index.html`. |
+| Adapter shape | `browser-fixes.js`: `window.visualViewport?.offsetTop` and `offsetLeft` are checked before `window.scrollTo(0, 0)` is skipped on `focusout` or `{ restoreScroll: true }` resets. `index.html`: the `?v=` key of each of the three shell stylesheets changes with that sheet's edits. |
+| Protecting tests | `tests/browser-fixes-viewport.test.js`; `tests/mobile-firefox-selection-viewport.e2e.js`; `tests/mobile-ios26-keyboard-layout.e2e.js`; `tests/mobile-shell-lifecycle-wiring.test.js`. |
+| Validation | No date recorded: root and `tests/` lint, `npm run check:frontend-budgets`, `node scripts/audit-design-rules.js --check`, listed Jest suites and the two Playwright viewport specs. |
+| Rollback path | Revert the `visualViewport` offset checks in the two functions, run `npm run stamp:css` if the paired CSS edits roll back, remove the two visual-viewport cases in `tests/browser-fixes-viewport.test.js`, and drop `tests/mobile-firefox-selection-viewport.e2e.js`. No saved data changes. |
+| Last reviewed | 2026-12-11, `build/content-stamped-css-cache-keys`. |
+| Owner | UI shell and mobile integrator. |
+
+### `public/scripts/browser-fixes.js` and `public/index.html` - Android APK host IME keyboard inset guard and stylesheet cache keys
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/browser-fixes.js` [`wouldResetHideFocusedEditable()`, `subscribeViewport()` callback, `getHostKeyboardInset` import]; `public/index.html` [`?v=` keys of `sillybunny-theme.css` and `sillybunny-message-actions.css`] |
+| Area | Mobile viewport anchoring with the Android APK host IME inset (`--sb-keyboard-inset`). |
+| Divergence reason | The APK keeps the WebView at `systemBars ∪ displayCutout` and streams IME height as `host-ime` events, which avoids per-frame relayout. Without the guard, `browser-fixes.js` treats the `host-ime` height change after `focusout` as a funky viewport (`position = 'fixed'`) and ignores host insets. |
+| Target seam | `wouldResetHideFocusedEditable()` and the `subscribeViewport()` callback in `public/scripts/browser-fixes.js`; the fork stylesheet `?v=` links in `public/index.html`. |
+| Adapter shape | `browser-fixes.js`: `getHostKeyboardInset()` folds into the visible-height check of `wouldResetHideFocusedEditable()`; on `meta?.types?.has('host-ime')` the callback updates `lastViewportHeight` without running `applyPositionFix()`. `index.html`: the `?v=` keys of `sillybunny-theme.css` and `sillybunny-message-actions.css` change with their edits, so bottom sheets get `--sb-keyboard-inset`. |
+| Protecting tests | `tests/android-host-bridge.test.js`; `tests/browser-fixes-viewport.test.js`; `tests/unit/stylesheet-cache-keys.test.js`; `tests/perf-viewport-template-tabs-split.test.js`; `android/app/src/test/java/io/github/sillybunnyteam/sillybunny/web/WebHostBridgeTest.kt`; `WebHostInsetsTest.kt`; `WebShellTest.kt` (same folder). |
+| Validation | No date recorded: root ESLint, `npm run check:frontend-budgets`, `check:design-rules`, `check:frontend-contracts`, Jest suites, Playwright mobile specs, Gradle `:app:testDebugUnitTest :app:lintDebug`. |
+| Rollback path | Revert the marked hunks in `browser-fixes.js`, run `npm run stamp:css` with the paired `--sb-keyboard-inset` CSS rules, and revert `WebHostInsets.kt` and `WebScreen.kt` to `WindowInsets.safeDrawing`. No saved data changes. |
+| Last reviewed | 2026-12-11, `build/content-stamped-css-cache-keys`. |
+| Owner | Android APK and mobile shell maintainer. |
+
+### `public/scripts/utils.js` - `runAfterAnimation()` waits for the control's own `animationend`
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/utils.js` [`runAfterAnimation`] |
+| Area | Popup opening and exit: `Popup.show()` and `Popup.#hide()` in `public/scripts/popup.js` call it on the `<dialog>`. |
+| Divergence reason | Upstream resolves on any `animationend` that reaches the control, and the event bubbles. A descendant's earlier animation (the Extensions manager's delayed spinner) ended the dialog's opening phase early, so `onOpen` ran while the dialog's own animation still ran. |
+| Target seam | `runAfterAnimation()` in `public/scripts/utils.js`; no SillyBunny module owns it, because every popup goes through it. |
+| Adapter shape | The `animationend` listener ignores events whose `target` is not the control, removes itself and clears the 500 ms fallback timer when the wait ends, and keeps the fallback. A `::backdrop` animation still counts, because its event targets the dialog. The only callers are the two in `popup.js`; both pass the dialog. |
+| Protecting tests | `tests/unit/run-after-animation.test.js`; `tests/utility-dialog-first-paint.e2e.js`; `tests/destructive-first-paint.e2e.js`. |
+| Validation | 2026-11-30: the two first-paint specs in the WebKit, Chromium and Firefox configs; `npm run lint`, `npm run lint --prefix tests`, `npm run test:unit`, `npm run check:frontend-budgets`. |
+| Rollback path | Restore the upstream `Promise.race` body of `runAfterAnimation()` and remove `tests/unit/run-after-animation.test.js`. No persisted setting or data format changes. |
+| Last reviewed | 2026-11-30. |
+| Owner | Dialog surfaces integrator. |
+
+### `public/scripts/secrets.js` - API Key Manager Window, View Hidden API Keys Window, and Add/Rename Secret sub-dialogs
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/secrets.js` [lazy adapter import `loadSecretKeyManagerAdapter`; `openKeyManagerDialog` (adapter creation, Add Secret options and `onClose`, `adapter.dialogOptions()`, Rename Secret options, `adapter.decorateRow()`, scroll handling and `adapter.onRendered()` in `renderSecretsList()`); `viewSecrets` (`buildSecretsViewer()`, `viewer.dialogOptions()`)] |
+| Area | API Key Manager Window, View Hidden API Keys Window, Add Secret Dialog, Rename Secret Alert. |
+| Divergence reason | The API Key Manager, View Hidden API Keys, Add Secret and Rename Secret surfaces follow the shared Window and Dialog patterns: boxed rows with Copy, live search and an action menu. The adapters load on demand, so startup and non-DOM tests carry no UI imports. |
+| Target seam | `public/scripts/sillybunny-editor/adapters/secret-key-manager-dialog.js` (`loadSecretKeyManagerStyles`, `createSecretKeyManagerAdapter`, `adaptAddSecretOptions`, `adaptRenameSecretOptions`, `buildSecretsViewer`); `public/css/sillybunny-secrets-manager.css` (deferred). |
+| Adapter shape | `secrets.js` keeps the upstream templates (`secretKeyManager.html`, `secretKeyManagerListItem.html`), `public/css/secrets.css`, `/api/secrets/*` and secret isolation unchanged. It lazy-loads `secret-key-manager-dialog.js` and `sillybunny-secrets-manager.css` on demand, so startup and non-DOM tests carry no UI imports. Marked blocks call `createSecretKeyManagerAdapter()` for the key manager rows, `adaptAddSecretOptions()` and `adaptRenameSecretOptions()` for the sub-dialogs, and `buildSecretsViewer()` for the viewer; the seam owns the layout. |
+| Protecting tests | `tests/unit/secret-key-manager-dialog-adapter.test.js`; `tests/unit/axe-baseline.test.js`; `tests/unit/copy-baseline.test.js`; `tests/libadwaita-surface-layers-css.test.js`; `tests/window-dialogs.e2e.js`; `tests/window-content-dialogs.e2e.js`; `tests/utility-dialogs.e2e.js`; `tests/destructive-first-paint.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/audit/surface-audit.e2e.js`. |
+| Validation | 2026-12-01: root and `tests/` lint, `npm run check:design-rules`, `check:frontend-contracts`, `check:frontend-budgets`, `npm run test:unit`, Chromium dialog e2e specs, `tests/audit/surface-audit.e2e.js` on the three secrets surfaces. |
+| Rollback path | Remove the lazy `loadSecretKeyManagerAdapter` import and the marked blocks in `openKeyManagerDialog` and `viewSecrets` that call `createSecretKeyManagerAdapter()`, `adaptAddSecretOptions()`, `adaptRenameSecretOptions()` and `buildSecretsViewer()`. Delete the adapter, `sillybunny-secrets-manager.css` and their tests. |
+| Last reviewed | 2026-12-01. |
+| Owner | UI overhaul integrator. |
+
+### `src/users.js`, `src/endpoints/chats.js`, `src/endpoints/characters.js`, `Start.bat` and `start.sh` - Windows `libuv < 1.51` file identity, Windows compile cache folder rule, and `node-development` `--include=dev`
+
+| Field | Value |
+| --- | --- |
+| File | `src/users.js`, `src/endpoints/chats.js` and `src/endpoints/characters.js` [`file-identity.js` import and the `dev`/`ino` comparisons; `trySaveChatLocked` in `chats.js`; `isSameFile` in `characters.js`]; `Start.bat` and `start.sh` [`--include=dev` on `npm ci` and `npm install`]; `Start.bat` [`NODE_COMPILE_CACHE` capture-and-clear, `:warn_ignored_compile_cache`] |
+| Area | Windows file identity on `libuv < 1.51`, Windows `NODE_COMPILE_CACHE` rule, `node-development` dependency install. |
+| Divergence reason | Windows `libuv < 1.51` can leave `st_dev === 0` on path-based `stat`, so strict `dev` checks reject chat saves and backups. A Windows `NODE_COMPILE_CACHE` outside `%USERPROFILE%` may be writable by other users. `NODE_ENV=production` makes `npm` omit dev dependencies unless `--include=dev` is passed. |
+| Target seam | `src/file-identity.js` (`hasWindowsPathStatZeroDev`, `runtimeHasZeroPathStatDev`, `sameFileDev`, `sameFileIdentity`); `src/durable-file-write.js`; `isReliablePathStatTuple()` in `src/chat-io-fastpath.js`; `src/chat-recovery.js`; `src/endpoints/chat-archive.js`; Windows branch of `enableNodeCompileCache()` in `src/node-compile-cache.js`; `Start-Node.bat`. |
+| Adapter shape | All `fstat`, `lstat` and identity-record `dev`/`ino` comparisons in the three server files and in `src/durable-file-write.js` delegate to `src/file-identity.js` (strict `dev === dev`, except Windows `libuv < 1.51` when one side is `0` or `0n` and `ino` is non-zero and equal); `isSameFile` also checks drive root and `birthtimeNs`; `trySaveChatLocked` keeps `activeFileStats.dev` on cross-device symlinks. `Start.bat` and `Start-Node.bat` capture `NODE_COMPILE_CACHE` into `SILLYBUNNY_REQUESTED_COMPILE_CACHE`, clear it before Node.js runs, set the default folder and print one notice when the value differed. `Start.bat`, `Start-Node.bat` and `start.sh` pass `--include=dev` for `node-development`. |
+| Protecting tests | `tests/file-identity.test.js`; `tests/perf-startup-webpack-version.test.js`; `tests/perf-cross-platform-launchers.test.js`; `tests/launcher-path-legs.test.js`; `tests/start-node-bat-syntax.test.js`; `tests/sillybunny-launcher-smol.test.js`; `tests/util-write-atomic-fallback.test.js`; `tests/chat-save-fastpath-differential.test.js`; `tests/perf-prebuilt-lib-and-zip.test.js`; `tests/sillybunny-chats-archive.test.js`. |
+| Validation | 2026-12-02: focused unit suites on Linux, root and `tests/` lint, a boot under Node.js and Bun; Windows-only cases run in CI's Windows unit job. |
+| Rollback path | Restore direct `dev`/`ino` checks in the touched server files; remove `src/file-identity.js`, `isReliablePathStatTuple()` and `tests/file-identity.test.js`; restore the previous `platform === 'win32'` short-circuit in `src/node-compile-cache.js`; remove the capture-and-clear step, `:warn_ignored_compile_cache` and `--include=dev` from the launchers; revert the companion test changes. No stored data or config schema changes. |
+| Last reviewed | 2026-12-02. |
+| Owner | Server runtime, cross-platform launchers, and data-integrity integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/shared.js`, `public/scripts/openai.js` and `public/scripts/slash-commands.js` - duplicate profile key rotation and LinkAPI model switching
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`applyConnectionProfile()`]; `public/scripts/extensions/shared.js` [`ConnectionManagerRequestService.sendRequest()`]; `public/scripts/openai.js` [`saveModelList()` and `toggleChatCompletionForms()` calling `openAIModelSearch.refreshSource()`, `#linkapi_model_id` `input` binding]; `public/scripts/slash-commands.js` [`getModelOptions()` (`modelSelectMap`, `optionsId`), `setApiUrlCallback()`] |
+| Area | Connection Manager profile application across API keys, LinkAPI model controls, `/model`, `/api-url`, LinkAPI region forwarding. |
+| Divergence reason | Upstream `rotateSecret()` does not await the status fetch, so `/model` runs against the previous key's options and picks a stale model. For LinkAPI, `getModelOptions()` used the wrong control, rebuilding deleted the dynamic optgroup, and `/api-url` and `sendRequest()` omitted `linkapi_endpoint`. |
+| Target seam | `public/scripts/sillybunny-connection-state.js` (`waitForPendingStatusCheck`, `isStatusCheckPending`); `public/scripts/sillybunny-model-options.js` (`getInputOptionsFromSelect()`); `public/scripts/openai-preset-utils.js` (`createOpenAIModelSearchController`); `LINKAPI_ENDPOINT` in `public/scripts/linkapi-utils.js`. |
+| Adapter shape | `applyConnectionProfile()` awaits `waitForPendingStatusCheck({ timeoutMs: 5000, signal: spinner.abortController.signal })` before `model` and warns once on timeout. `getModelOptions()` maps `chat_completion_sources.LINKAPI` to input `linkapi_model_id` with `optionsId: 'model_linkapi_select'` and lists options through `getInputOptionsFromSelect()`. `setApiUrlCallback()` and `sendRequest()` read and write `linkapi_endpoint`. `createOpenAIModelSearchController` keeps `control.dynamicGroupId` on `From API` optgroups. `saveModelList()` and `toggleChatCompletionForms()` refresh LinkAPI through `openAIModelSearch.refreshSource()` without clobbering `oai_settings.linkapi_model`. `$('#linkapi_model_id').on('input')` calls `onModelChange.call(this)`. |
+| Protecting tests | `tests/connection-profile-key-model-switch.e2e.js`; `tests/unit/sillybunny-connection-state.test.js`; `tests/unit/sillybunny-model-options.test.js`; `tests/unit/openai-model-search.test.js`; `tests/connection-manager-profile-save.test.js`; `tests/connection-profile-request-fields.test.js`; `tests/openai-status-reconnect.test.js`. |
+| Validation | 2026-12-13: root and `tests/` lint, `npm run check:frontend-budgets`, unit suite, `openai-status-reconnect`, `openai-model-search`. |
+| Rollback path | Remove `waitForPendingStatusCheck` from `connection-manager/index.js` and `sillybunny-connection-state.js`; revert the LinkAPI changes in `/model`, `/api-url`, `ConnectionManagerRequestService`, `openai-preset-utils.js`, `openai.js`, and their tests. Saved profiles stay compatible. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
+| Owner | Built-in extensions and API compatibility integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/power-user.js` - Undo after Update, unsaved-changes guards, and kept profile values
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [four marked imports; `CONNECT_API_MAP` in the `script.js` import; `updateSelectedProfile()` inside `init()` in place of the Update handler body; `registerProfileDirtySource()` and `watchKeptValues()` calls; keep and restore hooks in the picker `change` listener; `/profile` `<None>` branch; Reload handler (`prepareProfileReload()`, `commitProfileReload()`, `offerProfileReloadUndo()`); `noteUserSwitch()` in the Create handler; `noteScriptedProfileCreated()` in `/profile-create`]; `public/scripts/power-user.js` [`buildCustomCssAiPopup()` preselects `''`; `handleCustomCssAiWandClick()` marks the wand busy and calls `resolveCustomCssAIRequestProfile()`] |
+| Area | Connection profile Update, unsaved-changes guards, Reload, and Custom CSS AI profile choice. |
+| Divergence reason | Upstream's Update overwrites the saved profile at once and confirms with a 1.5-second toast, with no way back. A switch or Reload also overwrites unsaved profile values silently. SillyBunny offers Undo, asks first, keeps a script's unsaved values, and resolves the Custom CSS AI profile against the live connection. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-update-undo.js`, `profile-dirty-state.js`, `profile-dirty-read.js`, `profile-kept-values.js` and `profile-kept-notices.js`; `public/scripts/sillybunny-connections-panel.js`; `public/scripts/sillybunny-custom-css-ai.js`. |
+| Adapter shape | `updateSelectedProfile()` holds the Update code, ignores overlapping calls, rolls the record back when saving fails, and hands the toast to `offerProfileUpdateUndo()`. `registerProfileDirtySource()` lends Update's read, the apply state, `main_api`, `CONNECT_API_MAP`, `saveSelected` and `applyValues`. A scripted `/profile` keeps unsaved values and restores them only on scripted return, before `CONNECTION_PROFILE_LOADED`; a user pick calls `noteUserSwitch()`. Reload reads unsaved values before it counts its sequence and offers Undo when it overwrote them. `power-user.js` preselects `''`, marks the wand busy and resolves the profile once. |
+| Protecting tests | `tests/unit/connection-profile-update-undo-wiring.test.js` (Update, Undo, overlapping calls); `tests/unit/connection-profile-dirty-state-wiring.test.js` (dirty source); `tests/unit/connection-profile-kept-values-wiring.test.js` (scripted switch, Reload, Create); `tests/unit/connection-profile-change-notice-wiring.test.js`; `tests/theme-custom-css-import.test.js` (wand busy, profile resolved once); `tests/connection-profile-change-notice.e2e.js` (Update Undo, Reload Undo, scripted round trip). |
+| Validation | 2026-12-06: root and `tests/` lint, full unit suite, `check:frontend-budgets`, `connection-profile-change-notice`, `sillybunny-connections-layout` and `pull-to-reload` E2E specs. |
+| Rollback path | In `index.js`, remove the four helper imports, `CONNECT_API_MAP` from the `script.js` import, `registerProfileDirtySource()`, `watchKeptValues()` and the picker, `/profile`, Create and Reload hooks; move `updateSelectedProfile()` back into the Update handler with `toastr.success('Connection profile updated', '', { timeOut: 1500 })`. In `power-user.js`, restore `resolveCustomCssAIProfile()`. No saved profile changes format. |
+| Last reviewed | 2026-12-06, branch `feat/connection-profile-update-undo`. |
+| Owner | UI overhaul integrator. |
+
+### `Update-Instructions.txt` - removed
+
+| Field | Value |
+| --- | --- |
+| File | `Update-Instructions.txt` [deleted]. |
+| Area | Repository documentation for users. |
+| Divergence reason | `docs/INSTALLATION.md` owns the update instructions, and the file repeated them. The maintainer decided on 2026-12-06 to remove it. |
+| Target seam | `docs/INSTALLATION.md`, section "Updating". |
+| Adapter shape | None: the file is absent. At an upstream sync that changes it, keep the deletion. |
+| Protecting tests | None. |
+| Validation | 2026-12-08: `git grep "Update-Instructions"` finds only `docs/UPSTREAM-TOUCH-LEDGER.md`; document link checks pass. |
+| Rollback path | Restore the file from the commit before its removal with `git checkout <commit>^ -- Update-Instructions.txt`. |
+| Last reviewed | 2026-12-08. |
+| Owner | Documentation maintainer. |
+
+### `default/public/error/url-not-found.html` - 404 error page heading casing
+
+| Field | Value |
+| --- | --- |
+| File | `default/public/error/url-not-found.html` [`<title>` and `<h1>` casing] |
+| Area | Default 404 HTML error page title and heading casing. |
+| Divergence reason | Upstream uses lowercase `Not found` while `default/content/errors/url-not-found.html` uses title case `Not Found`. Aligning both avoids inconsistent 404 headings across default error templates. |
+| Target seam | `none: permanent hook` (two static HTML text nodes in the default 404 page). |
+| Adapter shape | Changes `<title>Not found</title>` and `<h1>Not found</h1>` to `Not Found` with an inline `<!-- SillyBunny: ... -->` comment marker. |
+| Protecting tests | `tests/unit/art-atomic-write.test.js` (404 heading parity); `tests/unit/upstream-touch-ledger-format.test.js` (ledger contract). |
+| Validation | 2026-12-14: root and `tests/` ESLint, `tests/unit/upstream-touch-ledger-format.test.js`, and 44 platform/default unit suites. |
+| Rollback path | Restore `Not found` in `default/public/error/url-not-found.html` and remove the inline marker comment. |
+| Last reviewed | 2026-12-14, `fix/platform-android-bootstrap-and-defaults`. |
+| Owner | Platform and defaults maintainer. |
+
+### `public/scripts/world-info.js` and `src/endpoints/characters.js` - card records of imported lorebooks
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/world-info.js` [`world-info-character-book.js` import; `getWIOriginalDataIndex()`; `createCardRecord()`; `duplicateWorldInfoEntry()` target-slot guard; `repairCardRecords()` calls in `loadWorldInfo()`, `mergeWorldInfoData()`, `saveWorldInfo()`, `replaceWorldInfoData()`, `renameWorldInfo()`, `importWorldInfo()`; record filter in `convertCharacterBook()`]; `src/endpoints/characters.js` [`world-info-character-book.js` import; `charaFormatData()`] |
+| Area | World Info imported lorebooks: card records, the UID map and the card's lorebook. |
+| Divergence reason | Upstream looks for a card record by `uid` while records carry `id`, so it never updates one. SillyBunny keeps `originalData` with card IDs and a UID map. Each entry then needs its own record, and no slot may be empty, or the card loses entries or keeps old text. |
+| Target seam | `public/scripts/world-info-character-book.js` (`findCardRecordIndex()`, `repairCardRecords()`, `buildCardEntries()`, `serializeWorldInfoEntry()`, `WORLD_INFO_POSITIONS`), imported by both files. |
+| Adapter shape | `getWIOriginalDataIndex()` returns `findCardRecordIndex(data, uid)`. `createCardRecord()` clones `serializeWorldInfoEntry()` with a given card ID. The browser calls `repairCardRecords(data, createCardRecord)` after a load, an import and a merge, and before a save (on a clone), a replace and a rename. `mergeWorldInfoData()` keeps only plain records first. `convertCharacterBook()` drops card entries that are not objects. `duplicateWorldInfoEntry()` checks the target slot. `charaFormatData()` repairs a copy of the book and writes `buildCardEntries()` into `data.character_book`. |
+| Protecting tests | `tests/world-info-character-book.test.js` (lookup, repair, card entries, import of `null` records); `tests/world-info-save.test.js` (merge, save, load, duplicate); `tests/world-info-editor-model.test.js` (editor state); `tests/pathfinder-entry-manager.test.js` (`splitEntry()`). |
+| Validation | 2026-12-07: root and `tests/` ESLint, focused Jest suites, full unit suite, `check:frontend-budgets`, `tests/world-info-editor.e2e.js` and `tests/frontend/WorldInfoActivation.e2e.js` on Bun, the second also on Node.js. |
+| Rollback path | Remove the `repairCardRecords()` calls and write the object records into the card in `charaFormatData()` in place of `buildCardEntries()`. Keep the record filters, or a merge saves `null` records again. No saved data changes format. |
+| Last reviewed | 2026-12-07, PR #1109 (issue #1108). |
+| Owner | World Info and shell integrator. |
+
+### `public/scripts/extensions.js` - script retry, discovery guard, reinstall/XSS hardening, and save resilience
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions.js` [`saveMetadataDebounced()`, `discoverExtensions()`, `getExtensionSettingsStructureKey()`, `getExtensionSettingsDedupeKey()`, `addExtensionScript()`, `escapeCssAttributeValue()`, `generateExtensionHtml()`, `onToggleAllExtensions()`, `showExtensionsDetails()`, `onReinstallClick()`, `onMoveClick()`, `onUpdateClick()`, `switchExtensionBranch()`, `installExtension()`, `loadExtensionSettings()`, `checkForUpdatesManual()`, `getExtensionVersion()`, `checkForExtensionUpdates()`, `parseCharacterJsonData()`, `writeExtensionField()`, `writeExtensionFieldBulk()`] |
+| Area | Extension script loading, discovery error handling, reinstall/XSS escaping, modal recovery, and field parsing. |
+| Divergence reason | Failed script loads hung retries forever, failed discovery wiped `disabledExtensions`, `onReinstallClick` missed `getFullExtensionName()` and injected raw homepage HTML, `showExtensionsDetails` locked open on save errors, names reached HTML/selectors unescaped, drawer dedupe collided on generic wrappers, and version or `json_data` edge cases threw. |
+| Target seam | `public/scripts/utils.js` (`escapeHtml`); `public/scripts/sillybunny-editor/adapters/extensions-manager-dialog.js`. |
+| Adapter shape | `inFlightExtensionScripts` deduplicates loads, resolves existing scripts, and removes failed tags. `discoverExtensions()` falls back to `/api/extensions/discover` and returns `null` on failure so `loadExtensionSettings()` preserves `disabledExtensions`. `onReinstallClick()` resolves `fullExtensionName`, validates homepage via `getExtensionHomePage()`, escapes popup HTML, strips leading `/` on delete, and checks `installExtension()`. `showExtensionsDetails()`, `onMoveClick()`, and `onUpdateClick()` reset locks/spinners in `finally`; the manager close reads `saveSettings(0, { returnResult: true })` and treats a non-true result as a failed save. `escapeCssAttributeValue()` and `escapeHtml()` protect selectors and templates; drawer dedupe inspects inner IDs/names/headings; version checks and `parseCharacterJsonData()` guard malformed payloads. |
+| Protecting tests | `tests/unit/wave4-extensions-world-info-fixes.test.js`; `tests/extensions-discover.test.js`; `tests/extensions-disable.test.js`; `tests/extension-boot-lifecycle.test.js`; `tests/extension-load-errors.test.js`; `tests/unit/sillybunny-extension-actions.test.js`; `tests/unit/sillybunny-extension-settings.test.js`; `tests/startup-module-graph.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering fresh install and settings save. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in `public/scripts/extensions.js` and remove the `extensions.js` tests from `tests/unit/wave4-extensions-world-info-fixes.test.js`. No stored format changes. |
+| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Owner | Client security, extensions, and reliability integrator. |
+
+### `public/scripts/world-info.js` - timed-effects isolation, XSS hardening, save/editor/unload reliability, and cache bounds
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/world-info.js` [`bumpWorldInfoCacheVersion()`, `WorldInfoTimedEffects` (`#timedWorldInfo`, `setTimedEffect()` dry-run return), `setWorldInfoSettings()`, `CHAT_CHANGED`, `reloadEditor()`, `displayWorldEntries()`, `loadWorldInfo()` (`?? 0` version reads), `invalidateWorldInfoCache()`, `_save()`, `cancelPendingWorldInfoSave()`, `blockWorldInfoSaves()`, `settleWorldInfoSave()`, `flushPendingWorldInfoSavesOnUnload()`, `syncWorldInfoUnloadFlushListeners()`, `saveWorldInfo()`, `replaceWorldInfoData()`, `renameWorldInfo()`, `deleteWorldInfo()`, `checkWorldInfo()`, `getTimedEffectCallback()`, `importEmbeddedWorldInfo()`, `importEmbeddedWorldInfoBatch()`, `importWorldInfo()`, `getWIElement()` (non-string guard), `onWorldInfoChange()`, `openWorldInfoEditor()`, `showWorldEditor()`, `#world_editor_select`, `#world_create_button`, `#world_duplicate`, passive scroll listener] |
+| Area | World Info timed-effects isolation, HTML escaping, save/unload durability, batch concurrency, and editor stability. |
+| Divergence reason | Dry-run and `scanTarget` passes mutated active `chat_metadata`, lorebook names flowed unescaped into options/confirms, batch import crashed on shallow cards and fired unbounded POSTs, debounced saves dropped on unload, failed loads stalled editor opens for 5 s, cache versions retained full books, and scroll listeners ran non-passively. |
+| Target seam | `public/scripts/utils.js` (`escapeHtml`); `public/scripts/sillybunny-world-info-editor.js`. |
+| Adapter shape | `WorldInfoTimedEffects` isolates dry-run and `scanTarget` state in `#timedWorldInfo`. `setWorldInfoSettings()` uses `new Option()` and confirms escape book names. `importEmbeddedWorldInfoBatch()` filters with optional chaining and caps concurrency at 5. `blockWorldInfoSaves()` release is idempotent, `settleWorldInfoSave()` absorbs errors, `worldInfoEditorOpenFailures` settles failed opens immediately, and unload listeners flush pending saves with `keepalive` up to 60 KiB. `reloadEditor()` checks load IDs and keeps same-book search state, `bumpWorldInfoCacheVersion()` stores bounded LRU integers, `checkWorldInfo()` skips zero-entry tokenization, and legacy scroll listeners run `{ passive: true }`. |
+| Protecting tests | `tests/unit/wave4-extensions-world-info-fixes.test.js`; `tests/world-info-scan-target.test.js`; `tests/world-info-save.test.js`; `tests/world-info-activation.test.js`; `tests/world-info-batch-helpers.test.js`; `tests/world-info-scan-core.test.js`; `tests/unit/sillybunny-world-info-editor.test.js`; `tests/startup-module-graph.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering long chat and settings save. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in `public/scripts/world-info.js`, restore line 124 in `tests/world-info-scan-target.test.js`, and remove the `world-info.js` tests from `tests/unit/wave4-extensions-world-info-fixes.test.js`. |
+| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Owner | Client World Info, security, and performance integrator. |
+
+### `public/scripts/group-chats.js` - avatar XSS, delete/load/edit races, model overrides, focus, popout, and map bounds
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/group-chats.js` [`getGroupAvatar()`, `deleteGroup()`, `restoreGroupMemberFocus()`, `select_group_chats()`, `validateGroup()`, `getGroupChat()`, `getCurrentChatCompletionModelSettingKey()` (unset-source `''` return), `getGroupCharacterBlock()`, `runWithGroupMemberModelOverride()`, `toggleGroupFavoriteById()`, `uploadGroupAvatar()`, `restoreGroupAvatar()`, `renameGroupMember()`, `renameGroupChat()`, `deleteGroupChatByName()` (a failed metadata save keeps the removal and emits `GROUP_CHAT_DELETED`), `deleteGroupChat()`, `saveGroupBookmarkChat()`, `modifyGroupMember()`, `mountGroupListSearch()`, `filterGroupMemberList()`, `reportGroupList()`, `doCurMemberListPopout()`, `printGroupMembers()`, `reconcileGroupCharacterRows()`, `openGroupEditor()`, `rememberQueuedGroupChatIntegrity()`] |
+| Area | Group avatar safety, persistence races, touch focus, popout sync, and render performance. |
+| Divergence reason | Upstream interpolates raw group attributes, wipes active chat on unrelated group delete, pops mobile keyboards on member focus, passes `.each()` indexes to `resetScrollHeight`, runs unbounded validation and busy layout polling, misses newer provider keys, duplicates popout filter IDs, and leaves integrity maps unbounded. |
+| Target seam | `public/scripts/sillybunny-editor/touch-focus.js` (`focusAutoTarget`); `none: permanent hook` (inline upstream guards). |
+| Adapter shape | `group-chats.js` imports eager `focusAutoTarget` and marks each fix with `// SillyBunny:`. Avatars use `.attr()`; `deleteGroup`, chat deletes, and bookmark saves verify HTTP success and roll back; edits serialize via `enqueueGroupEditSave`; member renames sync `disabled_members`, `member_models`, and `groupChatSaveQueue`; `getGroupChat` bounds `/api/chats/group/info` concurrency and drops stale loads; `openGroupEditor` observes layout instead of polling; popout renames its filter ID and syncs empty pages; `reconcileGroupCharacterRows` uses O(1) maps; integrity cache caps at 64 entries. |
+| Protecting tests | `tests/unit/wave4-groups-promptmanager-fixes.test.js`; `tests/unit/sillybunny-group-list-adapters.test.js`; `tests/unit/sillybunny-character-list-groups.test.js`; `tests/group-member-rename.test.js`; `tests/group-stale-chat-recovery-client.test.js`; `tests/chat-integrity-group-wiring.test.js`; `tests/startup-module-graph.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E on desktop and mobile. |
+| Rollback path | Revert the marked `SillyBunny:` blocks in `public/scripts/group-chats.js`, remove the `focusAutoTarget` import, revert `#rm_group_members_filter_popout` updates in `public/scripts/sillybunny-editor/navigation.js`, `tests/fixtures/copy-baseline.json`, and `tests/group-editor-member-lists.e2e.js`, delete `tests/unit/wave4-groups-promptmanager-fixes.test.js`, and restore `tests/unit/sillybunny-group-list-adapters.test.js`. |
+| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Owner | UI shell and group-chats integrator. |
+
+### `public/scripts/PromptManager.js` - XSS hardening, import truncation, timer/poller/token races, and sortable cleanup
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/PromptManager.js` [`createQuickEdit()`, `updateQuickEdit()`, `loadMessagesIntoInspectForm()`, `renderPromptManager()`, `import()`, `showPopup()`, `hidePopup()`, `clearPopupTimers()`, `render()`, `populateSourcePromptTokenCounts()` (early return clears counts only for the current render), `handleDeletePrompt()`, `getPromptIndexById()`, `handleToggle()`, `destroySortableList()`, `makeDraggable()`] |
+| Area | Prompt Manager XSS safety, order import integrity, async render lifecycle, and sortable cleanup. |
+| Divergence reason | Upstream interpolates untrusted prompt fields into HTML, keeps stale trailing `prompt_order` entries on shorter imports, leaks popup timers and overlapping `100ms` render pollers, drops unhandled dry-run rejections, overwrites newer token counts, evaluates triggers with `undefined`, returns `-1` from `getPromptIndexById`, and leaks sortable instances. |
+| Target seam | `none: permanent hook` (direct guards inside upstream `PromptManager` methods). |
+| Adapter shape | Quick-edit and inspect forms build DOM nodes via `textContent` and `.value`; footer options use `escapeHtml()`. `import()` splices `prompt_order` in place. `showPopup()` and `hidePopup()` cancel tracked focus and scroll timers. `render()` coalesces `waitUntilCondition` waiters, re-checks hidden state after waiting, and awaits `tryGenerate()` inside `try/catch/finally`. `populateSourcePromptTokenCounts()` passes `'normal'` to `shouldTrigger()` and verifies `#isRenderCurrent()`. `handleDeletePrompt`, `handleToggle`, `getPromptIndexById()`, and `destroySortableList()` guard null and sortable state. |
+| Protecting tests | `tests/unit/wave4-groups-promptmanager-fixes.test.js`; `tests/prompt-manager-lifecycle-wiring.test.js`; `tests/prompt-manager-lifecycle.test.js`; `tests/unit/sillybunny-prompt-preset-hotfixes.test.js`; `tests/unit/sillybunny-prompt-editor.test.js`; `tests/startup-module-graph.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering settings save. |
+| Rollback path | Revert the marked `SillyBunny:` blocks in `public/scripts/PromptManager.js` and remove the `PromptManager.js` suite from `tests/unit/wave4-groups-promptmanager-fixes.test.js`. |
+| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Owner | UI shell and prompt-manager integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js` - profile switch, reload, delete, and genstream race hardening
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`escapeHtml` import; `selectConnectionProfilesForDeletion()`; `deleteConnectionProfile()`; `deleteAllConnectionProfiles()`; `deleteButton`; `deleteAllButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`] |
+| Area | Connection Manager profile switching, Reload cancellation, delete events, and `/profile-genstream` fallback. |
+| Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, delete handlers emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, `/profile-genstream` fallback dropped `signal` and `onStop`, and profile deletion HTML escaping duplicated `utils.js`. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-dirty-state.js`; `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; `public/scripts/utils.js`. |
+| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from delete helpers so events emit only when the active profile was removed, forward `signal` and `onStop` in `/profile-genstream` fallback, and reuse shared `escapeHtml` from `utils.js`. |
+| Protecting tests | `tests/unit/wave4-home-help-adapters-connections-fixes.test.js`; `tests/unit/connection-profile-kept-values-wiring.test.js`; `tests/unit/connection-profile-dirty-state-wiring.test.js`; `tests/unit/connection-profile-change-notice-wiring.test.js`; `tests/unit/connection-manager-dialogs.test.js`; `tests/startup-module-graph.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering settings save. |
+| Rollback path | Revert the marked `// SillyBunny:` blocks in `public/scripts/extensions/connection-manager/index.js` and restore local `escapeAttr`. No saved profile format changes. |
+| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Owner | Built-in extensions and UI overhaul integrator. |
+
+### `package.json` - security dependency floors and top-level Zod v4 override
+
+| Field | Value |
+| --- | --- |
+| File | `package.json` [`@jimp/*` `^1.7.0`; `dompurify` `^3.5.0`; `devDependencies.terser` `^5.51.4`; `overrides.zod` `^4.6.7`] |
+| Area | Root package dependency ranges and top-level override for Zod v4. |
+| Divergence reason | Security advisories affect `dompurify` below `3.5.0`, `terser` below `5.51.3`, and `zod` below `4.6.6`. `@jimp/*` `1.7.0` migrates Jimp to Zod v4 without Jimp API changes, and a top-level `zod` override prevents npm from nesting duplicate Zod copies under each `@jimp/*` package. |
+| Target seam | `package.json`, `package-lock.json`, `bun.lock` (`lockfileVersion: 1`), `tests/package-lock.json` (`ws` `8.23.1`). |
+| Adapter shape | All 22 `@jimp/*` entries declare `^1.7.0`, `dompurify` declares `^3.5.0`, `devDependencies.terser` declares `^5.51.4`, and top-level `overrides` adds `"zod": "^4.6.7"`. Both lock files stay synchronised via npm resolution and `bun pm migrate` with `"lockfileVersion": 1`. |
+| Protecting tests | `tests/transformers-image.test.js` (Jimp decode); `tests/npm-settings.test.js` (`.npmrc` parity); `npm audit` and `bun audit` (0 high or critical). |
+| Validation | 2026-12-09: `npm audit`, `bun audit`, `bun install --frozen-lockfile`, `npm run build:lib`, `npm run check:server-types`, `npm run lint`, Node and Bun Jimp checks. |
+| Rollback path | Restore previous `@jimp/*`, `dompurify`, `terser` ranges and remove `overrides.zod` in `package.json`, then regenerate `package-lock.json` and `bun.lock`. No user data format changes. |
+| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
+| Owner | Dependencies and security integrator. |
+
+### `src/endpoints/characters.js`, `src/endpoints/chats.js`, `src/endpoints/users-public.js`, `src/endpoints/users-private.js`, and `src/endpoints/users-admin.js` - direct-child path containment and auth rate-limit hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/characters.js` [`resolveCharacterAvatarPath()`, `resolveDirectChildDirectory()`, `resolveCharacterChatsPath()`, `getPngName()`, `getPreservedName()`, route containment, `POST /create` plain text, static log format]; `src/endpoints/chats.js` [`resolveCharacterChatsDirectory()`, `createChatRecoveryTarget()`, `/search` and sibling routes, static log format]; `src/endpoints/users-public.js` [`/recover-step2` probe consumption and `>=` check]; `src/endpoints/users-private.js` [`/reset-step1` and `/reset-step2` `>=` checks]; `src/endpoints/users-admin.js` [`slugify()` trim regex] |
+| Area | Character and chat path containment, create response type, and auth rate-limit enforcement. |
+| Divergence reason | Stripping `.png` from `...png` or `..png` re-exposes dot stems that escape into `chats/` or `userRoot` on rename and search. Unauthenticated `/recover-step2` probes bypassed `recoverLimiter`, and `>` lockout checks in `users-private.js` let exhausted clients verify one more reset code. |
+| Target seam | `resolveCharacterAvatarPath()` and `resolveCharacterChatsPath()` in `src/endpoints/characters.js`; `resolveCharacterChatsDirectory()` in `src/endpoints/chats.js`. |
+| Adapter shape | `characters.js` re-sanitises after `.png` stripping in `getPngName()`, rejects dot stems in `getPreservedName()` and `resolveCharacterAvatarPath()`, enforces direct-child avatar and chat folders on every character route (`hasPathSeparator()` lets a backslash pass in an existing card file name and in a chat folder name off Windows), returns `text/plain` from `POST /create`, and uses static `'%s'` log strings. `chats.js` enforces strict child-directory containment on `/search` and sibling routes and uses static `'%s'` log strings. `users-public.js` consumes `recoverLimiter` on unknown or disabled handles in `/recover-step2` and checks `consumedPoints >= points`, as `users-private.js` does. `users-admin.js` trims single boundary hyphens. |
+| Protecting tests | `tests/security-path-and-auth-limits.test.js` (dot stems, containment, rate limits); `tests/character-names-with-backslash.test.js`; `tests/chat-folders-with-backslash.test.js`; `tests/hostile-file-names-characters.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/character-card-metadata-preservation.test.js`; `tests/users-rate-limits.test.js`; `tests/users-password-attempts.test.js`; `tests/util/hostile-file-names-routes.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused security and hostile-filename Jest suites, full unit suite. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in the five files and remove `tests/security-path-and-auth-limits.test.js` and the added `.png` dot-stem cases from `tests/util/hostile-file-names-routes.js`. No stored user data format changes. |
+| Last reviewed | 2026-12-10, backslash card chats on POSIX. |
+| Owner | Server security integrator. |
+
+### `src/endpoints/azure.js`, `src/endpoints/google.js`, `src/vectors/google-vectors.js`, `src/endpoints/backends/chat-completions.js`, `src/endpoints/openai.js`, `src/vectors/openai-vectors.js`, `src/endpoints/minimax.js`, `src/endpoints/stable-diffusion.js`, `src/endpoints/speech.js`, and `src/endpoints/horde.js` - provider URL validation and credential boundary guards
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/azure.js` [`/list`, `/generate` region]; `src/endpoints/google.js` [`getGoogleApiConfig()`, TTS model check]; `src/vectors/google-vectors.js` [batch model checks]; `src/endpoints/backends/chat-completions.js` [Vertex, Azure, Workers AI ID]; `src/endpoints/openai.js` [OpenRouter proxy guard, Chutes subdomain, Workers AI ID]; `src/vectors/openai-vectors.js` [Chutes subdomain]; `src/endpoints/minimax.js` [`apiHost` allowlist]; `src/endpoints/stable-diffusion.js` [provider segments, Workers AI ID, safe replies]; `src/endpoints/speech.js` [ElevenLabs IDs, linear data-URI parse]; `src/endpoints/horde.js` [`taskId` check, static log format] |
+| Area | Provider outbound URL validation, secret boundaries, speech data-URI parsing, and safe response types. |
+| Divergence reason | Unvalidated caller regions, subdomains, hosts, and model or resource IDs interpolated into provider URLs could redirect stored API keys or OAuth tokens or traverse provider API paths. Speech voice uploads used a polynomial regex, and error strings defaulted to `text/html`. |
+| Target seam | `src/provider-url-validation.js` (`InvalidProviderParameterError`, `isSafeSubdomainLabel`, `isSafeVertexRegion`, `isSafePathSegment`, `encodeSafePathSegment`, `normalizeSafeMultiSegmentPath`). |
+| Adapter shape | Each provider route imports validators from `src/provider-url-validation.js` and rejects malformed regions, subdomains, hosts, deployment names, model paths, voice IDs, history IDs, or task IDs with HTTP 400 before attaching secrets or sending requests. `openai.js` skips `SECRET_KEYS.OPENROUTER` when `reverse_proxy` is set in `/caption-image`. `minimax.js` restricts `apiHost` to the three official MiniMax origins. `speech.js` validates `files` as an array and parses data URIs in linear time. `stable-diffusion.js` sends explicit `text/plain` for string error replies, and `horde.js` logs with `'%s'`. |
+| Protecting tests | `tests/security-ssrf-and-provider-urls.test.js` (validators, secret boundaries, provider traversal, linear data-URI parsing); `tests/google-api-base-url.test.js`; `tests/google-model-request.test.js`; `tests/stable-diffusion.test.js`; `tests/lower-risk-speech-contract.test.js`; `tests/provider-contract-chat-completions.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused SSRF and provider Jest suites, full unit suite. |
+| Rollback path | Remove `src/provider-url-validation.js` imports and marked validation hunks in the ten files, restore prior response calls and speech regex, and remove `tests/security-ssrf-and-provider-urls.test.js`. No persisted config or user data changes. |
+| Last reviewed | 2026-12-09, `6258af6d4` (object replies back to `send()`). |
+| Owner | Server security integrator. |
+
+### `src/endpoints/content-manager.js`, `src/endpoints/search.js`, `src/endpoints/assets.js`, and `src/middleware/corsProxy.js` - Bun-safe untrusted fetch, import domain checks, and CORS proxy origin checks
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/content-manager.js` [`ImportUserError`, `parseChubUrl()`, Chub/Pygmalion/AICC/Perchance ID checks, `downloadGenericPng()`, `isHostMatchingDomain()`, hostname check, safe error reply]; `src/endpoints/search.js` [`assertValidVisitUrl()`, `/visit` `fetchUntrustedUrl()`]; `src/endpoints/assets.js` [`/download` `fetchUntrustedUrl()`]; `src/middleware/corsProxy.js` [HTTP(S) parse, `unmapIpv4Address()`, and normalized circular-origin guard] |
+| Area | Untrusted outbound URL fetches, content-import routing, asset downloads, and opt-in CORS proxy boundary. |
+| Divergence reason | Under Bun, `node-fetch` aliases built-in `fetch()` and ignores `options.agent`, bypassing `/visit`'s private-IP filter. Asset and generic card downloads fetched without redirect-hop checks, and substring host checks accepted lookalike domains. |
+| Target seam | `fetchUntrustedUrl()` and `isHostMatchingDomain()` in `src/provider-url-validation.js`; `requestWithNodeHttp()` in `src/external-media-import.js`; `getUntrustedRequestAgent()` in `src/private-request-filter.js`. |
+| Adapter shape | `search.js`, `assets.js`, and `content-manager.js` call `fetchUntrustedUrl()` so Bun routes through `requestWithNodeHttp()` and every redirect hop is validated. `search.js` keeps the strict `getUntrustedRequestAgent()`. `assets.js` and `downloadGenericPng()` in `content-manager.js` pass `allowPrivateAddresses: true`, because the operator whitelists their hosts (the shipped list has `localhost`) and the per-hop `isHostWhitelisted()` check is the boundary. `content-manager.js` validates Chub, Pygmalion, AICC, and Perchance IDs, checks domains with `isHostMatchingDomain()`, and returns generic plain text on unexpected errors via `ImportUserError`. `corsProxy.js` parses `new URL()`, requires `http:` or `https:`, and compares normalized origins including loopback aliases. |
+| Protecting tests | `tests/security-ssrf-and-provider-urls.test.js` (Bun/Node `fetchUntrustedUrl`, redirect hops, import IDs, CORS proxy); `tests/whitelisted-private-host-downloads.test.js` (whitelisted private host, redirect and non-whitelisted refusal, strict default); `tests/search-visit.test.js`; `tests/route-guards-scenarios.test.js`; `tests/hostile-file-names-content.test.js`; `tests/file-stamp-caches.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, Jest suites, live Bun and Node.js loopback SSRF checks. |
+| Rollback path | Restore prior `fetch()` calls, substring checks, error forwarding, and `corsProxy.js` prefix check in the four files, and remove `tests/whitelisted-private-host-downloads.test.js`. Keep `src/provider-url-validation.js` while other routes use it. |
+| Last reviewed | 2026-12-09, `6258af6d4` (object replies back to `send()`). |
+| Owner | Server security integrator. |
+
+### `src/endpoints/chats.js` - Windows retry recovery preservation, delete locking, and import hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/chats.js` [`backupFunctions`, `getBackupFunction()`, `importCAIChat()`, `importKoboldLiteChat()`, `resolveGroupChatFile()`, `sendChatLoadResponse()`, `trySaveChat()`, `trySaveChatLocked()`, `updateChatRecords()`, `POST /get`, `POST /delete`, `POST /import`, `POST /group/*`] |
+| Area | Chat save retries, async delete and recovery locks, import cleanup, and group ID checks. |
+| Divergence reason | Post-mutation Windows retries could re-check stale hashes and delete `.latest.jsonl`. Upstream also lacks async locks on chat deletes and recovery loads, leaves `/import` hanging or leaking temp files, crashes on CAI imports and reserved group IDs, and keeps an unbounded backup throttle map. |
+| Target seam | `src/chat-io-fastpath.js`; `src/durable-file-write.js`; `src/chat-recovery.js` (`loadActiveChatWithRecoveryAsync()`, `registerChatLockOwner()`); `src/chat-backup-store.js`. |
+| Adapter shape | `trySaveChatLocked()` skips `repairRejectedChatRecoverySnapshot()` when `error.targetMutated` is set. `POST /delete` and `POST /group/delete` run inside `withChatFileLockAsync(..., { createDirectory: false })` and reply after release. `sendChatLoadResponse()` and `POST /group/info` await `loadActiveChatWithRecoveryAsync()`. `resolveGroupChatFile()` rejects reserved device names and dot segments with 400. `POST /import` validates `file_type`, ensures the chat folder exists, and removes temp uploads in `finally`. `importCAIChat()` and `importKoboldLiteChat()` fix reference bugs, and `backupFunctions` uses a 512-entry LRU cap with idle cleanup. |
+| Protecting tests | `tests/chat-io-windows-retry-and-locks.test.js`; `tests/chat-save-fastpath-differential.test.js`; `tests/util-write-atomic-fallback.test.js`; `tests/chat-recovery.test.js`; `tests/chat-recovery-endpoints.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/chat-backup-ring-prune.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, `npm run check:server-types`, full unit suite, and Bun plus Node.js boot checks. |
+| Rollback path | Revert the marked hunks in `src/endpoints/chats.js` and the paired changes in `src/chat-io-fastpath.js`, `src/durable-file-write.js`, `src/chat-recovery.js`, and `src/chat-backup-store.js`, then delete `tests/chat-io-windows-retry-and-locks.test.js`. |
+| Last reviewed | 2026-12-14, `fix/server-storage-locks-and-auth-hardening`. |
+| Owner | Server storage and chat reliability maintainer. |
+
+### `src/endpoints/characters.js` - per-character locking, rename integrity, and route hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/characters.js` [`withCharacterFileLockAsync()`, `withLockedCharacterChatsAsync()`, `evictCharacterCaches()`, `rekeyCharacterChatsCachesAndRecovery()`, `sanitiseFilenameForWindows()`, `getCardAssetFolder()`, `getPngName()`, `writeCharacterData()`, `mergeCharacterUpdate()`, `importFromYaml()`, `importFromCharX()`, `importFromByaf()`, `importFromJson()`, `importFromPng()`, `POST /create`, `POST /rename`, `POST /edit*`, `POST /merge-attributes`, `POST /delete`, `POST /all`, `POST /chats`, `POST /import`, `POST /duplicate`] |
+| Area | Character card concurrency locking, rename rollback, cache eviction, and input hardening. |
+| Divergence reason | Concurrent card edits, merges, renames, and deletes could corrupt PNG metadata, abandon or overwrite chats on rename, leave stale caches or recovery entries, leak temp uploads, accept prototype keys in `/edit-attribute`, drop uppercase `.PNG` files, or throw 500 on non-string names. |
+| Target seam | `src/file-lock.js` (`lockFileAsync()`); `src/chat-file-lock.js`; `src/chat-io-fastpath.js`; `src/chat-recovery.js`; `src/entity-last-chat.js` (`stageEntityLastChatMoveAsync()`, `rollbackEntityLastChatMoveAsync()`); `src/sidecar-json-store.js`. |
+| Adapter shape | Per-character async locks serialize card RMW with `expectedFileHash` verification and reply after release. `POST /rename` locks both avatars and moved chats, returns 409 on non-empty target chat collisions, rekeys `_chat_recovery` and caches, and restores `entity-last-chat.json` on rollback. `POST /delete` locks card and chats and evicts `memoryCache` and `characterIndex`. `POST /edit-attribute` checks `Object.hasOwn()`, blocks prototype keys, and handles V1 cards. Upload routes unlink temp files in `finally`, `POST /all` matches `.png` case-insensitively, Gradio import uses `char_name`, and request fields validate strings before `sanitize()`. |
+| Protecting tests | `tests/characters-concurrency-and-hardening.test.js`; `tests/sidecar-json-store.test.js`; `tests/entity-last-chat.test.js`; `tests/character-route-inputs.test.js`; `tests/hostile-file-names-characters.test.js`; `tests/character-card-metadata-preservation.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, `npm run check:server-types`, full unit suite, and Bun plus Node.js boot checks. |
+| Rollback path | Revert the marked hunks in `src/endpoints/characters.js` and the paired updates in `src/entity-last-chat.js` and `src/sidecar-json-store.js`, then remove `tests/characters-concurrency-and-hardening.test.js`. |
+| Last reviewed | 2026-12-14, `fix/server-storage-locks-and-auth-hardening`. |
+| Owner | Server and data compatibility integrator. |
+
+### `src/server-main.js`, `src/users.js`, `src/middleware/basicAuth.js`, `src/middleware/sessionAuth.js`, `src/endpoints/users-public.js`, `src/endpoints/users-private.js`, and `src/endpoints/users-admin.js` - auth, CSRF, session, and rate-limit hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/server-main.js` [`/api/cookies/clear`, `ensureSecureSessionCookies()`, `cookieSession`]; `src/users.js` [`RAW_TRUSTED_PROXIES`, `getCookieSecret()`, `timingSafeEqualStrings()`, `withRateLimitLock()`, `runBasicAuthCheck()`, `hasActiveUserSession()`, `basicUserLogin()`, `setUserDataMiddleware()`, `getAllUsers()`]; `src/middleware/basicAuth.js`; `src/middleware/sessionAuth.js`; `src/endpoints/users-public.js`; `src/endpoints/users-private.js`; `src/endpoints/users-admin.js` |
+| Area | Authentication, CSRF order, Bearer revocation, rate limiters, cookies, and account routes. |
+| Divergence reason | Upstream allows pre-CSRF cookie clears, stale cookie Basic Auth bypasses, unrevoked unbounded Bearer tokens, rate-limit burst races, off-by-one lockouts, discreet-login handle leaks, unthrottled `/login` Basic Auth, loose secret modes, broken wildcard SSO proxies, reserved handles, and unguarded `/reset-step2`. |
+| Target seam | `none: permanent hook` (security boundaries across the upstream Express stack, session middleware, and account routers). |
+| Adapter shape | `server-main.js` mounts `/api/cookies/clear` post-CSRF with `request.user` and header caps, applies `Secure` for SSL and trusted HTTPS proxies, and reuses `getSessionCookieExpires()`. `users.js` provides `timingSafeEqualStrings()`, `withRateLimitLock()`, `runBasicAuthCheck()`, `hasActiveUserSession()`, `0o600` cookie secrets, wildcard `sso.trustedProxies` support, and `KEY_PREFIX` filtering in `getAllUsers()`. `basicAuth.js` and `sessionAuth.js` enforce live account checks, bounded Bearer maps, and revocation. `users-public.js`, `users-private.js`, and `users-admin.js` add discreet-login parity, per-IP locked limiters (`/recover-step2` counts failed attempts only, and a correct code spends no point), Bearer revocation on password change or disable/delete, reserved-handle rejection, and `/reset-step2` folder and index cleanup. |
+| Protecting tests | `tests/server-auth-and-security-hardening.test.js`; `tests/launch-token-server-wiring.test.js`; `tests/middleware-basic-auth.test.js`; `tests/middleware-session-auth.test.js`; `tests/session-auth-routes.test.js`; `tests/users-rate-limits.test.js`; `tests/users-password-attempts.test.js`; `tests/users-public-routes.test.js`; `tests/users-private-routes.test.js`; `tests/users-admin-routes.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, `npm run check:server-types`, full unit suite, and Bun plus Node.js boot checks. |
+| Rollback path | Revert the marked hunks across the seven server files, restore the prior test assertions in `tests/launch-token-server-wiring.test.js`, `tests/middleware-basic-auth.test.js`, and `tests/users-rate-limits.test.js`, and delete `tests/server-auth-and-security-hardening.test.js`. |
+| Last reviewed | 2026-12-14, `fix/server-storage-locks-and-auth-hardening`. |
+| Owner | Server security maintainer. |
+
+### `src/additional-headers.js`, `src/endpoints/tokenizers.js`, `src/prompt-converters.js`, `src/endpoints/extensions.js`, `src/endpoints/volcengine.js`, `src/endpoints/vectors.js`, `src/endpoints/image-metadata.js`, `src/endpoints/thumbnails.js`, and `src/server-main.js` - server input guards, explicit response types, safe redirects, and static log format strings
+
+| Field | Value |
+| --- | --- |
+| File | `src/additional-headers.js` [`headerGetters` own-property check]; `src/endpoints/tokenizers.js` [integer-array `ids` checks, `/openai/count` array guard]; `src/prompt-converters.js` [`convertClaudePrompt()` array guard]; `src/endpoints/extensions.js` [`/switch` string check, `text/plain` replies]; `src/endpoints/volcengine.js` [`text/plain` error replies]; `src/endpoints/vectors.js` [`REGENERATED_VECTOR_ROUTES`, Workers AI ID, 400 map]; `src/endpoints/image-metadata.js` [`Object.hasOwn` folder guards, static log format]; `src/endpoints/thumbnails.js`, `src/server-main.js` [static `'%s'` log format] |
+| Area | Server prototype guards, tokenizer DoS prevention, safe redirects, response content types, and log formatting. |
+| Divergence reason | Prototype lookup on `headerGetters` leaked user directory paths on `api_type: "constructor"`. Unvalidated `ids` strings triggered gigabyte TypedArray allocations. Error strings defaulted to `text/html`, vector regeneration echoed `req.originalUrl`, and interpolated console strings parsed percent specifiers. |
+| Target seam | `none: permanent hook` for the nine upstream files (input guards and response types); durable-write static `'%s'` log formatting lives in `src/durable-file-write.js`. |
+| Adapter shape | `additional-headers.js` and `image-metadata.js` guard lookups with `Object.hasOwn` and `typeof === 'string'`. `tokenizers.js` validates `ids` as integer arrays across Sentencepiece, Tiktoken, and WebTokenizer decode handlers and requires an array body on `/openai/count`. `prompt-converters.js` returns `''` for non-array `messages`. `extensions.js` and `volcengine.js` send `text/plain` errors. `vectors.js` redirects only via a static 5-route map. `thumbnails.js`, `server-main.js`, and `image-metadata.js` pass dynamic values as `'%s'` arguments; durable-write logs live in `src/durable-file-write.js`. |
+| Protecting tests | `tests/security-server-hardening.test.js` (prototype, tokenizer DoS, redirects, content types of string replies); `tests/util-write-atomic-fallback.test.js`; `tests/perf-hot-apis-and-lazy-routers.test.js`; `tests/tokenizer-estimated-cache.test.js`; `tests/file-stamp-caches.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused and full Jest unit suites. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in the nine files and the static `'%s'` log calls in `src/durable-file-write.js`, restore the two-argument `warnSpy` assertions in `tests/util-write-atomic-fallback.test.js`, and delete `tests/security-server-hardening.test.js`. No stored data format changes. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
+| Owner | Server security integrator. |
+
+### `public/script.js`, `public/scripts/utils.js`, `public/scripts/openai.js`, `public/scripts/power-user.js`, `public/scripts/slash-commands.js`, `public/scripts/tags.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/quick-reply/src/QuickReply.js`, `public/scripts/extensions/regex/index.js`, `public/scripts/extensions/tts/index.js`, and `public/scripts/extensions/tts/volcengine.js` - client XSS escaping, prototype-pollution guards, and ReDoS removal
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`CUSTOM_MODEL_ICON_PATTERNS`, `doOnboarding()` newline strip]; `public/scripts/utils.js` [`setValueByPath()`, `deleteValueByPath()`, `uuidv4()` CSPRNG fallback]; `public/scripts/openai.js` [`updateVertexAIServiceAccountStatus()`]; `public/scripts/power-user.js` [`applyCustomCSS()` `textContent`]; `public/scripts/slash-commands.js` [parser, execution and chat-input error escaping]; `public/scripts/tags.js` [`escapeCssAttributeValue()`, `document.querySelectorAll`]; `public/scripts/extensions/expressions/index.js` [delete confirm escape]; `public/scripts/extensions/quick-reply/src/QuickReply.js` [DOM error nodes]; `public/scripts/extensions/regex/index.js` [debugger error and highlight escape]; `public/scripts/extensions/tts/index.js` [voice map name escape]; `public/scripts/extensions/tts/volcengine.js` [delete confirm escape] |
+| Area | Browser XSS prevention, prototype-pollution guards, selector escaping, CSPRNG UUID fallback, and ReDoS removal. |
+| Divergence reason | Unescaped speaker names, filenames, Vertex JSON fields, and slash-command or regex errors reached HTML sinks. Dot-path helpers lacked prototype-key guards, `uuidv4()` fell back to `Math.random()` on plain HTTP, and 14 model-icon regexes had exponential backtracking. |
+| Target seam | `escapeHtml()` in `public/scripts/utils.js`; `escapeCssAttributeValue()` in `public/scripts/tags.js`. |
+| Adapter shape | `openai.js`, `slash-commands.js`, `expressions/index.js`, `regex/index.js`, `tts/index.js`, and `tts/volcengine.js` escape untrusted text with `escapeHtml()` or `.text()`. `QuickReply.js` builds error nodes with `textContent` and `replaceChildren()`. `power-user.js` sets `style.textContent`. `tags.js` escapes attribute values and queries with `document.querySelectorAll`. `utils.js` rejects `__proto__`, `constructor`, and `prototype` in dot-path helpers and uses `crypto.getRandomValues` in `uuidv4()`. `script.js` replaces nested `*` quantifiers with `?` in `CUSTOM_MODEL_ICON_PATTERNS` and strips all newlines in `doOnboarding()`. |
+| Protecting tests | `tests/security-client-hardening.test.js` (XSS, prototype pollution, CSPRNG UUID, ReDoS); `tests/script-export-surface.test.js`; `tests/tts-conversation-integration.test.js`; `tests/expressions-macro-parity.test.js`; `tests/unit/sillybunny-character-list-tags.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:frontend-budgets`, `npm run build:frontend`, focused and full Jest suites, Chromium E2E smoke. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in the eleven files, remove added mock exports from the five unit test harnesses, and delete `tests/security-client-hardening.test.js`. No stored settings or chat data format changes. |
+| Last reviewed | 2026-12-09, phase 5 fix s3. |
+| Owner | Client security and UI integrator. |
+
+### `src/util.js` - durable file writes, version lookup and LLM payload log summary in their own modules
+
+| Field | Value |
+| --- | --- |
+| File | `src/util.js` [`export ... from` of `fsyncDirectorySync`, `recoverFileWriteSync`, `recoverFileWritesInDirectorySync`, `tryWriteFileSync` (`./durable-file-write.js`), `getVersion`, `invalidateVersionCache` (`./version-info.js`) and `summarizeLlmPayloadForLog` (`./llm-payload-log.js`); no `write-file-atomic`, `file-identity.js`, `node:child_process`, `server-directory.js` or `node:util` import] |
+| Area | Durable file writes, interrupted-write recovery, memoized version lookup, LLM payload log summary. |
+| Divergence reason | Upstream's `tryWriteFileSync` is seven lines around `write-file-atomic`, its `getVersion()` starts `simple-git` processes, and it has no payload summary. SillyBunny keeps file identity, recovers interrupted writes, reads git state from files, and logs counts instead of prompt text. |
+| Target seam | `src/durable-file-write.js`; `src/version-info.js`; `src/llm-payload-log.js`; `src/file-identity.js`. |
+| Adapter shape | Three marked re-exports in `util.js`, so that every importer, and upstream code that imports `tryWriteFileSync` or `getVersion` from `util.js`, keeps its import path. `util.js` holds none of this code. After a sync, delete upstream's `tryWriteFileSync`, `getVersion()` and their imports if they return. |
+| Protecting tests | `tests/util-durable-write.test.js` (durable, identity-preserving and recovery paths); `tests/util-write-atomic-fallback.test.js` (Windows retries and fallbacks); `tests/chat-save-fastpath-differential.test.js` (chat saves); `tests/perf-startup-webpack-version.test.js` (version cache); `tests/server-admin-android-gate.test.js` (cache invalidation); `tests/llm-payload-log.test.js` (payload log summary). |
+| Validation | 2026-12-09: root lint, unit suites, `check:server-types`, Bun and Node.js boots with `/version`, a settings save and a chat save. |
+| Rollback path | Move the code of each new file back into `src/util.js` in place of its re-export, restore the imports that the code needs (`write-file-atomic`, `file-identity.js`, `node:child_process`, `server-directory.js`, `node:util`), and delete the new files. |
+| Last reviewed | 2026-12-09, `refactor/thin-server-util`. |
+| Owner | Server runtime and data-integrity integrator. |
+
+### `public/script.js`, `public/scripts/BulkEditOverlay.js`, `public/scripts/group-chats.js`, `public/scripts/dynamic-styles.js`, and `public/scripts/openai.js` - list and chat-save sync, stylesheet timeout/order, streaming guards, and agent token dedup
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`getGroupRowData()`, `clearChat()`, `saveChatImmediately()`, `getStreamingBlockFormatSignature()`, `scheduleCodeElementHighlight()`, `StreamingProcessor`, `isAutoContinueAllowed()`, `countLastMessageForAutoContinue()`]; `public/scripts/BulkEditOverlay.js` [virtualized favorite guards]; `public/scripts/group-chats.js` [`saveGroupChatImmediately()` `sb:chat-saved`]; `public/scripts/dynamic-styles.js` [timeout, late load after it, `WeakMap` link dedup, retry order]; `public/scripts/openai.js` [`buildRuntimeAgentMessages()` dedup and `countUntrackedAsync`] |
+| Area | Virtualized list safety, post-save sidebar sync, stylesheet timeout/retry, streaming guards, agent token accounting. |
+| Divergence reason | Virtualized favorite toggles crashed on unmounted rows. Recent Chats refreshed before disk save. Stalled deferred stylesheets blocked editors indefinitely and retries lost cascade order. Streaming lacked iOS plain-text latching, macro-escape fallback, dual `#chat`/dialog `hljs` observers, silent auto-continue pre-checks, and untracked deduplicated agent counts. |
+| Target seam | `public/scripts/sillybunny-character-list-state.js`; `public/scripts/mobile-streaming.js`; `public/scripts/sillybunny-tabs.js`. |
+| Adapter shape | `script.js` delegates `getGroupRowData()` to `resolveGroupRowData()`, dispatches `sb:chat-saved` after `saveChatImmediately()`, returns `null` from `getStreamingBlockFormatSignature()` when `markdown_escape_strings` contains macros, routes `hljs` to `#chat` vs viewport `IntersectionObserver`s and prunes detached entries in `clearChat()`, latches iOS plain-text preview per message, and silences pre-count `isAutoContinueAllowed()` logs. `group-chats.js` dispatches `sb:chat-saved` after group saves. `BulkEditOverlay.js` guards unmounted rows and absent extensions. `dynamic-styles.js` adds a 10 s load timeout (a sheet that loads later ends `loaded`), per-link `WeakMap` promise dedup, and original-position retry insertion. `openai.js` deduplicates identical `{role, content}` counts and prefers `countUntrackedAsync()`. |
+| Protecting tests | `tests/unit/bulk-edit-overlay.test.js`; `tests/unit/perf-shell-css-and-large-lists.test.js`; `tests/unit/dynamic-styles-deferred-adoption.test.js`; `tests/chat-saved-event-character.test.js`; `tests/chat-saved-event-group.test.js`; `tests/mobile-streaming.test.js`; `tests/unit/streaming-block-format.test.js`; `tests/story-mode-request-controls.test.js`; `tests/in-chat-agent-runtime-row.test.js`; `tests/unit/perf-code-highlight-observers.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, frontend budgets/contracts, focused and full Jest suites, Playwright E2E on desktop and mobile. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in the five files, restore message-event sidebar refresh listeners in `public/scripts/sillybunny-tabs.js`, delete `tests/unit/perf-code-highlight-observers.test.js`, and remove the added unit assertions. No stored chat, character, or settings format changes. |
+| Last reviewed | 2026-12-09, `fix/perf-frontend-ui-followups`. |
+| Owner | Client performance and UI integrator. |
+
+### `public/scripts/extensions.js`, `public/scripts/extensions/tts/silerotts.js`, `public/scripts/extensions/tts/xtts.js`, `public/scripts/a11y.js`, and `public/scripts/keyboard.js` - event-driven TTS Extras endpoints, wand-menu visibility observers, and prose control parity
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions.js` [`showHideExtensionsMenu()`, `watchExtensionsMenu()`, `addExtensionsButtonAndMenu()`, `initExtensions()` (no forced `display: flex` on `#extensionsMenuButton`)]; `public/scripts/extensions/tts/silerotts.js` [`loadSettings()`, `dispose()`]; `public/scripts/extensions/tts/xtts.js` [`loadSettings()`, `dispose()`]; `public/scripts/a11y.js` [`PROSE_BUTTON_SELECTOR`]; `public/scripts/keyboard.js` [`proseCoreSelectors`, `isProseInteractiveCandidate()`, `handleProseNodeChange()`] |
+| Area | Event-driven TTS Extras wiring, wand-menu visibility detection, and prose accessibility/keyboard control parity. |
+| Divergence reason | Silero and XTTS ran unbounded 2 s `setInterval` pollers when Extras was unused. The wand-menu observer missed items revealed by `body` classes, stylesheets, or `data-*` attributes. Message-prose filters in `a11y.js` and `keyboard.js` diverged on generic button and drawer-toggle controls. |
+| Target seam | `public/scripts/events.js` (`EXTRAS_CONNECTED`); none for wand-menu and prose selector lists. |
+| Adapter shape | `silerotts.js` and `xtts.js` apply the Extras endpoint immediately if present or subscribe after `checkReady()` to `EXTRAS_CONNECTED` via `eventSource.on()` with `dispose()` and module-level prior-listener cleanup. `extensions.js` attaches `watchExtensionsMenu()` after wand injection, coalesces checks with `requestAnimationFrame`, drops the menu attribute filter, and observes `body` class/style attributes and `head` stylesheets only while hidden wand children exist, disconnecting all observers once visible. `a11y.js` adds `.inline-drawer-toggle` with exclusions to `PROSE_BUTTON_SELECTOR`; `keyboard.js` aligns `proseCoreSelectors` and derives `isProseInteractiveCandidate()` from `getProseControlSelector()`. |
+| Protecting tests | `tests/unit/perf-pollers-and-menus.test.js`; `tests/unit/wave4-extensions-world-info-fixes.test.js` (boot without a flash); `tests/perf-ui-smoothness-cold-load.test.js`; `tests/unit/message-prose-observers.test.js`; `tests/unit/perf-streaming-and-observers.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, frontend budgets/contracts, focused and full Jest suites, Playwright E2E on desktop and mobile. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in the five files, remove the TTS and wand-menu blocks from `tests/unit/perf-pollers-and-menus.test.js`, and remove the added prose-parity test in `tests/unit/message-prose-observers.test.js`. No stored settings or extension data format changes. |
+| Last reviewed | 2026-12-09, `fix/perf-frontend-ui-followups`. |
+| Owner | Client performance and UI integrator. |
+
+### `src/util.js` - resumable streaming response draining hooks
+
+| Field | Value |
+| --- | --- |
+| File | `src/util.js` [`pollStreamingRequestConnection()`, `forwardResumableFetchBody()`, `forwardFetchResponse()`] |
+| Area | Server-side resumable generation stream forwarding. |
+| Divergence reason | Upstream `forwardFetchResponse()` and `pollStreamingRequestConnection()` abort the provider stream as soon as the browser socket disconnects; SillyBunny keeps registered resumable generations draining until completion or explicit cancellation so a client reconnect can recover the reply. |
+| Target seam | `src/resumable-generations.js` |
+| Adapter shape | `pollStreamingRequestConnection()` returns a no-op stop function when `getResumableGeneration(request)` is active, and `forwardFetchResponse()` delegates active resumable streams to `forwardResumableFetchBody()` (wiring `generation.onCancel()` and mirroring writes to the Express response until upstream ends or cancels). |
+| Protecting tests | `tests/resumable-generations.test.js` (`forwardFetchResponse` resumable drain and cancel cases). |
+| Validation | 2026-12-11: root and `tests/` lint, `npm run check:server-types`, `tests/resumable-generations.test.js`, `tests/util.test.js`, `tests/unit/upstream-touch-ledger-format.test.js`. |
+| Rollback path | Remove the `SillyBunny:` marked resumable guards in `pollStreamingRequestConnection()` and `forwardFetchResponse()`, remove `forwardResumableFetchBody()`, and remove the `getResumableGeneration` import from `src/util.js`. No stored user data format changes. |
+| Last reviewed | 2026-12-11, `fix/server-admin-defects-and-updater`. |
+| Owner | Server runtime and streaming maintainer. |
+
+### `src/endpoints/chats.js`, `src/endpoints/characters.js`, `src/endpoints/groups.js`, and `src/endpoints/users-private.js` - non-blocking async file and sidecar locks
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/chats.js` [`trySaveChat()`, `updateChatRecordsAt()`, `POST /rename`]; `src/endpoints/characters.js` [`writeCharacterData()`, `POST /rename`, `POST /last-chat`, `POST /delete`, `POST /all`, `POST /get`, `POST /duplicate`]; `src/endpoints/groups.js` [`migrateGroupChatsMetadataFormat()`, `POST /all`, `POST /create`, `POST /edit`, `POST /delete`]; `src/endpoints/users-private.js` [`copyAllowedFolderContents()`, `importZipContents()` `finalize()`] |
+| Area | Chat file locking and entity metadata sidecar concurrency. |
+| Divergence reason | Synchronous lock waits use `Atomics.wait`, stalling the event loop across all requests when concurrent saves, renames, or metadata updates contend on the same file. SillyBunny routes async handlers through FIFO non-blocking locks while keeping sync locks for sync-only stores. A check made before an await is repeated under the lock. |
+| Target seam | `src/file-lock.js` (`lockFileAsync()`, `activeAsyncLockCounts`, `hasPendingAsyncLock()`); `src/chat-file-lock.js` (`withChatFileLockAsync()`, `withChatFileLocksAsync()`); `src/sidecar-json-store.js` (`withLockAsync()`, `updateAsync()`); `src/entity-date-added.js` (`*Async`); `src/entity-last-chat.js` (`*Async`). |
+| Adapter shape | `chats.js` wraps `trySaveChat()` in `withChatFileLockAsync()` forwarding `createDirectory` and running `options.beforeSave` under the lock. `updateChatRecordsAt()` passes `createDirectory: false` and a `beforeSave` that maps a gone file to `missing`; only a pre-lock `ENOENT` maps to `missing`. `POST /rename` uses `withChatFileLocksAsync()` with `createDirectory: false`, maps a pre-callback `ENOENT` to 400, sends after release, and logs a failed release after a committed rename. `characters.js` awaits async sidecar helpers. `groups.js` handlers are `async` with `try/catch`, and `/edit` re-checks the file after its await. `users-private.js` awaits both metadata imports. |
+| Protecting tests | `tests/chat-save-interprocess-lock.test.js`; `tests/chat-recovery-endpoints.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/conversation-chat-create-messages.test.js`; `tests/conversation-chat-delete-save-race.test.js` (save and delete); `tests/chat-rename-lock-release-error.test.js`; `tests/groups-edit-delete-race.test.js`; `tests/entity-date-added-endpoints.test.js`; `tests/entity-last-chat-endpoints.test.js`; `tests/users-import-metadata-lock.test.js`. |
+| Validation | 2026-12-11: root and `tests/` lint, `npm run check:server-types`, full unit suite, live Bun and Node.js boot checks, `tests/conversation-details-bulk.e2e.js`. |
+| Rollback path | Restore the sync helpers of `entity-date-added.js` and `entity-last-chat.js`, and `update()` and `withLock` of `src/sidecar-json-store.js`, from git. Then restore the synchronous calls in the four endpoint files, remove `beforeSave`, and restore `acquireChatFileLocks()` from git if rolling back `POST /rename`. On-disk lock files and JSON sidecar formats are unchanged. |
+| Last reviewed | 2026-12-13, `refactor/export-lock-and-ledger-hygiene`. |
+| Owner | Server runtime and data-integrity integrator. |
+
+### `public/index.html`, `public/login.html`, `public/style.css`, `public/css/popup.css`, `public/script.js`, `public/scripts/power-user.js`, `public/scripts/swipe-picker.js` and `package.json` - stylesheet cache keys
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`?v=` keys of the two `<link>` groups, and a marker above each; the deferred `<link data-sb-deferred-style data-sb-panel-style>` of `css/sillybunny-settings.css` after the tabs sheet, and a marker]; `public/login.html` [the same, two groups]; `public/style.css` [`@import` keys]; `public/css/popup.css` [two `@import` keys and a marker]; `public/script.js` [`DEFERRED_STARTUP_STYLESHEETS` hrefs and a marker]; `public/scripts/power-user.js` [`NATIVE_CHAT_STYLE_STYLESHEET_HREF` and a marker]; `public/scripts/swipe-picker.js` [`ENTITY_LIST_STYLESHEET` href and a marker]; `package.json` [`stamp:css` script] |
+| Area | Frontend stylesheet caching and the load of the settings-only rules. |
+| Divergence reason | The service worker caches `/lib/`, `/css/`, `/img/` and `/webfonts/` by the full URL, so a changed sheet under an unchanged URL ships stale. A script writes each key from the bytes of its sheet. The settings-only rules load late, so the start blocks on fewer CSS bytes. |
+| Target seam | `scripts/stamp-css-cache-keys.js` (`npm run stamp:css`); `public/sw.js` (the cached paths); `scripts/compose-stylesheets.js` (the three composed sheets); `public/scripts/sillybunny-tabs.js` (`SB_SETTINGS_STYLESHEET`, `holdSettingsUntilStyled()`); `tests/unit/stylesheet-cache-keys.test.js`. |
+| Adapter shape | A reference to a sheet under those four paths ends in `?v=` and 10 hex digits, the SHA-256 of the sheet with LF line ends. A sheet that imports others holds their keys. Sheets elsewhere, such as `style.css` and `scripts/**`, and `css/user.css` carry no key. One `SillyBunny:` marker sits above each keyed group. At an upstream sync, on a conflict in a keyed line take upstream's line, then run `npm run stamp:css`. Never merge a key by hand. The placeholder of the settings sheet has no `href` and no `rel`, so it is not a blocking sheet and the idle activation skips it; it sits directly after the tabs `<link>`, which is the place of the sheet in the cascade, and its key equals the one in `SB_SETTINGS_STYLESHEET`. |
+| Protecting tests | `tests/unit/stylesheet-cache-keys.test.js` (every key current, none on an uncached sheet); `tests/unit/stamp-css-cache-keys.test.js` (the script, and the cached paths equal the list in `public/sw.js`); `tests/unit/stylesheet-parts.test.js` (the placeholder, its place and its key); `tests/settings-stylesheet-first-open.e2e.js` (no request at start, no frame before the sheet applies, a failed load). |
+| Validation | 2026-12-13: stamp check, lint, full unit suite, both builds and runtimes, `tests/settings-stylesheet-first-open.e2e.js`, a computed-style comparison with the base. |
+| Rollback path | Remove the markers, restore the seven `public/` files from `refs/remotes/upstream/release`, then delete the two scripts, the `stamp:css` script in `package.json` and their tests. To load settings rules at start, fold `css/sillybunny-settings/` into theme/tabs and remove the placeholder, `SB_SETTINGS_STYLESHEET`, `holdSettingsUntilStyled()` and `aria-busy` rule. |
+| Last reviewed | 2026-12-13, `build/content-stamped-css-cache-keys`. |
+| Owner | Frontend build maintainer. |
+
+### `public/index.html` and `public/scripts/power-user.js` - Select Following Messages on Delete setting
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#delete_messages_select_to_end` checkbox row in `#ChatMessageHandlingSection`]; `public/scripts/power-user.js` [`power_user.delete_messages_select_to_end` default, `loadPowerUserSettings()`, `#delete_messages_select_to_end` input listener] |
+| Area | Customize ▸ Messages ▸ Chat History toggle for select-to-end vs manual message deletion. |
+| Divergence reason | Upstream SillyTavern's delete mode always selects the clicked message and every message after it. SillyBunny's shared selection mode switched to manual picking. Adding a `power_user` toggle defaulting to `true` restores upstream's select-to-end behavior by default while keeping manual multi-select available in both Roleplay and Conversation mode. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`chat-history` rows); `public/scripts/sillybunny-editor/selection-mode.js` (`selectToEnd`, dynamic `actions`); `public/scripts/sillybunny-editor/message-selection.js` (`selectToEndOnPick`, `getRangeKeys`); `public/scripts/sillybunny-message-selection.js`; `public/scripts/sillybunny-conversation/selection.js`. |
+| Adapter shape | One marked checkbox row right after `#confirm_message_delete` in `public/index.html`, and three marked hunks in `public/scripts/power-user.js` (default `true`, load sync defaulting to `true` unless `false`, and `input` persistence via `saveSettingsDebounced()`). All selection behavior lives in SillyBunny-owned modules. |
+| Protecting tests | `tests/unit/sillybunny-selection-mode.test.js`; `tests/unit/sillybunny-message-selection-races.test.js`; `tests/unit/sillybunny-settings-content.test.js`; `tests/unit/sillybunny-label-capitalisation.test.js`; `tests/message-selection-roleplay.e2e.js`; `tests/message-selection.e2e.js`; `tests/foundation/message-actions.e2e.js`; `tests/audit/settings-inventory.e2e.js`. |
+| Validation | 2026-12-13: root and `tests/` lint, frontend budgets and build, unit suites, and Roleplay, Conversation, foundation, and `settings.customize.messages` Playwright specs on desktop and mobile. |
+| Rollback path | Remove the marked `#delete_messages_select_to_end` row from `public/index.html`, remove the three marked hunks in `public/scripts/power-user.js`, remove `#delete_messages_select_to_end` from `sillybunny-settings-content.js` and `tests/fixtures/settings-inventory.json`, and revert `selectToEnd` / `selectToEndOnPick` wiring in the selection modules. Existing `settings.json` files ignore the extra boolean key safely. |
+| Last reviewed | 2026-12-13, `feat/delete-select-to-end-toggle`. |
+| Owner | UI and settings integrator. |
+
+### `public/index.html` - character editor Role row is a div
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`.ds-inline-control` row around `#depth_prompt_role`, with `#depth_prompt_role_label`] |
+| Area | Character editor, the depth prompt Role control. |
+| Divergence reason | Upstream's Role heading is an `h4` beside the select. SillyBunny's row was a `<label>` with no `for`, whose text joined the name of the first radio of the Role segment ("Role Role System"). The row is a `div`; the text names the group. |
+| Target seam | `_mountRoleSegment` in `public/scripts/sillybunny-character-editor.js` (sets `aria-labelledby` on the segment). |
+| Adapter shape | The row is `<div class="ds-inline-control">` with `<span id="depth_prompt_role_label">Role</span>` and the hidden `#depth_prompt_role` select. A `SillyBunny:` comment marks it. Upstream release has none of this row. Ids and the select's options stay. |
+| Protecting tests | `tests/focus-ring-character-editor.e2e.js` (one group named Role; each radio named by its own option). |
+| Validation | 2026-12-11: root and `tests/` lint, full unit run, frontend budgets, `tests/focus-ring-character-editor.e2e.js` in Chromium, WebKit and Firefox. |
+| Rollback path | Delete the marked row in `index.html` and the `aria-labelledby` line in `_mountRoleSegment()`. Stored `depth_prompt` data stays. |
+| Last reviewed | 2026-12-11, FW-90 fix (`fix/fw90-role-name`). |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/extensions/regex/index.js` - chat reload after a regex change
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/regex/index.js` [`reloadChatIfOpen()`; its six uses in place of `reloadCurrentChat()`: delete a script, allow embedded scripts, delete every script of a type, reorder, and the scoped and preset toggles] |
+| Area | Regex extension: redrawing the chat after a script change. |
+| Divergence reason | Upstream reloads the chat after these changes even when none is open, which refetches the whole character list and redraws the neutral screen for nothing. Upstream guards only `applyPreset`. |
+| Target seam | None: one local helper in the file. |
+| Adapter shape | `reloadChatIfOpen()` calls `reloadCurrentChat()` only when `getCurrentChatId()` returns a chat. The call sites that already check for an open chat stay as they are. |
+| Protecting tests | `tests/regex-preset-reload-guard.test.js`. |
+| Validation | 2026-12-09: the guard test, which also fails on a new unguarded call, and root lint. |
+| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()` and delete the helper. No saved data changes. |
+| Last reviewed | 2026-12-09, six unguarded chat reloads. |
+| Owner | UI overhaul integrator. |
+
+### `public/script.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js`, `src/util.js`, `src/endpoints/backends/chat-completions.js`, `src/endpoints/backends/text-completions.js`, `src/endpoints/anthropic.js`, and `src/endpoints/google.js` - provider request errors
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`onError`; error branch of `Generate`]; `public/scripts/openai.js` [failure paths; `tryParseStreamingError` returns a boolean]; `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js` [failure paths]; `src/util.js` [`getRelayedStatus()`; `forwardFetchResponse`: `X-Upstream-Status`]; `src/endpoints/backends/chat-completions.js` [non-streaming error bodies; `getRelayedStatus()` on every non-streamed error status, in `sendClaudeRequest()`, `forwardResponsesApiStream()`, `forwardInteractionStream()`]; `src/endpoints/backends/text-completions.js`, `src/endpoints/anthropic.js`, `src/endpoints/google.js` [`getRelayedStatus()` on the error status] |
+| Area | Generation lifecycle: failed provider requests. |
+| Divergence reason | Upstream shows only the HTTP reason phrase, so a bad key, a missing model, a rate limit and an outage look alike. SillyBunny shows the provider's message with a hint for 401/403, 404, 429 and 5xx, and keeps the provider's status in `X-Upstream-Status` when a 401 maps to 400. |
+| Target seam | `public/scripts/sillybunny-request-errors.js` (error toast and hints); `public/scripts/sillybunny-provider-message.js` (finds the provider's sentence; the server imports it too). |
+| Adapter shape | Browser: one import and one `showRequestError(...)` or `createFailedResponseError(...)` call at each failed-response site in the seven browser files; `tryParseStreamingError` returns a boolean. Server: `getRelayedStatus()` in `src/util.js` maps a provider 401 to 400 and sends the provider's status in `X-Upstream-Status`; `forwardFetchResponse` and every route that sends a provider's error status call it (`chat-completions.js`, `text-completions.js`, `anthropic.js`, `google.js`); `chat-completions.js` puts the provider's message, at most 300 characters, in non-streaming error bodies. |
+| Protecting tests | `tests/sillybunny-request-errors.test.js`; `tests/sillybunny-request-error-sites.test.js`; `tests/util.test.js`; `tests/nai-settings.test.js`; `tests/sillybunny-conversation-core-generation-regressions.test.js`; `tests/request-errors.e2e.js`; `tests/provider-contract-chat-completions.test.js`; `tests/provider-contract-text-completions.test.js`; `tests/provider-contract-anthropic.test.js`; `tests/lower-risk-speech-contract.test.js`. |
+| Validation | 2026-11-04: lint, focused and full unit suites, frontend budgets, `tests/request-errors.e2e.js` 10/10 on a Bun server. |
+| Rollback path | Restore the original failure handling at each site that calls `showRequestError()` or `createFailedResponseError()`. Restore the three `toastr.error` branches in `tryParseStreamingError`. Remove `getRelayedStatus()` and its calls, so that the provider's status passes unchanged, and the provider message from the `chat-completions.js` error bodies. Delete the two seam files. No saved data changes. |
+| Last reviewed | 2026-12-09, phase 5 fix f1: one 401 rule for every route. |
+| Owner | Generation lifecycle owner. |
+
+### `public/scripts/openai.js` - Chutes and Electron Hub model sort and group helpers
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`chutesSortBy`, `appendElectronHubOptions`, `electronHubSortBy`, `electronHubGroupByVendor`; their calls in `saveModelList()`] |
+| Area | Chat Completion model lists of Chutes and Electron Hub. |
+| Divergence reason | This file keeps the sort, group and append helpers that SillyTavern had before #5536. Upstream (`82b64a45c`) replaced them with `sortModelsBy()`, `groupModelsByVendor()` and the shared `sort_models` and `group_models` settings. This file has not taken that change; history does not say why. |
+| Target seam | `none yet` |
+| Adapter shape | The four helpers equal upstream's before #5536 and have not changed since the first SillyBunny commit. `saveModelList()` calls them with `chutes_sort_models`, `electronhub_sort_models` and `electronhub_group_models`. A sync that takes #5536 replaces helpers, calls and per-source settings together. |
+| Protecting tests | None. No test loads these helpers. |
+| Validation | 2026-12-12: root and `tests/` lint, unit suite, `check:frontend-budgets`; no browser run. |
+| Rollback path | Replace the four helpers and their calls with upstream's `sortModelsBy()` and `groupModelsByVendor()`, and move the three per-source settings to the shared ones so saved presets keep working. |
+| Last reviewed | 2026-12-12, `test/marker-keys-stable` (marker added). |
+| Owner | UI overhaul integrator. |
+
+### `public/script.js` - a chat reload keeps its group target while the speaking member changes
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`reloadCurrentChatUnsafe()`: `isReloadCharacterChanged()` and its three uses at the target checks after the abort, the flush and the fetch] |
+| Area | Chat lifecycle: reloading the open chat while a group turn runs. |
+| Divergence reason | A reload that stops a group turn sees `this_chid` go from the speaking member to `undefined`. Compared with the value read at the start, that looked like navigation and the reload was dropped without a message. A group is identified by its id. |
+| Target seam | `public/scripts/chat-reload-guard.js` holds the other reload checks. |
+| Adapter shape | `isReloadCharacterChanged()` is `!targetGroup && this_chid !== targetChid`. The three target checks that can run in a group use it in place of `this_chid !== targetChid`; `selected_group !== targetGroup` and the chat id check stay. The neutral-chat check is unchanged. |
+| Protecting tests | `tests/prove-368-differential.test.js` (a group reload asked for while a member speaks; navigation during abort still discards the reload). |
+| Validation | 2026-12-09: root and `tests/` lint, `tests/prove-368-differential.test.js`, `tests/temporary-chat-navigation.test.js`. |
+| Rollback path | Replace each `isReloadCharacterChanged()` by `this_chid !== targetChid` and delete the function. A reload that stops a group turn is then dropped again. No saved data changes. |
+| Last reviewed | 2026-12-09, phase 5 conversation defects. |
+| Owner | Generation lifecycle owner. |
+
+### `tests/frontend/frontent-test-utils.js` - Welcome and app-ready waits in `testSetup`
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/frontent-test-utils.js` [import of `../helpers/welcome-dialog.js`; `baseURL`; `keepWelcomeClosed` in `goST` and `awaitST`; `waitForAppReady` and its call at the end of `awaitST`] |
+| Area | Test infrastructure: first-run start-up in the upstream browser tests. |
+| Divergence reason | SillyBunny's first run holds the start-up on a Welcome dialog until the persona has a name, and its preloader goes before the async start-up ends. Upstream's `awaitST` returns at the preloader, so a test would start under Welcome or on a half-built app. |
+| Target seam | `tests/helpers/welcome-dialog.js` (`keepWelcomeClosed`, `answerFirstRunWelcome`). SillyBunny's own specs start the app with `bootApp()` of `tests/support/app/boot.js` and import nothing from this file. |
+| Adapter shape | The file imports the two Welcome helpers. `baseURL` reads `SILLYBUNNY_TEST_BASE_URL` first and defaults to port 4444. `goST` and `awaitST` call `keepWelcomeClosed(page.context())` before `page.goto('/')`. `awaitST` ends in `testSetup.waitForAppReady({ page })`, a SillyBunny method that answers Welcome and waits for `app_ready`. |
+| Protecting tests | `tests/frontend/MacroEnvBuilder.e2e.js`, `tests/frontend/MacrosParser.e2e.js` and `tests/frontend/MessageFormatter.e2e.js`, which start the app with `testSetup.awaitST`; the other upstream specs of `tests/frontend/` that import this file. |
+| Validation | 2026-12-11: root and `tests/` lint; `MacroEnvBuilder`, `MacrosParser` and `MessageFormatter` on a fresh data root. |
+| Rollback path | Delete the SillyBunny import, `keepWelcomeClosed` calls, `waitForAppReady` and its call, and restore the `8000` default of `baseURL`. The upstream specs then meet Welcome on a fresh profile. No app data changes. |
+| Last reviewed | 2026-12-11, Phase 10 preparation. |
+| Owner | Test and release integrator. |
+
+### `tests/frontend/DeleteToolCalls.e2e.js` - Delete messages through the selection mode
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/DeleteToolCalls.e2e.js` [the end of the first test, where upstream's fourth case was; the test 'the selection mode selects and deletes a tool call with its assistant message'] |
+| Area | Test of the Delete messages flow for tool calls. |
+| Divergence reason | Upstream's last case clicks Delete messages, a message and the confirmation bar. SillyBunny opens the selection mode there, where a tool call is a row and the message it belongs to is chosen with it. |
+| Target seam | `public/scripts/sillybunny-message-selection.js` (`openMessageSelection`), reached through `openMessageDelete()` of `public/script.js`. |
+| Adapter shape | The first test ends after its range case, with a `SillyBunny:` comment where upstream's fourth case was, and returns `{ automatic, disabled, range }`. A second test, under a `SillyBunny:` comment, opens Delete messages, chooses the tool call, checks the count and the selected rows, and confirms the deletion. |
+| Protecting tests | `tests/frontend/DeleteToolCalls.e2e.js` itself; `tests/message-selection-roleplay.e2e.js`, the selection mode of roleplay. |
+| Validation | 2026-12-11: `tests/` lint; the three FW-88 specs of `tests/frontend/` in Chromium; ledger format test. |
+| Rollback path | Restore upstream's fourth case and delete the second test, once `openMessageDelete()` of `public/script.js` is back to upstream's checkbox bar. No app data changes. |
+| Last reviewed | 2026-12-11, FW-88. |
+| Owner | Test and release integrator. |
+
+### `tests/frontend/ReasoningHiddenBlocks.e2e.js` - no second `initReasoning()` in three edit tests
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/ReasoningHiddenBlocks.e2e.js` [the three tests 'collapses whitespace-only reasoning after confirming message edit with reasoning edit open', 'keeps reasoning expanded after changing whitespace-only reasoning to visible content' and 'collapses reasoning after changing whitespace-only reasoning to different whitespace'] |
+| Area | Test of the reasoning edit flow with hidden blocks. |
+| Divergence reason | The app has set its reasoning handlers at start-up. Upstream's tests call `initReasoning()` again, and in these three the second edit-done handler then saves "undefined", because the first one has removed the textarea. |
+| Target seam | `public/scripts/reasoning.js` (`setReasoningEventHandlers`, the `.mes_reasoning_edit_done` handler), which `initReasoning()` of `public/script.js` starts. |
+| Adapter shape | The three tests omit the import of `reasoning.js` and the `initReasoning()` call, each under a `SillyBunny:` comment. The first of them imports only `script.js`. The other tests of the file stay as upstream has them. |
+| Protecting tests | `tests/frontend/ReasoningHiddenBlocks.e2e.js` itself; its three marked tests fail when the call comes back. |
+| Validation | 2026-12-11: `tests/` lint; the three FW-88 specs of `tests/frontend/` in Chromium; ledger format test. |
+| Rollback path | Put the import and the `initReasoning()` call back in the three tests. They then fail until the edit-done handler is idempotent, so roll back only with that change. No app data changes. |
+| Last reviewed | 2026-12-11, FW-88. |
+| Owner | Test and release integrator. |
+
+### `public/scripts/power-user.js` - placeholder contrast share
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/power-user.js` [`applyThemeColor()`: one `setProperty` of `--sb-placeholder-body-share`; `getPlaceholderBodyShare` import] |
+| Area | Customize, Appearance: the colours of every theme. |
+| Divergence reason | The search placeholder and the secondary text of lists use `--sb-input-placeholder`, which must keep 4.5:1 on the surfaces of any theme, including one the user colours. A fixed share of the body colour cannot do that for every theme. |
+| Target seam | `getPlaceholderBodyShare()` in `public/scripts/sillybunny-theme-css.js`; the token in `public/css/sillybunny-theme.css`. |
+| Adapter shape | After `applyAccentContrastPalette()`, `applyThemeColor()` sets `--sb-placeholder-body-share` from the body, blur tint and chat tint colours. The stylesheet mixes the placeholder with that share and falls back to 78%. No new stored key. |
+| Protecting tests | `tests/sillybunny-theme-css.test.js`; `tests/sillybunny-emoji-chooser-theme-contrast.test.js`; `tests/sillybunny-conversation-theme-contrast.test.js`. |
+| Validation | 2026-12-09: root and tests lint, unit suite, contrast tests over 56 bundled themes. |
+| Rollback path | Remove the `setProperty` line and the import in `power-user.js`, then the `var()` in `--sb-input-placeholder`. |
+| Last reviewed | 2026-12-09, OW-031.1 placeholder token. |
+| Owner | UI overhaul integrator. |
+
+### `public/index.html` - the settings page block
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#sb-settings-page`: the sidebar (title, search toggle, Close, search row, tab list), the content header (Back, title, subtitle, Close) and the body with `#sb-settings-shell-host`] |
+| Area | Settings page: the full-screen page that holds the settings panels. |
+| Divergence reason | Upstream shows settings as drawers in the top bar. SillyBunny shows them in one page with a sidebar of tabs, so the markup for that page is new and upstream has no counterpart. |
+| Target seam | `public/scripts/sillybunny-tabs.js` (fills the tab list, mounts each panel in `#sb-settings-shell-host`, opens and closes the page); `public/css/sillybunny-tabs.css` (layout and phone views). |
+| Adapter shape | Static markup, hidden until the page opens, with `role="region"` named by `#sb-settings-sidebar-title` (`aria-labelledby`) and no `aria-modal`. The ids are the contract for the script and the styles. The two sub-entries below cover the search input and the sidebar Close. |
+| Protecting tests | `tests/settings-page-region.e2e.js`; `tests/sillybunny-overlays.e2e.js`; `tests/sillybunny-settings-consistency.e2e.js`; `tests/sillybunny-settings-pane-focus.e2e.js`; `tests/sillybunny-settings-search.e2e.js`; `tests/mobile-shell-lifecycle-wiring.test.js`. |
+| Validation | 2026-12-10: region spec in Chromium, WebKit and Firefox; the other protecting specs; root and tests lint; full unit run. |
+| Rollback path | Delete the block, `initSettingsPageClose()` and the page code in `sillybunny-tabs.js`, and the page rules in `sillybunny-tabs.css`. The upstream drawers open as before. |
+| Last reviewed | 2026-12-10, role changed from dialog to region. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/keyboard.js` - Enter on native controls, and Space
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/keyboard.js` [`handleGlobalKeyDown()`: early return for native controls, and a Space branch; `handleGlobalKeyUp()`; `findActivatableInteractable()`] |
+| Area | Keyboard activation of `.interactable` controls, by Enter and by Space. |
+| Divergence reason | Upstream turns Enter on any `.interactable` into a synthetic `click()`, and answers no other key. A real `<button>` ran its handler twice on one press. A `div` did nothing on Space. A click can move the focus, and the same Enter then clicked the control that took it. |
+| Target seam | `handleGlobalKeyDown()` and `handleGlobalKeyUp()` in `public/scripts/keyboard.js`. |
+| Adapter shape | One early return, under one `// SillyBunny:` marker, skips the synthetic click when the focused element is a native `button`, `summary`, `a[href]`, or a button, submit, reset or image `input`. Space on an interactable prevents the scroll on keydown and clicks on keyup. It leaves every native control, text field, contenteditable, modifier key and key that a handler already took. After the synthetic click of Enter the key's default action is prevented, except on a form field. |
+| Protecting tests | `tests/unit/sillybunny-keyboard-enter.test.js`; `tests/unit/sillybunny-keyboard-space.test.js`; `tests/keyboard-space-activation.e2e.js`; `tests/dialogs-accessibility.e2e.js` (Enter on a real button activates once); `tests/native-dialog-replacements.e2e.js`. |
+| Validation | 2026-12-11: Jest keyboard tests; `keyboard-space-activation` and `window-dialogs` (Bulk Edit by key) in Chromium. |
+| Rollback path | Delete the Space branch, `handleGlobalKeyUp()` and its listener, and the `preventDefault()` after the synthetic click of Enter. Keep the marked early return in `handleGlobalKeyDown()`, or first remove `.interactable` from the SillyBunny `<button>` controls, because a native button then activates twice. Drop the tests. |
+| Last reviewed | 2026-12-11, Enter keeps the default of a field. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/keyboard.js` - Tab stops for the rows of two menus
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/keyboard.js` [`interactableSelectors`: `#sd_dropdown .list-group-item` and `.actionButtonsModal > .actionButton`] |
+| Area | Keyboard focus for the image-generation drop-down and the Data Bank Add menu. |
+| Divergence reason | Upstream's rows in these two menus are bare `li` and `div` elements that no key reaches. SillyBunny gives each a Tab stop so that the arrow keys of the menu presenter have rows to move between. |
+| Target seam | `presentMenuAsSheet()` and `getMenuKeyTarget()` in `public/scripts/sillybunny-editor/sheet-gestures.js`. |
+| Adapter shape | Two selectors after `'#options a'` in `interactableSelectors`, under one `// SillyBunny:` marker. |
+| Protecting tests | `tests/composer-menu-sheets.e2e.js` (arrow keys in the drop-down, desktop and phone); `tests/window-dialogs.e2e.js` (the Data Bank Add menu by keyboard). |
+| Validation | 2026-12-11: both specs in Chromium, WebKit and Firefox at 1440×900 and 390×844 (Firefox desktop only). |
+| Rollback path | Remove the two selectors. The rows leave the Tab order again and the arrow keys find no row in these two menus. |
+| Last reviewed | 2026-12-11, Phase 6 keyboard menus. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/keyboard.js`, `public/scripts/a11y.js`, `public/scripts/templates/snapshotsView.html` and the Quick Reply context menu - keyboard routes for controls that only a click reached
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/keyboard.js` [`interactableSelectors`: `#mes_stop`, `.nGY2GThumbnail` and `.ctx-menu > .ctx-item`]; `public/scripts/a11y.js` [`.nGY2GThumbnail` in `buttonSelectors`; `:not(.ctx-menu)` in `listSelectors` and `listItemSelectors`; the button rule leaves a chip that holds a shown remove control without a role]; `public/scripts/templates/snapshotsView.html` [`interactable` on `.snapshotExpandButton`]; `public/scripts/tags.js` [`appendTagToList()`: every removable chip has a named remove button]; `public/scripts/extensions/gallery/index.js` [`keydown` listener in `initGallery()`; `showCharGallery()` hands the focus to the gallery only when the wand item or the dropdown opens it, and `initGallery()` takes an `onThumbnailsShown` callback that it runs when the first thumbnail is in the page (at once for a gallery with no picture); `makeDragImg()` to a picture]; `public/scripts/extensions/quick-reply/src/ui/ButtonUi.js` [the Popout button hands the focus to the popout]; `public/scripts/group-chats.js` [`doCurMemberListPopout()` hands the focus to the popout]; `public/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js` [import, `findItem()`, `findOwnerOfSubMenu()`, `handleKey()`, `show()`, the Escape handler, `hide()`]; `public/scripts/extensions/quick-reply/src/ui/ctx/MenuItem.js` [`role`, `tabIndex`, `aria-haspopup`, `aria-expanded`]; `public/scripts/extensions/quick-reply/src/ui/ctx/MenuHeader.js` [`role`]; `public/scripts/extensions/quick-reply/src/ui/ctx/SubMenu.js` [`role`, `aria-expanded` of its parent]; `public/scripts/extensions/quick-reply/src/QuickReply.js` [`bindContextMenuKeys()` call and `isEcho()`] |
+| Area | Keyboard access to controls that only a click reached, and focus into floating panels. |
+| Divergence reason | Upstream gives these controls a click handler and no Tab stop or key. A keyboard user could not stop a reply, open a gallery image or a snapshot, choose from the Quick Reply menu or remove a tag chip, and a floating panel left the focus behind. |
+| Target seam | `getMenuKeyTarget()` in `public/scripts/sillybunny-editor/sheet-gestures.js` for the arrow keys; the keyboard layer of `keyboard.js` for Enter and Space; `focusFloatingPanel()` in `side-panel.js` for the focus into a floating panel. |
+| Adapter shape | Three selectors in `interactableSelectors` and one in `buttonSelectors`, each under a `// SillyBunny:` marker. In the gallery, Enter and Space on a thumbnail send a whole mouse click, because nanogallery2 reads a Hammer tap and ignores a lone `click`. The two list selectors skip `.ctx-menu`. A chip with a shown remove control and no action of its own is no button. The snapshot header takes `interactable`, because the layer leaves out `.inline-drawer-toggle` with `aria-expanded`. The menu takes the focus when shown, walks its rows with the arrow keys, Home and End, opens and closes a submenu with Right, Left and Escape, and gives the focus back. The Menu key and Shift+F10 on a button open it, through `bindContextMenuKeys()` in `sillybunny-editor.js`. |
+| Protecting tests | `tests/keyboard-gap-routes.e2e.js` (abort button, a real gallery thumbnail opens its image); `tests/quick-reply-context-menu.e2e.js` (the context menu, three engines); `tests/window-content-dialogs.e2e.js` (snapshot header and Make a Snapshot); `tests/quick-reply-popout-focus.e2e.js` (the popout takes the focus, three engines); `tests/sillybunny-overlays.e2e.js` (bulk tag chips); `tests/unit/sillybunny-keyboard-enter.test.js`; `tests/unit/sillybunny-entity-tag-accessibility.test.js`. |
+| Validation | 2026-12-11: the specs in Chromium at 1440×900 and 390×844, the menu spec also in WebKit and Firefox; the unit test. |
+| Rollback path | Revert each marked hunk of the files in File, and in `tags.js` restore the `.sb-editor-sheet, .sb-character-list` condition. Delete `tests/quick-reply-popout-focus.e2e.js` and the added cases of the other specs. |
+| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/extensions/quick-reply/src/QuickReply.js` and `public/scripts/extensions/quick-reply/html/qrEditor.html` - leaving the message field with the keyboard
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/quick-reply/src/QuickReply.js` [`bindLeaveFieldKeys()` call and `leaveKeys.claimed()` in the message field's `keydown` handler; `bindContextMenuKeys()` call in `render()`]; `public/scripts/extensions/quick-reply/html/qrEditor.html` [`#qr--modal-leaveHint` and `aria-describedby` on `#qr--modal-message`] |
+| Area | Quick Reply keyboard: leaving the editor's message field, and opening a button's context menu. |
+| Divergence reason | Upstream makes Tab and Shift+Tab indent in the message field, so a keyboard user could never reach the controls below it. Ctrl+Tab belongs to the browser tab bar and may never reach the page. |
+| Target seam | `bindLeaveFieldKeys()` in `public/scripts/extensions/quick-reply/src/sillybunny-editor.js`. |
+| Adapter shape | One call before the field's `keydown` listener and one early return on `leaveKeys.claimed()`. Escape arms the field, and the next Tab or Shift+Tab moves the focus as usual. Ctrl+Tab and Ctrl+Shift+Tab move it where the page sees them. Any other key, a click, a change of text and a blur disarm it. The hint names the keys, and the field takes it as its description. |
+| Protecting tests | `tests/quick-reply-editor.e2e.js` (Escape then Tab and Shift+Tab, the hint, Ctrl+Tab, and the ways to disarm). |
+| Validation | 2026-12-11: `quick-reply-editor` in Chromium at 1440×900 and 390×844. |
+| Rollback path | Delete the `bindLeaveFieldKeys()` call and the early return in `QuickReply.js`, the hint and `aria-describedby` in `qrEditor.html`, and the tests. |
+| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/tokenizers.js` and `src/endpoints/tokenizers.js` - server-estimated token counts stay out of the cache
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/tokenizers.js` [`parseServerTokenCount()`, `isSingleCountEstimated()`, `isBatchEntryEstimated()`, `resolveServerCountResponse()`, `callTokenizerWithMeta()`, `getEstimatedTokenCount()`, `rememberEstimatedTokenCount()`, `storeTokenCount()`, `ESTIMATED_TOKEN_COUNT_TTL_MS`; the cache writes of `getTokenCountAsync()`, `getTokenCount()`, `countTokensOpenAI()`, `countTokensOpenAIAsync()`, `primeOpenAITokenCache()`, the batch flushers and the three `countTokensFrom*()` functions]; `src/endpoints/tokenizers.js` [`estimated` on the `/openai/count` and `/openai/encode` replies and on the fallback replies of the SentencePiece, Tiktoken and web tokenizer `/encode` handlers] |
+| Area | Token count cache of the client and the fallback replies of the tokenizer routes. |
+| Divergence reason | Upstream caches every count that the server returns, so a length estimate that replaces an unavailable tokenizer stays in memory and IndexedDB as an exact count. SillyBunny flags such replies, keeps them out of the cache, and bounds their repeat requests with a short in-memory memo. |
+| Target seam | none yet (the helpers sit in the two upstream-origin modules). |
+| Adapter shape | Server: fallback and error replies of `/openai/count` (total and per message), `/openai/encode` and the `/*/encode` routes carry `estimated`; exact replies keep upstream's shape. Client: `parseServerTokenCount()` accepts only finite non-negative counts; an estimated or malformed reply is returned as a fallback count and never cached; a server-flagged estimate is remembered in memory for `ESTIMATED_TOKEN_COUNT_TTL_MS` under the key of the real cache, never in IndexedDB; a failed request is not remembered. Return values and the sync or async nature of each exported function stay. |
+| Protecting tests | `tests/tokenizer-estimated-cache.test.js` (client cache, memo, HTTP flow); `tests/perf-hot-apis-and-lazy-routers.test.js` (reply shape); `tests/tokenizers-openai-count-fallback.test.js`; `tests/tokenizer-cache-priming.test.js`; `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:frontend-budgets`, `npm run check:server-types`, every tokenizer suite, full unit suite, Node and Bun live boots. |
+| Rollback path | Remove the `estimated` fields from the marked replies in `src/endpoints/tokenizers.js`. In `public/scripts/tokenizers.js`, restore `Number()` parsing, remove `callTokenizerWithMeta()`, the `syncMeta` argument and the memo, and cache every count as upstream does. Drop `tests/tokenizer-estimated-cache.test.js`. |
+| Last reviewed | 2026-12-09, follow-ups of PR #1115. |
+| Owner | Frontend runtime integrator. |
 
 ### `src/endpoints/stable-diffusion.js` - provider image URL downloads and upstream error forwarding
 
@@ -4339,141 +4924,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
 
-### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/extensions/vectors/index.js` [`llamacpp_model` setting, `#vectors_llamacpp_model` binding, `body.model`]; `public/scripts/extensions/vectors/settings.html` [`#vectors_llamacpp_model` label and input]; `src/endpoints/vectors.js` [`getSourceSettings()` `llamacpp` case, `getLlamaCppBatchVector` calls]; `src/vectors/llamacpp-vectors.js` [`getLlamaCppBatchVector`, `getLlamaCppVector`]. None carries a `SillyBunny:` marker. |
-| Area | Vector Storage extension and embeddings backend: optional model ID for llama.cpp router-mode servers. |
-| Divergence reason | Early port of upstream SillyTavern PR #6171, so router-mode llama.cpp embedding servers receive a model ID. The added lines equal upstream's; the one difference is that `getLlamaCppVector` stays `createSingleVectorFn(getLlamaCppBatchVector)`, which forwards `model` and `directories` through rest arguments. |
-| Target seam | `getLlamaCppBatchVector()` and `getLlamaCppVector` (`createSingleVectorFn`) in `src/vectors/llamacpp-vectors.js`; `getSourceSettings()` in `src/endpoints/vectors.js`; `#vectors_llamacpp_model`. |
-| Adapter shape | `llamacpp_model: ''` in the vector settings; `#vectors_llamacpp_model` bound in `#llamacpp_vectorsModel`; `body.model` forwarded through `src/endpoints/vectors.js` into `getLlamaCppBatchVector(texts, apiUrl, model, directories)`, sending `model: model \|\| undefined`, so a blank model leaves the request body and index folder unchanged; `createSingleVectorFn(getLlamaCppBatchVector)` export kept. `tests/fixtures/settings-inventory.json` lists the input. |
-| Protecting tests | `tests/llamacpp-vectors.test.js` (request body, index folder, route); `tests/unit/settings-inventory.test.js`. |
-| Validation | No date recorded: root and `tests/` lint; `npm run test:unit -- llamacpp-vectors.test.js unit/settings-inventory.test.js`; `npm run check:frontend-budgets`. |
-| Rollback path | Remove `llamacpp_model` and the binding, the label and input, the `model` forwarding in the two server files, the `settings-inventory.json` entry and the model test cases. Saved vector settings stay compatible; an index folder created for a model ID stays on disk. At the sync that brings ST #6171, keep `createSingleVectorFn`. |
-| Last reviewed | 2026-11-28, PR #1062 review. |
-| Owner | Built-in extensions and server compatibility integrator. |
-
-### `default/config.yaml`, `src/config-init.js`, `src/middleware/hostWhitelist.js`, `src/server-main.js` and `Remote-Link.cmd` - default host whitelist and CORS origin hardening
-
-| Field | Value |
-| --- | --- |
-| File | `default/config.yaml` [`hostWhitelist.enabled: true`, `cors.origin: []`, comments]; `src/config-init.js` [`addMissingConfigValues`, `hostWhitelist.enabled` preservation block]; `src/middleware/hostWhitelist.js` [`hostWhitelistEnabled` fallback and `'boolean'` converter]; `src/server-main.js` [`cors.origin` fallback and `"null"` warning]; `Remote-Link.cmd` [`cloudflared.exe` line] |
-| Area | Server security defaults: host header validation, default CORS origins, config upgrade, Cloudflare Quick Tunnel launcher. |
-| Divergence reason | Early port of upstream SillyTavern PR #6162 (still open upstream). SillyBunny adds three things: an existing `config.yaml` without `hostWhitelist.enabled` keeps the check off; `Remote-Link.cmd` passes `--http-host-header localhost:4444` so a Quick Tunnel passes the check; the `'boolean'` converter lets the environment variable turn the check off. |
-| Target seam | `addMissingConfigValues()` in `src/config-init.js`; `hostWhitelistMiddleware` in `src/middleware/hostWhitelist.js`; CORS setup in `src/server-main.js`; `Remote-Link.cmd`. |
-| Adapter shape | `default/config.yaml` sets `hostWhitelist.enabled: true` and `cors.origin: []`. `hostWhitelist.js` falls back to `true` with the `'boolean'` converter. `config-init.js` sets `hostWhitelist.enabled: false` before `_.defaultsDeep` for an existing object config without the key; an empty or comment-only file gets the defaults. `server-main.js` defaults `cors.origin` to `[]`, normalises it to an array and warns when it lists `"null"`. `Remote-Link.cmd` appends `--http-host-header localhost:4444`. Environment variables `SILLYTAVERN_HOSTWHITELIST_ENABLED` and `SILLYTAVERN_HOSTWHITELIST_HOSTS` override the file. |
-| Protecting tests | `tests/config-init.test.js`; `tests/config-key-migration.test.js`; `tests/middleware-host-whitelist.test.js`; `tests/host-whitelist-enabled-switch.test.js`. |
-| Validation | No date recorded: root and `tests/` lint; `npm run test:unit -- config-init.test.js config-key-migration.test.js middleware-host-whitelist.test.js host-whitelist-enabled-switch.test.js`; hand check on Bun and Node.js. |
-| Rollback path | Restore `hostWhitelist.enabled: false` and `cors.origin: ["null"]` in `default/config.yaml`, remove the preservation block, restore `false` in `hostWhitelist.js` and `getConfigValue('cors.origin', 'null')` without the warning, remove the `Remote-Link.cmd` flag, revert the tests. At the sync that brings ST #6162, keep the preservation block, the flag and the `'boolean'` converter. |
-| Last reviewed | 2026-11-28, PR #1064 review. |
-| Owner | Server runtime and security integrator. |
-
-### `public/script.js`, `public/scripts/extensions.js`, and `public/scripts/browser-fixes.js` - mobile 60 FPS drawer, menu-sheet, and viewport-reset fast paths
-
-| Field | Value |
-| --- | --- |
-| File | `public/script.js` [`.inline-drawer-toggle` click handler, `showMenu()` and `hideMenu()` for `#options`]; `public/scripts/extensions.js` [`#extensionsMenuButton` and outside-click handlers]; `public/scripts/browser-fixes.js` [`resetTransientViewportPosition()`, `scheduleDocumentScrollReset()`, `focusout` handler] |
-| Area | Mobile responsiveness: inline drawers, `#options` and `#extensionsMenu` sheets, `focusout` viewport reset. |
-| Divergence reason | Upstream's `.slideToggle()` forces layout every frame, its `#options` and `#extensionsMenu` handlers run `.fadeIn()`, `.fadeOut()` and `Popper.update()` while `sheet-gestures.js` shows them as bottom sheets, and `browser-fixes.js` writes 11 empty inline styles and schedules a scroll reset on every `focusout`. SillyBunny skips that work. |
-| Target seam | `showMenu()` and `hideMenu()` and the `.inline-drawer-toggle` handler in `public/script.js`; `#extensionsMenuButton` handlers in `public/scripts/extensions.js`; `scheduleDocumentScrollReset()` and `resetTransientViewportPosition()` in `public/scripts/browser-fixes.js`. |
-| Adapter shape | `script.js`: `.inline-drawer-toggle` uses instant `.show()` and `.hide()` plus a 180 ms WAAPI `opacity` and `transform` reveal (skipped under reduced motion); `#options` on `(max-width: 768px), (max-height: 360px)` uses `.stop(true, true).css({ display: 'flex', opacity: '' })` and `.css('display', 'none')` without `optionsPopper.update()`. `extensions.js`: the same `.css('display', ...)` fast path for `#extensionsMenu`. `browser-fixes.js`: each of the 11 inline style clears in `resetTransientViewportPosition()` runs only `if (style[property])`; `focusout` from non-editable targets skips `scheduleDocumentScrollReset()`. |
-| Protecting tests | `tests/browser-fixes-viewport.test.js`; `tests/mobile-shell-lifecycle-wiring.test.js`; `tests/composer-menu-sheets.e2e.js`; `tests/sillybunny-mobile-overlays.e2e.js`. |
-| Validation | No date recorded: root and `tests/` lint, `npm run test:unit`, `npm run check:frontend-budgets`, affected Playwright specs, mobile frame-rate sweeps. |
-| Rollback path | Revert the marked hunks in the three files. No saved data, locale file or settings key changes. |
-| Last reviewed | 2026-11-30, mobile 60 FPS sweep. |
-| Owner | Mobile shell and UI performance maintainer. |
-
-### `public/scripts/browser-fixes.js` and `public/index.html` - mobile visual-viewport pan anchor and stylesheet cache keys
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/browser-fixes.js` [`resetDocumentScroll()`, `resetTransientViewportPosition()`, `visualViewport` offset checks]; `public/index.html` [`?v=` keys of `sillybunny-tabs.css`, `sillybunny-mobile-shell.css`, `sillybunny-mobile-navigation.css`] |
-| Area | Mobile viewport anchoring under `interactive-widget=resizes-visual` when text selection pans `visualViewport.offsetTop`. |
-| Divergence reason | With `interactive-widget=resizes-visual`, dragging a selection handle in `#send_textarea` can pan `visualViewport.offsetTop` while document scroll stays 0, and upstream's resets return early. SillyBunny checks the visual-viewport offsets, and bumps stylesheet keys so service workers do not serve stale shell sheets. |
-| Target seam | `resetDocumentScroll()` and `resetTransientViewportPosition()` in `public/scripts/browser-fixes.js`; the fork stylesheet `?v=` links in `public/index.html`. |
-| Adapter shape | `browser-fixes.js`: `window.visualViewport?.offsetTop` and `offsetLeft` are checked before `window.scrollTo(0, 0)` is skipped on `focusout` or `{ restoreScroll: true }` resets. `index.html`: the `?v=` key of each of the three shell stylesheets changes with that sheet's edits. |
-| Protecting tests | `tests/browser-fixes-viewport.test.js`; `tests/mobile-firefox-selection-viewport.e2e.js`; `tests/mobile-ios26-keyboard-layout.e2e.js`; `tests/mobile-shell-lifecycle-wiring.test.js`. |
-| Validation | No date recorded: root and `tests/` lint, `npm run check:frontend-budgets`, `node scripts/audit-design-rules.js --check`, listed Jest suites and the two Playwright viewport specs. |
-| Rollback path | Revert the `visualViewport` offset checks in the two functions, restore the previous `?v=` keys if the paired CSS edits roll back, remove the two visual-viewport cases in `tests/browser-fixes-viewport.test.js`, and drop `tests/mobile-firefox-selection-viewport.e2e.js`. No saved data changes. |
-| Last reviewed | 2026-11-30, mobile Firefox text-selection viewport fix. |
-| Owner | UI shell and mobile integrator. |
-
-### `public/scripts/browser-fixes.js` and `public/index.html` - Android APK host IME keyboard inset guard and stylesheet cache keys
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/browser-fixes.js` [`wouldResetHideFocusedEditable()`, `subscribeViewport()` callback, `getHostKeyboardInset` import]; `public/index.html` [`?v=` keys of `sillybunny-theme.css` and `sillybunny-message-actions.css`] |
-| Area | Mobile viewport anchoring with the Android APK host IME inset (`--sb-keyboard-inset`). |
-| Divergence reason | The APK keeps the WebView at `systemBars ∪ displayCutout` and streams IME height as `host-ime` events, which avoids per-frame relayout. Without the guard, `browser-fixes.js` treats the `host-ime` height change after `focusout` as a funky viewport (`position = 'fixed'`) and ignores host insets. |
-| Target seam | `wouldResetHideFocusedEditable()` and the `subscribeViewport()` callback in `public/scripts/browser-fixes.js`; the fork stylesheet `?v=` links in `public/index.html`. |
-| Adapter shape | `browser-fixes.js`: `getHostKeyboardInset()` folds into the visible-height check of `wouldResetHideFocusedEditable()`; on `meta?.types?.has('host-ime')` the callback updates `lastViewportHeight` without running `applyPositionFix()`. `index.html`: the `?v=` keys of `sillybunny-theme.css` and `sillybunny-message-actions.css` change with their edits, so bottom sheets get `--sb-keyboard-inset`. |
-| Protecting tests | `tests/android-host-bridge.test.js`; `tests/browser-fixes-viewport.test.js`; `tests/unit/stylesheet-cache-keys.test.js`; `tests/perf-viewport-template-tabs-split.test.js`; `android/app/src/test/java/io/github/sillybunnyteam/sillybunny/web/WebHostBridgeTest.kt`; `WebHostInsetsTest.kt`; `WebShellTest.kt` (same folder). |
-| Validation | No date recorded: root ESLint, `npm run check:frontend-budgets`, `check:design-rules`, `check:frontend-contracts`, Jest suites, Playwright mobile specs, Gradle `:app:testDebugUnitTest :app:lintDebug`. |
-| Rollback path | Revert the marked hunks in `browser-fixes.js`, restore the previous `?v=` keys with the paired `--sb-keyboard-inset` CSS rules, and revert `WebHostInsets.kt` and `WebScreen.kt` to `WindowInsets.safeDrawing`. No saved data changes. |
-| Last reviewed | 2026-12-01, Android APK host IME insets. |
-| Owner | Android APK and mobile shell maintainer. |
-
-### `public/scripts/utils.js` - `runAfterAnimation()` waits for the control's own `animationend`
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/utils.js` [`runAfterAnimation`] |
-| Area | Popup opening and exit: `Popup.show()` and `Popup.#hide()` in `public/scripts/popup.js` call it on the `<dialog>`. |
-| Divergence reason | Upstream resolves on any `animationend` that reaches the control, and the event bubbles. A descendant's earlier animation (the Extensions manager's delayed spinner) ended the dialog's opening phase early, so `onOpen` ran while the dialog's own animation still ran. |
-| Target seam | `runAfterAnimation()` in `public/scripts/utils.js`; no SillyBunny module owns it, because every popup goes through it. |
-| Adapter shape | The `animationend` listener ignores events whose `target` is not the control, removes itself and clears the 500 ms fallback timer when the wait ends, and keeps the fallback. A `::backdrop` animation still counts, because its event targets the dialog. The only callers are the two in `popup.js`; both pass the dialog. |
-| Protecting tests | `tests/unit/run-after-animation.test.js`; `tests/utility-dialog-first-paint.e2e.js`; `tests/destructive-first-paint.e2e.js`. |
-| Validation | 2026-11-30: the two first-paint specs in the WebKit, Chromium and Firefox configs; `npm run lint`, `npm run lint --prefix tests`, `npm run test:unit`, `npm run check:frontend-budgets`. |
-| Rollback path | Restore the upstream `Promise.race` body of `runAfterAnimation()` and remove `tests/unit/run-after-animation.test.js`. No persisted setting or data format changes. |
-| Last reviewed | 2026-11-30. |
-| Owner | Dialog surfaces integrator. |
-
-### `public/scripts/secrets.js` - API Key Manager Window, View Hidden API Keys Window, and Add/Rename Secret sub-dialogs
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/secrets.js` [lazy adapter import `loadSecretKeyManagerAdapter`; `openKeyManagerDialog` (adapter creation, Add Secret options and `onClose`, `adapter.dialogOptions()`, Rename Secret options, `adapter.decorateRow()`, scroll handling and `adapter.onRendered()` in `renderSecretsList()`); `viewSecrets` (`buildSecretsViewer()`, `viewer.dialogOptions()`)] |
-| Area | API Key Manager Window, View Hidden API Keys Window, Add Secret Dialog, Rename Secret Alert. |
-| Divergence reason | The API Key Manager, View Hidden API Keys, Add Secret and Rename Secret surfaces follow the shared Window and Dialog patterns: boxed rows with Copy, live search and an action menu. The adapters load on demand, so startup and non-DOM tests carry no UI imports. |
-| Target seam | `public/scripts/sillybunny-editor/adapters/secret-key-manager-dialog.js` (`loadSecretKeyManagerStyles`, `createSecretKeyManagerAdapter`, `adaptAddSecretOptions`, `adaptRenameSecretOptions`, `buildSecretsViewer`); `public/css/sillybunny-secrets-manager.css` (deferred). |
-| Adapter shape | `secrets.js` keeps the upstream templates (`secretKeyManager.html`, `secretKeyManagerListItem.html`), `public/css/secrets.css`, `/api/secrets/*` and secret isolation unchanged. It lazy-loads `secret-key-manager-dialog.js` and `sillybunny-secrets-manager.css` on demand, so startup and non-DOM tests carry no UI imports. Marked blocks call `createSecretKeyManagerAdapter()` for the key manager rows, `adaptAddSecretOptions()` and `adaptRenameSecretOptions()` for the sub-dialogs, and `buildSecretsViewer()` for the viewer; the seam owns the layout. |
-| Protecting tests | `tests/unit/secret-key-manager-dialog-adapter.test.js`; `tests/unit/axe-baseline.test.js`; `tests/unit/copy-baseline.test.js`; `tests/libadwaita-surface-layers-css.test.js`; `tests/window-dialogs.e2e.js`; `tests/window-content-dialogs.e2e.js`; `tests/utility-dialogs.e2e.js`; `tests/destructive-first-paint.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/audit/surface-audit.e2e.js`. |
-| Validation | 2026-12-01: root and `tests/` lint, `npm run check:design-rules`, `check:frontend-contracts`, `check:frontend-budgets`, `npm run test:unit`, Chromium dialog e2e specs, `tests/audit/surface-audit.e2e.js` on the three secrets surfaces. |
-| Rollback path | Remove the lazy `loadSecretKeyManagerAdapter` import and the marked blocks in `openKeyManagerDialog` and `viewSecrets` that call `createSecretKeyManagerAdapter()`, `adaptAddSecretOptions()`, `adaptRenameSecretOptions()` and `buildSecretsViewer()`. Delete the adapter, `sillybunny-secrets-manager.css` and their tests. |
-| Last reviewed | 2026-12-01. |
-| Owner | UI overhaul integrator. |
-
-### `src/users.js`, `src/endpoints/chats.js`, `src/endpoints/characters.js`, `Start.bat` and `start.sh` - Windows `libuv < 1.51` file identity, Windows compile cache folder rule, and `node-development` `--include=dev`
-
-| Field | Value |
-| --- | --- |
-| File | `src/users.js`, `src/endpoints/chats.js` and `src/endpoints/characters.js` [`file-identity.js` import and the `dev`/`ino` comparisons; `trySaveChatLocked` in `chats.js`; `isSameFile` in `characters.js`]; `Start.bat` and `start.sh` [`--include=dev` on `npm ci` and `npm install`]; `Start.bat` [`NODE_COMPILE_CACHE` capture-and-clear, `:warn_ignored_compile_cache`] |
-| Area | Windows file identity on `libuv < 1.51`, Windows `NODE_COMPILE_CACHE` rule, `node-development` dependency install. |
-| Divergence reason | Windows `libuv < 1.51` can leave `st_dev === 0` on path-based `stat`, so strict `dev` checks reject chat saves and backups. A Windows `NODE_COMPILE_CACHE` outside `%USERPROFILE%` may be writable by other users. `NODE_ENV=production` makes `npm` omit dev dependencies unless `--include=dev` is passed. |
-| Target seam | `src/file-identity.js` (`hasWindowsPathStatZeroDev`, `runtimeHasZeroPathStatDev`, `sameFileDev`, `sameFileIdentity`); `src/durable-file-write.js`; `isReliablePathStatTuple()` in `src/chat-io-fastpath.js`; `src/chat-recovery.js`; `src/endpoints/chat-archive.js`; Windows branch of `enableNodeCompileCache()` in `src/node-compile-cache.js`; `Start-Node.bat`. |
-| Adapter shape | All `fstat`, `lstat` and identity-record `dev`/`ino` comparisons in the three server files and in `src/durable-file-write.js` delegate to `src/file-identity.js` (strict `dev === dev`, except Windows `libuv < 1.51` when one side is `0` or `0n` and `ino` is non-zero and equal); `isSameFile` also checks drive root and `birthtimeNs`; `trySaveChatLocked` keeps `activeFileStats.dev` on cross-device symlinks. `Start.bat` and `Start-Node.bat` capture `NODE_COMPILE_CACHE` into `SILLYBUNNY_REQUESTED_COMPILE_CACHE`, clear it before Node.js runs, set the default folder and print one notice when the value differed. `Start.bat`, `Start-Node.bat` and `start.sh` pass `--include=dev` for `node-development`. |
-| Protecting tests | `tests/file-identity.test.js`; `tests/perf-startup-webpack-version.test.js`; `tests/perf-cross-platform-launchers.test.js`; `tests/launcher-path-legs.test.js`; `tests/start-node-bat-syntax.test.js`; `tests/sillybunny-launcher-smol.test.js`; `tests/util-write-atomic-fallback.test.js`; `tests/chat-save-fastpath-differential.test.js`; `tests/perf-prebuilt-lib-and-zip.test.js`; `tests/sillybunny-chats-archive.test.js`. |
-| Validation | 2026-12-02: focused unit suites on Linux, root and `tests/` lint, a boot under Node.js and Bun; Windows-only cases run in CI's Windows unit job. |
-| Rollback path | Restore direct `dev`/`ino` checks in the touched server files; remove `src/file-identity.js`, `isReliablePathStatTuple()` and `tests/file-identity.test.js`; restore the previous `platform === 'win32'` short-circuit in `src/node-compile-cache.js`; remove the capture-and-clear step, `:warn_ignored_compile_cache` and `--include=dev` from the launchers; revert the companion test changes. No stored data or config schema changes. |
-| Last reviewed | 2026-12-02. |
-| Owner | Server runtime, cross-platform launchers, and data-integrity integrator. |
-
-### `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/shared.js`, `public/scripts/openai.js` and `public/scripts/slash-commands.js` - duplicate profile key rotation and LinkAPI model switching
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/extensions/connection-manager/index.js` [`applyConnectionProfile()`]; `public/scripts/extensions/shared.js` [`ConnectionManagerRequestService.sendRequest()`]; `public/scripts/openai.js` [`rebuildModelIdSearchControl()`, `saveModelList()`, `toggleChatCompletionForms()`, `#linkapi_model_id` `input` binding]; `public/scripts/slash-commands.js` [`getModelOptions()` (`modelSelectMap`, `optionsId`), `setApiUrlCallback()`] |
-| Area | Connection Manager profile application across API keys, LinkAPI model controls, `/model`, `/api-url`, LinkAPI region forwarding. |
-| Divergence reason | Upstream `rotateSecret()` does not await the status fetch, so `/model` runs against the previous key's options and picks a stale model. For LinkAPI, `getModelOptions()` used the wrong control, `rebuildModelIdSearchControl()` deleted the dynamic optgroup, and `/api-url` and `sendRequest()` omitted `linkapi_endpoint`. |
-| Target seam | `public/scripts/sillybunny-connection-state.js` (`waitForPendingStatusCheck`, `isStatusCheckPending`); `public/scripts/sillybunny-model-options.js` (`getInputOptionsFromSelect()`); `LINKAPI_ENDPOINT` in `public/scripts/linkapi-utils.js`. |
-| Adapter shape | `applyConnectionProfile()` awaits `waitForPendingStatusCheck({ timeoutMs: 5000, signal: spinner.abortController.signal })` before `model` and warns once on timeout. `getModelOptions()` maps `chat_completion_sources.LINKAPI` to input `linkapi_model_id` with `optionsId: 'model_linkapi_select'` and lists options through `getInputOptionsFromSelect()`. `setApiUrlCallback()` and `sendRequest()` read and write `linkapi_endpoint`. `rebuildModelIdSearchControl()` keeps `control.dynamicGroupId` on `From API` optgroups. `saveModelList()` and `toggleChatCompletionForms()` refresh LinkAPI through `refreshModelIdSearchControlsForSource()` without clobbering `oai_settings.linkapi_model`. `$('#linkapi_model_id').on('input')` calls `onModelChange.call(this)`. |
-| Protecting tests | `tests/connection-profile-key-model-switch.e2e.js`; `tests/unit/sillybunny-connection-state.test.js`; `tests/unit/sillybunny-model-options.test.js`; `tests/connection-manager-profile-save.test.js`; `tests/connection-profile-request-fields.test.js`; `tests/openai-status-reconnect.test.js`. |
-| Validation | 2026-12-01: `npm run lint`, `npm run lint` in `tests/`, `npm run check:frontend-budgets`, `npm run test:unit`, e2e `connection-profile-key-model-switch`, `connection-profile-change-notice`, `connection-manager-dialogs`. |
-| Rollback path | Remove `waitForPendingStatusCheck` from `connection-manager/index.js` and its helpers from `sillybunny-connection-state.js`; revert the LinkAPI changes in `/model`, `/api-url`, `ConnectionManagerRequestService`, `rebuildModelIdSearchControl()`, `saveModelList()`, `toggleChatCompletionForms()` and the `#linkapi_model_id` binding; delete the e2e spec and added unit cases. Saved profiles stay compatible. |
-| Last reviewed | 2026-12-01. |
-| Owner | Built-in extensions and API compatibility integrator. |
-
 ### `public/scripts/slash-commands.js` - `/model` for Azure OpenAI, Gemini Interactions and KoboldCpp
 
 | Field | Value |
@@ -4488,156 +4938,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the four rows, `exactOnly` and the wait; profiles that hold a model stay valid, and `/model` answers as before for these backends. |
 | Last reviewed | 2026-12-10, model of four backends in profiles. |
 | Owner | Built-in extensions and API compatibility integrator. |
-
-### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/power-user.js` - Undo after Update, unsaved-changes guards, and kept profile values
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/extensions/connection-manager/index.js` [four marked imports; `CONNECT_API_MAP` in the `script.js` import; `updateSelectedProfile()` inside `init()` in place of the Update handler body; `registerProfileDirtySource()` and `watchKeptValues()` calls; keep and restore hooks in the picker `change` listener; `/profile` `<None>` branch; Reload handler (`prepareProfileReload()`, `commitProfileReload()`, `offerProfileReloadUndo()`); `noteUserSwitch()` in the Create handler; `noteScriptedProfileCreated()` in `/profile-create`]; `public/scripts/power-user.js` [`buildCustomCssAiPopup()` preselects `''`; `handleCustomCssAiWandClick()` marks the wand busy and calls `resolveCustomCssAIRequestProfile()`] |
-| Area | Connection profile Update, unsaved-changes guards, Reload, and Custom CSS AI profile choice. |
-| Divergence reason | Upstream's Update overwrites the saved profile at once and confirms with a 1.5-second toast, with no way back. A switch or Reload also overwrites unsaved profile values silently. SillyBunny offers Undo, asks first, keeps a script's unsaved values, and resolves the Custom CSS AI profile against the live connection. |
-| Target seam | `public/scripts/extensions/connection-manager/profile-update-undo.js`, `profile-dirty-state.js`, `profile-dirty-read.js`, `profile-kept-values.js` and `profile-kept-notices.js`; `public/scripts/sillybunny-connections-panel.js`; `public/scripts/sillybunny-custom-css-ai.js`. |
-| Adapter shape | `updateSelectedProfile()` holds the Update code, ignores overlapping calls, rolls the record back when saving fails, and hands the toast to `offerProfileUpdateUndo()`. `registerProfileDirtySource()` lends Update's read, the apply state, `main_api`, `CONNECT_API_MAP`, `saveSelected` and `applyValues`. A scripted `/profile` keeps unsaved values and restores them only on scripted return, before `CONNECTION_PROFILE_LOADED`; a user pick calls `noteUserSwitch()`. Reload reads unsaved values before it counts its sequence and offers Undo when it overwrote them. `power-user.js` preselects `''`, marks the wand busy and resolves the profile once. |
-| Protecting tests | `tests/unit/connection-profile-update-undo-wiring.test.js` (Update, Undo, overlapping calls); `tests/unit/connection-profile-dirty-state-wiring.test.js` (dirty source); `tests/unit/connection-profile-kept-values-wiring.test.js` (scripted switch, Reload, Create); `tests/unit/connection-profile-change-notice-wiring.test.js`; `tests/theme-custom-css-import.test.js` (wand busy, profile resolved once); `tests/connection-profile-change-notice.e2e.js` (Update Undo, Reload Undo, scripted round trip). |
-| Validation | 2026-12-06: root and `tests/` lint, full unit suite, `check:frontend-budgets`, `connection-profile-change-notice`, `sillybunny-connections-layout` and `pull-to-reload` E2E specs. |
-| Rollback path | In `index.js`, remove the four helper imports, `CONNECT_API_MAP` from the `script.js` import, `registerProfileDirtySource()`, `watchKeptValues()` and the picker, `/profile`, Create and Reload hooks; move `updateSelectedProfile()` back into the Update handler with `toastr.success('Connection profile updated', '', { timeOut: 1500 })`. In `power-user.js`, restore `resolveCustomCssAIProfile()`. No saved profile changes format. |
-| Last reviewed | 2026-12-06, branch `feat/connection-profile-update-undo`. |
-| Owner | UI overhaul integrator. |
-
-### `Update-Instructions.txt` - removed
-
-| Field | Value |
-| --- | --- |
-| File | `Update-Instructions.txt` [deleted]. |
-| Area | Repository documentation for users. |
-| Divergence reason | `docs/INSTALLATION.md` owns the update instructions, and the file repeated them. The maintainer decided on 2026-12-06 to remove it. |
-| Target seam | `docs/INSTALLATION.md`, section "Updating". |
-| Adapter shape | None: the file is absent. At an upstream sync that changes it, keep the deletion. |
-| Protecting tests | None. |
-| Validation | 2026-12-08: `git grep "Update-Instructions"` finds only `docs/UPSTREAM-TOUCH-LEDGER.md`; document link checks pass. |
-| Rollback path | Restore the file from the commit before its removal with `git checkout <commit>^ -- Update-Instructions.txt`. |
-| Last reviewed | 2026-12-08. |
-| Owner | Documentation maintainer. |
-
-### `public/scripts/world-info.js` and `src/endpoints/characters.js` - card records of imported lorebooks
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/world-info.js` [`world-info-character-book.js` import; `getWIOriginalDataIndex()`; `createCardRecord()`; `duplicateWorldInfoEntry()` target-slot guard; `repairCardRecords()` calls in `loadWorldInfo()`, `mergeWorldInfoData()`, `saveWorldInfo()`, `replaceWorldInfoData()`, `renameWorldInfo()`, `importWorldInfo()`; record filter in `convertCharacterBook()`]; `src/endpoints/characters.js` [`world-info-character-book.js` import; `charaFormatData()`] |
-| Area | World Info imported lorebooks: card records, the UID map and the card's lorebook. |
-| Divergence reason | Upstream looks for a card record by `uid` while records carry `id`, so it never updates one. SillyBunny keeps `originalData` with card IDs and a UID map. Each entry then needs its own record, and no slot may be empty, or the card loses entries or keeps old text. |
-| Target seam | `public/scripts/world-info-character-book.js` (`findCardRecordIndex()`, `repairCardRecords()`, `buildCardEntries()`, `serializeWorldInfoEntry()`, `WORLD_INFO_POSITIONS`), imported by both files. |
-| Adapter shape | `getWIOriginalDataIndex()` returns `findCardRecordIndex(data, uid)`. `createCardRecord()` clones `serializeWorldInfoEntry()` with a given card ID. The browser calls `repairCardRecords(data, createCardRecord)` after a load, an import and a merge, and before a save (on a clone), a replace and a rename. `mergeWorldInfoData()` keeps only plain records first. `convertCharacterBook()` drops card entries that are not objects. `duplicateWorldInfoEntry()` checks the target slot. `charaFormatData()` repairs a copy of the book and writes `buildCardEntries()` into `data.character_book`. |
-| Protecting tests | `tests/world-info-character-book.test.js` (lookup, repair, card entries, import of `null` records); `tests/world-info-save.test.js` (merge, save, load, duplicate); `tests/world-info-editor-model.test.js` (editor state); `tests/pathfinder-entry-manager.test.js` (`splitEntry()`). |
-| Validation | 2026-12-07: root and `tests/` ESLint, focused Jest suites, full unit suite, `check:frontend-budgets`, `tests/world-info-editor.e2e.js` and `tests/frontend/WorldInfoActivation.e2e.js` on Bun, the second also on Node.js. |
-| Rollback path | Remove the `repairCardRecords()` calls and write the object records into the card in `charaFormatData()` in place of `buildCardEntries()`. Keep the record filters, or a merge saves `null` records again. No saved data changes format. |
-| Last reviewed | 2026-12-07, PR #1109 (issue #1108). |
-| Owner | World Info and shell integrator. |
-
-### `package.json` - security dependency floors and top-level Zod v4 override
-
-| Field | Value |
-| --- | --- |
-| File | `package.json` [`@jimp/*` `^1.7.0`; `dompurify` `^3.5.0`; `devDependencies.terser` `^5.51.4`; `overrides.zod` `^4.6.7`] |
-| Area | Root package dependency ranges and top-level override for Zod v4. |
-| Divergence reason | Security advisories affect `dompurify` below `3.5.0`, `terser` below `5.51.3`, and `zod` below `4.6.6`. `@jimp/*` `1.7.0` migrates Jimp to Zod v4 without Jimp API changes, and a top-level `zod` override prevents npm from nesting duplicate Zod copies under each `@jimp/*` package. |
-| Target seam | `package.json`, `package-lock.json`, `bun.lock` (`lockfileVersion: 1`), `tests/package-lock.json` (`ws` `8.23.1`). |
-| Adapter shape | All 22 `@jimp/*` entries declare `^1.7.0`, `dompurify` declares `^3.5.0`, `devDependencies.terser` declares `^5.51.4`, and top-level `overrides` adds `"zod": "^4.6.7"`. Both lock files stay synchronised via npm resolution and `bun pm migrate` with `"lockfileVersion": 1`. |
-| Protecting tests | `tests/transformers-image.test.js` (Jimp decode); `tests/npm-settings.test.js` (`.npmrc` parity); `npm audit` and `bun audit` (0 high or critical). |
-| Validation | 2026-12-09: `npm audit`, `bun audit`, `bun install --frozen-lockfile`, `npm run build:lib`, `npm run check:server-types`, `npm run lint`, Node and Bun Jimp checks. |
-| Rollback path | Restore previous `@jimp/*`, `dompurify`, `terser` ranges and remove `overrides.zod` in `package.json`, then regenerate `package-lock.json` and `bun.lock`. No user data format changes. |
-| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
-| Owner | Dependencies and security integrator. |
-
-### `src/endpoints/characters.js`, `src/endpoints/chats.js`, `src/endpoints/users-public.js`, `src/endpoints/users-private.js`, and `src/endpoints/users-admin.js` - direct-child path containment and auth rate-limit hardening
-
-| Field | Value |
-| --- | --- |
-| File | `src/endpoints/characters.js` [`resolveCharacterAvatarPath()`, `resolveDirectChildDirectory()`, `resolveCharacterChatsPath()`, `getPngName()`, `getPreservedName()`, route containment, `POST /create` plain text, static log format]; `src/endpoints/chats.js` [`resolveCharacterChatsDirectory()`, `createChatRecoveryTarget()`, `/search` and sibling routes, static log format]; `src/endpoints/users-public.js` [`/recover-step2` probe consumption and `>=` check]; `src/endpoints/users-private.js` [`/reset-step1` and `/reset-step2` `>=` checks]; `src/endpoints/users-admin.js` [`slugify()` trim regex] |
-| Area | Character and chat path containment, create response type, and auth rate-limit enforcement. |
-| Divergence reason | Stripping `.png` from `...png` or `..png` re-exposes dot stems that escape into `chats/` or `userRoot` on rename and search. Unauthenticated `/recover-step2` probes bypassed `recoverLimiter`, and `>` lockout checks in `users-private.js` let exhausted clients verify one more reset code. |
-| Target seam | `resolveCharacterAvatarPath()` and `resolveCharacterChatsPath()` in `src/endpoints/characters.js`; `resolveCharacterChatsDirectory()` in `src/endpoints/chats.js`. |
-| Adapter shape | `characters.js` re-sanitises after `.png` stripping in `getPngName()`, rejects dot stems in `getPreservedName()` and `resolveCharacterAvatarPath()`, enforces direct-child avatar and chat folders on every character route (`hasPathSeparator()` lets a backslash pass in an existing card file name and in a chat folder name off Windows), returns `text/plain` from `POST /create`, and uses static `'%s'` log strings. `chats.js` enforces strict child-directory containment on `/search` and sibling routes and uses static `'%s'` log strings. `users-public.js` consumes `recoverLimiter` on unknown or disabled handles in `/recover-step2` and checks `consumedPoints >= points`, as `users-private.js` does. `users-admin.js` trims single boundary hyphens. |
-| Protecting tests | `tests/security-path-and-auth-limits.test.js` (dot stems, containment, rate limits); `tests/character-names-with-backslash.test.js`; `tests/chat-folders-with-backslash.test.js`; `tests/hostile-file-names-characters.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/character-card-metadata-preservation.test.js`; `tests/users-rate-limits.test.js`; `tests/users-password-attempts.test.js`; `tests/util/hostile-file-names-routes.js`. |
-| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused security and hostile-filename Jest suites, full unit suite. |
-| Rollback path | Revert the `SillyBunny:` marked hunks in the five files and remove `tests/security-path-and-auth-limits.test.js` and the added `.png` dot-stem cases from `tests/util/hostile-file-names-routes.js`. No stored user data format changes. |
-| Last reviewed | 2026-12-10, backslash card chats on POSIX. |
-| Owner | Server security integrator. |
-
-### `src/endpoints/azure.js`, `src/endpoints/google.js`, `src/vectors/google-vectors.js`, `src/endpoints/backends/chat-completions.js`, `src/endpoints/openai.js`, `src/vectors/openai-vectors.js`, `src/endpoints/minimax.js`, `src/endpoints/stable-diffusion.js`, `src/endpoints/speech.js`, and `src/endpoints/horde.js` - provider URL validation and credential boundary guards
-
-| Field | Value |
-| --- | --- |
-| File | `src/endpoints/azure.js` [`/list`, `/generate` region]; `src/endpoints/google.js` [`getGoogleApiConfig()`, TTS model check]; `src/vectors/google-vectors.js` [batch model checks]; `src/endpoints/backends/chat-completions.js` [Vertex, Azure, Workers AI ID]; `src/endpoints/openai.js` [OpenRouter proxy guard, Chutes subdomain, Workers AI ID]; `src/vectors/openai-vectors.js` [Chutes subdomain]; `src/endpoints/minimax.js` [`apiHost` allowlist]; `src/endpoints/stable-diffusion.js` [provider segments, Workers AI ID, safe replies]; `src/endpoints/speech.js` [ElevenLabs IDs, linear data-URI parse]; `src/endpoints/horde.js` [`taskId` check, static log format] |
-| Area | Provider outbound URL validation, secret boundaries, speech data-URI parsing, and safe response types. |
-| Divergence reason | Unvalidated caller regions, subdomains, hosts, and model or resource IDs interpolated into provider URLs could redirect stored API keys or OAuth tokens or traverse provider API paths. Speech voice uploads used a polynomial regex, and error strings defaulted to `text/html`. |
-| Target seam | `src/provider-url-validation.js` (`InvalidProviderParameterError`, `isSafeSubdomainLabel`, `isSafeVertexRegion`, `isSafePathSegment`, `encodeSafePathSegment`, `normalizeSafeMultiSegmentPath`). |
-| Adapter shape | Each provider route imports validators from `src/provider-url-validation.js` and rejects malformed regions, subdomains, hosts, deployment names, model paths, voice IDs, history IDs, or task IDs with HTTP 400 before attaching secrets or sending requests. `openai.js` skips `SECRET_KEYS.OPENROUTER` when `reverse_proxy` is set in `/caption-image`. `minimax.js` restricts `apiHost` to the three official MiniMax origins. `speech.js` validates `files` as an array and parses data URIs in linear time. `stable-diffusion.js` sends explicit `text/plain` for string error replies, and `horde.js` logs with `'%s'`. |
-| Protecting tests | `tests/security-ssrf-and-provider-urls.test.js` (validators, secret boundaries, provider traversal, linear data-URI parsing); `tests/google-api-base-url.test.js`; `tests/google-model-request.test.js`; `tests/stable-diffusion.test.js`; `tests/lower-risk-speech-contract.test.js`; `tests/provider-contract-chat-completions.test.js`. |
-| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused SSRF and provider Jest suites, full unit suite. |
-| Rollback path | Remove `src/provider-url-validation.js` imports and marked validation hunks in the ten files, restore prior response calls and speech regex, and remove `tests/security-ssrf-and-provider-urls.test.js`. No persisted config or user data changes. |
-| Last reviewed | 2026-12-09, `6258af6d4` (object replies back to `send()`). |
-| Owner | Server security integrator. |
-
-### `src/endpoints/content-manager.js`, `src/endpoints/search.js`, `src/endpoints/assets.js`, and `src/middleware/corsProxy.js` - Bun-safe untrusted fetch, import domain checks, and CORS proxy origin checks
-
-| Field | Value |
-| --- | --- |
-| File | `src/endpoints/content-manager.js` [`ImportUserError`, `parseChubUrl()`, Chub/Pygmalion/AICC/Perchance ID checks, `downloadGenericPng()`, `isHostMatchingDomain()`, hostname check, safe error reply]; `src/endpoints/search.js` [`assertValidVisitUrl()`, `/visit` `fetchUntrustedUrl()`]; `src/endpoints/assets.js` [`/download` `fetchUntrustedUrl()`]; `src/middleware/corsProxy.js` [HTTP(S) parse, `unmapIpv4Address()`, and normalized circular-origin guard] |
-| Area | Untrusted outbound URL fetches, content-import routing, asset downloads, and opt-in CORS proxy boundary. |
-| Divergence reason | Under Bun, `node-fetch` aliases built-in `fetch()` and ignores `options.agent`, bypassing `/visit`'s private-IP filter. Asset and generic card downloads fetched without redirect-hop checks, and substring host checks accepted lookalike domains. |
-| Target seam | `fetchUntrustedUrl()` and `isHostMatchingDomain()` in `src/provider-url-validation.js`; `requestWithNodeHttp()` in `src/external-media-import.js`; `getUntrustedRequestAgent()` in `src/private-request-filter.js`. |
-| Adapter shape | `search.js`, `assets.js`, and `content-manager.js` call `fetchUntrustedUrl()` so Bun routes through `requestWithNodeHttp()` and every redirect hop is validated. `search.js` keeps the strict `getUntrustedRequestAgent()`. `assets.js` and `downloadGenericPng()` in `content-manager.js` pass `allowPrivateAddresses: true`, because the operator whitelists their hosts (the shipped list has `localhost`) and the per-hop `isHostWhitelisted()` check is the boundary. `content-manager.js` validates Chub, Pygmalion, AICC, and Perchance IDs, checks domains with `isHostMatchingDomain()`, and returns generic plain text on unexpected errors via `ImportUserError`. `corsProxy.js` parses `new URL()`, requires `http:` or `https:`, and compares normalized origins including loopback aliases. |
-| Protecting tests | `tests/security-ssrf-and-provider-urls.test.js` (Bun/Node `fetchUntrustedUrl`, redirect hops, import IDs, CORS proxy); `tests/whitelisted-private-host-downloads.test.js` (whitelisted private host, redirect and non-whitelisted refusal, strict default); `tests/search-visit.test.js`; `tests/route-guards-scenarios.test.js`; `tests/hostile-file-names-content.test.js`; `tests/file-stamp-caches.test.js`. |
-| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, Jest suites, live Bun and Node.js loopback SSRF checks. |
-| Rollback path | Restore prior `fetch()` calls, substring checks, error forwarding, and `corsProxy.js` prefix check in the four files, and remove `tests/whitelisted-private-host-downloads.test.js`. Keep `src/provider-url-validation.js` while other routes use it. |
-| Last reviewed | 2026-12-09, `6258af6d4` (object replies back to `send()`). |
-| Owner | Server security integrator. |
-
-### `src/additional-headers.js`, `src/endpoints/tokenizers.js`, `src/prompt-converters.js`, `src/endpoints/extensions.js`, `src/endpoints/volcengine.js`, `src/endpoints/vectors.js`, `src/endpoints/image-metadata.js`, `src/endpoints/thumbnails.js`, and `src/server-main.js` - server input guards, explicit response types, safe redirects, and static log format strings
-
-| Field | Value |
-| --- | --- |
-| File | `src/additional-headers.js` [`headerGetters` own-property check]; `src/endpoints/tokenizers.js` [integer-array `ids` checks, `/openai/count` array guard]; `src/prompt-converters.js` [`convertClaudePrompt()` array guard]; `src/endpoints/extensions.js` [`/switch` string check, `text/plain` replies]; `src/endpoints/volcengine.js` [`text/plain` error replies]; `src/endpoints/vectors.js` [`REGENERATED_VECTOR_ROUTES`, Workers AI ID, 400 map]; `src/endpoints/image-metadata.js` [`Object.hasOwn` folder guards, static log format]; `src/endpoints/thumbnails.js`, `src/server-main.js` [static `'%s'` log format] |
-| Area | Server prototype guards, tokenizer DoS prevention, safe redirects, response content types, and log formatting. |
-| Divergence reason | Prototype lookup on `headerGetters` leaked user directory paths on `api_type: "constructor"`. Unvalidated `ids` strings triggered gigabyte TypedArray allocations. Error strings defaulted to `text/html`, vector regeneration echoed `req.originalUrl`, and interpolated console strings parsed percent specifiers. |
-| Target seam | None yet for the nine upstream files; durable-write static `'%s'` log formatting lives in `src/durable-file-write.js`. |
-| Adapter shape | `additional-headers.js` and `image-metadata.js` guard lookups with `Object.hasOwn` and `typeof === 'string'`. `tokenizers.js` validates `ids` as integer arrays across Sentencepiece, Tiktoken, and WebTokenizer decode handlers and requires an array body on `/openai/count`. `prompt-converters.js` returns `''` for non-array `messages`. `extensions.js` and `volcengine.js` send `text/plain` errors. `vectors.js` redirects only via a static 5-route map. `thumbnails.js`, `server-main.js`, and `image-metadata.js` pass dynamic values as `'%s'` arguments; durable-write logs live in `src/durable-file-write.js`. |
-| Protecting tests | `tests/security-server-hardening.test.js` (prototype, tokenizer DoS, redirects, content types of string replies); `tests/util-write-atomic-fallback.test.js`; `tests/perf-hot-apis-and-lazy-routers.test.js`; `tests/tokenizer-estimated-cache.test.js`; `tests/file-stamp-caches.test.js`. |
-| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused and full Jest unit suites. |
-| Rollback path | Revert the `SillyBunny:` marked hunks in the nine files and the static `'%s'` log calls in `src/durable-file-write.js`, restore the two-argument `warnSpy` assertions in `tests/util-write-atomic-fallback.test.js`, and delete `tests/security-server-hardening.test.js`. No stored data format changes. |
-| Last reviewed | 2026-12-10, review follow-ups and `refactor/thin-server-util`. |
-| Owner | Server security integrator. |
-
-### `public/script.js`, `public/scripts/utils.js`, `public/scripts/openai.js`, `public/scripts/power-user.js`, `public/scripts/slash-commands.js`, `public/scripts/tags.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/quick-reply/src/QuickReply.js`, `public/scripts/extensions/regex/index.js`, `public/scripts/extensions/tts/index.js`, and `public/scripts/extensions/tts/volcengine.js` - client XSS escaping, prototype-pollution guards, and ReDoS removal
-
-| Field | Value |
-| --- | --- |
-| File | `public/script.js` [`CUSTOM_MODEL_ICON_PATTERNS`, `doOnboarding()` newline strip]; `public/scripts/utils.js` [`setValueByPath()`, `deleteValueByPath()`, `uuidv4()` CSPRNG fallback]; `public/scripts/openai.js` [`updateVertexAIServiceAccountStatus()`]; `public/scripts/power-user.js` [`applyCustomCSS()` `textContent`]; `public/scripts/slash-commands.js` [parser, execution and chat-input error escaping]; `public/scripts/tags.js` [`escapeCssAttributeValue()`, `document.querySelectorAll`]; `public/scripts/extensions/expressions/index.js` [delete confirm escape]; `public/scripts/extensions/quick-reply/src/QuickReply.js` [DOM error nodes]; `public/scripts/extensions/regex/index.js` [debugger error and highlight escape]; `public/scripts/extensions/tts/index.js` [voice map name escape]; `public/scripts/extensions/tts/volcengine.js` [delete confirm escape] |
-| Area | Browser XSS prevention, prototype-pollution guards, selector escaping, CSPRNG UUID fallback, and ReDoS removal. |
-| Divergence reason | Unescaped speaker names, filenames, Vertex JSON fields, and slash-command or regex errors reached HTML sinks. Dot-path helpers lacked prototype-key guards, `uuidv4()` fell back to `Math.random()` on plain HTTP, and 14 model-icon regexes had exponential backtracking. |
-| Target seam | `escapeHtml()` in `public/scripts/utils.js`; `escapeCssAttributeValue()` in `public/scripts/tags.js`. |
-| Adapter shape | `openai.js`, `slash-commands.js`, `expressions/index.js`, `regex/index.js`, `tts/index.js`, and `tts/volcengine.js` escape untrusted text with `escapeHtml()` or `.text()`. `QuickReply.js` builds error nodes with `textContent` and `replaceChildren()`. `power-user.js` sets `style.textContent`. `tags.js` escapes attribute values and queries with `document.querySelectorAll`. `utils.js` rejects `__proto__`, `constructor`, and `prototype` in dot-path helpers and uses `crypto.getRandomValues` in `uuidv4()`. `script.js` replaces nested `*` quantifiers with `?` in `CUSTOM_MODEL_ICON_PATTERNS` and strips all newlines in `doOnboarding()`. |
-| Protecting tests | `tests/security-client-hardening.test.js` (XSS, prototype pollution, CSPRNG UUID, ReDoS); `tests/script-export-surface.test.js`; `tests/tts-conversation-integration.test.js`; `tests/expressions-macro-parity.test.js`; `tests/unit/sillybunny-character-list-tags.test.js`. |
-| Validation | 2026-12-09: root and `tests/` lint, `npm run check:frontend-budgets`, `npm run build:frontend`, focused and full Jest suites, Chromium E2E smoke. |
-| Rollback path | Revert the `SillyBunny:` marked hunks in the eleven files, remove added mock exports from the five unit test harnesses, and delete `tests/security-client-hardening.test.js`. No stored settings or chat data format changes. |
-| Last reviewed | 2026-12-09, phase 5 fix s3. |
-| Owner | Client security and UI integrator. |
-
-### `src/util.js` - durable file writes, version lookup and LLM payload log summary in their own modules
-
-| Field | Value |
-| --- | --- |
-| File | `src/util.js` [`export ... from` of `fsyncDirectorySync`, `recoverFileWriteSync`, `recoverFileWritesInDirectorySync`, `tryWriteFileSync` (`./durable-file-write.js`), `getVersion`, `invalidateVersionCache` (`./version-info.js`) and `summarizeLlmPayloadForLog` (`./llm-payload-log.js`); no `write-file-atomic`, `file-identity.js`, `node:child_process`, `server-directory.js` or `node:util` import] |
-| Area | Durable file writes, interrupted-write recovery, memoized version lookup, LLM payload log summary. |
-| Divergence reason | Upstream's `tryWriteFileSync` is seven lines around `write-file-atomic`, its `getVersion()` starts `simple-git` processes, and it has no payload summary. SillyBunny keeps file identity, recovers interrupted writes, reads git state from files, and logs counts instead of prompt text. |
-| Target seam | `src/durable-file-write.js`; `src/version-info.js`; `src/llm-payload-log.js`; `src/file-identity.js`. |
-| Adapter shape | Three marked re-exports in `util.js`, so that every importer, and upstream code that imports `tryWriteFileSync` or `getVersion` from `util.js`, keeps its import path. `util.js` holds none of this code. After a sync, delete upstream's `tryWriteFileSync`, `getVersion()` and their imports if they return. |
-| Protecting tests | `tests/util-durable-write.test.js` (durable, identity-preserving and recovery paths); `tests/util-write-atomic-fallback.test.js` (Windows retries and fallbacks); `tests/chat-save-fastpath-differential.test.js` (chat saves); `tests/perf-startup-webpack-version.test.js` (version cache); `tests/server-admin-android-gate.test.js` (cache invalidation); `tests/llm-payload-log.test.js` (payload log summary). |
-| Validation | 2026-12-09: root lint, unit suites, `check:server-types`, Bun and Node.js boots with `/version`, a settings save and a chat save. |
-| Rollback path | Move the code of each new file back into `src/util.js` in place of its re-export, restore the imports that the code needs (`write-file-atomic`, `file-identity.js`, `node:child_process`, `server-directory.js`, `node:util`), and delete the new files. |
-| Last reviewed | 2026-12-09, `refactor/thin-server-util`. |
-| Owner | Server runtime and data-integrity integrator. |
 
 ### `public/scripts/RossAscends-mods.js` and `public/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js` - Escape on floating panels and the Quick Reply menu
 
@@ -4669,36 +4969,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-10, nightly 48638419092. |
 | Owner | Settings and conversation integrator. |
 
-### `public/script.js`, `public/scripts/BulkEditOverlay.js`, `public/scripts/group-chats.js`, `public/scripts/dynamic-styles.js`, and `public/scripts/openai.js` - list and chat-save sync, stylesheet timeout/order, streaming guards, and agent token dedup
-
-| Field | Value |
-| --- | --- |
-| File | `public/script.js` [`getGroupRowData()`, `clearChat()`, `saveChatImmediately()`, `getStreamingBlockFormatSignature()`, `scheduleCodeElementHighlight()`, `StreamingProcessor`, `isAutoContinueAllowed()`, `countLastMessageForAutoContinue()`]; `public/scripts/BulkEditOverlay.js` [virtualized favorite guards]; `public/scripts/group-chats.js` [`saveGroupChatImmediately()` `sb:chat-saved`]; `public/scripts/dynamic-styles.js` [timeout, late load after it, `WeakMap` link dedup, retry order]; `public/scripts/openai.js` [`buildRuntimeAgentMessages()` dedup and `countUntrackedAsync`] |
-| Area | Virtualized list safety, post-save sidebar sync, stylesheet timeout/retry, streaming guards, agent token accounting. |
-| Divergence reason | Virtualized favorite toggles crashed on unmounted rows. Recent Chats refreshed before disk save. Stalled deferred stylesheets blocked editors indefinitely and retries lost cascade order. Streaming lacked iOS plain-text latching, macro-escape fallback, dual `#chat`/dialog `hljs` observers, silent auto-continue pre-checks, and untracked deduplicated agent counts. |
-| Target seam | `public/scripts/sillybunny-character-list-state.js`; `public/scripts/mobile-streaming.js`; `public/scripts/sillybunny-tabs.js`. |
-| Adapter shape | `script.js` delegates `getGroupRowData()` to `resolveGroupRowData()`, dispatches `sb:chat-saved` after `saveChatImmediately()`, returns `null` from `getStreamingBlockFormatSignature()` when `markdown_escape_strings` contains macros, routes `hljs` to `#chat` vs viewport `IntersectionObserver`s and prunes detached entries in `clearChat()`, latches iOS plain-text preview per message, and silences pre-count `isAutoContinueAllowed()` logs. `group-chats.js` dispatches `sb:chat-saved` after group saves. `BulkEditOverlay.js` guards unmounted rows and absent extensions. `dynamic-styles.js` adds a 10 s load timeout (a sheet that loads later ends `loaded`), per-link `WeakMap` promise dedup, and original-position retry insertion. `openai.js` deduplicates identical `{role, content}` counts and prefers `countUntrackedAsync()`. |
-| Protecting tests | `tests/unit/bulk-edit-overlay.test.js`; `tests/unit/perf-shell-css-and-large-lists.test.js`; `tests/unit/dynamic-styles-deferred-adoption.test.js`; `tests/chat-saved-event-character.test.js`; `tests/chat-saved-event-group.test.js`; `tests/mobile-streaming.test.js`; `tests/unit/streaming-block-format.test.js`; `tests/story-mode-request-controls.test.js`; `tests/in-chat-agent-runtime-row.test.js`; `tests/unit/perf-code-highlight-observers.test.js`. |
-| Validation | 2026-12-09: root and `tests/` lint, frontend budgets/contracts, focused and full Jest suites, Playwright E2E on desktop and mobile. |
-| Rollback path | Revert the `SillyBunny:` marked hunks in the five files, restore message-event sidebar refresh listeners in `public/scripts/sillybunny-tabs.js`, delete `tests/unit/perf-code-highlight-observers.test.js`, and remove the added unit assertions. No stored chat, character, or settings format changes. |
-| Last reviewed | 2026-12-09, `fix/perf-frontend-ui-followups`. |
-| Owner | Client performance and UI integrator. |
-
-### `public/scripts/extensions.js`, `public/scripts/extensions/tts/silerotts.js`, `public/scripts/extensions/tts/xtts.js`, `public/scripts/a11y.js`, and `public/scripts/keyboard.js` - event-driven TTS Extras endpoints, wand-menu visibility observers, and prose control parity
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/extensions.js` [`showHideExtensionsMenu()`, `watchExtensionsMenu()`, `addExtensionsButtonAndMenu()`]; `public/scripts/extensions/tts/silerotts.js` [`loadSettings()`, `dispose()`]; `public/scripts/extensions/tts/xtts.js` [`loadSettings()`, `dispose()`]; `public/scripts/a11y.js` [`PROSE_BUTTON_SELECTOR`]; `public/scripts/keyboard.js` [`proseCoreSelectors`, `isProseInteractiveCandidate()`, `handleProseNodeChange()`] |
-| Area | Event-driven TTS Extras wiring, wand-menu visibility detection, and prose accessibility/keyboard control parity. |
-| Divergence reason | Silero and XTTS ran unbounded 2 s `setInterval` pollers when Extras was unused. The wand-menu observer missed items revealed by `body` classes, stylesheets, or `data-*` attributes. Message-prose filters in `a11y.js` and `keyboard.js` diverged on generic button and drawer-toggle controls. |
-| Target seam | `public/scripts/events.js` (`EXTRAS_CONNECTED`); none for wand-menu and prose selector lists. |
-| Adapter shape | `silerotts.js` and `xtts.js` apply the Extras endpoint immediately if present or subscribe after `checkReady()` to `EXTRAS_CONNECTED` via `eventSource.on()` with `dispose()` and module-level prior-listener cleanup. `extensions.js` attaches `watchExtensionsMenu()` after wand injection, coalesces checks with `requestAnimationFrame`, drops the menu attribute filter, and observes `body` class/style attributes and `head` stylesheets only while hidden wand children exist, disconnecting all observers once visible. `a11y.js` adds `.inline-drawer-toggle` with exclusions to `PROSE_BUTTON_SELECTOR`; `keyboard.js` aligns `proseCoreSelectors` and derives `isProseInteractiveCandidate()` from `getProseControlSelector()`. |
-| Protecting tests | `tests/unit/perf-pollers-and-menus.test.js`; `tests/perf-ui-smoothness-cold-load.test.js`; `tests/unit/message-prose-observers.test.js`; `tests/unit/perf-streaming-and-observers.test.js`. |
-| Validation | 2026-12-09: root and `tests/` lint, frontend budgets/contracts, focused and full Jest suites, Playwright E2E on desktop and mobile. |
-| Rollback path | Revert the `SillyBunny:` marked hunks in the five files, remove the TTS and wand-menu blocks from `tests/unit/perf-pollers-and-menus.test.js`, and remove the added prose-parity test in `tests/unit/message-prose-observers.test.js`. No stored settings or extension data format changes. |
-| Last reviewed | 2026-12-09, `fix/perf-frontend-ui-followups`. |
-| Owner | Client performance and UI integrator. |
-
 ### `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, and `public/index.html` - sampler order locks
 
 | Field | Value |
@@ -4713,36 +4983,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the three `init…SamplerOrderLock()` functions and their calls, the `[data-sampler-order-lock]` buttons in `index.html` and the `.sampler-order-lock` rules in `public/css/sillybunny-theme.css`. The lists then drag at once. No stored data changes. |
 | Last reviewed | 2026-12-11, `phase6/k3-drag-routes`. |
 | Owner | UI overhaul integrator. |
-
-### `src/util.js` - resumable streaming response draining hooks
-
-| Field | Value |
-| --- | --- |
-| File | `src/util.js` [`pollStreamingRequestConnection()`, `forwardResumableFetchBody()`, `forwardFetchResponse()`] |
-| Area | Server-side resumable generation stream forwarding. |
-| Divergence reason | Upstream `forwardFetchResponse()` and `pollStreamingRequestConnection()` abort the provider stream as soon as the browser socket disconnects; SillyBunny keeps registered resumable generations draining until completion or explicit cancellation so a client reconnect can recover the reply. |
-| Target seam | `src/resumable-generations.js` |
-| Adapter shape | `pollStreamingRequestConnection()` returns a no-op stop function when `getResumableGeneration(request)` is active, and `forwardFetchResponse()` delegates active resumable streams to `forwardResumableFetchBody()` (wiring `generation.onCancel()` and mirroring writes to the Express response until upstream ends or cancels). |
-| Protecting tests | `tests/resumable-generations.test.js` (`forwardFetchResponse` resumable drain and cancel cases). |
-| Validation | 2026-12-11: root and `tests/` lint, `npm run check:server-types`, `tests/resumable-generations.test.js`, `tests/util.test.js`, `tests/unit/upstream-touch-ledger-format.test.js`. |
-| Rollback path | Remove the `SillyBunny:` marked resumable guards in `pollStreamingRequestConnection()` and `forwardFetchResponse()`, remove `forwardResumableFetchBody()`, and remove the `getResumableGeneration` import from `src/util.js`. No stored user data format changes. |
-| Last reviewed | 2026-12-11, `fix/server-admin-defects-and-updater`. |
-| Owner | Server runtime and streaming maintainer. |
-
-### `src/endpoints/chats.js`, `src/endpoints/characters.js`, `src/endpoints/groups.js`, and `src/endpoints/users-private.js` - non-blocking async file and sidecar locks
-
-| Field | Value |
-| --- | --- |
-| File | `src/endpoints/chats.js` [`trySaveChat()`, `updateChatRecordsAt()`, `POST /rename`]; `src/endpoints/characters.js` [`writeCharacterData()`, `POST /rename`, `POST /last-chat`, `POST /delete`, `POST /all`, `POST /get`, `POST /duplicate`]; `src/endpoints/groups.js` [`migrateGroupChatsMetadataFormat()`, `POST /all`, `POST /create`, `POST /edit`, `POST /delete`]; `src/endpoints/users-private.js` [`copyAllowedFolderContents()`, `importZipContents()` `finalize()`] |
-| Area | Chat file locking and entity metadata sidecar concurrency. |
-| Divergence reason | Synchronous lock waits use `Atomics.wait`, stalling the event loop across all requests when concurrent saves, renames, or metadata updates contend on the same file. SillyBunny routes async handlers through FIFO non-blocking locks while keeping sync locks for sync-only stores. A check made before an await is repeated under the lock. |
-| Target seam | `src/file-lock.js` (`lockFileAsync()`, `activeAsyncLockCounts`, `hasPendingAsyncLock()`); `src/chat-file-lock.js` (`withChatFileLockAsync()`, `withChatFileLocksAsync()`); `src/sidecar-json-store.js` (`withLockAsync()`, `updateAsync()`); `src/entity-date-added.js` (`*Async`); `src/entity-last-chat.js` (`*Async`). |
-| Adapter shape | `chats.js` wraps `trySaveChat()` in `withChatFileLockAsync()` forwarding `createDirectory` and running `options.beforeSave` under the lock. `updateChatRecordsAt()` passes `createDirectory: false` and a `beforeSave` that maps a gone file to `missing`; only a pre-lock `ENOENT` maps to `missing`. `POST /rename` uses `withChatFileLocksAsync()` with `createDirectory: false`, maps a pre-callback `ENOENT` to 400, sends after release, and logs a failed release after a committed rename. `characters.js` awaits async sidecar helpers. `groups.js` handlers are `async` with `try/catch`, and `/edit` re-checks the file after its await. `users-private.js` awaits both metadata imports. |
-| Protecting tests | `tests/chat-save-interprocess-lock.test.js`; `tests/chat-recovery-endpoints.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/conversation-chat-create-messages.test.js`; `tests/conversation-chat-delete-save-race.test.js` (save and delete); `tests/chat-rename-lock-release-error.test.js`; `tests/groups-edit-delete-race.test.js`; `tests/entity-date-added-endpoints.test.js`; `tests/entity-last-chat-endpoints.test.js`; `tests/users-import-metadata-lock.test.js`. |
-| Validation | 2026-12-11: root and `tests/` lint, `npm run check:server-types`, full unit suite, live Bun and Node.js boot checks, `tests/conversation-details-bulk.e2e.js`. |
-| Rollback path | Restore synchronous `acquireChatFileLock()`, `entity-date-added.js`, and `entity-last-chat.js` calls in the four endpoint files, remove `beforeSave`, and restore `acquireChatFileLocks()` from git if rolling back `POST /rename`. On-disk lock files and JSON sidecar formats are unchanged. |
-| Last reviewed | 2026-12-11, `fix/perf-tuning-and-hardening`. |
-| Owner | Server runtime and data-integrity integrator. |
 
 ### `.github/workflows/docker-publish.yml` - Docker image publish and staging tag
 

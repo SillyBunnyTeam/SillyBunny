@@ -427,8 +427,87 @@ describe('Add Secret and Rename Secret sub-dialog adapters', () => {
         expect(label?.tagName).toBe('LABEL');
         expect(label?.htmlFor).toBe(mainInput.id);
         expect(mainInput.id).not.toBe('');
+        expect(document.activeElement).toBe(mainInput);
 
         options.onClose(popup);
+    });
+
+    test('Add Secret skips auto-focus on touch while Rename Secret focuses and selects only with user activation', () => {
+        const previousMatchMedia = window.matchMedia;
+        const previousActivation = Object.getOwnPropertyDescriptor(navigator, 'userActivation');
+        const setCoarseTouch = (isActive) => {
+            window.matchMedia = query => ({ matches: query === '(pointer: coarse)' });
+            Object.defineProperty(navigator, 'userActivation', {
+                configurable: true,
+                value: { isActive },
+            });
+        };
+
+        try {
+            setCoarseTouch(true);
+
+            const addDlg = document.createElement('dialog');
+            const addContent = document.createElement('div');
+            addContent.className = 'popup-content';
+            const addMain = document.createElement('textarea');
+            addMain.className = 'popup-input';
+            const inputControls = document.createElement('div');
+            inputControls.className = 'popup-inputs';
+            const labelWrap = document.createElement('label');
+            labelWrap.className = 'text_label';
+            const labelSpan = document.createElement('span');
+            labelSpan.textContent = 'Label (Optional)';
+            const labelInput = document.createElement('input');
+            labelInput.type = 'text';
+            labelInput.id = 'newSecretLabel';
+            labelWrap.append(labelSpan, labelInput);
+            inputControls.append(labelWrap);
+            addDlg.append(addContent, addMain, inputControls);
+            document.body.append(addDlg);
+
+            const addOptions = adaptAddSecretOptions({ mainLabel: 'Secret Value' });
+            const addPopup = { dlg: addDlg, content: addContent, mainInput: addMain, inputControls };
+            addOptions.onOpening(addPopup);
+            expect(document.activeElement).not.toBe(addMain);
+            addOptions.onClose(addPopup);
+
+            const buildRename = () => {
+                const dlg = document.createElement('dialog');
+                const content = document.createElement('div');
+                content.className = 'popup-content';
+                const mainInput = document.createElement('textarea');
+                mainInput.className = 'popup-input';
+                mainInput.value = 'Primary';
+                dlg.append(content, mainInput);
+                document.body.append(dlg);
+                return { dlg, content, mainInput };
+            };
+
+            const activeRenamePopup = buildRename();
+            const activeSelectSpy = jest.spyOn(activeRenamePopup.mainInput, 'select');
+            const activeRenameOptions = adaptRenameSecretOptions();
+            activeRenameOptions.onOpening(activeRenamePopup);
+            expect(document.activeElement).toBe(activeRenamePopup.mainInput);
+            expect(activeSelectSpy).toHaveBeenCalledTimes(1);
+            activeRenameOptions.onClose(activeRenamePopup);
+
+            setCoarseTouch(false);
+            activeRenamePopup.mainInput.blur();
+            const inactiveRenamePopup = buildRename();
+            const inactiveSelectSpy = jest.spyOn(inactiveRenamePopup.mainInput, 'select');
+            const inactiveRenameOptions = adaptRenameSecretOptions();
+            inactiveRenameOptions.onOpening(inactiveRenamePopup);
+            expect(document.activeElement).not.toBe(inactiveRenamePopup.mainInput);
+            expect(inactiveSelectSpy).not.toHaveBeenCalled();
+            inactiveRenameOptions.onClose(inactiveRenamePopup);
+        } finally {
+            window.matchMedia = previousMatchMedia;
+            if (previousActivation) {
+                Object.defineProperty(navigator, 'userActivation', previousActivation);
+            } else {
+                delete navigator.userActivation;
+            }
+        }
     });
 });
 

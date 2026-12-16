@@ -1,8 +1,8 @@
 /**
- * How long a chat that has just opened is held at the top. The hold is coupled to the load lock of the app in
- * `script.js` (`CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS` and `CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS`): the app scrolls a loaded chat
- * to the bottom until its latest settle delay plus the extra margin has passed, and the hold has to outlast that.
- * `sillybunny-greeting-art-opening.test.js` reads the two values from `script.js` and fails when this one is not longer.
+ * How long a chat that has just opened is held at the top. The hold is coupled to the load lock of the chat scroll guard in
+ * `chat-render-lifecycle/scroll-state.js` (`CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS` and `CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS`): the
+ * guard scrolls a loaded chat to the bottom until its latest settle delay plus the extra margin has passed, and the hold has
+ * to outlast that. No test reads those two values, so raise this one when the guard's load lock grows.
  */
 export const OPENING_HOLD_MS = 3000;
 

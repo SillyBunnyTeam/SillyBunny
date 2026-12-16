@@ -87,8 +87,8 @@ export function startConversationAutoWorker() {
     conversationState.autoWorkerStarted = true;
 }
 
-async function maybeGenerateSpontaneousImage(settings, avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId(), validateTarget = null } = {}) {
-    if (!settings.image_gen_enabled || !settings.spontaneous_selfies || getImageCooldownRemainingSeconds(avatar, settings, Date.now(), { chatId, groupId, personaId }) > 0) {
+async function maybeGenerateSpontaneousImage(settings, avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId(), validateTarget = () => true } = {}) {
+    if (!validateTarget() || !settings.image_gen_enabled || !settings.spontaneous_selfies || getImageCooldownRemainingSeconds(avatar, settings, Date.now(), { chatId, groupId, personaId }) > 0) {
         return;
     }
 
@@ -100,8 +100,7 @@ async function maybeGenerateSpontaneousImage(settings, avatar = getCurrentCharAv
         avatar,
     );
     const imageUrl = await generateConversationImage(prompt, settings.image_gen_negative || '', { avatar, character });
-    // The picture takes long, and the chat can be deleted meanwhile; a new chat with the same id must not receive it.
-    if (imageUrl && (typeof validateTarget !== 'function' || validateTarget())) {
+    if (imageUrl && validateTarget()) {
         markImageGenerated(avatar, Date.now(), { chatId, groupId, personaId });
         await appendConversationMessage('Snapped something for you.', {
             name: charName,
@@ -490,7 +489,12 @@ export async function checkGroupChatMention(messageId) {
     const personaId = getConversationPersonaId();
     const sourceGroupId = String(selected_group || '');
     const roleplayGroup = getRoleplayGroupById(sourceGroupId);
-    const members = getCurrentGroupConversationMembers({ group: roleplayGroup, requireRoleplayReactions: true });
+    const members = getCurrentGroupConversationMembers({
+        group: roleplayGroup,
+        personaId,
+        requireRoleplayReactions: true,
+        useDirectSettings: true,
+    });
     const memberCharacters = members.map(item => item.character).filter(Boolean);
     const mentionedMembers = members.filter(({ character }) => isCharacterMentionedInText(character, message.mes, memberCharacters));
     if (!mentionedMembers.length) {
@@ -524,7 +528,8 @@ export async function triggerGroupAside(character, options = {}) {
         return false;
     }
 
-    const settings = getSettings(character.avatar, { groupId, personaId });
+    // Group asides write to the character's direct conversation, so read direct settings instead of the roleplay group id.
+    const settings = getSettings(character.avatar, { groupId: '', personaId });
     if (!settings.roleplay_reactions) {
         return false;
     }

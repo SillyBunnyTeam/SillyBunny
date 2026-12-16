@@ -115,7 +115,8 @@ objectNavigation.setNotify((reason, target) => {
     }
 });
 
-objectNavigation.bindTopLevelClear('[data-sb-character-tab], [data-sb-settings-tab]');
+// Clicking an already-selected top-level tab keeps the Back origin alive (for example when returning from the mobile sidebar).
+objectNavigation.bindTopLevelClear('[data-sb-character-tab]:not([aria-selected="true"]), [data-sb-settings-tab]:not([aria-selected="true"])');
 
 async function revealCharacterListRow(list, avatar, isCurrent) {
     const snapshot = {
@@ -172,7 +173,7 @@ function listDestination(view, kind) {
 objectNavigation.register('character-list', listDestination('characters', 'character-list'));
 objectNavigation.register('group-list', listDestination('groups', 'group-list'));
 
-export async function returnToCreatedEntity(type, key) {
+async function returnToCreatedEntity(type, key) {
     if (typeof key !== 'string' || !key) return false;
     const view = type === 'group_create' ? 'groups' : type === 'char_create' ? createOrigin : 'characters';
     const kind = view === 'groups' ? 'group-list' : 'character-list';

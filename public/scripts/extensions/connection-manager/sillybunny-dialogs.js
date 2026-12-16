@@ -1,6 +1,7 @@
 import { t } from '../../i18n.js';
 import { createCheckRow, createEntryRow, createPrefGroup, createPropertyRow, moveCaption, releaseRowIds } from '../../sillybunny-editor/rows.js';
 import { createSelectRow } from '../../sillybunny-editor/select-row.js';
+import { getActionLabel } from '../../sillybunny-editor/tooltip-text.js';
 import { focusAutoTarget } from '../../sillybunny-editor/touch-focus.js';
 
 /** The profile properties whose values are identifiers, which a property row shows in the Mono role. */
@@ -12,6 +13,13 @@ function adoptCaption(row, caption, selector = '.ds-row-label') {
     const target = row.querySelector(selector);
     if (caption.matches('h2, h3, small')) moveCaption(target, caption);
     else target.replaceChildren(caption);
+}
+
+function disposeSelectRow(row) {
+    if (!row) return;
+    // Callers read the source select after Popup resolves, so keep the select in place while disconnecting its observer.
+    row.row.replaceWith(row.control);
+    row.destroy();
 }
 
 /** Adopt choices before Popup's generic boolean fallback can turn them into switches. */
@@ -33,9 +41,11 @@ export function createProfileChoices(root, { title, subtitle, selector = 'label.
         const all = createCheckRow({ label: t`Select All`, field: 'select-all' });
         all.row.querySelector('.ds-row-label').dataset.i18n = 'Select All';
         const sync = () => {
-            const checked = inputs.filter(input => input.checked).length;
-            all.control.checked = checked === inputs.length;
-            all.control.indeterminate = checked > 0 && checked < inputs.length;
+            const enabled = inputs.filter(input => !input.disabled);
+            const checked = enabled.filter(input => input.checked).length;
+            all.control.disabled = enabled.length === 0;
+            all.control.checked = enabled.length > 0 && checked === enabled.length;
+            all.control.indeterminate = checked > 0 && checked < enabled.length;
         };
         all.control.addEventListener('change', () => {
             const checked = all.control.checked;
@@ -84,7 +94,10 @@ export function profileDialogOptions(root, { edit = false } = {}) {
             identity.group.prepend(name.row);
             focusAutoTarget(popup.mainInput);
         },
-        onClose() { releaseRowIds(root); },
+        onClose() {
+            disposeSelectRow(folderRow);
+            releaseRowIds(root);
+        },
     };
 }
 
@@ -108,7 +121,7 @@ export function adaptProfileFolders(root) {
         const count = item.querySelector('.folder-profile-count');
         const remove = item.querySelector('.folder-delete-btn');
         remove.setAttribute('role', 'button');
-        remove.setAttribute('aria-label', remove.title);
+        remove.setAttribute('aria-label', getActionLabel(remove));
         remove.tabIndex = 0;
         remove.classList.add('is-destructive');
         remove.addEventListener('keydown', event => {

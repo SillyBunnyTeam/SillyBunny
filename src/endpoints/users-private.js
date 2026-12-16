@@ -10,7 +10,10 @@ import sanitize from 'sanitize-filename';
 import yauzl from 'yauzl';
 import { RateLimiterMemory, RateLimiterRes } from 'rate-limiter-flexible';
 
-import { getUserAvatar, toKey, getPasswordHash, getPasswordSalt, createBackupArchive, ensurePublicDirectoriesExist, toAvatarKey, getAccountVersion, isUserRootInsideDataRoot, requireAdminMiddleware } from '../users.js';
+import { getUserAvatar, toKey, getPasswordHash, getPasswordSalt, createBackupArchive, ensurePublicDirectoriesExist, toAvatarKey, getAccountVersion, isUserRootInsideDataRoot, requireAdminMiddleware, timingSafeEqualStrings, withRateLimitLock } from '../users.js';
+import { invalidateUserBearerSessions } from '../middleware/sessionAuth.js';
+// SillyBunny: purge conversation index previews when a user resets their account data folder.
+import { conversationIndex } from '../conversation-index.js';
 import { SETTINGS_FILE, USER_DIRECTORY_TEMPLATE } from '../constants.js';
 import { checkForNewContent, CONTENT_TYPES } from './content-manager.js';
 import { SECRETS_FILE } from './secrets.js';
@@ -56,6 +59,8 @@ const resetLimiter = new RateLimiterMemory({
     points: RESET_POINTS > 0 ? RESET_POINTS : Number.MAX_SAFE_INTEGER,
     duration: 300,
 });
+/** @type {Map<string, Promise<void>>} */
+const resetLocks = new Map();
 // SillyBunny: these routes compare the login password, so they count wrong passwords with the login limit, per account.
 const passwordLimiter = new RateLimiterMemory({
     points: PASSWORD_POINTS > 0 ? PASSWORD_POINTS : Number.MAX_SAFE_INTEGER,
@@ -72,7 +77,7 @@ const passwordLimiter = new RateLimiterMemory({
  */
 async function checkAccountPassword(user, password) {
     await passwordLimiter.consume(user.handle);
-    if (user.password !== getPasswordHash(password, user.salt)) {
+    if (!timingSafeEqualStrings(user.password, getPasswordHash(password, user.salt))) {
         return false;
     }
 
@@ -970,6 +975,9 @@ router.post('/change-password', async (request, response) => {
 
         await storage.setItem(toKey(request.body.handle), user);
 
+        // SillyBunny: revoke existing Bearer tokens when an account password changes.
+        invalidateUserBearerSessions(user.handle);
+
         // Update session version to keep the current session valid after password change
         if (request.session && request.session.handle === user.handle) {
             request.session.version = getAccountVersion(user);
@@ -1211,45 +1219,70 @@ router.post('/reset-step1', async (request, response) => {
 
 router.post('/reset-step2', async (request, response) => {
     try {
-        // SillyBunny: getPasswordHash() throws on a value that is not a string, so a missing password answers 400.
-        if (!request.body.code || (request.user.profile.password && typeof request.body.password !== 'string')) {
+        // SillyBunny: getPasswordHash() throws on a value that is not a string, so a missing or non-string code or password answers 400.
+        if (typeof request.body.code !== 'string' || !request.body.code || (request.user.profile.password && typeof request.body.password !== 'string')) {
             console.warn('Reset step 2 failed: Missing required fields');
             return response.status(400).json({ error: 'Missing required fields' });
         }
 
         const ip = getIpAddress(request, PREFER_REAL_IP_HEADER);
-        const rateLimit = await resetLimiter.get(ip);
+        // SillyBunny: serialize reset verification per IP so concurrent requests cannot race past resetLimiter or reuse a code.
+        const verification = await withRateLimitLock(resetLocks, ip, async () => {
+            const rateLimit = await resetLimiter.get(ip);
 
-        // SillyBunny: lock out as soon as consumedPoints reaches points so a client cannot verify a reset code after exhausting the limit.
-        if (rateLimit !== null && rateLimit.consumedPoints >= resetLimiter.points) {
-            throw rateLimit;
-        }
-
-        // SillyBunny: both limits come before the password check, so a locked client gets the same answer for every password.
-        if (request.user.profile.password) {
-            const passwordMatches = await checkAccountPassword(request.user.profile, request.body.password);
-            if (!passwordMatches) {
-                console.warn('Reset step 2 failed: Incorrect password');
-                return response.status(400).json({ error: 'Incorrect password' });
+            // SillyBunny: lock out as soon as consumedPoints reaches points so a client cannot verify a reset code after exhausting the limit.
+            if (rateLimit !== null && rateLimit.consumedPoints >= resetLimiter.points) {
+                throw rateLimit;
             }
-        }
 
-        const code = RESET_CACHE.get(request.user.profile.handle);
+            // SillyBunny: both limits come before the password check, so a locked client gets the same answer for every password.
+            if (request.user.profile.password) {
+                const passwordMatches = await checkAccountPassword(request.user.profile, request.body.password);
+                if (!passwordMatches) {
+                    console.warn('Reset step 2 failed: Incorrect password');
+                    return { ok: false, status: 400, error: 'Incorrect password' };
+                }
+            }
 
-        if (!code || code !== request.body.code) {
-            await resetLimiter.consume(ip);
-            console.warn('Reset step 2 failed: Incorrect code');
-            return response.status(400).json({ error: 'Incorrect code' });
+            const code = RESET_CACHE.get(request.user.profile.handle);
+
+            if (!code || !timingSafeEqualStrings(request.body.code, code)) {
+                await resetLimiter.consume(ip);
+                console.warn('Reset step 2 failed: Incorrect code');
+                return { ok: false, status: 400, error: 'Incorrect code' };
+            }
+
+            // SillyBunny: verify the account root stays a direct child of DATA_ROOT before deleting anything on disk.
+            if (!isUserRootInsideDataRoot(request.user.profile.handle)) {
+                console.error('Reset step 2 failed: Invalid handle');
+                return { ok: false, status: 400, error: 'Invalid handle' };
+            }
+
+            // SillyBunny: consume the reset code synchronously before any await so concurrent cross-IP requests cannot reuse it.
+            RESET_CACHE.remove(request.user.profile.handle);
+            await resetLimiter.delete(ip);
+            return { ok: true, status: 204, error: '' };
+        });
+
+        if (!verification.ok) {
+            return response.status(verification.status).json({ error: verification.error });
         }
 
         console.info('Resetting account data:', request.user.profile.handle);
         await fsPromises.rm(request.user.directories.root, { recursive: true, force: true });
 
+        // SillyBunny: drop reset user's conversation message previews from _cache/conversations.sqlite.
+        try {
+            if (request.user.directories.conversations) {
+                conversationIndex.retain(request.user.directories.conversations, []);
+            }
+        } catch (indexError) {
+            console.warn('Could not clear conversation index rows for reset user:', indexError);
+        }
+
         await ensurePublicDirectoriesExist();
         await checkForNewContent([request.user.directories]);
 
-        await resetLimiter.delete(ip);
-        RESET_CACHE.remove(request.user.profile.handle);
         return response.sendStatus(204);
     } catch (error) {
         if (error instanceof RateLimiterRes) {

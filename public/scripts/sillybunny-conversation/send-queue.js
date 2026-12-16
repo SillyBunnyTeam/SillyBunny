@@ -7,7 +7,7 @@
 import { is_send_press } from '../../script.js';
 import { MAX_REPLY_TRIGGERS } from '../conversation-commit-plan.js';
 import { pageId } from '../resumable-generation.js';
-import { avoidsAutoTextFocus } from '../sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, focusAutoTarget } from '../sillybunny-editor/touch-focus.js';
 import { handleAvailabilityAutoResponder } from './auto-engine.js';
 import {
     AUTO_WORKER_WAIT_POLL_MS,
@@ -65,14 +65,105 @@ import {
 } from './send-queue-utils.js';
 
 const CONVERSATION_QUEUE_RETRY = 'retry';
+const OPEN_OVERLAY_SELECTOR = [
+    'dialog[open]',
+    '[role="dialog"]',
+    '[role="alertdialog"]',
+    '.sb-dialog:not(.sb-side-panel)',
+    '.sb-action-popover',
+    '.sb-action-sheet',
+    '.sb-conversation-picker',
+    '.popup',
+].join(', ');
 
-export function focusConversationInput() {
-    if (avoidsAutoTextFocus()) {
+let sendQueueRetryTimer = null;
+
+function clearSendQueueRetryTimer() {
+    if (sendQueueRetryTimer !== null) {
+        clearTimeout(sendQueueRetryTimer);
+        sendQueueRetryTimer = null;
+    }
+}
+
+function hasOpenOverlay() {
+    if (typeof document === 'undefined') {
+        return false;
+    }
+    for (const node of document.querySelectorAll(OPEN_OVERLAY_SELECTOR)) {
+        if (node.tagName === 'DIALOG' && !node.open) {
+            continue;
+        }
+        if (node instanceof HTMLElement && !node.hidden && !node.closest('[hidden], [inert]')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function isQueueItemForActiveConversation(queueItem) {
+    if (!queueItem || !conversationState.conversationWorkspaceOpen) {
+        return false;
+    }
+    const selectedAvatar = conversationState.conversationSelectedAvatar || '';
+    if (!selectedAvatar) {
+        return false;
+    }
+    const selectedGroupId = String(conversationState.conversationSelectedGroupId || '');
+    const itemGroupId = String(queueItem.groupId || '');
+    if (selectedGroupId !== itemGroupId) {
+        return false;
+    }
+    if (!itemGroupId && selectedAvatar !== queueItem.avatar) {
+        return false;
+    }
+    const activePersonaId = getConversationPersonaId();
+    if (queueItem.personaId && activePersonaId && queueItem.personaId !== activePersonaId) {
+        return false;
+    }
+    if (queueItem.conversationKey) {
+        const activeKey = getConversationKey(selectedAvatar, selectedGroupId, { personaId: activePersonaId });
+        if (activeKey && queueItem.conversationKey !== activeKey) {
+            return false;
+        }
+    }
+    const activeRecord = getConversationRecord(selectedAvatar, { groupId: selectedGroupId, personaId: activePersonaId });
+    if (queueItem.chatId && activeRecord?.activeChatId && activeRecord.activeChatId !== queueItem.chatId) {
+        return false;
+    }
+    return true;
+}
+
+function shouldRestoreComposerFocus(queueItem) {
+    if (typeof document === 'undefined' || avoidsAutoTextFocus() || !isQueueItemForActiveConversation(queueItem)) {
+        return false;
+    }
+    const input = document.getElementById(CHROME_IDS.input);
+    if (!(input instanceof HTMLTextAreaElement) || input.disabled || !input.isConnected || input.closest('[hidden], [inert]')) {
+        return false;
+    }
+    if (hasOpenOverlay()) {
+        return false;
+    }
+    const active = document.activeElement;
+    if (!active || active === document.body || active === document.documentElement || active === input) {
+        return true;
+    }
+    return active === document.getElementById(CHROME_IDS.send);
+}
+
+function focusConversationInput() {
+    if (typeof document === 'undefined') {
         return;
     }
     const input = document.getElementById(CHROME_IDS.input);
     if (input instanceof HTMLTextAreaElement && !input.disabled) {
-        input.focus({ preventScroll: true });
+        focusAutoTarget(input);
+    }
+}
+
+function maybeRestoreComposerFocus(queueItem) {
+    if (shouldRestoreComposerFocus(queueItem)) {
+        focusConversationInput();
     }
 }
 
@@ -525,12 +616,14 @@ async function collectConversationQueueItem(firstItem) {
 }
 
 export async function processSendQueue({ processItem = processQueuedConversationReply, waitForRoleplay = waitForRoleplayGeneration } = {}) {
+    clearSendQueueRetryTimer();
     if (conversationState.sendQueueProcessing) {
         conversationState.sendQueueNeedsProcessing = true;
         return;
     }
 
     conversationState.sendQueueProcessing = true;
+    let lastProcessedItem = null;
     try {
         do {
             conversationState.sendQueueNeedsProcessing = false;
@@ -547,6 +640,7 @@ export async function processSendQueue({ processItem = processQueuedConversation
                     continue;
                 } finally {
                     if (result !== CONVERSATION_QUEUE_RETRY) {
+                        lastProcessedItem = queueItem;
                         queueItem.onProcessed?.();
                     }
                 }
@@ -554,7 +648,13 @@ export async function processSendQueue({ processItem = processQueuedConversation
                     requeueConversationQueueItem(sendQueue, queueItem);
                     if (!await waitForRoleplay()) {
                         conversationState.sendQueueNeedsProcessing = false;
-                        setTimeout(() => void processSendQueue(), AUTO_WORKER_WAIT_POLL_MS);
+                        clearSendQueueRetryTimer();
+                        sendQueueRetryTimer = setTimeout(() => {
+                            sendQueueRetryTimer = null;
+                            if (sendQueue.length) {
+                                void processSendQueue();
+                            }
+                        }, AUTO_WORKER_WAIT_POLL_MS);
                         break;
                     }
                     continue;
@@ -567,7 +667,7 @@ export async function processSendQueue({ processItem = processQueuedConversation
     } finally {
         conversationState.sendQueueNeedsProcessing = false;
         conversationState.sendQueueProcessing = false;
-        focusConversationInput();
+        maybeRestoreComposerFocus(lastProcessedItem);
     }
 }
 
@@ -615,6 +715,7 @@ export function queueForcedConversationReply(avatar, { chatId, groupId = '', per
 }
 
 if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', clearSendQueueRetryTimer);
     window.addEventListener('sb:queue-conversation-reply', (event) => {
         const detail = event?.detail || {};
         const avatar = String(detail.avatar || '').trim();

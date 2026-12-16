@@ -14,7 +14,7 @@ import { adoptSamplingFieldRows, bindDependentSets, carryGatingAttributes, readL
  */
 
 /** The row rules of the entity lists: the sampler order and the logit bias entries are rows of that pattern. */
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
 
 /** The sheet has to apply before the Sampling page shows its lists, or their rows change look when it arrives. */
 export function loadSamplingStyles() {
@@ -215,7 +215,7 @@ function prepareGrammar(block, root) {
 
     const tip = readTooltip(heading.querySelector('.fa-circle-info'));
     // Kobold's heading carries no tooltip; it takes the description Text Completions gives the same setting.
-    const source = tip.text ? null : root?.querySelector('[data-sb-sampling-control="#grammar_block_ooba"] .ds-row-subtitle:not([data-sb-copy-placeholder])');
+    const source = tip.text ? null : root?.querySelector('[data-sb-sampling-control="#grammar_block_ooba"] .ds-row-subtitle');
     const { row } = createField(textarea, {
         title: readRowTitle(name),
         titleKey: readLabelI18nKey(name),

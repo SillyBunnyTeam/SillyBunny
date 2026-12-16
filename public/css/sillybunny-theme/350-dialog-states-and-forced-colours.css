@@ -1,0 +1,184 @@
+.sb-dialog :is(button, input, select, textarea, [tabindex]):focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+/* The Quick Reply extension zeroes the shadow of its Copy button (`.popup:has(.qr--transferModal) .qr--copy`, 0,3,0), which
+   outranks the dialog's ring on a coarse pointer. */
+.popup:has(.qr--transferModal) .qr--copy:focus-visible {
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (hover: hover) {
+    .sb-dialog :is(.sb-dialog__icon-button, .sb-dialog__close):hover {
+        background: var(--sb-flat-hover-bg);
+    }
+
+    .menu_button.sb-dialog__response.is-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover {
+        background: color-mix(in srgb, var(--sb-color-danger) 90%, var(--sb-shell-text));
+    }
+}
+
+.sb-dialog :is(.sb-dialog__icon-button, .sb-dialog__close):active {
+    background: var(--sb-flat-active-bg);
+}
+
+.menu_button.sb-dialog__response.is-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active {
+    background: color-mix(in srgb, var(--sb-color-danger) 80%, var(--sb-shell-text));
+}
+
+@media (pointer: coarse) {
+    .sb-dialog :is(.sb-dialog__icon-button, .sb-dialog__response, .sb-dialog__search-input) {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .sb-dialog :is(.sb-dialog__icon-button, .sb-dialog__close),
+    dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close,
+    dialog.popup.sb-dialog .sb-dialog__header > :is(.sb-dialog__header-start, .sb-dialog__header-end) > :is(.popup-button-close, .sb-dialog__close) {
+        width: 44px;
+        min-width: 44px;
+        inline-size: 44px;
+        min-inline-size: 44px;
+        height: 44px;
+        min-height: 44px;
+        block-size: 44px;
+        min-block-size: 44px;
+    }
+}
+
+@media (forced-colors: active) {
+    .sb-dialog {
+        border-color: CanvasText;
+    }
+
+    .sb-dialog .sb-dialog__response:is(.is-suggested, .is-destructive) {
+        border: 1px solid ButtonText;
+    }
+
+    /* Forced colours have no error colour, so an invalid field gets a double border in Mark. The danger colour is not a
+       system colour and would be forced to ButtonBorder. Entry rows and the Persona and Tag Manager fields set their
+       border with an id or a longer selector, so the shorthand is important. */
+    :is(input, textarea, select, .text_pole)[aria-invalid='true'] {
+        border: 3px double Mark !important;
+    }
+
+    /* A toast is told from the page by its shadow alone, which forced colours remove. */
+    :is(#toast-container, #sb-toast-overlay) > div {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+
+    /* The edge of a menu, popover, picker, sheet or type-ahead list is a ring inside `--sb-shadow-popover`, and forced colours
+       remove box shadows. This one rule gives each of those surfaces an edge in forced colours only. An inset outline adds
+       no size, so it moves nothing, and the `:focus-visible` rule below (important) wins on a focused surface. A surface that
+       draws a real border needs no entry here. Every selector here is checked against the stylesheets by
+       `focus-contrast-css.test.js`. */
+    :is(
+        .sb-action-popover,
+        .sb-action-sheet,
+        .sbca-mention-menu,
+        #options,
+        #extensionsMenu,
+        .actionButtonsModal.options-content,
+        #sd_dropdown,
+        .sb-color-picker-menu,
+        #sheld[data-sb-conversation-mode='on'] .sb-conversation-picker:not([hidden]),
+        .sb-wi-property-popover,
+        .sb-persona-property-popover,
+        .stih--history,
+        .sb-search-results,
+        #sb-mode-menu,
+        #sb-persona-picker,
+        .select2-container--default .select2-dropdown,
+        .ui-autocomplete.ui-widget-content,
+        .list-group.ctx-menu,
+        .autoComplete-wrap > .autoComplete,
+        .autoComplete-detailsWrap:not(.commandContainer > *) > .autoComplete-details,
+        .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > label .qr--modal-switcherList,
+        .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > .label .qr--modal-switcherList,
+        .ds-pref-group,
+        :is(.prompt_order, .openai_logit_bias_list, .logit_bias_list) > .ui-sortable-helper,
+        .prompt_order:not(.ui-sortable-disabled) > div.ui-sortable-helper
+    ) {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+
+    /* Forced colours remove the fill that is a flat control's only edge. */
+    :is(.menu_button, .sb-dialog__icon-button, .sb-dialog__close, .sb-dialog__back, .sb-action-menu-item, .sb-action-sheet-close, .sb-boolean-radio-option > span) {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
+
+    /* The buttons of a notification's row are a flat fill too, and a caller's button need not be a .menu_button. This rule
+       stays apart from the list above: inside :is() its id would raise every control of that list to id specificity, and a
+       pressed accent preset's wider ring would lose to the 1px edge. */
+    #toast-container .sb-toast-actions > * {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
+
+    /* Many focus rings are a box-shadow, which forced colours remove. An important outline keeps one. */
+    :focus-visible {
+        outline: 2px solid Highlight !important;
+        outline-offset: -2px !important;
+    }
+
+    .sb-boolean-radio-group .sb-boolean-radio-option > input:focus-visible + span {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+
+    /* The checked segment is filled with Highlight, so its ring must use the text colour to show on it. */
+    .sb-boolean-radio-group .sb-boolean-radio-option > input:checked:focus-visible + span {
+        outline-color: HighlightText;
+    }
+
+    .sb-boolean-radio-group .sb-boolean-radio-option > input:checked + span {
+        forced-color-adjust: none;
+        background: Highlight;
+        color: HighlightText;
+    }
+
+    /* The swatch and the colour box are the only place their colour shows, so forced colours must not replace it. */
+    .sb-accent-preset::before,
+    toolcool-color-picker {
+        forced-color-adjust: none;
+    }
+
+    .sb-accent-presets > .sb-accent-preset[aria-pressed='true'] {
+        outline-color: CanvasText;
+    }
+
+    /* A switch thumb is a pseudo-element, which forced colours paint like the track. */
+    input[type='checkbox']:is(.sb-switch, .checkbox_label > *)::after {
+        background: ButtonText;
+    }
+
+    input[type='checkbox']:is(.sb-switch, .checkbox_label > *):checked {
+        border-color: Highlight;
+        background: Highlight;
+    }
+
+    input[type='checkbox']:is(.sb-switch, .checkbox_label > *):checked::after {
+        background: HighlightText;
+    }
+
+    /* A checked track is Highlight, so the ring stands outside it in CanvasText. */
+    input[type='checkbox']:is(.sb-switch, .checkbox_label > *):focus-visible {
+        outline: 2px solid CanvasText !important;
+        outline-offset: 2px !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sb-dialog-host * {
+        transition: none !important;
+    }
+}
+
+body.reduced-motion .sb-dialog-host * {
+    transition: none !important;
+}
+

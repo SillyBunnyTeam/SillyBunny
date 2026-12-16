@@ -13,7 +13,7 @@ import { isChatId, isConversationId } from './conversation-paths.js';
 
 const CONVERSATION_VERSION = 1;
 const CHARACTER_STATE_VERSION = 1;
-export const DEFAULT_CHAT_ID = 'main';
+const DEFAULT_CHAT_ID = 'main';
 
 export const MAX_NAME_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 8000;
@@ -26,9 +26,9 @@ const MAX_REMINDER_TEXT_LENGTH = 4096;
 export const MAX_ROUTINE_TEXT_LENGTH = 65536;
 const MAX_MARKERS = 64;
 export const MAX_AVATAR_IMAGE_BYTES = 5 * 1024 * 1024;
-export const PREVIEW_LENGTH = 160;
+const PREVIEW_LENGTH = 160;
 
-export const STATUS_VALUES = Object.freeze(['online', 'idle', 'dnd', 'offline']);
+const STATUS_VALUES = Object.freeze(['online', 'idle', 'dnd', 'offline']);
 
 const MAX_TIMESTAMP = 8_640_000_000_000_000;
 const SETTING_KEY_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;

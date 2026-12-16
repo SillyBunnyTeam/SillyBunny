@@ -1,8 +1,9 @@
 import { characters } from '../../script.js';
 import { debounce_timeout } from '../constants.js';
 import { loadStylesheetAsync } from '../dynamic-styles.js';
+import { t } from '../i18n.js';
 import { isIOSWebKitPlatform, keepTextareaFocusOnPress } from '../mobile-send-button.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, isCoarseTouchDevice } from '../sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, isCoarseTouchDevice } from '../sillybunny-editor/touch-focus.js';
 import { shouldSendOnEnter } from '../RossAscends-mods.js';
 import { debounce, flashHighlight } from '../utils.js';
 import { addConversationFilesToInput, clearConversationAttachmentInput, submitConversationInput, updateConversationAttachmentPreview } from './attachments.js';
@@ -73,7 +74,7 @@ import { setConversationMuted } from './conversation-list-actions.js';
 import { getConversationDisplayName } from './media.js';
 import { enterConversationSelection } from './selection.js';
 import { bindMessageLongPress } from './message-long-press.js';
-import { openConversationMessageMenuAt } from './message-menu.js';
+import { initializeConversationMessageMenu, openConversationMessageMenuAt } from './message-menu.js';
 import {
     branchConversationFromMessage,
     clearConversationReplyTarget,
@@ -99,8 +100,8 @@ import { applyEmojiFont } from './emoji/emoji-font.js';
 import { insertEmojiAtCaret } from './emoji/emoji-insert.js';
 import { hasNativeEmojiPicker, isEmojiShortcut } from './emoji/emoji-shortcut.js';
 
-const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=20261211r2';
-const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=20261211k7';
+const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=cfa73467a1';
+const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=568b1bf4d8';
 const EDITOR_SHELL_STYLESHEET_ID = 'deferred-editor-shell-css';
 
 /**
@@ -245,8 +246,12 @@ async function showZoomedAvatar(file) {
         return;
     }
 
-    const { toggleZoomedAvatar } = await import('../sillybunny-avatar-viewer.js');
-    toggleZoomedAvatar({ file });
+    try {
+        const { toggleZoomedAvatar } = await import('../sillybunny-avatar-viewer.js');
+        toggleZoomedAvatar({ file });
+    } catch (error) {
+        console.warn('Conversation Mode: the avatar viewer could not be loaded', error);
+    }
 }
 
 /**
@@ -256,14 +261,26 @@ async function showZoomedAvatar(file) {
  * @returns {Promise<boolean>} Whether the window is open.
  */
 export async function openConversationDetails(conversationId, options = {}) {
-    const { openConversationDetails: open } = await import('./details/window.js');
-    return open(conversationId, options);
+    try {
+        const { openConversationDetails: open } = await import('./details/window.js');
+        return await open(conversationId, options);
+    } catch (error) {
+        console.warn('Conversation Mode: the details window could not be loaded', error);
+        globalThis.toastr?.warning?.(t`The details window could not be opened`);
+        return false;
+    }
 }
 
 /** Opens the mode-wide Preferences in the details window. */
 export async function openConversationPreferences() {
-    const { openConversationPreferences: open } = await import('./details/window.js');
-    return open();
+    try {
+        const { openConversationPreferences: open } = await import('./details/window.js');
+        return await open();
+    } catch (error) {
+        console.warn('Conversation Mode: preferences could not be loaded', error);
+        globalThis.toastr?.warning?.(t`Preferences could not be opened`);
+        return false;
+    }
 }
 
 /** Every list row, notification, details window and group picker opens a conversation here. The composer is held from the call, before the persona switch waits for the server. */
@@ -293,8 +310,8 @@ const USER_STATUS_MENU_ITEMS = Object.freeze([
     { status: 'offline', label: 'Invisible' },
 ]);
 
-// TODO(copy): the body of the alerts that ask before a chat or a conversation is deleted is a placeholder.
-const DELETE_ALERT_BODY = 'TODO(copy)';
+const DELETE_CHAT_ALERT_BODY = 'Deleting a chat removes all its messages and cannot be undone.';
+const DELETE_CONVERSATION_ALERT_BODY = 'Deleting a conversation removes all its chats and reminders and cannot be undone.';
 
 function getNameOfConversation(avatar, groupId) {
     return getConversationDisplayName(avatar, getSettings(avatar, { groupId }), { groupId });
@@ -424,7 +441,14 @@ async function openComposerEmojiChooser(trigger, { fromEntry = false } = {}) {
         return;
     }
     let range = { start: input.selectionStart ?? input.value.length, end: input.selectionEnd ?? input.value.length };
-    const { openEmojiChooser } = await import('./emoji/emoji-chooser.js');
+    let openEmojiChooser;
+    try {
+        ({ openEmojiChooser } = await import('./emoji/emoji-chooser.js'));
+    } catch (error) {
+        console.warn('Conversation Mode: the emoji chooser could not be loaded', error);
+        globalThis.toastr?.warning?.(t`The emoji chooser could not be opened`);
+        return;
+    }
     if (!conversationState.conversationWorkspaceOpen || input.disabled || !trigger?.isConnected) {
         return;
     }
@@ -511,9 +535,13 @@ function openConversationMainMenu(trigger) {
         title: 'Main Menu',
         sections: buildMainMenuSections({
             markAllRead: runFromMenu('mark-all-read'),
-            manageFolders: () => void import('./conversation-folder-manager.js').then(({ openConversationFolderManager }) => openConversationFolderManager()),
+            manageFolders: () => void import('./conversation-folder-manager.js')
+                .then(({ openConversationFolderManager }) => openConversationFolderManager())
+                .catch(error => console.warn('Conversation Mode: the folder manager could not be loaded', error)),
             openPreferences: () => void openConversationPreferences(),
-            openHelp: () => void import('../sillybunny-home/windows.js').then(({ openHelp }) => openHelp({ topic: 'start-a-conversation' })),
+            openHelp: () => void import('../sillybunny-home/windows.js')
+                .then(({ openHelp }) => openHelp({ topic: 'start-a-conversation' }))
+                .catch(error => console.warn('Conversation Mode: help could not be loaded', error)),
         }),
         alignment: 'end',
     });
@@ -581,7 +609,7 @@ export async function runConversationAction(action, data = {}, target = null, ev
             break;
         case 'close-list':
             closeConversationList();
-            document.getElementById(CHROME_IDS.input)?.focus?.({ preventScroll: true });
+            focusAutoTarget(document.getElementById(CHROME_IDS.input));
             break;
         case 'polish-character-message':
             await handleCharacterMessagePolish(data.messageId, target);
@@ -676,7 +704,7 @@ export async function runConversationAction(action, data = {}, target = null, ev
             if (avatar && chatId && chat) {
                 const confirmed = await confirmConversationAction({
                     title: `Delete the "${chat.name || 'Conversation'}" chat?`,
-                    text: DELETE_ALERT_BODY,
+                    text: DELETE_CHAT_ALERT_BODY,
                 });
                 if (confirmed) {
                     try {
@@ -704,7 +732,7 @@ export async function runConversationAction(action, data = {}, target = null, ev
             }
             const confirmed = await confirmConversationAction({
                 title: `Delete the conversation with ${getNameOfConversation(avatar, groupId)}?`,
-                text: DELETE_ALERT_BODY,
+                text: DELETE_CONVERSATION_ALERT_BODY,
             });
             if (!confirmed) {
                 break;
@@ -1157,19 +1185,6 @@ export function openConversationWorkspaceForAvatar(avatar, { chatId = '', groupI
     return Promise.resolve(finish());
 }
 
-export function openConversationWorkspaceFromWelcome() {
-    const avatar = conversationState.conversationSelectedAvatar || getDefaultConversationAvatar();
-    const selectedGroupId = conversationState.conversationSelectedGroupId || '';
-    const groupId = selectedGroupId && avatar && isAvatarInConversationGroup(avatar, selectedGroupId) ? selectedGroupId : null;
-    if (!avatar || !getCharacterForAvatar(avatar)) {
-        toastr.warning('Pick or import a character before opening Conversation Mode');
-        return false;
-    }
-
-    void openConversationWorkspaceForAvatar(avatar, { groupId, showToast: false });
-    return true;
-}
-
 export function disableConversationModeForCurrentCharacter({ focusRoleplay = true } = {}) {
     conversationState.conversationWorkspaceOpen = false;
     conversationState.conversationSelectedAvatar = null;
@@ -1180,12 +1195,15 @@ export function disableConversationModeForCurrentCharacter({ focusRoleplay = tru
     emitConversationWorkspaceStateChange();
     scheduleInterfaceRefresh();
     if (focusRoleplay) {
-        document.getElementById('send_textarea')?.focus?.({ preventScroll: false });
+        focusAutoTarget(document.getElementById('send_textarea'), { preventScroll: false });
     }
 }
 
 export function setConversationInterfaceActive(active) {
     const chrome = active ? ensureConversationChrome() : { sheld: document.getElementById('sheld') };
+    if (active) {
+        initializeConversationMessageMenu();
+    }
     if (!(chrome?.sheld instanceof HTMLElement)) {
         return;
     }

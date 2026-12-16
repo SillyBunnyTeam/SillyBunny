@@ -1,4 +1,4 @@
-import { confirmActiveEditorLeave } from './navigation.js';
+import { confirmActiveEditorLeave, isLeaveGuarded } from './navigation.js';
 
 /**
  * @typedef {object} Location
@@ -41,9 +41,10 @@ import { confirmActiveEditorLeave } from './navigation.js';
  * @param {() => Promise<boolean>} deps.confirmLeave
  * @param {(reason: 'missing'|'failed', target: Location) => void} [deps.notify]
  * @param {number} [deps.maxDepth=8]
+ * @param {(event: Event) => boolean} [deps.isClickHeld] Whether another guard holds a click back and replays it later.
  * @returns {ObjectNavigation}
  */
-export function createObjectNavigation({ confirmLeave, notify = () => {}, maxDepth = 8 }) {
+export function createObjectNavigation({ confirmLeave, notify = () => {}, maxDepth = 8, isClickHeld = () => false }) {
     if (typeof confirmLeave !== 'function') throw new TypeError('confirmLeave must be a function.');
     if (!Number.isInteger(maxDepth) || maxDepth < 0) throw new RangeError('maxDepth must be a non-negative integer.');
 
@@ -164,9 +165,11 @@ export function createObjectNavigation({ confirmLeave, notify = () => {}, maxDep
     function bindTopLevelClear(selector) {
         const onClick = event => {
             if (routing || !(event.target instanceof Element) || !event.target.closest(selector)) return;
+            // A held click clears when it is replayed, and not when the user cancels the leave.
+            if (isClickHeld(event)) return;
             clear();
         };
-        // Capture phase: a tab button stops its click from bubbling to keep upstream's document handlers away.
+        // Capture: a top-level control may stop its click, and that must not keep the origin alive.
         document.addEventListener('click', onClick, true);
         return () => document.removeEventListener('click', onClick, true);
     }
@@ -185,4 +188,4 @@ export function createObjectNavigation({ confirmLeave, notify = () => {}, maxDep
 }
 
 /** Default instance wired to the active editor guard with no-op notifications. */
-export const objectNavigation = createObjectNavigation({ confirmLeave: confirmActiveEditorLeave });
+export const objectNavigation = createObjectNavigation({ confirmLeave: confirmActiveEditorLeave, isClickHeld: isLeaveGuarded });

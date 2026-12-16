@@ -1,10 +1,21 @@
 import { event_types, eventSource } from '../events.js';
 import { extension_settings } from '../extensions.js';
-import { CONVERSATION_DETAILS_CLOSE_EVENT, CONVERSATION_STORE_KEY } from './constants.js';
+import {
+    CONVERSATION_DETAILS_CLOSE_EVENT,
+    CONVERSATION_KEY_PREFIX,
+    CONVERSATION_STORE_KEY,
+    FOLLOWUP_COUNT_PREFIX,
+    LAST_AUTO_MESSAGE_PREFIX,
+    LAST_PREVIEW_PREFIX,
+    LAST_SCHEDULE_TRIGGER_PREFIX,
+    LAST_USER_ACTIVITY_PREFIX,
+    SCHEDULE_PREFIX,
+    SETTINGS_KEY_PREFIX,
+    UNREAD_PREFIX,
+} from './constants.js';
 import { getConversationGroupById } from './context.js';
 import { conversationData, installConversationDataHooks } from './conversation-data-browser.js';
 import { generationTargets, installPageLeaveEffects, installRemovalEffects } from './deletion-guards.js';
-import { importLegacyLocalStorage } from './legacy-import.js';
 import {
     bindWorkspacePrefetch,
     disableConversationModeForCurrentCharacter,
@@ -19,6 +30,40 @@ import { getActiveConversationKey, updateConversationNotificationIndicators, upd
 import { scheduleConversationListRender, scheduleInterfaceRefresh } from './render-scheduler.js';
 import { hasAnyConversationModeUsage } from './settings-store.js';
 import { conversationState, sendQueue, setExternalConversationGenerationActive } from './state.js';
+
+const LEGACY_STORAGE_PREFIXES = Object.freeze([
+    SETTINGS_KEY_PREFIX,
+    CONVERSATION_KEY_PREFIX,
+    SCHEDULE_PREFIX,
+    LAST_USER_ACTIVITY_PREFIX,
+    FOLLOWUP_COUNT_PREFIX,
+    UNREAD_PREFIX,
+    LAST_PREVIEW_PREFIX,
+    LAST_AUTO_MESSAGE_PREFIX,
+    LAST_SCHEDULE_TRIGGER_PREFIX,
+]);
+
+function needsLegacyLocalStorageImport() {
+    try {
+        if (typeof localStorage === 'undefined') {
+            return false;
+        }
+        const migrated = Boolean(extension_settings[CONVERSATION_STORE_KEY]?.localStorageMigrated);
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i) || '';
+            if (migrated) {
+                if (key.startsWith(UNREAD_PREFIX)) {
+                    return true;
+                }
+            } else if (LEGACY_STORAGE_PREFIXES.some(prefix => key.startsWith(prefix))) {
+                return true;
+            }
+        }
+        return false;
+    } catch {
+        return false;
+    }
+}
 
 function hasConversationRuntimeUsage() {
     return conversationState.conversationWorkspaceOpen || hasAnyConversationModeUsage();
@@ -143,7 +188,10 @@ export function init() {
     // The page does not wait for the conversations: the rest of the mode starts when the list has arrived.
     void conversationData.whenReady().then(async () => {
         try {
-            await importLegacyLocalStorage();
+            if (needsLegacyLocalStorageImport()) {
+                const { importLegacyLocalStorage } = await import('./legacy-import.js');
+                await importLegacyLocalStorage();
+            }
         } catch (error) {
             console.error('Conversation Mode: the old browser data could not be moved', error);
         }

@@ -1,6 +1,6 @@
 # Stylesheet loading
 
-**Read this when you change:** `public/index.html`, `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-code-face.js`, `public/scripts/sillybunny-window-styles.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/css/sillybunny-editor-shell.css`, `public/css/sillybunny-tabs.css`, `public/scripts/sillybunny-character-import.js`, `public/scripts/chats.js`.
+**Read this when you change:** `public/index.html`, `public/css/sillybunny-theme/**`, `public/css/sillybunny-tabs/**`, `public/css/sillybunny-settings/**`, `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-code-face.js`, `public/scripts/sillybunny-window-styles.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/css/sillybunny-editor-shell.css`, `public/css/sillybunny-tabs.css`, `public/scripts/sillybunny-character-import.js`, `public/scripts/chats.js`.
 
 ## Deferred stylesheets and the `load` event
 
@@ -10,7 +10,7 @@
 
 ## Panel sheets belong to their surface
 
-- **Rule:** The idle activation skips links with `data-sb-panel-style` (four in `index.html`, such as `sillybunny-entity-list.css`). A surface that uses their classes loads the sheet with `loadStylesheetAsync()`, starts the load with its module import, waits before it shows rows, and opens unstyled with a warning when the load fails.
+- **Rule:** The idle activation skips links with `data-sb-panel-style` (five in `index.html`, such as `sillybunny-entity-list.css`). A surface that uses their classes loads the sheet with `loadStylesheetAsync()`, starts the load with its module import, waits before it shows rows, and opens unstyled with a warning when the load fails.
 - **Why:** Another surface that loaded the sheet by chance hid the gap, and rows then stack unstyled.
 - **Guard:** partial: `tests/unit/in-chat-agents-list-styles.test.js`, `tests/unit/admin-panel-styles.test.js`, `tests/character-list-open-requests.e2e.js`; Chat History and the Data Bank have unit tests too, and no test finds a new surface that skips the load
 
@@ -34,7 +34,7 @@
 
 ## Rows that need a stylesheet that loads late
 
-- **Rule:** A page that builds `createButtonRow()` or `createRow({ activatable: true })` before the deferred `css/sillybunny-editor-shell.css` has loaded needs its own pointer, hover, press, focus and chevron rules. The Presets page keeps them in `sillybunny-tabs.css` under `.sb-prompting-panel`.
+- **Rule:** A page that builds `createButtonRow()` or `createRow({ activatable: true })` before the deferred `css/sillybunny-editor-shell.css` has loaded needs its own pointer, hover, press, focus and chevron rules. The Presets page keeps them in `sillybunny-settings.css` under `.sb-prompting-panel`.
 - **Why:** Another page often loads the sheet first and hides the gap. On a cold load the row shows a default cursor and no hover.
 - **Guard:** partial: `tests/sillybunny-backend-settings.e2e.js` reads the cursor of Edit Prompts with `#deferred-editor-shell-css` disabled; no other row is tested.
 
@@ -43,3 +43,9 @@
 - **Rule:** A page that prints text in a face that nothing else loads activates the deferred font sheet itself, then waits for `document.fonts.load()`, bounded in time, before it shows. Share `loadCodeFace()` in `public/scripts/sillybunny-code-face.js` (or `ensureWindowStyles({ codeFace: true })`) for the code face.
 - **Why:** A deferred sheet has no face until it is active, so the first layout uses the fallback face and the page changes height when the web font arrives.
 - **Guard:** partial: `tests/unit/character-import-panel.test.js` (`code face`), `tests/unit/sillybunny-window-styles.test.js`, `tests/unit/sillybunny-about.test.js`; Help has no unit test.
+
+## Rules that move to the settings sheet keep their ties
+
+- **Rule:** `sillybunny-settings.css` loads on the first open of the settings page. Move a rule into it only when no other surface needs it (dialogs use `.ds-row-switch`) and no later rule ties with it. The hold covers only `.sb-settings-body`: rules for the page frame, and anything measured on open, stay served.
+- **Why:** The sheet comes after the other sheets, so a tie that a later rule won goes to the moved rule.
+- **Guard:** partial: `tests/settings-stylesheet-first-open.e2e.js` (the held frame equals the settled one; no content shows before the sheet); no test finds a tie.

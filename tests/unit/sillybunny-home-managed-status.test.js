@@ -1,6 +1,6 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for a status holder. */
 import { describe, expect, jest, test } from '@jest/globals';
-import { createManagedStatus } from '../../public/scripts/sillybunny-home/managed-status.js';
+import { createManagedStatus } from '../../public/scripts/sillybunny-home/managed-content.js';
 
 const item = (filename, overrides = {}) => ({ filename, type: 'character', version: 2, status: 'modified', updateAvailable: true, ...overrides });
 

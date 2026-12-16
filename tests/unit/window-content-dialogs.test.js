@@ -6,7 +6,6 @@ import { readFileSync } from 'node:fs';
 jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({ t: parts => parts.join(''), translate: value => value }));
 const openActionMenu = jest.fn();
 jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
-    MOBILE_QUERY: '',
     getRevealScrollTop: () => 0,
     positionPopover: () => {},
     openActionMenu,
@@ -53,6 +52,7 @@ test('snapshots keep the existing action and decorate dynamically appended entri
     const action = node.querySelector('.makeSnapshotButton');
     const heading = node.querySelector(':scope > h3');
     const options = adapters.snapshotsOptions(node);
+    options.onOpening({ dlg: document.createElement('dialog') });
     const snapshot = document.createElement('div');
     snapshot.className = 'snapshot';
 
@@ -101,6 +101,7 @@ test('admin row overflow menu keeps item labels when tooltips move title to data
     const node = root(template('admin')).firstElementChild;
     const rowTemplate = node.querySelector('.userAccountTemplate > .userAccount');
     const options = adapters.adminPanelOptions(node);
+    options.onOpening({ dlg: document.createElement('dialog') });
     const userRow = rowTemplate.cloneNode(true);
     userRow.querySelector('.userName').textContent = 'Alice';
     userRow.querySelector('.userHandle').textContent = 'alice';

@@ -22,6 +22,7 @@ import {
 } from '../public/scripts/sillybunny-conversation/send-queue-utils.js';
 import { buildConversationGroupReferenceContext } from '../public/scripts/sillybunny-conversation/shared-helpers.js';
 import { loadTtsModule } from './util/tts-module-harness.js';
+import { createPersonasSelectionMock } from './util/personas-selection-mock.js';
 
 const pub = rel => fileURLToPath(new URL(`../public/${rel}`, import.meta.url));
 const srcPath = rel => fileURLToPath(new URL(`../src/${rel}`, import.meta.url));
@@ -71,7 +72,7 @@ async function importGenerationAndPromptHarness({
         generateRaw,
         main_api: 'openai',
     }));
-    await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png' }));
+    await jest.unstable_mockModule(pub('scripts/personas.js'), () => createPersonasSelectionMock({ user_avatar: 'user.png' }));
     await jest.unstable_mockModule(pub('scripts/power-user.js'), () => ({ power_user: { persona_description: '' } }));
     await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/llm-utils.js'), () => ({
         extractProfileResponseText: res => (typeof res === 'string' ? res : res?.content ?? ''),
@@ -142,9 +143,7 @@ async function importGenerationAndPromptHarness({
         getProfileResponseLength,
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/settings-store.js'), () => ({
-        getConversationGroupMemorySummaries: jest.fn(() => []),
         getConversationMemorySummary: jest.fn(() => ''),
-        getConversationSoloMemorySummary: jest.fn(() => null),
         getSettings: jest.fn(() => settings),
         loadRelatedMemoryChats: jest.fn(async () => {}),
         saveConversationMemorySummary,
@@ -160,11 +159,13 @@ async function importGenerationAndPromptHarness({
         ensureConversationChatLoaded: jest.fn(async () => ({ conversationId: 'conv-1', chatId: 'main' })),
         getConversationAttachmentSummary: jest.fn(() => ''),
         getConversationFileAttachments: jest.fn(() => []),
+        getConversationGroupMemorySummaries: jest.fn(() => []),
         getConversationMediaAttachments: jest.fn(() => []),
         getConversationMediaDisplay: jest.fn(() => 0),
         getConversationMediaIndex: jest.fn(() => 0),
         getConversationMessages: jest.fn(() => messages),
         getConversationPromptMediaAttachments: jest.fn(() => []),
+        getConversationSoloMemorySummary: jest.fn(() => null),
         getImageCooldownRemainingSeconds: jest.fn(() => 0),
         hasConversationMessageContent: jest.fn(msg => Boolean(msg?.mes)),
         markImageGenerated: jest.fn(),
@@ -231,7 +232,7 @@ describe('conversation mode scoped connection profile', () => {
             eventSource: new EventEmitter(),
         }));
         await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: {} }));
-        await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({
+        await jest.unstable_mockModule(pub('scripts/personas.js'), () => createPersonasSelectionMock({
             getUserAvatar: jest.fn(() => ''),
             user_avatar: 'user.png',
         }));
@@ -585,7 +586,7 @@ describe('conversation mode scoped connection profile', () => {
         await jest.unstable_mockModule(pub('scripts/group-chats.js'), () => ({
             selected_group: null,
         }));
-        await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png' }));
+        await jest.unstable_mockModule(pub('scripts/personas.js'), () => createPersonasSelectionMock({ user_avatar: 'user.png' }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/dialogs.js'), () => ({
             promptConversationText: jest.fn(async () => null),
         }));
@@ -766,7 +767,7 @@ describe('conversation mode scoped connection profile', () => {
         }));
         await jest.unstable_mockModule(pub('scripts/events.js'), () => ({ event_types, eventSource }));
         await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: {} }));
-        await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png' }));
+        await jest.unstable_mockModule(pub('scripts/personas.js'), () => createPersonasSelectionMock({ user_avatar: 'user.png' }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-data-browser.js'), () => ({
             conversationData,
             installConversationDataHooks: jest.fn(),
@@ -869,7 +870,7 @@ describe('conversation mode scoped connection profile', () => {
             event_types,
             eventSource: new EventEmitter(),
             getCharacters: jest.fn(async () => {}),
-            getCurrentChatId: jest.fn(() => ''),
+            getCurrentChatId: jest.fn(() => undefined),
             getRequestHeaders: jest.fn(() => ({})),
             getThumbnailUrl: jest.fn(() => ''),
             getMobileThumbnailUrl: jest.fn(() => ''),
@@ -905,7 +906,7 @@ describe('conversation mode scoped connection profile', () => {
             bindRovingFocus: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/templates.js'), () => ({
-            renderTemplateAsync: jest.fn(async () => ''),
+            renderTemplateAsync: jest.fn(async () => '<div class="welcomePanel"></div>'),
         }));
         await jest.unstable_mockModule(pub('scripts/util/AccountStorage.js'), () => ({
             accountStorage: { getItem: jest.fn(() => null), setItem: jest.fn() },
@@ -920,22 +921,22 @@ describe('conversation mode scoped connection profile', () => {
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({
             utilityFormOptions: jest.fn(() => ({})),
         }));
+        let capturedAssistantActions = null;
         await jest.unstable_mockModule(pub('scripts/sillybunny-home/mount.js'), () => ({
             applyDisplayMode: jest.fn(() => 'home'),
-            mountHome: jest.fn(),
-        }));
-        await jest.unstable_mockModule(pub('scripts/sillybunny-home/modes.js'), () => ({
-            parseDisplayMode: jest.fn(() => 'home'),
+            mountHome: jest.fn((_panel, context) => {
+                capturedAssistantActions = context.assistants.actions;
+                return { remountAssistants: jest.fn() };
+            }),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-home/focus.js'), () => ({
             captureHomeFocus: jest.fn(),
+            parseDisplayMode: jest.fn(() => 'home'),
+            resolveRecentChatTarget: jest.fn(),
             restoreHomeFocus: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-home/menu.js'), () => ({
             openChatMenu: jest.fn(),
-        }));
-        await jest.unstable_mockModule(pub('scripts/sillybunny-home/recent-chat.js'), () => ({
-            resolveRecentChatTarget: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-temporary-chat.js'), () => ({
             leaveTemporaryChat: jest.fn(async () => true),
@@ -944,8 +945,6 @@ describe('conversation mode scoped connection profile', () => {
             ASSISTANT_POINTER_KEY: 'assistant',
             ASSISTANTS: [],
             getAssistant: jest.fn(),
-        }));
-        await jest.unstable_mockModule(pub('scripts/sillybunny-home/assistant-pointer-migration.js'), () => ({
             migrateAssistantPointer: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-home/assistant-cards.js'), () => ({
@@ -955,22 +954,33 @@ describe('conversation mode scoped connection profile', () => {
         await jest.unstable_mockModule(pub('scripts/sillybunny-home/assistant-chat.js'), () => ({
             createAppAssistantActions: jest.fn(deps => {
                 capturedOpenConversation = deps.openConversation;
-                return {};
+                return { newChat: jest.fn(async () => false) };
             }),
-            reportFailure: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-home/assistant-managed-app.js'), () => ({
-            createAppManagedAssistants: jest.fn(() => ({})),
+            createAppManagedAssistants: jest.fn(() => ({
+                refreshStatus: jest.fn(async () => {}),
+                waitForFirstAnswer: jest.fn(async () => {}),
+                getManaged: jest.fn(() => ({})),
+                actions: {},
+                keepCardsCurrent: jest.fn(),
+            })),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation.js'), () => ({
+            loadConversationWelcomeChats: jest.fn(async () => []),
             openConversationWorkspaceForAvatar: jest.fn(() => openPromise),
         }));
 
+        const origFetch = globalThis.fetch;
+        globalThis.fetch = jest.fn(async () => ({ ok: true, json: async () => [] }));
         try {
-            await import(pub('scripts/welcome-screen.js'));
+            const { openWelcomeScreen } = await import(pub('scripts/welcome-screen.js'));
             document.body.innerHTML = '<div id="chat"></div><div id="form_sheld"></div>';
             const chatEl = document.getElementById('chat');
             const formSheld = document.getElementById('form_sheld');
+
+            await openWelcomeScreen();
+            await capturedAssistantActions.newChat({});
 
             const pending = capturedOpenConversation('alice.png', { chatId: 'main', groupId: '', enable: true });
             expect(chatEl.style.visibility).toBe('hidden');
@@ -987,6 +997,7 @@ describe('conversation mode scoped connection profile', () => {
             expect(chatEl.style.visibility).toBe('');
             expect(formSheld.style.visibility).toBe('');
         } finally {
+            globalThis.fetch = origFetch;
             window.requestAnimationFrame = origRaf;
         }
     });

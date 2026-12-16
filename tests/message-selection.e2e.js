@@ -80,8 +80,13 @@ async function seraphinaAvatar(page) {
 }
 
 /** Opens a direct conversation whose messages are `Message 0` to `Message 11`, alternating character and user, all read. */
-async function openConversation(page, baseURL, { count = MESSAGE_COUNT, messages } = {}) {
+async function openConversation(page, baseURL, { count = MESSAGE_COUNT, messages, selectToEnd } = {}) {
     await loadApp(page, baseURL);
+    if (selectToEnd !== undefined) {
+        await page.evaluate((value) => {
+            window.SillyTavern.getContext().powerUserSettings.delete_messages_select_to_end = value;
+        }, selectToEnd);
+    }
     const avatar = await seraphinaAvatar(page);
     await resetConversations(page);
     await seedConversation(page, {
@@ -137,17 +142,27 @@ async function messageIdsInChat(page) {
 test.describe('conversation timeline', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test('the message menu starts it with that message selected, and Cancel ends it', async ({ page, baseURL }) => {
+    test('by default, Select Message starts with that message and every following message selected, clicking moves the start, and Cancel ends it', async ({ page, baseURL }) => {
         await openConversation(page, baseURL);
         await chooseFromMessageMenu(page, 4, 'Select Message');
 
         await expect(page.locator('#sheld')).toHaveAttribute('data-selection-mode', 'true');
-        await expect(title(page)).toHaveText('1 Selected');
-        expect(await selectedIds(page)).toEqual(['sel-4']);
+        await expect(title(page)).toHaveText('8 Selected');
+        expect(await selectedIds(page)).toEqual(['sel-4', 'sel-5', 'sel-6', 'sel-7', 'sel-8', 'sel-9', 'sel-10', 'sel-11']);
+        await expect(page.locator('#sb_conversation_selection_actions [data-action-id="select-to-end"]')).toHaveCount(0);
         // The header and the composer give way to the selection header and the action bar.
         await expect(page.locator('#sb_conversation_header')).toBeHidden();
         await expect(page.locator('#sb_conversation_form')).toBeHidden();
         await expect(deleteButton(page)).toBeVisible();
+
+        await row(page, 8).click();
+        expect(await selectedIds(page)).toEqual(['sel-8', 'sel-9', 'sel-10', 'sel-11']);
+        await expect(title(page)).toHaveText('4 Selected');
+
+        await row(page, 8).click();
+        expect(await selectedIds(page)).toEqual([]);
+        await expect(title(page)).toHaveText('0 Selected');
+        await expect(deleteButton(page)).toBeDisabled();
 
         await page.locator('#sb_conversation_selection_header .sb-selection-cancel').click();
         await expect(page.locator('#sheld')).toHaveAttribute('data-selection-mode', 'false');
@@ -179,10 +194,12 @@ test.describe('conversation timeline', () => {
         await expect(deleteButton(page)).toBeDisabled();
         await row(page, 2).click();
         await expect(deleteButton(page)).toBeEnabled();
+        await expect(title(page)).toHaveText('10 Selected');
+        expect(await selectedIds(page)).toEqual(['sel-2', 'sel-3', 'sel-4', 'sel-5', 'sel-6', 'sel-7', 'sel-8', 'sel-9', 'sel-10', 'sel-11']);
     });
 
-    test('a click toggles a message, Shift-click takes a range, and Select All takes every message', async ({ page, baseURL }) => {
-        await openConversation(page, baseURL);
+    test('with Select Following Messages on Delete off, a click toggles a message, Shift-click takes a range, and Select All takes every message', async ({ page, baseURL }) => {
+        await openConversation(page, baseURL, { selectToEnd: false });
         await chooseFromMessageMenu(page, 2, 'Select Message');
 
         await row(page, 5).click({ modifiers: ['Shift'] });
@@ -199,15 +216,15 @@ test.describe('conversation timeline', () => {
         expect(await selectedIds(page)).toHaveLength(MESSAGE_COUNT);
     });
 
-    test('a message and everything after it is a Shift-click on the last message', async ({ page, baseURL }) => {
-        await openConversation(page, baseURL);
+    test('a message and everything after it is a Shift-click on the last message when Select Following Messages on Delete is off', async ({ page, baseURL }) => {
+        await openConversation(page, baseURL, { selectToEnd: false });
         await chooseFromMessageMenu(page, 8, 'Select Message');
         await row(page, MESSAGE_COUNT - 1).click({ modifiers: ['Shift'] });
         expect(await selectedIds(page)).toEqual(['sel-8', 'sel-9', 'sel-10', 'sel-11']);
     });
 
     test('Space and Shift+Space select from the keyboard, and Escape ends the mode from anywhere', async ({ page, baseURL }) => {
-        await openConversation(page, baseURL);
+        await openConversation(page, baseURL, { selectToEnd: false });
         await chooseFromMessageMenu(page, 3, 'Select Message');
 
         await row(page, 3).focus();
@@ -248,7 +265,7 @@ test.describe('conversation timeline', () => {
     });
 
     test('Delete asks first, Cancel keeps the selection, and confirming deletes those messages and ends the mode', async ({ page, baseURL }) => {
-        await openConversation(page, baseURL);
+        await openConversation(page, baseURL, { selectToEnd: false });
         await chooseFromMessageMenu(page, 2, 'Select Message');
         await row(page, 4).click({ modifiers: ['Shift'] });
         await row(page, 8).click();
@@ -256,7 +273,7 @@ test.describe('conversation timeline', () => {
         await deleteButton(page).click();
         const alert = page.locator('dialog[open]');
         await expect(alert).toContainText('Delete 4 Messages?');
-        await expect(alert).toContainText('TODO(copy)');
+        await expect(alert).toContainText('Deleting messages cannot be undone.');
         await alert.getByRole('button', { name: 'Cancel' }).click();
         await expect(title(page)).toHaveText('4 Selected');
         expect(await messageIdsInChat(page)).toHaveLength(MESSAGE_COUNT);
@@ -269,7 +286,7 @@ test.describe('conversation timeline', () => {
     });
 
     test('deleting the replied-to message clears the reply target, drops the queued reply that it triggered, and the list keeps a right preview and unread count', async ({ page, baseURL }) => {
-        await openConversation(page, baseURL);
+        await openConversation(page, baseURL, { selectToEnd: false });
         await page.evaluate(async () => {
             const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
             const { getConversationAddress } = await import('/scripts/sillybunny-conversation/context.js');
@@ -382,8 +399,26 @@ test.describe('conversation timeline on a touch screen', () => {
             expect(await selectedIds(page)).toEqual([]);
         });
 
-        test('Select Message in that sheet starts selection with the message selected, taps toggle, and Select to End takes the rest of the chat', async ({ page, baseURL }) => {
+        test('by default, Select Message in that sheet selects through the end, tapping moves or clears, and Select to End is hidden', async ({ page, baseURL }) => {
             await openConversation(page, baseURL);
+
+            const menu = await openSheetByLongPress(page, 5);
+            await wait(page, AFTER_RELEASE_MS);
+            await menu.getByRole('menuitem', { name: 'Select Message' }).tap();
+
+            await expect(page.locator('#sheld')).toHaveAttribute('data-selection-mode', 'true');
+            expect(await selectedIds(page)).toEqual(['sel-5', 'sel-6', 'sel-7', 'sel-8', 'sel-9', 'sel-10', 'sel-11']);
+            await expect(title(page)).toHaveText('7 Selected');
+            await expect(page.locator('#sb_conversation_selection_actions [data-action-id="select-to-end"]')).toHaveCount(0);
+
+            await row(page, 8).locator('.sb-conversation-message-text').tap();
+            expect(await selectedIds(page)).toEqual(['sel-8', 'sel-9', 'sel-10', 'sel-11']);
+            await row(page, 8).locator('.sb-conversation-message-text').tap();
+            expect(await selectedIds(page)).toEqual([]);
+        });
+
+        test('with Select Following Messages on Delete off, Select Message starts with that message, taps toggle, and Select to End takes the rest of the chat', async ({ page, baseURL }) => {
+            await openConversation(page, baseURL, { selectToEnd: false });
 
             const menu = await openSheetByLongPress(page, 5);
             await wait(page, AFTER_RELEASE_MS);
@@ -481,7 +516,7 @@ test.describe('conversation timeline on a touch screen', () => {
         await wait(page, AFTER_RELEASE_MS);
         await sheet(page).getByRole('menuitem', { name: 'Select Message' }).tap();
         await expect(page.locator('#sheld')).toHaveAttribute('data-selection-mode', 'true');
-        expect(await selectedIds(page)).toEqual(['sel-5']);
+        expect(await selectedIds(page)).toEqual(['sel-5', 'sel-6', 'sel-7', 'sel-8', 'sel-9', 'sel-10', 'sel-11']);
     });
 
     test('a mouse press and hold on a message does nothing, and a short press of a finger is a tap', async ({ page, baseURL }) => {

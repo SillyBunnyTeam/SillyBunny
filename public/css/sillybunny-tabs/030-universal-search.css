@@ -1,0 +1,76 @@
+.sb-universal-search {
+    position: relative;
+    width: min(100%, 560px);
+    min-width: min(100%, 240px);
+}
+
+.sb-universal-search-field {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--sb-topbar-search-row-height);
+    padding: 0 14px;
+    /* libadwaita search entry: borderless tonal pill over an opaque base, focus shown as an accent ring. */
+    border: 0;
+    border-radius: var(--sb-shell-control-radius);
+    background-color: var(--SmartThemeBlurTintColor);
+    background-color: rgb(from var(--SmartThemeBlurTintColor) r g b / 1);
+    background-image: linear-gradient(var(--sb-raised-bg), var(--sb-raised-bg));
+    color: var(--SmartThemeBodyColor);
+    box-shadow: none;
+    cursor: text;
+    transition: box-shadow var(--sb-transition-fast);
+}
+
+.sb-universal-search-field i {
+    flex: 0 0 auto;
+    opacity: 0.72;
+    font-size: calc(var(--mainFontSize) * 0.8);
+}
+
+.sb-universal-search-field input {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: inherit;
+    min-height: 0 !important;
+    height: auto !important;
+}
+
+.sb-universal-search-field input:focus {
+    outline: none;
+}
+
+/* Upstream forces placeholders to SmartThemeEmColor as important; at the 0.62
+   opacity that upstream applies, these search fields fall to ~2:1 contrast on the raised field. */
+:is(.sb-universal-search-field, .sb-bottom-chat-search-field) input::placeholder {
+    color: var(--sb-input-placeholder) !important;
+    opacity: 1;
+}
+
+.sb-universal-search-field:focus-within {
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-universal-search-panel {
+    position: absolute;
+    top: calc(100% + var(--sb-topbar-search-panel-gap));
+    left: 0;
+    right: 0;
+    z-index: var(--sb-z-raised);
+}
+
+.sb-universal-search:not(.is-open) .sb-universal-search-panel {
+    display: none;
+}
+
+.sb-universal-search .sb-search-results {
+    margin: 0;
+    pointer-events: auto;
+}
+

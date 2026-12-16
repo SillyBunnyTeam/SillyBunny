@@ -28,6 +28,9 @@ import {
 //                                `full`: the whole matrix: every viewport that applies to a surface, density normal and
 //                                compact, the themes Libadwaita and Libadwaita Light, and at 1440x900 and 390x844 also the
 //                                legacy themes (`LEGACY_THEMES`), forced colours, 200% text and reduced motion.
+//                                `themes`: density normal at 1440x900 and 390x844 in every bundled theme (`BUNDLED_THEMES` and
+//                                the four themes above). Only this set and a CAPTURE_VARIANTS that names one
+//                                (`normal-<theme id>`) goes through the bundled themes; `full` leaves them out.
 //   CAPTURE_VIEWPORTS            comma-separated viewport ids (`1024x600,390x844`); replaces the set's list. A surface is still
 //                                captured only at the viewports that apply to it.
 //   CAPTURE_VARIANTS             comma-separated variant ids (`normal-libadwaita,compact-libadwaita`, `forced-colors`,

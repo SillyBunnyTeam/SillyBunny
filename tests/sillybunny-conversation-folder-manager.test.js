@@ -10,7 +10,6 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/media.
         container.textContent = participants.map(participant => participant.name).join('+');
     }),
 }));
-await jest.unstable_mockModule('../public/scripts/sillybunny-editor/folder-popovers.js', () => ({ PLACEHOLDER_COPY: 'TODO(copy)' }));
 
 const { createConversationFolders } = await import('../public/scripts/sillybunny-conversation/conversation-folders.js');
 const { createConversationFolderAdapter } = await import('../public/scripts/sillybunny-conversation/conversation-folder-manager.js');
@@ -106,12 +105,12 @@ describe('the store that the Folder Manager gets for the conversations', () => {
         expect(adapter.store.getFolders('conversations')[0].name).toBe('y'.repeat(100));
     });
 
-    test('refuses the 51st folder with the placeholder copy, which the popover marks in markup', () => {
+    test('refuses the 51st folder and says how many folders can be made', () => {
         for (let index = 0; index < MAX_FOLDERS_PER_PERSONA; index++) {
             adapter.store.createFolder('conversations', `Folder ${index}`);
         }
 
-        expect(() => adapter.store.createFolder('conversations', 'One too many')).toThrow('TODO(copy)');
+        expect(() => adapter.store.createFolder('conversations', 'One too many')).toThrow('No more than 50 folders can be made.');
     });
 
     test('files conversations, lists the members of a folder, and takes one out of that folder only', () => {

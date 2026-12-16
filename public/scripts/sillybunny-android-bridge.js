@@ -27,7 +27,6 @@ const POPUP_LAYER_SELECTOR = [
     '.sb-action-sheet:not([hidden])',
     '.sb-picker:not([hidden])',
     '.sb-action-popover:not([hidden])',
-    '.sb-model-id-picker-menu:not([hidden])',
     '#sb-persona-picker',
     '#sb-mode-menu.is-open',
     '[data-sb-menu-sheet]:not([hidden])',
@@ -55,7 +54,7 @@ const COMMAND_KEYS = new Set(['Escape', 'Enter', 'Tab', 'ArrowUp']);
  * for windows that fade in from it.
  * @returns {boolean}
  */
-export function isVisibleSurface(element, { requireRects = true, allowTransparent = false } = {}) {
+function isVisibleSurface(element, { requireRects = true, allowTransparent = false } = {}) {
     if (!element || !element.isConnected) {
         return false;
     }

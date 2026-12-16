@@ -20,6 +20,7 @@ const {
 const { conversationIndex } = await import('../src/conversation-index.js');
 const { getBackupKey } = await import('../src/endpoints/chats.js');
 const { getChatRecoveryPaths, loadActiveChatWithRecovery } = await import('../src/chat-recovery.js');
+const { acquireChatFileLockAsync } = await import('../src/chat-file-lock.js');
 const { getConversationBackupName, resolveConversationChatTarget } = await import('../src/conversation-paths.js');
 
 let sandbox;
@@ -180,6 +181,23 @@ describe('loadChat', () => {
         expect(records).toHaveLength(5);
         expect(records.slice(1)).toEqual(saved.slice(1));
         expect(fs.existsSync(chatFile('main'))).toBe(true);
+    });
+
+    test('is unavailable, not not_found, for a listed chat whose file is gone while a save holds its lock', async () => {
+        await saveChat(user, conversationId, 'main', chat(4));
+        fs.rmSync(chatFile('main'));
+
+        const release = await acquireChatFileLockAsync(chatFile('main'));
+        let error;
+        try {
+            error = errorOf(() => loadChat(user, conversationId, 'main'));
+        } finally {
+            await release();
+        }
+
+        expect(error).toBeInstanceOf(ConversationStoreError);
+        expect(error.code).toBe('unavailable');
+        expect(loadChat(user, conversationId, 'main')).toHaveLength(5);
     });
 
     test('is corrupt for a file that is not chat JSONL, and does not change it', () => {

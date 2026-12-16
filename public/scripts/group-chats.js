@@ -102,13 +102,16 @@ import { bindListKeyboard, reconcileRows } from './sillybunny-editor/list-rows.j
 import { reorderMenuItems } from './sillybunny-editor/reorder-menu.js'; // SillyBunny: shared move section for the member menu
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js'; // SillyBunny: an empty member list shows the shared status page
+// SillyBunny: skip programmatic focus on text entries when restoring member list focus on touch devices.
+import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { compressRequest } from './request-compression.js';
 import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { ToolManager } from './tool-calling.js';
-import { createGroupTurnRouting, getRoutedReplyStatus } from './group-turn-routing.js';
+// SillyBunny: keep fork speaker-bar UI, group greeting seeding, and extension turn routing out of this upstream-origin file.
+import { createGroupSpeakerControls, createGroupTurnRouting, getGroupEnabledMembers, getRoutedReplyStatus } from './group-turn-routing.js';
 // SillyBunny: group editor controller (explicit save)
 import {
     beginGroupEditorLoad,
@@ -194,7 +197,6 @@ const ROSTER_KEYS = ['members', 'disabled_members', 'member_models'];
 let editorDraft = null;
 /** SillyBunny: serializes immediate group edits so editor Save and member commands cannot overlap on /api/groups/edit. */
 let groupEditSaveQueue = Promise.resolve();
-let addingSelectedGroupGreeting = false;
 
 /**
  * Serializes immediate group edits, continuing even if an earlier queued save rejected.
@@ -413,7 +415,13 @@ function moveGroupMember(groupLike, from, to) {
 }
 
 let groupChatSaveQueue = Promise.resolve();
+// SillyBunny: cap cached chat integrity tokens so deleted or old chat files do not grow this map indefinitely.
+const MAX_QUEUED_GROUP_CHAT_INTEGRITY_ENTRIES = 64;
 const queuedGroupChatIntegrityByFile = new Map();
+// SillyBunny: cap concurrent /api/chats/group/info checks during group validation.
+const MAX_GROUP_CHAT_INFO_CONCURRENCY = 4;
+// SillyBunny: monotonic token to discard superseded getGroupChat loads.
+let groupChatLoadGeneration = 0;
 
 const GROUP_MEMBER_MODELS_KEY = 'member_models';
 const ENTITY_SELECTION_PULSE_CLEANUP_MS = 900;
@@ -487,7 +495,12 @@ function setGroupMemberModel(group, avatarId, model) {
 }
 
 function getCurrentChatCompletionModelSettingKey() {
-    switch (oai_settings.chat_completion_source) {
+    const source = oai_settings.chat_completion_source;
+    // SillyBunny: an unset source has no model key, so the override logic gets '' and skips it.
+    if (!source) {
+        return '';
+    }
+    switch (source) {
         case chat_completion_sources.CLAUDE: return 'claude_model';
         case chat_completion_sources.OPENAI:
         case chat_completion_sources.OPENAI_RESPONSES: return 'openai_model';
@@ -514,6 +527,12 @@ function getCurrentChatCompletionModelSettingKey() {
         case chat_completion_sources.FIREWORKS: return 'fireworks_model';
         case chat_completion_sources.AZURE_OPENAI: return 'azure_openai_model';
         case chat_completion_sources.ZAI: return 'zai_model';
+        // SillyBunny: include all Chat Completion sources that store a model key in oai_settings.
+        case chat_completion_sources.MINIMAX: return 'minimax_model';
+        case chat_completion_sources.WORKERS_AI: return 'workers_ai_model';
+        case chat_completion_sources.LINKAPI: return 'linkapi_model';
+        // SillyBunny: KoboldCpp serves its loaded model without an oai_settings model key.
+        case chat_completion_sources.KOBOLDCPP: return '';
         default: return '';
     }
 }
@@ -526,21 +545,21 @@ async function runWithGroupMemberModelOverride(group, avatarId, callback) {
         return callback();
     }
 
+    // SillyBunny: assign inside try and restore own-property state in finally so errors never leave oai_settings mutated.
+    const hadOwnProperty = Object.hasOwn(oai_settings, settingKey);
     const previousModel = oai_settings[settingKey];
-    oai_settings[settingKey] = model;
     try {
+        oai_settings[settingKey] = model;
         console.debug(`[Group] Using model override for ${avatarId}: ${model}`);
         return await callback();
     } finally {
-        oai_settings[settingKey] = previousModel;
+        if (hadOwnProperty) {
+            oai_settings[settingKey] = previousModel;
+        } else {
+            delete oai_settings[settingKey];
+        }
     }
 }
-
-const GROUP_SPEAKER_CONTROLS_HIDDEN_KEY = 'GroupSpeakerControlsHidden';
-let selectedGroupSpeakerAvatar = '';
-let groupSpeakerControlsInitialized = false;
-let activeGroupTypingName = '';
-let groupSpeakerAvatarRenderKey = '';
 
 // SillyBunny: one extension at a time may plan who answers ordinary user messages; see group-turn-routing.js.
 const groupTurnRouting = createGroupTurnRouting({ getScope: getGroupTurnRoutingScope });
@@ -564,25 +583,27 @@ function getCharacterIdByAvatar(avatarId) {
     return characters.findIndex(character => character.avatar === avatarId);
 }
 
+// SillyBunny: delegate the speaker bar UI, pick state, typing indicator, and group greeting seeding to keep this upstream-origin file thin.
+const groupSpeakerControls = createGroupSpeakerControls({
+    getSelectedGroupId: () => selected_group,
+    getOpenGroup: () => (selected_group ? groups.find(x => x.id === selected_group) ?? null : null),
+    getCharacters: () => characters,
+    getChat: () => chat,
+    // Wrap circularly imported bindings in closures to avoid TDZ errors and undefined captures during module evaluation.
+    getChatGeneration: () => getChatGeneration(),
+    getThumbnailUrl: avatarId => getThumbnailUrl('avatar', avatarId),
+    getMessageTimeStamp: () => getMessageTimeStamp(),
+    formatGreeting: text => getRegexedString(text, regex_placement.AI_OUTPUT),
+    emitEvent: (eventKey, ...args) => eventSource.emit(event_types[eventKey], ...args),
+    getStorage: () => accountStorage,
+    saveGroupChat: groupId => saveGroupChat(groupId, false),
+    printMessages: () => printMessages(),
+    generateForMember: chid => Generate('normal', { force_chid: chid }),
+    t: (strings, ...values) => t(strings, ...values),
+});
+
 function getSelectedGroupSpeakerAvatar() {
-    return selectedGroupSpeakerAvatar;
-}
-
-function getGroupEnabledMembers(group) {
-    if (!group || !Array.isArray(group.members)) {
-        return [];
-    }
-
-    return group.members.filter(member => !group.disabled_members?.includes(member));
-}
-
-function changeSelectedGroupSpeaker(avatarId) {
-    if (selectedGroupSpeakerAvatar === avatarId) {
-        return;
-    }
-
-    selectedGroupSpeakerAvatar = avatarId;
-    eventSource.emit(event_types.GROUP_SPEAKER_SELECTION_CHANGED, avatarId);
+    return groupSpeakerControls.getSelectedAvatar();
 }
 
 /**
@@ -592,198 +613,12 @@ function changeSelectedGroupSpeaker(avatarId) {
  * @returns {boolean} True if the pick was applied
  */
 function setSelectedGroupSpeakerAvatar(avatarId) {
-    if (typeof avatarId !== 'string') {
-        return false;
-    }
-
-    if (avatarId) {
-        const group = selected_group ? groups.find(x => x.id === selected_group) : null;
-        if (!getGroupEnabledMembers(group).includes(avatarId) || getCharacterIdByAvatar(avatarId) === -1) {
-            return false;
-        }
-    }
-
-    changeSelectedGroupSpeaker(avatarId);
-    updateGroupSpeakerControls();
-    return true;
+    return groupSpeakerControls.setSelectedAvatar(avatarId);
 }
 
-function getSelectedGroupSpeakerChid(group) {
-    if (!selectedGroupSpeakerAvatar) {
-        return -1;
-    }
-
-    if (!getGroupEnabledMembers(group).includes(selectedGroupSpeakerAvatar)) {
-        changeSelectedGroupSpeaker('');
-        return -1;
-    }
-
-    return getCharacterIdByAvatar(selectedGroupSpeakerAvatar);
-}
-
-function buildGroupGreetingMessage(avatarId) {
-    const character = characters[getCharacterIdByAvatar(avatarId)];
-    if (!character) {
-        return null;
-    }
-
-    const firstMes = character.first_mes || '';
-    const alternateGreetings = character.data?.alternate_greetings;
-    const message = {
-        name: character.name,
-        is_user: false,
-        is_system: false,
-        force_avatar: getThumbnailUrl('avatar', character.avatar),
-        original_avatar: character.avatar,
-        send_date: getMessageTimeStamp(),
-        mes: getRegexedString(firstMes, regex_placement.AI_OUTPUT),
-        extra: {},
-    };
-
-    if (Array.isArray(alternateGreetings) && alternateGreetings.length > 0) {
-        const swipes = [message.mes, ...(alternateGreetings.map(greeting => getRegexedString(greeting, regex_placement.AI_OUTPUT)))];
-
-        if (!message.mes) {
-            swipes.shift();
-            message.mes = swipes[0];
-        }
-
-        message.swipe_id = 0;
-        message.swipes = swipes;
-        message.swipe_info = swipes.map(_ => ({
-            send_date: message.send_date,
-            gen_started: void 0,
-            gen_finished: void 0,
-            extra: {},
-        }));
-    }
-
-    return message;
-}
-
-/**
- * The first member, preferred one first, that has a greeting once extensions have had their say.
- * SillyBunny: upstream gives every member the event and skips a member only when the message is still empty. A group chat
- * here starts with one greeting, so the members are tried in order and the first one that ends up with text is used.
- * @param {Group} group
- * @param {string} [preferredAvatar]
- * @param {() => boolean} [isTargetOpen]
- * @returns {Promise<{ avatarId: string, message: object }|null>}
- */
-async function getGroupGreetingMember(group, preferredAvatar = '', isTargetOpen = () => true) {
-    const members = getGroupEnabledMembers(group);
-    const orderedMembers = members.includes(preferredAvatar)
-        ? [preferredAvatar, ...members.filter(avatarId => avatarId !== preferredAvatar)]
-        : members;
-
-    for (const avatarId of orderedMembers) {
-        if (!isTargetOpen()) {
-            return null;
-        }
-        const message = buildGroupGreetingMessage(avatarId);
-        if (!message) {
-            continue;
-        }
-        await applyFirstMessageSelectedEvent(message, avatarId);
-        if (!isTargetOpen()) {
-            return null;
-        }
-        if (message.mes) {
-            return { avatarId, message };
-        }
-    }
-
-    return null;
-}
-
-async function emitGroupGreetingMessageEvents(messageId) {
-    await eventSource.emit(event_types.MESSAGE_RECEIVED, messageId, 'first_message');
-    await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, messageId, 'first_message');
-}
-
-/**
- * Lets extensions replace the text of a group greeting through CHARACTER_FIRST_MESSAGE_SELECTED, as upstream does for the
- * first message of a group chat.
- * SillyBunny: upstream emits it for every member; a group chat here starts with one greeting, so it is emitted for each
- * member tried until one has text. The text also replaces the first swipe, so swiping back to it shows the same text.
- * @param {object} message The greeting built by buildGroupGreetingMessage
- * @param {string} avatarId Avatar of the member that the greeting belongs to
- */
-async function applyFirstMessageSelectedEvent(message, avatarId) {
-    const eventArgs = { input: message.mes, output: '', character: characters[getCharacterIdByAvatar(avatarId)] };
-    await eventSource.emit(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, eventArgs);
-    if (eventArgs.output) {
-        // The same regex pass as the text of every other greeting that buildGroupGreetingMessage builds.
-        const output = getRegexedString(eventArgs.output, regex_placement.AI_OUTPUT);
-        message.mes = output;
-        if (Array.isArray(message.swipes)) {
-            message.swipes[0] = output;
-        }
-    }
-}
-
-/**
- * SillyBunny: an extension can hold the greeting event open (Group Greetings asks the user to pick one). The greeting
- * belongs to the chat that was open when it was built, so it is dropped when the group or the chat changed meanwhile.
- * @returns {() => boolean} Whether that chat is still the open one
- */
-function captureGreetingTarget() {
-    const groupId = selected_group;
-    const generation = getChatGeneration();
-    return () => selected_group === groupId && getChatGeneration() === generation;
-}
-
-async function addFreshGroupGreeting(group, isTargetOpen = captureGreetingTarget()) {
-    const greeting = await getGroupGreetingMember(group, selectedGroupSpeakerAvatar, isTargetOpen);
-    if (!greeting || !isTargetOpen()) {
-        return -1;
-    }
-
-    const messageId = chat.length;
-    chat.push(greeting.message);
-    return messageId;
-}
-
-async function addSelectedGroupGreeting() {
-    if (addingSelectedGroupGreeting) {
-        return;
-    }
-    if (!selected_group || !selectedGroupSpeakerAvatar) {
-        toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
-        return;
-    }
-
-    const group = groups.find(x => x.id === selected_group);
-    if (!getGroupEnabledMembers(group).includes(selectedGroupSpeakerAvatar)) {
-        changeSelectedGroupSpeaker('');
-        updateGroupSpeakerControls();
-        toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
-        return;
-    }
-
-    addingSelectedGroupGreeting = true;
-    try {
-        const isTargetOpen = captureGreetingTarget();
-        const message = buildGroupGreetingMessage(selectedGroupSpeakerAvatar);
-        if (message) {
-            await applyFirstMessageSelectedEvent(message, selectedGroupSpeakerAvatar);
-        }
-        if (!isTargetOpen()) {
-            return;
-        }
-        if (!message?.mes) {
-            toastr.warning(t`Selected group member has no greeting`); // SillyBunny: no trailing period, by DESIGN.md
-            return;
-        }
-
-        const messageId = chat.length;
-        chat.push(message);
-        await saveGroupChat(selected_group, false);
-        await printMessages();
-        await emitGroupGreetingMessageEvents(messageId);
-    } finally {
-        addingSelectedGroupGreeting = false;
-    }
+// SillyBunny: upstream has no speaker bar; keep the export for callers and tests.
+function updateGroupSpeakerControls() {
+    groupSpeakerControls.update();
 }
 
 function buildContextAwareGroupPrompt(speakerName, options = {}) {
@@ -821,143 +656,12 @@ function getMessageSpeakerName(message) {
     return message.is_user ? 'the user' : (message.name || 'another character');
 }
 
-function clearSelectedGroupSpeaker() {
-    // Unhighlight first: a listener of the change event may already pick the next speaker.
-    // SillyBunny: aria-pressed follows the selected class.
-    $('#group_speaker_controls .group_speaker_avatar').removeClass('selected').attr('aria-pressed', 'false');
-    changeSelectedGroupSpeaker('');
-}
-
 function limitGroupSpeakersForControl(activatedMembers, forceSingleSpeaker) {
     if (!forceSingleSpeaker || activatedMembers.length <= 1) {
         return activatedMembers;
     }
 
     return activatedMembers.slice(0, 1);
-}
-
-function setGroupTypingIndicator(characterName = '') {
-    const nextTypingName = String(characterName || '');
-    activeGroupTypingName = nextTypingName;
-    const indicator = $('#group_typing_indicator');
-    if (!indicator.length) {
-        return;
-    }
-
-    indicator.text(activeGroupTypingName ? `${activeGroupTypingName} is typing...` : '');
-    indicator.toggleClass('displayNone', !activeGroupTypingName);
-    $('#group_speaker_controls').toggleClass('is-typing', Boolean(activeGroupTypingName));
-}
-
-function isGroupSpeakerControlsHidden() {
-    return accountStorage.getItem(GROUP_SPEAKER_CONTROLS_HIDDEN_KEY) === 'true';
-}
-
-function setGroupSpeakerControlsHidden(hidden) {
-    accountStorage.setItem(GROUP_SPEAKER_CONTROLS_HIDDEN_KEY, String(Boolean(hidden)));
-    updateGroupSpeakerControls();
-}
-
-function updateGroupSpeakerControls() {
-    const container = $('#group_speaker_controls');
-    if (!container.length) {
-        return;
-    }
-
-    const group = selected_group ? groups.find(x => x.id === selected_group) : null;
-    const members = getGroupEnabledMembers(group);
-    const isAvailable = Boolean(group) && members.length > 0;
-    const isHidden = isGroupSpeakerControlsHidden();
-    container.toggleClass('displayNone', !isAvailable || isHidden);
-    // The wand entry is injected later than this runs, so gate it with a body class instead of a direct toggle.
-    // Keyed on the hidden flag alone: the way back must exist whenever the bar is hidden.
-    document.body.classList.toggle('groupSpeakerControlsHidden', isHidden);
-    if (!isAvailable) {
-        clearSelectedGroupSpeaker();
-        setGroupTypingIndicator('');
-        groupSpeakerAvatarRenderKey = '';
-        return;
-    }
-
-    // A pick from another group, or of a member muted since, can no longer answer here.
-    if (selectedGroupSpeakerAvatar && !members.includes(selectedGroupSpeakerAvatar)) {
-        changeSelectedGroupSpeaker('');
-    }
-
-    const avatarRenderKey = JSON.stringify({
-        groupId: group.id,
-        members,
-    });
-    if (avatarRenderKey !== groupSpeakerAvatarRenderKey) {
-        groupSpeakerAvatarRenderKey = avatarRenderKey;
-        const avatarList = container.find('.group_speaker_list').empty();
-        for (const avatarId of members) {
-            const character = characters.find(x => x.avatar === avatarId);
-            if (!character) {
-                continue;
-            }
-
-            const item = $('<button type="button" class="group_speaker_avatar"></button>');
-            // SillyBunny: capitalisation by DESIGN.md
-            item.attr('title', `${character.name}: Speak Next / Now`);
-            item.attr('data-avatar', avatarId);
-            item.toggleClass('selected', avatarId === selectedGroupSpeakerAvatar);
-            // SillyBunny: the chosen speaker is also a state for assistive technology, not only a colour.
-            item.attr('aria-pressed', String(avatarId === selectedGroupSpeakerAvatar));
-            item.append($('<img alt="">').attr({
-                src: getThumbnailUrl('avatar', avatarId),
-                loading: 'lazy',
-                decoding: 'async',
-            }));
-            item.append($('<span></span>').text(character.name));
-            avatarList.append(item);
-        }
-    }
-
-    container.find('.group_speaker_avatar').each(function () {
-        const avatarId = String($(this).data('avatar') || '');
-        $(this).toggleClass('selected', avatarId === selectedGroupSpeakerAvatar);
-        // SillyBunny: keeps the pressed state in step with the selected class.
-        $(this).attr('aria-pressed', String(avatarId === selectedGroupSpeakerAvatar));
-    });
-}
-
-function initGroupSpeakerControls() {
-    if (groupSpeakerControlsInitialized) {
-        return;
-    }
-
-    groupSpeakerControlsInitialized = true;
-    const container = $('#group_speaker_controls');
-    container.on('click', '.group_speaker_avatar', async function (event) {
-        const avatarId = String($(this).data('avatar') || '');
-        const alreadySelected = selectedGroupSpeakerAvatar === avatarId;
-        changeSelectedGroupSpeaker(alreadySelected ? '' : avatarId);
-        updateGroupSpeakerControls();
-
-        if (event.shiftKey && selected_group) {
-            const chid = getCharacterIdByAvatar(avatarId);
-            if (chid !== -1) {
-                Generate('normal', { force_chid: chid });
-            }
-        }
-    });
-
-    container.on('click', '#group_speaker_now', async function () {
-        if (!selected_group || !selectedGroupSpeakerAvatar) {
-            toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
-            return;
-        }
-
-        const chid = getCharacterIdByAvatar(selectedGroupSpeakerAvatar);
-        if (chid !== -1) {
-            Generate('normal', { force_chid: chid });
-        }
-    });
-
-    container.on('click', '#group_add_greeting', addSelectedGroupGreeting);
-    container.on('click', '#group_speaker_hide', () => setGroupSpeakerControlsHidden(true));
-    $(document).on('click', '#wand_group_speaker_controls', () => setGroupSpeakerControlsHidden(false));
 }
 
 export const group_activation_strategy = {
@@ -1108,14 +812,33 @@ async function groupChatExists(chatId) {
     }
 }
 
+// SillyBunny: bound concurrent group chat info lookups and stop early when a newer load supersedes validation.
+async function mapSettledWithConcurrency(items, concurrency, worker, shouldContinue = () => true) {
+    const results = new Array(items.length);
+    let nextIndex = 0;
+    const workerCount = Math.min(Math.max(1, concurrency), items.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+        while (nextIndex < items.length && shouldContinue()) {
+            const index = nextIndex++;
+            try {
+                results[index] = { status: 'fulfilled', value: await worker(items[index], index) };
+            } catch (reason) {
+                results[index] = { status: 'rejected', reason };
+            }
+        }
+    }));
+    return results;
+}
+
 /**
  * Validates a group by checking if all members exist and removing duplicates.
  * @param {Group} group Group to validate
  * @param {object} [options] Validation options
  * @param {boolean} [options.trustActiveChat=false] Whether to keep the active chat id even before its JSONL exists
+ * @param {() => boolean} [options.shouldContinue] Optional staleness guard checked during async validation
  * @returns {Promise<void>}
  */
-async function validateGroup(group, { trustActiveChat = false } = {}) {
+async function validateGroup(group, { trustActiveChat = false, shouldContinue = () => true } = {}) {
     if (!group) return;
 
     // Validate that all members exist as characters
@@ -1148,13 +871,23 @@ async function validateGroup(group, { trustActiveChat = false } = {}) {
 
     // Recover from stale chat IDs that no longer have a JSONL on disk.
     if (Array.isArray(group.chats) && group.chats.length) {
+        const chatIdsToCheck = [...group.chats];
         const presentChats = [];
         const retainedChats = [];
-        const results = await Promise.allSettled(group.chats.map(chatId => groupChatExists(chatId)));
+        const results = await mapSettledWithConcurrency(
+            chatIdsToCheck,
+            MAX_GROUP_CHAT_INFO_CONCURRENCY,
+            chatId => groupChatExists(chatId),
+            shouldContinue,
+        );
+        // SillyBunny: abort without mutating group chat lists if another chat load superseded validation.
+        if (!shouldContinue()) {
+            return;
+        }
 
         for (let i = 0; i < results.length; i++) {
-            const chatId = group.chats[i];
-            const availability = results[i].status === 'fulfilled' ? results[i].value : 'unknown';
+            const chatId = chatIdsToCheck[i];
+            const availability = results[i]?.status === 'fulfilled' ? results[i].value : 'unknown';
             const isActiveChat = chatId === String(group.chat_id ?? '');
 
             if (availability === 'present') {
@@ -1185,7 +918,8 @@ async function validateGroup(group, { trustActiveChat = false } = {}) {
         dirty = true;
     }
 
-    if (dirty) {
+    // SillyBunny: a validation that a newer load has replaced must not write the group.
+    if (dirty && shouldContinue()) {
         await editGroup(group.id, true, false);
     }
 }
@@ -1200,17 +934,30 @@ async function validateGroup(group, { trustActiveChat = false } = {}) {
  * @returns {Promise<boolean>} Whether the chat messages were loaded.
  */
 export async function getGroupChat(groupId, reload = false, { switchMenu = true, newlyCreated = false } = {}) {
-    incrementChatGeneration();
-
     const group = groups.find((x) => x.id === groupId);
     if (!group) {
         console.warn('Group not found', groupId);
         return false;
     }
 
+    // SillyBunny: bump generation only for an existing group and reject stale completions after every await.
+    incrementChatGeneration();
+    const loadGeneration = getChatGeneration();
+    const loadToken = ++groupChatLoadGeneration;
+    const expectedSelectedGroup = selected_group;
+    const isLoadCurrent = () => loadToken === groupChatLoadGeneration
+        && getChatGeneration() === loadGeneration
+        && selected_group === expectedSelectedGroup;
+
     // Run validation before any loading
-    await validateGroup(group, { trustActiveChat: newlyCreated });
+    await validateGroup(group, { trustActiveChat: newlyCreated, shouldContinue: isLoadCurrent });
+    if (!isLoadCurrent()) {
+        return false;
+    }
     await unshallowGroupMembers(groupId);
+    if (!isLoadCurrent()) {
+        return false;
+    }
 
     let createdChat = false;
     if (!group.chat_id) {
@@ -1219,6 +966,9 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
         group.chats = Array.isArray(group.chats) ? group.chats : [];
         group.chats.push(freshChatId);
         await editGroup(group.id, true, false);
+        if (!isLoadCurrent()) {
+            return false;
+        }
         createdChat = true;
     }
 
@@ -1227,9 +977,15 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
     try {
         data = await loadGroupChat(chat_id, newlyCreated || createdChat);
     } catch (error) {
+        if (!isLoadCurrent()) {
+            return false;
+        }
         console.error(error);
         toastr.error(t`Could not load chat data. Try reloading the page.`);
         // SillyBunny: callers must distinguish a failed load from a successful selection.
+        return false;
+    }
+    if (!isLoadCurrent()) {
         return false;
     }
     const metadata = data?.[0]?.chat_metadata ?? {};
@@ -1245,30 +1001,41 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
     // SillyBunny: no integrity slug means the server treats the file as intact and mints one on the
     // first real save. Stamping one in on load only dirtied legacy chats into a needless rewrite.
     await loadItemizedPrompts(getCurrentChatId());
+    if (!isLoadCurrent()) {
+        return false;
+    }
 
-    let freshGroupGreetingMessageId = -1;
+    let freshGreeting = null;
 
     if (group && Array.isArray(group.members) && freshChat) {
         chat.splice(0, chat.length);
         chatElement.find('.mes').remove();
-        const isTargetOpen = captureGreetingTarget();
-        freshGroupGreetingMessageId = await addFreshGroupGreeting(group, isTargetOpen);
-        // SillyBunny: abort the stale load when the user switched chats while a greeting listener held the event.
-        if (!isTargetOpen()) {
+        // SillyBunny: seed one opening greeting and abort the stale load when the user switched chats while an extension held the event.
+        freshGreeting = await groupSpeakerControls.seedFreshGreeting(group);
+        if (freshGreeting.aborted || !isLoadCurrent()) {
             return false;
         }
         metadata.tainted = true;
         updateChatMetadata(metadata, true);
         const savedFreshGroupChat = await saveGroupChat(groupId, false);
+        if (!isLoadCurrent()) {
+            return false;
+        }
         if (savedFreshGroupChat && chat_metadata.integrity) {
             metadata.integrity = chat_metadata.integrity;
         }
         await printMessages();
+        if (!isLoadCurrent()) {
+            return false;
+        }
     } else if (Array.isArray(data) && data.length) {
         chat.splice(0, chat.length, ...data);
         chat.forEach(ensureMessageMediaIsArray);
         chatElement.find('.mes').remove();
         await printMessages();
+        if (!isLoadCurrent()) {
+            return false;
+        }
     }
 
     updateChatMetadata(metadata, true);
@@ -1279,7 +1046,8 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
 
     await eventSource.emit(event_types.CHAT_CHANGED, getCurrentChatId());
     if (freshChat) await eventSource.emit(event_types.GROUP_CHAT_CREATED);
-    if (freshGroupGreetingMessageId !== -1) await emitGroupGreetingMessageEvents(freshGroupGreetingMessageId);
+    // SillyBunny: emit greeting lifecycle events after the chat and group creation events finish.
+    if (freshGreeting) await freshGreeting.emitEvents();
     return true;
 }
 
@@ -1556,9 +1324,24 @@ function applyQueuedGroupChatIntegrity(metadata, chatId, isActiveGroupChatSave) 
 }
 
 function rememberQueuedGroupChatIntegrity(chatId, integrity) {
-    if (chatId && typeof integrity === 'string' && integrity) {
-        queuedGroupChatIntegrityByFile.set(chatId, integrity);
+    if (!chatId || typeof integrity !== 'string' || !integrity) {
+        return;
     }
+    // SillyBunny: refresh LRU order and evict oldest chat integrity tokens so map size stays bounded.
+    queuedGroupChatIntegrityByFile.delete(chatId);
+    queuedGroupChatIntegrityByFile.set(chatId, integrity);
+    while (queuedGroupChatIntegrityByFile.size > MAX_QUEUED_GROUP_CHAT_INTEGRITY_ENTRIES) {
+        const oldestKey = queuedGroupChatIntegrityByFile.keys().next().value;
+        queuedGroupChatIntegrityByFile.delete(oldestKey);
+    }
+}
+
+function enqueueGroupChatSaveTask(task) {
+    const run = groupChatSaveQueue
+        .catch(error => console.warn('Previous group chat save failed before queued save.', error))
+        .then(task);
+    groupChatSaveQueue = run.catch(() => {});
+    return run;
 }
 
 /**
@@ -1735,63 +1518,121 @@ export async function renameGroupMember(oldAvatar, newAvatar, newName) {
                 continue;
             }
 
-            // Replace group member avatar id and save the changes
-            group.members[memberIndex] = newAvatar;
-            await editGroup(group.id, true, false);
-            console.log(`Renamed character ${newName} in group: ${group.name}`);
+            // SillyBunny: serialize member metadata renames through the group edit queue and keep disabled_members and member_models in sync.
+            await enqueueGroupEditSave(async () => {
+                const currentIndex = group.members.findIndex(x => x == oldAvatar);
+                if (currentIndex === -1) {
+                    return;
+                }
+                const previousMembers = [...group.members];
+                const previousDisabled = Array.isArray(group.disabled_members) ? [...group.disabled_members] : group.disabled_members;
+                const previousModels = group[GROUP_MEMBER_MODELS_KEY] && typeof group[GROUP_MEMBER_MODELS_KEY] === 'object'
+                    ? { ...group[GROUP_MEMBER_MODELS_KEY] }
+                    : group[GROUP_MEMBER_MODELS_KEY];
 
-            // Load all chats from this group
-            for (const chatId of group.chats) {
-                const messages = await loadGroupChat(chatId);
-
-                // Only save the chat if there were any changes to the chat content
-                let hadChanges = false;
-                // Chat shouldn't be empty
-                if (Array.isArray(messages) && messages.length) {
-                    // Iterate over every chat message
-                    for (const message of messages) {
-                        // Skip the chat header
-                        if (Object.hasOwn(message, 'chat_metadata')) {
-                            continue;
-                        }
-
-                        // Only look at character messages
-                        if (message.is_user || message.is_system) {
-                            continue;
-                        }
-
-                        // Message belonged to the old-named character:
-                        // Update name, avatar thumbnail URL and original avatar link
-                        if (message.force_avatar && message.force_avatar.indexOf(encodeURIComponent(oldAvatar)) !== -1) {
-                            message.name = newName;
-                            message.force_avatar = message.force_avatar.replace(encodeURIComponent(oldAvatar), encodeURIComponent(newAvatar));
-                            message.original_avatar = newAvatar;
-                            hadChanges = true;
-                        }
-                    }
-
-                    // SillyBunny: extensions keep per-chat data about members who never wrote a line (for
-                    // example which messages a member missed), so every chat of the group hears the rename.
-                    // A listener that changes the chat calls markChanged() on the fourth argument to have it saved.
-                    await eventSource.emit(event_types.CHARACTER_RENAMED_IN_PAST_CHAT, messages, oldAvatar, newAvatar, {
-                        markChanged: () => { hadChanges = true; },
-                    });
-
-                    if (hadChanges) {
-                        const saveChatRequest = await compressRequest({
-                            method: 'POST',
-                            headers: getRequestHeaders(),
-                            body: JSON.stringify({ id: chatId, chat: [...messages] }),
-                        });
-                        const saveChatResponse = await fetch('/api/chats/group/save', saveChatRequest);
-
-                        if (!saveChatResponse.ok) {
-                            throw new Error('Group member could not be renamed');
-                        }
-
-                        console.log(`Renamed character ${newName} in group chat: ${chatId}`);
+                group.members[currentIndex] = newAvatar;
+                if (Array.isArray(group.disabled_members)) {
+                    group.disabled_members = group.disabled_members
+                        .map(member => (member == oldAvatar ? newAvatar : member))
+                        .filter(onlyUnique);
+                }
+                if (group[GROUP_MEMBER_MODELS_KEY] && typeof group[GROUP_MEMBER_MODELS_KEY] === 'object' && Object.hasOwn(group[GROUP_MEMBER_MODELS_KEY], oldAvatar)) {
+                    group[GROUP_MEMBER_MODELS_KEY][newAvatar] = group[GROUP_MEMBER_MODELS_KEY][oldAvatar];
+                    if (newAvatar !== oldAvatar) {
+                        delete group[GROUP_MEMBER_MODELS_KEY][oldAvatar];
                     }
                 }
+                try {
+                    await editGroup(group.id, true, false);
+                } catch (error) {
+                    group.members = previousMembers;
+                    group.disabled_members = previousDisabled;
+                    group[GROUP_MEMBER_MODELS_KEY] = previousModels;
+                    throw error;
+                }
+            });
+            console.log(`Renamed character ${newName} in group: ${group.name}`);
+
+            const encodedOldAvatar = encodeURIComponent(oldAvatar);
+            const encodedNewAvatar = encodeURIComponent(newAvatar);
+
+            // Load all chats from this group
+            for (const chatId of [...group.chats]) {
+                // SillyBunny: serialize group chat rename saves through groupChatSaveQueue so active chat saves cannot race or desync integrity tokens.
+                await enqueueGroupChatSaveTask(async () => {
+                    const messages = await loadGroupChat(chatId);
+
+                    // Only save the chat if there were any changes to the chat content
+                    let hadChanges = false;
+                    // Chat shouldn't be empty
+                    if (Array.isArray(messages) && messages.length) {
+                        // Iterate over every chat message
+                        for (const message of messages) {
+                            // Skip the chat header
+                            if (Object.hasOwn(message, 'chat_metadata')) {
+                                continue;
+                            }
+
+                            // Only look at character messages
+                            if (message.is_user || message.is_system) {
+                                continue;
+                            }
+
+                            // Message belonged to the old-named character:
+                            // Update name, avatar thumbnail URL and original avatar link
+                            if (message.force_avatar && message.force_avatar.indexOf(encodedOldAvatar) !== -1) {
+                                message.name = newName;
+                                message.force_avatar = message.force_avatar.replace(encodedOldAvatar, encodedNewAvatar);
+                                message.original_avatar = newAvatar;
+                                hadChanges = true;
+                            }
+                        }
+
+                        // SillyBunny: extensions keep per-chat data about members who never wrote a line (for
+                        // example which messages a member missed), so every chat of the group hears the rename.
+                        // A listener that changes the chat calls markChanged() on the fourth argument to have it saved.
+                        await eventSource.emit(event_types.CHARACTER_RENAMED_IN_PAST_CHAT, messages, oldAvatar, newAvatar, {
+                            markChanged: () => { hadChanges = true; },
+                        });
+
+                        if (hadChanges) {
+                            const isActiveGroupChat = selected_group === group.id && group.chat_id === chatId;
+                            if (messages[0] && Object.hasOwn(messages[0], 'chat_metadata') && messages[0].chat_metadata) {
+                                applyQueuedGroupChatIntegrity(messages[0].chat_metadata, chatId, isActiveGroupChat);
+                            }
+                            const saveChatRequest = await compressRequest({
+                                method: 'POST',
+                                headers: getRequestHeaders(),
+                                body: JSON.stringify({ id: chatId, chat: [...messages] }),
+                            });
+                            const saveChatResponse = await fetch('/api/chats/group/save', saveChatRequest);
+
+                            if (!saveChatResponse.ok) {
+                                throw new Error('Group member could not be renamed');
+                            }
+
+                            const responseData = await saveChatResponse.json().catch(() => ({}));
+                            rememberQueuedGroupChatIntegrity(chatId, responseData?.integrity);
+                            if (selected_group === group.id && group.chat_id === chatId) {
+                                if (typeof responseData?.integrity === 'string' && responseData.integrity) {
+                                    chat_metadata.integrity = responseData.integrity;
+                                }
+                                for (const message of chat) {
+                                    if (message.is_user || message.is_system) {
+                                        continue;
+                                    }
+                                    if (message.force_avatar && message.force_avatar.indexOf(encodedOldAvatar) !== -1) {
+                                        message.name = newName;
+                                        message.force_avatar = message.force_avatar.replace(encodedOldAvatar, encodedNewAvatar);
+                                        message.original_avatar = newAvatar;
+                                    }
+                                }
+                            }
+
+                            console.log(`Renamed character ${newName} in group chat: ${chatId}`);
+                        }
+                    }
+                });
             }
         } catch (error) {
             console.log(`An error during renaming the character ${newName} in group: ${group.name}`);
@@ -1927,11 +1768,15 @@ function isValidImageUrl(url) {
  */
 function getGroupAvatar(group) {
     if (!group) {
-        return $(`<div class="avatar"><img src="${default_avatar}"></div>`);
+        // SillyBunny: construct avatar elements via jQuery attributes instead of HTML string interpolation.
+        return $('<div class="avatar"></div>').append($('<img>').attr({ src: default_avatar, alt: '' }));
     }
     // if isDataURL or if it's a valid local file url
     if (isValidImageUrl(group.avatar_url)) {
-        return $(`<div class="avatar" title="[Group] ${group.name}"><img src="${group.avatar_url}"></div>`);
+        // SillyBunny: set untrusted group name and avatar URL through DOM attributes to prevent HTML injection.
+        return $('<div class="avatar"></div>')
+            .attr('title', `[Group] ${group.name ?? ''}`)
+            .append($('<img>').attr({ src: group.avatar_url, alt: '' }));
     }
 
     const memberAvatars = [];
@@ -2081,9 +1926,10 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
         const enabledMembers = getGroupEnabledMembers(group);
         let activatedMembers = [];
 
-        const selectedSpeakerChid = getSelectedGroupSpeakerChid(group);
-        const selectedSpeakerAvatar = selectedSpeakerChid !== -1 ? selectedGroupSpeakerAvatar : '';
-        // Only a new reply answers as the pick and uses it up. Swipes and Continue redo or extend the last message,
+        // SillyBunny: upstream has no speaker bar; resolve its pick before native activation and routing.
+        const selectedSpeakerChid = groupSpeakerControls.getSelectedChid(group);
+        const selectedSpeakerAvatar = selectedSpeakerChid !== -1 ? getSelectedGroupSpeakerAvatar() : '';
+        // SillyBunny: only a new reply answers as the pick and uses it up. Swipes and Continue redo or extend the last message,
         // and quiet or Impersonate generations never reply as a member, so they all leave the pick for the next reply.
         // Impersonate still borrows the picked member's card, as it did before the pick could be kept.
         const isNewReply = !['quiet', 'swipe', 'continue', 'impersonate'].includes(type);
@@ -2200,7 +2046,8 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
             // SillyBunny: recorded before the reply starts, so its commit plan carries the rest of the round.
             groupRoundRemaining = activatedMembers.slice(turn + 1).map(id => characters[id]?.avatar).filter(Boolean);
             setCharacterName(characters[chId].name);
-            setGroupTypingIndicator(characters[chId].name);
+            // SillyBunny: upstream has no speaker bar typing indicator.
+            groupSpeakerControls.setTyping(characters[chId].name);
             if (power_user.show_group_chat_queue) {
                 printGroupMembers();
             }
@@ -2235,7 +2082,8 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
                 groupChatQueueOrder.delete(characters[chId].avatar);
                 groupChatQueueOrder.forEach((value, key, map) => map.set(key, value - 1));
             }
-            setGroupTypingIndicator('');
+            // SillyBunny: upstream has no speaker bar typing indicator.
+            groupSpeakerControls.setTyping('');
 
             if (routedTurn && !routedTurn.finishReply(avatar, getRoutedReplyStatus(chat.slice(replyStart), avatar, Boolean(params.signal?.aborted)))) {
                 break;
@@ -2244,15 +2092,15 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
 
         routedTurn?.finish('success');
 
-        // A pick made while this reply was being written is meant for the reply after it.
-        if (selectedSpeakerChid !== -1 && isNewReply && !(params && typeof params.force_chid == 'number')
-            && selectedGroupSpeakerAvatar === selectedSpeakerAvatar) {
-            clearSelectedGroupSpeaker();
+        // SillyBunny: a pick made while this reply was being written is meant for the reply after it.
+        if (selectedSpeakerChid !== -1 && isNewReply && !(params && typeof params.force_chid == 'number')) {
+            groupSpeakerControls.clearSelection(selectedSpeakerAvatar);
         }
     } finally {
         // SillyBunny: a routed turn always ends, even when Stop or an error cuts it short.
         routedTurn?.finish(params.signal?.aborted ? 'cancelled' : 'failed');
-        setGroupTypingIndicator('');
+        // SillyBunny: clear the speaker bar typing indicator on abort or error as well.
+        groupSpeakerControls.setTyping('');
         // SillyBunny: the round is over, so later commit plans carry no members still to speak.
         groupRoundRemaining = [];
         is_group_generating = false;
@@ -2495,53 +2343,77 @@ function activateNaturalOrder(members, input, lastMessage, allowSelfResponses, i
     return memberIds;
 }
 
+// SillyBunny: check HTTP success before emitting events or mutating state, and clear the active chat only when deleting the selected group.
 /**
  * Deletes a group from the server by ID.
  * @param {string} id Group ID to delete
  * @returns {Promise<boolean>} Whether the group was deleted
  */
-// SillyBunny: return deletion success for id-based row actions while keeping
-// the side-effect sequence of the upstream flow
 async function deleteGroup(id) {
-    const group = groups.find((x) => x.id === id);
+    const group = groups.find((x) => String(x.id) === String(id));
 
-    const response = await fetch('/api/groups/delete', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify({ id: id }),
-    });
+    let response;
+    try {
+        response = await fetch('/api/groups/delete', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ id: id }),
+        });
+    } catch (error) {
+        console.error('Group could not be deleted', error);
+        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group could not be deleted`);
+        return false;
+    }
+
+    if (!response.ok) {
+        console.error('Group could not be deleted', response);
+        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group could not be deleted`);
+        return false;
+    }
 
     if (group && Array.isArray(group.chats)) {
         for (const chatId of group.chats) {
+            queuedGroupChatIntegrityByFile.delete(chatId);
             await eventSource.emit(event_types.GROUP_CHAT_DELETED, chatId);
         }
     }
 
-    if (response.ok) {
-        // SillyBunny: a deleted group cannot retain an editable hidden draft
-        // or a recovery backup
-        discardGroupEditorForEntity(id);
-        if (editorDraft && String(editorDraft.id) === String(id)) {
-            editorDraft = null;
-        }
-        if (String(openGroupId) === String(id)) {
-            openGroupId = null;
-            closeMemberListPopout();
-        }
+    const groupIndex = groups.findIndex((x) => String(x.id) === String(id));
+    if (groupIndex !== -1) {
+        groups.splice(groupIndex, 1);
+    }
+
+    // SillyBunny: a deleted group cannot retain an editable hidden draft
+    // or a recovery backup
+    discardGroupEditorForEntity(id);
+    if (editorDraft && String(editorDraft.id) === String(id)) {
+        editorDraft = null;
+    }
+    const wasOpenGroup = openGroupId !== null && String(openGroupId) === String(id);
+    if (wasOpenGroup) {
+        openGroupId = null;
+        closeMemberListPopout();
+    }
+    const wasSelectedGroup = selected_group !== null && String(selected_group) === String(id);
+    delete tag_map[id];
+    removeFolderEntityKey('groups', String(id));
+    if (wasSelectedGroup) {
         await clearChat();
         selected_group = null;
-        delete tag_map[id];
-        removeFolderEntityKey('groups', String(id));
         resetChatState();
         await printMessages();
-        await getCharacters();
-
-        select_rm_info('group_delete', id);
-
-        $('#rm_button_selected_ch').children('h2').text('');
-        return true;
     }
-    return false;
+    await getCharacters();
+
+    if (wasSelectedGroup || wasOpenGroup) {
+        select_rm_info('group_delete', id);
+        if (wasSelectedGroup) {
+            $('#rm_button_selected_ch').children('h2').text('');
+        }
+    } else {
+        toastr.warning(t`Group Deleted`);
+    }
+    return true;
 }
 
 /**
@@ -2588,6 +2460,15 @@ export async function unshallowGroupMembers(groupId) {
     }
 }
 
+// SillyBunny: unshallows one member, so a member added to an edit draft is loaded before Save writes it to groups[].
+async function unshallowMemberAvatar(avatarId) {
+    const index = characters.findIndex(x => x.avatar === avatarId);
+    if (index === -1) {
+        return;
+    }
+    await unshallowCharacter(String(index));
+}
+
 /**
  * Modifies a group member by adding or removing them.
  * @param {string} groupId Group ID
@@ -2599,17 +2480,20 @@ async function modifyGroupMember(groupId, groupMember, isDelete) {
     if (!id) return;
 
     const action = isDelete ? 'remove' : 'add';
-    const unshallow = () => isDelete ? Promise.resolve() : unshallowGroupMembers(groupId);
 
-    // SillyBunny: an owned no-op must not escape the explicit-save draft.
+    // SillyBunny: an owned no-op must not escape the explicit-save draft, and a newly added draft member must be unshallowed even before Save writes it to groups[].
     const draftAction = _applyMemberActionToEditor(action, id, groupId);
     if (draftAction.owned) {
-        if (draftAction.changed) await unshallow();
+        if (draftAction.changed && !isDelete) {
+            await unshallowMemberAvatar(id);
+        }
     } else {
         // No editor owns this group: write straight through, as upstream did.
         const thisGroup = groups.find((x) => x.id == groupId);
         if (thisGroup && applyMemberAction(thisGroup, action, id)) {
-            await unshallow();
+            if (!isDelete) {
+                await unshallowGroupMembers(groupId);
+            }
             if (openGroupId) {
                 await editGroup(openGroupId, false, false);
                 updateGroupAvatar(thisGroup);
@@ -2905,7 +2789,7 @@ function getGroupListPagination(onlyMembers) {
 
 function reportGroupList(onlyMembers, shown, total) {
     for (const [input, search] of groupListSearches) {
-        if (onlyMembers !== (input.id === 'rm_group_members_filter')) continue;
+        if (onlyMembers !== (input.dataset.sbGroupListSearch === 'members' || input.id === 'rm_group_members_filter')) continue;
         // SillyBunny: clearing search must not leave a stale no-results announcement
         if (!search.query) input.closest('.ds-entity-list')?.querySelector('[data-sb-group-list-status]')?.replaceChildren();
         search.report(shown, total);
@@ -2920,7 +2804,8 @@ function printGroupCandidates({ animate = false } = {}) {
     const memberAvatars = new Set(getEditedGroup()?.members ?? editorDraft?.members ?? []);
     const total = characters.reduce((count, character) => count + Number(!memberAvatars.has(character.avatar)), 0);
     pagination.setTotal(candidates.length);
-    rows.dataset.emptyText = total ? t`No results` : t`No characters available`;
+    // SillyBunny: status page titles use header capitalisation without a final period (DESIGN.md).
+    rows.dataset.emptyText = total ? t`No Results` : t`No Characters Available`;
     const render = () => {
         // SillyBunny: unchanged candidates keep their nodes and focused controls
         reconcileGroupCharacterRows(rows, pagination.slice(candidates));
@@ -2940,8 +2825,9 @@ function printGroupMembers({ animate = false } = {}) {
     const order = getEditedGroup()?.members ?? [];
     pagination.setTotal(members.length);
     const render = () => {
+        // SillyBunny: status page titles use header capitalisation without a final period (DESIGN.md).
+        rows.dataset.emptyText = total ? t`No Results` : t`Empty Group`;
         // SillyBunny: reconcile the main list; HTML-only popouts still mirror its page
-        rows.dataset.emptyText = total ? t`No results` : t`Group is empty.`;
         reconcileGroupCharacterRows(rows, pagination.slice(members), { order, grip: true });
         syncGroupListEmptyPage(rows, total);
         for (const container of getMemberRowsContainers()) {
@@ -2952,6 +2838,8 @@ function printGroupMembers({ animate = false } = {}) {
                 const tags = getGroupCharacterTags(row.dataset.avatar);
                 limitTagChips(row.querySelector('.ds-entity-row__tags'), { allNames: tags.map(tag => tag.name) });
             }
+            // SillyBunny: keep the popout's empty or no-results status page in sync with the main member list.
+            syncGroupListEmptyPage(container, total);
         }
         syncGroupMembersFilteredState();
         reportGroupList(true, members.length, total);
@@ -2967,7 +2855,14 @@ function reconcileGroupCharacterRows(container, entries, { order = [], grip = fa
         cache = new Map();
         groupRowCaches.set(container, cache);
     }
-    const optionsFor = entry => ({ draftIndex: order.indexOf(entry.item.avatar), grip });
+    // SillyBunny: build character and member index maps once per render pass to avoid O(N) indexOf scans per row.
+    const characterIndexMap = new Map(characters.map((character, index) => [character, index]));
+    const orderIndexMap = new Map(order.map((avatar, index) => [avatar, index]));
+    const optionsFor = entry => ({
+        draftIndex: orderIndexMap.get(entry.item.avatar) ?? -1,
+        grip,
+        chid: characterIndexMap.get(entry.item) ?? -1,
+    });
     reconcileRows({
         container,
         cache,
@@ -3012,8 +2907,9 @@ function animateMemberListRender(render, options = {}) {
  * @param {boolean} [options.grip] Add the drag handle. Only the reorderable current-members list wants one.
  * @returns {JQuery<HTMLElement>} jQuery element representing the group character block
  */
-function getGroupCharacterBlock(character, { draftIndex = -1, grip = false } = {}) {
+function getGroupCharacterBlock(character, { draftIndex = -1, grip = false, chid } = {}) {
     // SillyBunny: one row factory, preserving upstream hooks and transports
+    const resolvedChid = Number.isInteger(chid) ? chid : characters.indexOf(character);
     const isMember = isGroupMember(getEditedGroup(), character.avatar);
     const aux = $('<span class="ch_additional_info character_version"></span>')[0];
     const modelLabel = $('<span class="sb-group-member-model"></span>')[0];
@@ -3047,7 +2943,7 @@ function getGroupCharacterBlock(character, { draftIndex = -1, grip = false } = {
         },
         attributes: {
             'data-avatar': character.avatar,
-            'data-chid': String(characters.indexOf(character)),
+            'data-chid': String(resolvedChid),
             'data-sb-member-index': String(draftIndex),
         },
     });
@@ -3070,14 +2966,16 @@ function getGroupCharacterBlock(character, { draftIndex = -1, grip = false } = {
         legacy.append($('<div class="right_menu_button"></div>').attr({ 'data-action': action, title }).toggle(action !== 'speak' || Boolean(openGroupId)));
     }
     block.append(legacy);
-    updateGroupCharacterBlock(row, character, { draftIndex, grip });
+    updateGroupCharacterBlock(row, character, { draftIndex, grip, chid: resolvedChid });
     return block;
 }
 
 // SillyBunny: retain row/control identity while refreshing all mutable character and draft state
-function updateGroupCharacterBlock(row, character, { draftIndex = -1, grip = false } = {}) {
+function updateGroupCharacterBlock(row, character, { draftIndex = -1, grip = false, chid } = {}) {
     const view = groupRowViews.get(row);
     const { entity, aux, modelLabel, queueBadge, isMember } = view;
+    // SillyBunny: the caller can pass the index it already has, so the row skips an O(n) `indexOf` per member.
+    const resolvedChid = Number.isInteger(chid) ? chid : characters.indexOf(character);
     const isFav = !!character.fav || character.fav == 'true';
     const repliesEnabled = !isGroupMemberDisabled(character.avatar);
     const auxFieldValue = character.data?.[power_user.aux_field || 'character_version'] || '';
@@ -3093,7 +2991,7 @@ function updateGroupCharacterBlock(row, character, { draftIndex = -1, grip = fal
         badges: [queueBadge],
         grip,
         attributes: {
-            'data-chid': String(characters.indexOf(character)),
+            'data-chid': String(resolvedChid),
             'data-sb-member-index': String(draftIndex),
         },
     });
@@ -3168,37 +3066,40 @@ async function onFavoriteGroupClick() {
  * @param {string} groupId
  * @returns {Promise<boolean>} Whether a group was toggled
  */
-export async function toggleGroupFavoriteById(groupId) {
-    const group = groups.find(item => String(item.id) === String(groupId));
-    if (!group) {
-        return false;
-    }
+export function toggleGroupFavoriteById(groupId) {
+    // SillyBunny: serialize favourite toggles with other immediate group edits so overlapping writes cannot reorder on the server.
+    return enqueueGroupEditSave(async () => {
+        const group = groups.find(item => String(item.id) === String(groupId));
+        if (!group) {
+            return false;
+        }
 
-    const previousFavorite = group.fav;
-    group.fav = !previousFavorite;
-    try {
-        await editGroup(group.id, true, false);
-    } catch {
-        group.fav = previousFavorite;
+        const previousFavorite = group.fav;
+        group.fav = !previousFavorite;
+        try {
+            await editGroup(group.id, true, false);
+        } catch {
+            group.fav = previousFavorite;
+            printCharactersDebounced();
+            favsToHotswap();
+            toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be saved`);
+            return false;
+        }
+
+        if (editorDraft && String(editorDraft.id) === String(group.id)) {
+            editorDraft.fav = group.fav;
+            updateFavButtonState(group.fav);
+            if (isGroupEditorOwner(group.id)) {
+                const baseline = { ...readGroupEditorBaseline(), fav: group.fav };
+                // A save receipt updates the backup as well as the baseline, keeping
+                // unrelated pending fields dirty without restoring an old favourite.
+                captureGroupEditorSave()?.markSaved(undefined, baseline);
+            }
+        }
         printCharactersDebounced();
         favsToHotswap();
-        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be saved`);
-        return false;
-    }
-
-    if (editorDraft && String(editorDraft.id) === String(group.id)) {
-        editorDraft.fav = group.fav;
-        updateFavButtonState(group.fav);
-        if (isGroupEditorOwner(group.id)) {
-            const baseline = { ...readGroupEditorBaseline(), fav: group.fav };
-            // A save receipt updates the backup as well as the baseline, keeping
-            // unrelated pending fields dirty without restoring an old favourite.
-            captureGroupEditorSave()?.markSaved(undefined, baseline);
-        }
-    }
-    printCharactersDebounced();
-    favsToHotswap();
-    return true;
+        return true;
+    });
 }
 
 /**
@@ -3317,7 +3218,7 @@ function select_group_chats(groupId, skipAnimation) {
     if (!reconciled) {
         // SillyBunny: reset native search state before the first render
         for (const search of groupListSearches.values()) search.clear();
-        $('#rm_group_filter, [id="rm_group_members_filter"]').val('');
+        $('#rm_group_filter, #rm_group_members_filter, #rm_group_members_filter_popout').val('');
         groupCandidatesFilter.setFilterData(FILTER_TYPES.SEARCH, '');
         groupMembersFilter.setFilterData(FILTER_TYPES.SEARCH, '');
         $('#group_avatar_preview').empty().append(getGroupAvatar(group));
@@ -3356,7 +3257,8 @@ function select_group_chats(groupId, skipAnimation) {
 
     // Toggle textbox sizes, as input events have not fired here
     if (!CSS.supports('field-sizing', 'content')) {
-        $('#rm_group_chats_block .autoSetHeight').each(element => {
+        // SillyBunny: jQuery .each passes the index first and the DOM element second.
+        $('#rm_group_chats_block .autoSetHeight').each((_index, element) => {
             resetScrollHeight(element);
         });
     }
@@ -3449,20 +3351,32 @@ async function uploadGroupAvatar(event) {
         return;
     }
 
-    // Uploading is its own endpoint, so it writes the live group directly; the
-    // draft and the editor's baseline follow, otherwise Save would consider the
-    // new avatar an unsaved change. The baseline is taken from the group rather
-    // than from the draft, so any other pending edit stays unsaved.
-    const group = groups.find((x) => x.id == groupId);
-    if (!group) return;
-    group.avatar_url = thumbnailUrl;
-    const savedSnapshot = createEditorDraft(group);
-    if (editorDraft === draft && draft) {
-        draft.avatar_url = thumbnailUrl;
-        writeGroupEditorFields(draft);
-    }
-    await editGroup(groupId, true, true);
-    if (editorDraft === draft && isGroupEditorOwner(groupId)) rebaseGroupEditor(savedSnapshot);
+    // SillyBunny: serialize avatar saves through enqueueGroupEditSave and roll back on failure so concurrent edits cannot overwrite each other.
+    await enqueueGroupEditSave(async () => {
+        const group = groups.find((x) => x.id == groupId);
+        if (!group) return;
+        const previousAvatarUrl = group.avatar_url;
+        const previousDraftAvatarUrl = editorDraft === draft && draft ? draft.avatar_url : undefined;
+        group.avatar_url = thumbnailUrl;
+        const savedSnapshot = createEditorDraft(group);
+        if (editorDraft === draft && draft) {
+            draft.avatar_url = thumbnailUrl;
+            writeGroupEditorFields(draft);
+        }
+        try {
+            await editGroup(groupId, true, true);
+        } catch (error) {
+            group.avatar_url = previousAvatarUrl;
+            if (editorDraft === draft && draft) {
+                draft.avatar_url = previousDraftAvatarUrl ?? '';
+                writeGroupEditorFields(draft);
+            }
+            console.error('Group avatar could not be saved', error);
+            toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be saved`);
+            return;
+        }
+        if (editorDraft === draft && isGroupEditorOwner(groupId)) rebaseGroupEditor(savedSnapshot);
+    });
 }
 
 async function restoreGroupAvatar() {
@@ -3481,16 +3395,32 @@ async function restoreGroupAvatar() {
         return;
     }
 
-    const group = groups.find((x) => x.id == groupId);
-    if (!group) return;
-    group.avatar_url = '';
-    const savedSnapshot = createEditorDraft(group);
-    if (editorDraft === draft && draft) {
-        draft.avatar_url = '';
-        writeGroupEditorFields(draft);
-    }
-    await editGroup(groupId, true, true);
-    if (editorDraft === draft && isGroupEditorOwner(groupId)) rebaseGroupEditor(savedSnapshot);
+    // SillyBunny: serialize avatar restore through enqueueGroupEditSave and roll back on failure.
+    await enqueueGroupEditSave(async () => {
+        const group = groups.find((x) => x.id == groupId);
+        if (!group) return;
+        const previousAvatarUrl = group.avatar_url;
+        const previousDraftAvatarUrl = editorDraft === draft && draft ? draft.avatar_url : undefined;
+        group.avatar_url = '';
+        const savedSnapshot = createEditorDraft(group);
+        if (editorDraft === draft && draft) {
+            draft.avatar_url = '';
+            writeGroupEditorFields(draft);
+        }
+        try {
+            await editGroup(groupId, true, true);
+        } catch (error) {
+            group.avatar_url = previousAvatarUrl;
+            if (editorDraft === draft && draft) {
+                draft.avatar_url = previousDraftAvatarUrl ?? '';
+                writeGroupEditorFields(draft);
+            }
+            console.error('Group avatar could not be restored', error);
+            toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be saved`);
+            return;
+        }
+        if (editorDraft === draft && isGroupEditorOwner(groupId)) rebaseGroupEditor(savedSnapshot);
+    });
 }
 
 function onGroupActionClick(event) {
@@ -3691,10 +3621,10 @@ function restoreGroupMemberFocus(focus, { removed = false, control = '.sb-group-
     const member = removed
         ? rows[index]
         : rows.find(row => row.getAttribute('data-avatar') === focus.avatar);
-    // SillyBunny: candidate Add focuses a row, with search as the empty-list fallback
-    const target = (control ? member?.querySelector(control) : member)
-        ?? focus.list.closest('.ds-entity-list')?.querySelector('input[type="search"]');
-    target?.focus({ preventScroll: true });
+    // SillyBunny: candidate Add focuses a row, with search as the empty-list fallback; focusAutoTarget skips text inputs on touch devices so removing the last item never opens the soft keyboard.
+    const preferred = control ? member?.querySelector(control) : member;
+    const fallback = focus.list.closest('.ds-entity-list')?.querySelector('input[type="search"]');
+    focusAutoTarget(preferred, { fallback, preventScroll: true });
 }
 
 function isGroupCandidateRowClick(event) {
@@ -4113,6 +4043,87 @@ export function groupEditorTargetExists(groupId) {
     return groups.some(group => String(group.id) === String(groupId));
 }
 
+// SillyBunny: observe group editor layout and attributes with a bounded deadline to avoid repeated getClientRects polling.
+function waitForGroupEditorVisible({ isCurrent, timeoutMs = 2000 } = {}) {
+    const isVisible = () => {
+        const root = document.getElementById('rm_group_chats_block');
+        return Boolean(root?.getClientRects().length && ['group_edit', 'group_create'].includes(menu_type));
+    };
+
+    if (isCurrent?.() === false) return Promise.resolve(false);
+    if (isVisible()) return Promise.resolve(true);
+
+    return new Promise((resolve) => {
+        let settled = false;
+        let rafId = null;
+        let timeoutId = null;
+        let staleIntervalId = null;
+        let resizeObserver = null;
+        let mutationObserver = null;
+
+        const finish = (result) => {
+            if (settled) return;
+            settled = true;
+            resizeObserver?.disconnect();
+            mutationObserver?.disconnect();
+            eventSource.removeListener?.('groupSelected', check);
+            if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(rafId);
+            }
+            if (timeoutId !== null) clearTimeout(timeoutId);
+            if (staleIntervalId !== null) clearInterval(staleIntervalId);
+            resolve(result);
+        };
+
+        const check = () => {
+            if (settled) return;
+            if (isCurrent?.() === false) {
+                finish(false);
+                return;
+            }
+            if (isVisible()) {
+                finish(true);
+            }
+        };
+
+        const root = document.getElementById('rm_group_chats_block');
+        if (root && typeof ResizeObserver === 'function') {
+            resizeObserver = new ResizeObserver(check);
+            resizeObserver.observe(root);
+        }
+        if (root && typeof MutationObserver === 'function') {
+            mutationObserver = new MutationObserver(check);
+            mutationObserver.observe(root, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+        }
+        eventSource.on?.('groupSelected', check);
+
+        if (typeof requestAnimationFrame === 'function') {
+            Promise.resolve().then(() => {
+                if (settled) return;
+                rafId = requestAnimationFrame(() => {
+                    rafId = null;
+                    check();
+                });
+            });
+        }
+
+        const needsCoarseVisibilityFallback = !resizeObserver;
+        if (typeof isCurrent === 'function' || needsCoarseVisibilityFallback) {
+            staleIntervalId = setInterval(() => {
+                if (isCurrent?.() === false) {
+                    finish(false);
+                    return;
+                }
+                if (needsCoarseVisibilityFallback && isVisible()) {
+                    finish(true);
+                }
+            }, 100);
+        }
+
+        timeoutId = setTimeout(() => finish(false), timeoutMs);
+    });
+}
+
 /**
  * Opens the group's editor presentation without changing the chat unless explicitly requested.
  * @param {string} groupId
@@ -4129,14 +4140,7 @@ export async function openGroupEditor(groupId, { switchChat = false, isCurrent }
         if (isCurrent?.() === false || !opened) return false;
         if (await groupEditorReady === false) return false;
     }
-    const deadline = Date.now() + 2000;
-    while (Date.now() < deadline) {
-        if (isCurrent?.() === false) return false;
-        const root = document.getElementById('rm_group_chats_block');
-        if (root?.getClientRects().length && ['group_edit', 'group_create'].includes(menu_type)) return true;
-        await delay(16);
-    }
-    return false;
+    return await waitForGroupEditorVisible({ isCurrent });
 }
 
 /**
@@ -4179,6 +4183,7 @@ export function restoreGroupEditorListState(state) {
 // SillyBunny: always-visible, scoped search keeps the existing filter engine
 function mountGroupListSearch(input, onlyMembers) {
     if (!input || groupListSearches.has(input)) return;
+    input.dataset.sbGroupListSearch = onlyMembers ? 'members' : 'candidates';
     input.setAttribute('aria-label', t`Search`);
     const scope = input.closest('.sb-editor-section') ?? input.closest('.ds-entity-list');
     const status = scope.querySelector('[data-sb-group-list-status]');
@@ -4205,10 +4210,12 @@ function mountGroupListSearch(input, onlyMembers) {
 
 function filterGroupMemberList() {
     const searchValue = String($(this).val());
-    // SillyBunny: cloned search helpers mirror the query without duplicate filtering
-    $('[id="rm_group_members_filter"]').not(this).val(searchValue);
+    // SillyBunny: mirror the query across main and popout member filters without duplicate DOM ids.
+    $('#rm_group_members_filter, #rm_group_members_filter_popout').not(this).val(searchValue);
     for (const [input, search] of groupListSearches) {
-        if (input.id === 'rm_group_members_filter' && input !== this) search.setQuery(searchValue, { notify: false });
+        if ((input.dataset.sbGroupListSearch === 'members' || input.id === 'rm_group_members_filter') && input !== this) {
+            search.setQuery(searchValue, { notify: false });
+        }
     }
     groupMembersFilter.setFilterData(FILTER_TYPES.SEARCH, searchValue.toLowerCase());
     syncGroupMembersFilteredState();
@@ -4460,6 +4467,12 @@ export async function renameGroupChat(groupId, oldChatId, newChatId) {
 
     try {
         await editGroup(groupId, true, false);
+        // SillyBunny: the integrity token follows the chat to its new file name.
+        if (queuedGroupChatIntegrityByFile.has(oldChatId)) {
+            const cachedIntegrity = queuedGroupChatIntegrityByFile.get(oldChatId);
+            queuedGroupChatIntegrityByFile.delete(oldChatId);
+            rememberQueuedGroupChatIntegrity(newChatId, cachedIntegrity);
+        }
     } catch (error) {
         group.chat_id = previousChatId;
         group.chats = previousChats;
@@ -4479,13 +4492,19 @@ export async function deleteGroupChatByName(groupId, chatName) {
         return false;
     }
 
-    group.chats.splice(group.chats.indexOf(chatName), 1);
-
-    const response = await fetch('/api/chats/group/delete', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify({ id: chatName }),
-    });
+    // SillyBunny: wait for server deletion before mutating local group chat state and serialize metadata updates through enqueueGroupEditSave.
+    let response;
+    try {
+        response = await fetch('/api/chats/group/delete', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ id: chatName }),
+        });
+    } catch (error) {
+        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be deleted`);
+        console.error('Group chat could not be deleted', error);
+        return false;
+    }
 
     if (!response.ok) {
         toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be deleted`);
@@ -4493,13 +4512,28 @@ export async function deleteGroupChatByName(groupId, chatName) {
         return false;
     }
 
-    // If the deleted chat was the current chat, switch to the last chat in the group
-    if (group.chat_id === chatName) {
-        const newChatName = group.chats.length ? group.chats[group.chats.length - 1] : humanizedDateTime();
-        group.chat_id = newChatName;
+    // SillyBunny: the server already deleted the file, so a failed metadata save keeps the local removal. Putting the id back would list a chat that no longer exists.
+    try {
+        await enqueueGroupEditSave(async () => {
+            const currentGroup = groups.find(x => x.id === groupId);
+            if (!currentGroup) {
+                return;
+            }
+            const chatIndex = currentGroup.chats.indexOf(chatName);
+            if (chatIndex !== -1) {
+                currentGroup.chats.splice(chatIndex, 1);
+            }
+            if (currentGroup.chat_id === chatName) {
+                const newChatName = currentGroup.chats.length ? currentGroup.chats[currentGroup.chats.length - 1] : humanizedDateTime();
+                currentGroup.chat_id = newChatName;
+            }
+            await editGroup(groupId, true, true);
+        });
+    } catch (error) {
+        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be saved`);
+        console.error('Group chat metadata could not be saved after delete', error);
     }
-
-    await editGroup(groupId, true, true);
+    queuedGroupChatIntegrityByFile.delete(chatName);
     await eventSource.emit(event_types.GROUP_CHAT_DELETED, chatName);
     return true;
 }
@@ -4518,30 +4552,48 @@ export async function deleteGroupChat(groupId, chatId, { jumpToNewChat = true } 
         return;
     }
 
-    group.chats.splice(group.chats.indexOf(chatId), 1);
+    const isCurrentChat = group.chat_id === chatId;
 
-    if (group.chat_id === chatId) {
+    // SillyBunny: wait for /api/chats/group/delete to succeed before mutating local state so a server failure leaves the group chat intact.
+    let response;
+    try {
+        response = await fetch('/api/chats/group/delete', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ id: chatId }),
+        });
+    } catch (error) {
+        console.error('Group chat could not be deleted', error);
+        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be deleted`);
+        return;
+    }
+
+    if (!response.ok) {
+        console.error('Group chat could not be deleted', response);
+        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be deleted`);
+        return;
+    }
+
+    const chatIndex = group.chats.indexOf(chatId);
+    if (chatIndex !== -1) {
+        group.chats.splice(chatIndex, 1);
+    }
+    queuedGroupChatIntegrityByFile.delete(chatId);
+
+    if (isCurrentChat && group.chat_id === chatId) {
         group.chat_id = '';
         updateChatMetadata({}, true);
     }
 
-    const response = await fetch('/api/chats/group/delete', {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify({ id: chatId }),
-    });
-
-    if (response.ok) {
-        if (jumpToNewChat) {
-            if (group.chats.length) {
-                await openGroupChat(groupId, group.chats[group.chats.length - 1]);
-            } else {
-                await createNewGroupChat(groupId);
-            }
+    if (jumpToNewChat) {
+        if (group.chats.length) {
+            await openGroupChat(groupId, group.chats[group.chats.length - 1]);
+        } else {
+            await createNewGroupChat(groupId);
         }
-
-        await eventSource.emit(event_types.GROUP_CHAT_DELETED, chatId);
     }
+
+    await eventSource.emit(event_types.GROUP_CHAT_DELETED, chatId);
 }
 
 /**
@@ -4599,8 +4651,6 @@ export async function saveGroupBookmarkChat(groupId, name, metadata, mesId, chat
         return false;
     }
 
-    group.chats.push(name);
-
     /** @type {ChatHeader} */
     const chatHeader = {
         chat_metadata: { ...chat_metadata, ...(metadata || {}) },
@@ -4616,8 +4666,7 @@ export async function saveGroupBookmarkChat(groupId, name, metadata, mesId, chat
             : chat;
 
     try {
-        await editGroup(groupId, true, false);
-
+        // SillyBunny: write the bookmark chat file before registering it on the group and restore group.chats on any error.
         const saveChatRequest = await compressRequest({
             method: 'POST',
             headers: getRequestHeaders(),
@@ -4628,6 +4677,25 @@ export async function saveGroupBookmarkChat(groupId, name, metadata, mesId, chat
         if (!response.ok) {
             throw new Error(response.statusText || 'Group chat could not be saved');
         }
+
+        // SillyBunny: the chat id joins the list only after the file saved, inside the serialized edit, so a failed save leaves no id without a file.
+        await enqueueGroupEditSave(async () => {
+            const currentGroup = groups.find(x => x.id === groupId);
+            if (!currentGroup) {
+                return;
+            }
+            const previousChats = Array.isArray(currentGroup.chats) ? [...currentGroup.chats] : [];
+            currentGroup.chats = Array.isArray(currentGroup.chats) ? currentGroup.chats : [];
+            if (!currentGroup.chats.includes(name)) {
+                currentGroup.chats.push(name);
+            }
+            try {
+                await editGroup(groupId, true, false);
+            } catch (error) {
+                currentGroup.chats = previousChats;
+                throw error;
+            }
+        });
 
         return true;
     } catch (error) {
@@ -4685,21 +4753,31 @@ function doCurMemberListPopout() {
         // The clone shares ids with the panel, including #currentGroupMembers;
         // the popout gets its own list id so printGroupMembers() can target it.
         memberListClone.attr('id', 'sb-group-members-popout-list');
-        newElement.find('#rm_group_members').attr('id', '').addClass('rm_group_members');
+        const popoutRows = newElement.find('#rm_group_members').removeAttr('id').addClass('rm_group_members')[0];
+        // SillyBunny: drop cloned status pages because syncGroupListEmptyPage owns a tracked page per rows container.
+        newElement.find('.sb-status-page').remove();
 
-        // SillyBunny: HTML copies do not retain the search input's current value.
-        newElement.find('#rm_group_members_filter').val($('#rm_group_members_filter').val());
+        // SillyBunny: give the cloned popout filter a distinct id so the document never holds duplicate #rm_group_members_filter ids.
+        const popoutInput = newElement.find('#rm_group_members_filter')[0];
+        if (popoutInput) {
+            popoutInput.id = 'rm_group_members_filter_popout';
+            popoutInput.dataset.sbGroupListSearch = 'members';
+            $(popoutInput).val($('#rm_group_members_filter').val());
+        }
 
         // Remove pagination from popout
-        newElement.find('.group_pagination').empty();
+        newElement.find('.group_pagination').removeAttr('id').empty();
 
         $('#movingDivs').append(newElement);
         // SillyBunny: the HTML clone needs native menu bindings and live tag transports.
         const tagMenus = attachGroupTagFilterMenus(newElement[0]);
         // SillyBunny: cloned controls need their own native listeners
-        const popoutInput = newElement.find('[id="rm_group_members_filter"]')[0];
         mountGroupListSearch(popoutInput, true);
-        bindGroupListKeyboard(newElement.find('.rm_group_members')[0], true);
+        bindGroupListKeyboard(popoutRows, true);
+        if (popoutRows) {
+            popoutRows.dataset.emptyText = document.getElementById('rm_group_members')?.dataset.emptyText ?? '';
+            syncGroupListEmptyPage(popoutRows, getEditedGroup()?.members?.length ?? 0);
+        }
         // SillyBunny: the popout lists the draft of the editor, so it closes when the editor leaves the screen
         const editorPanel = document.getElementById('rm_group_chats_block');
         const editorWatch = editorPanel && typeof IntersectionObserver === 'function'
@@ -4712,8 +4790,13 @@ function doCurMemberListPopout() {
         releaseMemberListPopout = () => {
             editorWatch?.disconnect();
             tagMenus.destroy();
-            groupListSearches.get(popoutInput)?.destroy();
-            groupListSearches.delete(popoutInput);
+            if (popoutInput) {
+                groupListSearches.get(popoutInput)?.destroy();
+                groupListSearches.delete(popoutInput);
+            }
+            if (popoutRows) {
+                groupListEmptyPages.delete(popoutRows);
+            }
             newElement.remove();
         };
         loadMovingUIState();
@@ -4733,7 +4816,8 @@ function doCurMemberListPopout() {
 }
 
 jQuery(() => {
-    initGroupSpeakerControls();
+    // SillyBunny: bind speaker bar actions once the DOM is ready.
+    groupSpeakerControls.init();
     // SillyBunny: the group editor controller lives with the group state it edits.
     // It owns the session, the draft store and the chrome, and calls
     // back into this module for anything that has to touch groups[].

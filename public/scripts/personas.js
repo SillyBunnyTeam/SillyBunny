@@ -64,9 +64,9 @@ import { FILTER_TYPES, FilterHelper } from './filters.js';
 import { groups, selected_group } from './group-chats.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup, callGenericPopup } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
-// SillyBunny: mirror the native lorebook select while retaining persona persistence upstream.
-import { lorebookSelectOptions } from './sillybunny-editor/adapters/preset-lorebook-dialogs.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { openWorldInfoEditor, world_info, world_names } from './world-info.js';
 import { renderTemplateAsync } from './templates.js';
 import { saveMetadataDebounced } from './extensions.js';
@@ -199,28 +199,40 @@ function getPersonaAppendixScopeKey() {
     return String(selected_group || characters[Number(this_chid)]?.avatar || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
 }
 
-function normalizePersonaAppendixSelections(descriptor) {
+// SillyBunny: a plain list is the old form of the selections. Keep it as the default scope, because an empty
+// object in its place deletes it at the next settings save.
+/**
+ * Replaces the stored note selections of a persona with a clean object of scope key to note ids.
+ * Saves settings when the stored value was defined and not a plain object (such as an array or null).
+ * @param {object} descriptor Persona descriptor
+ * @returns {Record<string, string[]>} The selections now stored on the descriptor
+ */
+export function normalizePersonaAppendixSelections(descriptor) {
     if (!descriptor || typeof descriptor !== 'object') {
         return {};
     }
 
     const source = descriptor[PERSONA_APPENDICES_SELECTIONS_KEY];
+    const isScoped = Boolean(source) && typeof source === 'object' && !Array.isArray(source);
+    const scopes = Array.isArray(source) ? { [PERSONA_APPENDICES_DEFAULT_SCOPE_KEY]: source } : (isScoped ? source : {});
     const normalized = {};
 
-    if (source && typeof source === 'object' && !Array.isArray(source)) {
-        for (const [scopeKey, activeIds] of Object.entries(source)) {
-            if (!Array.isArray(activeIds)) {
-                continue;
-            }
-
-            const cleanScopeKey = String(scopeKey || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
-            normalized[cleanScopeKey] = activeIds
-                .map(String)
-                .filter((id, index, array) => id && array.indexOf(id) === index);
+    for (const [scopeKey, activeIds] of Object.entries(scopes)) {
+        if (!Array.isArray(activeIds)) {
+            continue;
         }
+
+        const cleanScopeKey = String(scopeKey || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
+        normalized[cleanScopeKey] = activeIds
+            .filter(id => id != null)
+            .map(id => String(id).trim())
+            .filter((id, index, array) => id && array.indexOf(id) === index);
     }
 
     descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = normalized;
+    if (typeof source !== 'undefined' && !isScoped) {
+        saveSettingsDebounced();
+    }
     return normalized;
 }
 
@@ -1731,7 +1743,14 @@ async function onPersonaLoreButtonClick({ shiftKey, altKey }) {
         return;
     }
 
-    const template = $(await renderTemplateAsync('personaLorebook'));
+    // SillyBunny: load the lorebook dialog adapter alongside the template so startup skips dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('personaLorebook'),
+        importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { lorebookSelectOptions } = adapter;
+    const template = $(templateMarkup);
 
     const worldSelect = template.find('select');
     template.find('.persona_name').text(personaName);
@@ -3597,6 +3616,11 @@ export function getPersonaDisplayAvatars(allIds, query = '') {
 // SillyBunny: expose scope-aware selections including the legacy chat fallback
 export function getPersonaActiveAppendixIds(avatarId) {
     return [...getActivePersonaAppendixIds(avatarId)];
+}
+
+// SillyBunny: return shallow copies of normalised notes so callers cannot mutate note objects in place
+export function getPersonaAppendixList(avatarId) {
+    return getPersonaAppendices(avatarId).map(({ id, name, description }) => ({ id, name, description }));
 }
 
 // #endregion

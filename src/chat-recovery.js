@@ -2,10 +2,12 @@ import { isUtf8 } from 'node:buffer';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import { TextDecoder } from 'node:util';
 
 import sanitize from 'sanitize-filename';
-import { acquireChatFileLock } from './chat-file-lock.js';
+import { acquireChatFileLock, getChatFileLockPath, withChatFileLockAsync } from './chat-file-lock.js';
+import { hasPendingAsyncLock, isFileLockHeld, lockFileSync } from './file-lock.js';
 import {
     chatInfoCache,
     chatStateCache,
@@ -44,10 +46,11 @@ const ROOT_DIRECTORY_KEYS = Object.freeze({
 });
 const RECOVERY_STATE_FILE_REGEXP = /^([a-f0-9]{64})\.(?:latest\.jsonl|deleted|corrupt-\d+\.jsonl)$/;
 const LATEST_SNAPSHOT_META_CACHE_MAX = 512;
+const ACTIVE_CHAT_LOCK_STALE_MS = 300_000;
+const LOCK_OWNER_SUFFIX = '.owner.json';
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 // The validator decodes one line at a time. A decoder that strips a BOM would strip it from the start of every line, so this one keeps it, and the validator removes the BOM at the start of the file by hand. A BOM at the start of a later line then makes JSON.parse refuse that line, as in parseChatJsonl(), which decodes the whole file at once.
 const lineUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-const rekeyTransactions = new WeakMap();
 /** @type {Set<string>} */
 const tombstonesMayExist = new Set();
 /** @type {Map<string, number>} */
@@ -90,6 +93,178 @@ export function clearChatRecoveryRuntimeCaches() {
 function acquireRecoveryStateLock(target) {
     assertRecoveryDirectory(target, { create: true });
     return acquireChatFileLock(path.join(target.recoveryDirectory, '.sillybunny-recovery-state'));
+}
+
+// SillyBunny: take the active chat lock without creating missing parent directories so recovery cannot recreate deleted chat folders.
+function acquireActiveChatFileLockSync(filePath) {
+    const lockPath = getChatFileLockPath(filePath);
+    if (isFileLockHeld(lockPath)) {
+        throw Object.assign(new Error(`Chat file is already locked: ${filePath}`), { code: 'ELOCKED' });
+    }
+    return lockFileSync({
+        filePath,
+        lockPath,
+        stale: ACTIVE_CHAT_LOCK_STALE_MS,
+        update: ACTIVE_CHAT_LOCK_STALE_MS / 3,
+    });
+}
+
+function isMissingOrInvalidLockDirectoryError(error) {
+    return error?.code === 'ENOENT' || error?.code === 'ENOTDIR' || error?.code === 'ENAMETOOLONG';
+}
+
+function getChatLockOwnerPath(lockPath) {
+    return `${lockPath}${LOCK_OWNER_SUFFIX}`;
+}
+
+function isProcessAlive(pid) {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (error) {
+        return error?.code !== 'ESRCH';
+    }
+}
+
+/**
+ * Records the owning PID and lock directory identity beside a held chat lock so crash recovery
+ * can clear a lock orphaned by SIGKILL or power loss without waiting for the stale timeout.
+ * @param {string} filePath Locked chat file path
+ * @returns {() => void} Best-effort cleanup callback to run before lock release
+ */
+export function registerChatLockOwner(filePath) {
+    const lockPath = getChatFileLockPath(filePath);
+    const ownerPath = getChatLockOwnerPath(lockPath);
+    let recorded = false;
+    try {
+        const lockStats = fs.lstatSync(lockPath, { bigint: true });
+        if (lockStats.isDirectory() && !lockStats.isSymbolicLink()) {
+            try {
+                const ownerStats = fs.lstatSync(ownerPath);
+                if (ownerStats.isSymbolicLink() || !ownerStats.isFile()) {
+                    return () => {};
+                }
+            } catch (statError) {
+                if (statError?.code !== 'ENOENT') {
+                    throw statError;
+                }
+            }
+            const record = {
+                pid: process.pid,
+                lockIno: String(lockStats.ino),
+                ...(lockStats.birthtimeNs > 0n ? { lockBirthtimeNs: String(lockStats.birthtimeNs) } : {}),
+                lockMtimeNs: String(lockStats.mtimeNs),
+            };
+            const payload = JSON.stringify(record);
+            // O_NOFOLLOW is undefined on Windows, so the lstat check above blocks pre-existing symlinks on every platform.
+            const openFlags = fs.constants.O_WRONLY
+                | fs.constants.O_CREAT
+                | fs.constants.O_TRUNC
+                | (fs.constants.O_NOFOLLOW ?? 0);
+            const fd = fs.openSync(ownerPath, openFlags, 0o600);
+            try {
+                if (fs.fstatSync(fd).isFile()) {
+                    fs.writeFileSync(fd, payload, 'utf8');
+                    recorded = true;
+                }
+            } finally {
+                fs.closeSync(fd);
+            }
+        }
+    } catch {
+        // Crash-owner metadata is best effort and must not block chat writes.
+    }
+    return () => {
+        if (!recorded) {
+            return;
+        }
+        try {
+            fs.unlinkSync(ownerPath);
+        } catch {
+            // Ignore cleanup errors when removing best-effort lock metadata.
+        }
+    };
+}
+
+// SillyBunny: remove a chat lock left on disk by a dead process so post-crash recovery runs immediately instead of stalling until stale expiry.
+function clearOrphanedChatLockIfDeadOwner(filePath) {
+    const lockPath = getChatFileLockPath(filePath);
+    if (isFileLockHeld(lockPath) || hasPendingAsyncLock(lockPath)) {
+        return false;
+    }
+
+    const ownerPath = getChatLockOwnerPath(lockPath);
+    let ownerRaw;
+    try {
+        const ownerStats = fs.lstatSync(ownerPath);
+        if (ownerStats.isSymbolicLink() || !ownerStats.isFile()) {
+            return false;
+        }
+        ownerRaw = fs.readFileSync(ownerPath, 'utf8');
+    } catch {
+        return false;
+    }
+
+    let record;
+    try {
+        record = JSON.parse(ownerRaw);
+    } catch {
+        return false;
+    }
+    const pid = record?.pid;
+    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid || isProcessAlive(pid)) {
+        return false;
+    }
+
+    let lockStats;
+    try {
+        lockStats = fs.lstatSync(lockPath, { bigint: true });
+    } catch {
+        try {
+            fs.unlinkSync(ownerPath);
+        } catch {
+            // Ignore ENOENT from concurrent cleanup.
+        }
+        return false;
+    }
+    if (lockStats.isSymbolicLink() || !lockStats.isDirectory()) {
+        return false;
+    }
+
+    // Leave locks near or past stale expiry to proper-lockfile so crash cleanup cannot remove a lock that another caller just reclaimed.
+    const lockAgeMs = Date.now() - Number(lockStats.mtimeNs / 1_000_000n);
+    if (!Number.isFinite(lockAgeMs) || lockAgeMs < -60_000 || lockAgeMs >= ACTIVE_CHAT_LOCK_STALE_MS - 10_000) {
+        return false;
+    }
+
+    const matchesIno = lockStats.ino !== 0n && String(lockStats.ino) === record.lockIno;
+    // Filesystems without birth timestamps report 0n, so require a positive value before matching birthtime.
+    const matchesBirthtime = lockStats.birthtimeNs > 0n
+        && typeof record.lockBirthtimeNs === 'string'
+        && record.lockBirthtimeNs !== '0'
+        && String(lockStats.birthtimeNs) === record.lockBirthtimeNs;
+    const matchesMtime = String(lockStats.mtimeNs) === record.lockMtimeNs;
+    if (!(matchesIno && (matchesBirthtime || matchesMtime)) && !(lockStats.ino === 0n && matchesMtime)) {
+        return false;
+    }
+
+    try {
+        if (fs.readFileSync(ownerPath, 'utf8') !== ownerRaw) {
+            return false;
+        }
+        fs.unlinkSync(ownerPath);
+    } catch {
+        return false;
+    }
+
+    try {
+        fs.rmdirSync(lockPath);
+    } catch (error) {
+        if (error?.code !== 'ENOENT') {
+            return false;
+        }
+    }
+    return true;
 }
 
 function isPlainObject(value) {
@@ -996,8 +1171,7 @@ function isRecoverySnapshotUpToDateFast(target, cached) {
     }
 }
 
-export function loadActiveChatWithRecovery(target) {
-    const normalizedTarget = normalizeChatRecoveryTarget(target);
+function tryLoadValidActiveChat(normalizedTarget) {
     if (recoverFileWriteSync(normalizedTarget.activePath)) {
         chatStateCache.invalidate(normalizedTarget.activePath);
     }
@@ -1030,7 +1204,7 @@ export function loadActiveChatWithRecovery(target) {
                     console.warn('Failed to refresh the exact chat recovery snapshot; continuing with the valid active chat.', error);
                 }
             }
-            return buildLazyCachedActiveResult(cached);
+            return { ok: true, result: buildLazyCachedActiveResult(cached) };
         }
     }
 
@@ -1070,21 +1244,27 @@ export function loadActiveChatWithRecovery(target) {
             });
         }
 
-        return attachChatFastMetadata({
-            ...active,
-            source: 'active',
-            recovered: false,
-            quarantinePath: null,
-        }, {
-            rawRows: active[CHAT_RAW_ROWS_SYMBOL],
-            headerFixedUp: active[CHAT_HEADER_FIXED_UP_SYMBOL] === true,
-            originalHeader: active[CHAT_ORIGINAL_HEADER_SYMBOL],
-            isCanonical: active[CHAT_IS_CANONICAL_SYMBOL] === true,
-        });
+        return {
+            ok: true,
+            result: attachChatFastMetadata({
+                ...active,
+                source: 'active',
+                recovered: false,
+                quarantinePath: null,
+            }, {
+                rawRows: active[CHAT_RAW_ROWS_SYMBOL],
+                headerFixedUp: active[CHAT_HEADER_FIXED_UP_SYMBOL] === true,
+                originalHeader: active[CHAT_ORIGINAL_HEADER_SYMBOL],
+                isCanonical: active[CHAT_IS_CANONICAL_SYMBOL] === true,
+            }),
+        };
     }
 
     chatStateCache.invalidate(normalizedTarget.activePath);
+    return { ok: false, active };
+}
 
+function inspectRecoverySnapshot(normalizedTarget, active) {
     const recoveryInspection = runChatRecoveryBestEffort(() => {
         if (isTombstoned(normalizedTarget)) {
             return { tombstoned: true, snapshot: null };
@@ -1104,48 +1284,81 @@ export function loadActiveChatWithRecovery(target) {
 
     if (!recoveryInspection.ok) {
         return {
-            ...active,
-            source: null,
-            recovered: false,
-            recoveryReason: 'recovery-unavailable',
-            quarantinePath: null,
+            recoverable: false,
+            result: {
+                ...active,
+                source: null,
+                recovered: false,
+                recoveryReason: 'recovery-unavailable',
+                quarantinePath: null,
+            },
         };
     }
 
     if (recoveryInspection.value.tombstoned) {
         return {
-            ...active,
-            source: null,
-            recovered: false,
-            recoveryReason: 'tombstoned',
-            quarantinePath: null,
+            recoverable: false,
+            result: {
+                ...active,
+                source: null,
+                recovered: false,
+                recoveryReason: 'tombstoned',
+                quarantinePath: null,
+            },
         };
     }
 
     const snapshot = recoveryInspection.value.snapshot;
     if (snapshot.status !== 'ok') {
         return {
-            ...active,
-            source: null,
-            recovered: false,
-            recoveryReason: snapshot.status === 'missing' ? 'no-snapshot' : 'invalid-snapshot',
-            snapshotStatus: snapshot.status,
-            quarantinePath: null,
+            recoverable: false,
+            result: {
+                ...active,
+                source: null,
+                recovered: false,
+                recoveryReason: snapshot.status === 'missing' ? 'no-snapshot' : 'invalid-snapshot',
+                snapshotStatus: snapshot.status,
+                quarantinePath: null,
+            },
         };
     }
 
-    let quarantinePath = null;
-    if (active.status === 'corrupt') {
-        if (active.data === null) {
-            return {
+    if (active.status === 'corrupt' && active.data === null) {
+        return {
+            recoverable: false,
+            result: {
                 ...active,
                 source: null,
                 recovered: false,
                 recoveryReason: 'unsafe-active',
                 snapshotStatus: snapshot.status,
                 quarantinePath: null,
-            };
-        }
+            },
+        };
+    }
+
+    return {
+        recoverable: true,
+        snapshot,
+        latestTuple: recoveryInspection.value.latestTuple,
+    };
+}
+
+function reloadOrRecoverActiveChatLocked(normalizedTarget) {
+    const reloaded = tryLoadValidActiveChat(normalizedTarget);
+    if (reloaded.ok) {
+        return reloaded.result;
+    }
+
+    const active = reloaded.active;
+    const inspection = inspectRecoverySnapshot(normalizedTarget, active);
+    if (!inspection.recoverable) {
+        return inspection.result;
+    }
+
+    const { snapshot, latestTuple } = inspection;
+    let quarantinePath = null;
+    if (active.status === 'corrupt') {
         const quarantineResult = runChatRecoveryBestEffort(
             () => quarantineCorruptChat(normalizedTarget, active.data),
             'Failed to quarantine corrupt chat bytes; continuing with safe snapshot recovery.',
@@ -1165,9 +1378,9 @@ export function loadActiveChatWithRecovery(target) {
             headerFixedUp: snapshot[CHAT_HEADER_FIXED_UP_SYMBOL] === true,
             isCanonical,
             rawBuffer: isCanonical ? null : snapshot.data,
-            latestTuple: recoveryInspection.value.latestTuple,
+            latestTuple,
             latestSha: restoredSha,
-            latestEqualsActive: recoveryInspection.value.latestTuple !== null,
+            latestEqualsActive: latestTuple !== null,
         });
     }
 
@@ -1182,6 +1395,129 @@ export function loadActiveChatWithRecovery(target) {
         originalHeader: snapshot[CHAT_ORIGINAL_HEADER_SYMBOL],
         isCanonical: snapshot[CHAT_IS_CANONICAL_SYMBOL] === true,
     });
+}
+
+export function loadActiveChatWithRecovery(target) {
+    const normalizedTarget = normalizeChatRecoveryTarget(target);
+    const fastResult = tryLoadValidActiveChat(normalizedTarget);
+    if (fastResult.ok) {
+        return fastResult.result;
+    }
+
+    // SillyBunny: serialize recovery with active chat writers so Barrier #1 byte-0 poison does not trigger false quarantine or overwrite an in-flight save.
+    clearOrphanedChatLockIfDeadOwner(normalizedTarget.activePath);
+    let release = null;
+    try {
+        release = acquireActiveChatFileLockSync(normalizedTarget.activePath);
+    } catch (lockError) {
+        if (lockError?.code === 'ELOCKED') {
+            return {
+                ...fastResult.active,
+                source: null,
+                recovered: false,
+                recoveryReason: 'locked',
+                quarantinePath: null,
+            };
+        }
+        if (isMissingOrInvalidLockDirectoryError(lockError)) {
+            const inspection = inspectRecoverySnapshot(normalizedTarget, fastResult.active);
+            if (!inspection.recoverable) {
+                return inspection.result;
+            }
+            if (lockError?.code === 'ENAMETOOLONG') {
+                throw lockError;
+            }
+            ensureActiveDirectory(normalizedTarget);
+            try {
+                release = acquireActiveChatFileLockSync(normalizedTarget.activePath);
+            } catch (retryLockError) {
+                if (retryLockError?.code === 'ELOCKED') {
+                    return {
+                        ...fastResult.active,
+                        source: null,
+                        recovered: false,
+                        recoveryReason: 'locked',
+                        quarantinePath: null,
+                    };
+                }
+                throw retryLockError;
+            }
+        } else {
+            throw lockError;
+        }
+    }
+
+    try {
+        return reloadOrRecoverActiveChatLocked(normalizedTarget);
+    } finally {
+        try {
+            release?.();
+        } catch (releaseError) {
+            console.warn('Could not release the chat file lock after chat recovery load:', releaseError);
+        }
+    }
+}
+
+/**
+ * Loads a chat without locking when active bytes are valid, and serializes recovery through
+ * the non-blocking async chat lock when the active file appears missing or corrupt.
+ * @param {object} target Chat recovery target
+ * @returns {Promise<object>} Active or recovered chat load result
+ */
+export async function loadActiveChatWithRecoveryAsync(target) {
+    const normalizedTarget = normalizeChatRecoveryTarget(target);
+    const fastResult = tryLoadValidActiveChat(normalizedTarget);
+    if (fastResult.ok) {
+        return fastResult.result;
+    }
+
+    // SillyBunny: serialize slow-path recovery with active async writers without blocking the event loop.
+    clearOrphanedChatLockIfDeadOwner(normalizedTarget.activePath);
+    const runUnderAsyncLock = async () => {
+        let enteredLock = false;
+        let loadedResult;
+        let hasLoadedResult = false;
+        try {
+            const value = await withChatFileLockAsync(
+                normalizedTarget.activePath,
+                () => {
+                    enteredLock = true;
+                    loadedResult = reloadOrRecoverActiveChatLocked(normalizedTarget);
+                    hasLoadedResult = true;
+                    return loadedResult;
+                },
+                { createDirectory: false },
+            );
+            return { ok: true, value };
+        } catch (error) {
+            if (hasLoadedResult) {
+                console.warn('Could not release the chat file lock after chat recovery load:', error);
+                return { ok: true, value: loadedResult };
+            }
+            return { ok: false, error, beforeLock: !enteredLock };
+        }
+    };
+
+    const firstAttempt = await runUnderAsyncLock();
+    if (firstAttempt.ok) {
+        return firstAttempt.value;
+    }
+    if (firstAttempt.beforeLock && isMissingOrInvalidLockDirectoryError(firstAttempt.error)) {
+        const inspection = inspectRecoverySnapshot(normalizedTarget, fastResult.active);
+        if (!inspection.recoverable) {
+            return inspection.result;
+        }
+        if (firstAttempt.error?.code === 'ENAMETOOLONG') {
+            throw firstAttempt.error;
+        }
+        ensureActiveDirectory(normalizedTarget);
+        const secondAttempt = await runUnderAsyncLock();
+        if (secondAttempt.ok) {
+            return secondAttempt.value;
+        }
+        throw secondAttempt.error;
+    }
+    throw firstAttempt.error;
 }
 
 export function markChatDeleted(target) {
@@ -1272,13 +1608,6 @@ function applyRecoveryState(target, state) {
     }
 }
 
-function recoveryStatesEqual(left, right) {
-    return left.length === right.length && left.every((data, index) => {
-        const other = right[index];
-        return data === null ? other === null : Buffer.isBuffer(other) && data.equals(other);
-    });
-}
-
 function rollbackRecoveryStates(source, destination, sourceState, destinationState, cause) {
     try {
         applyRecoveryState(source, sourceState);
@@ -1295,77 +1624,20 @@ export function rekeyChatRecoveryState(sourceTarget, destinationTarget) {
     if (source.type !== destination.type || source.owner !== destination.owner || source.recoveryDirectory !== destination.recoveryDirectory) {
         throw new TypeError('Chat recovery state can only be rekeyed within the same owner and backup directory.');
     }
-
-    const token = Object.freeze({
-        sourceId: source.id,
-        destinationId: destination.id,
-    });
     if (source.id === destination.id) {
-        rekeyTransactions.set(token, { used: false, noop: true });
-        return token;
+        return;
     }
 
     const release = acquireRecoveryStateLock(source);
     try {
         const sourceState = captureRecoveryState(source);
         const destinationState = captureRecoveryState(destination);
-        const emptyState = sourceState.map(() => null);
-
         try {
             applyRecoveryState(destination, sourceState);
-            applyRecoveryState(source, emptyState);
+            applyRecoveryState(source, sourceState.map(() => null));
         } catch (error) {
             rollbackRecoveryStates(source, destination, sourceState, destinationState, error);
         }
-
-        rekeyTransactions.set(token, {
-            used: false,
-            noop: false,
-            source,
-            destination,
-            sourceState,
-            destinationState,
-            expectedSourceState: emptyState,
-            expectedDestinationState: sourceState,
-        });
-        return token;
-    } finally {
-        release();
-    }
-}
-
-export function reverseChatRecoveryRekey(token) {
-    const transaction = rekeyTransactions.get(token);
-    if (!transaction || transaction.used) {
-        throw new TypeError('Invalid or already reversed chat recovery rekey token.');
-    }
-    if (transaction.noop) {
-        transaction.used = true;
-        return;
-    }
-
-    const release = acquireRecoveryStateLock(transaction.source);
-    try {
-        const currentSourceState = captureRecoveryState(transaction.source);
-        const currentDestinationState = captureRecoveryState(transaction.destination);
-        if (!recoveryStatesEqual(currentSourceState, transaction.expectedSourceState)
-            || !recoveryStatesEqual(currentDestinationState, transaction.expectedDestinationState)) {
-            throw new Error('Chat recovery state changed after rekey; refusing to overwrite it.');
-        }
-
-        try {
-            applyRecoveryState(transaction.source, transaction.sourceState);
-            applyRecoveryState(transaction.destination, transaction.destinationState);
-        } catch (error) {
-            rollbackRecoveryStates(
-                transaction.source,
-                transaction.destination,
-                currentSourceState,
-                currentDestinationState,
-                error,
-            );
-        }
-        transaction.used = true;
     } finally {
         release();
     }

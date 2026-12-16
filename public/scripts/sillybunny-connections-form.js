@@ -84,7 +84,6 @@ function fieldContext(field, block) {
         if (anchor.matches('label') && anchor.contains(field)) return { anchor, title: anchor, help };
         for (let previous = anchor.previousElementSibling; previous; previous = previous.previousElementSibling) {
             if (previous.matches(TITLES)) return { anchor, title: previous, help };
-            if (previous.matches('.sb-nanogpt-provider-picker')) continue;
             if (!isHelp(previous)) break;
             help.unshift(previous);
         }

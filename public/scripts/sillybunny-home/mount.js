@@ -2,22 +2,20 @@ import { t } from '../i18n.js';
 import { loadListEditorStyles } from '../sillybunny-editor/list-shell.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { createArtPanel, createHeroArt } from './art-layout.js';
+import { chooseHeroArt } from './art-sources.js';
 import { mountAssistants } from './assistants-view.js';
-import { fitCardFooters } from './footer-fit.js';
-import { captureHomeFocus, restoreHomeFocus } from './focus.js';
+import { beginPanelLifetime, fitCardFooters, fitHomeHeader } from './footer-fit.js';
+import { captureHomeFocus, getVisibleRegions, parseDisplayMode, restoreHomeFocus } from './focus.js';
 // Listens for the Getting Started signals from the moment the app loads, not from the first render of Home.
 import './getting-started-boot.js';
 import { getSharedGettingStartedState } from './getting-started.js';
-import { fitHomeHeader } from './header-fit.js';
-import { chooseHeroArt } from './hero-art.js';
-import { openHomeMenu } from './menu.js';
 import { openShellTarget } from './shell-targets.js';
-import { getVisibleRegions, parseDisplayMode } from './modes.js';
-import { beginPanelLifetime } from './panel-lifetime.js';
 import { describeTiles, mountTiles } from './tiles-view.js';
 // The APP_READY listener that opens Welcome has to exist before that event fires, so it is imported here, at load, and not on the first render of Home.
 import './welcome-boot.js';
 import { openAbout, openAssistantPicker, openBundledExtras, openGettingStarted, openHelp, openKeyboardShortcuts, showWelcome } from './windows.js';
+
+const pendingMenuTriggers = new WeakSet();
 
 /**
  * @typedef {object} HomeContext
@@ -73,7 +71,7 @@ function mountEmptyStateArt(panel) {
 function mountFilteredEmptyState(panel) {
     const container = panel.querySelector('[data-recent-chat-empty-state="filtered"]');
     if (!container) {
-        return;
+        return null;
     }
 
     const { element } = createStatusPage({
@@ -84,7 +82,7 @@ function mountFilteredEmptyState(panel) {
         compact: true,
     });
     container.append(element);
-    holdUntilStatusPageStyles(container);
+    return holdUntilStatusPageStyles(container);
 }
 
 /**
@@ -102,13 +100,10 @@ function mountFailedState(panel, retry) {
     const { element } = createStatusPage({
         state: 'error',
         title: t`Chats Not Loaded`,
-        description: t`TODO(copy)`,
+        description: t`The recent chats could not be loaded.`,
         actions: retry ? [{ label: t`Try Again`, primary: true, onActivate: () => void retry() }] : [],
         compact: true,
     });
-    const description = element.querySelector('.sb-status-page__description');
-    description.dataset.sbCopyPlaceholder = 'true';
-    description.dataset.sbCopySlot = 'HOME-RECENT-FAILED-DESCRIPTION';
     container.append(element);
     container.style.visibility = 'hidden';
     loadListEditorStyles()
@@ -134,6 +129,7 @@ function holdUntilStatusPageStyles(container) {
             .finally(() => container.style.removeProperty('visibility'));
     });
     watcher.observe(container, { attributes: true, attributeFilter: ['class'] });
+    return () => watcher.disconnect();
 }
 
 function mountMenuButton(panel, { getDisplayMode, setDisplayMode, openRecentChatsSettings }, gettingStarted) {
@@ -153,7 +149,21 @@ function mountMenuButton(panel, { getDisplayMode, setDisplayMode, openRecentChat
         openAbout,
     };
     button.addEventListener('click', (event) => {
-        openHomeMenu(button, { displayMode: getDisplayMode(), gettingStartedHidden: gettingStarted.isHidden() }, actions, { keyboard: event.detail === 0 });
+        if (pendingMenuTriggers.has(button)) {
+            return;
+        }
+        const keyboard = event.detail === 0;
+        const menuState = { displayMode: getDisplayMode(), gettingStartedHidden: gettingStarted.isHidden() };
+        pendingMenuTriggers.add(button);
+        import('./menu.js')
+            .then(({ openHomeMenu }) => {
+                if (!button.isConnected) {
+                    return;
+                }
+                openHomeMenu(button, menuState, actions, { keyboard });
+            })
+            .catch(error => console.error('Could not open the Home menu.', error))
+            .finally(() => pendingMenuTriggers.delete(button));
     });
 }
 
@@ -183,7 +193,10 @@ export function mountHome(panel, context) {
     });
     const gettingStarted = getSharedGettingStartedState();
     mountEmptyStateArt(panel);
-    mountFilteredEmptyState(panel);
+    const stopFilteredEmptyStyles = mountFilteredEmptyState(panel);
+    if (stopFilteredEmptyStyles) {
+        lifetime.keep('filtered-empty-styles', stopFilteredEmptyStyles);
+    }
     mountFailedState(panel, context.retryRecentChats);
     mountMenuButton(panel, context, gettingStarted);
     lifetime.keep('tiles', mountTiles(panel, {

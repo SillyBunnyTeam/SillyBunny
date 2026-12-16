@@ -98,9 +98,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/render
     scheduleTimelineRender: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/settings-store.js', () => ({
-    getConversationGroupMemorySummaries: () => [],
     getConversationMemorySummary: () => '',
-    getConversationSoloMemorySummary: () => null,
     getSettings: () => ({}),
     saveConversationMemorySummary: jest.fn(),
 }));
@@ -110,12 +108,14 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conver
     buildConversationMessageReplyReference: () => null,
     getConversationAttachmentSummary: () => '',
     getConversationFileAttachments: message => (Array.isArray(message?.extra?.files) ? message.extra.files.filter(item => item?.url) : []),
+    getConversationGroupMemorySummaries: () => [],
     getConversationMediaAttachments: message => (Array.isArray(message?.extra?.media) ? message.extra.media.filter(item => item?.url) : []),
     getConversationMediaDisplay: () => 'list',
     getConversationMediaIndex: () => 0,
     getConversationMessages: () => currentMessages,
     getConversationPromptMediaAttachments: () => [],
     getConversationSeenAt: () => 0,
+    getConversationSoloMemorySummary: () => null,
     hasConversationMessageContent: () => true,
     saveConversationMessages: jest.fn(),
     updateConversationChatMessageReactions: jest.fn(),
@@ -132,6 +132,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/tts.js
     narrateConversationMessage: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/message-menu.js', () => ({
+    initializeConversationMessageMenu: jest.fn(),
     registerMessageMenuReactions: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/emoji/emoji-chooser.js', () => ({

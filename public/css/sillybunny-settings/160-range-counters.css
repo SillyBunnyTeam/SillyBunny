@@ -1,0 +1,52 @@
+#range_block_openai .range-block-range-and-counter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--sb-range-counter-width);
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+}
+
+#range_block_openai .range-block-range,
+#range_block_openai .range-block-counter {
+    min-width: 0;
+    margin: 0;
+}
+
+#range_block_openai .range-block-range {
+    display: flex;
+    align-items: center;
+    min-height: var(--sb-range-counter-height);
+}
+
+#range_block_openai .range-block-counter {
+    flex: 0 0 var(--sb-range-counter-width);
+    justify-content: flex-end;
+    align-items: center;
+}
+
+#range_block_openai .range-block-counter input {
+    width: 100%;
+    min-width: 0;
+    height: var(--sb-range-counter-height);
+    min-height: var(--sb-range-counter-height);
+    box-sizing: border-box;
+    padding: 0 8px;
+    border-radius: var(--sb-icon-control-radius);
+    line-height: 1.2;
+}
+
+#range_block_openai .range-block > .wide100p:has(> input[type='number'].text_pole:only-child) {
+    display: flex;
+    justify-content: flex-end;
+}
+
+#range_block_openai .range-block > .wide100p > input[type='number'].text_pole:only-child {
+    flex: 0 0 var(--sb-range-counter-width);
+    width: var(--sb-range-counter-width) !important;
+    max-width: 100%;
+    height: var(--sb-range-counter-height);
+    min-height: var(--sb-range-counter-height);
+    margin: 0;
+    padding: 0 8px;
+    text-align: center;
+}

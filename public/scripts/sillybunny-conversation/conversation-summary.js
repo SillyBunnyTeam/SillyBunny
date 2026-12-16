@@ -58,6 +58,20 @@ function toPreview(text) {
     return String(text ?? '').replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, PREVIEW_LENGTH);
 }
 
+export function truncateConversationReplyPreview(value, maxLength = 160) {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
+}
+
+export function stripPreviewText(messageText) {
+    // `[^<>]` ends a tag at the next "<": with `[^>]` every lone "<" scanned to the end of the text, so the time grew with its square.
+    return String(messageText || '')
+        .replace(/<[^<>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 130);
+}
+
 /**
  * @param {object[]} messages The messages of the chat, without its header.
  * @param {string} readThrough The id of the last message that the user has seen. Empty: nothing was read. An id that

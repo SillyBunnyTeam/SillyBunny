@@ -1,16 +1,25 @@
 /** @jest-environment jsdom */
+import { parse as parseCss, stringify as stringifyCss } from '@adobe/css-tools';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { clearPanelPage, holdPanel, isPanelHeld, releasePanel, showPanelPage } from '../public/scripts/deferred-panel.js';
 import { createLoadGate } from '../public/scripts/deferred-module.js';
 import { createStatusPage, STATUS_PAGE_LOADING_DELAY } from '../public/scripts/sillybunny-editor/status-page.js';
+import { loadDeclarations } from './util/load-declarations.js';
 
-const tabsSource = readFileSync(new URL('../public/scripts/sillybunny-tabs.js', import.meta.url), 'utf8');
 const tabsCss = readFileSync(new URL('../public/css/sillybunny-tabs.css', import.meta.url), 'utf8');
 
-/** The rule that hides a busy direct child of the settings scroller, as the stylesheet has it. */
-const busyRule = /\.sb-shell-panel-scroller > \[aria-busy='true'\] \{[^}]*\}/.exec(tabsCss)?.[0] ?? '';
+function findBusyPanelCssRule(cssText) {
+    const normalize = sel => sel.trim().replaceAll('"', '\'');
+    const target = '.sb-shell-panel-scroller > [aria-busy=\'true\']';
+    const match = (parseCss(cssText).stylesheet?.rules ?? []).find(
+        rule => rule.type === 'rule' && rule.selectors?.some(sel => normalize(sel) === target),
+    );
+    return match ? stringifyCss({ type: 'stylesheet', stylesheet: { rules: [match] } }) : '';
+}
+
+const busyRule = findBusyPanelCssRule(tabsCss);
 
 function createPanel(...contentIds) {
     const panel = document.createElement('section');
@@ -126,19 +135,6 @@ describe('a page that a deferred module builds is held until it is built', () =>
 });
 
 describe('markPanelsBusyUntilBuilt and registerShellTab', () => {
-    function extract(name) {
-        const match = new RegExp(`^(async )?function ${name}\\(`, 'm').exec(tabsSource);
-        expect(match).not.toBeNull();
-        const bodyStart = tabsSource.indexOf('{', tabsSource.indexOf(')', match.index + match[0].length - 1));
-        let depth = 0;
-        let end = bodyStart;
-        for (; end < tabsSource.length; end++) {
-            if (tabsSource[end] === '{') depth++;
-            else if (tabsSource[end] === '}' && --depth === 0) break;
-        }
-        return tabsSource.slice(match.index, end + 1);
-    }
-
     /** The shell's own helpers, with the shell state and the strings stubbed. */
     function createShell() {
         const tabs = new Map();
@@ -150,7 +146,7 @@ describe('markPanelsBusyUntilBuilt and registerShellTab', () => {
         const closeButton = document.createElement('button');
         closeButton.id = 'sb-settings-close';
         document.body.append(sidebar, closeButton);
-        const sandbox = {
+        const context = vm.createContext({
             document,
             HTMLElement,
             Promise,
@@ -164,9 +160,10 @@ describe('markPanelsBusyUntilBuilt and registerShellTab', () => {
             releasePanel,
             getShellState: () => ({ tabs }),
             applyPageWidth() {},
-        };
+        });
         const names = ['markPanelsBusyUntilBuilt', 'restoreSettingsFocus', 'registerShellTab'];
-        const functions = vm.runInNewContext(`${names.map(extract).join('\n')}\n({ ${names.join(', ')} })`, sandbox);
+        loadDeclarations(context, 'scripts/sillybunny-tabs.js', names);
+        const functions = vm.runInContext(`({ ${names.join(', ')} })`, context);
         return { ...functions, tabs, settingsTab, sidebar, closeButton };
     }
 
@@ -299,25 +296,12 @@ describe('markPanelsBusyUntilBuilt and registerShellTab', () => {
 });
 
 describe('one failed module load is one report', () => {
-    function extractFunction(name) {
-        const match = new RegExp(`^(async )?function ${name}\\(`, 'm').exec(tabsSource);
-        expect(match).not.toBeNull();
-        const bodyStart = tabsSource.indexOf('{', tabsSource.indexOf(')', match.index + match[0].length - 1));
-        let depth = 0;
-        let end = bodyStart;
-        for (; end < tabsSource.length; end++) {
-            if (tabsSource[end] === '{') depth++;
-            else if (tabsSource[end] === '}' && --depth === 0) break;
-        }
-        return tabsSource.slice(match.index, end + 1);
-    }
-
     /** The shell's own functions against stubbed loaders; every toast and every console error is counted. */
     function compile(names, globals = {}) {
         const toastr = { error: jest.fn() };
         const logged = [];
         const tabs = new Map();
-        const sandbox = {
+        const sandbox = vm.createContext({
             document,
             HTMLElement,
             Promise,
@@ -335,9 +319,10 @@ describe('one failed module load is one report', () => {
             getShellState: () => ({ tabs }),
             sbReportedLazyFailures: new WeakSet(),
             ...globals,
-        };
+        });
         const all = ['reportLazyModuleFailure', 'logHeldPageFailure', 'loadControllerOrReport', 'markPanelsBusyUntilBuilt', 'restoreSettingsFocus', 'registerShellTab', ...names];
-        const functions = vm.runInNewContext(`${all.map(extractFunction).join('\n')}\n({ ${all.join(', ')} })`, sandbox);
+        loadDeclarations(sandbox, 'scripts/sillybunny-tabs.js', all);
+        const functions = vm.runInContext(`({ ${all.join(', ')} })`, sandbox);
         return { ...functions, toastr, logged, tabs, sandbox };
     }
 

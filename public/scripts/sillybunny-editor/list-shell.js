@@ -6,11 +6,11 @@ import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget } from './tou
 
 const DEFAULT_COLLAPSE_AT = 720;
 
-export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=20261211k7', id: 'deferred-editor-shell-css' };
+export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' };
 /** The header, action, field and section rules that every explicit-save editor shares. index.html preloads it. */
-export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' };
-export const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
-export const GROUP_EDITOR_STYLESHEET = { href: 'css/rm-groups.css', id: 'deferred-rm-groups-css' };
+export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' };
+export const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
+export const GROUP_EDITOR_STYLESHEET = { href: 'css/rm-groups.css?v=3658c10dd7', id: 'deferred-rm-groups-css' };
 
 /**
  * Loads the deferred shell stylesheet and the editor chrome it builds on. Consumers await it before revealing the shell.
@@ -245,6 +245,8 @@ export function createListEditor(config) {
     const mobile = matchMedia(LAYOUT_MOBILE_QUERY);
     const clampWidth = value => Math.max(minWidth, Math.min(maxWidth, value));
     const listWidth = (containerWidth = root.clientWidth) => clampWidth(sidebarWidth || containerWidth * defaultWidth);
+    // offsetWidth ignores ancestor scale transforms while a dialog opens, whereas getBoundingClientRect scales with them.
+    const layoutWidth = element => element.offsetWidth || element.getBoundingClientRect().width;
 
     // --- Layout ---
 
@@ -314,10 +316,19 @@ export function createListEditor(config) {
         flushRefresh();
     }
 
+    /** Ends a slide at once in its settled layout. The list renders now, or after a row drag ends, as `flushRefresh` does. */
+    function settleTransition() {
+        refreshPending = false;
+        cancelTransition();
+        layout();
+        if (pointerActive) refreshPending = true;
+        else renderList(sidebar);
+    }
+
     function navigate(opening, startListWidth, knownWidth = null) {
-        const frame = { handles: [], remaining: 2, startFrame: 0 };
-        transition = frame;
         const containerWidth = knownWidth ?? root.clientWidth;
+        const frame = { handles: [], remaining: 2, startFrame: 0, containerWidth };
+        transition = frame;
         const targetListWidth = listWidth(containerWidth);
         detail.hidden = false;
         detail.inert = !opening;
@@ -332,10 +343,7 @@ export function createListEditor(config) {
         }
         const finish = () => {
             if (transition !== frame || --frame.remaining) return;
-            transition = null;
-            cancelTransition();
-            layout();
-            renderList(sidebar);
+            settleTransition();
         };
         const start = () => {
             if (transition !== frame) return;
@@ -393,11 +401,12 @@ export function createListEditor(config) {
 
     /**
      * @param {unknown} item
-     * @param {{ guard?: boolean, force?: boolean, isCurrent?: () => boolean, transition?: boolean }} [options] `guard: false` skips the leave guard
-     *   (the caller already ran it); `force` re-renders when the same key is already open.
+     * @param {{ guard?: boolean, force?: boolean, isCurrent?: () => boolean, transition?: boolean, animate?: boolean }} [options]
+     *   `guard: false` skips the leave guard (the caller already ran it); `force` re-renders when the same key is already
+     *   open; `animate: false` skips open slide and item-switch motion and reveals the detail pane before `renderDetail`.
      * @returns {Promise<boolean>} Whether this selection is now displayed.
      */
-    async function selectItem(item, { guard = true, force = false, isCurrent: requestIsCurrent = () => true, transition = transitionItemSwitch } = {}) {
+    async function selectItem(item, { guard = true, force = false, isCurrent: requestIsCurrent = () => true, transition = transitionItemSwitch, animate = true } = {}) {
         if (!requestIsCurrent()) return false;
         const key = getKey(item);
         if (isOpen && Object.is(key, selectedKey) && !force) return true;
@@ -405,7 +414,8 @@ export function createListEditor(config) {
         if (!requestIsCurrent()) return false;
         cancelTransition();
         const wasOpen = isOpen;
-        const startWidth = sidebar.getBoundingClientRect().width;
+        const shouldSlide = !wasOpen && animate;
+        const startWidth = layoutWidth(sidebar);
         const startRootWidth = root.clientWidth;
         const token = ++renderToken;
         isOpen = true;
@@ -414,20 +424,30 @@ export function createListEditor(config) {
         returnKey = key;
         root.dataset.open = 'true';
         detail.replaceChildren();
+        if (!wasOpen && !animate) {
+            detail.hidden = false;
+            detail.inert = false;
+            layout();
+        }
         const isCurrent = () => token === renderToken && requestIsCurrent();
+        let awaited = false;
         try {
             const pending = renderDetail(detail, item, { isCurrent });
-            if (pending && typeof pending.then === 'function') await pending;
+            awaited = Boolean(pending && typeof pending.then === 'function');
+            if (awaited) await pending;
         } catch (error) {
             if (isCurrent()) deselectNow();
             throw error;
         }
         if (!isCurrent()) return false;
-        layout(startRootWidth || null);
-        if (!wasOpen) navigate(true, startWidth, startRootWidth || null);
-        else {
+        // The root can change width only while a render awaits or while the detail already shows. Otherwise the width read
+        // before the render stands, because a read here would force a layout right after the render's DOM writes.
+        const currentRootWidth = (awaited || !animate ? root.clientWidth : 0) || startRootWidth || null;
+        layout(currentRootWidth);
+        if (shouldSlide) navigate(true, startWidth, currentRootWidth);
+        else if (wasOpen) {
             const target = fadeTarget?.(detail) ?? detail;
-            if (transition && target) play(target, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
+            if (animate && transition && target) play(target, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
         }
         if (avoidsAutoTextFocus()) {
             blurActiveTextEntry();
@@ -454,7 +474,7 @@ export function createListEditor(config) {
         if (!isOpen) return true;
         if (guard && !(await allowLeave())) return false;
         cancelTransition();
-        const startWidth = sidebar.getBoundingClientRect().width;
+        const startWidth = layoutWidth(sidebar);
         const startRootWidth = root.clientWidth;
         renderToken++;
         isOpen = false;
@@ -568,7 +588,15 @@ export function createListEditor(config) {
 
     // --- Resize ---
 
-    const resizeObserver = new ResizeObserver(scheduleLayout);
+    const onResize = () => {
+        // A slide holds both panes at pixel widths taken from the old container width, so a new width settles it at once.
+        if (transition && root.clientWidth && Math.abs(root.clientWidth - transition.containerWidth) > 1) {
+            settleTransition();
+            return;
+        }
+        scheduleLayout();
+    };
+    const resizeObserver = new ResizeObserver(onResize);
     resizeObserver.observe(root);
     const onMobileChange = () => { cancelTransition(); scheduleLayout(); };
     mobile.addEventListener('change', onMobileChange);

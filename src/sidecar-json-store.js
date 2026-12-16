@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -27,6 +28,14 @@ function getFileStamp(stat) {
 export function createSidecarJsonStore({ fileName, label, createEmpty, normalize, durable = false }) {
     const lockFileName = `${fileName}.lock`;
     const storeCache = new Map();
+    const heldLockScope = new AsyncLocalStorage();
+
+    function getLockInfo(userRoot) {
+        const lockPath = path.join(userRoot, lockFileName);
+        const resolvedLockPath = path.resolve(lockPath);
+        const lockKey = process.platform === 'win32' ? resolvedLockPath.toLowerCase() : resolvedLockPath;
+        return { lockPath, lockKey };
+    }
 
     function getFilePath(userRoot) {
         if (typeof userRoot !== 'string' || !userRoot) {
@@ -60,21 +69,14 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
         refreshCachedStoreAfterWrite(filePath, store);
     }
 
-    /**
-     * Reads the store from the cache or the file. The caller may change the store it gets.
-     * A corrupt file is moved aside and an empty store is returned.
-     * @param {string} userRoot User data root.
-     * @returns {{ filePath: string, store: T }}
-     */
-    function read(userRoot) {
-        const filePath = getFilePath(userRoot);
+    function parseStoreFromDisk(filePath) {
         let stat;
         try {
             stat = fs.statSync(filePath);
         } catch (error) {
             if (error?.code === 'ENOENT') {
                 storeCache.delete(filePath);
-                return { filePath, store: createEmpty() };
+                return { status: 'missing' };
             }
             throw error;
         }
@@ -84,23 +86,82 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
         if (cached && cached.stamp === stamp) {
             storeCache.delete(filePath);
             storeCache.set(filePath, cached);
-            return { filePath, store: structuredClone(cached.store) };
+            return { status: 'ok', store: structuredClone(cached.store) };
+        }
+
+        // Read outside the parse try block so transient filesystem errors such as EBUSY are never treated as corrupt JSON.
+        let rawText;
+        try {
+            rawText = fs.readFileSync(filePath, 'utf8');
+        } catch (error) {
+            if (error?.code === 'ENOENT') {
+                storeCache.delete(filePath);
+                return { status: 'missing' };
+            }
+            throw error;
         }
 
         try {
-            const store = normalize(JSON.parse(fs.readFileSync(filePath, 'utf8')));
+            const store = normalize(JSON.parse(rawText));
             setCachedStore(filePath, stamp, structuredClone(store));
-            return { filePath, store };
+            return { status: 'ok', store };
         } catch (error) {
+            return { status: 'corrupt', error };
+        }
+    }
+
+    function quarantineCorruptFile(filePath, error) {
+        storeCache.delete(filePath);
+        const corruptPath = `${filePath}.corrupt-${Date.now()}-${process.pid}`;
+        try {
+            fs.renameSync(filePath, corruptPath);
+            console.error(`Could not read ${label} at ${filePath}. The corrupt file was moved to ${corruptPath}.`, error);
+            return { filePath, store: createEmpty() };
+        } catch (backupError) {
+            throw new Error(`Could not preserve corrupt ${label} at ${filePath}.`, { cause: backupError });
+        }
+    }
+
+    /**
+     * Reads the store from the cache or the file. The caller may change the store it gets.
+     * A corrupt file is moved aside under the store lock and an empty store is returned.
+     * @param {string} userRoot User data root.
+     * @returns {{ filePath: string, store: T }}
+     */
+    function read(userRoot) {
+        const filePath = getFilePath(userRoot);
+        const initial = parseStoreFromDisk(filePath);
+        if (initial.status === 'missing') {
+            return { filePath, store: createEmpty() };
+        }
+        if (initial.status === 'ok') {
+            return { filePath, store: initial.store };
+        }
+
+        const { lockPath, lockKey } = getLockInfo(userRoot);
+        if (heldLockScope.getStore()?.has(lockKey)) {
+            return quarantineCorruptFile(filePath, initial.error);
+        }
+
+        // Hold the store lock before quarantining so an unlocked reader cannot move a file out from under a writer.
+        const release = lockFileSync({
+            filePath,
+            lockPath,
+            stale: LOCK_STALE_MS,
+            update: LOCK_UPDATE_MS,
+        });
+        try {
             storeCache.delete(filePath);
-            const corruptPath = `${filePath}.corrupt-${Date.now()}-${process.pid}`;
-            try {
-                fs.renameSync(filePath, corruptPath);
-                console.error(`Could not read ${label} at ${filePath}. The corrupt file was moved to ${corruptPath}.`, error);
+            const rechecked = parseStoreFromDisk(filePath);
+            if (rechecked.status === 'missing') {
                 return { filePath, store: createEmpty() };
-            } catch (backupError) {
-                throw new Error(`Could not preserve corrupt ${label} at ${filePath}.`, { cause: backupError });
             }
+            if (rechecked.status === 'ok') {
+                return { filePath, store: rechecked.store };
+            }
+            return quarantineCorruptFile(filePath, rechecked.error);
+        } finally {
+            release();
         }
     }
 
@@ -136,22 +197,6 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
         }
     }
 
-    // The user root must exist already: a lock that made it would bring back the folder of a user who was purged while the call waited.
-    function withLock(userRoot, callback) {
-        const release = lockFileSync({
-            filePath: path.join(userRoot, fileName),
-            lockPath: path.join(userRoot, lockFileName),
-            stale: LOCK_STALE_MS,
-            update: LOCK_UPDATE_MS,
-        });
-
-        try {
-            return callback();
-        } finally {
-            release();
-        }
-    }
-
     /**
      * Runs a callback under an in-process async FIFO mutex and non-blocking cross-process lock
      * without ever blocking the event loop with Atomics.wait.
@@ -161,18 +206,19 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
      * @returns {Promise<R>}
      */
     async function withLockAsync(userRoot, callback) {
-        const lockPath = path.join(userRoot, lockFileName);
-        const resolvedLockPath = path.resolve(lockPath);
+        const { lockPath, lockKey } = getLockInfo(userRoot);
         const release = await lockFileAsync({
             filePath: path.join(userRoot, fileName),
             lockPath,
-            queueKey: process.platform === 'win32' ? resolvedLockPath.toLowerCase() : resolvedLockPath,
+            queueKey: lockKey,
             stale: LOCK_STALE_MS,
             update: LOCK_UPDATE_MS,
         });
 
         try {
-            return await callback();
+            const heldKeys = new Set(heldLockScope.getStore());
+            heldKeys.add(lockKey);
+            return await heldLockScope.run(heldKeys, callback);
         } finally {
             await release();
         }
@@ -196,16 +242,6 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
         withLockAsync,
         /**
          * Runs a callback on the current store under the lock. The store is written only when the callback changed it.
-         * @template R
-         * @param {string} userRoot User data root.
-         * @param {(store: T) => R} callback Changes the store it gets and returns the result of the update.
-         * @returns {R}
-         */
-        update(userRoot, callback) {
-            return withLock(userRoot, () => applyUpdate(userRoot, callback));
-        },
-        /**
-         * Non-blocking async counterpart to update.
          * @template R
          * @param {string} userRoot User data root.
          * @param {(store: T) => R} callback Changes the store it gets and returns the result of the update.

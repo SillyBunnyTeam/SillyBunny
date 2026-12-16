@@ -631,9 +631,8 @@ export async function importTabsModule(options = {}) {
             isIOSWebKitPlatform: jest.fn(() => false),
             isLegacyIOSWebKitPlatform: jest.fn(() => false),
         },
-        'scripts/sillybunny-mobile-bottom-bar.js': {
-            initializeMobileBottomBar: jest.fn(),
-            syncMobileBottomBar: jest.fn(),
+        'scripts/sillybunny-android-bridge.js': {
+            initAndroidHostBridge: jest.fn(),
         },
         'scripts/sillybunny-splash-setting.js': {
             createSplashCharacterRow: jest.fn(() => {
@@ -680,7 +679,6 @@ export async function importTabsModule(options = {}) {
         'scripts/sillybunny-home/greeting-art-boot.js': {},
         'scripts/sillybunny-color-picker.js': { initializeColorPickers: jest.fn() },
         'scripts/sillybunny-action-menu.js': {
-            MOBILE_QUERY: '(max-width: 767px)',
             openActionMenu: jest.fn(),
             openPopover: jest.fn(),
             closeActionMenu: jest.fn(),
@@ -755,6 +753,7 @@ export async function importTabsModule(options = {}) {
                 onActivate: jest.fn(),
                 setActive: jest.fn(),
             })),
+            reinitConnectionsSelect2: jest.fn(),
         },
         'scripts/sillybunny-character-list.js': {
             loadCharacterListStyles: jest.fn(async () => {}),
@@ -805,6 +804,12 @@ export async function importTabsModule(options = {}) {
         'scripts/dynamic-styles.js': {
             loadStylesheetAsync: assets.loadStylesheetAsync,
             initDynamicStyles: jest.fn(),
+        },
+        'scripts/personas.js': {
+            getPersonaAppendixList: jest.fn(() => []),
+            getPersonaActiveAppendixIds: jest.fn(() => []),
+            setPersonaAppendicesActive: jest.fn(async () => {}),
+            usePersona: jest.fn(async () => {}),
         },
     };
 

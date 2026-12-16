@@ -64,28 +64,76 @@ function reportActionFailure() {
 function createItemControls(item, actions, labelId) {
     const controls = document.createElement('span');
     controls.className = 'sbBundledExtraControls';
+    let inFlight = false;
 
-    const draw = ({ busy = false } = {}) => {
+    const createActionButton = (action, busy) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'sbHomeFlatButton';
+        button.dataset.sbAction = action;
+        button.disabled = busy;
+        button.textContent = getActionLabel(action);
+        button.setAttribute('aria-describedby', labelId);
+        button.addEventListener('click', () => void perform(action));
+        return button;
+    };
+
+    const restoreFocus = (preferredAction) => {
+        if (!controls.isConnected) {
+            return;
+        }
+        const active = document.activeElement;
+        const focusWasDropped = active === null
+            || active === document.body
+            || active === document.documentElement
+            || controls.contains(active)
+            || active === controls.closest('dialog');
+        if (!focusWasDropped) {
+            return;
+        }
+        const buttons = [...controls.querySelectorAll('button:not([disabled])')];
+        const target = buttons.find(button => button.dataset.sbAction === preferredAction) ?? buttons[0] ?? null;
+        target?.focus({ preventScroll: true });
+    };
+
+    const draw = ({ busy = false, restoreAction = null } = {}) => {
+        const focusedBefore = controls.contains(document.activeElement)
+            ? (document.activeElement instanceof HTMLElement ? document.activeElement.dataset.sbAction ?? '' : '')
+            : null;
         const state = actions.getState(item);
-        const status = createStatusChip({ label: getStatusLabel(state.status), tone: getStatusTone(state.status) });
-        status.classList.add('sbBundledExtraState');
-        status.dataset.sbStatus = state.status;
-        const buttons = state.actions.map((action) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'sbHomeFlatButton';
-            button.dataset.sbAction = action;
-            button.disabled = busy;
-            button.textContent = getActionLabel(action);
-            button.setAttribute('aria-describedby', labelId);
-            button.addEventListener('click', () => void perform(action));
-            return button;
-        });
+        const existingStatus = controls.querySelector(':scope > .sbBundledExtraState');
+        const existingButtons = [...controls.querySelectorAll(':scope > button')];
+        const sameStatus = existingStatus?.dataset.sbStatus === state.status;
+        const sameActions = existingButtons.length === state.actions.length
+            && existingButtons.every((button, index) => button.dataset.sbAction === state.actions[index]);
+
         controls.setAttribute('aria-busy', String(busy));
-        controls.replaceChildren(status, ...buttons);
+        if (sameStatus && sameActions) {
+            for (const button of existingButtons) {
+                button.disabled = busy;
+            }
+        } else {
+            const status = createStatusChip({ label: getStatusLabel(state.status), tone: getStatusTone(state.status) });
+            status.classList.add('sbBundledExtraState');
+            status.dataset.sbStatus = state.status;
+            const buttons = state.actions.map(action => createActionButton(action, busy));
+            controls.replaceChildren(status, ...buttons);
+        }
+
+        if (!busy && (restoreAction !== null || focusedBefore !== null)) {
+            restoreFocus(restoreAction ?? focusedBefore);
+        }
     };
 
     async function perform(action) {
+        if (inFlight) {
+            return;
+        }
+        inFlight = true;
+        const hadFocus = controls.contains(document.activeElement);
+        const focusedAction = hadFocus && document.activeElement instanceof HTMLElement
+            ? (document.activeElement.dataset.sbAction ?? action)
+            : null;
         draw({ busy: true });
         try {
             await actions.run(item, action);
@@ -93,7 +141,8 @@ function createItemControls(item, actions, labelId) {
             console.error(`Bundled Extras: "${action}" failed for "${item.id}".`, error);
             reportActionFailure();
         } finally {
-            draw();
+            inFlight = false;
+            draw({ restoreAction: focusedAction });
         }
     }
 
@@ -151,11 +200,16 @@ export async function openBundledExtrasWindow({ openTarget = openShellTarget, it
         rows: entry.items.map(item => createItemRow(item, rowActions)),
     }).section);
 
+    let closing = false;
     const uiThemes = createRow({
         label: t`UI Themes`,
         field: 'bundled-extras-ui-themes',
         activatable: true,
         onActivate: () => {
+            if (closing) {
+                return;
+            }
+            closing = true;
             void dialog.close('ui-themes');
             void dialog.closed.then(() => openTarget('ui-theme'));
         },

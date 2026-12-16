@@ -27,9 +27,9 @@ import { mountPersonaSettings } from './sillybunny-persona-settings.js';
 import { mountPersonaDetail, personaDraftKey } from './sillybunny-persona-detail.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-persona-editor.css?v=20261206a', id: 'deferred-persona-editor-css' },
-    { href: 'css/sillybunny-persona-detail.css?v=20261211k7b', id: 'deferred-persona-detail-css' },
+    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-persona-editor.css?v=202ac83cb7', id: 'deferred-persona-editor-css' },
+    { href: 'css/sillybunny-persona-detail.css?v=b098693f06', id: 'deferred-persona-detail-css' },
 ];
 /** Every sheet that the Persona editor loads, in the order it loads them. */
 export const PERSONA_EDITOR_STYLESHEETS = Object.freeze([LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ...STYLESHEETS]);
@@ -340,7 +340,6 @@ export function mountPersonaEditor(container) {
 
     async function deleteSelected(avatarIds) {
         if (!(await shell.guardLeave())) return;
-        // HUMAN: replace — bulk delete confirmation; the selected count remains explicit.
         const text = avatarIds.length === 1 ? t`Delete this persona? This cannot be undone.` : t`Delete ${avatarIds.length} personas? This cannot be undone.`;
         if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete` })) return;
         const states = avatarIds.map(avatarId => getPersonaEditorStates(avatarId));
@@ -370,7 +369,6 @@ export function mountPersonaEditor(container) {
         const select = row ? selection.menuItem(row) : null;
         menu(trigger, record.name, [
             ...(select ? [[select]] : []),
-            // HUMAN: replace — Use this persona action.
             [menuItem(t`Use This Persona`, 'circle-check', () => usePersona(avatarId), false, getPersonaEditorStates(avatarId).inUse)],
             [menuItem(t`Duplicate`, 'copy', () => duplicatePersona(avatarId))],
             [menuItem(t`Delete`, 'trash', () => deletePersona(avatarId), true)],

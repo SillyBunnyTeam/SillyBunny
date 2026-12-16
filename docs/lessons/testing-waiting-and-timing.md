@@ -121,3 +121,15 @@
 - **Rule:** After a step whose handler saves and then builds the surface again, mark the old node and wait until none is left before the next key press (`tests/connection-manager-dialogs.e2e.js`).
 - **Why:** The state changes before the rebuild, so a poll of the state passes early. A key sent after the focus of a control that the rebuild then replaces goes to the body.
 - **Guard:** partial: `tests/connection-manager-dialogs.e2e.js` (`Manage folders applies add, rename and delete…`); a missing wait fails only when the rebuild falls between the focus and the key.
+
+## Motion that ends before the test looks
+
+- **Rule:** To assert that a transition ran, record it in the page before the action: a `requestAnimationFrame` loop over `document.getAnimations()` that keeps the most it saw. Read the record after the action, and do not poll for the animation.
+- **Why:** `check()` and a retrying assertion take as long as a transition, so a poll that starts after them finds nothing on a busy machine.
+- **Guard:** none: `tests/character-editor-rendering.e2e.js` records motion in the page, and nothing stops a new test from polling.
+
+## A window that counts from an event
+
+- **Rule:** Run a step that depends on a window counted from an event (the tap grace of the chat) in the task of that event, with a listener in the page. Do not send it as a later call.
+- **Why:** Each call of the test costs a round trip, and on a busy machine the window has ended before the step arrives.
+- **Guard:** partial: `tests/chat-scroll-regressions.e2e.js` (message growth right after a tap, WebKit under load). No test prevents a new spec from running the step in a later call.
