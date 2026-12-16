@@ -1,5 +1,4 @@
 import { t } from '../i18n.js';
-import { openMassDeleteChatDialog } from '../sillybunny-chat-dialogs.js';
 import { openAlert } from '../sillybunny-editor/dialog.js';
 import { registerSidePanel } from '../sillybunny-editor/side-panel.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
@@ -58,16 +57,6 @@ function getChatSearchStatusText(totalMatches, renderedMatches) {
     return `${totalMatches} match${totalMatches === 1 ? '' : 'es'}`;
 }
 
-function getMassDeleteOlderThanDays(files, days, currentChatId) {
-    const numericDays = Number(days);
-    if (!Number.isFinite(numericDays) || numericDays <= 0) {
-        return [];
-    }
-
-    const cutoff = Date.now() - (numericDays * 24 * 60 * 60 * 1000);
-    return files.filter(chatFile => chatFile.fileName !== currentChatId && chatFile.sortTimestamp > 0 && chatFile.sortTimestamp < cutoff);
-}
-
 async function waitForNextAnimationFrame() {
     await new Promise(resolve => window.requestAnimationFrame(resolve));
 }
@@ -85,7 +74,6 @@ export function createChatActionsSearchController({
     formatChatTokenEstimate,
     normalizeChatFileName,
     formatChatTimestamp,
-    getChatFilesForContext,
     getCachedChatFilesForContext = () => null,
     getChatFilesCacheKey = () => '',
     normalizeChatInfo = null,
@@ -217,87 +205,6 @@ export function createChatActionsSearchController({
         } catch (error) {
             console.error('[SillyBunny] Failed to auto-name current chat.', error);
             globalThis.toastr?.error?.(String(error?.message || error), 'Auto-name chat');
-        } finally {
-            setBottomChatActionBusy(button, false);
-        }
-    }
-
-    function showBottomChatMassDeleteDialog(files, currentChatId) {
-        return openMassDeleteChatDialog(files, currentChatId, {
-            getOlderCount: days => getMassDeleteOlderThanDays(files, days, currentChatId).length,
-            formatChatTimestamp,
-        });
-    }
-
-    async function deleteChatFileForContext(chatContext, fileName, chatModule) {
-        if (chatContext.group?.id) {
-            const { deleteGroupChatByName } = await import('../group-chats.js');
-            return deleteGroupChatByName(chatContext.group.id, fileName);
-        }
-
-        if (chatContext.context?.characterId !== undefined && chatContext.context?.characterId !== null) {
-            await chatModule.deleteCharacterChatByName(chatContext.context.characterId, fileName);
-            return true;
-        }
-
-        return false;
-    }
-
-    async function handleMassDeleteChats() {
-        const chatContext = getChatUiContext();
-        const button = getBottomChatBarState().massDeleteButton;
-
-        if (!chatContext.canBrowseChats) {
-            return;
-        }
-
-        setBottomChatActionBusy(button, true);
-        try {
-            const files = await getChatFilesForContext(chatContext, { force: true });
-            const deletableFiles = files.filter(chatFile => chatFile.fileName !== chatContext.chatId);
-            if (!deletableFiles.length) {
-                globalThis.toastr?.info?.('No saved chats can be deleted for this character or group', 'Mass delete chats');
-                return;
-            }
-
-            const result = await showBottomChatMassDeleteDialog(files, chatContext.chatId);
-            if (!result) {
-                return;
-            }
-
-            const names = result.mode === 'older'
-                ? getMassDeleteOlderThanDays(files, result.days, chatContext.chatId).map(chatFile => chatFile.fileName)
-                : result.names;
-
-            if (!names.length) {
-                return;
-            }
-
-            const confirmed = await openAlert({
-                heading: t`Delete Chats?`,
-                body: t`Delete ${names.length} chat(s)? This cannot be undone.`,
-                responses: [
-                    { id: 'cancel', label: t`Cancel` },
-                    { id: 'delete', label: t`Delete`, appearance: 'destructive' },
-                ],
-            });
-            if (confirmed !== 'delete') {
-                return;
-            }
-
-            const chatModule = await getChatScriptModule();
-            for (const fileName of names) {
-                await deleteChatFileForContext(chatContext, fileName, chatModule);
-            }
-
-            globalThis.toastr?.success?.(`Deleted ${names.length} chat(s)`, 'Mass delete chats');
-            invalidateChatFilesCache();
-            scheduleBottomChatBarRefresh(160);
-            scheduleChatbarRefresh(160);
-            await chatModule.displayPastChats?.();
-        } catch (error) {
-            console.error('[SillyBunny] Failed to mass delete chats.', error);
-            globalThis.toastr?.error?.(String(error?.message || error), 'Mass delete chats');
         } finally {
             setBottomChatActionBusy(button, false);
         }
@@ -807,7 +714,6 @@ export function createChatActionsSearchController({
         handleRenameChat,
         handleDeleteChat,
         handleAutoNameChat,
-        handleMassDeleteChats,
         renderChatFiles,
         buildChatSidebar,
         isChatSidebarOpen,

@@ -10,7 +10,7 @@
 import { FIXTURES } from './fixture-data.js';
 import { stubAccounts } from './dialog-form.js';
 import { ALERT_FRAME, auditCharacterIndex, closeDialogs, closeFrame, closeMenus, oncePerPage, openAuditChat, settleFrame, waitForChatQuiet, WINDOW_FRAME, within } from './dialog-steps.js';
-import { clickLikeUser, isBottomBarChipRow, selectBackend } from './steps.js';
+import { clickLikeUser, selectBackend } from './steps.js';
 import { settle } from './settle.js';
 
 const SCRIPTS = 'public/scripts';
@@ -568,31 +568,6 @@ export const surfaces = [
             await page.locator(within(WINDOW_FRAME, 'textarea.maximized_textarea')).first().waitFor({ state: 'visible' });
         },
         sources: [`${SCRIPTS}/chats.js`],
-    }),
-    windowEntry({
-        id: 'mass-delete-chats',
-        upstreamMarkup: false,
-        title: 'Mass Delete Chats (list of chat files with checks; a Dialog page over the chat actions on a narrow window)',
-        root: 'dialog.sb-dialog-host:not([closing]) section.sb-dialog.sb-chat-mass-delete, dialog.sb-dialog-host:not([closing]) .sb-dialog__page.sb-chat-mass-delete',
-        ready: ['dialog.sb-dialog-host:not([closing]) .sb-chat-delete-row', 'dialog.sb-dialog-host:not([closing]) .sb-chat-delete-presets'],
-        // The list holds every chat of the open character: those of `chat`, `chat-long`, `chat-very-long` and the three of `archived-chats`.
-        needs: ['character', 'chat', 'chat-long', 'chat-very-long', 'archived-chats'],
-        async open(page) {
-            await closeDialogs(page);
-            await openAuditChat(page);
-            const paged = await isBottomBarChipRow(page);
-            if (paged) {
-                await page.locator('.sb-bottom-chat-chip').click();
-            }
-            const actions = page.locator(paged ? '#sb-bottom-chat-sheet .sb-bottom-chat-sheet-actions' : '#sb-bottom-chat-bar .sb-bottom-chat-management-actions');
-            await actions.getByRole('button', { name: 'Mass Delete Chats', exact: true }).click();
-            await page.locator('dialog.sb-dialog-host:not([closing]) .sb-chat-delete-row').first().waitFor({ state: 'visible' });
-            // The count of chats older than the age depends on the date of the run. The seeded chats are from the first days of
-            // January 2026, so with the shortest age every one of them counts, on any later day.
-            await page.locator('dialog.sb-dialog-host:not([closing]) .sb-chat-delete-presets button', { hasText: /^7$/ }).click();
-            await settleFrame(page, 'dialog.sb-dialog-host:not([closing]) .sb-chat-mass-delete');
-        },
-        sources: [`${SCRIPTS}/sillybunny-chat-dialogs.js`],
     }),
     windowEntry({
         id: 'greeting-art-viewer',
