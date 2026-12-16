@@ -405,6 +405,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                 return { landed: [], closed: false };
             }
             const landed = new Set();
+            await ev(() => window.__kb.holdSwipeKeys(true));
             try {
                 for (let count = 0; count < ARROW_CHAIN; count++) {
                     await page.keyboard.press(key);
@@ -423,6 +424,8 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                 }
                 await page.waitForLoadState('load');
                 return { landed: [...landed], closed: true };
+            } finally {
+                await ev(() => window.__kb.holdSwipeKeys(false)).catch(() => {});
             }
             return { landed: [...landed], closed: !await stillOpen() };
         };

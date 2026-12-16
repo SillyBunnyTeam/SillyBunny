@@ -336,6 +336,25 @@ export function installKeyboardProbe() {
     });
     kb.clearRings = () => { stopData.clear(); kb.rest.clear(); };
 
+    /**
+     * Keeps an arrow key from swiping the last message while it is pressed. The app swipes on ArrowLeft and ArrowRight when the composer is empty and no
+     * field has the focus (RossAscends-mods.js), a swipe takes as long as the page needs and draws the last message again, and whether a later key
+     * finds a swipe allowed depends on that. Text in the composer stops the hotkey, and the audit does not read the composer.
+     */
+    let composerHeld = null;
+    kb.holdSwipeKeys = on => {
+        const composer = document.getElementById('send_textarea');
+        if (on && composerHeld === null && composer instanceof HTMLTextAreaElement && composer.value === '') {
+            composer.value = ' ';
+            composerHeld = composer;
+        } else if (!on && composerHeld !== null) {
+            if (composerHeld.value === ' ') {
+                composerHeld.value = '';
+            }
+            composerHeld = null;
+        }
+    };
+
     kb.focusId = id => {
         const element = els[id];
         if (!element?.isConnected) {
@@ -505,7 +524,7 @@ export function installKeyboardProbe() {
 
     // ---- Overlays ---------------------------------------------------------------------------------------------------------
     const OVERLAY = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], dialog[open], [popover]:popover-open, [class*="popover"], [class*="-menu"], [class*="_menu"], [class*="sheet"], [class*="dropdown"], .select2-dropdown, .ui-menu, .ui-autocomplete';
-    const NOT_OVERLAY = 'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="option"], svg, i, .menu_button, .right_menu_button, [class*="icon"], [data-kbp-sentinel]';
+    const NOT_OVERLAY = 'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="option"], svg, i, .menu_button, .right_menu_button, [class*="icon"], .mes_img_controls, [data-kbp-sentinel]';
     kb.overlays = () => {
         const found = new Set([...document.querySelectorAll(OVERLAY)].filter(element => !element.matches(NOT_OVERLAY)));
         // A floating box that the class names do not give away: fixed or positioned above the page, of some size.
