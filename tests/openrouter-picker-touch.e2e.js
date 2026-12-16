@@ -349,15 +349,13 @@ function rowOf(select) {
     return select.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ds-select-row ")][1]');
 }
 
-// Escape would also close the settings panel when no picker is open, so the key is pressed only for a picker that shows.
+// Escape goes to the picker only once the focus is inside it: the picker takes the focus in a step of its own after it shows, and a key
+// that comes before that step reaches the page, which does not close the picker.
 async function closeSharedPicker(page) {
     const picker = page.locator('.sb-picker-sheet, .sb-picker');
-    /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect */
-    if (await picker.isVisible()) {
-        await page.keyboard.press('Escape');
-        await expect(picker).toBeHidden();
-    }
-    /* eslint-enable playwright/no-conditional-in-test, playwright/no-conditional-expect */
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.sb-picker-sheet, .sb-picker')))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
 }
 
 async function openRowAndCheck(page, select) {
@@ -374,8 +372,7 @@ inEngines(() => {
         test.describe(`model and provider selects on ${name}`, () => {
             test.use(use);
 
-            // In WebKit the picker row of #openrouter_middleout (the Prompting page) stays hidden, and the rows of the other pages show. The cause is not found.
-            test('every select is the native select of a picker row, and its row opens the shared picker', { tag: '@no-webkit' }, async ({ page, baseURL }) => {
+            test('every select is the native select of a picker row, and its row opens the shared picker', async ({ page, baseURL }) => {
                 test.setTimeout(240000);
                 await startApp(page, baseURL, settings => {
                     settings.main_api = 'openai';
