@@ -34,14 +34,13 @@ describe('a chat action that waits for the chat sidebar module runs once however
         { name: 'handleDeleteChat', method: 'handleDeleteChat', args: [] },
         { name: 'openChatById', method: 'openChatById', args: ['chat A'] },
         { name: 'handleAutoNameChat', method: 'handleAutoNameChat', args: [], button: 'autoNameButton' },
-        { name: 'handleMassDeleteChats', method: 'handleMassDeleteChats', args: [], button: 'massDeleteButton' },
     ];
 
     /** The shell's own wrappers against a stubbed loader and the repository's real gate. */
     function compile(load) {
         const toastr = { error: jest.fn() };
         const errors = [];
-        const buttons = { autoNameButton: document.createElement('button'), massDeleteButton: document.createElement('button') };
+        const buttons = { autoNameButton: document.createElement('button') };
         const loadChatActionsSearchController = jest.fn(load);
         const names = ['reportLazyModuleFailure', 'loadControllerOrReport', 'setButtonDisabled', ...GATE_NAMES, ...ACTIONS.map(action => action.name)];
         const sandbox = {
@@ -383,5 +382,28 @@ describe('a settings search that follows the open page does not reject when that
         expect(errors).toHaveLength(1);
         expect(errors[0][0]).toContain('Settings Search');
         expect(toasts).toHaveLength(1);
+    });
+});
+
+describe('handleSelectChats', () => {
+    function compile(context) {
+        const trigger = jest.fn();
+        const jQuery = jest.fn(() => ({ trigger }));
+        const sandbox = { window: { jQuery }, getChatUiContext: () => context };
+        const { handleSelectChats } = vm.runInNewContext(`${extractFunction('handleSelectChats')}\n({ handleSelectChats })`, sandbox);
+        return { handleSelectChats, jQuery, trigger };
+    }
+
+    test('asks the Chat Actions item that opens Chat History to start Selection Mode', () => {
+        const { handleSelectChats, jQuery, trigger } = compile({ canBrowseChats: true });
+        handleSelectChats();
+        expect(jQuery).toHaveBeenCalledWith('#option_select_chat');
+        expect(trigger).toHaveBeenCalledWith('click', { selectChats: true });
+    });
+
+    test('does nothing while no chats can be browsed', () => {
+        const { handleSelectChats, jQuery } = compile({ canBrowseChats: false });
+        handleSelectChats();
+        expect(jQuery).not.toHaveBeenCalled();
     });
 });

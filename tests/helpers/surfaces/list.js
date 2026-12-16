@@ -14,7 +14,7 @@ import { MOBILE_LAYOUT_VIEWPORTS } from './panel-steps.js';
 import { chooseMenuItem, selectLogitBiasPreset } from './steps.js';
 import { settle } from './settle.js';
 import {
-    AGENTS, ARCHIVE, CHAT_HISTORY, EXTENSIONS_MANAGER, FOLDER_MANAGER, MENU_ROOT, PERSONAS, TAG_MANAGER, WORLD_INFO,
+    AGENTS, ARCHIVE, CHAT_HISTORY, CHAT_HISTORY_HOST, EXTENSIONS_MANAGER, FOLDER_MANAGER, MENU_ROOT, PERSONAS, TAG_MANAGER, WORLD_INFO,
     agentSearch, characterSearch, closeArchive, closeChatHistory, closeDataBank, closeExtensionsManager, closeManager, closeSwipePicker,
     openAgentList, openArchiveList, openBackgrounds, openChatHistory, openCharacterListView, openDataBank, openExtensionBlock, openExtensionsManager,
     openManager, openSamplingList, openPersonaList, openPromptList, openSearch, openSwipePicker, openWorldInfoEntries, personaSearch, promptSearch,
@@ -459,10 +459,20 @@ const chatHistory = {
     overlay: true,
     states: [
         searchResults({ search: dialogSearch(CHAT_HISTORY), query: 'archive-2', rows: HISTORY_ROWS, atMost: 3 }),
+        {
+            id: 'selection-mode',
+            ready: [HISTORY_ROWS, `${CHAT_HISTORY_HOST} .sb-dialog__header.is-selection-mode`, `${CHAT_HISTORY_HOST} .sb-chat-history-selection-bar [data-action-id="delete"]`],
+            async open(page) {
+                await chooseMenuItem(page, `${CHAT_HISTORY} .sb-chat-history-menu`, 'Select');
+                await shown(page, `${CHAT_HISTORY_HOST} .sb-dialog__header.is-selection-mode`);
+                await page.locator(`${HISTORY_ROWS}:not([aria-current="true"])`).first().click();
+                await settle(page);
+            },
+        },
     ],
     masks: [`${CHAT_HISTORY} .sb-chat-history-row .ds-entity-row__subtitle`],
     needs: ['character', 'chat', 'archived-chats'],
-    sources: [`${SCRIPTS}/sillybunny-chat-dialogs.js`, `${CSS}/sillybunny-tabs.css`],
+    sources: [`${SCRIPTS}/sillybunny-chat-dialogs.js`, `${SCRIPTS}/sillybunny-chat-history-selection.js`, `${CSS}/sillybunny-tabs.css`],
 };
 
 // ---------------------------------------------------------------------------------------------------------------------

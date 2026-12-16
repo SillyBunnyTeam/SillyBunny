@@ -187,7 +187,7 @@
         },
         "public/css/sillybunny-tabs/120-chat-dialogs.css": {
             "important": 1,
-            "spacing-off-scale": 7
+            "spacing-off-scale": 3
         },
         "public/css/sillybunny-tabs/130-persona-and-mode-menus.css": {
             "radius-literal": 2,

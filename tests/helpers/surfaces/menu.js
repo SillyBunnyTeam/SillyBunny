@@ -265,7 +265,7 @@ export const surfaces = [
         id: 'chat-history.menu',
         title: 'Chat History menu',
         needs: ['chat'],
-        sources: [`${SCRIPTS}/sillybunny-chat-dialogs.js`, ACTION_MENU],
+        sources: [`${SCRIPTS}/sillybunny-chat-dialogs.js`, `${SCRIPTS}/sillybunny-chat-history-selection.js`, ACTION_MENU],
         async open(page) {
             await openChatHistory(page);
             await openFrom(page, '.sb-chat-history-menu');

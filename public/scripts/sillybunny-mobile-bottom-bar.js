@@ -684,7 +684,7 @@ export function createBottomChatBarController(deps) {
         scrollCurrentChatToBottom,
         handleChatManagerClick,
         handleNewChat,
-        handleMassDeleteChats,
+        handleSelectChats,
         handleAutoNameChat,
         handleRenameChat,
         handleDeleteChat,
@@ -706,7 +706,7 @@ export function createBottomChatBarController(deps) {
         scrollTopButton: null,
         scrollBottomButton: null,
         managerButton: null,
-        massDeleteButton: null,
+        selectChatsButton: null,
         autoNameButton: null,
         hideButton: null,
         overflowButton: null,
@@ -1123,7 +1123,7 @@ export function createBottomChatBarController(deps) {
         setButtonDisabled(barState.scrollTopButton, !chatContext.hasChat);
         setButtonDisabled(barState.scrollBottomButton, !chatContext.hasChat);
         setButtonDisabled(barState.managerButton, !chatContext.canBrowseChats);
-        setButtonDisabled(barState.massDeleteButton, !chatContext.canBrowseChats);
+        setButtonDisabled(barState.selectChatsButton, !chatContext.canBrowseChats);
         setButtonDisabled(barState.autoNameButton, !chatContext.hasChat);
 
         if (!chatContext.context) {
@@ -1500,7 +1500,7 @@ export function createBottomChatBarController(deps) {
         const bottomBtn = createBottomChatButton({ icon: 'fa-arrow-down', title: 'Go to Bottom of Chat' }, scrollCurrentChatToBottom);
         const chatManagerBtn = createBottomChatButton({ icon: 'fa-address-book', title: 'View chat files' }, handleChatManagerClick);
         const newBtn = createBottomChatButton({ icon: 'fa-plus', title: 'New Chat' }, handleNewChat);
-        const massDeleteBtn = createBottomChatButton({ icon: 'fa-list-check', title: 'Mass Delete Chats' }, () => { void handleMassDeleteChats(); });
+        const selectChatsBtn = createBottomChatButton({ icon: 'fa-list-check', title: 'Select Chats' }, handleSelectChats);
         const autoNameBtn = createBottomChatButton({ icon: 'fa-wand-magic-sparkles', title: 'Ask the LLM to name this chat' }, () => { void handleAutoNameChat(); });
         const renameBtn = createBottomChatButton({ icon: 'fa-pencil', title: 'Rename Chat' }, () => { void handleRenameChat(); });
         const hideBtn = createBottomChatButton({ icon: 'fa-eye-slash', title: 'Hide Bottom Chat Bar' }, () => {
@@ -1509,7 +1509,7 @@ export function createBottomChatBarController(deps) {
         const deleteBtn = createBottomChatButton({ icon: 'fa-trash', title: 'Delete chat' }, () => { void handleDeleteChat(); });
 
         navCluster.append(topBtn, bottomBtn);
-        managementCluster.append(chatManagerBtn, newBtn, massDeleteBtn, autoNameBtn, renameBtn, searchToggleBtn, hideBtn, deleteBtn);
+        managementCluster.append(chatManagerBtn, newBtn, selectChatsBtn, autoNameBtn, renameBtn, searchToggleBtn, hideBtn, deleteBtn);
         secondaryRow.append(managementCluster);
         const overflowBtn = createBottomChatButton({ icon: 'fa-ellipsis-vertical', title: getBottomChatOverflowLabel(), className: 'sb-bottom-chat-overflow' }, () => {});
         overflowBtn.hidden = true;
@@ -1530,7 +1530,7 @@ export function createBottomChatBarController(deps) {
             scrollTopButton: topBtn,
             scrollBottomButton: bottomBtn,
             managerButton: chatManagerBtn,
-            massDeleteButton: massDeleteBtn,
+            selectChatsButton: selectChatsBtn,
             autoNameButton: autoNameBtn,
             hideButton: hideBtn,
             overflowButton: overflowBtn,

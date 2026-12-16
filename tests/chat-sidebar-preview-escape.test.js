@@ -23,9 +23,6 @@ async function createController(overrides = {}) {
     await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
         t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
     }));
-    await jest.unstable_mockModule(pub('scripts/sillybunny-chat-dialogs.js'), () => ({
-        openMassDeleteChatDialog: jest.fn(),
-    }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/dialog.js'), () => ({
         openAlert: jest.fn(async () => 'cancel'),
     }));
