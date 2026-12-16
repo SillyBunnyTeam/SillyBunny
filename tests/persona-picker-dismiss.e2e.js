@@ -87,7 +87,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         test.use({ viewport });
 
         test('a second tap on the persona bubble while the picker module loads is dropped, and the picker opens once', async ({ page }) => {
-            await openQuietChatForSmoke(page);
+            await openQuietChatForSmoke(page, { writes: 'stubbed' });
             const picker = page.locator('#sb-persona-picker');
             const requests = [];
             page.on('request', request => { if (/\/sillybunny-tabs\/persona-picker\.js/.test(request.url())) requests.push(request.url()); });

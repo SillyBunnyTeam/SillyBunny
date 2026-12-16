@@ -189,6 +189,8 @@ for (const width of [360, 390, 430, 768]) {
                 } else await editor.detail.getByRole('button', { name: 'AI Maker…', exact: true }).click();
                 const dialog = page.locator('dialog[open]');
                 if (id === 'companion') await expect(dialog.locator('.sb-dialog__title')).toHaveText('AI Maker');
+                // The kit generator is a module that the first click loads, so the dialog shows its fields after the click.
+                await expect(dialog.locator('textarea:visible').first()).toBeVisible();
                 const fields = await dialog.locator('textarea:visible').evaluateAll(nodes => nodes.map(node => ({ field: node.id, height: node.getBoundingClientRect().height })));
                 expect(fields.length).toBeGreaterThan(0);
                 heights.push({ id: `${id}-dialog`, fields });
