@@ -34,7 +34,7 @@ describe('runAction', () => {
     test('asks with the count that the action words, and never with an item name', async () => {
         const confirm = jest.fn(count => ({ text: `Delete ${count}?`, confirmLabel: 'Delete' }));
         await runAction({ action: action({ confirm }), keys: ['secret-name', 'other-name'] });
-        expect(confirm).toHaveBeenCalledWith(2);
+        expect(confirm).toHaveBeenCalledWith(2, ['secret-name', 'other-name']);
         expect(confirmDestructiveAction).toHaveBeenCalledWith({ text: 'Delete 2?', confirmLabel: 'Delete' });
     });
 

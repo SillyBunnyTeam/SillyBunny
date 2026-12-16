@@ -381,9 +381,10 @@ Rules: [Manage Window](DESIGN.md#manage-window) and [Selection Mode](DESIGN.md#s
   - `open?(item)` is what pressing a row does; a result of `false` declines, and the window stays.
   - `collectionCommands?()` gives the menu items of the header ⋮ (New, Import). The list does not read it; the host does, and a
     window with none has no header ⋮.
-  - `actions` are `{ id, label, icon, danger?, remove?, confirm?(count), choose?(keys, { trigger, bounds }), run(keys, choice) }`.
-    `remove: true` marks the action that the remove button at the end of a row runs. `confirm(count)` gives
-    `{ text, confirmLabel }` for the one alert of the batch, and takes the count only, never a name. `choose` opens a picker
+  - `actions` are `{ id, label, icon, danger?, remove?, confirm?(count, keys), choose?(keys, { trigger, bounds }), run(keys, choice) }`.
+    `remove: true` marks the action that the remove button at the end of a row runs. `confirm(count, keys)` gives
+    `{ text, confirmLabel }` for the one alert of the batch. The text holds counts, never a name: `keys` is for an adapter that
+    counts something about the items (the lorebooks count those that are linked). `choose` opens a picker
     from the action's button inside `bounds` and answers the choice, or `null` to cancel. `run` answers `{ done, failed }`
     (keys); a throw fails every item.
 - `createCollectionList({ adapter, root, header | headerSlots, actionBar, getQuery, report, bounds, onOpened })`
@@ -405,6 +406,11 @@ Rules: [Manage Window](DESIGN.md#manage-window) and [Selection Mode](DESIGN.md#s
   an item of that label and the `fa-list-check` icon. The window loads on first use through `importOrReport`, after the picker has
   closed. A select marked `data-sb-manage="<id>"` and `data-sb-manage-label="<label>"` takes the same item when a generic adoption
   builds its row.
+  A picker that does not come from a select row takes the item from `manageFooterItem({ id, label })`
+  (`sillybunny-editor/select-row.js`); the book switcher of the World Info editor does.
+- **Registered collections:** `lorebooks` (`adapters/lorebooks.js`): the list is `world_names`, a press opens the book through the
+  editor's leave guard, Delete runs `deleteWorldInfo()` for each book and removes it from the extra books of the characters, and
+  Export gives one JSON file, or one ZIP of those files for several.
 
 ## Side Panels
 

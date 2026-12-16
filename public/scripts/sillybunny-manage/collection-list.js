@@ -18,7 +18,7 @@ import { runAction } from './run-action.js';
  *   subscribe?(onChange) -> unsubscribe
  *   open?(item) -> Promise<void|false>        what pressing a row does; false declines
  *   collectionCommands?() -> menu items       read by the host for its header menu, not by the list
- *   actions: { id, label, icon, danger?, remove?, confirm?(count), choose?(keys, { trigger, bounds }), run(keys, choice) }[]
+ *   actions: { id, label, icon, danger?, remove?, confirm?(count, keys), choose?(keys, { trigger, bounds }), run(keys, choice) }[]
  *       `remove` marks the action that the remove button of a row runs.
  */
 

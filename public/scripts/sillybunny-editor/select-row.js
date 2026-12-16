@@ -84,6 +84,14 @@ async function openManage(id) {
     await loaded?.openManageWindow(id);
 }
 
+/**
+ * The last footer item of a drop-down whose collection has a Manage window, for a picker that does not come from a select row.
+ * @param {{ id: string, label: string }} manage
+ */
+export function manageFooterItem({ id, label }) {
+    return { label, icon: 'fa-solid fa-list-check', onSelect: () => void openManage(id) };
+}
+
 function selectedValues(select) {
     return [...select.selectedOptions].map(option => option.value);
 }
@@ -202,7 +210,7 @@ export function createSelectRow({ select, label, subtitle, field, id, title = la
     if (!(select instanceof HTMLSelectElement)) throw new TypeError('Expected a select element.');
     const manageTarget = manage ?? readManage(select);
     const footerItems = manageTarget
-        ? [...footer, { label: manageTarget.label, icon: 'fa-solid fa-list-check', onSelect: () => void openManage(manageTarget.id) }]
+        ? [...footer, manageFooterItem(manageTarget)]
         : footer;
     const container = select.nextElementSibling?.matches('.select2-container') ? select.nextElementSibling : null;
     const previous = { tabIndex: select.getAttribute('tabindex'), ariaHidden: select.getAttribute('aria-hidden') };

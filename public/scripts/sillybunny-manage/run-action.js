@@ -9,7 +9,7 @@ import { confirmDestructiveAction } from '../sillybunny-delete-confirm.js';
  * Nothing here knows a host. A window, a Library page and a row's remove button all call it the same way.
  *
  * @param {object} options
- * @param {{ id: string, label: string, confirm?: (count: number) => { text: string, confirmLabel: string },
+ * @param {{ id: string, label: string, confirm?: (count: number, keys: string[]) => { text: string, confirmLabel: string },
  *   choose?: (keys: string[], context: { trigger: HTMLElement|null, bounds: Element|null }) => Promise<unknown>,
  *   run: (keys: string[], choice?: unknown) => Promise<{ done: string[], failed: string[] }> }} options.action
  * @param {string[]} options.keys
@@ -26,7 +26,7 @@ export async function runAction({ action, keys, trigger = null, bounds = null, s
         choice = await action.choose(keys, { trigger, bounds });
         if (choice === null) return null;
     }
-    if (action.confirm && !await confirmDestructiveAction(action.confirm(keys.length))) return null;
+    if (action.confirm && !await confirmDestructiveAction(action.confirm(keys.length, keys))) return null;
 
     setBusy(true);
     try {

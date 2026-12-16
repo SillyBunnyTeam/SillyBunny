@@ -7,7 +7,9 @@ import { importOrReport } from '../../deferred-module.js';
  * for an id without importing the adapter's own code.
  * @type {Readonly<Record<string, () => Promise<{ createAdapter: (id: string) => object }>>>}
  */
-const MANAGE_ADAPTERS = Object.freeze({});
+const MANAGE_ADAPTERS = Object.freeze({
+    lorebooks: () => import('./lorebooks.js'),
+});
 
 /**
  * @param {string} id

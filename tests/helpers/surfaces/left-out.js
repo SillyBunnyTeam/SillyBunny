@@ -29,6 +29,5 @@ export const LEFT_OUT_SOURCES = Object.freeze({
     'public/scripts/horde.js': 'the timeout popup opens when a Horde request times out, which needs a failing Horde request',
     'public/scripts/textgen-models.js': 'the model download popups open from an Ollama or Tabby connection that answers; the audit server has none',
     'public/scripts/card-script-runtime.js': 'the permission confirm opens for a character card that carries scripts, which no audit character does',
-    'public/scripts/sillybunny-manage/manage-window.js': 'the Manage window opens from the "Manage" footer item of a collection\'s drop-down, which exists only for a collection that registers an adapter in `sillybunny-manage/adapters/index.js`',
     'public/scripts/sysprompt.js': 'the import confirm opens while an instruct template file is imported; the shared `Popup` confirm frame is registered',
 });

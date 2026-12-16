@@ -25,6 +25,7 @@ import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
 import { createListHeader } from './sillybunny-editor/list-header.js';
 import { openPicker, isPickerOpen } from './sillybunny-editor/picker.js';
+import { manageFooterItem } from './sillybunny-editor/select-row.js';
 import { characterTabGuardSelector, registerEditorNavigation } from './sillybunny-editor/navigation.js';
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import {
@@ -450,6 +451,7 @@ export function mountWorldInfoEditor(container) {
             footer: [
                 { label: t`New`, icon: 'fa-solid fa-plus', onSelect: () => run(() => clickTransport('world_create_button')) },
                 { label: t`Import World Info`, icon: 'fa-solid fa-file-import', onSelect: () => run(() => clickTransport('world_import_button')) },
+                manageFooterItem({ id: 'lorebooks', label: t`Manage World Info` }),
             ],
             onSelect: name => run(async () => {
                 if (name === state.name || !(await shell.guardLeave())) return;
