@@ -130,6 +130,8 @@ export async function openRoleplayTranscript(page, baseURL, { theme = 'Libadwait
     await expect(page.locator('#chat > .mes[mesid]')).toHaveCount(Math.min(messages.length, renderAll ? ROLEPLAY_WINDOW_MAX : ROLEPLAY_WINDOW_DEFAULT));
     await scrollToEnd(page, '#chat');
     await expect(page.locator('#chat > .mes[tabindex="0"]')).toHaveCount(1);
+    // The Tab stop is on the newest message once the whole chat has been drawn, and a chat drawn in several frames moves it there late.
+    await expect(page.locator('#chat > .mes[mesid]').last()).toHaveAttribute('tabindex', '0');
 }
 
 /**

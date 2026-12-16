@@ -642,6 +642,9 @@ export function bindTranscriptFocus(container, {
         });
         resettle = false;
         if (!current || !current.isConnected || !all.includes(current)) setCurrent(chooseCurrent());
+        // Messages that arrive after the first pass (a chat that draws over several frames) change which one is the newest on screen,
+        // and a chat that fits the view sends no scroll event to say so.
+        else syncCurrent();
     }
 
     /** An element that has no id, or that shares one of ours with a copy of itself, gets a new one. */
