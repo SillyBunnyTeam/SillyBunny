@@ -939,8 +939,11 @@ export function createSelectionMode({
             return;
         }
         const row = keyRowOf(event);
+        if (event.shiftKey || !entryGestures || !row) {
+            return;
+        }
         const keys = allKeys();
-        if (event.shiftKey || !entryGestures || !row || !keys.length || !canEnter()) {
+        if (!keys.length || !canEnter()) {
             return;
         }
         event.preventDefault();
