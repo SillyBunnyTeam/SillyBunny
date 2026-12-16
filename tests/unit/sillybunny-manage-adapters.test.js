@@ -2,6 +2,7 @@
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect -- Jest/jsdom assertions. */
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
+import { readFileSync } from 'node:fs';
 
 const { loadManageAdapter } = await import('../../public/scripts/sillybunny-manage/adapters/index.js');
 
@@ -30,5 +31,10 @@ describe('the Manage adapter registry', () => {
         const adapter = await loadManageAdapter('broken', { broken: async () => { throw failure; } });
         expect(adapter).toBeUndefined();
         expect(globalThis.toastr.error).toHaveBeenCalledTimes(1);
+    });
+
+    test('registers the lorebooks adapter, which loads from its own module', async () => {
+        const source = readFileSync(new URL('../../public/scripts/sillybunny-manage/adapters/index.js', import.meta.url), 'utf8');
+        expect(source).toMatch(/lorebooks:\s*\(\)\s*=>\s*import\('\.\/lorebooks\.js'\)/);
     });
 });

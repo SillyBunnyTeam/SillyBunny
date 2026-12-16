@@ -550,13 +550,13 @@ test.describe('World Info pressed fills', () => {
 });
 
 test.describe('World Info without a book picked', () => {
-    test('the empty page keeps one action; New and Import sit in the picker and Global Settings in the book menu', async ({ page }) => {
+    test('the empty page keeps one action; New, Import and Manage World Info sit in the picker and Global Settings in the book menu', async ({ page }) => {
         await openPage(page, 'characters:world-info');
         const editor = page.locator('#WorldInfo .sb-wi-editor');
         await expect(editor.locator('.sb-wi-list-status .sb-status-page__action')).toHaveText(['Worlds/Lorebooks']);
         await editor.locator('.sb-wi-list-status .sb-status-page__action').click();
         const picker = openPicker(page);
-        await expect(picker.locator('.sb-picker__footer-item')).toHaveText(['New', 'Import World Info']);
+        await expect(picker.locator('.sb-picker__footer-item')).toHaveText(['New', 'Import World Info', 'Manage World Info']);
         await page.keyboard.press('Escape');
         await expect(picker).toBeHidden();
         await selectSettings(page, editor);

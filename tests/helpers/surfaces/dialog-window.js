@@ -10,8 +10,10 @@
 import { FIXTURES } from './fixture-data.js';
 import { stubAccounts } from './dialog-form.js';
 import { ALERT_FRAME, auditCharacterIndex, closeDialogs, closeFrame, closeMenus, oncePerPage, openAuditChat, settleFrame, waitForChatQuiet, WINDOW_FRAME, within } from './dialog-steps.js';
+import { openFrom, PICKER_ROOT } from './menu-steps.js';
 import { clickLikeUser, isBottomBarChipRow, selectBackend } from './steps.js';
 import { settle } from './settle.js';
+import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';
 const ADAPTERS = `${SCRIPTS}/sillybunny-editor/adapters`;
@@ -121,6 +123,9 @@ const ITEMIZED_PROMPT = {
     oaiNsfwTokens: 0,
     finalPrompt: 'OpenAI itemization fixture',
 };
+
+const MANAGE_WINDOW = 'dialog.sb-dialog-host:not([closing]) section.sb-manage-window';
+const MANAGE_ROWS = `${MANAGE_WINDOW} .sb-manage-row`;
 
 /** @type {import('./index.js').Surface[]} */
 export const surfaces = [
@@ -619,5 +624,38 @@ export const surfaces = [
         },
         sources: [`${SCRIPTS}/sillybunny-home/greeting-art-viewer.js`, `${SCRIPTS}/sillybunny-home/greeting-art-opening.js`],
         primaryFlow: true,
+    }),
+    windowEntry({
+        id: 'manage-lorebooks',
+        upstreamMarkup: false,
+        title: 'Manage World Info (the Worlds/Lorebooks window: a searchable list of every book with selection mode, opened from the book switcher)',
+        root: MANAGE_WINDOW,
+        ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__menu`],
+        needs: ['lorebook', 'lorebook-entries'],
+        async open(page) {
+            await closeDialogs(page);
+            await openPage(page, 'characters:world-info');
+            await openFrom(page, '#WorldInfo .sb-wi-book-switcher', PICKER_ROOT);
+            await page.locator('.sb-picker__footer-item', { hasText: 'Manage World Info' }).filter({ visible: true }).first().click();
+            await settleFrame(page, MANAGE_WINDOW);
+            await page.locator(MANAGE_ROWS).first().waitFor({ state: 'visible' });
+        },
+        states: [
+            {
+                id: 'selection-mode',
+                ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__selection-cancel`, `${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`],
+                async open(page) {
+                    // Ctrl+click (Command+click on Apple systems) enters the mode with the row, and a click then toggles the next.
+                    await page.locator(MANAGE_ROWS).nth(0).click({ modifiers: ['ControlOrMeta'] });
+                    await page.locator(MANAGE_ROWS).nth(1).click();
+                    await page.locator(`${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`).waitFor({ state: 'visible' });
+                    await settleFrame(page, MANAGE_WINDOW);
+                },
+            },
+        ],
+        sources: [
+            `${SCRIPTS}/sillybunny-manage/manage-window.js`, `${SCRIPTS}/sillybunny-manage/collection-list.js`,
+            `${SCRIPTS}/sillybunny-manage/adapters/lorebooks.js`, 'public/css/sillybunny-manage.css',
+        ],
     }),
 ];

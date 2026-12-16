@@ -110,7 +110,9 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js',
 }));
 const openPicker = jest.fn(() => ({ close: jest.fn() }));
 const isPickerOpen = jest.fn(() => false);
-await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/picker.js', () => ({ openPicker, isPickerOpen }));
+await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/picker.js', () => ({ openPicker, isPickerOpen, closePicker: jest.fn() }));
+const openManageWindow = jest.fn(async () => {});
+await jest.unstable_mockModule('../../public/scripts/sillybunny-manage/manage-window.js', () => ({ openManageWindow }));
 const unregister = jest.fn();
 const registerNavigation = jest.fn(() => unregister);
 await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/navigation.js', () => ({
@@ -568,6 +570,18 @@ describe('World Info shell', () => {
         trigger.click();
         await settle();
         expect(openPicker).toHaveBeenCalledWith(expect.objectContaining({ trigger, matchTriggerWidth: true }));
+    });
+
+    test('the book switcher ends its footer with Manage World Info, which opens the lorebooks window', async () => {
+        await mount({ name: 'Book A', data: book() });
+        container.querySelector('.sb-wi-book-switcher').click();
+        await settle();
+        const { footer } = openPicker.mock.calls.at(-1)[0];
+        expect(footer.map(item => item.label)).toEqual(['New', 'Import World Info', 'Manage World Info']);
+        expect(footer.at(-1).icon).toContain('fa-list-check');
+        footer.at(-1).onSelect();
+        await jest.advanceTimersByTimeAsync(50);
+        expect(openManageWindow).toHaveBeenCalledWith('lorebooks');
     });
 
     test('the book switcher is named by what it shows first, then what it does, and follows the book', async () => {
