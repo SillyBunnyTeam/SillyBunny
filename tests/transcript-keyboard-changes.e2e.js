@@ -168,7 +168,12 @@ inEngines(() => {
             await roleplay.open(page, baseURL);
             await page.locator('#chat > .mes[mesid="8"] .mes_text').click();
             await expect(page.locator('#chat > .mes[mesid="8"]')).toBeFocused();
-            await page.evaluate(() => document.activeElement.blur());
+            // The transcript notes in a timer task of its own that the focus left, so that a message which goes away is told from a blur.
+            // A chat that is replaced before that task runs still counts as holding the focus, and the timer set here runs after it.
+            await page.evaluate(() => {
+                document.activeElement.blur();
+                return new Promise(resolve => setTimeout(resolve));
+            });
             await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
 
             await page.evaluate(async () => {
