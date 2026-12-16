@@ -18,6 +18,7 @@ import { animateListChange, prefersReducedMotion, stopMotion } from './sillybunn
 import { getFolders, getFolderId, setFolder, setFolderExpanded, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { rememberOpenedEntity } from './sillybunny-auto-load.js';
 import { buildGroupMemberIndex, resolveGroupRowData as resolveSharedGroupRowData } from './sillybunny-character-list-state.js';
+import { substituteNameMacros } from './sillybunny-name-macros.js';
 
 export { buildGroupMemberIndex };
 
@@ -342,7 +343,7 @@ function normalizeEntry(entity, view, dataModules, memberIndex = null) {
         data,
         label,
         auxText: textValue(valueFrom(data, item, 'auxFieldValue', 'characterVersion')),
-        notesText: textValue(valueFrom(data, item, 'creatorNotes', 'description')),
+        notesText: substituteNameMacros(textValue(valueFrom(data, item, 'creatorNotes', 'description')), { char: label, user: textValue(dataModules.script.name1) }),
         avatarFileText: textValue(valueFrom(data, item, 'avatarFileName', 'avatar')),
         showAvatar: Boolean(valueFrom(data, item, 'showCardAvatarUrls')),
         favorite: isFavorite(valueFrom(data, item, 'favorite', 'fav')),
