@@ -391,7 +391,6 @@
             "fed5e4ba1943": "video.attr({",
             "1622abb4b120": "insertedElement = messageElement[0] ?? null;",
             "63cae9243584": "insertModelLabel(messageElement, mes.extra);",
-            "d13264b80032": "setExtensionPrompt(NOTE_MODULE_NAME, ANWithDesc, getAuthorsNotePositio",
             "c540390acd82": "* @param {(entry: {key: string, prompt: object, value: string}) => voi",
             "76818ffdf736": "const promptKeyByValue = new Map(Object.keys(extension_prompts).map(ke",
             "54a53e4b7f57": "if (collectResolvedPrompts) {",
@@ -578,7 +577,6 @@
             "01bef29399ce": "const context = getContext();",
             "b8275f070858": "- const DEFAULT_DEPTH = 4;",
             "22acf946ca6d": "extension_settings.note.defaultRole = getDefaultRole();",
-            "5531262feec6": "metadata_keys.interval = ${getAuthorsNoteInterval()}",
             "b88cfa4f2c8b": "eventSource.on(event_types.GROUP_UPDATED, onChatChanged);",
             "c40bd83d295e": "handler: () => getAuthorsNotePrompt(),",
             "8ba93da17729": "() => getAuthorsNotePrompt(),"
@@ -1535,7 +1533,6 @@
             "0820313d30cf": "for (const assistant of WELCOME_BUNDLED_ASSISTANTS) {"
         },
         "public/scripts/world-info.js": {
-            "bf4401ae7bbe": "import { Fuse, lodash } from '../lib.js';",
             "0b3866d494be": "- if (depth <= this.#startDepth) {",
             "bf63b06839c4": "}",
             "bb14d2b75f9c": "this.#haystackCache.set(cacheKey, result);",

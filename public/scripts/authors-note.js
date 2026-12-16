@@ -29,6 +29,46 @@ const MODULE_NAME = '2_floating_prompt'; // <= Deliberate, for sorting lower tha
 
 export var shouldWIAddPrompt = false;
 
+/**
+ * What the Author's Note prompt is made of in the build that ran last. A World Info scan and the persona description add to the
+ * note, and each build starts from `setFloatingPrompt()`. Two builds can overlap (the dry run of the top bar and a real
+ * generation), so an addition reads nothing back from the prompt that the other build wrote: it stores its part here, and the
+ * prompt is composed from all the parts again. Adding the same part twice then changes nothing.
+ * @type {{ base: string, worldInfo: { top: string, bottom: string } | null, persona: { text: string, top: boolean } | null }}
+ */
+const noteParts = { base: '', worldInfo: null, persona: null };
+
+function writeNotePrompt(context = getContext()) {
+    let prompt = noteParts.base;
+    if (noteParts.worldInfo) {
+        prompt = `${noteParts.worldInfo.top}\n${prompt}\n${noteParts.worldInfo.bottom}`.replace(/(^\n)|(\n$)/g, '');
+    }
+    if (noteParts.persona) {
+        prompt = noteParts.persona.top ? `${noteParts.persona.text}\n${prompt}` : `${prompt}\n${noteParts.persona.text}`;
+    }
+    context.setExtensionPrompt(MODULE_NAME, prompt, getAuthorsNotePosition(), getAuthorsNoteDepth(), extension_settings.note.allowWIScan, getAuthorsNoteRole());
+}
+
+/**
+ * Puts the World Info entries of the positions before and after the note around it.
+ * @param {string[]} top Entries before the note
+ * @param {string[]} bottom Entries after the note
+ */
+export function setNoteWorldInfo(top, bottom) {
+    noteParts.worldInfo = { top: top.join('\n'), bottom: bottom.join('\n') };
+    writeNotePrompt();
+}
+
+/**
+ * Puts the persona description before or after the note.
+ * @param {string} text The description
+ * @param {boolean} top Whether it goes before the note
+ */
+export function setNotePersonaDescription(text, top) {
+    noteParts.persona = { text, top };
+    writeNotePrompt();
+}
+
 export const metadata_keys = {
     prompt: 'note_prompt',
     interval: 'note_interval',
@@ -539,12 +579,15 @@ export function setFloatingPrompt() {
     if (!context.groupId && context.characterId === undefined) {
         console.debug('setFloatingPrompt: Not in a chat. Skipping.');
         shouldWIAddPrompt = false;
+        // SillyBunny: a build that adds no note keeps no part of an earlier one.
+        Object.assign(noteParts, { base: '', worldInfo: null, persona: null });
         return;
     }
 
     // take the count of messages
     let lastMessageNumber = Array.isArray(context.chat) && context.chat.length ? context.chat.filter(m => m.is_user).length : 0;
 
+    // SillyBunny: the settings are read through the accessors, which fall back to the defaults when a chat has no note.
     console.debug(`
     setFloatingPrompt entered
     ------
@@ -565,6 +608,7 @@ export function setFloatingPrompt() {
         context.setExtensionPrompt(MODULE_NAME, '', extension_prompt_types.NONE, MAX_INJECTION_DEPTH);
         $('#extension_floating_counter').text('(disabled)');
         shouldWIAddPrompt = false;
+        Object.assign(noteParts, { base: '', worldInfo: null, persona: null });
         return;
     }
 
@@ -579,14 +623,8 @@ export function setFloatingPrompt() {
         const charaNote = context.groupId ? getActiveGroupCharacterNote(context) : getEditableCharacterNote();
         prompt = applyCharacterNote(prompt, charaNote);
     }
-    context.setExtensionPrompt(
-        MODULE_NAME,
-        String(prompt),
-        getAuthorsNotePosition(),
-        getAuthorsNoteDepth(),
-        extension_settings.note.allowWIScan,
-        getAuthorsNoteRole(),
-    );
+    Object.assign(noteParts, { base: String(prompt), worldInfo: null, persona: null });
+    writeNotePrompt(context);
     $('#extension_floating_counter').text(shouldAddPrompt ? '0' : messagesTillInsertion);
 }
 

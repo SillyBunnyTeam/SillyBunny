@@ -605,7 +605,7 @@ async function bootRealScriptAndPowerUser({
         'scripts/authors-note.js': {
             NOTE_MODULE_NAME: 'note', getAuthorsNoteDepth: jest.fn(() => 4),
             getAuthorsNotePosition: jest.fn(() => 1), getAuthorsNoteRole: jest.fn(() => 0),
-            initAuthorsNote: jest.fn(), setFloatingPrompt: jest.fn(), shouldWIAddPrompt: false,
+            initAuthorsNote: jest.fn(), setFloatingPrompt: jest.fn(), setNotePersonaDescription: jest.fn(), shouldWIAddPrompt: false,
         },
         'scripts/PromptManager.js': { registerPromptManagerMigration: jest.fn() },
         'scripts/extensions/regex/engine.js': {

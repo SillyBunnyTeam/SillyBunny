@@ -123,4 +123,45 @@ describe('author\'s note chat metadata', () => {
         );
         expect(Object.keys(chatMetadata).filter(key => key.startsWith('note_'))).toEqual([]);
     });
+    test('two builds that overlap put the World Info entries around the note once', async () => {
+        const { authorsNote, worldInfo, mocks, state, $ } = await loadAuthorsNoteApp({}, {
+            default: 'Settings author note.',
+            defaultInterval: 1,
+            allowWIScan: true,
+        }, {
+            books: {
+                'Aster Book': {
+                    entries: {
+                        1: { uid: 1, key: ['tea'], keysecondary: [], position: 2, order: 100, content: 'Before AN.' },
+                        2: { uid: 2, key: ['tea'], keysecondary: [], position: 3, order: 90, content: 'After AN.' },
+                    },
+                },
+            },
+            chat: [{ is_user: true, mes: 'Drink tea.' }],
+        });
+        $('#extension_floating_prompt').val('Settings author note.');
+
+        // A real generation and a dry run both reset the note, then both scan, so the second scan finds what the first one wrote.
+        authorsNote.setFloatingPrompt();
+        authorsNote.setFloatingPrompt();
+        await worldInfo.checkWorldInfo(['Roleplay User: Drink tea.'], 4000, false);
+        await worldInfo.checkWorldInfo(['Roleplay User: Drink tea.'], 4000, true);
+
+        expect(mocks.setExtensionPrompt).toHaveBeenLastCalledWith(authorsNote.NOTE_MODULE_NAME, 'Before AN.\nSettings author note.\nAfter AN.', 1, 4, true, 0);
+        expect(state.extensionPrompts[authorsNote.NOTE_MODULE_NAME].value).toBe('Before AN.\nSettings author note.\nAfter AN.');
+    });
+
+    test('a persona description at the top of the note is added once, however often the build adds it', async () => {
+        const { authorsNote, mocks, $ } = await loadAuthorsNoteApp({}, { default: 'Settings author note.', defaultInterval: 1, allowWIScan: true }, {
+            chat: [{ is_user: true, mes: 'Hello.' }],
+        });
+        $('#extension_floating_prompt').val('Settings author note.');
+        authorsNote.setFloatingPrompt();
+
+        authorsNote.setNotePersonaDescription('Persona blurb', true);
+        authorsNote.setNotePersonaDescription('Persona blurb', true);
+        authorsNote.setNoteWorldInfo(['Before AN.'], []);
+
+        expect(mocks.setExtensionPrompt).toHaveBeenLastCalledWith(authorsNote.NOTE_MODULE_NAME, 'Persona blurb\nBefore AN.\nSettings author note.', 1, 4, true, 0);
+    });
 });

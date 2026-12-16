@@ -4999,6 +4999,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, merge of `staging` into the E2E clean-up branch. |
 | Owner | CI and release maintainer. |
 
+### `public/scripts/authors-note.js`, `public/scripts/world-info.js` and `public/script.js` - the Author's Note prompt composed from its parts
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/authors-note.js` [`noteParts`, `writeNotePrompt()`, `setNoteWorldInfo()`, `setNotePersonaDescription()`; `setFloatingPrompt()` stores the base]; `public/scripts/world-info.js` [the Author's Note step of `checkWorldInfo()`]; `public/script.js` [`addPersonaDescriptionExtensionPrompt()`] |
+| Area | The Author's Note prompt that World Info entries and the persona description are added to. |
+| Divergence reason | Upstream adds to the note by reading its prompt back and writing a longer one. A dry run of the top bar overlaps a real generation, and the second build reads what the first wrote, so the entries went into the prompt twice. |
+| Target seam | `none: permanent hook` (the parts live in `authors-note.js`, and the other two files only hand theirs over). |
+| Adapter shape | `setFloatingPrompt()` stores the note as the base and clears the other parts. The World Info scan calls `setNoteWorldInfo(top, bottom)`, and the persona step calls `setNotePersonaDescription(text, top)`. Each rewrites the whole prompt from the parts. Nothing reads the prompt back. |
+| Protecting tests | `tests/authors-note-chat-metadata.test.js` (overlapping builds, persona once); `tests/authors-note-script-wiring.test.js`; `tests/world-info-scan-target.test.js`; `tests/golden-prompts.e2e.js` (World Info positions, 24 runs). |
+| Validation | 2026-12-16: the two new unit tests fail without the change and pass with it; golden World Info positions 24 of 24, before 22 of 24. |
+| Rollback path | Restore the read-and-write of the note prompt in `checkWorldInfo()` and `addPersonaDescriptionExtensionPrompt()`, and drop the parts. A dry run can then add entries twice again. No stored data changes. |
+| Last reviewed | 2026-12-16, staging merge round 2. |
+| Owner | Prompt assembly integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?

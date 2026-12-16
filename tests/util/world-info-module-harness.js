@@ -433,6 +433,12 @@ export async function importWorldInfoModule(options = {}) {
         getAuthorsNotePosition: jest.fn(() => options.authorsNotePosition ?? 1),
         getAuthorsNoteDepth: jest.fn(() => options.authorsNoteDepth ?? 4),
         getAuthorsNoteRole: jest.fn(() => options.authorsNoteRole ?? 0),
+        // Composes as the real module does for one build: the value of the note when the scan runs is its base.
+        setNoteWorldInfo: jest.fn((top, bottom) => {
+            const name = options.noteModuleName ?? 'note';
+            const base = state.extensionPrompts[name]?.value ?? '';
+            setExtensionPrompt(name, `${top.join('\n')}\n${base}\n${bottom.join('\n')}`.replace(/(^\n)|(\n$)/g, ''), options.authorsNotePosition ?? 1, options.authorsNoteDepth ?? 4, state.extension_settings?.note?.allowWIScan, options.authorsNoteRole ?? 0);
+        }),
     };
 
     const slashCommands = [];

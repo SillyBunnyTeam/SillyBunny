@@ -796,6 +796,7 @@ export async function importScriptModule(options = {}) {
             getAuthorsNoteRole: jest.fn(() => 0),
             initAuthorsNote: jest.fn(),
             setFloatingPrompt: jest.fn(),
+            setNotePersonaDescription: jest.fn(),
             shouldWIAddPrompt: false,
         },
         'scripts/PromptManager.js': { registerPromptManagerMigration: jest.fn() },
