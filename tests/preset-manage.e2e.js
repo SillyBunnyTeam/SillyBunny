@@ -195,7 +195,8 @@ inEngines(() => {
                 await row(page, 'Codex').click(pressAt);
                 const several = page.waitForEvent('download');
                 await page.locator('[data-action-id="export"]').click();
-                expect((await several).suggestedFilename()).toBe('Kobold Presets.zip');
+                // WebKit suggests a name with an underscore for each space.
+                expect((await several).suggestedFilename()).toMatch(/^Kobold[ _]Presets\.zip$/);
             });
 
             test('a template drop-down ends with Manage Templates, and the alert says template', async ({ page }) => {
