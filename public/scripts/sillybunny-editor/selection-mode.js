@@ -767,8 +767,14 @@ export function createSelectionMode({
         if (!row) {
             return;
         }
+        if (isSecondaryClick(event)) {
+            // Firefox on macOS sends a click after a prevented contextmenu, and the row would open from it.
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
         const isModified = event.ctrlKey || event.metaKey || event.shiftKey;
-        if (isSecondaryClick(event) || (isModified && event.target instanceof Element && event.target.closest('a[href]'))) {
+        if (isModified && event.target instanceof Element && event.target.closest('a[href]')) {
             return;
         }
         // Checkbox activation precedes click dispatch; cancelling it would undo the new check state.

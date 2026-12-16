@@ -1485,6 +1485,20 @@ describe('selection mode modifier clicks', () => {
         expect(selection.selectedKeys).toEqual(['a', 'b']);
     });
 
+    test('Ctrl+click inside the mode on an Apple platform is stopped, so a click that follows a prevented contextmenu opens nothing', () => {
+        setPlatform('MacIntel');
+        const { selection, rows, list } = makeListOf(['a', 'b', 'c']);
+        const open = jest.fn();
+        list.addEventListener('click', open);
+        selection.enter('a');
+
+        const event = clickOn(rows[1].querySelector('span'), { ctrlKey: true });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(open).not.toHaveBeenCalled();
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+
     test('the Windows or Meta key is no toggle modifier where Ctrl is', () => {
         const { selection, rows } = makeListOf(['a', 'b']);
 
