@@ -33,6 +33,7 @@ function element(tag, className = '', text = '') {
  * @param {boolean} [options.select=false] Starts Selection Mode in the window, as the Select Chats button of the bottom bar asks.
  */
 export async function openChatHistoryDialog({ select = false } = {}) {
+    const opener = document.activeElement;
     legacyChatHistoryRestoreObserver?.disconnect();
     legacyChatHistoryRestoreObserver = null;
     // The rows are built and shown in this call, so the sheet has to apply first. The checks and reads of the source nodes come after the wait, so a second call that arrives during it finds the dialog that the first call made.
@@ -69,7 +70,7 @@ export async function openChatHistoryDialog({ select = false } = {}) {
         throw new Error('Chat History markup is incomplete: expected #select_chat_popup, #shadow_select_chat_popup, #select_chat_search, and #select_chat_div.');
     }
     const chatListSnapshot = chatList.cloneNode(true);
-    const returnFocus = document.activeElement;
+    const returnFocus = opener;
     const originalPositions = new Map();
     const originalNodes = new Map();
     const rememberPosition = node => {
@@ -129,6 +130,8 @@ export async function openChatHistoryDialog({ select = false } = {}) {
         } },
     ] }];
 
+    // The window records the focused control as its opener. Upstream focuses its own search field a moment after it draws the list, which can come before this point, so the control that opened the window takes the focus back first.
+    if (opener instanceof HTMLElement && opener.isConnected && document.activeElement !== opener) opener.focus({ preventScroll: true });
     const frame = openDialog({
         tier: 'window',
         title,

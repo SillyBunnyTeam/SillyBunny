@@ -299,7 +299,8 @@ inEngines(() => {
                 await rowOf(frame, nameOf(4)).click();
                 const [download] = await Promise.all([page.waitForEvent('download'), actionBar(frame).getByRole('button', { name: 'Export', exact: true }).click()]);
 
-                expect(download.suggestedFilename()).toBe(`${context.characterName} Chats.zip`);
+                // WebKit writes a space of a download's file name as an underscore.
+                expect(download.suggestedFilename().replaceAll('_', ' ')).toBe(`${context.characterName} Chats.zip`);
                 const files = await readZip(page, download);
                 expect(Object.keys(files).sort()).toEqual([`${nameOf(1)}.jsonl`, `${nameOf(4)}.jsonl`]);
                 expect(files[`${nameOf(1)}.jsonl`]).toBe(`JSONL of ${nameOf(1)}.jsonl`);

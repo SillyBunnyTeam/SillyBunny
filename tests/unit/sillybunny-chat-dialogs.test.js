@@ -50,6 +50,7 @@ function createFrame(options) {
     };
     const frame = {
         options,
+        focusedWhenOpened: document.activeElement,
         root,
         page,
         header,
@@ -337,6 +338,26 @@ describe('the entity row sheet of Chat History', () => {
         const [firstFrame, secondFrame] = await Promise.all([first, second]);
         expect(secondFrame).toBe(firstFrame);
         expect(openDialog).toHaveBeenCalledTimes(1);
+    });
+
+    test('the window records the control that opened it, though another control took the focus while it loaded', async () => {
+        const source = historyMarkup();
+        const sheet = deferred();
+        window.SillyBunnyAssets = { loadStylesheetAsync: jest.fn(() => sheet.promise) };
+        const opener = document.createElement('button');
+        document.body.append(opener);
+        opener.focus();
+        expect(document.activeElement).toBe(opener);
+
+        const opening = openChatHistoryDialog();
+        await flush();
+        // Upstream focuses its own search field a moment after it draws the list, which can come before the window opens.
+        source.search.focus();
+        expect(document.activeElement).toBe(source.search);
+        sheet.resolve({});
+        const frame = await opening;
+
+        expect(frame.focusedWhenOpened).toBe(opener);
     });
 
     test('a failed load opens the dialog unstyled and warns instead of rejecting', async () => {

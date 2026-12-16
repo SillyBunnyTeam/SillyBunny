@@ -276,7 +276,7 @@ inEngines(() => {
                 const rowMenuButton = row => row.getByRole('button', { name: /^Actions for / });
                 await rowMenuButton(renameRow).click();
                 await expect(page.getByRole('menu', { name: 'Chat Action', exact: true })).toBeVisible();
-                await expect(page.getByRole('menuitem')).toHaveText(['Rename chat file', 'Export JSONL chat file', 'Download chat as plain text document', 'Delete chat file']);
+                await expect(page.getByRole('menuitem')).toHaveText(['Select', 'Rename chat file', 'Export JSONL chat file', 'Download chat as plain text document', 'Delete chat file']);
                 await page.getByRole('menuitem', { name: 'Export JSONL chat file', exact: true }).click();
                 await expect.poll(() => exportRequests.length).toBe(1);
                 expect(exportRequests[0]).toMatchObject({ file: 'QA History Rename.jsonl', format: 'jsonl' });
