@@ -158,7 +158,7 @@ export function getRenamedBundledThemeName(selectedName, loadedThemes) {
  * `google_font` are the fresh-install values: the first four are the `defaultValue` of `THEME_EFFECT_PROPERTIES` in
  * `power-user.js`, the rest are in `default/content/settings.json` and in the `power_user` defaults there. The bundled
  * theme file's own `shadow_width` is a legacy key that no code reads, so it is not the source of that value.
- * `tests/unit/sillybunny-theme-reset-defaults.test.js` holds each group to its source.
+ * `tests/unit/settings/sillybunny-theme-reset-defaults.test.js` holds each group to its source.
  */
 export const THEME_RESET_DEFAULTS = Object.freeze({
     theme: 'Libadwaita Dark',

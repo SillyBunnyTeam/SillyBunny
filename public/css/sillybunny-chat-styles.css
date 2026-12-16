@@ -1654,9 +1654,9 @@ body.whisperstyle #chat .mes:not(.smallSysMes) .mes_edit_buttons .menu_button {
 
 /* A message is one Tab stop and takes a ring of its own (the keys of a transcript are in DESIGN.md, Chat Transcript). The ring is solid
    Accent: the shared focus ring (Accent at 80%) falls under 3:1 on the own bubble of Solarized Dark, and solid Accent keeps 3:1 on
-   every message surface of every bundled theme (tests/transcript-focus-ring-contrast.test.js). It is drawn on a layer above the message's
+   every message surface of every bundled theme (tests/unit/settings/transcript-focus-ring-contrast.test.js). It is drawn on a layer above the message's
    content, because the picture slot, the name row and the text of the chat styles fill the edge of the message and hide an inset
-   shadow of the message itself (tests/transcript-focus-ring-paint.e2e.js). */
+   shadow of the message itself (tests/e2e/settings/transcript-focus-ring-paint.e2e.js). */
 #chat > .mes:focus-visible {
     outline: 2px solid transparent;
 }

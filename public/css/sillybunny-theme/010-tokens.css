@@ -235,7 +235,7 @@
     --sb-input-placeholder: color-mix(in srgb, var(--SmartThemeBodyColor) var(--sb-placeholder-body-share, 78%), var(--SmartThemeBlurTintColor));
     /* The ring, the field focus edge and the outlines of a switch, a checkbox and a radio draw the accent at 80% in both tones and
        under prefers-contrast: more: libadwaita's $focus_border_opacity_hc. Its default 50% falls under 3:1 (WCAG 2.2 SC 1.4.11) in most
-       bundled themes (tests/focus-ring-alpha.test.js). A theme may recolour the ring, not draw it fainter. */
+       bundled themes (tests/unit/settings/focus-ring-alpha.test.js). A theme may recolour the ring, not draw it fainter. */
     --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 80%, transparent);
     --sb-focus-ring-color: var(--sb-focus-ring);
     --sb-focus-ring-inset: inset 0 0 0 2px var(--sb-focus-ring-color);
