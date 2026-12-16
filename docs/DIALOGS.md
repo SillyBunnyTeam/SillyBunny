@@ -411,6 +411,13 @@ Rules: [Manage Window](DESIGN.md#manage-window) and [Selection Mode](DESIGN.md#s
 - **Registered collections:** `lorebooks` (`adapters/lorebooks.js`): the list is `world_names`, a press opens the book through the
   editor's leave guard, Delete runs `deleteWorldInfo()` for each book and removes it from the extra books of the characters, and
   Export gives one JSON file, or one ZIP of those files for several.
+- **Registered presets:** the eight kinds of `PresetManager` (`openai`, `textgenerationwebui`, `kobold`, `novel`, `sysprompt`,
+  `instruct`, `context`, `reasoning`) share `adapters/presets.js`. The list is the options of the manager's select, and the
+  built-in `gui` option is unselectable. A press writes the choice through the select with `input` and `change`, as the
+  drop-down does, so the unsaved-changes guard and the autosave run. Delete is `PresetManager.deletePresets()`, then
+  `PRESET_DELETED` for each and one `saveSettingsDebounced()`. Export (not for Chat Completion presets) goes through
+  `downloadJsonFiles()` (`sillybunny-manage/export-files.js`): one file, or one ZIP for several. The footer item comes from the
+  `manage` option of the preset row (`backend-panels.js`) and of the template row (`sillybunny-backend-pages.js`).
 
 ## Side Panels
 

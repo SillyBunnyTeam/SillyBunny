@@ -43,7 +43,7 @@ const SB_PRESET_MENU_SECTIONS = Object.freeze([
     ['update', 'rename', 'new'],
     ['import', 'export', 'masterImport', 'masterExport'],
     ['restore', 'restoreDefaults'],
-    ['delete', 'deleteAll'],
+    ['delete'],
 ]);
 
 const SB_EDITOR_UTILITY_PROMPT_IDS = Object.freeze([
@@ -66,9 +66,6 @@ function getPresetActionKind(button) {
     if (!(button instanceof HTMLElement)) return null;
     for (const kind of ['import', 'export', 'update', 'rename', 'new', 'restore', 'delete']) {
         if (button.matches(`[data-preset-manager-${kind}]`)) return kind;
-    }
-    if (button.matches('[data-preset-manager-delete-all]')) {
-        return 'deleteAll';
     }
     if (button.matches('[data-preset-manager-restore-defaults]')) {
         return 'restoreDefaults';
@@ -97,7 +94,6 @@ function getPresetActionLabels(isChatCompletion) {
         restore: t`Restore…`,
         restoreDefaults: t`Restore Default Presets…`,
         delete: t`Delete…`,
-        deleteAll: t`Delete in Bulk…`,
     };
 }
 
@@ -125,7 +121,7 @@ function getPresetMenuSections(block, isChatCompletion, { master = true } = {}) 
             label: labels[kind],
             icon: original.querySelector('i')?.className,
             ...(kind.startsWith('master') ? { title: original.title } : {}),
-            danger: kind === 'delete' || kind === 'deleteAll',
+            danger: kind === 'delete',
             onSelect: () => original.click(),
         };
     };
@@ -258,6 +254,7 @@ export function createBackendPanelsController({
                 searchLabel: t`Search Presets`,
                 searchPlaceholder: t`Search presets`,
                 menuLabel: t`Preset Menu`,
+                manage: { id: select.dataset.presetManagerFor, label: t`Manage Presets` },
                 onMenu: trigger => openActionMenu({ trigger, title, sections: getPresetMenuSections(block, isChatCompletion) }),
             });
             preset.row.dataset.sbPresetRow = '';

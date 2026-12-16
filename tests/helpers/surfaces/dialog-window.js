@@ -633,4 +633,37 @@ export const surfaces = [
             `${SCRIPTS}/sillybunny-manage/adapters/lorebooks.js`, 'public/css/sillybunny-manage.css',
         ],
     }),
+    windowEntry({
+        id: 'manage-presets',
+        upstreamMarkup: false,
+        title: 'Manage Presets (the Chat Completion Presets window: a searchable list of every preset with selection mode, opened from the Preset drop-down)',
+        root: MANAGE_WINDOW,
+        ready: [MANAGE_ROWS],
+        needs: [],
+        async open(page) {
+            await closeDialogs(page);
+            await selectBackend(page, 'chat-completion');
+            await openPage(page, 'left:prompting');
+            await openFrom(page, '[data-sb-panel="prompting"] [data-sb-preset-row] .ds-select-row__trigger', PICKER_ROOT);
+            await page.locator('.sb-picker__footer-item', { hasText: 'Manage Presets' }).filter({ visible: true }).first().click();
+            await settleFrame(page, MANAGE_WINDOW);
+            await page.locator(MANAGE_ROWS).first().waitFor({ state: 'visible' });
+        },
+        states: [
+            {
+                id: 'selection-mode',
+                ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__selection-cancel`, `${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`],
+                async open(page) {
+                    await page.locator(MANAGE_ROWS).nth(0).click({ modifiers: ['ControlOrMeta'] });
+                    await page.locator(MANAGE_ROWS).nth(1).click();
+                    await page.locator(`${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`).waitFor({ state: 'visible' });
+                    await settleFrame(page, MANAGE_WINDOW);
+                },
+            },
+        ],
+        sources: [
+            `${SCRIPTS}/sillybunny-manage/manage-window.js`, `${SCRIPTS}/sillybunny-manage/collection-list.js`,
+            `${SCRIPTS}/sillybunny-manage/adapters/presets.js`, 'public/css/sillybunny-manage.css',
+        ],
+    }),
 ];

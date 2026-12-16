@@ -133,8 +133,6 @@
         {"surface":"dialog.dialog.agent-group-create","viewport":"390x844","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Achievements Tracker","cause":"K-11","count":40},
         {"surface":"dialog.dialog.embedded-lorebook-import","viewport":"1440x900","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Audit Embedded Lorebook Card → Audit Em…","cause":"K-11","count":2},
         {"surface":"dialog.dialog.embedded-lorebook-import","viewport":"390x844","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Audit Embedded Lorebook Card → Audit Em…","cause":"K-11","count":2},
-        {"surface":"dialog.dialog.preset-delete-all","viewport":"1440x900","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Default","cause":"K-11","count":4},
-        {"surface":"dialog.dialog.preset-delete-all","viewport":"390x844","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Default","cause":"K-11","count":4},
         {"surface":"dialog.dialog.preset-export","viewport":"1440x900","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Context Template","cause":"K-11","count":7},
         {"surface":"dialog.dialog.preset-export","viewport":"390x844","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Context Template","cause":"K-11","count":7},
         {"surface":"dialog.dialog.preset-import","viewport":"1440x900","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Context TemplateAudit import context","cause":"K-11","count":7},
