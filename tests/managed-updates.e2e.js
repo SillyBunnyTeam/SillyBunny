@@ -75,12 +75,14 @@ const statusTaken = (page, options) => expect.poll(
  * @param {number} [options.statusDelay] How long the server takes to answer the status, in milliseconds.
  * @param {boolean} [options.statusHeld] Whether the server holds every read of the status until `world.releaseStatus()`. Home is then
  *   on screen with no answer, which is how the app starts when the server is slow.
+ * @param {boolean} [options.statusFirst] Whether the template of Home is held until the app has taken in the first answer, so the render
+ *   that makes the cards has it.
  * @param {boolean} [options.statusFails] Whether the status route refuses every read.
  * @param {boolean} [options.statusEmpty] Whether the status lists no file, which is what a server with no managed content sends.
  * @param {string} [options.theme] The name of a bundled theme to copy into the settings, as if the user had picked it.
  * @param {object[]} [options.recent] What the server lists as Recent Chats, one entry per row.
  */
-async function boot(page, { library, status = {}, accountStorage = {}, statusDelay = 0, statusHeld = false, statusFails = false, statusEmpty = false, theme = null, recent = null }) {
+async function boot(page, { library, status = {}, accountStorage = {}, statusDelay = 0, statusHeld = false, statusFirst = false, statusFails = false, statusEmpty = false, theme = null, recent = null }) {
     let release = () => {};
     const world = {
         library: new Set(library),
@@ -146,6 +148,12 @@ async function boot(page, { library, status = {}, accountStorage = {}, statusDel
             return response;
         };
     });
+    if (statusFirst) {
+        await page.route('**/scripts/templates/sillybunnyHome.html*', async (route) => {
+            await statusTaken(page, { timeout: STARTUP_TIMEOUT });
+            await route.fallback();
+        });
+    }
     await installFixtureChats(page);
     for (const avatar of library) {
         registerFixtureChat(page, { avatar, name: NAMES[avatar] ?? avatar, chat: `qa-${avatar}` });
@@ -207,8 +215,6 @@ async function boot(page, { library, status = {}, accountStorage = {}, statusDel
     return world;
 }
 
-/** Well within the time that the first render waits. */
-const FAST_STATUS = 100;
 
 /** Records every source that a picture of a card is given, from the page's first script, so one that is replaced a moment later is still seen. Read it from `window.qaCardSources`. */
 const recordCardSources = page => page.addInitScript(() => {
@@ -727,8 +733,8 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
             });
 
-            test('makes the cards once when the first answer comes within that time, so they never show without their offers', async ({ page }) => {
-                await boot(page, { library: [REISEN, TEWI], status: { [REISEN]: EDITED }, statusDelay: FAST_STATUS });
+            test('makes the cards once when the first answer is in before they are made, so they never show without their offers', async ({ page }) => {
+                await boot(page, { library: [REISEN, TEWI], status: { [REISEN]: EDITED }, statusFirst: true });
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
 
                 expect(await page.evaluate(() => window.qaCardMounts)).toBe(1);
