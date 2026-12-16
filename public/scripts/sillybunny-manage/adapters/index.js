@@ -17,6 +17,8 @@ const MANAGE_ADAPTERS = Object.freeze({
     instruct: () => import('./presets.js'),
     context: () => import('./presets.js'),
     reasoning: () => import('./presets.js'),
+    'connection-profiles': () => import('./connection-profiles.js'),
+    'quick-reply-sets': () => import('./quick-reply-sets.js'),
 });
 
 /**

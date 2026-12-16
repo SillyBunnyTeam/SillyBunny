@@ -28,6 +28,8 @@ const REMOVED_NAMES = [
     'Mass Delete Chats',
     // The preset menu item that opened a picker of presets to delete, which the Manage window of each preset drop-down took over.
     'Delete in Bulk',
+    // The connection profile drop-down's picker of profiles to delete, which the Manage window of the drop-down took over.
+    'Delete All',
 ];
 /**
  * Words that appear in almost every question about the app. A key that is one of them, or its plural, would put its

@@ -44,7 +44,7 @@ inEngines(() => {
         test(`Connection profile dialogs open at their final size at ${size}`, async ({ page }) => {
             await bootConnectionDialogs(page, viewport, MOTION);
             await installOpeningSampler(page);
-            for (const surface of ['create', 'edit', 'view', 'delete', 'folders']) {
+            for (const surface of ['create', 'edit', 'view', 'folders']) {
                 await expectOpensAtFinalSize(page, surface, () => openConnectionDialog(page, surface));
             }
         });

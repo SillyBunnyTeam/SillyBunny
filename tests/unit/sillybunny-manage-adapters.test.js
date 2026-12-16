@@ -38,6 +38,14 @@ describe('the Manage adapter registry', () => {
         expect(source).toMatch(/lorebooks:\s*\(\)\s*=>\s*import\('\.\/lorebooks\.js'\)/);
     });
 
+    test.each([['connection-profiles', 'connection-profiles'], ['quick-reply-sets', 'quick-reply-sets']])(
+        'registers %s, which has a module of its own',
+        async (id, file) => {
+            const source = readFileSync(new URL('../../public/scripts/sillybunny-manage/adapters/index.js', import.meta.url), 'utf8');
+            expect(source).toMatch(new RegExp(`'${id}':\\s*\\(\\)\\s*=>\\s*import\\('\\./${file}\\.js'\\)`));
+        },
+    );
+
     test.each(['openai', 'textgenerationwebui', 'kobold', 'novel', 'sysprompt', 'instruct', 'context', 'reasoning'])(
         'registers the preset kind %s, which one module serves',
         async id => {

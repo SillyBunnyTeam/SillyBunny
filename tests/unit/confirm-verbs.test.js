@@ -18,7 +18,7 @@ const APPROVED = {
     'public/scripts/RossAscends-mods.js': ['Regenerate'],
     'public/scripts/bookmarks.js': ['Convert to Group'],
     'public/scripts/extensions/assets/index.js': ['Connect'],
-    'public/scripts/extensions/connection-manager/index.js': ['Delete:destructive', 'Delete:destructive', 'Delete:destructive'],
+    'public/scripts/extensions/connection-manager/index.js': ['Delete:destructive', 'Delete:destructive'],
     'public/scripts/extensions/expressions/index.js': ['Continue', 'Continue', 'Continue:destructive', 'Delete:destructive', 'Regenerate:destructive', 'Remove', 'Remove:destructive'],
     'public/scripts/extensions/gallery/index.js': ['Delete:destructive'],
     'public/scripts/extensions/quick-reply/src/QuickReply.js': ['Remove:destructive'],
@@ -125,8 +125,8 @@ describe('approved confirm verbs', () => {
         expect(extractVerbs(file)).toEqual([...expected].sort());
     });
 
-    test('the table covers 71 confirms', () => {
-        expect(Object.values(APPROVED).flat()).toHaveLength(71);
+    test('the table covers 70 confirms', () => {
+        expect(Object.values(APPROVED).flat()).toHaveLength(70);
     });
 
     test('the seven negatives that are not a cancel keep "No"', () => {

@@ -45,7 +45,7 @@ export async function bootConnectionDialogs(page, viewport, { reducedMotion = 'r
 }
 
 export async function openConnectionDialog(page, surface) {
-    const ids = { create: 'create_connection_profile', edit: 'edit_connection_profile', delete: 'delete_all_connection_profiles', folders: 'manage_profile_folders', view: 'view_connection_profile' };
+    const ids = { create: 'create_connection_profile', edit: 'edit_connection_profile', folders: 'manage_profile_folders', view: 'view_connection_profile' };
     await page.evaluate(id => document.getElementById(id).click(), ids[surface]);
     const popup = page.locator('dialog.popup[open]').last();
     await popup.waitFor();

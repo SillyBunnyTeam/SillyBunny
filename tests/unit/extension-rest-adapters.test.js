@@ -262,6 +262,14 @@ describe('the Quick Reply set controls', () => {
         expect(sections.at(-1).items.map(entry => [entry.label, entry.danger])).toEqual([['Delete quick reply set', true]]);
         expect(sections[0].items).toHaveLength(5);
     });
+
+    test('the set picker ends with Manage Quick Reply Sets', () => {
+        window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+        document.body.innerHTML = '<div id="qr--editor"><div class="qr--head"><div class="qr--title">Edit Quick Replies</div><div class="qr--actions"><select id="qr--set"><option>Default</option></select></div></div></div>';
+        adoptQuickReplySetPicker(document.body);
+        document.querySelector('#qr--set').closest('.ds-select-row').querySelector('.ds-select-row__trigger').click();
+        expect([...document.querySelectorAll('.sb-picker__footer-item')].map(item => item.textContent.trim())).toEqual(['Manage Quick Reply Sets']);
+    });
 });
 
 describe('the Image Generation settings', () => {

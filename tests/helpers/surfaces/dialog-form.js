@@ -542,7 +542,6 @@ export const surfaces = [
     ...[
         ['create', 'Create connection profile (name, folder and a list of checks)', 'create_connection_profile', ['h2:has-text("Creating a Connection Profile")', 'input[type="checkbox"]']],
         ['edit', 'Edit connection profile (name, folder and the settings that the profile includes)', 'edit_connection_profile', ['.ds-pref-group-heading:has-text("Included settings")', 'input[type="checkbox"]']],
-        ['delete-all', 'Delete connection profiles (list of checks with a destructive response)', 'delete_all_connection_profiles', ['.is-destructive']],
         ['folders', 'Profile folders (list of folders and their actions)', 'manage_profile_folders', ['[data-sb-editor-field="profile-folders"]']],
         ['view', 'View connection profile (read-only list of what the profile holds)', 'view_connection_profile', ['[data-sb-editor-field="profile-properties"]']],
     ].map(([id, title, button, fields]) => form({

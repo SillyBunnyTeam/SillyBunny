@@ -623,15 +623,30 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/connection-manager/index.js` [`profileDialogOptions`, `adaptProfileDeletion`, `adaptProfileFolders`, `adaptProfileDetails` calls; tier, title, `defaultResult` options]; `public/scripts/extensions/connection-manager/style.css` [marked rules that scope adapter content]. Templates are unchanged. |
-| Area | Connection profile create, delete, folder and detail dialogs. |
-| Divergence reason | Upstream shows these popups with raw checkboxes and lists that overflow on phones. SillyBunny builds shared rows from the same template nodes, so they scroll and fit phones, and final deletions default to Cancel. |
+| File | `public/scripts/extensions/connection-manager/index.js` [`profileDialogOptions`, `adaptProfileFolders`, `adaptProfileDetails` calls; tier, title, `defaultResult` options]; `public/scripts/extensions/connection-manager/style.css` [marked rules that scope adapter content]. Templates are unchanged. |
+| Area | Connection profile create, edit, folder and detail dialogs. |
+| Divergence reason | Upstream shows these popups with raw checkboxes and lists that overflow on phones. SillyBunny builds shared rows from the same template nodes, so they scroll and fit phones. |
 | Target seam | `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; shared row and Popup-frame modules. |
-| Adapter shape | Template rows are prepared before Popup construction; tier, title, `defaultResult` and lifecycle options are forwarded. Final deletions default to Cancel and mark the affirmative destructive in `onOpening`. Save and Update stays a neutral footer response. Exclusion events, folder-item ancestry, profile saving and results stay upstream. Row IDs are released on refresh and close. |
+| Adapter shape | Template rows are prepared before Popup construction; tier, title, `defaultResult` and lifecycle options are forwarded. Save and Update stays a neutral footer response. Exclusion events, folder-item ancestry, profile saving and results stay upstream. Row IDs are released on refresh and close. |
 | Protecting tests | `tests/unit/connection-manager-dialogs.test.js`; `tests/unit/sillybunny-editor-rows.test.js`; `tests/connection-manager-dialogs.e2e.js`; `tests/connection-profile-change-notice.e2e.js`; `tests/sillybunny-connections-layout.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/utility-dialog-first-paint.e2e.js`; `tests/destructive-first-paint.e2e.js`. |
 | Validation | Root lint, full Jest, frontend budgets, Chromium e2e at desktop, portrait and landscape sizes. |
-| Rollback path | In `index.js`, remove the imports and calls of the four adapter functions and the tier, title and `defaultResult` options that go with them. Delete the marked rules in `style.css`. Saved profiles are not touched. Drop `tests/unit/connection-manager-dialogs.test.js` and `tests/connection-manager-dialogs.e2e.js`. |
+| Rollback path | In `index.js`, remove the imports and calls of the three adapter functions and the tier, title and `defaultResult` options that go with them. Delete the marked rules in `style.css`. Saved profiles are not touched. Drop `tests/unit/connection-manager-dialogs.test.js` and `tests/connection-manager-dialogs.e2e.js`. |
 | Last reviewed | 2026-11-05, PR #870. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js` and `settings.html` - the Manage window for connection profiles
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`moveProfileToFolder()` exported; `sb:connection-profiles-changed` listener in `init()`; the Delete All picker, function and handler removed]; `public/scripts/extensions/connection-manager/settings.html` [the `#delete_all_connection_profiles` button removed]. |
+| Area | Deleting and moving several connection profiles. |
+| Divergence reason | Several profiles are deleted and moved in the shared Manage window, not in a picker of checkboxes, so SillyBunny drops Delete All. The window changes the saved profiles from outside the extension and needs the drop-down and details to redraw. |
+| Target seam | `public/scripts/sillybunny-manage/adapters/connection-profiles.js` (Delete, Move to Folder, Open). |
+| Adapter shape | `index.js` exports `moveProfileToFolder()` unchanged. A document listener in `init()` redraws the profile select, the details and the buttons, and emits `CONNECTION_PROFILE_LOADED(NONE)` when the event says the selected profile was cleared. Delete All has no button, handler or function. |
+| Protecting tests | `tests/unit/wave4-home-help-adapters-connections-fixes.test.js` (the listener); `tests/unit/sillybunny-manage-connection-profiles.test.js`; `tests/profile-qr-manage.e2e.js`; `tests/sillybunny-connections-layout.e2e.js`. |
+| Validation | 2026-12-16: the four tests above, root lint, `tests/unit/upstream-markers.test.js`. |
+| Rollback path | Remove the `export` of `moveProfileToFolder()` and the listener. Restore the Delete All button, `selectConnectionProfilesForDeletion()`, `deleteAllConnectionProfiles()` and the `delete_all_connection_profiles` handler from the commit before this entry. |
+| Last reviewed | 2026-12-16, bulk management (`bm/step6-profiles-qr`). |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/popup.js` and `public/css/popup.css` - shared dialog frame hook
@@ -4283,14 +4298,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/connection-manager/index.js` [`escapeHtml` import; `selectConnectionProfilesForDeletion()`; `deleteConnectionProfile()`; `deleteAllConnectionProfiles()`; `deleteButton`; `deleteAllButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`] |
+| File | `public/scripts/extensions/connection-manager/index.js` [`deleteConnectionProfile()`; `deleteButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`] |
 | Area | Connection Manager profile switching, Reload cancellation, delete events, and `/profile-genstream` fallback. |
-| Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, delete handlers emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, `/profile-genstream` fallback dropped `signal` and `onStop`, and profile deletion HTML escaping duplicated `utils.js`. |
+| Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, the delete handler emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, and `/profile-genstream` fallback dropped `signal` and `onStop`. |
 | Target seam | `public/scripts/extensions/connection-manager/profile-dirty-state.js`; `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; `public/scripts/utils.js`. |
-| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from delete helpers so events emit only when the active profile was removed, forward `signal` and `onStop` in `/profile-genstream` fallback, and reuse shared `escapeHtml` from `utils.js`. |
+| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from the delete helper so events emit only when the active profile was removed, and forward `signal` and `onStop` in `/profile-genstream` fallback. |
 | Protecting tests | `tests/unit/wave4-home-help-adapters-connections-fixes.test.js`; `tests/unit/connection-profile-kept-values-wiring.test.js`; `tests/unit/connection-profile-dirty-state-wiring.test.js`; `tests/unit/connection-profile-change-notice-wiring.test.js`; `tests/unit/connection-manager-dialogs.test.js`; `tests/startup-module-graph.test.js`. |
 | Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering settings save. |
-| Rollback path | Revert the marked `// SillyBunny:` blocks in `public/scripts/extensions/connection-manager/index.js` and restore local `escapeAttr`. No saved profile format changes. |
+| Rollback path | Revert the marked `// SillyBunny:` blocks in `public/scripts/extensions/connection-manager/index.js`. No saved profile format changes. |
 | Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
 | Owner | Built-in extensions and UI overhaul integrator. |
 

@@ -42,6 +42,8 @@ export const INTENDED = Object.freeze({
     'dialog.window.manage-lorebooks~selection-mode': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
     'dialog.window.manage-presets': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
     'dialog.window.manage-presets~selection-mode': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
+    'dialog.window.manage-profiles': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
+    'dialog.window.manage-profiles~selection-mode': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
     'home.welcome.first-run': [FIRST_RUN_ESCAPE],
     'home.welcome.first-run~import-page': [FIRST_RUN_ESCAPE],
     'home.welcome.first-run~persona-named': [FIRST_RUN_ESCAPE],
