@@ -39,7 +39,6 @@ async function createController(overrides = {}) {
         formatChatTokenEstimate: () => '',
         normalizeChatFileName: name => String(name ?? ''),
         formatChatTimestamp: () => '2026-11-27',
-        getChatFilesForContext: jest.fn(async () => []),
         invalidateChatFilesCache: jest.fn(),
         getChatUiContext: () => ({ hasChat: true, canBrowseChats: true, chatId: '' }),
         getBottomChatBarState: () => ({}),
