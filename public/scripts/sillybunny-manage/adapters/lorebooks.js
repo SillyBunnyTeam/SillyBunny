@@ -5,11 +5,10 @@ import { power_user } from '../../power-user.js';
 import { confirmActiveEditorLeave } from '../../sillybunny-editor/navigation.js';
 import { collectWorldInfoUsers } from '../../sillybunny-world-info-editor.js';
 import { getWorldInfoExportText } from '../../sillybunny-world-info-export.js';
-import { download } from '../../utils.js';
 import {
     METADATA_KEY, deleteWorldInfo, getWorldInfoEditorState, loadWorldInfo, openWorldInfoEditor, world_info, world_names,
 } from '../../world-info.js';
-import { createArchive, planArchiveNames } from '../../sillybunny-conversation/details/bulk-archive.js';
+import { downloadJsonFiles } from '../export-files.js';
 
 const CHANGE_EVENTS = [event_types.WORLDINFO_UPDATED, event_types.WORLDINFO_RENAMED, event_types.WORLDINFO_DELETED];
 
@@ -63,12 +62,6 @@ async function deleteBooks(keys) {
     return { done, failed };
 }
 
-/** Loaded when an export starts, so that nothing of the library is fetched at start-up. */
-async function loadJsZip() {
-    if (!globalThis.JSZip) await import('../../../lib/jszip.min.js');
-    return globalThis.JSZip;
-}
-
 async function exportBooks(keys) {
     const files = [];
     const failed = [];
@@ -82,13 +75,7 @@ async function exportBooks(keys) {
             failed.push(name);
         }
     }
-    if (files.length === 1) {
-        download(files[0].text, `${files[0].name}.json`, 'application/json');
-    } else if (files.length > 1) {
-        const names = planArchiveNames(files.map(file => ({ name: file.name, fallback: t`Lorebook` })), '.json');
-        const blob = await createArchive(await loadJsZip(), files.map((file, index) => ({ name: names[index], data: file.text })));
-        download(blob, `${t`Lorebooks`}.zip`, 'application/zip');
-    }
+    await downloadJsonFiles(files, { fallback: t`Lorebook`, archiveName: t`Lorebooks` });
     return { done: files.map(file => file.name), failed };
 }
 

@@ -2,7 +2,7 @@ import { createArchive, planArchiveNames } from '../sillybunny-conversation/deta
 import { download } from '../utils.js';
 
 /** Loaded when an export starts, so that nothing of the library is fetched at start-up. */
-async function loadJsZip() {
+export async function loadJsZip() {
     if (!globalThis.JSZip) await import('../../lib/jszip.min.js');
     return globalThis.JSZip;
 }

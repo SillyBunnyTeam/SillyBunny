@@ -9,6 +9,7 @@ import { SAFE_TOAST_OPTIONS } from '../constants.js';
 import { isConversationActive } from '../notifications.js';
 import { scheduleConversationListRender, scheduleInterfaceRefresh, scheduleTimelineRender } from '../render-scheduler.js';
 import { deleteMessagesInChat } from '../timeline-render.js';
+import { loadJsZip } from '../../sillybunny-manage/export-files.js';
 import { conversationData, getCardName } from './access.js';
 import { identityOf } from './actions.js';
 import {
@@ -35,14 +36,6 @@ const REMOVE_ATTACHMENTS_ALERT_BODY = 'Messages keep their text and any other at
 const OBJECT_URL_LIFETIME = 30_000;
 
 const toast = (kind, message) => globalThis.toastr?.[kind]?.(message, '', { ...SAFE_TOAST_OPTIONS });
-
-/** Loaded when a download starts, so that nothing of the library is fetched at startup or when the window opens. */
-async function loadJsZip() {
-    if (!globalThis.JSZip) {
-        await import('../../../lib/jszip.min.js');
-    }
-    return globalThis.JSZip;
-}
 
 function saveBlob(blob, fileName) {
     const url = URL.createObjectURL(blob);
