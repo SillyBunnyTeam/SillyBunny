@@ -13,6 +13,7 @@ Code lives under `public/scripts/`:
   `toggle-row.js`, `select-row.js`, `selection-mode.js`, `sheet-gestures.js`, `list-shell.js`,
   `side-panel.js`, `dialog-aside.js` and `adapters/`.
 - `sillybunny-action-menu.js`: `openActionMenu`, `openPopover`.
+- `sillybunny-manage/`: `collection-list.js`, `run-action.js`, `manage-window.js` and `adapters/`.
 
 Dialog CSS is in `public/css/sillybunny-theme.css`. Each exported function has a JSDoc block with
 its full option list; this page names the options a caller usually needs.
@@ -365,6 +366,45 @@ Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIG
   for code that must agree with the editor. `transitionItemSwitch` (default `true`) cross-fades the
   detail when the open item changes, and `escapeCloses` (default `true`) closes the detail on Escape;
   an editor inside a dialog that handles both itself sets them to `false`.
+
+## Manage Windows and the Collection List
+
+Rules: [Manage Window](DESIGN.md#manage-window) and [Selection Mode](DESIGN.md#selection-mode). The per-collection table is in
+[FEATURE-DESIGN-RULES.md](FEATURE-DESIGN-RULES.md#bulk-management).
+
+- **Adapter:** One collection is one adapter, plain data and actions with no DOM and no host:
+  - `id`, `title()`, `icon` (Font Awesome classes), `emptyTitle()`.
+  - `list()` gives `{ key, label, subtitle?, current?, selectable?, badge? }[]`. `current` marks the item in use
+    (`aria-current`, the selected fill). `selectable: false` keeps the item out of every action and out of Select All, and gives it no
+    remove button; `badge` is the mark on its row and the reason on its insensitive check.
+  - `subscribe?(onChange)` returns the unsubscribe function. The list reads the collection again when it fires.
+  - `open?(item)` is what pressing a row does; a result of `false` declines, and the window stays.
+  - `collectionCommands?()` gives the menu items of the header ⋮ (New, Import). The list does not read it; the host does, and a
+    window with none has no header ⋮.
+  - `actions` are `{ id, label, icon, danger?, remove?, confirm?(count), choose?(keys, { trigger, bounds }), run(keys, choice) }`.
+    `remove: true` marks the action that the remove button at the end of a row runs. `confirm(count)` gives
+    `{ text, confirmLabel }` for the one alert of the batch, and takes the count only, never a name. `choose` opens a picker
+    from the action's button inside `bounds` and answers the choice, or `null` to cancel. `run` answers `{ done, failed }`
+    (keys); a throw fails every item.
+- `createCollectionList({ adapter, root, header | headerSlots, actionBar, getQuery, report, bounds, onOpened })`
+  (`sillybunny-manage/collection-list.js`) builds the rows, Show More after 50, the selection mode and the remove buttons, and
+  returns `{ element, selection, refresh, render, destroy, total, visibleCount, isBusy }`. It imports no dialog frame, so a window or
+  a page mounts it the same way. The host calls `render()` when the search text changes, `refresh()` to read the collection again,
+  and reads `isBusy` in its `canClose`.
+  - A row has no ⋮. A secondary click, the Menu key, Shift+F10 and a long press select the row, because the list passes no
+    `openRowMenu` to selection mode.
+  - Select All and a range take every filtered key, also those behind Show More.
+- `runAction({ action, keys, trigger, bounds, setBusy, afterRun })` (`sillybunny-manage/run-action.js`) is the one path of a
+  bulk action and of a row's remove button: the choice, one alert with the count, `setBusy(true)`, the run, one toast for the
+  items that failed, `afterRun(outcome)` while the list is still locked, then `setBusy(false)`.
+- `openManageWindow(id)` (`sillybunny-manage/manage-window.js`) opens one window at a time through `openDialog({ tier: 'window' })`,
+  with a collapsed search, a header ⋮ only where the adapter has `collectionCommands()`, and a `canClose` that refuses while
+  the list is busy. A press on a row closes the window after `open()`. `adapters/index.js` maps an id to the loader of the module that
+  exports `createAdapter(id)`; `loadManageAdapter(id)` loads it on first use.
+- **Drop-down footer:** `createSelectRow` and `createProfileRow` take `manage: { id, label }`, which ends the picker's footer with
+  an item of that label and the `fa-list-check` icon. The window loads on first use through `importOrReport`, after the picker has
+  closed. A select marked `data-sb-manage="<id>"` and `data-sb-manage-label="<label>"` takes the same item when a generic adoption
+  builds its row.
 
 ## Side Panels
 

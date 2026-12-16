@@ -1,0 +1,4 @@
+/* Manage window and the collection list. The frame is the shared Window-tier dialog in sillybunny-theme.css; the box, rows and
+   buttons are the shared entity list in sillybunny-entity-list.css. */
+.sb-manage-row .ds-entity-row__avatar { display: grid; place-items: center; }
+.sb-manage-row__icon { color: var(--sb-muted-fg); }

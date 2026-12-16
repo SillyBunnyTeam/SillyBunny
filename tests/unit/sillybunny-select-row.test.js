@@ -28,6 +28,9 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () =>
     createSheetController: jest.fn(),
 }));
 
+const openManageWindow = jest.fn(async () => {});
+await jest.unstable_mockModule('../../public/scripts/sillybunny-manage/manage-window.js', () => ({ openManageWindow }));
+
 const { createSelectRow, createProfileRow } = await import('../../public/scripts/sillybunny-editor/select-row.js');
 const { closePicker } = await import('../../public/scripts/sillybunny-editor/picker.js');
 
@@ -82,6 +85,71 @@ function mount(options) {
 const pickerOptions = () => [...document.querySelectorAll('.sb-picker__list [role="option"]')];
 
 describe('createSelectRow', () => {
+    describe('the manage footer item', () => {
+        const footerItems = () => [...document.querySelectorAll('.sb-picker__footer-item')];
+
+        test('is the last footer item, with the list-check icon, and opens the Manage window of the collection', async () => {
+            const { trigger } = mount({
+                select: makeSelect(),
+                footer: [{ label: 'New', icon: 'fa-solid fa-plus', onSelect: jest.fn() }],
+                manage: { id: 'fake', label: 'Manage Widgets' },
+            });
+            trigger.click();
+            expect(footerItems().map(item => item.textContent)).toEqual(['New', 'Manage Widgets']);
+            const manage = footerItems().at(-1);
+            expect(manage.querySelector('i').className).toContain('fa-list-check');
+            manage.click();
+            await flush();
+            expect(openManageWindow).toHaveBeenCalledWith('fake');
+        });
+
+        test('closes the picker before the window opens, so two sheets never stack', async () => {
+            const { trigger } = mount({ select: makeSelect(), manage: { id: 'fake', label: 'Manage Widgets' } });
+            trigger.click();
+            let pickerWasOpen = null;
+            openManageWindow.mockImplementationOnce(async () => { pickerWasOpen = document.querySelector('.sb-picker__list') !== null; });
+            footerItems()[0].click();
+            await flush();
+            expect(pickerWasOpen).toBe(false);
+        });
+
+        test('a select marked data-sb-manage and data-sb-manage-label gets the item without an option', async () => {
+            const select = makeSelect();
+            select.dataset.sbManage = 'regex-presets';
+            select.dataset.sbManageLabel = 'Manage Regex Presets';
+            const { trigger } = mount({ select });
+            trigger.click();
+            expect(footerItems().map(item => item.textContent)).toEqual(['Manage Regex Presets']);
+            footerItems()[0].click();
+            await flush();
+            expect(openManageWindow).toHaveBeenCalledWith('regex-presets');
+        });
+
+        test('the option wins over the attributes, and a mark with no label adds no item', () => {
+            const select = makeSelect();
+            select.dataset.sbManage = 'from-attribute';
+            select.dataset.sbManageLabel = 'Manage Attribute';
+            const first = mount({ select, manage: { id: 'from-option', label: 'Manage Option' } });
+            first.trigger.click();
+            expect(footerItems().map(item => item.textContent)).toEqual(['Manage Option']);
+            first.destroy();
+            closePicker({ animate: false });
+
+            const bare = makeSelect();
+            bare.id = 'bare_select';
+            bare.dataset.sbManage = 'no-label';
+            const second = mount({ select: bare, field: 'bare' });
+            second.trigger.click();
+            expect(footerItems()).toHaveLength(0);
+        });
+
+        test('a profile row takes the same option', () => {
+            const { trigger } = createProfileRow({ select: makeSelect(), label: 'Profile', field: 'profile', manage: { id: 'profiles', label: 'Manage Profiles' } });
+            trigger.click();
+            expect(footerItems().map(item => item.textContent)).toEqual(['Manage Profiles']);
+        });
+    });
+
     test('profile rows omit the menu unless onMenu is supplied', () => {
         const withoutMenu = createProfileRow({ select: makeSelect(), label: 'Profile', field: 'profile' });
         expect(withoutMenu.menuButton).toBeNull();

@@ -1,0 +1,34 @@
+/** @jest-environment jsdom */
+/* global globalThis */
+/* eslint-disable playwright/no-standalone-expect -- Jest/jsdom assertions. */
+import { jest, describe, test, expect, beforeEach } from '@jest/globals';
+
+const { loadManageAdapter } = await import('../../public/scripts/sillybunny-manage/adapters/index.js');
+
+beforeEach(() => {
+    globalThis.toastr = { error: jest.fn() };
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+describe('the Manage adapter registry', () => {
+    test('maps an id to a loader that imports the adapter on first use', async () => {
+        const createAdapter = jest.fn(id => ({ id, title: () => id }));
+        const loader = jest.fn(async () => ({ createAdapter }));
+        const adapter = await loadManageAdapter('presets:kobold', { 'presets:kobold': loader });
+        expect(loader).toHaveBeenCalledTimes(1);
+        expect(createAdapter).toHaveBeenCalledWith('presets:kobold');
+        expect(adapter.id).toBe('presets:kobold');
+    });
+
+    test('gives nothing for an id that is not registered, and imports nothing', async () => {
+        expect(await loadManageAdapter('nobody', {})).toBeUndefined();
+        expect(globalThis.toastr.error).not.toHaveBeenCalled();
+    });
+
+    test('reports a module that does not load once, and gives nothing', async () => {
+        const failure = new Error('offline');
+        const adapter = await loadManageAdapter('broken', { broken: async () => { throw failure; } });
+        expect(adapter).toBeUndefined();
+        expect(globalThis.toastr.error).toHaveBeenCalledTimes(1);
+    });
+});
