@@ -3,6 +3,7 @@ import { debounce_timeout } from '../constants.js';
 import { loadStylesheetAsync } from '../dynamic-styles.js';
 import { t } from '../i18n.js';
 import { isIOSWebKitPlatform, keepTextareaFocusOnPress } from '../mobile-send-button.js';
+import { isVisibleFocusTarget } from '../sillybunny-editor/selection-mode.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, isCoarseTouchDevice } from '../sillybunny-editor/touch-focus.js';
 import { shouldSendOnEnter } from '../RossAscends-mods.js';
 import { debounce, flashHighlight } from '../utils.js';
@@ -385,30 +386,6 @@ function isComposerEmojiButtonHidden() {
     return button instanceof HTMLElement && getComputedStyle(button).display === 'none';
 }
 
-/**
- * Opens the emoji chooser for the composer entry. The entry's selection is read first, because the chooser takes the focus.
- * @param {HTMLElement} trigger The Emoji button, or the "+" button when the Emoji button is not drawn.
- * @param {{ fromEntry?: boolean }} [options] `fromEntry`: the shortcut opened it, so a chooser that closes without a pick gives the focus back to the entry and not to the button.
- */
-function isVisibleFocusTarget(element) {
-    if (!(element instanceof HTMLElement) || !element.isConnected || element.hasAttribute('data-sb-menu-only')) {
-        return false;
-    }
-    for (let node = element; node instanceof HTMLElement; node = node.parentElement) {
-        if (node.hidden) {
-            return false;
-        }
-        const style = getComputedStyle(node);
-        if (style.display === 'none' || style.visibility === 'hidden') {
-            return false;
-        }
-    }
-    if (document.body?.getClientRects?.().length > 0 && element.getClientRects().length === 0) {
-        return false;
-    }
-    return true;
-}
-
 function resolveSelectionFocusTarget(target) {
     if (!(target instanceof HTMLElement)) {
         return null;
@@ -435,6 +412,11 @@ function resolveSelectionFocusTarget(target) {
     return null;
 }
 
+/**
+ * Opens the emoji chooser for the composer entry. The entry's selection is read first, because the chooser takes the focus.
+ * @param {HTMLElement} trigger The Emoji button, or the "+" button when the Emoji button is not drawn.
+ * @param {{ fromEntry?: boolean }} [options] `fromEntry`: the shortcut opened it, so a chooser that closes without a pick gives the focus back to the entry and not to the button.
+ */
 async function openComposerEmojiChooser(trigger, { fromEntry = false } = {}) {
     const input = document.getElementById(CHROME_IDS.input);
     if (!(input instanceof HTMLTextAreaElement) || input.disabled) {

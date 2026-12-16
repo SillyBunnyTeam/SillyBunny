@@ -198,6 +198,43 @@ test.describe('conversation timeline', () => {
         expect(await selectedIds(page)).toEqual(['sel-2', 'sel-3', 'sel-4', 'sel-5', 'sel-6', 'sel-7', 'sel-8', 'sel-9', 'sel-10', 'sel-11']);
     });
 
+    // WebKit answers a style read from the old style while a stylesheet of the head is loading, so a toolbar that was shown a moment ago still reads
+    // `display: none` until the boxes are read. Selection mode gives the focus back to the menu button of the message, which it picks in the same turn.
+    test('Cancel gives the focus back to the menu button of the message while a stylesheet is still loading and its toolbar was just shown', { tag: '@engines' }, async ({ page, baseURL }) => {
+        await openConversation(page, baseURL);
+        let release = () => {};
+        const held = new Promise((resolve) => { release = resolve; });
+        await page.route('**/css/held-by-the-test.css*', async (route) => {
+            await held;
+            await route.fulfill({ contentType: 'text/css', body: '' });
+        });
+        await page.evaluate(() => {
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = '/css/held-by-the-test.css';
+            document.head.append(link);
+        });
+        try {
+            await page.evaluate(async () => {
+                const { runConversationAction } = await import('/scripts/sillybunny-conversation/chrome.js');
+                const toolbar = document.querySelector('.sb-conversation-message[data-message-id="sel-4"] .sb-conversation-message-actions');
+                // The toolbar is hidden, its boxes are read, and it is shown again before the action runs, which is the style that the engine has not applied yet.
+                toolbar.style.display = 'none';
+                toolbar.getClientRects();
+                toolbar.style.display = '';
+                await runConversationAction('select-message', { messageId: 'sel-4' }, toolbar.querySelector('[data-sb-conversation-action="select-message"]'));
+            });
+            await expect(page.locator('#sheld')).toHaveAttribute('data-selection-mode', 'true');
+
+            await page.locator('#sb_conversation_selection_header .sb-selection-cancel').click();
+
+            await expect(page.locator('#sheld')).toHaveAttribute('data-selection-mode', 'false');
+            await expect(row(page, 4).locator('.sb-conversation-message-menu')).toBeFocused();
+        } finally {
+            release();
+        }
+    });
+
     test('with Select Following Messages on Delete off, a click toggles a message, Shift-click takes a range, and Select All takes every message', async ({ page, baseURL }) => {
         await openConversation(page, baseURL, { selectToEnd: false });
         await chooseFromMessageMenu(page, 2, 'Select Message');

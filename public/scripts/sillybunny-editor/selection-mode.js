@@ -34,7 +34,13 @@ function normalizeKeys(keys) {
     return values.map(normalizeKey).filter(key => key !== null);
 }
 
-function isVisibleFocusTarget(element) {
+/**
+ * Whether a control can take the focus: it is in the page, has boxes and is not hidden by its own style or its ancestors'.
+ * Conversation Mode picks the control that selection mode gives the focus back to with the same check.
+ * @param {unknown} element
+ * @returns {boolean}
+ */
+export function isVisibleFocusTarget(element) {
     if (!(element instanceof HTMLElement) || !element.isConnected || element.hasAttribute('data-sb-menu-only')) {
         return false;
     }

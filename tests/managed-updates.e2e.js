@@ -8,6 +8,7 @@ import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { showToasts } from './helpers/maintainer-server.js';
 import { DESKTOP, matrixViewports } from './helpers/matrix.js';
 import { readTextContrast, TEXT_CONTRAST } from './helpers/page-contrast.js';
+import { pauseClockSoon } from './helpers/page-clock.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_MESSAGE_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
 
@@ -55,22 +56,54 @@ const openMenu = async (page, key) => {
     await expect(page.getByRole('menu')).toBeVisible();
 };
 const menuLabels = page => page.getByRole('menuitem').allTextContents();
+/** Waits until the app has taken in the answer of every read of the status that it sent, which is when the cards that an answer changes are made. */
+const statusTaken = (page, options) => expect.poll(
+    () => page.evaluate(() => window.qaStatusReads.sent > 0 && window.qaStatusReads.sent === window.qaStatusReads.taken),
+    { message: 'the app took in every answer of the status', ...options },
+).toBe(true);
+
+/**
+ * Runs a step that starts Restore, and returns when the app has read what it makes again before Home shows the card back: the
+ * library, the groups, the picture of the card, the recent chats and the status. The waits start before the step, and the test's
+ * own limit bounds them, so a slow server does not fail the check of the card that follows.
+ * @param {import('@playwright/test').Page} page
+ * @param {() => Promise<unknown>} step
+ */
+async function restoring(page, step) {
+    const answered = (method, path) => page.waitForResponse(response => response.request().method() === method && new URL(response.url()).pathname === path);
+    const chain = Promise.all([
+        answered('POST', '/api/characters/all'),
+        answered('POST', '/api/groups/all'),
+        answered('GET', `/characters/${REISEN}`),
+        answered('POST', '/api/chats/recent'),
+        answered('GET', '/api/sillybunny/managed-content/status'),
+    ]);
+    chain.catch(() => {});
+    await step();
+    await chain;
+}
 
 /**
  * Starts the app on Home with a library and a managed content server that the test makes up, in memory. The status
  * the server answers with and the requests it receives are the test's; no file of the data root is read or written.
+ * Without `statusHeld` it returns once the app has read the first answer, so the cards are the ones that answer makes.
  * @param {import('@playwright/test').Page} page
  * @param {object} options
  * @param {string[]} options.library The avatars of the cards in the library.
  * @param {Record<string, object>} [options.status] Per bundled filename, what the status says beyond a current file.
  * @param {Record<string, string>} [options.accountStorage]
  * @param {number} [options.statusDelay] How long the server takes to answer the status, in milliseconds.
+ * @param {boolean} [options.statusHeld] Whether the server holds every read of the status until `world.releaseStatus()`. Home is then
+ *   on screen with no answer, which is how the app starts when the server is slow.
+ * @param {boolean} [options.statusFirst] Whether the template of Home is held until the app has taken in the first answer, so the render
+ *   that makes the cards has it.
  * @param {boolean} [options.statusFails] Whether the status route refuses every read.
  * @param {boolean} [options.statusEmpty] Whether the status lists no file, which is what a server with no managed content sends.
  * @param {string} [options.theme] The name of a bundled theme to copy into the settings, as if the user had picked it.
  * @param {object[]} [options.recent] What the server lists as Recent Chats, one entry per row.
  */
-async function boot(page, { library, status = {}, accountStorage = {}, statusDelay = 0, statusFails = false, statusEmpty = false, theme = null, recent = null }) {
+async function boot(page, { library, status = {}, accountStorage = {}, statusDelay = 0, statusHeld = false, statusFirst = false, statusFails = false, statusEmpty = false, theme = null, recent = null }) {
+    let release = () => {};
     const world = {
         library: new Set(library),
         status: new Map(Object.entries(status)),
@@ -82,8 +115,17 @@ async function boot(page, { library, status = {}, accountStorage = {}, statusDel
         statusDelay,
         statusReads: 0,
         statusAnswers: 0,
+        /** What a read waits for before it is answered. */
+        statusHold: Promise.resolve(),
+        holdStatus() {
+            this.statusHold = new Promise((resolve) => { release = resolve; });
+        },
+        releaseStatus() {
+            release();
+        },
     };
     const statusOf = filename => ({ status: 'current', updateAvailable: false, ...world.status.get(filename) });
+    if (statusHeld) world.holdStatus();
 
     // Counts how often the card of Reisen is put into the page, which tells a render that made the cards twice from one that made them once.
     await page.addInitScript(() => {
@@ -97,6 +139,41 @@ async function boot(page, { library, status = {}, accountStorage = {}, statusDel
             }).observe(document.body, { childList: true, subtree: true });
         }, { once: true });
     });
+    // Counts the reads of the status that the app sends and the ones it has taken in. The cards that an answer changes are made again in
+    // the same task as the app takes the answer in, so a page with as many answers as reads has the cards of the last answer.
+    // The request is sent without the timeout of the app, because a test that holds a read must not have the app give it up as an answer.
+    await page.addInitScript(() => {
+        window.qaStatusReads = { sent: 0, taken: 0 };
+        const send = window.fetch;
+        window.fetch = async function fetchStatus(input, init) {
+            if (!String(input?.url ?? input).includes('/managed-content/status')) {
+                return send.call(this, input, init);
+            }
+            window.qaStatusReads.sent += 1;
+            let response;
+            try {
+                response = await send.call(this, input, { ...init, signal: undefined });
+            } catch (error) {
+                window.qaStatusReads.taken += 1;
+                throw error;
+            }
+            const json = response.json.bind(response);
+            response.json = async () => {
+                try {
+                    return await json();
+                } finally {
+                    window.qaStatusReads.taken += 1;
+                }
+            };
+            return response;
+        };
+    });
+    if (statusFirst) {
+        await page.route('**/scripts/templates/sillybunnyHome.html*', async (route) => {
+            await statusTaken(page, { timeout: STARTUP_TIMEOUT });
+            await route.fallback();
+        });
+    }
     await installFixtureChats(page);
     for (const avatar of library) {
         registerFixtureChat(page, { avatar, name: NAMES[avatar] ?? avatar, chat: `qa-${avatar}` });
@@ -121,6 +198,7 @@ async function boot(page, { library, status = {}, accountStorage = {}, statusDel
         world.statusReads += 1;
         // The answer describes the files as they are when the read arrives, and the server takes its time to send it.
         const body = { items: world.statusEmpty ? [] : FIXTURE_ITEMS.map(item => ({ ...item, ...statusOf(item.filename) })) };
+        await world.statusHold;
         await new Promise(resolve => setTimeout(resolve, world.statusDelay));
         world.statusAnswers += 1;
         if (world.statusFails) return route.fulfill({ status: 500, json: { error: 'status_failed' } });
@@ -151,15 +229,11 @@ async function boot(page, { library, status = {}, accountStorage = {}, statusDel
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: STARTUP_TIMEOUT });
     await expect(page.locator(HOME)).toBeAttached({ timeout: STARTUP_TIMEOUT });
     await showToasts(page);
+    // The first render waits a short time for the first answer. A slower answer replaces the cards, and a menu that is opened
+    // before that holds the replacement back, so a read of the cards is made once the answer is in.
+    if (!statusHeld) await statusTaken(page, { timeout: STARTUP_TIMEOUT });
     return world;
 }
-
-/** More than the first render of Home may wait, so a render that waits for it cannot be missed. */
-const SLOW_STATUS = 3000;
-/** Well within the time that the first render waits. */
-const FAST_STATUS = 100;
-/** After the time that the first render waits, so the first answer comes after the cards were made. */
-const LATE_STATUS = 700;
 
 /** Records every source that a picture of a card is given, from the page's first script, so one that is replaced a moment later is still seen. Read it from `window.qaCardSources`. */
 const recordCardSources = page => page.addInitScript(() => {
@@ -198,11 +272,23 @@ const recordRowSources = page => page.addInitScript(() => {
     }, { once: true });
 });
 
-/** Marks the card of Reisen in the page, so a test can tell whether Home made the cards again. */
 /** Lets the page run for a while, where the test asserts that something does not happen. */
 const settle = (page, milliseconds) => page.evaluate(wait => new Promise((resolve) => { setTimeout(resolve, wait); }), milliseconds);
+/** Marks the card of Reisen in the page, so a test can tell whether Home made the cards again. */
 const markCard = page => cardOf(page, 'assistant-reisen').evaluate(card => card.setAttribute('data-qa-made', '1'));
 const cardMark = page => page.evaluate(() => document.querySelector('#chat > .welcomePanel .sbHomeCard[data-sb-home-key="assistant-reisen"]')?.getAttribute('data-qa-made') ?? null);
+const markPanel = page => page.evaluate(() => document.querySelector('#chat > .welcomePanel')?.setAttribute('data-qa-made', '1'));
+const panelMark = page => page.evaluate(() => document.querySelector('#chat > .welcomePanel')?.getAttribute('data-qa-made') ?? null);
+
+/**
+ * Waits until Home was rendered again after `markPanel`, and until the dialog that the step closed is gone. A card menu that is
+ * read before that shows the cards of the old panel. A menu that is opened holds the replacement of the cards back, and so does
+ * a dialog that is still closing, so the wait opens no menu and a status answer comes after it (`statusTaken`).
+ */
+async function homeRendered(page) {
+    await expect.poll(() => panelMark(page), { message: 'Home was rendered again' }).toBeNull();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+}
 
 const EDITED = { status: 'modified', updateAvailable: true, version: 2 };
 const DELETED = { status: 'deleted', updateAvailable: false };
@@ -236,10 +322,10 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
             test('puts the bundled card back and renders Home again with the card usable', async ({ page }) => {
                 const world = await boot(page, { library: [TEWI], status: { [REISEN]: DELETED }, accountStorage: REISEN_DELETED_ACCOUNT });
 
-                await restoreOf(page).click();
+                await restoring(page, () => restoreOf(page).click());
 
                 const reisen = cardOf(page, 'assistant-reisen');
-                await expect(reisen.locator('.sbHomeCardOpen')).toBeEnabled();
+                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
                 await expect(reisen.locator('.sbHomeFootButton')).toHaveCount(2);
                 await expect(reisen.locator('.sbHomeFootButton').first()).toBeEnabled();
                 await expect(restoreOf(page)).toHaveCount(0);
@@ -256,9 +342,9 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await expect(reisen.locator('.sbHomeFootButton', { hasText: /New Chat|Temporary Chat/ })).toHaveCount(0);
                 await expect(reisen.locator('.sbHomeCardOpen')).toBeDisabled();
 
-                await restoreOf(page).click();
+                await restoring(page, () => restoreOf(page).click());
 
-                await expect(reisen.locator('.sbHomeCardOpen')).toBeEnabled();
+                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
                 await expect(reisen.locator('.sbHomeFootButton')).toHaveText(['Start New Chat', 'Temporary Chat']);
                 expect(world.requests).toEqual([{ action: 'restore', filename: REISEN }]);
             });
@@ -266,7 +352,7 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
             test('shows no message of its own, because the card coming back is the answer', async ({ page }) => {
                 await boot(page, { library: [TEWI], status: { [REISEN]: DELETED }, accountStorage: REISEN_DELETED_ACCOUNT });
 
-                await restoreOf(page).click();
+                await restoring(page, () => restoreOf(page).click());
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
 
                 await expectNoToast(page.locator(TOAST_MESSAGE_SELECTOR).filter({ hasText: /Reisen|backup/ }));
@@ -276,7 +362,7 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await boot(page, { library: [TEWI], status: { [REISEN]: DELETED }, accountStorage: REISEN_DELETED_ACCOUNT });
                 await restoreOf(page).focus();
 
-                await page.keyboard.press('Enter');
+                await restoring(page, () => page.keyboard.press('Enter'));
 
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeFootButton').first()).toBeFocused();
@@ -305,7 +391,7 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await expect(failureToast(page)).toBeVisible();
                 delete world.refuse.restore;
 
-                await restoreOf(page).click();
+                await restoring(page, () => restoreOf(page).click());
 
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
                 expect(world.requests.map(request => request.action)).toEqual(['restore', 'restore']);
@@ -315,7 +401,7 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 const world = await boot(page, { library: [TEWI], status: { [REISEN]: DELETED } });
                 await expect(restoreOf(page)).toBeVisible();
 
-                await restoreOf(page).click();
+                await restoring(page, () => restoreOf(page).click());
 
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
                 expect(world.requests).toEqual([{ action: 'restore', filename: REISEN }]);
@@ -378,14 +464,17 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 const world = await boot(page, { library: [REISEN, TEWI], status: { [REISEN]: EDITED } });
                 await openMenu(page, 'assistant-reisen');
                 await page.getByRole('menuitem', { name: 'Update Available' }).click();
+                await markPanel(page);
 
                 await alertOf(page).getByRole('button', { name: 'Update' }).click();
 
                 await expect(hosts(page)).toHaveCount(0);
-                expect(world.requests).toEqual([{ action: 'apply', filename: REISEN }]);
                 await expect(updatedToast(page)).toHaveText('Updated Reisen. A backup of your version was kept.');
                 await expect(updatedToast(page)).not.toHaveAttribute('data-sb-copy-placeholder', 'true');
-                await expect.poll(() => labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation']);
+                expect(world.requests).toEqual([{ action: 'apply', filename: REISEN }]);
+                await homeRendered(page);
+                await statusTaken(page);
+                expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation']);
                 expect(await stored(page, DISMISSED_KEY)).toBeNull();
                 await expectNoToast(failureToast(page));
             });
@@ -444,7 +533,7 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 const world = await boot(page, { library: [REISEN, TEWI], status: { [REISEN]: EDITED } });
                 await openMenu(page, 'assistant-reisen');
                 await page.getByRole('menuitem', { name: 'Update Available' }).click();
-                world.statusDelay = SLOW_STATUS;
+                world.holdStatus();
                 const answers = world.statusAnswers;
                 await markCard(page);
 
@@ -452,10 +541,10 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await expect(updatedToast(page)).toBeVisible();
 
                 // The status that was read before the update still says that the file is edited, so the cards that replace the marked one
-                // show the update as applied only when Home does not wait for the read that would correct it, which is still unanswered.
+                // show the update as applied only when Home does not wait for the read that would correct it, which the server holds.
                 // The wait opens no menu, because an open menu holds the replacement of the cards back.
                 await expect.poll(() => cardMark(page)).toBeNull();
-                expect(world.statusAnswers, 'the cards were made again after the slow status was answered').toBe(answers);
+                expect(world.statusAnswers, 'the cards were made again after the held status was answered').toBe(answers);
                 expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation']);
             });
 
@@ -479,13 +568,15 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await page.evaluate(() => {
                     Object.defineProperty(document.getElementById('chat'), 'scrollTop', { configurable: true, get() { throw new Error('QA render failure'); } });
                 });
+                // The app notes a render that failed after the change went through, and that ends the action.
+                const noted = page.waitForEvent('console', message => message.text().includes('Could not show the change of the bundled assistant'));
 
                 await alertOf(page).getByRole('button', { name: 'Update' }).click();
 
                 await expect(updatedToast(page)).toBeVisible();
                 await expect(hosts(page)).toHaveCount(0);
                 expect(world.requests).toEqual([{ action: 'apply', filename: REISEN }]);
-                await settle(page, 300);
+                await noted;
                 await expectNoToast(failureToast(page));
                 expect(unhandled).toEqual([]);
             });
@@ -494,10 +585,14 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 const world = await boot(page, { library: [REISEN, TEWI], status: { [REISEN]: EDITED } });
                 await openMenu(page, 'assistant-reisen');
                 await page.getByRole('menuitem', { name: 'Update Available' }).click();
+                await markPanel(page);
 
                 await alertOf(page).getByRole('button', { name: 'Keep Mine' }).click();
 
                 await expect(hosts(page)).toHaveCount(0);
+                // Home is rendered again with the kept version, and a menu read before that shows the cards of the old panel.
+                await homeRendered(page);
+                await statusTaken(page);
                 expect(world.requests).toEqual([]);
                 expect(JSON.parse(await stored(page, DISMISSED_KEY))).toEqual({ [REISEN]: 2 });
                 expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation']);
@@ -510,8 +605,10 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
 
                 world.status.set(REISEN, { ...EDITED, version: 3 });
                 await renderHome(page);
+                // The cards of the render are made from the status that was known, and the answer that follows replaces them.
+                await statusTaken(page);
 
-                await expect.poll(() => labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
+                expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
             });
 
             test('keeps only the file that it was kept for', async ({ page }) => {
@@ -562,12 +659,19 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await openMenu(page, 'assistant-reisen');
                 await page.getByRole('menuitem', { name: 'Update Available' }).click();
                 world.status.set(REISEN, { status: 'current', updateAvailable: false });
+                world.holdStatus();
+                await markPanel(page);
 
                 await alertOf(page).getByRole('button', { name: 'Update' }).click();
 
                 await expect(failureToast(page)).toBeVisible();
                 await expectNoToast(updatedToast(page));
-                await expect.poll(() => labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation']);
+                // The failed update renders Home again. The cards of that render still offer the update, and the status that it reads takes
+                // the offer away. The answer is held until the alert is gone, because a dialog that is open holds the new cards back.
+                await homeRendered(page);
+                world.releaseStatus();
+                await statusTaken(page);
+                expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation']);
             });
         });
 
@@ -604,8 +708,10 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
 
                 await renderHome(page);
 
+                // The cards of the render offer the update from the status that was known, before and after the read fails.
                 expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
-                await expect.poll(() => world.statusAnswers).toBeGreaterThan(1);
+                await statusTaken(page);
+                expect(world.statusAnswers).toBeGreaterThan(1);
                 expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
             });
 
@@ -613,6 +719,7 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await boot(page, { library: [REISEN, TEWI] });
                 await page.route('**/api/sillybunny/managed-content/status', route => route.fulfill({ json: { items: [] } }));
                 await renderHome(page);
+                await statusTaken(page);
 
                 expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation']);
             });
@@ -625,26 +732,29 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 world.status.set(REISEN, EDITED);
 
                 await renderHome(page);
+                // The cards of the render are made from the status that was known, and the answer that follows replaces them.
+                await statusTaken(page);
 
-                await expect.poll(() => world.statusReads).toBeGreaterThan(reads);
-                await expect.poll(() => labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
+                expect(world.statusReads).toBeGreaterThan(reads);
+                expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
             });
 
             test('is waited for by the first render of Home only briefly, and a slow answer replaces the cards when it arrives', async ({ page }) => {
-                const world = await boot(page, { library: [REISEN, TEWI], status: { [REISEN]: EDITED }, statusDelay: SLOW_STATUS });
+                const world = await boot(page, { library: [REISEN, TEWI], status: { [REISEN]: EDITED }, statusHeld: true });
 
-                // Home is on screen while the server is still thinking, so the first render did not wait for all of it.
+                // Home is on screen while the server holds the answer, so the first render did not wait for all of it.
                 expect(world.statusAnswers).toBe(0);
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
-                await expect.poll(() => world.statusAnswers).toBe(1);
+                world.releaseStatus();
+                await statusTaken(page);
 
-                await expect.poll(() => labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
+                expect(world.statusAnswers).toBe(1);
+                expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
             });
 
-            test('makes the cards once when the first answer comes within that time, so they never show without their offers', async ({ page }) => {
-                await boot(page, { library: [REISEN, TEWI], status: { [REISEN]: EDITED }, statusDelay: FAST_STATUS });
+            test('makes the cards once when the first answer is in before they are made, so they never show without their offers', async ({ page }) => {
+                await boot(page, { library: [REISEN, TEWI], status: { [REISEN]: EDITED }, statusFirst: true });
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
-                await settle(page, 800);
 
                 expect(await page.evaluate(() => window.qaCardMounts)).toBe(1);
                 expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
@@ -652,10 +762,11 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
 
             for (const [what, options] of [['is empty', { statusEmpty: true }], ['lists files that all need nothing', {}]]) {
                 test(`does not make the cards again when the first answer comes late and ${what}`, async ({ page }) => {
-                    await boot(page, { library: [REISEN, TEWI], statusDelay: LATE_STATUS, ...options });
+                    const world = await boot(page, { library: [REISEN, TEWI], statusHeld: true, ...options });
                     await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
 
-                    await settle(page, LATE_STATUS + 600);
+                    world.releaseStatus();
+                    await statusTaken(page);
 
                     // The first answer came after the first render, but it changes nothing that a card shows, so a press or a menu click is not lost to a new card.
                     expect(await page.evaluate(() => window.qaCardMounts)).toBe(1);
@@ -664,39 +775,35 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
 
             test('does not make the cards again when only a file that Home never acts on changes', async ({ page }) => {
                 const world = await boot(page, { library: [REISEN, TEWI] });
-                world.statusDelay = LATE_STATUS;
+                world.holdStatus();
                 world.status.set(SPRITES, EDITED);
                 world.status.set(WORLD, EDITED);
                 await renderHome(page);
                 const mounts = await page.evaluate(() => window.qaCardMounts);
 
-                await expect.poll(() => world.statusAnswers).toBeGreaterThan(1);
-                await settle(page, 600);
+                world.releaseStatus();
+                await statusTaken(page);
 
                 expect(await page.evaluate(() => window.qaCardMounts)).toBe(mounts);
             });
 
             test('never holds up a later render of Home, whatever the server takes', async ({ page }) => {
+                // The clock of the page follows real time until it is paused. A render that waits, even for the short time of the first one,
+                // then waits for a timer that never fires, which a render that waits for no timer does not.
+                await page.clock.install();
                 const world = await boot(page, { library: [REISEN, TEWI] });
-                const timeRender = async () => {
-                    const started = Date.now();
-                    await renderHome(page);
-                    return Date.now() - started;
-                };
-                const quick = Math.min(await timeRender(), await timeRender());
-                world.statusDelay = SLOW_STATUS;
+                await pauseClockSoon(page);
+                world.holdStatus();
 
-                const slow = await timeRender();
+                const gaveUp = new Promise((resolve) => { setTimeout(resolve, 10_000, 'a render that waited'); });
+                expect(await Promise.race([renderHome(page).then(() => 'a render that did not wait'), gaveUp])).toBe('a render that did not wait');
 
-                // A render that waited at all, even for the short time of the first one, would take longer by that time.
-                expect(slow - quick, `a render took ${slow} ms with a slow status and ${quick} ms with a fast one`).toBeLessThan(150);
-                expect(slow, 'the render waited for the status').toBeLessThan(SLOW_STATUS / 2);
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
             });
 
             test('shows the last known offers at once on a later render, and not the empty cards of a first one', async ({ page }) => {
                 const world = await boot(page, { library: [REISEN, TEWI], status: { [REISEN]: EDITED } });
-                world.statusDelay = SLOW_STATUS;
+                world.holdStatus();
 
                 await renderHome(page);
 
@@ -705,31 +812,33 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
 
             test('replaces the cards of a later render when the answer differs, and not when it is the same', async ({ page }) => {
                 const world = await boot(page, { library: [REISEN, TEWI] });
-                world.statusDelay = 600;
+                world.holdStatus();
                 await renderHome(page);
                 await markCard(page);
-                await expect.poll(() => world.statusAnswers).toBeGreaterThan(1);
-                await settle(page, 800);
+                world.releaseStatus();
+                await statusTaken(page);
                 expect(await cardMark(page), 'the cards were made again for the same status').toBe('1');
 
                 world.status.set(REISEN, EDITED);
+                world.holdStatus();
                 await renderHome(page);
                 await markCard(page);
+                world.releaseStatus();
 
-                await expect.poll(() => cardMark(page), 'the cards were not made again for a new status').toBeNull();
+                await expect.poll(() => cardMark(page), { message: 'the cards were not made again for a new status' }).toBeNull();
                 expect(await labelsOfOpenMenu(page, 'assistant-reisen')).toEqual(['New Chat in Conversation', 'Update Available']);
             });
 
             test('does not replace the cards while a menu is open, and does once it is closed', async ({ page }) => {
                 const world = await boot(page, { library: [REISEN, TEWI] });
-                world.statusDelay = 800;
+                world.holdStatus();
                 world.status.set(REISEN, EDITED);
                 await renderHome(page);
-                const answers = world.statusAnswers;
                 await markCard(page);
                 await openMenu(page, 'assistant-tewi');
 
-                await expect.poll(() => world.statusAnswers).toBeGreaterThan(answers);
+                world.releaseStatus();
+                await statusTaken(page);
                 await settle(page, 700);
 
                 await expect(page.getByRole('menu')).toBeVisible();
@@ -744,13 +853,13 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await openMenu(page, 'assistant-reisen');
                 await page.getByRole('menuitem', { name: 'Update Available' }).click();
                 await expect(alertOf(page)).toBeVisible();
-                world.statusDelay = 300;
+                world.holdStatus();
                 world.status.set(TEWI, EDITED);
-                const answers = world.statusAnswers;
                 await renderHome(page);
                 await markCard(page);
 
-                await expect.poll(() => world.statusAnswers).toBeGreaterThan(answers);
+                world.releaseStatus();
+                await statusTaken(page);
                 await settle(page, 700);
 
                 await expect(alertOf(page)).toBeVisible();
@@ -764,12 +873,13 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
 
             test('keeps the focus on the control of a card that is made again', async ({ page }) => {
                 const world = await boot(page, { library: [REISEN, TEWI] });
-                world.statusDelay = 800;
+                world.holdStatus();
                 world.status.set(REISEN, EDITED);
                 await renderHome(page);
                 await markCard(page);
                 await cardOf(page, 'assistant-tewi').locator('.sbHomeFootButton').first().focus();
 
+                world.releaseStatus();
                 await expect.poll(() => cardMark(page)).toBeNull();
 
                 await expect(cardOf(page, 'assistant-tewi').locator('.sbHomeFootButton').first()).toBeFocused();
