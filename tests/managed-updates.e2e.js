@@ -56,13 +56,32 @@ const openMenu = async (page, key) => {
     await expect(page.getByRole('menu')).toBeVisible();
 };
 const menuLabels = page => page.getByRole('menuitem').allTextContents();
-/** The card that Restore brings back is made after the app reads the library, the groups and the picture again, which are requests of the real server. */
-const RESTORE_TIMEOUT = 30_000;
 /** Waits until the app has taken in the answer of every read of the status that it sent, which is when the cards that an answer changes are made. */
 const statusTaken = (page, options) => expect.poll(
     () => page.evaluate(() => window.qaStatusReads.sent > 0 && window.qaStatusReads.sent === window.qaStatusReads.taken),
     { message: 'the app took in every answer of the status', ...options },
 ).toBe(true);
+
+/**
+ * Runs a step that starts Restore, and returns when the app has read what it makes again before Home shows the card back: the
+ * library, the groups, the picture of the card, the recent chats and the status. The waits start before the step, and the test's
+ * own limit bounds them, so a slow server does not fail the check of the card that follows.
+ * @param {import('@playwright/test').Page} page
+ * @param {() => Promise<unknown>} step
+ */
+async function restoring(page, step) {
+    const answered = (method, path) => page.waitForResponse(response => response.request().method() === method && new URL(response.url()).pathname === path);
+    const chain = Promise.all([
+        answered('POST', '/api/characters/all'),
+        answered('POST', '/api/groups/all'),
+        answered('GET', `/characters/${REISEN}`),
+        answered('POST', '/api/chats/recent'),
+        answered('GET', '/api/sillybunny/managed-content/status'),
+    ]);
+    chain.catch(() => {});
+    await step();
+    await chain;
+}
 
 /**
  * Starts the app on Home with a library and a managed content server that the test makes up, in memory. The status
@@ -303,10 +322,10 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
             test('puts the bundled card back and renders Home again with the card usable', async ({ page }) => {
                 const world = await boot(page, { library: [TEWI], status: { [REISEN]: DELETED }, accountStorage: REISEN_DELETED_ACCOUNT });
 
-                await restoreOf(page).click();
+                await restoring(page, () => restoreOf(page).click());
 
                 const reisen = cardOf(page, 'assistant-reisen');
-                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled({ timeout: RESTORE_TIMEOUT });
+                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
                 await expect(reisen.locator('.sbHomeFootButton')).toHaveCount(2);
                 await expect(reisen.locator('.sbHomeFootButton').first()).toBeEnabled();
                 await expect(restoreOf(page)).toHaveCount(0);
@@ -323,9 +342,9 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await expect(reisen.locator('.sbHomeFootButton', { hasText: /New Chat|Temporary Chat/ })).toHaveCount(0);
                 await expect(reisen.locator('.sbHomeCardOpen')).toBeDisabled();
 
-                await restoreOf(page).click();
+                await restoring(page, () => restoreOf(page).click());
 
-                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled({ timeout: RESTORE_TIMEOUT });
+                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
                 await expect(reisen.locator('.sbHomeFootButton')).toHaveText(['Start New Chat', 'Temporary Chat']);
                 expect(world.requests).toEqual([{ action: 'restore', filename: REISEN }]);
             });
@@ -333,8 +352,8 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
             test('shows no message of its own, because the card coming back is the answer', async ({ page }) => {
                 await boot(page, { library: [TEWI], status: { [REISEN]: DELETED }, accountStorage: REISEN_DELETED_ACCOUNT });
 
-                await restoreOf(page).click();
-                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled({ timeout: RESTORE_TIMEOUT });
+                await restoring(page, () => restoreOf(page).click());
+                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
 
                 await expectNoToast(page.locator(TOAST_MESSAGE_SELECTOR).filter({ hasText: /Reisen|backup/ }));
             });
@@ -343,9 +362,9 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await boot(page, { library: [TEWI], status: { [REISEN]: DELETED }, accountStorage: REISEN_DELETED_ACCOUNT });
                 await restoreOf(page).focus();
 
-                await page.keyboard.press('Enter');
+                await restoring(page, () => page.keyboard.press('Enter'));
 
-                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled({ timeout: RESTORE_TIMEOUT });
+                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
                 await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeFootButton').first()).toBeFocused();
             });
 
@@ -372,9 +391,9 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await expect(failureToast(page)).toBeVisible();
                 delete world.refuse.restore;
 
-                await restoreOf(page).click();
+                await restoring(page, () => restoreOf(page).click());
 
-                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled({ timeout: RESTORE_TIMEOUT });
+                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
                 expect(world.requests.map(request => request.action)).toEqual(['restore', 'restore']);
             });
 
@@ -382,9 +401,9 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 const world = await boot(page, { library: [TEWI], status: { [REISEN]: DELETED } });
                 await expect(restoreOf(page)).toBeVisible();
 
-                await restoreOf(page).click();
+                await restoring(page, () => restoreOf(page).click());
 
-                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled({ timeout: RESTORE_TIMEOUT });
+                await expect(cardOf(page, 'assistant-reisen').locator('.sbHomeCardOpen')).toBeEnabled();
                 expect(world.requests).toEqual([{ action: 'restore', filename: REISEN }]);
             });
 
