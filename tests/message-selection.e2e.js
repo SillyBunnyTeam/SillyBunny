@@ -223,7 +223,7 @@ test.describe('conversation timeline', () => {
         expect(await selectedIds(page)).toEqual(['sel-8', 'sel-9', 'sel-10', 'sel-11']);
     });
 
-    test('Space and Shift+Space select from the keyboard, and Escape ends the mode from anywhere', async ({ page, baseURL }) => {
+    test('Space toggles from the keyboard, Shift+Space takes no range, Shift+ArrowUp extends it, and Escape ends the mode from anywhere', async ({ page, baseURL }) => {
         await openConversation(page, baseURL, { selectToEnd: false });
         await chooseFromMessageMenu(page, 3, 'Select Message');
 
@@ -234,6 +234,8 @@ test.describe('conversation timeline', () => {
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Shift+Space');
+        expect(await selectedIds(page)).toEqual(['sel-3', 'sel-4', 'sel-6']);
+        await page.keyboard.press('Shift+ArrowUp');
         expect(await selectedIds(page)).toEqual(['sel-3', 'sel-4', 'sel-5', 'sel-6']);
 
         // Focus outside the chat column: Escape still ends the mode.
