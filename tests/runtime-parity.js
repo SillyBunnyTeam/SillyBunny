@@ -3,7 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import { resolveParityRuntime, runRuntimeParitySuite } from './util/runtime-parity-harness.js';
+import { resolveParityRuntime, runRuntimeParitySuite } from './support/util/runtime-parity-harness.js';
 
 export function parseParityCliArgs(argv, env = process.env) {
     let runtime;

@@ -1,6 +1,6 @@
 /**
  * The `@font-face` block that `build-emoji-font.js` writes into `public/css/sillybunny-conversation.css` between two
- * marker comments, and that `tests/sillybunny-conversation-emoji-font-css.test.js` reads back. One function renders it, so
+ * marker comments, and that `tests/unit/conversation/sillybunny-conversation-emoji-font-css.test.js` reads back. One function renders it, so
  * the script and the test cannot disagree about what the block is.
  */
 

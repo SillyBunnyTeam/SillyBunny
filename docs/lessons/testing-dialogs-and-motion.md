@@ -1,22 +1,22 @@
 # Testing: dialogs, motion and notifications
 
-**Read this when you change:** `tests/helpers/dialog-pages.js`, `tests/helpers/toasts.js`, `tests/helpers/toast-theme-colours.js`, `tests/helpers/dialog-opening.js`, `tests/helpers/first-paint-probe.js`, `tests/welcome-transitions.e2e.js`, `tests/toast-*.e2e.js`, `tests/splash.e2e.js`, `tests/in-chat-agents-editor.e2e.js`, `tests/chat-column-resize.e2e.js`.
+**Read this when you change:** `tests/support/helpers/dialog-pages.js`, `tests/support/helpers/toasts.js`, `tests/support/helpers/toast-theme-colours.js`, `tests/support/helpers/dialog-opening.js`, `tests/support/helpers/first-paint-probe.js`, `tests/e2e/home/welcome-transitions.e2e.js`, `tests/e2e/*/toast-*.e2e.js`, `tests/e2e/home/splash.e2e.js`, `tests/e2e/extensions/in-chat-agents-editor.e2e.js`, `tests/e2e/chat/chat-column-resize.e2e.js`.
 
 ## A message in front of the control
 
 - **Rule:** At a phone width, dismiss an error notification before you click near the top of the window. A spec that needs a message to show leaves no other timed message in front of it; clear it, as `quietChatForSmoke` does.
 - **Why:** An error stays until it is dismissed. At 390px its card covers the Home menu button or a Window's Close, and the click lands on Dismiss.
-- **Guard:** none: `tests/home-windows.e2e.js` (`a window that fails to load…`) and `tests/pathfinder-settings.e2e.js` (`390px Pathfinder editor keeps…`) show the pattern.
+- **Guard:** none: `tests/e2e/home/home-windows.e2e.js` (`a window that fails to load…`) and `tests/e2e/extensions/pathfinder-settings.e2e.js` (`390px Pathfinder editor keeps…`) show the pattern.
 
 ## Stepped frames hide a late settle
 
-- **Rule:** Test a slide in stepped frames (pause `document.getAnimations()`) and also in real time (`window.__live` in `tests/welcome-transitions.e2e.js`). Before you call `finish()`, filter the animations by `playState !== 'idle'`.
+- **Rule:** Test a slide in stepped frames (pause `document.getAnimations()`) and also in real time (`window.__live` in `tests/e2e/home/welcome-transitions.e2e.js`). Before you call `finish()`, filter the animations by `playState !== 'idle'`.
 - **Why:** Paused frames hide a page that settles after the slide measured it. `finish()` on a cancelled animation revives it.
-- **Guard:** `tests/welcome-transitions.e2e.js` (`Page transitions in real time`; it filters by `playState` before `finish()`).
+- **Guard:** `tests/e2e/home/welcome-transitions.e2e.js` (`Page transitions in real time`; it filters by `playState` before `finish()`).
 
 ## Reading a toast colour back
 
-- **Rule:** Resolve a theme colour from the stylesheets with `tests/helpers/toast-theme-colours.js` and `tests/helpers/css-colour.js`. When you read the page, set `transition: none`, apply the theme's Custom CSS (Black Orange sets `--sb-accent` there), and paint a translucent colour over its surface first.
+- **Rule:** Resolve a theme colour from the stylesheets with `tests/support/helpers/toast-theme-colours.js` and `tests/support/helpers/css-colour.js`. When you read the page, set `transition: none`, apply the theme's Custom CSS (Black Orange sets `--sb-accent` there), and paint a translucent colour over its surface first.
 - **Why:** A theme read mid-fade gives a colour from the middle of the transition. A canvas `fillStyle` gamut-maps an `oklab()` colour, so it is not the pixel that the element paints.
 - **Guard:** none: no test covers either point.
 
@@ -30,64 +30,64 @@
 
 - **Rule:** Close an item menu with Escape, not with a second click on its trigger, when a spec runs at a phone width.
 - **Why:** Under `MENU_SHEET_QUERY` (768px wide or 360px high) the menu is a modal sheet (`aria-modal`) behind a backdrop button. The backdrop covers the trigger, so a second click on the trigger does not reach it.
-- **Guard:** none: `tests/in-chat-agents-editor.e2e.js` closes with Escape or a second click, by case (widths 1440, 1024 and 768); nothing fails when a phone-width spec closes the menu the other way
+- **Guard:** none: `tests/e2e/extensions/in-chat-agents-editor.e2e.js` closes with Escape or a second click, by case (widths 1440, 1024 and 768); nothing fails when a phone-width spec closes the menu the other way
 
 ## First-frame specs need motion on
 
-- **Rule:** A spec that checks how a Popup looks in its first frames boots with `MOTION` (`reducedMotion: 'no-preference'`) from `tests/helpers/dialog-opening.js`, or calls `motionOn()` from `tests/helpers/first-paint-probe.js`. A call to `page.emulateMedia()` alone leaves `body.reduced-motion` set. Call `warmUpPopups()` first.
+- **Rule:** A spec that checks how a Popup looks in its first frames boots with `MOTION` (`reducedMotion: 'no-preference'`) from `tests/support/helpers/dialog-opening.js`, or calls `motionOn()` from `tests/support/helpers/first-paint-probe.js`. A call to `page.emulateMedia()` alone leaves `body.reduced-motion` set. Call `warmUpPopups()` first.
 - **Why:** With reduced motion, `onOpen` runs in the same task as `show()`, so the jump never shows. The first Popup of a page can open without its animation in WebKit.
-- **Guard:** `tests/helpers/dialog-opening.js` (`installOpeningSampler` fails when `body.reduced-motion` is set). The helper `bootMiscDialogs` in `tests/helpers/misc-dialogs.js` defaults to `reducedMotion: 'reduce'`.
+- **Guard:** `tests/support/helpers/dialog-opening.js` (`installOpeningSampler` fails when `body.reduced-motion` is set). The helper `bootMiscDialogs` in `tests/support/helpers/misc-dialogs.js` defaults to `reducedMotion: 'reduce'`.
 
 ## A sample inside the opening phase cannot wait for a frame
 
 - **Rule:** To record a Popup while it opens, sample in the end of its opening phase: `startPaintProbe()` wraps `removeAttribute('opening')` on the dialog. Do not count on the first `requestAnimationFrame` coming inside the phase.
 - **Why:** `runAfterAnimation` ends the phase with a 500 ms timer, whether the animation ran or not. Under load WebKit can delay the first frame past that.
-- **Guard:** partial: `tests/utility-dialog-first-paint.e2e.js`, which fails when the first sample is not opening; only a late first frame shows the case.
+- **Guard:** partial: `tests/e2e/dialogs/utility-dialog-first-paint.e2e.js`, which fails when the first sample is not opening; only a late first frame shows the case.
 
 ## A box read while a list editor's detail slides
 
 - **Rule:** After a row opens the detail of a list editor, wait until `.sb-list-editor__detail--travelling` is gone before you read the boxes of its header (`toHaveCount(0)`). Do not poll a coordinate against a threshold.
 - **Why:** The detail keeps that class while its spring runs. Its header still moves when the coordinate passes a threshold, so two reads in a row differ by pixels.
-- **Guard:** `tests/persona-editor.e2e.js` (`the editor header holds Save and the menu at 320px…`)
+- **Guard:** `tests/e2e/editors/persona-editor.e2e.js` (`the editor header holds Save and the menu at 320px…`)
 
 ## A toast container glides by a transition of its own
 
-- **Rule:** Before a spec reads the box of a toast or a notification, wait until the placement has been written for the bar and the containers and the messages have no unfinished animation (`settled()` in `tests/toast-conversation-composer.e2e.js`). Do not count the animations of the messages alone.
+- **Rule:** Before a spec reads the box of a toast or a notification, wait until the placement has been written for the bar and the containers and the messages have no unfinished animation (`settled()` in `tests/e2e/conversation/toast-conversation-composer.e2e.js`). Do not count the animations of the messages alone.
 - **Why:** A bar that moves makes the container glide with a transition that starts a moment later, and the animations of the messages do not list it.
-- **Guard:** partial: `tests/toast-conversation-composer.e2e.js`; no test makes the bar move while a toast is shown.
+- **Guard:** partial: `tests/e2e/conversation/toast-conversation-composer.e2e.js`; no test makes the bar move while a toast is shown.
 
 ## Layout transitions in specs
 
-- **Rule:** To prove that a resize starts no transition, count `transitionrun` events on the element, as `tests/chat-column-resize.e2e.js` does. Do not read a box two frames later.
+- **Rule:** To prove that a resize starts no transition, count `transitionrun` events on the element, as `tests/e2e/chat/chat-column-resize.e2e.js` does. Do not read a box two frames later.
 - **Why:** Under load `setViewportSize` can return after a 250 ms transition has ended, so a late box read sees nothing.
-- **Guard:** `tests/chat-column-resize.e2e.js` (`qaTransitions` stays empty after a resize)
+- **Guard:** `tests/e2e/chat/chat-column-resize.e2e.js` (`qaTransitions` stays empty after a resize)
 
 ## A reduced-motion rule that the theme's global rule hides
 
-- **Rule:** Test a component's own `@media (prefers-reduced-motion: reduce)` rule with the theme's global rule removed from the CSSOM, and assert that a rule was removed (`removeGlobalReducedMotionRules()` in `tests/splash.e2e.js`).
+- **Rule:** Test a component's own `@media (prefers-reduced-motion: reduce)` rule with the theme's global rule removed from the CSSOM, and assert that a rule was removed (`removeGlobalReducedMotionRules()` in `tests/e2e/home/splash.e2e.js`).
 - **Why:** The global rule sets `animation: none !important` on every element, so a component rule that loses on specificity still looks right.
-- **Guard:** partial: `tests/splash.e2e.js` covers the splash letters, sparkles and dots. Other components have no such check.
+- **Guard:** partial: `tests/e2e/home/splash.e2e.js` covers the splash letters, sparkles and dots. Other components have no such check.
 
 ## An element that only its animation shows
 
 - **Rule:** Make the finished state the base style, and let the animation only hold the element hidden until its turn (a `backwards` fill with `steps(1, end)`), as `public/css/loader.css` does. Do not use a `forwards` fill to reveal it.
 - **Why:** The theme's global reduced-motion rule and `body.reduced-motion *` remove a `forwards` fill, so an element that starts hidden stays hidden.
-- **Guard:** partial: `tests/splash.e2e.js` adds `body.reduced-motion` mid-reveal and expects every letter and sparkle visible. Other components have no such check.
+- **Guard:** partial: `tests/e2e/home/splash.e2e.js` adds `body.reduced-motion` mid-reveal and expects every letter and sparkle visible. Other components have no such check.
 
 ## A live slide is judged by its states and its schedule
 
 - **Rule:** In a real-time test of a slide, read each motion's start and end on the document timeline (`scheduledSlideLength()`), and require the page part-way in each frame that the motion's own curve puts part-way. Do not count frames.
 - **Why:** The frame rate and a late first frame belong to the machine: a loaded WebKit paints one frame inside the slide. A schedule does not move.
-- **Guard:** `tests/welcome-transitions.e2e.js` (`expectLiveSlide()`, `Shared page chain`)
+- **Guard:** `tests/e2e/home/welcome-transitions.e2e.js` (`expectLiveSlide()`, `Shared page chain`)
 
 ## An animation that a step starts is counted when it starts
 
-- **Rule:** To prove that a step plays or skips a motion, wrap `Element.prototype.animate` before the step and count the calls on its nodes, as `recordAnimations()` in `tests/character-editor-rendering.e2e.js` does. Do not read `getAnimations()` after the step.
+- **Rule:** To prove that a step plays or skips a motion, wrap `Element.prototype.animate` before the step and count the calls on its nodes, as `recordAnimations()` in `tests/e2e/editors/character-editor-rendering.e2e.js` does. Do not read `getAnimations()` after the step.
 - **Why:** The motion of an earlier step can still be running and counts as this one, and a motion of this step can already be over when a slow page reads it.
-- **Guard:** partial: `tests/character-editor-rendering.e2e.js`, `tests/character-folders.e2e.js` (the reduced-motion click); a new spec that reads `getAnimations()` is not found.
+- **Guard:** partial: `tests/e2e/editors/character-editor-rendering.e2e.js`, `tests/e2e/lists/character-folders.e2e.js` (the reduced-motion click); a new spec that reads `getAnimations()` is not found.
 
 ## A box read while a menu opens is scaled
 
-- **Rule:** Read a rect, an offset or a gap of a popover or sheet after its animations have finished: `getAnimations({ subtree: true })`, then `finished` (`readIconGap()` in `tests/action-menu-viewport.e2e.js`).
+- **Rule:** Read a rect, an offset or a gap of a popover or sheet after its animations have finished: `getAnimations({ subtree: true })`, then `finished` (`readIconGap()` in `tests/e2e/mobile/action-menu-viewport.e2e.js`).
 - **Why:** A popover opens by scaling from 0.96, so a rect read while it runs is scaled. A 6 px gap reads as 5.5 px, and only a slow page is still inside the motion.
-- **Guard:** partial: `tests/action-menu-viewport.e2e.js` (`keeps the same gap between its icon and its label`); another spec that reads a rect of a menu is not found.
+- **Guard:** partial: `tests/e2e/mobile/action-menu-viewport.e2e.js` (`keeps the same gap between its icon and its label`); another spec that reads a rect of a menu is not found.

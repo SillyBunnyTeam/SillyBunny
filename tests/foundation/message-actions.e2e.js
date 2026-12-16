@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { OPEN_ACTION_SHEET } from '../helpers/action-sheet.js';
+import { OPEN_ACTION_SHEET } from '../support/helpers/action-sheet.js';
 import { bootApp } from '../support/app/boot.js';
 
 const LONG_NAME = 'Seraphina, Guardian of the Eldoria Forest, Keeper of the Moonlit Glade, Warden of the Silver Springs, and Protector of Every Quiet Path';

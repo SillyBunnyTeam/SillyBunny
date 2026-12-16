@@ -1,7 +1,7 @@
 import { test } from '@playwright/test';
-import { variantContextOptions } from '../helpers/surface-matrix.js';
-import { RING_VIEWPORTS, casesAt, expectOneRingPerStop } from '../helpers/focus-ring-carriers.js';
-import { SEEDED } from '../helpers/focus-ring-cases.js';
+import { variantContextOptions } from '../support/helpers/surface-matrix.js';
+import { RING_VIEWPORTS, casesAt, expectOneRingPerStop } from '../support/helpers/focus-ring-carriers.js';
+import { SEEDED } from '../support/helpers/focus-ring-cases.js';
 
 /**
  * The seeded half of `focus-ring-one-per-stop.e2e.js`: the surfaces whose controls need the audit's fixtures (an agent, a

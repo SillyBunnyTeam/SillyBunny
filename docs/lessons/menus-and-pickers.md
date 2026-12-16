@@ -6,52 +6,52 @@
 
 - **Rule:** The icon box of `.sb-action-menu-item` is 14px wide, and `fa-fw` cannot widen it. Scale a wide glyph in the menu that uses it, as `sbHomeMenuIconFit` (0.8em) does. Do not widen the shared box.
 - **Why:** A 1.25em glyph spills about 2px on each side and touches its label. A wider shared box moves every menu label in the app.
-- **Guard:** partial: `tests/action-menu-viewport.e2e.js` (`the Assistant Menu item keeps the same gap between its icon and its label as the main menu`, popover and sheet) covers Home's menu only.
+- **Guard:** partial: `tests/e2e/mobile/action-menu-viewport.e2e.js` (`the Assistant Menu item keeps the same gap between its icon and its label as the main menu`, popover and sheet) covers Home's menu only.
 
 ## Row menu in a short Window
 
 - **Rule:** A row menu in a content-sized Window (`size: 'content'`) passes no `bounds` to `openActionMenu`, although `docs/DIALOGS.md` says to pass the dialog surface. `positionPopover()` keeps a menu inside `bounds`, down to `POPOVER_MIN_HEIGHT`.
 - **Why:** A short Window leaves less room than the menu needs, so the items scroll inside it.
-- **Guard:** partial: `tests/window-content-dialogs.e2e.js` (`A short Window leaves room for the action menu of its rows`) covers the Admin Window only.
+- **Guard:** partial: `tests/e2e/dialogs/window-content-dialogs.e2e.js` (`A short Window leaves room for the action menu of its rows`) covers the Admin Window only.
 
 ## Two pickers on one trigger
 
 - **Rule:** Open the solo and the group start pickers through `openStartPicker()` in `pickers.js`. It calls `hideConversationPickers()` first. The shared `openPicker()` toggles shut when it is opened again from its own trigger.
 - **Why:** Without the first close, a switch from one start picker to the other closes both.
-- **Guard:** none: `tests/conversation-start-picker.e2e.js` opens each picker alone, and no test switches from one to the other.
+- **Guard:** none: `tests/e2e/conversation/conversation-start-picker.e2e.js` opens each picker alone, and no test switches from one to the other.
 
 ## Picker count line
 
 - **Rule:** A `multiple` picker takes `selectionCount: () => string`. It shows in a `role="status"` line, and `syncSelectionCount()` in `picker.js` writes the text only when it has changed.
 - **Why:** A write on every redraw makes a screen reader read the count again when nothing was picked.
-- **Guard:** `tests/foundation/conversation-mode.e2e.js` (the text and the live attributes), `tests/unit/sillybunny-picker-scale.test.js` (the count node is changed in place, and equal text leaves it alone)
+- **Guard:** `tests/foundation/conversation-mode.e2e.js` (the text and the live attributes), `tests/unit/dialogs/sillybunny-picker-scale.test.js` (the count node is changed in place, and equal text leaves it alone)
 
 ## A keydown that opens a menu also gets a `contextmenu` event
 
 - **Rule:** A handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown and also listens for `contextmenu` ignores the follow-up `contextmenu` event for a short window (`KEY_CONTEXTMENU_WINDOW_MS` in `conversation-list-controls.js` and `sillybunny-message-actions.js`, `CLICK_SWALLOW_MS` in `reactions-ui.js`, `KEY_CONTEXTMENU_MS` in `selection-mode.js`). A mouse `pointerdown` clears the window.
 - **Why:** On Windows the browser sends `contextmenu` after the keydown. The menu then reopens without keyboard focus, or a popover that the keydown opened closes at once.
-- **Guard:** partial: `tests/sillybunny-conversation-focus-and-popovers.test.js` (the reaction chips), `tests/sillybunny-message-actions-context-menu.test.js` (the Menu key of a Roleplay message), `tests/unit/sillybunny-selection-mode.test.js`. No test runs on Windows.
+- **Guard:** partial: `tests/unit/conversation/sillybunny-conversation-focus-and-popovers.test.js` (the reaction chips), `tests/unit/chat/sillybunny-message-actions-context-menu.test.js` (the Menu key of a Roleplay message), `tests/unit/lists/sillybunny-selection-mode.test.js`. No test runs on Windows.
 
 ## A custom menu on a secondary click of selectable text
 
 - **Rule:** Open a custom menu on `contextmenu` only after a mouse `pointerdown`, and let `event.pointerType` only veto. Read the user's selection at `pointerdown` (`rememberPointerDown()` in `sillybunny-message-actions.js`), not at `contextmenu`. Keep the browser menu on links, media, fields and a selection that did not change.
 - **Why:** Browsers clear or replace the selection before `contextmenu`, and a touch or pen long press sends `contextmenu` while it selects text.
-- **Guard:** partial: `tests/sillybunny-message-actions-context-menu.test.js` simulates the Chromium and Safari orders; real macOS, Safari, Windows and Firefox on a Mac were not run.
+- **Guard:** partial: `tests/unit/chat/sillybunny-message-actions-context-menu.test.js` simulates the Chromium and Safari orders; real macOS, Safari, Windows and Firefox on a Mac were not run.
 
 ## A document listener behind a control that stops its click
 
 - **Rule:** A listener on `document` that must see every click (an outside-click close, a history clear) takes it in the capture phase: `addEventListener('click', handler, true)`. Settings tabs, select rows, dialog buttons, sheets and the chat chip call `stopPropagation()`, so a bubble-phase listener never gets their clicks.
 - **Why:** The open search, the persona menu and the navigation history stayed after a click on such a control.
-- **Guard:** partial: `tests/topbar-layout.e2e.js` (the search), `tests/persona-picker-dismiss.e2e.js`, `tests/unit/sillybunny-object-navigation.test.js`. No test covers the menus in `openai.js`, `script.js` and the extensions.
+- **Guard:** partial: `tests/e2e/settings/topbar-layout.e2e.js` (the search), `tests/e2e/dialogs/persona-picker-dismiss.e2e.js`, `tests/unit/editors/sillybunny-object-navigation.test.js`. No test covers the menus in `openai.js`, `script.js` and the extensions.
 
 ## A press on the trigger of an open popover
 
 - **Rule:** A popover that closes on a focus-out must not count on a press moving the focus to its trigger. `handleMouseDownCapture()` cancels `mousedown` on the trigger, so the click closes the popover.
 - **Why:** Safari focuses the nearest focusable ancestor of a pressed button. The popover closes on the press, and the click opens it again.
-- **Guard:** partial: `tests/unit/sillybunny-action-menu.test.js` (a model of Safari's order); Playwright's Linux WebKit focuses a pressed button, so no browser test shows it.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-action-menu.test.js` (a model of Safari's order); Playwright's Linux WebKit focuses a pressed button, so no browser test shows it.
 
 ## Arrow keys in a menu that upstream builds
 
 - **Rule:** A menu that `presentMenuAsSheet()` presents moves between its rows with `getMenuKeyTarget()`, and a row that is a bare `li` or `div` needs a Tab stop in the selectors of `keyboard.js`. A custom `openPopover()` of related controls passes `arrowKeys: true`.
 - **Why:** A row that no key reaches leaves the arrow keys with nothing to move to, and a field loses the keys that it uses itself.
-- **Guard:** `tests/composer-menu-sheets.e2e.js` (options, wand, image-generation drop-down), `tests/window-dialogs.e2e.js` (the Data Bank Add menu), `tests/unit/sillybunny-menu-sheet.test.js` (the keys of the presenter and the fields that keep theirs)
+- **Guard:** `tests/e2e/dialogs/composer-menu-sheets.e2e.js` (options, wand, image-generation drop-down), `tests/e2e/dialogs/window-dialogs.e2e.js` (the Data Bank Add menu), `tests/unit/dialogs/sillybunny-menu-sheet.test.js` (the keys of the presenter and the fields that keep theirs)

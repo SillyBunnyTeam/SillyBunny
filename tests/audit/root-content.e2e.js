@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { visibleContent } from '../helpers/surfaces/content.js';
+import { visibleContent } from '../support/helpers/surfaces/content.js';
 
 // The smoke's test for "the root shows something", on roots of each shape. It needs no server: the page is built here.
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';

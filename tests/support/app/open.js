@@ -1,4 +1,4 @@
-import { pageLabel, settle } from '../../helpers/surfaces/settle.js';
+import { pageLabel, settle } from '../helpers/surfaces/settle.js';
 
 /*
  * Opens a page of the shell: a settings page of the Backend or Customize shell, or a tab of the Characters shell. It is the

@@ -1,4 +1,4 @@
-import { pageLabel } from '../../helpers/surfaces/settle.js';
+import { pageLabel } from '../helpers/surfaces/settle.js';
 
 /*
  * Opens a chat from a control of Home and returns when that chat is the one that will receive a message. This module imports

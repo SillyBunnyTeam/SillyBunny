@@ -80,18 +80,18 @@ The sections "Rules" to "Check the Result" are the procedure. The last section, 
 2. Resolve each conflict with care. Keep every `SillyBunny:` divergence, and check its ledger entry. Do not let an upstream change overwrite a custom UI change, a Bun-specific optimisation or a SillyBunny feature.
 3. Remove a SillyBunny feature or patch, or migrate it to the upstream version, when upstream now implements it properly.
 4. Check each new upstream UI element, such as a setting, menu or button. It must fit the fork's changed DOM structure.
-5. Regenerate the list of upstream-origin files. It names the CSS, JavaScript and HTML files under `public/` that come from upstream. `tests/webkit-prefix-companions.test.js` skips these files.
+5. Regenerate the list of upstream-origin files. It names the CSS, JavaScript and HTML files under `public/` that come from upstream. `tests/unit/ci/webkit-prefix-companions.test.js` skips these files.
 
    ```
    git ls-tree -r --name-only "refs/remotes/upstream/st-$ST_TAG" -- public \
      | grep -E '\.(css|js|html)$' | grep -v '^public/lib/' \
      | node -e 'const lines = require("node:fs").readFileSync(0, "utf8").trim().split(/\r?\n/); process.stdout.write(`${JSON.stringify(lines, null, 4)}\n`);' \
-     > tests/fixtures/upstream-origin-public-files.json
+     > tests/support/fixtures/upstream-origin-public-files.json
    ```
 
    Then regenerate the upstream template fixture from `refs/remotes/upstream/release` in `tests/`, and commit it: `WRITE_UPSTREAM_TEMPLATE_FIXTURE=1 npm run test:unit -- upstream-template-compatibility`.
 
-6. If the tag is a new SillyTavern minor version, add an entry to `public/scripts/sillybunny-version-map.js` under the SillyBunny top-level version number (for example, `2` for v2.x, nested by the second number `0` for v2.0). Update `tests/sillybunny-version-map.test.js` to match. The map tells extensions which SillyTavern version SillyBunny matches.
+6. If the tag is a new SillyTavern minor version, add an entry to `public/scripts/sillybunny-version-map.js` under the SillyBunny top-level version number (for example, `2` for v2.x, nested by the second number `0` for v2.0). Update `tests/unit/home/sillybunny-version-map.test.js` to match. The map tells extensions which SillyTavern version SillyBunny matches.
 7. Update the ledger entries that your conflict work changed. Fill in "Validation" and "Last reviewed".
 8. Commit the merge. In the message, say which side you kept for each conflicted file.
 9. Open the PR into `staging` with a `sync:` title.
@@ -108,10 +108,10 @@ The sections "Rules" to "Check the Result" are the procedure. The last section, 
 
 These tests protect behaviour that a sync can break:
 
-- `tests/webkit-prefix-companions.test.js` — the `-webkit-` companions in fork files.
-- `tests/sillybunny-version-map.test.js` — the version map.
-- `tests/upstream-provider-parity.test.js` — provider requests.
-- `tests/reasoning-effort-none.test.js` — the reasoning effort `none`.
+- `tests/unit/ci/webkit-prefix-companions.test.js` — the `-webkit-` companions in fork files.
+- `tests/unit/home/sillybunny-version-map.test.js` — the version map.
+- `tests/unit/connections/upstream-provider-parity.test.js` — provider requests.
+- `tests/unit/chat/reasoning-effort-none.test.js` — the reasoning effort `none`.
 
 [docs/lessons/provider-connections.md](lessons/provider-connections.md) and [docs/lessons/upstream-adapters-and-extensions.md](lessons/upstream-adapters-and-extensions.md) list known traps in a merge.
 

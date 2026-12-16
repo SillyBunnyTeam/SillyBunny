@@ -55,8 +55,8 @@ module.exports = {
             // of the modules, the fixture that shows a write skipping the stubs, the server prime, and the Jest files.
             files: ['**/*.js'],
             excludedFiles: [
-                'frontend/**', 'support/app/**', 'support/engines.js', 'support-modules.e2e.js', 'fixtures/write-escape/**', 'e2e-servers-prime.js',
-                'unit/**', 'util/**', '**/*.test.js', 'node_modules/**',
+                'frontend/**', 'support/app/**', 'support/engines.js', 'e2e/ci/support-modules.e2e.js', 'support/fixtures/write-escape/**', 'e2e-servers-prime.js',
+                'unit/**', 'support/util/**', '**/*.test.js', 'node_modules/**',
             ],
             rules: {
                 'no-restricted-syntax': ['error', NO_ASYNC_WAIT_PREDICATE, ...SUPPORT_MODULE_GUARDS],
@@ -66,12 +66,12 @@ module.exports = {
             // These helper steps open a page and then wait for what they read next themselves. Moving them to openPage() changes
             // the waits of every spec that calls them, so it goes with a run of those specs; the other guards stay on.
             files: [
-                'helpers/character-import-fixtures.js', 'helpers/chats-archive.js', 'helpers/misc-dialogs.js', 'helpers/q56-review.js',
-                'helpers/settings-page-frames.js', 'helpers/window-content-dialogs.js', 'helpers/window-dialogs.js',
-                'helpers/surfaces/dialog-alert.js', 'helpers/surfaces/dialog-extensions.js', 'helpers/surfaces/dialog-form.js',
-                'helpers/surfaces/dialog-window.js', 'helpers/surfaces/editor.js', 'helpers/surfaces/header-steps.js',
-                'helpers/surfaces/list-steps.js', 'helpers/surfaces/menu-steps.js', 'helpers/surfaces/menu.js',
-                'helpers/surfaces/panel-steps.js', 'helpers/surfaces/status.js',
+                'support/helpers/character-import-fixtures.js', 'support/helpers/chats-archive.js', 'support/helpers/misc-dialogs.js', 'support/helpers/q56-review.js',
+                'support/helpers/settings-page-frames.js', 'support/helpers/window-content-dialogs.js', 'support/helpers/window-dialogs.js',
+                'support/helpers/surfaces/dialog-alert.js', 'support/helpers/surfaces/dialog-extensions.js', 'support/helpers/surfaces/dialog-form.js',
+                'support/helpers/surfaces/dialog-window.js', 'support/helpers/surfaces/editor.js', 'support/helpers/surfaces/header-steps.js',
+                'support/helpers/surfaces/list-steps.js', 'support/helpers/surfaces/menu-steps.js', 'support/helpers/surfaces/menu.js',
+                'support/helpers/surfaces/panel-steps.js', 'support/helpers/surfaces/status.js',
             ],
             rules: {
                 'no-restricted-syntax': ['error', NO_ASYNC_WAIT_PREDICATE, ...SUPPORT_MODULE_GUARDS.filter(guard => !guard.message.startsWith('GUARD-2'))],

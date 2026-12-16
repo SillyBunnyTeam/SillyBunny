@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { LEGACY_THEMES, THEMES, variantContextOptions } from '../helpers/surface-matrix.js';
-import { bootSurfaceApp, openSurface } from '../helpers/surfaces/boot.js';
-import { surfaceById } from '../helpers/surfaces/index.js';
+import { LEGACY_THEMES, THEMES, variantContextOptions } from '../support/helpers/surface-matrix.js';
+import { bootSurfaceApp, openSurface } from '../support/helpers/surfaces/boot.js';
+import { surfaceById } from '../support/helpers/surfaces/index.js';
 
 // The picture overlays that need the registry's seeded fixtures (a group, a quick reply set), so they run under the audit config:
 //   ~/bin/e2e -c playwright.audit.config.js audit/picture-overlay-fixtures.e2e.js
-// The rest of the family is held by tests/picture-overlays.e2e.js.
+// The rest of the family is held by tests/e2e/dialogs/picture-overlays.e2e.js.
 
 test.describe.configure({ timeout: 240_000 });
 

@@ -3,9 +3,9 @@ import {
     getWorkerStorageStatePath,
     isAccountIsolationEnabled,
 } from '../e2e-servers.js';
-import { NEED_MODULES } from '../helpers/surfaces/fixture-data.js';
-import { seedServer } from '../helpers/surfaces/fixtures.js';
-import { assertSeedableServer, SEED_FAILURES_VARIABLE } from '../helpers/surfaces/seed-guard.js';
+import { NEED_MODULES } from '../support/helpers/surfaces/fixture-data.js';
+import { seedServer } from '../support/helpers/surfaces/fixtures.js';
+import { assertSeedableServer, SEED_FAILURES_VARIABLE } from '../support/helpers/surfaces/seed-guard.js';
 
 /**
  * Seeds every fixture need on every server of the run, once, before any test. A run that `SURFACE_FAMILY` or `SURFACE_ID`

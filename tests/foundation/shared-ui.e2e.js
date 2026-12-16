@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { keepSavesInPage } from '../helpers/saves-in-page.js';
+import { keepSavesInPage } from '../support/helpers/saves-in-page.js';
 import { bootApp } from '../support/app/boot.js';
 import { openPage } from '../support/app/open.js';
 

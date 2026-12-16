@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // Counts design-rule violations per stylesheet under public/. Only stylesheets that are not listed in
-// tests/fixtures/upstream-origin-public-files.json are ratcheted against the baseline.
+// tests/support/fixtures/upstream-origin-public-files.json are ratcheted against the baseline.
 //
 // Not covered: blocks marked `SillyBunny:` inside upstream-origin sheets are counted with the rest of
 // the sheet and are not ratcheted; inline <style> elements and CSS that scripts inject are not scanned.
@@ -14,7 +14,7 @@ import { COMPOSED_SHEETS } from './compose-stylesheets.js';
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(scriptDirectory, '..');
 const baselineVersion = 1;
-const upstreamFixture = 'tests/fixtures/upstream-origin-public-files.json';
+const upstreamFixture = 'tests/support/fixtures/upstream-origin-public-files.json';
 
 export const defaultBaselinePath = path.join(scriptDirectory, 'design-rule-baseline.json');
 

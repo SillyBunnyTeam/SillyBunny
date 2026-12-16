@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 import baseConfig from './playwright.config.js';
-import { restartCacheClearStatePath } from './helpers/restart-cache-clear-seed.js';
+import { restartCacheClearStatePath } from './support/helpers/restart-cache-clear-seed.js';
 import { getBrowserProjects } from './playwright.webkit.config.js';
 
 // The specs that WebKit runs, which include the Welcome and About slides, except the tests that carry `@no-firefox`. Current
@@ -22,7 +22,7 @@ export default defineConfig({
     grepInvert: /@no-firefox/,
     // Managed servers already seed restart-cache-clear cookies into each worker's storage state.
     ...(managedServers ? {} : {
-        globalSetup: './helpers/restart-cache-clear-seed.js',
+        globalSetup: './support/helpers/restart-cache-clear-seed.js',
         use: {
             ...baseConfig.use,
             // The restart cache clear reloads the first load of a context, which Gecko's goto() does not wait for.
