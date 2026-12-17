@@ -25,7 +25,7 @@ SillyBunny is an AI roleplay and storywriting client forked from SillyTavern, wi
 
 The main content surrounding a character card and its interactions is SillyBunny's primary focus. We keep distractions from this content to a minimum so the user can focus purely on what's important - direct access to their roleplay or story. Powerful configuration and customisation are readily available to the end user; they simply stay out of the way in easy-to-navigate menus unless the user explicitly requests them.
 
-This distraction-free environment is a large priority for the project. We design the UI and UX to serve it through a strictly defined layered shell (see [The Layered Shell](#the-layered-shell)), where each layer shows the next only when the user asks for it.
+This distraction-free environment is a high priority for the project. We design the UI and UX to serve it through a strictly defined layered shell (see [The Layered Shell](#the-layered-shell)), where each layer shows the next only when the user asks for it.
 
 ---
 

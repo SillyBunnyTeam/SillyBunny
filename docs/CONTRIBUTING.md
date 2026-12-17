@@ -7,7 +7,7 @@
 - [Code Rules](#code-rules)
 - [Records to Keep Current](#records-to-keep-current)
 - [Branches, Commits and PR Titles](#branches-commits-and-pr-titles)
-- [Writing the Pull Request](#writing-the-pull-request)
+- [Writing a Pull Request](#writing-a-pull-request)
 - [Checks Before You Open It](#checks-before-you-open-it)
 - [Review and Merge](#review-and-merge)
 - [Licence](#licence)
@@ -28,7 +28,7 @@ The sections of this document follow the order of the work. A small fix needs th
 2. Follow the [Code Rules](#code-rules) while you change the code.
 3. Name your branch and your PR title as described in [Branches, Commits and PR Titles](#branches-commits-and-pr-titles).
 4. Run the checks in [Checks Before You Open It](#checks-before-you-open-it).
-5. Open the PR against `staging`, and write its title and description yourself (see [Writing the Pull Request](#writing-the-pull-request)).
+5. Open the PR against `staging`, and write its title and description yourself (see [Writing a Pull Request](#writing-a-pull-request)).
 6. Wait for review (see [Review and Merge](#review-and-merge)).
 
 Some work has its own document. You only need to read these when relevant:
@@ -68,7 +68,7 @@ Some work has its own document. You only need to read these when relevant:
 
 5. To run end-to-end tests, install a Playwright browser. Run `npx playwright install chromium` inside `tests/`.
 
-The launchers (`./start.sh`, `Start.bat` and others) choose a runtime for you. [docs/INSTALLATION.md](INSTALLATION.md) lists every launcher, their included runtimes, and how to force a specific runtime.
+The launchers (`./start.sh`, `Start.bat` and others) choose a runtime for you. [docs/INSTALLATION.md](INSTALLATION.md) lists every launcher, the runtimes they use, and how to force a specific runtime.
 
 ### Android Development
 
@@ -115,8 +115,8 @@ Note: if you are not a SillyBunny maintainer, it is OK to skip these records whe
 - **Touch ledger.** Update the entry for each upstream-origin file that you change, in the same PR (see Code Rules).
 - **Lexicon.** The SillyBunny Lexicon is a bundled lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.
 - **Help handbook.** SillyBunny comes bundled with an in-app Help handbook, which serves as an intermediary way to provide documentation, advice, and knowledge to its users. The Help handbook should include a new topic when introducing a significant new feature, or when editing older topics and their functionality. See [docs/HELP-GUIDE.md](HELP-GUIDE.md) for more information.
-- **DeepWiki outline.** `.devin/wiki.json` lists our [DeepWiki](https://deepwiki.com/SillyBunnyTeam/SillyBunny) page integration, including the files that each page covers, and the SillyBunny-only files whose names do not start with `sillybunny-`. When you add, rename, move or remove a subsystem or a file that it names, or add a file of that last kind, update `.devin/wiki.json` in the same PR. `tests/unit/devin-wiki-config.test.js` automatically checks this.
-- **Lessons.** [docs/LESSONS.md](LESSONS.md) is an index of the lessons found in `docs/lessons/`. This states rules about bug classes that new code can potentially repeat. Read the files it names for the paths you change. Add an entry only for such a class, or for a limit that no test can guard. A fix in one place needs a test, not an entry.
+- **DeepWiki outline.** `.devin/wiki.json` defines our [DeepWiki](https://deepwiki.com/SillyBunnyTeam/SillyBunny) page integration, including its pages, the files that each page covers, and the SillyBunny-only files whose names do not start with `sillybunny-`. When you add, rename, move or remove a subsystem or a file that it names, or add a file of that last kind, update `.devin/wiki.json` in the same PR. `tests/unit/devin-wiki-config.test.js` automatically checks this.
+- **Lessons.** [docs/LESSONS.md](LESSONS.md) is an index of the lessons found in `docs/lessons/`. These lessons state rules about bug classes that new code can potentially repeat. Read the files it names for the paths you change. Add an entry only for such a class, or for a limit that no test can guard. A fix in one place needs a test, not an entry.
 
 ---
 
