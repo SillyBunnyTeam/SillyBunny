@@ -1,4 +1,4 @@
-# SILLYBUNNY FRONTEND BUILD
+# SillyBunny Frontend Build Guide
 
 The frontend build turns the files in `public/` into minified files with hashed names in `dist/frontend/`, which the browser can cache for a year. You do not need it to contribute. Docker images contain a build, and git installs fetch a release's build when `gh` can verify it. The server uses `public/` when it has no valid build.
 

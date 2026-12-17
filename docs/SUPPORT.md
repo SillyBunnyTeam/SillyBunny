@@ -1,4 +1,4 @@
-# SILLYBUNNY SUPPORT
+# SillyBunny Support Guide
 
 Welcome! If you're confused about something in SillyBunny, want to understand how to report a problem or suggest a feature, or want to understand how something works, please refer to this document.
 

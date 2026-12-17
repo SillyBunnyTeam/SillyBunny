@@ -1,4 +1,4 @@
-# SILLYBUNNY CONTRIBUTING
+# SillyBunny Contributing Guide
 
 ## Table of Contents
 
@@ -31,7 +31,7 @@ The sections of this document follow the order of the work. A small fix needs th
 5. Open the PR against `staging`, and write its title and description yourself (see [Writing the Pull Request](#writing-the-pull-request)).
 6. Wait for review (see [Review and Merge](#review-and-merge)).
 
-Some work has its own document. You only need to read these when your work is of that kind:
+Some work has its own document. You only need to read these when relevant:
 
 - **Releases, hotfixes and rollbacks** — [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md).
 - **Upstream sync** — [docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md).
@@ -68,7 +68,7 @@ Some work has its own document. You only need to read these when your work is of
 
 5. To run end-to-end tests, install a Playwright browser. Run `npx playwright install chromium` inside `tests/`.
 
-The launchers (`./start.sh`, `Start.bat` and others) choose a runtime for you. [docs/INSTALLATION.md](INSTALLATION.md) lists every launcher, the runtime that each platform gets, and how to force a runtime.
+The launchers (`./start.sh`, `Start.bat` and others) choose a runtime for you. [docs/INSTALLATION.md](INSTALLATION.md) lists every launcher, their included runtimes, and how to force a specific runtime.
 
 ### Android Development
 
@@ -82,7 +82,7 @@ You need these tools only for work in `android/`:
 
 ## Code Rules
 
-- **Stay close to upstream.** SillyBunny is a fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). Keep your code as compatible with upstream as you can. This helps keep upstream sync jobs easy and reduces code drift.
+- **Stay close to upstream.** SillyBunny is a fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). Keep your code as compatible with upstream as you can. This helps keep upstream sync jobs easy, improves backwards compatibility, and reduces code drift.
 - **Keep SillyTavern data working.** A user must be able to import SillyTavern settings, characters, chats, presets and extensions, and use them as expected.
 - **Keep changes focused.** Prefer larger PRs that address a specific larger feature or issue than multiple smaller ones. We prefer small PRs for fixes and small additions/removals.
 - **Use `TODO(copy)` as a placeholder for AI wording.** Do not use AI to write project text that you have not supplied, such as help text, descriptions or documentation, unless you have heavily supervised its output. In HTML, also add `data-sb-copy-placeholder="true"`. Tell us where each placeholder is in the PR description. A PR into `release` fails the "Check Placeholder Copy" check while a placeholder remains in shipped app files, installer scripts, or `README.md` (it does not scan `docs/` or `.github/`).
@@ -95,7 +95,7 @@ You need these tools only for work in `android/`:
 - **Mark every change to an upstream-origin file.** An upstream-origin file is a file that comes from SillyTavern. Do these two things for each change:
   1. Put a comment on the divergence that starts with `SillyBunny:` and gives the reason. Use `// SillyBunny: <why>` in JavaScript, `/* SillyBunny: <why> */` in CSS and `<!-- SillyBunny: <why> -->` in HTML.
   2. Add or update the file's entry in [docs/UPSTREAM-TOUCH-LEDGER.md](UPSTREAM-TOUCH-LEDGER.md), the table of every upstream file we changed. Fill in every field of the entry.
-- **Write short comments.** Write comments in ASD-STE100 Simplified Technical English. A comment explains why complex code does what it does, when the code cannot say it. Do not refer to other parts of the code. Match the file's comment style.
+- **Write short code comments.** Write comments in ASD-STE100 Simplified Technical English. A comment explains why complex code does what it does, when the code cannot say it. Do not refer to other parts of the code. Match the file's comment style.
 - **Keep Node.js working.** Bun is the main runtime, and Node.js must work too. Do not use a Bun-only API, such as `Bun.file()` or `Bun.serve()`, unless you add a standard Node.js fallback. Test structural changes in both runtimes.
 - **Support desktop and mobile.** A new feature must work on both. A UI change must not break the other platform. We support:
   - Safari and iOS Safari 16.4 or later.
@@ -110,13 +110,13 @@ You need these tools only for work in `android/`:
 
 ## Records to Keep Current
 
-Note: if you are not on the SillyBunny team, it is OK to skip these records when you submit a PR. We will check and write them during our review. Maintainers and agents keep them current in every PR.
+Note: if you are not a SillyBunny maintainer, it is OK to skip these records when you submit a PR. We will check and write them during our review. We will keep them current with every approved PR.
 
 - **Touch ledger.** Update the entry for each upstream-origin file that you change, in the same PR (see Code Rules).
-- **Lexicon.** The SillyBunny Lexicon is the lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.
+- **Lexicon.** The SillyBunny Lexicon is a bundled lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.
 - **Help handbook.** SillyBunny comes bundled with an in-app Help handbook, which serves as an intermediary way to provide documentation, advice, and knowledge to its users. The Help handbook should include a new topic when introducing a significant new feature, or when editing older topics and their functionality. See [docs/HELP-GUIDE.md](HELP-GUIDE.md) for more information.
-- **DeepWiki outline.** `.devin/wiki.json` lists our [DeepWiki](https://deepwiki.com/SillyBunnyTeam/SillyBunny) pages, the files that each page covers, and the SillyBunny-only files whose names do not start with `sillybunny-`. When you add, rename, move or remove a subsystem or a file that it names, or add a file of that last kind, update `.devin/wiki.json` in the same PR. `tests/unit/devin-wiki-config.test.js` checks it.
-- **Lessons.** [docs/LESSONS.md](LESSONS.md) is the index of the lessons in `docs/lessons/`: rules about bug classes that new code can repeat. Read the files it names for the paths you change. Add an entry only for such a class, or for a limit that no test can guard. A fix in one place needs a test, not an entry.
+- **DeepWiki outline.** `.devin/wiki.json` lists our [DeepWiki](https://deepwiki.com/SillyBunnyTeam/SillyBunny) page integration, including the files that each page covers, and the SillyBunny-only files whose names do not start with `sillybunny-`. When you add, rename, move or remove a subsystem or a file that it names, or add a file of that last kind, update `.devin/wiki.json` in the same PR. `tests/unit/devin-wiki-config.test.js` automatically checks this.
+- **Lessons.** [docs/LESSONS.md](LESSONS.md) is an index of the lessons found in `docs/lessons/`. This states rules about bug classes that new code can potentially repeat. Read the files it names for the paths you change. Add an entry only for such a class, or for a limit that no test can guard. A fix in one place needs a test, not an entry.
 
 ---
 
@@ -146,7 +146,7 @@ Name your branch `<type>/<short-slug>`, with the same types. For example: `fix/g
 
 ---
 
-## Writing the Pull Request
+## Writing a Pull Request
 
 Write the title and the description yourself, without AI help. The PR template has three headings. Answer each one:
 

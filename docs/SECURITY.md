@@ -1,4 +1,4 @@
-# SILLYBUNNY SECURITY
+# SillyBunny Security Goals
 
 We take this project's security seriously. If you discover any security vulnerabilities or have concerns regarding this repository's security, please reach out to us immediately. We appreciate your efforts in responsibly disclosing the issue and will make every effort to address it promptly.
 

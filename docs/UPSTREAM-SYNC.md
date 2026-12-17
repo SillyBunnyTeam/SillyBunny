@@ -1,4 +1,4 @@
-# SILLYBUNNY UPSTREAM SYNC
+# SillyBunny Upstream Sync Process
 
 This is a technical reference for the few people who merge SillyTavern, the upstream project, into SillyBunny. If you send a normal PR, you only need to know that a sync is always a separate PR.
 

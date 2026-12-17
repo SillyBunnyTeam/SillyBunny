@@ -1,4 +1,4 @@
-# SILLYBUNNY RELEASE PROCESS
+# SillyBunny Release Process
 
 This document explains how SillyBunny's maintainers prepare, check, tag and publish a SillyBunny release. If you are a contributor, you only need to read the section "What Happens to a Merged Pull Request".
 

@@ -1,6 +1,6 @@
-# SILLYBUNNY INSTALLATION
+# SillyBunny Installation Guide
 
-This document explains in greater detail how to install, start and update SillyBunny. It also lists every launcher and the runtime that each platform uses.
+Welcome! This document explains in greater detail how to install, start and update SillyBunny. It also lists every launcher and each platform's runtime options.
 
 ## Table of Contents
 
@@ -19,15 +19,15 @@ This document explains in greater detail how to install, start and update SillyB
 
 ## Glossary
 
-- **Installer** — a file that downloads SillyBunny, prepares it for updates, and then starts it.
-- **Launcher** — a script in the install folder that starts SillyBunny. By default, it checks for updates first.
+- **Installer** — a script file that downloads SillyBunny, prepares it for updates, and then starts it.
+- **Launcher** — a startup script in the install folder that starts SillyBunny. By default, it checks for updates first.
 - **Runtime** — the program that runs the server. SillyBunny runs on Bun or on Node.js.
 
 ---
 
 ## Application Requirements
 
-You need the following to install SillyBunny:
+You need the following to install SillyBunny. Most dependencies will be automatically installed when using our Installer files:
 
 - **Git** — Every install except Docker and the Android app needs Git, because updates are reliant on it. The installer and the launchers automatically install Git when it is missing.
 - **Bun** — Version 1.4.5 or later. The launchers automatically install Bun when it is missing.
@@ -41,7 +41,7 @@ You need the following to install SillyBunny:
 
 ## Install SillyBunny with an installer file
 
-The installer downloads SillyBunny, sets up git for updates, and starts SillyBunny. We recommend that you download the installer from the release page. The release page also shows what is new in that release.
+The installer downloads SillyBunny, sets up git for updates, and starts SillyBunny. We recommend that you download the installer from the release page. The release page also shows what is new in that release. This is our recommended installation method.
 
 ### Windows
 
@@ -91,11 +91,11 @@ curl -fsSL https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download
 
 ### Installer Options
 
-The setup wizard asks for the install folder, the runtime and whether to start SillyBunny. It also asks for an older SillyBunny folder to copy data from, which is optional. On macOS, it does not ask for the runtime. On Windows ARM64, Linux ARM and Termux, accepting the wizard defaults starts with Bun on that first launch, while later launcher starts default to Node.js when Node.js is installed (and always on Termux).
+The setup wizard asks for the install folder, the runtime and whether to start SillyBunny. It also asks for an older SillyBunny folder to copy data from - this step is optional. On macOS, it does not ask for the runtime. On Windows ARM64, Linux ARM and Termux, accepting the wizard defaults starts with Bun on that first launch, while later launcher starts default to Node.js when Node.js is installed (and always on Termux).
 
-After the install, change the branch or update SillyBunny in the app. See [Updating](#updating) and [The Staging Branch](#the-staging-branch).
+After the install, you can change the branch or update SillyBunny in the app. See [Updating](#updating) and [The Staging Branch](#the-staging-branch).
 
-You need the options below only when you run the installer from the command line. The wizard does not run when you give an option, or when the installer runs through a pipe. On Windows, only `-Dir`, `-MigrateFrom` and `-NoStart` turn the wizard off.
+You only need the options below when you run the installer from the command line. The wizard does not run when you give an option, or when the installer runs through a pipe. On Windows, only `-Dir`, `-MigrateFrom` and `-NoStart` turn the wizard off.
 
 | Linux, macOS, Termux | Windows | What it does |
 |----------------------|---------|--------------|
@@ -124,7 +124,7 @@ To pass options through a pipe, use `bash -s --`:
 curl -fsSL https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/install.sh | bash -s -- --no-start --use-node
 ```
 
-`--migrate-from` exists only for backwards compatibility with old ZIP installs of SillyBunny. It copies `config.yaml`, the data folder, `secrets.json`, `certs`, and your plugins and extensions. It does not change the old folder. It does not read SillyTavern folders. See [Moving from SillyTavern](#moving-from-sillytavern).
+`--migrate-from` exists only for backwards compatibility with old ZIP installs of SillyBunny. It copies `config.yaml`, the data folder, `secrets.json`, `certs`, and your plugins and extensions. It does not change the old folder. It does not read SillyTavern folders. See [Moving from SillyTavern](#moving-from-sillytavern) instead.
 
 If the install folder already holds SillyBunny, the installer updates it instead of installing again.
 
@@ -176,7 +176,7 @@ To use the low-memory mode, see [Low-memory Mode](#low-memory-mode).
 
 ## Install on Android
 
-The signed Android APK is the supported way to run SillyBunny on Android. It needs Android 10 or later and a 64-bit ARM device.
+Our signed Android APK is the supported way to run SillyBunny on Android. It needs Android 10 or later and a 64-bit ARM device.
 
 ### Install the App
 
@@ -194,7 +194,7 @@ The signed Android APK is the supported way to run SillyBunny on Android. It nee
 
 ### Runtime
 
-The APK bundles Node.js, npm and Bun. Bun is the default for performance reasons. To change the runtime, open **Settings > Runtime** and use the **Use Bun runtime** switch. The switch appears only when Bun can run on your device. After a change, the app installs the packages again when the server restarts.
+The APK bundles Node.js, npm and Bun. Bun is the default runtime for performance reasons. To change the runtime, open **Settings > Runtime** and use the **Use Bun runtime** switch. The switch appears only when Bun can run on your device. After a change, the app installs the packages again when the server restarts.
 
 If the server fails to start with Bun, the error screen shows **Use Node.js**. Select it to switch to Node.js and start again.
 
@@ -344,7 +344,7 @@ You can also run the installer again. It updates the existing install.
 
 ## The Staging Branch
 
-The `staging` branch gets rapid changes before the `release` branch, and we intend it for development and testing purposes. We consider it less stable, and it may include breaking changes. Use it at your own risk.
+The `staging` branch gets rapid changes before the `release` branch, and we intend it to be used for development and testing purposes. We consider it less stable, and it may include breaking changes. Use it at your own risk; it is not intended for production use.
 
 To switch to `staging` in the app:
 

@@ -16,7 +16,7 @@
 
 **SillyBunny is a free and open-source application for character-based AI roleplay and story writing with a libadwaita design language.**
 
-We are an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern), designed for new users and power users alike, with human interface guidelines, performance and security enhancements, and modern agentic features at the forefront.
+We are an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). SillyBunny is designed for new and power users alike, with human interface guidelines, performance and security enhancements, and modern agentic features at the forefront.
 
 > [!NOTE]
 > ### AI Disclaimer (Vibe Coding)
@@ -62,12 +62,12 @@ We are an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyT
 </picture>
 </h2>
 
-SillyBunny is intuitive by default and powerful when you need it. Your chat stays in focus, and its many settings stay out of the way until you explicitly open them. Our design takes direct inspiration from the GNOME interface guidelines and libadwaita styling, while keeping user customisation as a fully supported feature.
+SillyBunny is intuitive by default and powerful when you need it. Your chat stays in focus, and its many settings stay out of the way until you explicitly open them. Our design language takes direct inspiration from the GNOME interface guidelines and libadwaita styling, while keeping user customisation as a fully supported feature.
 
 ### UI/UX
 
 - **A focused user experience** — We keep distractions to a minimum with a simple top-bar design, consistent menus, and no overlapping windows or nested menu spiralling. The main focus always remains on your current roleplay or story, and we designed the UX with this in mind.
-- **Redesigned UI/UX** — SillyBunny has its own design language. It keeps the UI consistent and straightforward so that you build muscle memory, supports people who are sensitive to motion or have impaired vision, and offers an opinionated yet curated default experience. A global search in the top bar finds any setting, character, lorebook entry, persona or agent in one place.
+- **Redesigned UI/UX** — SillyBunny has its own design language. It keeps the UI consistent and straightforward so that you build muscle memory, supports people who are sensitive to motion or have impaired vision, and offers an opinionated yet curated default experience. A global search in the top bar finds any setting, character, lorebook entry, persona or agent in one place. We also support full keyboard navigation.
 - **Dedicated mobile experience** — We give the mobile UI just as much attention and care as desktop, with its own dedicated, touch-friendly UX, tailor-made for modern phones and tablets.
 - **Home screen** — An improved Home screen provides a quick start guide, a help handbook, recommended extensions, recent chats, and more!
 - **Built-in assistants** — We bundle the assistants Reisen and Tewi with the program, and they understand how SillyBunny works through a detailed lorebook. Ask them when you're stuck or curious about something!
@@ -169,7 +169,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 ### Compatibility
 
 - **Compatible with SillyTavern** — SillyBunny strives to be backwards compatible with SillyTavern where possible. You can import your SillyTavern data directly into SillyBunny with minimal hassle. Extensions, prompts, characters, and such remain largely compliant with upstream, outside of major UI work.
-- **Upstream commitment** — We keep in sync with the latest upstream SillyTavern version for each new release. We also like to experiment more and implement new features at a faster pace compared to SillyTavern, so you can expect more experimental or ambitious ideas here.
+- **Upstream commitment** — We keep in sync with the latest upstream SillyTavern version for each new release. We also like to experiment more and implement new features at a faster pace compared to SillyTavern, so you can expect more experimental and ambitious ideas here.
 
 ...and much more to come!
 
@@ -273,7 +273,7 @@ Understand our general work ethic: we implement features on a case-by-case basis
 
 **Thank you to:**
 
-- **purachina**, who first created SillyBunny and contributed to the initial parts of the program, alongside providing a lot of the in-chat agent templates.
+- **purachina**, who first created SillyBunny and contributed to the v1.x versions of the program, alongside providing a lot of the in-chat agent templates.
 - **Cohee, Wolfsblvt, RossAscends** and all [SillyTavern contributors](https://github.com/SillyTavern/SillyTavern/graphs/contributors). SillyBunny would not exist without their work.
 - **ZUN and Team Shanghai Alice**, for Reisen and Tewi from the Touhou Project.
 - **RivelleDays**, for the Moonlit Echoes chat styles.
