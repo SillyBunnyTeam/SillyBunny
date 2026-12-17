@@ -20,10 +20,10 @@ We are an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyT
 
 > [!NOTE]
 > ### AI Disclaimer (Vibe Coding)
-> Understand that we liberally use LLMs in this project to implement changes to the codebase. Humans thoroughly decide the design, engineering, and the scope of the program, and direct and test the work. You are more than welcome to contribute, with or without AI assistance, as long as you follow our [contribution guide](/docs/CONTRIBUTING.md) and understand your code well enough to explain it in your own words. Code quality matters, not the source.
+> Understand that we liberally use LLMs in this project to implement changes to the codebase. Humans thoroughly decide the program's design, engineering, and scope, and direct and test the work. You are more than welcome to contribute, with or without AI assistance, as long as you follow our [contribution guide](/docs/CONTRIBUTING.md) and understand your code well enough to explain it in your own words. Code quality matters, not the source.
 
 > [!IMPORTANT]
-> SillyBunny does not come included with an AI model. You are required to connect a model of your choice: either through an online API, or a local model that runs on your computer.
+> SillyBunny does not come included with an AI model. You must connect a model of your choice: either through an online API, or a local model that runs on your computer.
 
 <p align="center">
 <img src="/screenshots/sillybunny-ui-roleplay-desktop-dark.webp" alt="A Roleplay chat with the assistant Reisen in SillyBunny, in a desktop browser" width="100%">
@@ -66,11 +66,11 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 
 ### UI/UX
 
-- **A focused user experience** — Distractions are kept to a minimum with a simple top-bar design, consistent menus, and no overlapping windows or nested menu spiralling. The main focus always remains on your current roleplay or story, and the UX is designed with this in mind.
+- **A focused user experience** — We keep distractions to a minimum with a simple top-bar design, consistent menus, and no overlapping windows or nested menu spiralling. The main focus always remains on your current roleplay or story, and we designed the UX with this in mind.
 - **Redesigned UI/UX** — SillyBunny has its own design language. It keeps the UI consistent and straightforward so that you build muscle memory, supports people who are sensitive to motion or have impaired vision, and offers an opinionated yet curated default experience. A global search in the top bar finds any setting, character, lorebook entry, persona or agent in one place.
-- **Dedicated mobile experience** — The mobile UI has just as much attention and care put into it as desktop, with its own dedicated, touch-friendly UX, tailor-made for modern phones and tablets.
+- **Dedicated mobile experience** — We give the mobile UI just as much attention and care as desktop, with its own dedicated, touch-friendly UX, tailor-made for modern phones and tablets.
 - **Home screen** — An improved Home screen provides a quick start guide, a help handbook, recommended extensions, recent chats, and more!
-- **Built-in assistants** — Assistants Reisen and Tewi are bundled with the program, and understand how SillyBunny works through a detailed lorebook. Ask them when you're stuck or curious about something!
+- **Built-in assistants** — We bundle the assistants Reisen and Tewi with the program, and they understand how SillyBunny works through a detailed lorebook. Ask them when you're stuck or curious about something!
 
 <table>
 <tr>
@@ -134,21 +134,21 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 
 ### Performance
 
-- **Performance through Bun** — Bun is used as the default runtime for most supported platforms (SillyTavern + Bun = SillyBunny!). Bun is well regarded for its higher performance ceiling compared to Node.js, while retaining almost full backwards compatibility.
-- **Database optimisation** — SillyBunny has been optimised in many ways to ensure better performance with larger character and chat libraries. A local SQLite index keeps track of your characters and conversations, so lists load without reading every file again. Chats are saved, loaded and searched with fewer disk operations. Long lists are built in batches, phones receive smaller thumbnails, and the heavier parts of the program load only when they are first needed.
+- **Performance through Bun** — SillyBunny uses Bun as the default runtime on most supported platforms (SillyTavern + Bun = SillyBunny!). Bun is well regarded for its higher performance ceiling compared to Node.js, while retaining almost full backwards compatibility.
+- **Database optimisation** — We have optimised SillyBunny in many ways to ensure better performance with larger character and chat libraries. A local SQLite index keeps track of your characters and conversations, so lists load without reading every file again. SillyBunny saves, loads and searches chats with fewer disk operations. It builds long lists in batches, phones receive smaller thumbnails, and the program's heavier parts load only when they are first needed.
 
 ### Security
 
 - **Sandboxed card scripts** — Scripts inside character cards run in a sandbox with no network access, and only after you confirm them.
-- **Verified releases** — Every release comes with checksums and a build provenance attestation. The Android app only accepts updates that are signed with the same certificate.
+- **Verified releases** — Every release comes with checksums and a build provenance attestation. The Android app only accepts updates that we sign with the same certificate.
 - **Security before features** — We review the security implications of every larger feature before we add it. See [docs/SECURITY.md](/docs/SECURITY.md) for our full policy.
 
 ### Additions
 
 - **Android app** — SillyBunny has its own Android application that runs everything on your phone, with its own setup, repair and update screens. Say goodbye to Termux and terminal commands!
 - **Easy install and updates** — We provide installer files for Windows, Linux and macOS. The installer files automatically set up git and the correct environment without you needing to fumble with it yourself. SillyBunny automatically checks for updates each time it starts, and you can update or switch branches from inside the app.
-- **Extra chat modes** — Roleplay mode is inherited from upstream SillyTavern, and is made for long scenes and stories. Conversation mode looks and feels like a messaging app, with reactions, pinned messages and folders. There will be more to come in the future.
-- **In-chat agents** — Parallel tasks that can run with a separate model, defined with prompting. Consider them as extra models that can affect the main LLM output directly before, after, or alongside the main response. We include many ready-to-go templates to give you some ideas. For instance: you can proofread an output for slop *after* the main model has written it.
+- **Extra chat modes** — SillyBunny inherits Roleplay mode from upstream SillyTavern, and it suits long scenes and stories. Conversation mode looks and feels like a messaging app, with reactions, pinned messages and folders. There will be more to come in the future.
+- **In-chat agents** — Parallel tasks that can run with a separate model, which you define with prompting. Consider them as extra models that can affect the main LLM output directly before, after, or alongside the main response. We include many ready-to-go templates to give you some ideas. For instance: you can proofread an output for slop *after* the main model has written it.
 - **Ready to use** — SillyBunny comes with presets, extensions, themes and sample characters, so you can start with minimal configuration. We also provide a detailed in-app Help handbook that documents the program's features and layout.
 
 <table>
@@ -182,7 +182,7 @@ To read more about our goals in detail, see [docs/PRODUCT.md](/docs/PRODUCT.md).
 </picture>
 </h2>
 
-Choose your device below. Each download is available on our [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest) page, under **Assets**. A changelog is also provided with each new release.
+Choose your device below. Each download is available on our [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest) page, under **Assets**. We also provide a changelog with each new release.
 
 For more installation options, flags, and for help with problems, see our full installation guide: [docs/INSTALLATION.md](/docs/INSTALLATION.md).
 
@@ -278,9 +278,9 @@ Understand our general work ethic: we implement features on a case-by-case basis
 - **ZUN and Team Shanghai Alice**, for Reisen and Tewi from the Touhou Project.
 - **RivelleDays**, for the Moonlit Echoes chat styles.
 
-**Artwork.** All custom artwork in SillyBunny, including the logo, is AI-generated. It is shared under the [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) licence. Reisen Udongein Inaba and Tewi Inaba are characters from Touhou Project by Team Shanghai Alice. Our artwork of them is unofficial fan work, and SillyBunny is not affiliated with or endorsed by Team Shanghai Alice. For the details, see the [art notice](/assets-src/art/NOTICE.md).
+**Artwork.** All custom artwork in SillyBunny, including the logo, is AI-generated. We share it under the [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) licence. Reisen Udongein Inaba and Tewi Inaba are characters from Touhou Project by Team Shanghai Alice. Our artwork of them is unofficial fan work, and SillyBunny is not affiliated with or endorsed by Team Shanghai Alice. For the details, see the [art notice](/assets-src/art/NOTICE.md).
 
-**Emoji.** Conversation emoji are drawn with graphics from [Twemoji](https://github.com/jdecked/twemoji) (© 2014–2021 Twitter, © 2022–present Jason Sofonia and Justine De Caires), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted into a font. Emoji names and keywords come from the [Unicode CLDR](https://cldr.unicode.org/) through [Emojibase](https://github.com/milesj/emojibase) (MIT), under the [Unicode License V3](https://www.unicode.org/license.txt).
+**Emoji.** We draw conversation emoji with graphics from [Twemoji](https://github.com/jdecked/twemoji) (© 2014–2021 Twitter, © 2022–present Jason Sofonia and Justine De Caires), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and we converted them into a font. Emoji names and keywords come from the [Unicode CLDR](https://cldr.unicode.org/) through [Emojibase](https://github.com/milesj/emojibase) (MIT), under the [Unicode License V3](https://www.unicode.org/license.txt).
 
 **Other software.** The About window in the app lists the fonts and libraries that SillyBunny uses.
 
