@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { selectSampleCharacter } from '../../support/helpers/chat-scroll-regression-helpers.js';
+import { GETTING_STARTED_KEY, gettingStartedValue } from '../../support/helpers/getting-started-state.js';
 import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR, TOAST_SELECTOR } from '../../support/helpers/toasts.js';
 import { bootApp } from '../../support/app/boot.js';
@@ -77,7 +78,14 @@ const OPENERS = {
 /** A chat, so that the composer is there, with the toasts and the notifications at the positions of the test. */
 async function openChat(page, viewport, { toast = 'toast-bottom-center', notification = 'toast-bottom-center' } = {}) {
     await page.setViewportSize(viewport);
-    await bootApp(page, { writes: 'stubbed' });
+    // The step that opening the chat finishes would announce itself with a toast of its own at a time that no wait can know,
+    // so the checklist is hidden, as a user hides it.
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            settings.accountStorage = { ...settings.accountStorage, [GETTING_STARTED_KEY]: gettingStartedValue({ hidden: true, hiddenBy: 'account' }) };
+        },
+    });
     await showToasts(page);
     await selectSampleCharacter(page);
     await page.evaluate(async ([toastPosition, notificationPosition]) => {
@@ -180,7 +188,8 @@ const reachable = page => page.evaluate((selector) => {
 
 /**
  * Samples the strip of the toasts and the first toast on every frame, from now until `stopWatching`. A strip that is not
- * drawn, as while a Popup opens, is marked hidden: it has no place that a user can see.
+ * drawn, as while a Popup opens, is marked hidden: it has no place that a user can see. A toast with no box is not drawn
+ * either: WebKit samples the strip in the frame in which it changes its host, when the toast has no size yet.
  */
 const watch = page => page.evaluate(() => {
     const vh = document.documentElement.clientHeight;
@@ -197,7 +206,7 @@ const watch = page => page.evaluate(() => {
                 top: Math.round(strip.top * 10) / 10,
                 left: Math.round(rect.left * 10) / 10,
                 width: Math.round(rect.width * 10) / 10,
-                hidden: getComputedStyle(overlay).visibility === 'hidden',
+                hidden: getComputedStyle(overlay).visibility === 'hidden' || rect.width === 0,
                 host: overlay.parentElement.tagName.toLowerCase(),
             });
         }
