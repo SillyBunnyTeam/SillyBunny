@@ -265,6 +265,12 @@ function flattenSettingsDrawer(drawer, isTopLevel) {
     header.querySelector(':scope > .inline-drawer-icon')?.remove();
     header.classList.remove(...SB_FLAT_SECTION_HEADER_CLASSES);
     header.classList.add(SB_FLAT_SECTION_HEADER_CLASS);
+    // The keyboard and accessibility passes mark a toggle as it is added, and whether they run before this flattening or after it
+    // depends on when the drawer was built. A heading that kept those marks would be a Tab stop and a button that does nothing.
+    header.classList.remove('interactable');
+    header.removeAttribute('tabindex');
+    header.removeAttribute('role');
+    header.removeAttribute('aria-expanded');
 
     // Lifted out unchanged, in order, so the heading is followed by exactly what the drawer held.
     while (content.firstChild) {
