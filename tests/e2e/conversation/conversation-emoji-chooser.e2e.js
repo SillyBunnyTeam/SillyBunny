@@ -354,6 +354,8 @@ inEngines(() => {
             await menu.getByRole('menuitem', { name: 'Insert Emoji' }).click();
             await expect(page.locator(`${POPOVER}, ${SHEET}`)).toBeVisible();
             await page.keyboard.press('Escape');
+            // A sheet that is closing stays in the DOM, inert and hidden, until its exit ends. The shortcut opens a second sheet, so the first has to be gone for the locator to name one.
+            await expect(page.locator(SHEET)).toHaveCount(0);
 
             test.skip(await hasNativePicker(page), 'the browser opens its own emoji chooser on this key');
             await page.locator(ENTRY).focus();
