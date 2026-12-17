@@ -6,15 +6,15 @@ This guide is for anyone who wants to write a Help Topic inside SillyBunny's Hel
 
 Our Help handbook is primarily used for intermediary advice and documentation, separate from our external documentation on [DeepWiki](https://deepwiki.com/SillyBunnyTeam/SillyBunny), which is much more intricate and covers topics in extensive detail. A user can open up the Help window with <kbd>F1</kbd> or from the Home menu. Each section has a few relevant topics: each topic typically explains one task, one idea or one problem.
 
-The text of each topic is stored in an individual Markdown file: `docs/help/<topic-id>.md`. You only need to edit these files to make changes: our bundled scripts automatically convert these files into proper formatting inside SillyBunny.
+We store each topic's text in an individual Markdown file: `docs/help/<topic-id>.md`. You only need to edit these files to make changes: our bundled scripts automatically convert these files into proper formatting inside SillyBunny.
 
 We follow GNOME Help for our Help handbook's design. If you are not sure how a page should look, read up on GNOME Help's design: <https://help.gnome.org/>.
 
 ## Writing A New Topic
 
-Disclaimer: AI can be used to write Help Topics, but the final draft *must* be fact-checked, vetted, and edited by a human before submission. AI prose is hostile towards user-friendly and readable documentation and requires a lot of handholding. Understand this before writing a topic.
+Disclaimer: You can use AI to write Help Topics, but a human *must* fact-check, vet, and edit the final draft before submission. AI prose is hostile towards user-friendly and readable documentation and requires a lot of handholding. Understand this before writing a topic.
 
-1. Read the provided brief for the section of your topic, if applicable. The brief gives facts to cover, the path in the program and the related topics.
+1. Read the provided brief for your topic's section, if applicable. The brief gives facts to cover, the path in the program and the related topics.
 2. Tell a maintainer you want to write a specific topic or make edits to an existing one. You can write up anything that's missing or correct any existing information for us.
 3. Create or open a relevant .md file, and write up your topic. Write what you see, not what you remember.
 4. Ask a maintainer to update the script file to show your new topic, or do it yourself.
@@ -33,11 +33,11 @@ Each topic has a type, and the type decides which headings the file uses. A new 
 
 Every type starts with an opening paragraph that has no heading. Use it to tell the reader what the topic is about, and why they would want it.
 
-Note that the title and the type are not stored in your file. If you think that a title or a type is wrong, tell a maintainer.
+Note that your file does not store the title or the type. If you think that a title or a type is wrong, tell a maintainer.
 
 ## The File
 
-A new file typically looks like this. `TODO(copy)` marks any text that is not written yet.
+A new file typically looks like this. `TODO(copy)` marks any text that you have not written yet.
 
 ```markdown
 ---
@@ -117,7 +117,7 @@ You can read the standard for free from ASD: <https://www.asd-ste100.org/>.
 
 ## Checking Your Topic
 
-Once you have written your topic, run these commands in the root folder of SillyBunny:
+Once you have written your topic, run these commands in SillyBunny's root folder:
 
 | Command | What it does |
 |---|---|
@@ -136,7 +136,7 @@ You can send us your topic in one of two ways:
 
 ## The Review
 
-A maintainer reviews each topic before it goes into SillyBunny. The maintainer checks every path and every name against the program, so a wrong path or a wrong name always comes back to you. The maintainer may also edit your text, so that it matches the style of the other topics.
+A maintainer reviews each topic before it goes into SillyBunny. The maintainer checks every path and every name against the program, so a wrong path or a wrong name always comes back to you. The maintainer may also edit your text, so that it matches the other topics' style.
 
 ## Adding a New Topic
 
@@ -144,12 +144,12 @@ This part is for maintainers and developers. It covers the script files that ste
 
 1. Add the topic to `public/scripts/sillybunny-help/help-model.js`: its id, its type, its See Also list and its open-page target, if it has one.
 2. Add its title to `public/scripts/sillybunny-help/topics.js`.
-3. Run `npm run help:scaffold`. This creates `docs/help/<topic-id>.md` with the headings of its type.
+3. Run `npm run help:scaffold`. This creates `docs/help/<topic-id>.md` with its type's headings.
 4. Run `npm run help:sync`.
 5. Add the topic id to `extensions.sb_topic` of an entry in the SillyBunny Lexicon (`docs/LEXICON.md`).
 
 A section with seven topics or fewer shows a single list, so do not give it groups. A section with more than seven topics shows group headings instead.
 
-When a section gets its eighth topic, add `groups` to its entry in `help-model.js`, and add the title of each group to `topics.js`. Sort the topics into groups by subject or by kind. Each group needs at least two topics, and each topic belongs in one group only. `npm run help:check` tells you when a section breaks this rule.
+When a section gets its eighth topic, add `groups` to its entry in `help-model.js`, and add each group's title to `topics.js`. Sort the topics into groups by subject or by kind. Each group needs at least two topics, and each topic belongs in one group only. `npm run help:check` tells you when a section breaks this rule.
 
 If you miss a step, `npm run help:check` and the unit tests will point it out.
