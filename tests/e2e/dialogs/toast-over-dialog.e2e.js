@@ -98,15 +98,28 @@ async function openChat(page, viewport, { toast = 'toast-bottom-center', notific
     await expect(page.locator(TOAST_SELECTOR)).toHaveCount(0);
 }
 
-/** Waits until a dialog is open and has stopped opening: no `opening` attribute, no animation that runs on it. */
-const dialogSettled = page => expect.poll(() => page.evaluate(() => {
-    const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
-    if (!dialog || dialog.hasAttribute('opening') || dialog.hasAttribute('closing')) {
-        return false;
-    }
-    return dialog.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running'
-        && Number.isFinite(animation.effect?.getComputedTiming().endTime)).length === 0;
-})).toBe(true);
+/**
+ * Waits until a dialog is open and has stopped opening: no `opening` attribute, no animation that runs on it, and every
+ * motion that finished has ended. WebKit reports a slide as finished while the sheet still has the transform of its last
+ * frame, and the page drops that transform when the `finished` promise of the motion resolves, so a box read before then
+ * is a few pixels off its resting place.
+ */
+const dialogSettled = async (page) => {
+    await expect.poll(() => page.evaluate(() => {
+        const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
+        if (!dialog || dialog.hasAttribute('opening') || dialog.hasAttribute('closing')) {
+            return false;
+        }
+        return dialog.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running'
+            && Number.isFinite(animation.effect?.getComputedTiming().endTime)).length === 0;
+    })).toBe(true);
+    await page.evaluate(() => {
+        const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
+        return Promise.all(dialog.getAnimations({ subtree: true })
+            .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+            .map(animation => animation.finished.catch(() => {})));
+    });
+};
 
 const openDialog = async (page, kind) => {
     await page.evaluate(OPENERS[kind]);
