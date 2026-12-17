@@ -2,7 +2,7 @@
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
-import { createFakeAdapter } from '../helpers/fake-manage-adapter.js';
+import { createFakeAdapter } from '../../support/helpers/fake-manage-adapter.js';
 
 let menuOptions;
 const openActionMenu = jest.fn(options => { menuOptions = options; });

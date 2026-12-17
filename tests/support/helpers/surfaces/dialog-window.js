@@ -13,7 +13,7 @@ import { ALERT_FRAME, auditCharacterIndex, closeDialogs, closeFrame, closeMenus,
 import { openFrom, PICKER_ROOT } from './menu-steps.js';
 import { clickLikeUser, selectBackend } from './steps.js';
 import { settle } from './settle.js';
-import { openPage } from '../../support/app/open.js';
+import { openPage } from '../../app/open.js';
 
 const SCRIPTS = 'public/scripts';
 const ADAPTERS = `${SCRIPTS}/sillybunny-editor/adapters`;

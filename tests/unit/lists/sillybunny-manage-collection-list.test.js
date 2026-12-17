@@ -3,7 +3,7 @@
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import fs from 'node:fs';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
-import { createFakeAdapter } from '../helpers/fake-manage-adapter.js';
+import { createFakeAdapter } from '../../support/helpers/fake-manage-adapter.js';
 
 const confirmDestructiveAction = jest.fn(async () => true);
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
