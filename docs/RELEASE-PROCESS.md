@@ -5,7 +5,7 @@ This document explains how SillyBunny's maintainers prepare, check, tag and publ
 SillyBunny has two long-lived branches:
 
 - **`staging`** — every pull request (PR) targets this branch.
-- **`release`** — this branch holds the stable releases. It is the default branch of the repository, and git installs update from it.
+- **`release`** — this branch holds the stable releases. It is the repository's default branch, and git installs update from it.
 
 ## Table of Contents
 
@@ -29,10 +29,10 @@ The nightly CI run opens an issue with the label `release-reminder` when two thi
 
 Version numbers follow these rules:
 
-- **Overhaul** (`vX.0.0`) — a complete redesign or overhaul. This happens only in very special circumstances, and longer than one month dev times are expected for these.
+- **Overhaul** (`vX.0.0`) — a complete redesign or overhaul. This happens only in very special circumstances, and we expect longer than one month dev times for these.
 - **Major** (`vX.Y.0`) — a significant feature update, an improvement, or a large group of changes.
 - **Minor** (`vX.Y.Z`) — a smaller bug fix, a performance improvement, or polish with no significant new feature.
-- **Hotfix** — a critical fix that is released from `release` with a new minor version (`vX.Y.Z`).
+- **Hotfix** — a critical fix that we release from `release` with a new minor version (`vX.Y.Z`).
 
 Between releases, `staging` carries the next major version (`vX.Y.0`) with the suffix `-dev` (for example `2.1.0-dev`). A release candidate has the suffix `-rc.N`.
 
@@ -62,12 +62,12 @@ npm run version:check
 
 ## Release Notes
 
-Every release has one written release note. It must be written once, in `docs/CHANGELOG.md`. The draft release and the What's New page in the app both automatically share the changelog text.
+Every release has one written release note. Write it once, in `docs/CHANGELOG.md`. The draft release and the What's New page in the app both automatically share the changelog text.
 
-- **The section** — the text of a release is a section with the heading `## vX.Y.Z` or `## vX.Y.Z: Title`. The What's New page shows the newest section. The draft release uses the section for its own version.
+- **The section** — a release's text is a section with the heading `## vX.Y.Z` or `## vX.Y.Z: Title`. The What's New page shows the newest section. The draft release uses the section for its own version.
 - **The template** — Prepare Release adds the section from `.github/release-notes-template.md`. The template has three headings: `### Highlights`, `### Breaking Changes and Upgrade Notes` and `### Known Issues`. Each heading starts with `TODO(copy)`.
 - **The What's New module** — `public/scripts/sillybunny-whats-new.js` holds the newest section for the app. Never edit it by hand. After each edit of the newest section, run `npm run release-notes:sync`.
-- **The release body** — the draft release starts with the section for its version. GitHub's generated list of merged PRs follows it. `.github/release.yml` sets the categories of that list.
+- **The release body** — the draft release starts with the section for its version. GitHub's generated list of merged PRs follows it. `.github/release.yml` sets that list's categories.
 
 The text uses a small subset of Markdown. GitHub and the What's New page show the subset in the same way. The subset allows:
 
@@ -76,15 +76,15 @@ The text uses a small subset of Markdown. GitHub and the What's New page show th
 - lists with `-`, with one level of nesting of two spaces;
 - inline code, `*emphasis*`, `**strong**` and links that start with `https:`.
 
-The subset does not allow raw HTML, images, tables, code blocks, block quotes, numbered lists, horizontal rules, `_` emphasis or `~~`. The check names the line of the first problem.
+The subset does not allow raw HTML, images, tables, code blocks, block quotes, numbered lists, horizontal rules, `_` emphasis or `~~`. The check names the first problem's line.
 
-Only the newest section is checked. Older sections stay as they are. The section of a hotfix is short: a list of what the hotfix fixed.
+The check covers only the newest section. Older sections stay as they are. A hotfix's section is short: a list of what the hotfix fixed.
 
 ---
 
 ## Preparing a Release
 
-Please note that releases are immutable once published, and must be carefully checked. Do these steps in order. Check the result of each step before you start the next.
+Please note that releases are immutable once published, and you must check them carefully. Do these steps in order. Check the result of each step before you start the next.
 
 1. Open the **Prepare Release** workflow in GitHub Actions. Choose "Run workflow", and enter the version as `X.Y.Z`.
    - Use a plain `X.Y.Z` version. The workflow rejects a release candidate version.
@@ -105,7 +105,7 @@ Please note that releases are immutable once published, and must be carefully ch
    The command fails when the text is outside the subset. The message names the line.
 5. Push the branch. Wait for the checks on the PR. These checks run only on PRs into `release`:
    - `✅ Check Release Version` — the branch name matches `package.json`, and all version copies agree.
-   - `✅ Check What's New` — the section has the version of `package.json`, holds text and no placeholder, and differs from the newest notes on `release`. The check also fails when the What's New module is not current.
+   - `✅ Check What's New` — the section has `package.json`'s version, holds text and no placeholder, and differs from the newest notes on `release`. The check also fails when the What's New module is not current.
    - `✅ Check Placeholder Copy` — no `TODO(copy)` or `lorum ipsum` remains in shipped files.
    - `✅ Check README Mirror` — `.github/readme.md` matches `README.md`. If you changed `README.md`, run `bash scripts/sync-readme-mirror.sh`.
    - `✅ Check Android APK Version` — see "Android APK Versions".
@@ -119,7 +119,7 @@ Please note that releases are immutable once published, and must be carefully ch
    git push origin vX.Y.Z
    ```
 
-   Never run `git push --tags`. It pushes every local tag, and this includes upstream SillyTavern tags. Push one tag at a time. A pushed tag cannot be moved or deleted.
+   Never run `git push --tags`. It pushes every local tag, and this includes upstream SillyTavern tags. Push one tag at a time. You cannot move or delete a pushed tag.
 8. Open the **🏷️ Draft Release** run for the tag in GitHub Actions. Wait for it to pass.
    - The run fails when the tag does not match `package.json`, or when `release` does not contain the tagged commit.
    - The run creates a draft release. It attaches the release tarballs, the bootstrap installers, `SHA256SUMS` and `release-attestations.jsonl`. It also attaches the APKs, `android-update.json` and the sources archive, when the Android decision requires them.
@@ -145,8 +145,8 @@ The plain PR has `release` as its source branch. You cannot push a conflict reso
    git merge --no-ff -m "sync: merge vX.Y.Z back into staging" origin/release
    ```
 
-2. Resolve the conflicts. In the version files (`package.json`, `package-lock.json`, `public/script.js` and `src/endpoints/horde.js`), keep the version of `staging`. Commit the merge.
-3. Check the version of `staging`. It must be at least the next major version after the release, with the suffix `-dev`. For the release `2.1.3`, that is `2.2.0-dev`. If it is lower, bump it and commit:
+2. Resolve the conflicts. In the version files (`package.json`, `package-lock.json`, `public/script.js` and `src/endpoints/horde.js`), keep `staging`'s version. Commit the merge.
+3. Check `staging`'s version. It must be at least the next major version after the release, with the suffix `-dev`. For the release `2.1.3`, that is `2.2.0-dev`. If it is lower, bump it and commit:
 
    ```
    npm run version:bump -- 2.2.0-dev
@@ -183,20 +183,20 @@ A release candidate (RC) is a prerelease for testing. It opens no back-merge PR,
 
 1. Open a PR with the type `chore:` that bumps `staging` with `npm run version:bump -- X.Y.Z-rc.N`. Merge it.
 2. Tag the commit as `vX.Y.Z-rc.N`, and push only that tag. The commit must be on `staging` or on `release`.
-3. Check the **🏷️ Draft Release** run. The draft is marked as a prerelease. Publish it when it is correct.
+3. Check the **🏷️ Draft Release** run. The run marks the draft as a prerelease. Publish it when it is correct.
 
-Never reuse an RC number. A pushed tag cannot be moved or deleted.
+Never reuse an RC number. You cannot move or delete a pushed tag.
 
 ---
 
 ## Rollbacks
 
-A rollback restores the files of an earlier version on `release`. Never rewrite `release` to do this. Git installs update with `git pull --ff-only`, and that command fails on rewritten history.
+A rollback restores an earlier version's files on `release`. Never rewrite `release` to do this. Git installs update with `git pull --ff-only`, and that command fails on rewritten history.
 
-A rollback needs a new release with a new version number. The tag of the earlier version exists already, and a pushed tag cannot be moved. Until the new release is published, the latest release, the Docker tag `latest` and the Android APK stay at the bad version.
+A rollback needs a new release with a new version number. The earlier version's tag exists already, and you cannot move a pushed tag. Until you publish the new release, the latest release, the Docker tag `latest` and the Android APK stay at the bad version.
 
 1. Choose the earlier version to restore. Its tag is `vA.B.C`. Choose the new version `X.Y.Z`: the next minor version after the newest release.
-2. Create the branch from `release`, and restore the files of the earlier version:
+2. Create the branch from `release`, and restore the earlier version's files:
 
    ```
    git fetch origin
@@ -228,15 +228,15 @@ git revert <restore commit>
 
 ## Android APK Versions
 
-The Android APK has its own version in `android/app-version.properties`. It is separate from the SillyBunny version. The tag of a release starts the APK build. These rules apply:
+The Android APK has its own version in `android/app-version.properties`. It is separate from the SillyBunny version. A release's tag starts the APK build. These rules apply:
 
-- **`versionCode`** — bump it whenever an APK input changes. `android/release/inputs-hash.mjs` lists the inputs: every file in `android/` except Markdown files outside `android/app/src/`, `scripts/bootstrap/install.sh`, and tracked `.gitattributes` files in the root, `scripts/` and `scripts/bootstrap/`. Android cannot install a lower `versionCode`, so a bad APK is replaced by one with a higher number.
-- **`android/min-app-version`** — never set it above the `versionCode` of the same release. The update check on Android would block users who run the newest APK.
+- **`versionCode`** — bump it whenever an APK input changes. `android/release/inputs-hash.mjs` lists the inputs: every file in `android/` except Markdown files outside `android/app/src/`, `scripts/bootstrap/install.sh`, and tracked `.gitattributes` files in the root, `scripts/` and `scripts/bootstrap/`. Android cannot install a lower `versionCode`, so you replace a bad APK with one that has a higher number.
+- **`android/min-app-version`** — never set it above the same release's `versionCode`. The update check on Android would block users who run the newest APK.
 - **Unchanged inputs** — when no input changed since the previous release of the same channel, the release re-attaches the previous APKs. When an input changed, it builds and signs new APKs. A build always runs the Android smoke test. A re-attach runs it only when a file that the app runs or installs changed since the previous release tag of the same channel. `ANDROID_FILES` in `.github/workflows/release.yml` lists these files. It must stay the same as the list in `.github/workflows/bootstrap-smoke.yml`, and `tests/release-workflows.test.js` fails when the two lists differ. A change of only the `version` field in `package.json` and `package-lock.json` does not count. When the workflow cannot compare the two tags, it runs the smoke test.
 
 `✅ Check Android APK Version` makes the same decision that the tag would make. It runs on every PR into `release` except a rollback. A missed `versionCode` bump fails the PR, and not the tag.
 
-`android/signing-cert-sha256` holds the SHA-256 fingerprint of the certificate that signs the APKs. Each release compares three values with this file: the certificate of a new signed APK, the certificate of re-attached APKs, and the certificate that the `android-update.json` files of earlier releases name. The release fails when one of them differs, or when the file is missing or malformed. Android installs an update only when the same certificate signed it.
+`android/signing-cert-sha256` holds the SHA-256 fingerprint of the certificate that signs the APKs. Each release compares three values with this file: a new signed APK's certificate, the re-attached APKs' certificate, and the certificate that the `android-update.json` files of earlier releases name. The release fails when one of them differs, or when the file is missing or malformed. Android installs an update only when the same certificate signed it.
 
 To check the file, compare it with the release keystore:
 
@@ -248,7 +248,7 @@ Use the `SHA256:` line without its colons, in lower case. For a signed APK, `apk
 
 Change the file only when you replace the signing key. The release workflow cannot rotate a key, so users must uninstall the app before they can install an APK signed with a new key, and an uninstall deletes the app's files.
 
-Bundled Node.js, Bun and Termux packages are pinned in `android/runtime.lock`. After you change the Node.js pin on `staging`, the **Android Node Runtime** workflow builds the Node.js binaries. It opens a PR that records their checksums in `android/runtime.lock` and the hash of that lock in `android/runtime/sources.lock`. Bun is not built in this repository: the lock pins the checksums of Bun's own release archives.
+`android/runtime.lock` pins the bundled Node.js, Bun and Termux packages. After you change the Node.js pin on `staging`, the **Android Node Runtime** workflow builds the Node.js binaries. It opens a PR that records their checksums in `android/runtime.lock` and that lock's hash in `android/runtime/sources.lock`. We do not build Bun in this repository: the lock pins the checksums of Bun's own release archives.
 
 A release build reads the pinned Termux packages and Bun archives only from a mirror in the GitHub container registry. The same workflow fills the mirror. The release fails when the mirror lacks them.
 
