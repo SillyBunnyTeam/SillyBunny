@@ -208,8 +208,11 @@ test.describe('composer row and bottom chat bar on a desktop window', () => {
         ] }));
         await setViewport(page, 1440);
         const select = page.locator('#sb-bottom-chat-select');
-        // The list of the mock and the current chat, which the mock does not hold.
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        // The picker read its list from the server when the chat opened, and it keeps that list for a while when the
+        // window is focused again. The event that a changed chat list sends makes it read the mock's list now, whatever
+        // chats earlier specs left in the account. The picker then holds the list of the mock and the current chat, which
+        // the mock does not hold.
+        await page.evaluate(() => window.dispatchEvent(new Event('sb:chat-list-mutated')));
         await expect(select.locator('option')).toHaveCount(3);
         await page.evaluate(() => {
             const records = [];
