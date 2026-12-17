@@ -2,7 +2,7 @@
 description: Choose how messages and character avatars look in a Roleplay chat
 ---
 
-The *chat style* sets how messages look in a Roleplay chat. It controls how character avatars show, and how SillyBunny lays out and styles your messages. Pick from eight different styles. **Flat**, **Bubbles**, and **Document** come from SillyTavern, and **Echo**, **Whisper**, **Hush**, **Ripple**, and **Tide** are taken from the Moonlit Echoes extension.
+The *chat style* sets how messages look in a Roleplay chat. It controls how character avatars show, and how SillyBunny lays out and styles your messages. Pick from eight different styles. **Flat**, **Bubbles**, and **Document** come from SillyTavern, and **Echo**, **Whisper**, **Hush**, **Ripple**, and **Tide** come from the Moonlit Echoes extension.
 
 ## Steps
 

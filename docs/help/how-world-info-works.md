@@ -2,7 +2,7 @@
 description: Learn what a lorebook is, when its entries reach your model, and where a lorebook applies
 ---
 
-In basic terms, a *lorebook* is a set of entries. Each entry holds a body of text of your choice, and keyword triggers that allow it to be activated in chat. World Info keeps that information out of your prompt until the chat actually needs it. To explain why this matters: your model can only read a limited amount of text. A lorebook lets you describe a whole world without paying for all of it in every message! Selective text is a very powerful feature, and you can use it for all sorts of things. For example, you can have a world detail that only enters your prompt when the conversation heads in that direction.
+In basic terms, a *lorebook* is a set of entries. Each entry holds a body of text of your choice, and keyword triggers that activate it in chat. World Info keeps that information out of your prompt until the chat actually needs it. To explain why this matters: your model can only read a limited amount of text. A lorebook lets you describe a whole world without paying for all of it in every message! Selective text is a very powerful feature, and you can use it for all sorts of things. For example, you can have a world detail that only enters your prompt when the conversation heads in that direction.
 
 ## How It Works
 
