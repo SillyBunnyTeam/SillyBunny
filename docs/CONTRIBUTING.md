@@ -112,7 +112,7 @@ You need these tools only for work in `android/`:
 
 - **Touch ledger.** Update the entry of each upstream-origin file that you change, in the same PR (see Code Rules).
 - **Lexicon.** The SillyBunny Lexicon is the lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.
-- **DeepWiki outline.** `.devin/wiki.json` lists our [DeepWiki](https://deepwiki.com/SillyBunnyTeam/SillyBunny) pages and the files that each page covers. When you add, rename, move or remove a subsystem or a file that it names, update the page in the same PR. `tests/unit/devin-wiki-config.test.js` checks the file.
+- **DeepWiki outline.** `.devin/wiki.json` lists our [DeepWiki](https://deepwiki.com/SillyBunnyTeam/SillyBunny) pages, the files that each page covers, and the SillyBunny-only files whose names do not start with `sillybunny-`. When you add, rename, move or remove a subsystem or a file that it names, or add a file of that last kind, update `.devin/wiki.json` in the same PR. `tests/unit/devin-wiki-config.test.js` checks it.
 - **Lessons.** [docs/LESSONS.md](LESSONS.md) is the index of the lessons in `docs/lessons/`: rules about bug classes that new code can repeat. Read the files it names for the paths you change. Add an entry only for such a class, or for a limit that no test can guard. A fix of one place needs a test, not an entry.
 
 ---

@@ -12,7 +12,8 @@ const MAX_NOTE_CHARACTERS = 10000;
 
 const BACKTICKED = /`([^`\n]+)`/g;
 const FILE_EXTENSION = /\.[A-Za-z0-9]+$/;
-const NOT_A_PATH = /[<>*]/;
+// Patterns, URLs and API routes such as `/api/chats/save` are not repository paths.
+const NOT_A_PATH = /[<>*]|^\/|:\/\//;
 
 const isText = value => typeof value === 'string' && value.trim() !== '';
 const firstWords = text => `"${String(text).split(/\s+/).filter(Boolean).slice(0, 6).join(' ')}"`;
@@ -27,7 +28,9 @@ function findWikiConfigProblems(config, pathExists) {
     const checkPaths = (text, where) => {
         const named = [...text.matchAll(BACKTICKED)].map(match => match[1]).filter(looksLikePath);
         for (const token of new Set(named)) {
-            if (!pathExists(token)) {
+            if (token.split('/').includes('..')) {
+                problems.push(`${where}: the path \`${token}\` leaves the repository`);
+            } else if (!pathExists(token)) {
                 problems.push(`${where}: the path \`${token}\` does not exist in the repository`);
             }
         }
@@ -264,7 +267,7 @@ describe('the DeepWiki config checks', () => {
     test('a token is a path when it holds a slash or ends in an extension, and a pattern is never a path', () => {
         const asked = [];
         const config = configWith({
-            repo_notes: [note('`server.js` `src/` `SillyBunny:` `engines` `src/<name>.js` `public/**` `a > b/c`')],
+            repo_notes: [note('`server.js` `src/` `SillyBunny:` `engines` `src/<name>.js` `public/**` `a > b/c` `/api/chats/save` `https://example.com/a.js`')],
         });
 
         check(config, (named) => {
@@ -273,5 +276,11 @@ describe('the DeepWiki config checks', () => {
         });
 
         expect(asked).toEqual(['server.js', 'src/']);
+    });
+
+    test('a path with a .. segment is a problem, even when the file exists', () => {
+        const problems = check(configWith({ pages: [page('Overview', { purpose: 'Covers `../outside/file.js`.' })] }));
+
+        expect(problems).toEqual([expect.stringMatching(/"Overview".*\.\.\/outside\/file\.js.*leaves the repository/)]);
     });
 });

@@ -254,7 +254,7 @@ We welcome contributions of every size, from a small fix to a new feature. You d
 
 Please refer to our contributing guide on how to set up a developer environment, what we look for, and how to publish your work: [docs/CONTRIBUTING.md](/docs/CONTRIBUTING.md).
 
-If you'd like to understand how SillyBunny is built, our [DeepWiki page](https://deepwiki.com/SillyBunnyTeam/SillyBunny) explains its architecture and code in technical detail. Please note that the wiki is AI-generated from our latest release's code and documents. If it disagrees with them, trust the code and documents instead.
+If you'd like to understand how SillyBunny works in more technical depth, our [DeepWiki page](https://deepwiki.com/SillyBunnyTeam/SillyBunny) explains its architecture and code in technical detail. Please note that the wiki is AI-generated from our latest release's code and documents. If it disagrees with them, trust the code and documents instead.
 
 Please note our general work ethic: we implement features on a case-by-case basis, with no strict deadlines or ETAs. As a result, we cannot promise any specific feature or rigid roadmap. Ultimately we are a small team focused on quality over quantity, which limits our throughput.
 

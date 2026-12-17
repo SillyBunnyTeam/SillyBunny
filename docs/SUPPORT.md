@@ -31,7 +31,7 @@ SillyBunny comes bundled with some features to help explain how things work. Ref
 
 If you'd like a technical explanation of how SillyBunny works, read our [DeepWiki page](https://deepwiki.com/SillyBunnyTeam/SillyBunny). It covers SillyBunny's architecture, subsystems and code in detail, for developers and anyone curious about what happens under the hood.
 
-Please note that the wiki is AI-generated from our latest release's code and documents. If it disagrees with them, trust the code and documents instead.
+Please note that the wiki is AI-generated from a recent release's code and documents. If it disagrees with them, trust the code and documents instead.
 
 ---
 
