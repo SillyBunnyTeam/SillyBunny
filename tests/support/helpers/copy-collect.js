@@ -20,7 +20,8 @@ export function collectCopy(root) {
     const BUTTON = 'button, [role="button"], input[type="button"], input[type="submit"], .menu_button, .right_menu_button';
     // Text that a control holds as its value (a field's content, a native select's options) is not part of its label.
     const SKIPPED_TAGS = new Set(['script', 'style', 'svg', 'template', 'noscript', 'textarea', 'select']);
-    const STATE_CLASS = /^(?:active|open|opened|closed|selected|hidden|focus|focused|hover|expanded|collapsed|checked|disabled|is-|has-|ui-)/;
+    // `hljs` and `language-*` are put on a code block when the highlighter has run, so a path that names them changes with the timing of the run.
+    const STATE_CLASS = /^(?:active|open|opened|closed|selected|hidden|focus|focused|hover|expanded|collapsed|checked|disabled|is-|has-|ui-|hljs$|language-)/;
 
     // A chip, badge or scope marker beside a title ("Global") is a value that the row shows, not a part of the title.
     const CHIP = '[class*="chip"], [class*="badge"], [class*="pill"], [class*="scope"]';
