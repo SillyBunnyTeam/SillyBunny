@@ -18,7 +18,7 @@
 
 - **Rule:** Code that takes the rectangle of a Popup after its opening animation (`coverSurface()`) also runs on the `animationend` and `animationcancel` events of that surface. It never relies on `finished` alone for a CSS animation.
 - **Why:** WebKit settles `finished` of a CSS animation after `animationend`, when Popup has removed `opening`. A page that waits for `finished` keeps the first-frame rectangle for that time.
-- **Guard:** `tests/unit/sillybunny-page-chain.test.js` (`coverSurface`), `tests/sillybunny-dialog-frame.e2e.js` (`takes the settled Popup rectangle`, with `finished` held)
+- **Guard:** `tests/unit/dialogs/sillybunny-page-chain.test.js` (`coverSurface`), `tests/e2e/dialogs/sillybunny-dialog-frame.e2e.js` (`takes the settled Popup rectangle`, with `finished` held)
 
 ## Fields read after the Popup resolves
 
