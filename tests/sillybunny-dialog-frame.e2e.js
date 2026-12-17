@@ -815,6 +815,21 @@ inEngines(() => {
             await page.emulateMedia({ reducedMotion: 'no-preference' });
             await page.evaluate(async () => {
                 document.body.classList.remove('reduced-motion');
+                // WebKit settles `finished` of a CSS animation after `animationend`, which is after the Popup removed
+                // `opening`. Holding every fulfilment makes that the order in every engine, so the page has to take the
+                // rectangle from the animation's end and not from the promise.
+                const finishedOf = Object.getOwnPropertyDescriptor(Animation.prototype, 'finished').get;
+                const held = [];
+                Object.defineProperty(Animation.prototype, 'finished', {
+                    configurable: true,
+                    get() {
+                        return finishedOf.call(this).then(value => new Promise(resolve => held.push(() => resolve(value))));
+                    },
+                });
+                window.qaReleaseFinished = () => {
+                    Object.defineProperty(Animation.prototype, 'finished', { configurable: true, get: finishedOf });
+                    for (const release of held.splice(0)) release();
+                };
                 const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');
                 const { openDialog } = await import('/scripts/sillybunny-editor/dialog.js');
                 window.qaPopup = new Popup('<p>Parent</p>', POPUP_TYPE.CONFIRM, '', { tier: 'window', title: 'Parent' });
@@ -827,6 +842,7 @@ inEngines(() => {
             await expect(parent).not.toHaveAttribute('opening');
             const [parentBox, pageBox] = await Promise.all([parent.boundingBox(), page.locator('.sb-dialog-host .sb-dialog').boundingBox()]);
             for (const key of ['x', 'y', 'width', 'height']) expect(Math.abs(parentBox[key] - pageBox[key])).toBeLessThanOrEqual(1);
+            await page.evaluate(() => window.qaReleaseFinished());
             await page.evaluate(() => window.qaPage.forceClose());
             await page.evaluate(() => window.qaPopup.completeCancelled());
         });

@@ -14,6 +14,12 @@
 - **Why:** The footer height (`--sb-popup-response-height`) updates from a `ResizeObserver` after `onOpening` ends. Measured rectangles stack the response buttons with motion on, and a scroll position set in `onOpening` is off by the footer change.
 - **Guard:** `tests/dialog-opening-layout.e2e.js`, `tests/swipe-picker.e2e.js` (`with motion on` reads the scroll position), `tests/unit/sillybunny-popup-frame.test.js`
 
+## A rectangle taken when a CSS animation ends
+
+- **Rule:** Code that takes the rectangle of a Popup after its opening animation (`coverSurface()`) also runs on the `animationend` and `animationcancel` events of that surface. It never relies on `finished` alone for a CSS animation.
+- **Why:** WebKit settles `finished` of a CSS animation after `animationend`, when Popup has removed `opening`. A page that waits for `finished` keeps the first-frame rectangle for that time.
+- **Guard:** `tests/unit/sillybunny-page-chain.test.js` (`coverSurface`), `tests/sillybunny-dialog-frame.e2e.js` (`takes the settled Popup rectangle`, with `finished` held)
+
 ## Fields read after the Popup resolves
 
 - **Rule:** When the caller reads the controls of an upstream template after the Popup resolves, `onClose` calls `releaseRowIds(root)` and does not call `row.destroy()` on the rows that moved those controls. `adaptRegexEditor()` does this. This is an exception to step 4 of the adapter list in `docs/DIALOGS.md`.
