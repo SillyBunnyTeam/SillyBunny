@@ -50,6 +50,18 @@
 - **Why:** Live signals (a connection that reports a status, a card in the library) mark steps done. A character has a chat only where an earlier spec saved one.
 - **Guard:** none: a spec that skips them passes on one data root and fails on another.
 
+## A spec that expects no toast hides Getting Started
+
+- **Rule:** A spec that clears the toasts and then waits for none boots with the checklist hidden: `gettingStartedValue({ hidden: true, hiddenBy: 'account' })` under `GETTING_STARTED_KEY` in `accountStorage`.
+- **Why:** Opening a chat finishes the Get a Character Card step, and its toast comes at a time that no wait knows, after the clear.
+- **Guard:** partial: `tests/e2e/dialogs/toast-over-dialog.e2e.js` boots hidden; nothing finds a toast spec that does not.
+
+## A spec shares the account of its worker with the specs that run after it
+
+- **Rule:** A spec that makes a card or a chat through a real write deletes it in `afterEach`. A spec that reads the account forces its read (`sb:chat-list-mutated` makes the chat pickers read their list again).
+- **Why:** One account serves a worker's specs in the order of their paths, so a moved spec puts a leftover in front of a spec that read a clean account.
+- **Guard:** partial: `tests/e2e/extensions/expressions-settings.e2e.js` deletes its cards; nothing finds a spec that leaves a record.
+
 ## Backend and selected character differ between data roots
 
 - **Rule:** A spec that opens Chat Completion prompt rows forces `main_api: 'openai'` in the settings answer (`tests/e2e/extensions/in-chat-agents-list.e2e.js`). A spec that names the selected character reads it from the page, as `tests/e2e/dialogs/sillybunny-overlays.e2e.js` does.

@@ -61,9 +61,3 @@
 - **Rule:** Run the idle check behind Settings with `isMobile`, `hasTouch` and a device scale factor, start its sample after `waitForPageQuiet()` (`scripts/measure-frontend-performance.js`), and keep `test.use({ trace: 'off' })` in the file.
 - **Why:** A desktop context does not start the Home hero art motion that Settings must pause. A fixed wait measures work that the app starts after it is ready. Trace snapshots add layouts to the sample.
 - **Guard:** `tests/e2e/settings/frontend-performance.e2e.js` (the phone context; `trace: 'off'`) hold the setup. No test fails when a later edit removes either.
-
-## A spec shares the account of its worker with the specs that run after it
-
-- **Rule:** A spec that makes a card or a chat through a real write deletes it in `afterEach`. A spec that reads the account forces its read (`sb:chat-list-mutated` makes the chat pickers read their list again).
-- **Why:** One account serves a worker's specs in the order of their paths, so a moved spec puts a leftover in front of a spec that read a clean account.
-- **Guard:** partial: `tests/e2e/extensions/expressions-settings.e2e.js` deletes its cards; nothing finds a spec that leaves a record.
