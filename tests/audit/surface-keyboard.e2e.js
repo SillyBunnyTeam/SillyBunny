@@ -2,21 +2,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { auditSurface, initScript, trackPending } from '../helpers/keyboard-audit.js';
+import { auditSurface, initScript, trackPending } from '../support/helpers/keyboard-audit.js';
 import {
     ALLOW_VARIABLE, BASELINE_PATH, FIXTURE_VARIABLE, UPDATE_COMMAND, UPDATE_VARIABLE, buildRecords, compareToBaseline, emptyBaseline, formatBaseline, formatComparison, readBaseline,
     updateBaselineFile, withFileLock, writeFileAtomically,
-} from '../helpers/keyboard-baseline.js';
-import { variantContextOptions, viewportsFor } from '../helpers/surface-matrix.js';
-import { INTENDED } from '../helpers/surfaces/intended-gaps.js';
-import { SURFACES, loadProblemsFor, selectSurfaces, validateSurfaces } from '../helpers/surfaces/index.js';
+} from '../support/helpers/keyboard-baseline.js';
+import { variantContextOptions, viewportsFor } from '../support/helpers/surface-matrix.js';
+import { INTENDED } from '../support/helpers/surfaces/intended-gaps.js';
+import { SURFACES, loadProblemsFor, selectSurfaces, validateSurfaces } from '../support/helpers/surfaces/index.js';
 
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect, playwright/expect-expect -- A surface lists its own viewports, the checks that run are chosen by the environment, and the comparison is soft. */
 
 // The keyboard audit. It opens every surface of the registry at 1440x900 and at 390x844 (where the surface exists at them) and runs the six checks
 // of `helpers/keyboard-audit.js` on it: reach (Tab, Shift+Tab, the roving rule), ring (one focus ring on each stop), activate (Return and Space),
 // escape (Esc closes, the focus returns to the opener), menu (the Menu key and Shift+F10 open what the secondary click opens) and drag (a keyboard
-// route for each drag). The gaps are compared with tests/fixtures/keyboard-baseline.json, which has a section for each owner class of the registry:
+// route for each drag). The gaps are compared with tests/support/fixtures/keyboard-baseline.json, which has a section for each owner class of the registry:
 // a gap that is in no section fails the run, and so does a record that no longer occurs, so the file equals the tree. Classes A and B must end
 // empty; class C (untouched upstream and bundled extensions) is the list of what stays open.
 //

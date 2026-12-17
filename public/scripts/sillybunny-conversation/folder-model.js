@@ -22,7 +22,7 @@ export const MAX_FOLDER_OPS = 32;
 export const MAX_MEMBER_IDS_PER_OP = 256;
 
 const FOLDER_ID_PATTERN = /^fld_\d{1,16}_[A-Za-z0-9]{8,32}$/;
-// The same pattern as `CONVERSATION_ID_PATTERN` in `src/conversation-paths.js`; `tests/conversation-folder-model.test.js` compares them.
+// The same pattern as `CONVERSATION_ID_PATTERN` in `src/conversation-paths.js`; `tests/unit/conversation/conversation-folder-model.test.js` compares them.
 const CONVERSATION_ID_PATTERN = /^conv_\d{1,16}_[A-Za-z0-9]{4,32}$/;
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/;
 const COLOR_PATTERN = /^(?:#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgb|hsl)a?\([0-9a-z.,%\s/+-]{1,48}\))$/i;

@@ -38,8 +38,8 @@ Pure refactors, styling and bug fixes that restore documented behaviour need no 
 
 From `tests/`:
 
-- `npm run test:unit -- unit/sillybunny-lexicon-coverage.test.js`: the inventory, Help topic coverage, removed names, the single constant entry, keys, positions, timers, macros and common-word keys.
-- `npm run test:unit -- unit/sillybunny-shipped-managed-content.test.js`: the manifest matches what the build script writes, and every managed item is indexed.
+- `npm run test:unit -- unit/ci/sillybunny-lexicon-coverage.test.js`: the inventory, Help topic coverage, removed names, the single constant entry, keys, positions, timers, macros and common-word keys.
+- `npm run test:unit -- unit/data/sillybunny-shipped-managed-content.test.js`: the manifest matches what the build script writes, and every managed item is indexed.
 - `npm run test:unit -- world-info-scan-target.test.js`: the Lexicon reaches the Conversation scan through a character that links it, and each keyword entry is triggered by its first key.
 
 To check the wording with a real model, open Assistant Reisen or Assistant Tewi in both Roleplay and Conversation and ask about the feature you changed. The answer should follow the entry.

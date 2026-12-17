@@ -1,48 +1,48 @@
 # Lists, row handlers and editors
 
-**Read this when you change:** `public/scripts/sillybunny-editor/object-navigation.js`, `public/scripts/sillybunny-editor/navigation.js`, `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/list-rows.js`, `public/scripts/sillybunny-editor/list-focus.js`, `public/scripts/sillybunny-editor/list-search.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-character-editor.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-tag-manager.js`, `public/scripts/sillybunny-folder-manager.js`, `tests/helpers/parity/`.
+**Read this when you change:** `public/scripts/sillybunny-editor/object-navigation.js`, `public/scripts/sillybunny-editor/navigation.js`, `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/list-rows.js`, `public/scripts/sillybunny-editor/list-focus.js`, `public/scripts/sillybunny-editor/list-search.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-character-editor.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-tag-manager.js`, `public/scripts/sillybunny-folder-manager.js`, `tests/support/helpers/parity/`.
 
 ## Row-background click handlers
 
 - **Rule:** A click handler on a row's background must return for every control the row holds: `event.target.closest(OWN_CONTROL_SELECTOR)` (exported by `rows.js`, `button, a, input, select, textarea, [role="button"], .menu_button, .right_menu_button`) and a handled (`defaultPrevented`) click. Use that list in a new row-background handler; do not write another.
 - **Why:** Extension actions are often `div.menu_button`. A click on SpeechT5's delete opened its alert and then the picker, which took focus from Cancel.
-- **Guard:** `tests/unit/extension-rest-adapters.test.js` (select row and TTS settings pass), `tests/unit/sillybunny-editor-rows.test.js` (`a press on a div.menu_button in the suffix…`, and the same for `right_menu_button`)
+- **Guard:** `tests/unit/extensions/extension-rest-adapters.test.js` (select row and TTS settings pass), `tests/unit/editors/sillybunny-editor-rows.test.js` (`a press on a div.menu_button in the suffix…`, and the same for `right_menu_button`)
 
 ## Re-render between mousedown and mouseup
 
 - **Rule:** Write a row's text only when it differs (`renderFolderRow()` writes the count when `count.textContent !== label`). Do not replace a node that a press is on.
 - **Why:** WebKit fires mousedown and mouseup but no click when the target's text node is replaced between them, as a blur render does.
-- **Guard:** `tests/unit/sillybunny-folder-manager-store.test.js` (`a redraw that changes no count leaves the text of the count as it is…`), `tests/conversation-folders.e2e.js` in the WebKit config
+- **Guard:** `tests/unit/lists/sillybunny-folder-manager-store.test.js` (`a redraw that changes no count leaves the text of the count as it is…`), `tests/e2e/conversation/conversation-folders.e2e.js` in the WebKit config
 
 ## Hidden content inside a closed expander
 
 - **Rule:** Closed expander content is `hidden`. Code that walks ancestors for `hidden` must skip `.ds-row-expander-content[hidden]` (`CLOSED_CONTENT_SELECTOR` in `sillybunny-settings-search.js`).
 - **Why:** Settings search reported a closed sampler's controls as unavailable.
-- **Guard:** `tests/sillybunny-backend-settings.e2e.js` (`Native sampler expanders reveal search results and preserve switch and counter interactions`: closes the expander, searches `sequence breakers`, expects it to open)
+- **Guard:** `tests/e2e/connections/sillybunny-backend-settings.e2e.js` (`Native sampler expanders reveal search results and preserve switch and counter interactions`: closes the expander, searches `sequence breakers`, expects it to open)
 
 ## Move items of a reorderable row
 
 - **Rule:** Build the Move items of a row menu with `reorderMenuItems()`. Pass `filtered` while a search, filter or non-manual sort is active. Keep the data change and the save in the adopter's `move(to)`, and return `false` from it when nothing moved.
 - **Why:** A hand-built Move section showed items that could not act, offered a move in a partly hidden order, or left the new position unannounced.
-- **Guard:** partial: `tests/unit/sillybunny-reorder-menu.test.js` (the helper only; no test checks that a new list uses it)
+- **Guard:** partial: `tests/unit/lists/sillybunny-reorder-menu.test.js` (the helper only; no test checks that a new list uses it)
 
 ## Keyboard moves for upstream sortable lists
 
 - **Rule:** Call `adoptUpstreamSortables()` before any listed list becomes sortable (`firstLoadInit` in `public/script.js`, after `batchSortableHandleClasses()`). Add each new upstream sortable to `UPSTREAM_SORTABLES`. Keep the helper in `reorder-menu.js`, because each separate startup module is one more request.
 - **Why:** The helper wraps the widget's `_create`, so a list made earlier gets no Alt+Arrow moves.
-- **Guard:** `tests/unit/sillybunny-sortable-keys.test.js` (`attaches the helper to a listed list when its sortable is created…`; `script.js adopts the upstream sortables right after the handle classes are batched…`)
+- **Guard:** `tests/unit/lists/sillybunny-sortable-keys.test.js` (`attaches the helper to a listed list when its sortable is created…`; `script.js adopts the upstream sortables right after the handle classes are batched…`)
 
 ## A list attached while its page is hidden
 
 - **Rule:** A helper that decides by what is visible (`isHidden()` in `reorder-menu.js`) looks again when the list comes into view: `attachSortableKeys()` watches the list with an `IntersectionObserver`. A new helper of that kind does the same.
 - **Why:** Showing a page changes no row and fires no mutation. A list built while hidden (logit bias, regex scripts) had no focusable row until a row changed.
-- **Guard:** `tests/sortable-keys.e2e.js` (`a logit bias list built before its page was shown…`), `tests/unit/sillybunny-sortable-keys.test.js` (`a list whose page is shown after the list was attached`)
+- **Guard:** `tests/e2e/lists/sortable-keys.e2e.js` (`a logit bias list built before its page was shown…`), `tests/unit/lists/sillybunny-sortable-keys.test.js` (`a list whose page is shown after the list was attached`)
 
 ## The click that ends a drag
 
 - **Rule:** A list whose rows open on a click drags with `bindSortable()`, which arms `swallowDragEndClick()`. A list that calls `.sortable()` itself calls it in `start`.
 - **Why:** Firefox sends the click after a drop to the common ancestor of the grip and the release point, the dragged row, and opens it. jQuery UI stops only a click with one target.
-- **Guard:** `tests/in-chat-agents-list.e2e.js` (`a drop reorders and saves, and opens no row…`, Firefox), `tests/world-info-grip-press.e2e.js` (`a drop that ends on a row`), `tests/unit/sillybunny-list-rows.test.js` (`swallowDragEndClick`)
+- **Guard:** `tests/e2e/extensions/in-chat-agents-list.e2e.js` (`a drop reorders and saves, and opens no row…`, Firefox), `tests/e2e/editors/world-info-grip-press.e2e.js` (`a drop that ends on a row`), `tests/unit/lists/sillybunny-list-rows.test.js` (`swallowDragEndClick`)
 
 ## Moves to the ends of a list
 
@@ -60,46 +60,46 @@
 
 - **Rule:** A list that sets `closeEmptyOnBlur` on `createListSearch` restores its saved query with `search.setQuery(query, { notify: false })` and its open or closed state with `search.open({ focus: false, animate: false })` or `search.close({ focus: false, animate: false })`. Never write `searchField.hidden` for that.
 - **Why:** `animate: false` hides the field at once, so a blur-close cannot race the restore after a view switch.
-- **Guard:** `tests/unit/sillybunny-list-search-callers.test.js` (each list that sets `closeEmptyOnBlur` writes no `hidden` on its field after it creates the search), `tests/unit/sillybunny-list-search.test.js` (`open and close can restore the field without moving the focus or playing motion`)
+- **Guard:** `tests/unit/lists/sillybunny-list-search-callers.test.js` (each list that sets `closeEmptyOnBlur` writes no `hidden` on its field after it creates the search), `tests/unit/lists/sillybunny-list-search.test.js` (`open and close can restore the field without moving the focus or playing motion`)
 
 ## A filter in a list's search bar
 
 - **Rule:** A filter in a list's search bar goes to `createListSearch` as `filters: { active, reset }`. A sort or view is not a filter and stays.
 - **Why:** Otherwise the filter outlives the search with no visible sign, because the bar that shows it is hidden, and a press outside closes the bar over it.
-- **Guard:** `tests/unit/sillybunny-list-search.test.js` (`filters`), `tests/helpers/list-search-dismiss.js` (the filter steps, run by the World Info and Agents specs)
+- **Guard:** `tests/unit/lists/sillybunny-list-search.test.js` (`filters`), `tests/support/helpers/list-search-dismiss.js` (the filter steps, run by the World Info and Agents specs)
 
 ## Header icon controls and the editors' button rules
 
 - **Rule:** Give each editor header icon control (Back, item menu, Edit/Preview toggle) the classes `sb-editor-icon-button sb-header-icon-button`. A rule that restyles `.menu_button` inside an editor excludes it with `:not(.sb-header-icon-button)`.
 - **Why:** Without the classes the editor's own `.menu_button` rules reset the shared header icon style, and the editors differ from each other.
-- **Guard:** partial: `tests/header-icon-button-parity.e2e.js` (the character editor's header icons equal the list's in colour, opacity, corners, hover and pressed fill; Persona and World Info list header buttons); `tests/editor-detail-header-states.e2e.js` (the detail headers of World Info, Persona, prompt and agent: classes, colour, corners, hover, pressed fill; World Info's in every bundled theme)
+- **Guard:** partial: `tests/e2e/editors/header-icon-button-parity.e2e.js` (the character editor's header icons equal the list's in colour, opacity, corners, hover and pressed fill; Persona and World Info list header buttons); `tests/e2e/editors/editor-detail-header-states.e2e.js` (the detail headers of World Info, Persona, prompt and agent: classes, colour, corners, hover, pressed fill; World Info's in every bundled theme)
 
 ## Class names that the parity audit reads as titles
 
 - **Rule:** Do not put `name` or `title` in the class of a control that is not a title (for example a pencil called `…-rename-icon`). Use `sb-editor-pencil`.
-- **Why:** The header and list parity parts (`tests/helpers/parity/header.js`, `list.js`) match `[class*="title" i]` and `[class*="name" i]`, so the audit measures the control as a title and reports a size mismatch.
-- **Guard:** partial: the parity parts (`tests/helpers/parity/header.js`, `tests/helpers/parity/list.js`) exclude `subtitle` and `titles`, and no test checks other class names
+- **Why:** The header and list parity parts (`tests/support/helpers/parity/header.js`, `list.js`) match `[class*="title" i]` and `[class*="name" i]`, so the audit measures the control as a title and reports a size mismatch.
+- **Guard:** partial: the parity parts (`tests/support/helpers/parity/header.js`, `tests/support/helpers/parity/list.js`) exclude `subtitle` and `titles`, and no test checks other class names
 
 ## The old Prompt Manager list and the legacy Editor fields
 
 - **Rule:** Keep the old Prompt Manager list built and hidden, with upstream's markup (every upstream id, class and `data-pm-*` attribute). Keep the legacy Editor fields (`#sysprompt_content`, `#InstructSequencesColumn`, `#context_story_string`) in the page, hidden.
 - **Why:** The editor works through the `promptManager` object. `preset-manager.js` and extensions (Bunny Preset Tools, ChatCompletionTabs) read these nodes, and the old list is the fallback if the editor's sheet fails to load.
-- **Guard:** partial: `tests/prompt-manager-lifecycle-wiring.test.js` (the rows' ids, classes and `data-pm-*` attributes; the legacy fields in `index.html`), `tests/sillybunny-backend-settings.e2e.js` (the list and story string stay hidden); the other two fields are not asserted hidden
+- **Guard:** partial: `tests/unit/editors/prompt-manager-lifecycle-rendering.test.js` (the rows' ids, classes and `data-pm-*` attributes; the legacy fields in `index.html`), `tests/e2e/connections/sillybunny-backend-settings.e2e.js` (the list and story string stay hidden); the other two fields are not asserted hidden
 
 ## Re-rendering the detail
 
 - **Rule:** Call `chrome?.dispose()` before `mountEditorChrome` runs again, and keep what must outlive a render (the draft, the counted total, the dirty state) in variables outside the DOM.
 - **Why:** The editor rebuilds its whole detail on each render (a mode change, Reset to Default, a live reload). An old chrome that is not disposed keeps its listeners, its resize observer and its open menu.
-- **Guard:** partial: `tests/unit/sillybunny-editor-chrome-navigation.test.js` (`dispose()` removes the control listeners and disconnects the resize observer), `tests/unit/sillybunny-prompt-editor.test.js` (a re-rendered detail disposes the old chrome before it mounts the next); the other editors are not tested
+- **Guard:** partial: `tests/unit/editors/sillybunny-editor-chrome-navigation.test.js` (`dispose()` removes the control listeners and disconnects the resize observer), `tests/unit/editors/sillybunny-prompt-editor.test.js` (a re-rendered detail disposes the old chrome before it mounts the next); the other editors are not tested
 
 ## Focus after `selectItem()` of a list editor
 
 - **Rule:** `createListEditor()` focuses the first enabled button of a newly selected detail, even when `focusTarget` returns null. A caller that keeps focus on the row that was used puts it back after `selectItem()` resolves.
 - **Why:** Otherwise a click on a sidebar row moves focus into the page, as Help's sidebar did.
-- **Guard:** `tests/home-windows.e2e.js`
+- **Guard:** `tests/e2e/home/home-windows.e2e.js`
 
 ## Document click listeners and controls that stop their click
 
 - **Rule:** A document listener that must see the click of a control that calls `stopPropagation()` (the settings tabs do) listens in the capture phase. Ask `isLeaveGuarded(event)` first, because the unsaved-changes guard holds a dirty click back and replays it after the user chose.
 - **Why:** A bubble listener never sees a stopped click. A capture listener that skips the question acts on a click that Cancel then cancels.
-- **Guard:** `tests/unit/sillybunny-object-navigation.test.js` (stopped click, held click, `isLeaveGuarded`) and `tests/characters-navigation.e2e.js`.
+- **Guard:** `tests/unit/editors/sillybunny-object-navigation.test.js` (stopped click, held click, `isLeaveGuarded`) and `tests/e2e/lists/characters-navigation.e2e.js`.

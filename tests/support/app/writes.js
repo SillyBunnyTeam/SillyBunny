@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { appendFileSync } from 'node:fs';
-import { isolateConversations } from '../../helpers/conversation-isolation.js';
-import { fetchBodyOrSkip } from '../../helpers/route-fetch.js';
+import { isolateConversations } from '../helpers/conversation-isolation.js';
+import { fetchBodyOrSkip } from '../helpers/route-fetch.js';
 import { resetAccount } from './account.js';
 
 /*
@@ -25,7 +25,7 @@ import { resetAccount } from './account.js';
  * What a write that reaches the server does to the test: `'fail'` fails the test that made the request, `'report'` adds an
  * annotation `write-escape` to it and prints the request. The default is `'fail'`. `SILLYBUNNY_WRITE_ESCAPES=report` turns one run
  * into an audit, which lists every escape of the run in its report (the `write-escape` annotations) and fails none of them; the
- * proof of this guard in `tests/support-modules.e2e.js` uses it too.
+ * proof of this guard in `tests/e2e/ci/support-modules.e2e.js` uses it too.
  * @type {'fail' | 'report'}
  */
 const ESCAPED_WRITE = 'fail';

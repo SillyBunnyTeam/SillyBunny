@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import YAML from 'yaml';
 import { PRIMED_WORLD_INFO_ALERT_FLAGS } from '../e2e-servers-prime.js';
-import { applyWelcomeSettings } from '../helpers/welcome-dialog.js';
+import { applyWelcomeSettings } from '../support/helpers/welcome-dialog.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-ui-foundation-'));

@@ -12,7 +12,7 @@
 
 - **Rule:** Do not count on `min-release-age` in `.npmrc` for a Bun resolve. Bun ignores it. Resolve with npm and migrate, as above. The Android Pure Bun path passes `--minimum-release-age=604800` itself (`start.sh`).
 - **Why:** A Bun resolve, such as a lock refresh or the unfrozen retry, can pick a release that is younger than seven days.
-- **Guard:** none: `tests/npm-settings.test.js` only keeps `tests/.npmrc` equal to `.npmrc`.
+- **Guard:** none: `tests/unit/ci/npm-settings.test.js` only keeps `tests/.npmrc` equal to `.npmrc`.
 
 ## Bun lock file version and overrides
 
@@ -24,19 +24,19 @@
 
 - **Rule:** For each package that a refresh moves, read its diff and test the call sites under Node.js and Bun. Prefer `npm update <names> --package-lock-only` to `npm audit fix`, which also moves unrelated packages. Keep `bing-translate-api` at exactly 4.1.0 until a translate call under Bun finishes with a newer release.
 - **Why:** Install, lint and unit tests miss such changes: `bing-translate-api` 4.2 sends HTTP/2 requests that never finish under Bun.
-- **Guard:** partial: `tests/dependency-floors.test.js` (`package.json` and both lock files hold exactly 4.1.0). No test runs a translate call.
+- **Guard:** partial: `tests/unit/ci/dependency-floors.test.js` (`package.json` and both lock files hold exactly 4.1.0). No test runs a translate call.
 
 ## Server status discards dependency edits
 
 - **Rule:** `POST /api/server-admin/status` and `/update` restore `bun.lock`, `package-lock.json` and `package.json` when they are the only local changes (`restoreGeneratedInstallFileChanges()`). Commit dependency edits before you start a server in that checkout.
 - **Why:** The server discards uncommitted dependency edits without a prompt.
-- **Guard:** `tests/server-admin-git.test.js` (which paths count as generated), `tests/server-admin-status-restore.test.js` (the status poll against a real repository, and the fallback).
+- **Guard:** `tests/unit/server/server-admin-git.test.js` (which paths count as generated), `tests/unit/server/server-admin-status-restore.test.js` (the status poll against a real repository, and the fallback).
 
 ## A dependency floor for the backup import
 
 - **Rule:** Keep `yauzl` at `^3.4.0` or later in `package.json`, and do not lower the lock entry.
 - **Why:** The test for large ZIP entries exists because an older `yauzl` stalled the import and left a truncated file; the version that stalls was not reproduced here.
-- **Guard:** partial: `tests/users-import-sillytavern.test.js` (large deflated and stored entries import without stalling; it runs on the installed version only), `tests/dependency-floors.test.js` (`package.json` and both lock files)
+- **Guard:** partial: `tests/unit/server/users-import-sillytavern.test.js` (large deflated and stored entries import without stalling; it runs on the installed version only), `tests/unit/ci/dependency-floors.test.js` (`package.json` and both lock files)
 
 ## Termux pins expire
 
@@ -54,13 +54,13 @@
 
 - **Rule:** A non-null `bun` pin in `android/runtime.lock` makes every release APK bundle `libbun.so`. A null pin makes it Node.js only. Four places must agree: `android/runtime/fetch-bun.py`, `BunPackaging.kt` in `android/build-logic`, `android/release/check-staged-runtime.mjs` with `update-manifest.mjs`, and the smoke checks in `tests/android-smoke/`.
 - **Why:** A place that disagrees fails the release build late, or ships an APK whose manifest names a Bun that it lacks.
-- **Guard:** partial: `tests/release-workflows.test.js` (the staged Bun must come from the lock), `tests/android-release-tooling.test.js` (when a pin counts as pinned; `runtime.bun`), `tests/android-smoke-runner.test.js` (an APK's Bun against the lock) run in CI. The Gradle and staging tests (`BunPackagingTest.kt`, `test-fetch-bun.py`) run in no workflow.
+- **Guard:** partial: `tests/unit/ci/release-workflows.test.js` (the staged Bun must come from the lock), `tests/unit/android/android-release-tooling.test.js` (when a pin counts as pinned; `runtime.bun`), `tests/unit/android/android-smoke-runner.test.js` (an APK's Bun against the lock) run in CI. The Gradle and staging tests (`BunPackagingTest.kt`, `test-fetch-bun.py`) run in no workflow.
 
 ## Where Bun may run on a device
 
 - **Rule:** `BunSupport.canRun(abi, pageSize)` is false only for `x86_64` with a page size above 4096. A rule for another CPU or page size changes `BunSupport.kt` and `bunRunsOn()` in `tests/android-smoke/smoke-config.js` together.
 - **Why:** JavaScriptCore on `x86_64` aborts on larger pages, and the smoke test then expects a runtime that the app does not start.
-- **Guard:** partial: `tests/android-smoke-runner.test.js` (`bunRunsOn()` and step 13) runs in CI; `android/app/src/test/java/io/github/sillybunnyteam/sillybunny/runtime/BunSupportTest.kt` tests the app rule and runs in no workflow; no test compares the two rules.
+- **Guard:** partial: `tests/unit/android/android-smoke-runner.test.js` (`bunRunsOn()` and step 13) runs in CI; `android/app/src/test/java/io/github/sillybunnyteam/sillybunny/runtime/BunSupportTest.kt` tests the app rule and runs in no workflow; no test compares the two rules.
 
 ## Gradle heap on a local build
 
@@ -78,4 +78,4 @@
 
 - **Rule:** Place any runtime-switch backup in a subfolder named `node_modules` (such as `.sillybunny-runtime-switch/node_modules`) so `.gitignore` covers it, and keep `NodeFallback.isOffered()` aligned with `errorScreenOffersNode()` in `tests/android-smoke/smoke-config.js`.
 - **Why:** An untracked sibling like `node_modules.previous` fails `scripts/self-update.sh`'s clean-tree check, and drifted fallback conditions break Android smoke tests.
-- **Guard:** partial: `tests/android-app-mode-scripts.test.js` and `tests/android-smoke-runner.test.js` run in CI; `android/app/src/test/java/io/github/sillybunnyteam/sillybunny/app/NodeFallbackTest.kt` runs in no workflow; no test compares Kotlin and JS.
+- **Guard:** partial: `tests/unit/android/android-app-mode-scripts.test.js` and `tests/unit/android/android-smoke-runner.test.js` run in CI; `android/app/src/test/java/io/github/sillybunnyteam/sillybunny/app/NodeFallbackTest.kt` runs in no workflow; no test compares Kotlin and JS.

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { variantContextOptions } from '../helpers/surface-matrix.js';
-import { bootSurfaceApp } from '../helpers/surfaces/boot.js';
-import { FIXTURES, seedServer } from '../helpers/surfaces/fixtures.js';
-import { NEEDS } from '../helpers/surfaces/schema.js';
+import { variantContextOptions } from '../support/helpers/surface-matrix.js';
+import { bootSurfaceApp } from '../support/helpers/surfaces/boot.js';
+import { FIXTURES, seedServer } from '../support/helpers/surfaces/fixtures.js';
+import { NEEDS } from '../support/helpers/surfaces/schema.js';
 
 test.use(variantContextOptions());
 

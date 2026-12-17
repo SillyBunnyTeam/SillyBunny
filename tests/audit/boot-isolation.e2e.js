@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { variantContextOptions } from '../helpers/surface-matrix.js';
-import { bootSurfaceApp, openSurface } from '../helpers/surfaces/boot.js';
-import { surfaceById } from '../helpers/surfaces/index.js';
+import { variantContextOptions } from '../support/helpers/surface-matrix.js';
+import { bootSurfaceApp, openSurface } from '../support/helpers/surfaces/boot.js';
+import { surfaceById } from '../support/helpers/surfaces/index.js';
 
 // F-302: a run shares its server between surfaces, so a boot that writes to the server hands its state to every later
 // boot on that server. The Chats Archive writes the view it last showed (`_sbca_organization.json`) half a second after a

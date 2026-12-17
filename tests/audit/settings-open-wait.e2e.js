@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { assetRouteRegex } from '../helpers/frontend-asset-url.js';
-import { variantContextOptions } from '../helpers/surface-matrix.js';
-import { bootSurfaceApp } from '../helpers/surfaces/boot.js';
-import { surfaceById } from '../helpers/surfaces/index.js';
-import { labelPage } from '../helpers/surfaces/settle.js';
+import { assetRouteRegex } from '../support/helpers/frontend-asset-url.js';
+import { variantContextOptions } from '../support/helpers/surface-matrix.js';
+import { bootSurfaceApp } from '../support/helpers/surfaces/boot.js';
+import { surfaceById } from '../support/helpers/surfaces/index.js';
+import { labelPage } from '../support/helpers/surfaces/settle.js';
 
 // F-304: the open step of a settings page returns once the page is built. The modules that build Appearance, Formatting,
 // Presets, Sampling, Data & Security and Logs load on demand, and a loaded machine makes the import slow, so these tests

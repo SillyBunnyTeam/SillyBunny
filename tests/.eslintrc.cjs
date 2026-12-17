@@ -20,7 +20,7 @@ module.exports = {
     },
     overrides: [
         {
-            files: ['*.e2e.js', 'chat-scroll-regression-helpers.js', 'frontend/frontent-test-utils.js'],
+            files: ['*.e2e.js', 'support/helpers/chat-scroll-regression-helpers.js', 'frontend/frontent-test-utils.js'],
             plugins: ['playwright'],
             extends: ['plugin:playwright/recommended'],
         },
