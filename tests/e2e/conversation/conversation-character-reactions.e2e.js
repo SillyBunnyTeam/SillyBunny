@@ -126,13 +126,20 @@ async function seedConversationThatAnswers(page, characters, { group = false, re
     return { conversationId, chatId: chatIds[0], avatar: characters[0].avatar, groupId: group ? conversationId : '' };
 }
 
-async function openConversation(page, { avatar, groupId }) {
+async function openConversation(page, { avatar, groupId, conversationId, chatId }) {
     await page.evaluate(async ({ avatar, groupId }) => {
         const { openConversationWorkspaceForAvatar } = await import('/scripts/sillybunny-conversation.js');
         await openConversationWorkspaceForAvatar(avatar, { groupId: groupId || null, showToast: false });
     }, { avatar, groupId });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-conversation-mode', 'on');
     await expect(page.locator(COMPOSER)).toBeEnabled();
+    // The composer of a conversation that was open before is enabled too, so it does not say that this one is open. The
+    // page reads the chat of the conversation and writes that it was read right after it opens; a message that is sent
+    // meanwhile meets those requests, so the test waits for them.
+    await expect.poll(() => page.evaluate(async ({ conversationId, chatId }) => {
+        const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
+        return Boolean(conversationData.chat({ conversationId, chatId })) && !conversationData.hasPendingWrites();
+    }, { conversationId, chatId }), { message: 'the page has read the chat that it opened and has no write waiting' }).toBe(true);
 }
 
 async function send(page, text) {
