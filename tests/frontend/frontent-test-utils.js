@@ -1,5 +1,5 @@
 // SillyBunny: its first run opens a Welcome dialog that holds the start-up, so `testSetup` keeps Welcome closed or answers it, and waits for `app_ready`.
-import { answerFirstRunWelcome, keepWelcomeClosed } from '../helpers/welcome-dialog.js';
+import { answerFirstRunWelcome, keepWelcomeClosed } from '../support/helpers/welcome-dialog.js';
 
 // SillyBunny: the base URL variable of the test servers comes first, and the default port is 4444.
 const baseURL = process.env.SILLYBUNNY_TEST_BASE_URL || process.env.ST_BASE_URL || process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:4444';

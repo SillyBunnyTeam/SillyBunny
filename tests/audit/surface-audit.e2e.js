@@ -5,24 +5,24 @@ import { expect, test } from '@playwright/test';
 import {
     ALLOW_VARIABLE, BASELINE_PATH, FIXTURE_VARIABLE, UPDATE_COMMAND, UPDATE_VARIABLE, compareToBaseline, formatBaseline, formatComparison, isSillyBunnyElement, normaliseTarget, readBaseline,
     sectionOf, toTriples, updateBaselineFile, withFileLock, writeFileAtomically,
-} from '../helpers/axe-baseline.js';
-import { collectFindings, countIncomplete, writeSummary } from '../helpers/axe-report.js';
-import { AXE_TAGS, DISABLED_RULES, GATED_TAGS, scanStable, trackRequests } from '../helpers/axe-scan.js';
+} from '../support/helpers/axe-baseline.js';
+import { collectFindings, countIncomplete, writeSummary } from '../support/helpers/axe-report.js';
+import { AXE_TAGS, DISABLED_RULES, GATED_TAGS, scanStable, trackRequests } from '../support/helpers/axe-scan.js';
 import {
     COPY_ALLOW_VARIABLE, COPY_BASELINE_PATH, COPY_FIXTURE_VARIABLE, COPY_UPDATE_COMMAND, COPY_UPDATE_VARIABLE, compareToCopyBaseline, emptyCopyBaseline, formatCopyBaseline, formatCopyComparison,
     readCopyBaseline, uniqueObservations, updateCopyBaselineFile,
-} from '../helpers/copy-baseline.js';
-import { collectCopy } from '../helpers/copy-collect.js';
-import { createOrigin } from '../helpers/copy-origin.js';
-import { judgeRendered } from '../helpers/copy-judge.js';
-import { THEMES, variantContextOptions, viewportById, viewportsFor } from '../helpers/surface-matrix.js';
-import { visibleContent } from '../helpers/surfaces/content.js';
-import { bootSurfaceApp, openSurface, readySelectors } from '../helpers/surfaces/boot.js';
-import { SURFACES, backendsOf, loadProblemsFor, selectSurfaces, statesFor, validateSurfaces } from '../helpers/surfaces/index.js';
-import { readAllowlist } from '../helpers/parity/allowlist.js';
-import { buildRows, checkSurface, rulesFor } from '../helpers/parity/compare.js';
-import { measureSurface, skeletonOf } from '../helpers/parity/measure.js';
-import { PARITY_FAMILIES, PARITY_VIEWPORTS, RULES } from '../helpers/parity/index.js';
+} from '../support/helpers/copy-baseline.js';
+import { collectCopy } from '../support/helpers/copy-collect.js';
+import { createOrigin } from '../support/helpers/copy-origin.js';
+import { judgeRendered } from '../support/helpers/copy-judge.js';
+import { THEMES, variantContextOptions, viewportById, viewportsFor } from '../support/helpers/surface-matrix.js';
+import { visibleContent } from '../support/helpers/surfaces/content.js';
+import { bootSurfaceApp, openSurface, readySelectors } from '../support/helpers/surfaces/boot.js';
+import { SURFACES, backendsOf, loadProblemsFor, selectSurfaces, statesFor, validateSurfaces } from '../support/helpers/surfaces/index.js';
+import { readAllowlist } from '../support/helpers/parity/allowlist.js';
+import { buildRows, checkSurface, rulesFor } from '../support/helpers/parity/compare.js';
+import { measureSurface, skeletonOf } from '../support/helpers/parity/measure.js';
+import { PARITY_FAMILIES, PARITY_VIEWPORTS, RULES } from '../support/helpers/parity/index.js';
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect, playwright/expect-expect -- A surface lists its own backends and states, a close step is optional, and the checks that run are chosen by the environment. */
 
 // Boots the app once per surface, viewport and theme and runs three checks in that boot, so a surface is not booted once for each check.
@@ -35,7 +35,7 @@ import { PARITY_FAMILIES, PARITY_VIEWPORTS, RULES } from '../helpers/parity/inde
 //           compared with the family's canonical values. A difference passes only when `fixtures/parity-allowlist.json` lists that value of that
 //           cell, and an entry whose difference no longer occurs fails ("remove this entry").
 //   axe     axe runs inside the root of every unit, in the Libadwaita and Libadwaita Light themes. The WCAG 2.0, 2.1 and 2.2 A and AA results are
-//           compared with tests/fixtures/axe-baseline.json and gate the run: a violation that is in neither section of the file fails, and so
+//           compared with tests/support/fixtures/axe-baseline.json and gate the run: a violation that is in neither section of the file fails, and so
 //           does a record that no longer occurs, so the file equals the tree. The best-practice results are reported in the summary and never
 //           gate. A record is judged only when its surface ran in this run.
 //
@@ -50,7 +50,7 @@ import { PARITY_FAMILIES, PARITY_VIEWPORTS, RULES } from '../helpers/parity/inde
 //           takes. It runs at the plain open and every state of the Libadwaita boot, at both viewports; a unit's strings are the union of the two, so
 //           what only the phone layout draws is judged and a string that a slow boot misses once is not a new record. A string counts only when a file of the working tree holds it (otherwise it is data, such as a name
 //           or a file) and quick-image-gen and third-party code do not own it. A violation that is in neither section of
-//           tests/fixtures/copy-baseline.json fails the run, and so does a record that no longer occurs. A string that is verbatim in the
+//           tests/support/fixtures/copy-baseline.json fails the run, and so does a record that no longer occurs. A string that is verbatim in the
 //           upstream base commit goes to the `upstream` section, any other to `sillybunny`.
 //
 // SURFACE_CHECKS=smoke,parity,axe,copy chooses the checks (default: all; with SURFACE_AXE_UPDATE=1 and no SURFACE_CHECKS: axe only; with

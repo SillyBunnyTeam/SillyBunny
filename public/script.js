@@ -15536,9 +15536,41 @@ function focusUiSurface(target, { endOfLoad = false } = {}) {
             return;
         }
         if (document.body.contains(target)) {
+            const origin = document.activeElement;
+            target.focus({ preventScroll: true });
+            focusWhenNotInert(target, origin);
+        }
+    });
+}
+
+// SillyBunny: an inert ancestor refuses a focus() (the settings body is inert while its stylesheet loads), so the surface stays
+// unfocused. Ask again when that ancestor is released, unless the focus has gone to a place of the user's choice since.
+function focusWhenNotInert(target, origin) {
+    const held = target.closest('[inert]');
+    if (!held || target.contains(document.activeElement)) {
+        return;
+    }
+
+    const watch = new MutationObserver(() => {
+        if (!target.isConnected) {
+            watch.disconnect();
+            return;
+        }
+
+        const stillHeld = target.closest('[inert]');
+        if (stillHeld) {
+            watch.disconnect();
+            watch.observe(stillHeld, { attributes: true, attributeFilter: ['inert'] });
+            return;
+        }
+
+        watch.disconnect();
+        const active = document.activeElement;
+        if (active === origin || active === document.body || active === null) {
             target.focus({ preventScroll: true });
         }
     });
+    watch.observe(held, { attributes: true, attributeFilter: ['inert'] });
 }
 
 function scheduleUiSurfaceFocus(target, delay = 0) {

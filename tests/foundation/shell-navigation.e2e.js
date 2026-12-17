@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { selectSampleCharacter } from '../chat-scroll-regression-helpers.js';
-import { keepSavesInPage } from '../helpers/saves-in-page.js';
+import { selectSampleCharacter } from '../support/helpers/chat-scroll-regression-helpers.js';
+import { keepSavesInPage } from '../support/helpers/saves-in-page.js';
 import { bootApp, reloadApp } from '../support/app/boot.js';
 
 const layerTwoControls = [

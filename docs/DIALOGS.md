@@ -162,7 +162,7 @@ remove it. Without `title`, a Dialog or Window moves the leading `h2`, `h3` or `
 content into its header (the element itself, so `data-i18n` stays). An Alert keeps it in place.
 
 For third-party extensions the guarantee is functional, not visual
-(`tests/unit/popup-contract.test.js`):
+(`tests/unit/dialogs/popup-contract.test.js`):
 
 - **Guaranteed:** the constructor signature, `POPUP_TYPE`, `POPUP_RESULT`, return values,
   `inputResults` keyed by id, `onOpen`, `onClosing` and `onClose` timing, the public element
@@ -501,7 +501,7 @@ From `sillybunny-editor/breakpoints.js`. The conditions themselves are design ru
   route of the page answers before them, whether you add it before or after the boot. End a catch-all
   handler with `route.fallback()`, not `route.continue()`, to keep the protection under it.
 - In a route handler that reads the real response, use `fetchJsonOrSkip(route)` or
-  `fetchBodyOrSkip(route, readBody)` from `tests/helpers/route-fetch.js`. A plain `route.fetch()`
+  `fetchBodyOrSkip(route, readBody)` from `tests/support/helpers/route-fetch.js`. A plain `route.fetch()`
   throws when the test ends while the request is still in flight.
 - A spec that asserts motion sets `power_user.reduced_motion` to `false` through settings
   interception. With motion on, a closing `dialog.popup` keeps `[open]` with `[closing]` until it is

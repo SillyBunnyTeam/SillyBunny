@@ -21,13 +21,13 @@
     "verbose": true,
     "workerIdleMemoryLimit": "512MB",
     "setupFiles": [
-        "<rootDir>/tests/util/process-core-module-setup.js",
-        "<rootDir>/tests/util/http-server-keep-alive-setup.js"
+        "<rootDir>/tests/support/util/process-core-module-setup.js",
+        "<rootDir>/tests/support/util/http-server-keep-alive-setup.js"
     ],
-    "testRunner": "<rootDir>/tests/util/v8-coverage-compact-test-runner.js",
+    "testRunner": "<rootDir>/tests/support/util/v8-coverage-compact-test-runner.js",
     "reporters": [
         "default",
-        "<rootDir>/tests/util/v8-coverage-compact-reporter.js"
+        "<rootDir>/tests/support/util/v8-coverage-compact-reporter.js"
     ],
     "transform": {},
     "testEnvironment": "node",

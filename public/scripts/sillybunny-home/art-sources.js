@@ -6,7 +6,7 @@ const ART_BASE = '/img/sillybunny/';
 /**
  * The pixel placements that `assets-src/art/art-manifest.json` derives for Home, with the size of the file in art
  * pixels. A pixel placement is stored at its own size, so the size is what the layout needs before the picture has
- * loaded. `tests/unit/sillybunny-home-art-sources.test.js` reads every file and the manifest, and fails when a size or a
+ * loaded. `tests/unit/art/sillybunny-home-art-sources.test.js` reads every file and the manifest, and fails when a size or a
  * name is stale. `chin` is the row under the chin of a figure that can be the shorter one in a banner, counted from the
  * top of the picture: the banner keeps the face above its fade, or leaves the figure out. It is measured on the picture.
  * @type {Readonly<Record<string, { file: string, width: number, height: number, chin?: number }>>}

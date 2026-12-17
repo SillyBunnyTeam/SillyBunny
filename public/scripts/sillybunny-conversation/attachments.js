@@ -382,6 +382,13 @@ export async function submitConversationInput() {
             }
         }
 
+        // The store answers null when the conversation is no longer in the cache, such as after the awaits above. The text
+        // and the files are the only copy of the message, so they stay in the box for the user to send again.
+        if (!messageIds.length) {
+            globalThis.toastr?.error?.('The message could not be sent', '', SAFE_TOAST_OPTIONS);
+            return;
+        }
+
         clearSubmittedComposer(input, { avatar, groupId, personaId });
         updateLastUserActivity(avatar, { chatId, groupId, personaId });
         scheduleInterfaceRefresh();

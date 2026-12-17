@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { resetConversations, seedConversation as seedStoredConversation } from '../helpers/conversation-seed.js';
-import { TOAST_CONTAINERS } from '../helpers/toasts.js';
+import { resetConversations, seedConversation as seedStoredConversation } from '../support/helpers/conversation-seed.js';
+import { TOAST_CONTAINERS } from '../support/helpers/toasts.js';
 import { bootApp } from '../support/app/boot.js';
 
 test.beforeEach(async ({ page, baseURL }) => {

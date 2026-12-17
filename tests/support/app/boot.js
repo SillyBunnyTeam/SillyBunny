@@ -1,6 +1,6 @@
 import { test } from '@playwright/test';
-import { answerFirstRunWelcome, applyWelcomeSettings } from '../../helpers/welcome-dialog.js';
-import { fetchBodyOrSkip } from '../../helpers/route-fetch.js';
+import { answerFirstRunWelcome, applyWelcomeSettings } from '../helpers/welcome-dialog.js';
+import { fetchBodyOrSkip } from '../helpers/route-fetch.js';
 import { rememberAccount } from './account.js';
 import { cutNetworkAtClose, hasStubbedWrites, stubWrites } from './writes.js';
 

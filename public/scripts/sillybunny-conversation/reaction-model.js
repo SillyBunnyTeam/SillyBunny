@@ -175,7 +175,7 @@ export function groupReactions(entries) {
         .map(({ chip }) => chip);
 }
 
-// The words that the capitalisation rule of DESIGN.md leaves in lower case inside a label (`tests/helpers/capitalisation.js`).
+// The words that the capitalisation rule of DESIGN.md leaves in lower case inside a label (`tests/support/helpers/capitalisation.js`).
 const LABEL_FUNCTION_WORDS = new Set(['a', 'an', 'the', 'and', 'or', 'but', 'nor', 'for', 'as', 'at', 'by', 'in', 'of', 'to', 'per', 'via', 'vs', 'if']);
 
 /**

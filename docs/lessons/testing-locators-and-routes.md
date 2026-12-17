@@ -1,12 +1,12 @@
 # Testing: locators, routes and asserted values
 
-**Read this when you change:** `tests/helpers/action-sheet.js`, `tests/helpers/open-picker.js`, `tests/helpers/route-fetch.js`, `tests/helpers/toasts.js`, `tests/helpers/dialog-pages.js`, `tests/helpers/frontend-asset-url.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/dialog-entry-parity.js`, `tests/streaming-render-work.e2e.js`, `tests/welcome-startup.e2e.js`, `tests/playwright*.config.js`.
+**Read this when you change:** `tests/support/helpers/action-sheet.js`, `tests/support/helpers/open-picker.js`, `tests/support/helpers/route-fetch.js`, `tests/support/helpers/toasts.js`, `tests/support/helpers/dialog-pages.js`, `tests/support/helpers/frontend-asset-url.js`, `tests/support/helpers/maintainer-server.js`, `tests/support/helpers/dialog-entry-parity.js`, `tests/e2e/chat/streaming-render-work.e2e.js`, `tests/e2e/home/welcome-startup.e2e.js`, `tests/playwright*.config.js`.
 
 ## A locator that matches an element that is leaving
 
-- **Rule:** Match the open element only: `dialog.popup[open]:not([closing])`, `OPEN_ACTION_SHEET` (`tests/helpers/action-sheet.js`), `openPicker()` (`tests/helpers/open-picker.js`) or `.sb-action-popover:not([hidden])`. Or wait for the old element to go. Do not use `:visible` for a leaving sheet.
+- **Rule:** Match the open element only: `dialog.popup[open]:not([closing])`, `OPEN_ACTION_SHEET` (`tests/support/helpers/action-sheet.js`), `openPicker()` (`tests/support/helpers/open-picker.js`) or `.sb-action-popover:not([hidden])`. Or wait for the old element to go. Do not use `:visible` for a leaving sheet.
 - **Why:** With motion on, a closing popup, sheet or popover stays in the DOM until its exit ends, so a bare locator matches two elements and strict mode fails. Role matching does not skip inert nodes.
-- **Guard:** none: the specs and `tests/helpers/action-sheet.js` apply it.
+- **Guard:** none: the specs and `tests/support/helpers/action-sheet.js` apply it.
 
 ## A locator on a shared component class
 
@@ -28,37 +28,37 @@
 
 ## Two pages and two Close buttons during a slide
 
-- **Rule:** Get the Close of an `openDialog` host with `visiblePageClose(host)` from `tests/helpers/dialog-pages.js`. For a Popup page, match `.sb-dialog__close:not(.sb-dialog__back)`. Count only animations whose target is inside the surface under test. Wait for a closing menu to leave before you query `menuitem`.
+- **Rule:** Get the Close of an `openDialog` host with `visiblePageClose(host)` from `tests/support/helpers/dialog-pages.js`. For a Popup page, match `.sb-dialog__close:not(.sb-dialog__back)`. Count only animations whose target is inside the surface under test. Wait for a closing menu to leave before you query `menuitem`.
 - **Why:** A slide keeps two pages, each with a Close, in the DOM, and a closing menu keeps its items. A strict locator counts them all and fails instead of waiting.
-- **Guard:** partial: `visiblePageClose()` in `tests/helpers/dialog-pages.js` waits for exactly one unhidden page; the other three points have no helper.
+- **Guard:** partial: `visiblePageClose()` in `tests/support/helpers/dialog-pages.js` waits for exactly one unhidden page; the other three points have no helper.
 
 ## Finding a toast in either container
 
-- **Rule:** Read a toast with `TOAST_SELECTOR` from `tests/helpers/toasts.js`, never with `#toast-container` alone. Clear the success message that the app shows at startup before a spec reads the first message. Wait for the slide-in before you read a box.
+- **Rule:** Read a toast with `TOAST_SELECTOR` from `tests/support/helpers/toasts.js`, never with `#toast-container` alone. Clear the success message that the app shows at startup before a spec reads the first message. Wait for the slide-in before you read a box.
 - **Why:** A toast sits in `#sb-toast-overlay`, and the startup message in `#toast-container` answers `#toast-container > .sb-form-notification` before the message that the spec made.
-- **Guard:** none: `tests/helpers/toasts.js` holds the selectors; a spec that reads one container fails only on its own assertion.
+- **Guard:** none: `tests/support/helpers/toasts.js` holds the selectors; a spec that reads one container fails only on its own assertion.
 
 ## A route handler that reads a body after the test ends
 
-- **Rule:** Fetch a real response in a route handler with `fetchJsonOrSkip()` or `fetchBodyOrSkip()` from `tests/helpers/route-fetch.js`. Return when the result is `null`.
+- **Rule:** Fetch a real response in a route handler with `fetchJsonOrSkip()` or `fetchBodyOrSkip()` from `tests/support/helpers/route-fetch.js`. Return when the result is `null`.
 - **Why:** A request still in flight when the test ends makes `route.fetch()` or the body read throw `Response has been disposed`, which shows as a load flake. The helper returns `null` for teardown errors only and rethrows the rest.
 - **Guard:** none: the helper is the guard.
 
 ## A spec that serves app modules from a map
 
-- **Rule:** When a module under test gains an import, add that file to the spec's map (`modules` in `tests/streaming-render-work.e2e.js`). Answer a path outside the map with an error, not an empty module.
+- **Rule:** When a module under test gains an import, add that file to the spec's map (`modules` in `tests/e2e/chat/streaming-render-work.e2e.js`). Answer a path outside the map with an error, not an empty module.
 - **Why:** An empty module hides that the file was never served. The failure reads `does not provide an export named …`, which names the export and not the missing file.
-- **Guard:** none: `tests/streaming-render-work.e2e.js` still answers an unknown path with an empty body.
+- **Guard:** none: `tests/e2e/chat/streaming-render-work.e2e.js` still answers an unknown path with an empty body.
 
 ## Requests are recorded, not read from the timing buffer
 
-- **Rule:** To prove that a request did or did not happen, record it with `page.on('request')`, as `tests/backgrounds-tabs-query.e2e.js` does. Do not read `performance.getEntriesByType('resource')` after a full boot.
+- **Rule:** To prove that a request did or did not happen, record it with `page.on('request')`, as `tests/e2e/settings/backgrounds-tabs-query.e2e.js` does. Do not read `performance.getEntriesByType('resource')` after a full boot.
 - **Why:** The resource timing buffer holds a limited number of entries, so a check can miss a request and pass by mistake. A check that must read the buffer raises it with `performance.setResourceTimingBufferSize()`.
 - **Guard:** none: no test covers it.
 
 ## A route that matches an app asset
 
-- **Rule:** Match `/scripts/*.js` and `/css/*.css` through `assetRouteRegex()`, `matchesAssetPath()` and `normalizeAssetPathname()` (`tests/helpers/frontend-asset-url.js`). To reach a test-only export, read the unminified file with `readRawPublicAsset()` or proxy the module with `?sb_orig=1` (`tests/art-motion.e2e.js`). Never regex-patch an unexported name.
+- **Rule:** Match `/scripts/*.js` and `/css/*.css` through `assetRouteRegex()`, `matchesAssetPath()` and `normalizeAssetPathname()` (`tests/support/helpers/frontend-asset-url.js`). To reach a test-only export, read the unminified file with `readRawPublicAsset()` or proxy the module with `?sb_orig=1` (`tests/e2e/art/art-motion.e2e.js`). Never regex-patch an unexported name.
 - **Why:** The built frontend serves hashed `/frontend-assets/<path>-<12hex>` files. A raw-URL route misses them or the spec passes vacuously, and Terser mangles unexported identifiers.
 - **Guard:** none: a spec with a raw route passes on the unbuilt tree.
 
@@ -66,7 +66,7 @@
 
 - **Rule:** Leave service workers blocked: `tests/playwright.config.js` sets `serviceWorkers: 'block'` for every config that spreads it. A context that a spec makes with `browser.newContext()` states it itself, and a spec that tests the worker states `test.use({ serviceWorkers: 'allow' })`.
 - **Why:** Once `/sw.js` controls the page, `page.route()` misses the requests that the worker answers. The failure is never injected, or the stub is skipped and the write reaches the real test server.
-- **Guard:** partial: `tests/e2e-smoke-config.test.js` asserts it for the configs; a `browser.newContext()` without the option is not caught.
+- **Guard:** partial: `tests/unit/ci/e2e-smoke-config.test.js` asserts it for the configs; a `browser.newContext()` without the option is not caught.
 
 ## The last route that a page registers runs first
 
@@ -83,4 +83,4 @@
 
 - **Rule:** Assert the fields that the code under test owns with `toMatchObject`, not `toEqual` on the whole record. This holds for a persona record that `getPersonaRecord()` completes on its first read.
 - **Why:** Under load the assertion sees the record before or after another reader adds `appendices` and `activeAppendices`, so the same test passes and fails.
-- **Guard:** partial: `tests/welcome-startup.e2e.js` uses `toMatchObject`. Three other places in it compare stored values with `toEqual`; whether another reader can change those records was not checked.
+- **Guard:** partial: `tests/e2e/home/welcome-startup.e2e.js` uses `toMatchObject`. Three other places in it compare stored values with `toEqual`; whether another reader can change those records was not checked.

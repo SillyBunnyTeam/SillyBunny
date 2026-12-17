@@ -599,6 +599,17 @@
     gap: var(--sb-home-cards-gap);
 }
 
+/* A line under the cards, in the muted subtitle style of a card, as wide as the grid. */
+.sbHomeNote {
+    margin: 12px 0 0;
+    padding-inline: 6px;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-meta);
+    line-height: 1.35;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
 /* The card is its own container, so the footer labels drop by the card's width and not the window's. */
 .sbHomeCard {
     --sb-home-card-pad: 16px;

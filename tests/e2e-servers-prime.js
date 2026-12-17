@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit, request as playwrightRequest } from '@playwright/test';
 import { bootApp } from './support/app/boot.js';
-import { fetchRestartCacheClearCookies } from './helpers/restart-cache-clear-seed.js';
+import { fetchRestartCacheClearCookies } from './support/helpers/restart-cache-clear-seed.js';
 import {
     ALLOW_MAINTAINER_SERVER_VARIABLE,
     DEFAULT_USER_HANDLE,

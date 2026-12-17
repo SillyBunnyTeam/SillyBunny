@@ -287,13 +287,13 @@ jobs:
         run: bun src/server-init.js
 
       - name: Run character index tests
-        run: bun test ./tests/character-index.test.js
+        run: bun test ./tests/unit/data/character-index.test.js
 
       - name: Run SQLite cache tests
-        run: bun test ./tests/sqlite-cache.test.js
+        run: bun test ./tests/unit/data/sqlite-cache.test.js
 
       - name: Run conversation index tests
-        run: bun test ./tests/conversation-index.test.js
+        run: bun test ./tests/unit/conversation/conversation-index.test.js
 
       - name: Run Bun runtime parity checks
         run: bun tests/runtime-parity.js --runtime bun --log-file "$RUNNER_TEMP/bun-parity-server.log"
@@ -394,7 +394,7 @@ jobs:
               case "$file" in
                 # Markdown under these folders is read by the app at runtime.
                 public/*|default/*|src/*|plugins/*) needs_suite=1 ;;
-                *.md|docs/*|android/*|.github/ISSUE_TEMPLATE/*|tests/*.test.js) ;;
+                *.md|docs/*|android/*|.github/ISSUE_TEMPLATE/*|tests/unit/*.test.js) ;;
                 *) needs_suite=1 ;;
               esac
             done < <(git diff --name-only -z "$BASE_SHA" HEAD)
@@ -533,7 +533,7 @@ jobs:
               case "$file" in
                 # Markdown under these folders is read by the app at runtime.
                 public/*|default/*|src/*|plugins/*) needs_suite=1 ;;
-                *.md|docs/*|android/*|.github/ISSUE_TEMPLATE/*|tests/*.test.js) ;;
+                *.md|docs/*|android/*|.github/ISSUE_TEMPLATE/*|tests/unit/*.test.js) ;;
                 *) needs_suite=1 ;;
               esac
             done < <(git diff --name-only -z "$BASE_SHA" HEAD)
