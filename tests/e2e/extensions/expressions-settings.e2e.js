@@ -39,20 +39,42 @@ async function openPage(browser, baseURL, viewport, { character } = {}) {
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const LONG_SPRITE = `joy-${'long'.repeat(14)}`;
 
-/** Creates a character whose folder holds the given sprites (file name and label), through the server's own routes. */
-async function createCharacterWithSprites(browser, baseURL, name, sprites) {
+/** The cards that the current test made on the server, which `afterEach` removes. */
+const createdAvatars = [];
+
+async function openProbe(browser, baseURL) {
     const storageState = test.info().project.use.storageState;
     const probe = await browser.newContext({ baseURL, ...(storageState ? { storageState } : {}) });
     const token = (await (await probe.request.get('/csrf-token')).json()).token;
-    const headers = { 'X-CSRF-Token': token };
-    const made = await probe.request.post('/api/characters/create', { headers, multipart: { ch_name: name, description: 'Sprites.', first_mes: 'Hello.', fav: 'false' } });
+    return { probe, headers: { 'X-CSRF-Token': token } };
+}
+
+/**
+ * Creates a character through the server's own routes, and the sprites (file name and label) in its folder.
+ * The account of a worker serves every spec that the worker runs next, and a card that stays in it is a card of the
+ * user to them (it finishes the Get a Character Card step of Getting Started), so `afterEach` deletes it.
+ */
+async function createCharacterWithSprites(browser, baseURL, name, sprites, description = 'Sprites.') {
+    const { probe, headers } = await openProbe(browser, baseURL);
+    const made = await probe.request.post('/api/characters/create', { headers, multipart: { ch_name: name, description, first_mes: 'Hello.', fav: 'false' } });
     expect(made.ok()).toBe(true);
+    createdAvatars.push(await made.text());
     for (const { spriteName, label } of sprites) {
         const sent = await probe.request.post('/api/sprites/upload', { headers, multipart: { name, label, spriteName, avatar: { name: `${spriteName}.png`, mimeType: 'image/png', buffer: PIXEL } } });
         expect(sent.ok()).toBe(true);
     }
     await probe.close();
 }
+
+test.afterEach(async ({ browser, baseURL }) => {
+    if (createdAvatars.length === 0) return;
+    const { probe, headers } = await openProbe(browser, baseURL);
+    for (const avatar of createdAvatars.splice(0)) {
+        const removed = await probe.request.post('/api/characters/delete', { headers, data: { avatar_url: avatar, delete_chats: true } });
+        expect(removed.ok(), `deleting ${avatar}`).toBe(true);
+    }
+    await probe.close();
+});
 
 const isCoarse = viewport => viewport === '390x844';
 const floorOf = viewport => (isCoarse(viewport) ? 44 : 32);
@@ -199,13 +221,8 @@ for (const viewport of VIEWPORTS) {
         });
 
         test('a character with no sprites shows a placeholder tile for each expression', async ({ browser, baseURL }) => {
-            const storageState = test.info().project.use.storageState;
-            const probe = await browser.newContext({ baseURL, ...(storageState ? { storageState } : {}) });
-            const token = (await (await probe.request.get('/csrf-token')).json()).token;
             const name = `Bare ${viewport}`;
-            const made = await probe.request.post('/api/characters/create', { headers: { 'X-CSRF-Token': token }, multipart: { ch_name: name, description: 'No sprites.', first_mes: 'Hello.', fav: 'false' } });
-            expect(made.ok()).toBe(true);
-            await probe.close();
+            await createCharacterWithSprites(browser, baseURL, name, [], 'No sprites.');
             const { context, page, detail } = await openPage(browser, baseURL, viewport, { character: name });
             const tiles = detail.locator('#image_list .expression_list_item');
             await expect.poll(() => tiles.count()).toBeGreaterThanOrEqual(28);
