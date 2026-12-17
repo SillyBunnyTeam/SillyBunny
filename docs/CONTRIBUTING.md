@@ -18,9 +18,9 @@
 
 Thank you for wanting to contribute to SillyBunny! We welcome pull requests (PRs) of various kinds, including small fixes.
 
-We liberally use LLMs in this project, and you are welcome to contribute with AI assistance. Follow this guide, and make sure that you understand your code well enough to explain it in your own words. Code quality matters, not the source. The [README](/README.md) has our AI disclaimer.
+We liberally use LLMs in this project, and you are welcome to contribute with AI assistance. Follow this guide, and make sure that you understand your code well enough to explain it in your own words. Code quality matters, not the source. The project's [README](/README.md) has our general AI disclaimer.
 
-[docs/PRODUCT.md](PRODUCT.md) states the direction of the project. Read it before you plan a large change. For a change to the user interface, please read [docs/DESIGN.md](DESIGN.md) - we are strict with SillyBunny's UI/UX direction, and will reject anything non-compliant.
+[docs/PRODUCT.md](PRODUCT.md) states our project's direction. Read it before you plan a large change. For a change to the user interface, please read [docs/DESIGN.md](DESIGN.md) - we are strict with SillyBunny's UI/UX direction, and will reject anything non-compliant.
 
 The sections of this document follow the order of the work. A small fix needs these steps:
 
@@ -31,7 +31,7 @@ The sections of this document follow the order of the work. A small fix needs th
 5. Open the PR against `staging`, and write its title and description yourself (see [Writing the Pull Request](#writing-the-pull-request)).
 6. Wait for review (see [Review and Merge](#review-and-merge)).
 
-Some work has its own document. Read it only when your work is of that kind:
+Some work has its own document. Reading these is only required when your work is of that kind:
 
 - **Releases, hotfixes and rollbacks** — [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md).
 - **Upstream sync** — [docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md).
@@ -110,8 +110,11 @@ You need these tools only for work in `android/`:
 
 ## Records to Keep Current
 
+Note: it is OK to skip this step when submitting a PR. We will check and write these in our review process if skipped.
+
 - **Touch ledger.** Update the entry of each upstream-origin file that you change, in the same PR (see Code Rules).
 - **Lexicon.** The SillyBunny Lexicon is the lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.
+- **Help handbook.** SillyBunny comes bundled with an in-app Help handbook, which serves as an intermediary way to provide documentation, advice, and knowledge to its users. The Help handbook should include a new topic when introducing a significant new feature, or when editing older topics and their functionality. See [docs/HELP-GUIDE.md](HELP-GUIDE.md) for more information.
 - **DeepWiki outline.** `.devin/wiki.json` lists our [DeepWiki](https://deepwiki.com/SillyBunnyTeam/SillyBunny) pages, the files that each page covers, and the SillyBunny-only files whose names do not start with `sillybunny-`. When you add, rename, move or remove a subsystem or a file that it names, or add a file of that last kind, update `.devin/wiki.json` in the same PR. `tests/unit/devin-wiki-config.test.js` checks it.
 - **Lessons.** [docs/LESSONS.md](LESSONS.md) is the index of the lessons in `docs/lessons/`: rules about bug classes that new code can repeat. Read the files it names for the paths you change. Add an entry only for such a class, or for a limit that no test can guard. A fix of one place needs a test, not an entry.
 

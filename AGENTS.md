@@ -22,7 +22,7 @@ Read each document that matches your task in full before you start. A linked doc
 | Writing, checking or adding a Help topic | `docs/HELP-GUIDE.md` |
 | Release, hotfix, tag, APK version or CI workflow work | `docs/RELEASE-PROCESS.md` |
 
-`https://deepwiki.com/SillyBunnyTeam/SillyBunny` is SillyBunny's AI-generated technical wiki. DeepWiki builds it from `release` at the commit that the page shows as last indexed, so it can be older than `staging`. Use it for orientation only: the code and `docs/` win where they disagree. Read it through the DeepWiki MCP server, `https://mcp.deepwiki.com/mcp`. `.devin/wiki.json` sets its pages.
+`https://deepwiki.com/SillyBunnyTeam/SillyBunny` is SillyBunny's AI-generated technical wiki. DeepWiki builds it from `release` at the commit that the page shows as last indexed, so it can be older than `staging`. Use it for orientation only: SillyBunny's code and our `docs/` take priority. Read it through the DeepWiki MCP server at `https://mcp.deepwiki.com/mcp`. `.devin/wiki.json` defines its structure.
 
 ## Hard rules
 

@@ -16,7 +16,7 @@
 
 **SillyBunny is a free and open-source application for character-based AI roleplay and story writing with a libadwaita design language.**
 
-It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern), designed for new users and power users alike, with human interface guidelines, performance and security enhancements, and modern agentic features at the forefront.
+We are an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern), designed for new users and power users alike, with human interface guidelines, performance and security enhancements, and modern agentic features at the forefront.
 
 > [!NOTE]
 > ### AI Disclaimer (Vibe Coding)
@@ -256,9 +256,9 @@ We welcome contributions of every size, from a small fix to a new feature. You d
 
 Please refer to our contributing guide on how to set up a developer environment, what we look for, and how to publish your work: [docs/CONTRIBUTING.md](/docs/CONTRIBUTING.md).
 
-If you'd like to understand how SillyBunny works in more technical depth, our [DeepWiki page](https://deepwiki.com/SillyBunnyTeam/SillyBunny) explains its architecture and code in technical detail. Please note that the wiki is AI-generated from our latest release's code and documents. If it disagrees with them, trust the code and documents instead.
+If you'd like to understand how SillyBunny works in greater technical depth, we have a [DeepWiki page](https://deepwiki.com/SillyBunnyTeam/SillyBunny). This page explains SillyBunny's architecture and code in more extensive detail. Please note that the wiki is AI-generated and automated from the latest release's code and documents, so the usual disclaimers about AI-generated content apply here.
 
-Please note our general work ethic: we implement features on a case-by-case basis, with no strict deadlines or ETAs. As a result, we cannot promise any specific feature or rigid roadmap. Ultimately we are a small team focused on quality over quantity, which limits our throughput.
+Understand our general work ethic: we implement features on a case-by-case basis, with no strict deadlines or ETAs. As a result, we cannot promise any specific feature or rigid roadmap. Ultimately we are a small team focused on quality over quantity, which limits our throughput.
 
 <h2 id="credits">
 <picture>
