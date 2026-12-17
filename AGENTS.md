@@ -22,6 +22,8 @@ Read each document that matches your task in full before you start. A linked doc
 | Writing, checking or adding a Help topic | `docs/HELP-GUIDE.md` |
 | Release, hotfix, tag, APK version or CI workflow work | `docs/RELEASE-PROCESS.md` |
 
+`https://deepwiki.com/SillyBunnyTeam/SillyBunny` is SillyBunny's AI-generated technical wiki. DeepWiki builds it from `release` at the commit that the page shows as last indexed, so it can be older than `staging`. Use it for orientation only: SillyBunny's code and our `docs/` take priority. Read it through the DeepWiki MCP server at `https://mcp.deepwiki.com/mcp`. `.devin/wiki.json` defines its structure.
+
 ## Hard rules
 
 - Target `staging`. Only `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>` branches of this repository target `release`; CI enforces this. Every change goes through a PR that another maintainer merges. → CONTRIBUTING § Review and Merge
@@ -77,7 +79,8 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 10. List every setting, option, fallback and helper that you added and the task did not ask for. Remove it, or say why it stays.
 11. Fixed a bug of a class that new code can repeat, or found a limit that no test can guard: add or correct an entry in `docs/lessons/` (rules in `docs/LESSONS.md`). A fix of one place needs a test, not an entry.
 12. Added, changed or removed a user-facing feature, setting or Help topic: update the SillyBunny Lexicon and its manifest (`docs/LEXICON.md`).
-13. If a new feature is complex enough to warrant its own Help topic in the Help handbook, guide the user into creating a topic for it (`docs/HELP-GUIDE.md`). The Help handbook requires detailed human review and editing as it is user-facing documentation, but you may write the initial draft if requested. Suggest edits to out-of-date information in the handbook where applicable.
+13. Added, renamed, moved or removed a subsystem or a path that `.devin/wiki.json` names: update the page or note that names it. Added a SillyBunny-only file whose name does not start with `sillybunny-`, in a folder that the File origin notes do not list: add it to those notes. `tests/unit/devin-wiki-config.test.js` checks the paths and DeepWiki's limits.
+14. If a new feature is complex enough to warrant its own Help topic in the Help handbook, guide the user into creating a topic for it (`docs/HELP-GUIDE.md`). The Help handbook requires detailed human review and editing as it is user-facing documentation, but you may write the initial draft if requested. Suggest edits to out-of-date information in the handbook where applicable.
 
 ## Commits, branches and PRs
 

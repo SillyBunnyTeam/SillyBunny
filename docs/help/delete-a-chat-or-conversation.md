@@ -22,7 +22,7 @@ To delete a conversation:
 1. Right-click the conversation in the list.
 2. Select **Delete**, then confirm. Be mindful that this removes all of its chats and its reminders.
 
-> **Note:** Don't worry about accidentally deleting your character, as characters are managed separately. You can start a new conversation with the same character at any time.
+> **Note:** Don't worry about accidentally deleting your character, as SillyBunny manages characters separately. You can start a new conversation with the same character at any time.
 
 ## Troubleshooting
 

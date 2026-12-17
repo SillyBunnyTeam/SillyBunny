@@ -1,0 +1,187 @@
+{
+    "repo_notes": [
+        {
+            "content": "Sources of truth. Facts come from the code, from `AGENTS.md`, and from the documents in `docs/`. When a document and the code disagree, describe the code. `docs/CHANGELOG.md` records past releases; do not use it to describe current behaviour. Read runtime versions from the `engines` field of `package.json`; do not copy version numbers from other text."
+        },
+        {
+            "content": "Framing. SillyBunny is an AI roleplay and storywriting client. Its code base comes from SillyTavern, and it follows SillyTavern through upstream syncs. Name SillyTavern only in one sentence on the \"Overview\" page, and on the \"Upstream origin and sync\" page. On every other page, describe each subsystem as part of SillyBunny, with no comparisons to SillyTavern. Code identifiers that contain \"SillyTavern\", such as storage keys, stay as they are."
+        },
+        {
+            "content": "File origin. On each subsystem page, list its code files in two groups. SillyBunny modules: files and folders whose names start with sillybunny-, the paths listed in this note, and the paths in the note \"SillyBunny-only paths under public/\". Upstream-origin files: all other code files. For each upstream-origin file, say whether `docs/UPSTREAM-TOUCH-LEDGER.md` lists it. A listed file has SillyBunny changes, which carry `SillyBunny:` comments. Bundled themes and presets in `default/content/` are content, not code, so do not sort them. SillyBunny-only paths outside public/: `Start-Bun.bat`, `Start-Bun.command`, `Start-Node.bat`, `Start-Node.command`, `Start.command`, `android/`, `default/content/Assistant Reisen/`, `default/content/Assistant Tewi/`, `default/content/SillyBunny Lexicon.json`, `default/public/`, `scripts/`, `src/android-app-gate.js`, `src/character-index.js`, `src/character-save-guard.js`, `src/chat-backup-store.js`, `src/chat-file-lock.js`, `src/chat-io-fastpath.js`, `src/chat-last-message-date.js`, `src/chat-recovery.js`, `src/chat-rename.js`, `src/chat-save-comparison.js`, `src/chat-search-matcher.js`, `src/connection-state-checker.js`, `src/conversation-cleanup.js`, `src/conversation-conversion-rules.js`, `src/conversation-generation-commit.js`, `src/conversation-index.js`, `src/conversation-legacy-defaults.js`, `src/conversation-legacy.js`, `src/conversation-media-references.js`, `src/conversation-migration-plan.js`, `src/conversation-migration-settings.js`, `src/conversation-migration.js`, `src/conversation-paths.js`, `src/conversation-schema.js`, `src/conversation-store.js`, `src/durable-file-write.js`, `src/encryption.js`, `src/endpoints/backends/koboldcpp-admin.js`, `src/endpoints/backends/koboldcpp-chat.js`, `src/endpoints/chat-archive.js`, `src/endpoints/image-models.js`, `src/endpoints/in-chat-agents.js`, `src/endpoints/server-admin.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/external-media-import.js`, `src/external-media-manifest.js`, `src/file-identity.js`, `src/file-lock.js`, `src/file-stamp.js`, `src/frontend-assets.js`, `src/gemini-long-decode.js`, `src/generation-commit.js`, `src/generation-journal.js`, `src/generation-reply-parser.js`, `src/image-file-type.js`, `src/install-type.js`, `src/jimp-safe.js`, `src/llm-payload-log.js`, `src/loopback-request.js`, `src/middleware/frontend-assets.js`, `src/middleware/launchToken.js`, `src/middleware/requireHttps.js`, `src/middleware/response-compression.js`, `src/middleware/restartCacheClear.js`, `src/middleware/sessionAuth.js`, `src/middleware/uploadStorage.js`, `src/node-compile-cache.js`, `src/npm-launcher.js`, `src/outbound-keep-alive.js`, `src/path-containment.js`, `src/png/extract.js`, `src/prebuilt-lib.js`, `src/private-address-forms.js`, `src/prompt-caching.js`, `src/provider-image-download.js`, `src/provider-url-validation.js`, `src/reasoning-effort.js`, `src/request-cancellation.js`, `src/resumable-generations.js`, `src/route-errors.js`, `src/runtime.js`, `src/server-admin-auto-stash.js`, `src/server-admin-git.js`, `src/server-admin-input.js`, `src/server-admin-updater.js`, `src/server-boot-marker.js`, `src/server-listen.js`, `src/server-log-buffer.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-plugin-update-ipc.js`, `src/server-supervisor.js`, `src/settings-version.js`, `src/shutdown.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/stored-media-headers.js`, `src/stream-disconnect-guard.js`, `src/transformers-image.js`, `src/vectors/common.js`, `src/version-info.js`, `src/zip-native-deflate.js`, `start-bun.sh`, `start-node.sh`, `start-termux-bun.sh`, `start-termux-node.sh`, `tsconfig.server.json`."
+        },
+        {
+            "content": "SillyBunny-only paths under public/ (see the note \"File origin\"): `public/css/novelai-precise-reference.css`, `public/css/spacing-system.css`, `public/scripts/auto-fix-markdown.js`, `public/scripts/card-script-detection.js`, `public/scripts/card-script-runtime.js`, `public/scripts/card-script-sandbox/`, `public/scripts/character-chat-resolver.js`, `public/scripts/character-save-guard.js`, `public/scripts/chat-backup-sequence.js`, `public/scripts/chat-label.js`, `public/scripts/chat-reload-guard.js`, `public/scripts/chat-render-lifecycle/`, `public/scripts/chat-save-guard.js`, `public/scripts/chat-scroll-edges.js`, `public/scripts/conversation-commit-plan.js`, `public/scripts/csrf-token-refresh.js`, `public/scripts/data-maid-dialog.js`, `public/scripts/deferred-module.js`, `public/scripts/deferred-panel.js`, `public/scripts/extension-boot-lifecycle/`, `public/scripts/extension-load-errors.js`, `public/scripts/extensions/connection-manager/folder-manager.html`, `public/scripts/extensions/connection-manager/profile-change-model.js`, `public/scripts/extensions/connection-manager/profile-change-notice.js`, `public/scripts/extensions/connection-manager/profile-dirty-read.js`, `public/scripts/extensions/connection-manager/profile-dirty-state.js`, `public/scripts/extensions/connection-manager/profile-kept-notices.js`, `public/scripts/extensions/connection-manager/profile-kept-values.js`, `public/scripts/extensions/connection-manager/profile-update-undo.js`, `public/scripts/extensions/expressions/chat-style-sprites.js`, `public/scripts/extensions/expressions/expression-sprite-bridge.js`, `public/scripts/extensions/expressions/expressions-agent-utils.js`, `public/scripts/extensions/expressions/expressions-agent.js`, `public/scripts/extensions/guided-generations/`, `public/scripts/extensions/helper-prefill.js`, `public/scripts/extensions/in-chat-agents/`, `public/scripts/extensions/input-history/`, `public/scripts/extensions/prompt-inspector/`, `public/scripts/extensions/quick-image-gen/`, `public/scripts/extensions/quick-reply/src/quick-reply-set-list.js`, `public/scripts/extensions/quick-reply/src/shared.js`, `public/scripts/extensions/quick-reply/src/ui/ctx/MenuViewport.js`, `public/scripts/extensions/vectors/settings-utils.js`, `public/scripts/generation-commit-plan.js`, `public/scripts/generation-hidden-messages.js`, `public/scripts/generation-lifecycle/`, `public/scripts/generation-request-controls.js`, `public/scripts/generation-response-length-overrides.js`, `public/scripts/group-turn-routing.js`, `public/scripts/image-model-catalogs.js`, `public/scripts/in-chat-agent-inspection.js`, `public/scripts/linkapi-utils.js`, `public/scripts/local-url-utils.js`, `public/scripts/markdown-engine.js`, `public/scripts/mobile-send-button.js`, `public/scripts/mobile-shell-lifecycle/`, `public/scripts/mobile-streaming.js`, `public/scripts/moving-ui-viewport.js`, `public/scripts/novelai-image-models.js`, `public/scripts/novelai-precise-reference-ui.js`, `public/scripts/novelai-precise-reference.js`, `public/scripts/ooc-blocks.js`, `public/scripts/openai-model-capabilities.js`, `public/scripts/openai-preset-utils.js`, `public/scripts/openai-prompt-budget.js`, `public/scripts/performance-loader.js`, `public/scripts/preset-api-sync-lifecycle/`, `public/scripts/preset-select-touch-guard.js`, `public/scripts/prompt-manager-lifecycle/`, `public/scripts/prompt-manager-order.js`, `public/scripts/prompt-token-counts.js`, `public/scripts/quick-context-size-enhancer.js`, `public/scripts/reasoning-token-accounting.js`, `public/scripts/resumable-generation.js`, `public/scripts/sampler-storage.js`, `public/scripts/sampling-parameter-policy.js`, `public/scripts/server-generations.js`, `public/scripts/server-restart-monitor.js`, `public/scripts/service-tiers.js`, `public/scripts/slash-commands/SlashCommandParserConfig.js`, `public/scripts/slash-commands/SlashCommandRuntimeUtils.js`, `public/scripts/sortable-handle-classes.js`, `public/scripts/templates/sillybunnyHome.html`, `public/scripts/textgen-startup-status.js`, `public/scripts/tool-call-recurse-limit.js`, `public/scripts/tooling-ui-hydration/`, `public/scripts/topbar-extension-slot/`, `public/scripts/util/abort-error.js`, `public/scripts/util/escape-regex.js`, `public/scripts/viewport-coordinator.js`, `public/scripts/world-info-batch-helpers.js`, `public/scripts/world-info-character-book.js`, `public/scripts/world-info-scan-chat.js`, `public/scripts/world-info-scan-core.js`, `public/sw.js`."
+        },
+        {
+            "content": "Audience and layers. Readers are coding agents and developers who change SillyBunny. For each subsystem, explain its entry points, module boundaries, data flow, storage formats and locations, extension seams, and the tests that cover it. SillyBunny has three documentation layers: the repository documents in `docs/` (rules and project information), the in-app Help handbook in `docs/help/` (user help), and this wiki (technical detail). Do not write step-by-step user instructions; cite the Help topic file instead."
+        },
+        {
+            "content": "Rules. `AGENTS.md` and `docs/CONTRIBUTING.md` hold the project's rules, and they win over this wiki. Summarise a rule in one sentence and cite the file; do not copy rule lists."
+        },
+        {
+            "content": "Paths to skip. Do not describe these as subsystems: `public/lib/` (vendored libraries), `public/scripts/extensions/third-party/` (extensions that users install), and the data, backups, dist and cache folders. These files are generated, so cite their sources instead: `public/css/sillybunny-theme.css`, `public/css/sillybunny-tabs.css` and `public/css/sillybunny-settings.css` (from the parts in `public/css/sillybunny-theme/`, `public/css/sillybunny-tabs/` and `public/css/sillybunny-settings/`, by npm run stamp:css); `.github/readme.md` (a copy of `README.md`); `public/scripts/sillybunny-help/help-copy.generated.js` and the topic pages in `public/scripts/templates/help/` (from `docs/help/`, by `scripts/help-sync.js`); `public/scripts/sillybunny-whats-new.js` (from `docs/CHANGELOG.md`, by `scripts/release-notes.js`)."
+        },
+        {
+            "content": "Style. Write in British English (customise, colour, behaviour) and in plain technical English: short sentences, active voice, present tense, and no promotional words. Spell interface labels as the app shows them, for example Customize, Backend, Roleplay and Conversation."
+        },
+        {
+            "content": "Installs. SillyBunny installs with the installer in `scripts/bootstrap/`, with git clone, with Docker, or as the Android app. There are no ZIP installs or ZIP updates; the installer's --migrate-from option only copies data from an old ZIP install. An install made with the installer or with git clone updates with git (`src/server-admin-git.js`, `scripts/self-update.js`). A Docker install updates when a new image is pulled; the in-app updater does not run in Docker. The Android app updates SillyBunny when its server starts, and installs a new APK to update the app itself."
+        }
+    ],
+    "pages": [
+        {
+            "title": "Overview",
+            "purpose": "What SillyBunny is, how the repository is laid out (`server.js`, `src/`, `public/`, `scripts/`, `default/`, `tests/`, `android/`, `docker/`, `docs/`), the three documentation layers, and a map of this wiki. Root extras such as `colab/`, `replit.nix` and `index.d.ts` get one line.",
+            "page_notes": [
+                {
+                    "content": "Name SillyTavern once, as the project that SillyBunny's code base comes from. Include a short map of the three documentation layers and of this wiki's sections."
+                }
+            ]
+        },
+        {
+            "title": "Upstream origin and sync",
+            "parent": "Overview",
+            "purpose": "How SillyBunny follows its upstream project: the sync process in `docs/UPSTREAM-SYNC.md`, the record of changed upstream files in `docs/UPSTREAM-TOUCH-LEDGER.md` and its format test `tests/unit/upstream-touch-ledger-format.test.js`, the `SillyBunny:` comment markers, the version map in `public/scripts/sillybunny-version-map.js`, and the compatibility promises in `docs/PRODUCT.md`.",
+            "page_notes": [
+                {
+                    "content": "This page may name SillyTavern freely. Explain the sync process (`docs/UPSTREAM-SYNC.md`), the touch ledger and its format test, the `SillyBunny:` marker rule, the version map, and the compatibility promises in the Non-goals section of `docs/PRODUCT.md`."
+                }
+            ]
+        },
+        {
+            "title": "Development workflow",
+            "parent": "Overview",
+            "purpose": "How work is done: branches, pull requests, checks and records, with `AGENTS.md` and `docs/CONTRIBUTING.md` as the authority. A map of the documents in `docs/`, and the lessons index `docs/LESSONS.md` with `docs/lessons/`.",
+            "page_notes": [
+                {
+                    "content": "Give a table of the documents in `docs/`, with one line each on what it holds, in the order of the Required reading table in `AGENTS.md`. Describe `docs/LESSONS.md` and `docs/lessons/`. Summarise the checks, and do not copy rule lists."
+                }
+            ]
+        },
+        {
+            "title": "Server architecture",
+            "purpose": "How the server starts and serves requests: the supervisor in `server.js`, `src/server-main.js`, `src/server-startup.js`, `src/command-line.js`, `src/config-init.js`, the routers in `src/endpoints/`, the middleware in `src/middleware/`, and route errors in `src/route-errors.js`."
+        },
+        {
+            "title": "Security, accounts and secrets",
+            "parent": "Server architecture",
+            "purpose": "Accounts, sessions and access control (`src/users.js`, `src/endpoints/users-public.js`, `src/endpoints/users-private.js`, `src/endpoints/users-admin.js`, `src/middleware/basicAuth.js`, `src/middleware/sessionAuth.js`, `src/middleware/launchToken.js`, `src/middleware/requireHttps.js`, `src/middleware/whitelist.js`, `public/scripts/csrf-token-refresh.js`), stored secrets (`src/endpoints/secrets.js`, `src/encryption.js`), outgoing request filters (`src/private-request-filter.js`, `src/provider-url-validation.js`), path containment (`src/path-containment.js`), the sandbox that runs scripts from character cards (`public/scripts/card-script-runtime.js`, `public/scripts/card-script-sandbox/`), and the policy in `docs/SECURITY.md`."
+        },
+        {
+            "title": "Persistence, user storage and media",
+            "parent": "Server architecture",
+            "purpose": "Where and how user data is stored: the storage layer that the data endpoints share, with settings and backups (`src/endpoints/settings.js`, `src/endpoints/backups.js`), safe writes and locks (`src/durable-file-write.js`, `src/file-lock.js`, `src/chat-file-lock.js`), caches (`src/sqlite-cache.js`, `src/sidecar-json-store.js`), and the media routes (`src/endpoints/images.js`, `src/endpoints/backgrounds.js`, `src/endpoints/thumbnails.js`, `src/endpoints/assets.js`, `src/endpoints/sprites.js`)."
+        },
+        {
+            "title": "Runtimes and launchers",
+            "purpose": "How SillyBunny runs on Bun and Node.js with the same features: runtime detection in `src/runtime.js`, the launchers (`start.sh`, `start-bun.sh`, `start-node.sh`, `start-termux-bun.sh`, `start-termux-node.sh`, `Start.bat`, `Start-Bun.bat`, `Start-Node.bat`, `Start.command`, `Start-Bun.command`, `Start-Node.command`), how a launcher picks the runtime for each platform, and the engines and scripts in `package.json`."
+        },
+        {
+            "title": "Installers, Docker and updates",
+            "parent": "Runtimes and launchers",
+            "purpose": "How SillyBunny is installed and updated: the installers in `scripts/bootstrap/`, the container image (`Dockerfile`, `docker/`), the updater (`src/endpoints/server-admin.js`, `src/server-admin-git.js`, `src/server-admin-updater.js`, `scripts/self-update.js`), and managed bundled content (`src/endpoints/content-manager.js`, `src/endpoints/sillybunny-managed-content.js`). `docs/INSTALLATION.md` is the user guide."
+        },
+        {
+            "title": "Android app",
+            "parent": "Runtimes and launchers",
+            "purpose": "The Android app in `android/`: how the APK bundles Node.js, npm and Bun and downloads SillyBunny and its packages at setup, the app gate `src/android-app-gate.js`, the page bridge `public/scripts/sillybunny-android-bridge.js`, APK versions in `android/app-version.properties`, and the smoke test in `tests/android-smoke/`."
+        },
+        {
+            "title": "Frontend boot, build and service worker",
+            "purpose": "How the page loads: `public/index.html`, `public/script.js`, `public/scripts/loader.js`, `public/scripts/sillybunny-boot-guard.js`, the service worker `public/sw.js`, the asset serving in `src/frontend-assets.js`, and the production build and budgets (`webpack.config.js`, `scripts/build-frontend-assets.js`, `scripts/check-frontend-budgets.js`, `docs/FRONTEND-BUILD.md`)."
+        },
+        {
+            "title": "Layered shell, Home, Characters and search",
+            "parent": "Frontend boot, build and service worker",
+            "purpose": "The layered shell that `docs/PRODUCT.md` defines: the top bar and settings pages (`public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/`, `public/scripts/sillybunny-settings-subpage.js`, `public/scripts/sillybunny-settings-search.js`), Home (`public/scripts/sillybunny-home/`), the Characters page (`public/scripts/sillybunny-characters-navigation.js`), global search (`public/scripts/sillybunny-search-entities.js`) and the mobile bottom bar (`public/scripts/sillybunny-mobile-bottom-bar.js`)."
+        },
+        {
+            "title": "Design system and stylesheets",
+            "parent": "Frontend boot, build and service worker",
+            "purpose": "The design rules in `docs/DESIGN.md`, `docs/DESIGN.json` and `docs/FEATURE-DESIGN-RULES.md`, the theme tokens, how the parts in `public/css/sillybunny-theme/`, `public/css/sillybunny-tabs/` and `public/css/sillybunny-settings/` are composed into one stylesheet each (`scripts/compose-stylesheets.js`), the cache keys (`scripts/stamp-css-cache-keys.js`) and the design audit (`scripts/audit-design-rules.js`)."
+        },
+        {
+            "title": "Dialogs, menus and sheets",
+            "parent": "Frontend boot, build and service worker",
+            "purpose": "The shared dialog, menu, sheet and side panel components in `public/scripts/sillybunny-editor/` and its `public/scripts/sillybunny-editor/adapters/`, the popup module `public/scripts/popup.js`, and the rules in `docs/DIALOGS.md`."
+        },
+        {
+            "title": "Mobile, touch, keyboard, accessibility and i18n",
+            "parent": "Frontend boot, build and service worker",
+            "purpose": "Viewport and keyboard handling on phones (`public/scripts/viewport-coordinator.js`, `public/scripts/mobile-shell-lifecycle/`), touch gestures, keyboard shortcuts (`public/scripts/sillybunny-shortcuts.js`, `public/scripts/keyboard.js`), accessible names (`public/scripts/a11y.js`), and translations (`public/scripts/i18n.js`, `public/locales/`)."
+        },
+        {
+            "title": "Generation pipeline",
+            "purpose": "One generation from start to finish: how `public/script.js` builds a request, calls the backend, receives the reply and saves it; tool calling (`public/scripts/tool-calling.js`); and the server side (`src/generation-commit.js`, `src/generation-journal.js`, `src/request-cancellation.js`)."
+        },
+        {
+            "title": "Providers and connection profiles",
+            "parent": "Generation pipeline",
+            "purpose": "How SillyBunny connects to model services: the Chat Completions client `public/scripts/openai.js` and its server `src/endpoints/backends/chat-completions.js`, message format conversion (`src/prompt-converters.js`), Text Completions backends (`src/endpoints/backends/text-completions.js`), connection profiles (`public/scripts/extensions/connection-manager/`) and the connection panels (`public/scripts/sillybunny-connections-panel.js`)."
+        },
+        {
+            "title": "Prompt assembly, tokenizers and presets",
+            "parent": "Generation pipeline",
+            "purpose": "How the prompt is assembled and sized: the Prompt Manager (`public/scripts/PromptManager.js`), prompt caching (`src/prompt-caching.js`), tokenizers (`public/scripts/tokenizers.js`, `src/endpoints/tokenizers.js`), text completion settings and templates (`public/scripts/textgen-settings.js`, `public/scripts/instruct-mode.js`), presets (`public/scripts/preset-manager.js`, `default/content/presets/`) and sampler settings."
+        },
+        {
+            "title": "Streaming, reasoning and resumable replies",
+            "parent": "Generation pipeline",
+            "purpose": "How replies stream and recover: the stream guard (`src/stream-disconnect-guard.js`), reply parsing (`src/generation-reply-parser.js`), resumable generations (`src/resumable-generations.js`, `public/scripts/resumable-generation.js`), and reasoning display and effort (`public/scripts/reasoning.js`, `src/reasoning-effort.js`)."
+        },
+        {
+            "title": "Roleplay chats and history",
+            "purpose": "Roleplay chat files and their life cycle: loading and saving (`public/scripts/chats.js`, `src/endpoints/chats.js`), how messages are rendered (`public/scripts/chat-render-lifecycle/`), backups and recovery (`src/chat-backup-store.js`, `src/chat-recovery.js`), branches and checkpoints (`public/scripts/bookmarks.js`), the chat archive (`src/endpoints/chat-archive.js`), message actions (`public/scripts/sillybunny-message-actions.js`), and temporary chats."
+        },
+        {
+            "title": "Characters, tags and groups",
+            "purpose": "Character cards and how they are stored and listed: card parsing (`src/character-card-parser.js`, `src/charx.js`), the character endpoint (`src/endpoints/characters.js`), the character list and editor (`public/scripts/sillybunny-character-list.js`, `public/scripts/sillybunny-character-editor.js`), tags and folders (`public/scripts/tags.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/sillybunny-tag-manager.js`), and group chats (`public/scripts/group-chats.js`, `src/endpoints/groups.js`)."
+        },
+        {
+            "title": "World Info and personas",
+            "purpose": "Lorebooks and how their entries are scanned and inserted (`public/scripts/world-info.js`, `src/endpoints/worldinfo.js`), the World Info editor (`public/scripts/sillybunny-world-info-editor.js`), and personas (`public/scripts/personas.js`, `public/scripts/sillybunny-persona-editor.js`)."
+        },
+        {
+            "title": "Conversation mode",
+            "purpose": "The messenger-style mode with its own storage and interface: the server store and schema (`src/conversation-store.js`, `src/conversation-schema.js`, `src/conversation-migration.js`), its endpoint (`src/endpoints/sillybunny-conversation.js`), and the client in `public/scripts/sillybunny-conversation/` (list, timeline, composer, details, send queue and generation)."
+        },
+        {
+            "title": "In-chat agents and companions",
+            "purpose": "Smaller model tasks that run before, after or beside a reply: the runtime in `public/scripts/extensions/in-chat-agents/index.js`, companions in `public/scripts/extensions/in-chat-agents/companion/`, bundled templates in `public/scripts/extensions/in-chat-agents/templates/`, the server endpoint `src/endpoints/in-chat-agents.js`, and the template version script `scripts/bump-agent-template-versions.js`."
+        },
+        {
+            "title": "Pathfinder",
+            "parent": "In-chat agents and companions",
+            "purpose": "The Pathfinder agent's lorebook tree, retrieval pipeline and model tools in `public/scripts/extensions/in-chat-agents/pathfinder/` (`public/scripts/extensions/in-chat-agents/pathfinder/tools/` and `public/scripts/extensions/in-chat-agents/pathfinder/prompts/pipeline-runner.js`)."
+        },
+        {
+            "title": "Extension framework and bundled extensions",
+            "purpose": "How extensions load and talk to the app: `public/scripts/extensions.js`, the context API (`public/scripts/st-context.js`), events (`public/scripts/events.js`), server plugins (`src/plugin-loader.js`, `plugins/`), third-party installs (`src/endpoints/extensions.js`), and each bundled extension in `public/scripts/extensions/` with its server routes."
+        },
+        {
+            "title": "Slash commands, macros, Quick Replies and regex",
+            "purpose": "Text automation: the slash command parser and executor (`public/scripts/slash-commands/`, `public/scripts/slash-commands.js`), the macro engine (`public/scripts/macros/`), variables (`public/scripts/variables.js`), Quick Replies (`public/scripts/extensions/quick-reply/`) and regex scripts (`public/scripts/extensions/regex/`)."
+        },
+        {
+            "title": "Themes, backgrounds, bundled content and art",
+            "purpose": "Look and bundled content: themes (`default/content/themes/`, `src/endpoints/themes.js`, `public/scripts/power-user.js`), backgrounds (`public/scripts/backgrounds.js`), fonts (`public/scripts/sillybunny-fonts.js`), custom CSS (`src/middleware/userCss.js`), the content index (`default/content/index.json`), and the art pipeline (`assets-src/art/`, `docs/lessons/art-pipeline.md`)."
+        },
+        {
+            "title": "Help handbook, Lexicon and built-in assistants",
+            "purpose": "The in-app Help handbook: topic files in `docs/help/`, the sync script `scripts/help-sync.js` and the Help window in `public/scripts/sillybunny-help/`; the SillyBunny Lexicon (`default/content/SillyBunny Lexicon.json`, `docs/LEXICON.md`); and the built-in assistants (`public/scripts/sillybunny-home/assistant-registry.js`)."
+        },
+        {
+            "title": "Testing, CI and release",
+            "purpose": "Unit tests (Jest) and end-to-end tests (Playwright) in `tests/`, with their servers (`tests/e2e-servers.js`) and configs (`tests/playwright.config.js`), the Android smoke test, the CI workflows in `.github/workflows/`, the coverage ratchet (`scripts/check-unit-coverage.js`), and the release process (`docs/RELEASE-PROCESS.md`, `scripts/release-notes.js`, `scripts/bump-version.js`, `docs/CHANGELOG.md`)."
+        },
+        {
+            "title": "Glossary",
+            "purpose": "Definitions of SillyBunny's terms, taken from `docs/PRODUCT.md` and the entry names in `docs/LEXICON.md`, each linked to the page that covers it.",
+            "page_notes": [
+                {
+                    "content": "Take terms from `docs/PRODUCT.md` and from the entry names in `docs/LEXICON.md`. Define each term in one or two technical sentences, and link the page that covers it."
+                }
+            ]
+        }
+    ]
+}

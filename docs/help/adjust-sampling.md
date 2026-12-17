@@ -14,7 +14,7 @@ description: Change temperature and other sampling settings to change response v
 
 The **Penalties & Repetition** group discourages your model from reusing the same words. Raise those values a little if your replies start to loop.
 
-> **Note:** The sampling page only shows the settings of your backend type. **Text Completions** offers many more samplers than **Chat Completions**, because online services typically only accept a few samplers at a time. If you want more control over all samplers for **Chat Completions**, pick a Source that supports **Additional Parameters**, and use that to define your samplers instead. You're on your own here; sampler support depends on the API or program that you use.
+> **Note:** The sampling page only shows your backend type's settings. **Text Completions** offers many more samplers than **Chat Completions**, because online services typically only accept a few samplers at a time. If you want more control over all samplers for **Chat Completions**, pick a Source that supports **Additional Parameters**, and use that to define your samplers instead. You're on your own here; sampler support depends on the API or program that you use.
 
 ## Troubleshooting
 

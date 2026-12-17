@@ -2,7 +2,7 @@
 description: Create a character card or import one directly from a file or URL
 ---
 
-Characters in SillyBunny are defined by *Character Cards*. A character card holds all the information required to personalise your model's replies. You will see the description, personality, and the first message of a character, alongside its other fields, inside a Character Card. You can write your own character card, or import one directly. The sky is the limit!
+Characters in SillyBunny are defined by *Character Cards*. A character card holds all the information required to personalise your model's replies. You will see a character's description, personality, and first message, alongside its other fields, inside a Character Card. You can write your own character card, or import one directly. The sky is the limit!
 
 ## Steps
 
