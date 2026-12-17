@@ -30,19 +30,19 @@
 
 - **Rule:** Put a cache or an integrity check in front of a static route only on the file that `resolveStaticRequest()` names, never on the raw `req.path`. Pass the route's refusals to the cache as `canServe`. Add each new request-path form to the parity list of the test.
 - **Why:** A spelling such as `big-<hash>%2ejs` skips a check on the raw path, and a refused file is served from a warm cache as `immutable`.
-- **Guard:** `tests/unit/server/static-caching-and-compression.test.js` ("answers every request path like express.static", "canServe option"), `tests/unit/server/esm-importmap-and-frontend-build.test.js` (cases (q) to (y)), `tests/unit/server/response-compression.test.js` (`resolveStaticRequest`)
+- **Guard:** `tests/unit/server/response-compression-loopback-and-static-lru.test.js` ("answers every request path like express.static", "canServe option"), `tests/unit/server/esm-importmap-and-frontend-build.test.js` (cases (q) to (y)), `tests/unit/server/response-compression.test.js` (`resolveStaticRequest`)
 
 ## Cache-clear value of an extension change
 
 - **Rule:** A route that changes the extensions of one user calls `invalidateBrowserCaches(request, isGlobal)` in `src/endpoints/extensions.js`, which bumps `bumpRestartCacheGeneration(handle)` for that user. Call the bump with no handle only for a change that every user sees (`/move`, a `global` request).
 - **Why:** A shared bump makes every user's browser clear its caches and reload when one user installs an extension.
-- **Guard:** partial: `tests/unit/server/static-caching-and-compression.test.js` ("extension routes bump the cache-clear value of the acting user only"; `/delete` only), `tests/unit/extensions/extensions-cache-bump.test.js` (install, update, switch, move, sync), `tests/unit/server/restart-cache-clear.test.js` ("a change to one user's own extensions")
+- **Guard:** partial: `tests/unit/server/content-boot-id.test.js` ("extension routes bump the cache-clear value of the acting user only"; `/delete` only), `tests/unit/extensions/extensions-cache-bump.test.js` (install, update, switch, move, sync), `tests/unit/server/restart-cache-clear.test.js` ("a change to one user's own extensions")
 
 ## Server-start scans of user-writable folders
 
 - **Rule:** A scan at start over a folder that a user can write (`readExtensionTreeSignature()` in `src/server-boot-marker.js`) uses `lstat`, never follows a symbolic link, and lists with `opendirSync` and a limit (`EXTENSION_WALK_LIMITS`). A bound that is hit, or an entry that cannot be read, gives "changed" (`createChangedToken()`).
 - **Why:** A link to a large tree or to itself makes every start slow, or collapses the signature and hides every edit.
-- **Guard:** partial: `tests/unit/server/static-caching-and-compression.test.js` ("extension walk stays inside the extension and is bounded"; it covers the extension walk only)
+- **Guard:** partial: `tests/unit/server/content-boot-id.test.js` ("extension walk stays inside the extension and is bounded"; it covers the extension walk only)
 
 ## A composed stylesheet is made from its parts
 

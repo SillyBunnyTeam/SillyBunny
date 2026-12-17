@@ -6,7 +6,7 @@
 
 - **Rule:** In a `MutationObserver` callback, a resize tick, a `focusout` handler or a transition frame, do not call `getComputedStyle()`, append a probe element or rewrite an empty inline style. Read cached metrics (`resolveCssLengthPx()`), batch reads before writes (`finishClose()` in `sillybunny-sheet.js`), and reconcile class changes on the next frame.
 - **Why:** Each call forces a style and layout flush on every tick, and a phone drops frames.
-- **Guard:** partial: `tests/unit/mobile/ui-smoothness-and-cold-load.test.js` (`resolveCssLengthPx()`, dock resize ticks), `tests/unit/lists/sillybunny-roving-focus.test.js` (no `getComputedStyle()` in the mutation sync), `tests/unit/mobile/browser-fixes-viewport.test.js` (`focusout` leaves empty inline styles alone)
+- **Guard:** partial: `tests/unit/mobile/side-panel-dock-smoothness.test.js` (`resolveCssLengthPx()`, dock resize ticks), `tests/unit/lists/sillybunny-roving-focus.test.js` (no `getComputedStyle()` in the mutation sync), `tests/unit/mobile/browser-fixes-viewport.test.js` (`focusout` leaves empty inline styles alone)
 
 ## Animation that does not change layout
 
@@ -18,13 +18,13 @@
 
 - **Rule:** Do not start a `setInterval` poller. Use lifecycle events, or a one-shot or scoped `MutationObserver` that disconnects when its targets exist. Re-read settings on the app events (`SETTINGS_UPDATED`, `SETTINGS_LOADED`, `EXTENSION_SETTINGS_LOADED`, `OAI_PRESET_CHANGED_AFTER`, `CHAT_CHANGED`) and not on a timer.
 - **Why:** A timer wakes an idle page, and on a phone it keeps the CPU busy behind open Settings.
-- **Guard:** partial: `tests/unit/mobile/ui-smoothness-and-cold-load.test.js` ("zero setInterval pollers remain"; BunnyPresetTools, ChatCompletionTabs and the `extensions.js` menu watcher only), `tests/e2e/settings/frontend-performance.e2e.js` (idle recalculation and DOM mutations behind Settings)
+- **Guard:** partial: `tests/unit/extensions/interval-pollers-removed.test.js` ("zero setInterval pollers remain"; BunnyPresetTools, ChatCompletionTabs and the `extensions.js` menu watcher only), `tests/e2e/settings/frontend-performance.e2e.js` (idle recalculation and DOM mutations behind Settings)
 
 ## Draft backups follow edits
 
 - **Rule:** An editor edit path reports its edit through `session.changed()` in `public/scripts/sillybunny-editor/session.js`. The session arms a one-shot draft timer only then. An edit path that skips `changed()` is backed up only on `pagehide` or when the page is hidden.
 - **Why:** A session with no edits must schedule no timer, and an edit that is never reported is backed up late.
-- **Guard:** partial: `tests/unit/mobile/ui-smoothness-and-cold-load.test.js` ("session.js schedules zero intervals when clean"), `tests/unit/editors/character-editor-draft-persistence.test.js`; no test checks that each editor calls `changed()`
+- **Guard:** partial: `tests/unit/editors/editor-session-draft-timers.test.js` ("session.js schedules zero intervals when clean"), `tests/unit/editors/character-editor-draft-persistence.test.js`; no test checks that each editor calls `changed()`
 
 ## Observers that write what they observe
 
