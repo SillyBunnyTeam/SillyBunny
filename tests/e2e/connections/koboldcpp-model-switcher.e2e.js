@@ -112,6 +112,9 @@ async function connectKoboldCpp(page, baseURL, mode = 'text') {
     await openPage(page, 'left:connections');
     await page.locator(MODE_CONTROLS[mode].connect).click();
     await expect(page.locator(MODE_CONTROLS[mode].select)).toHaveValue('alpha.gguf');
+    // The list can fill before the status check of Connect ends. That check enables Connect when it ends, so a switch that
+    // starts first would lose its disabled Connect to it.
+    await expectConnectEnabled(page);
     return polls;
 }
 
