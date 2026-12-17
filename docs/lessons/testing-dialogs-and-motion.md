@@ -1,6 +1,6 @@
 # Testing: dialogs, motion and notifications
 
-**Read this when you change:** `tests/support/helpers/dialog-pages.js`, `tests/support/helpers/toasts.js`, `tests/support/helpers/toast-theme-colours.js`, `tests/support/helpers/dialog-opening.js`, `tests/support/helpers/first-paint-probe.js`, `tests/e2e/home/welcome-transitions.e2e.js`, `tests/e2e/*/toast-*.e2e.js`, `tests/e2e/home/splash.e2e.js`, `tests/e2e/extensions/in-chat-agents-editor.e2e.js`, `tests/e2e/chat/chat-column-resize.e2e.js`.
+**Read this when you change:** `tests/support/helpers/dialog-pages.js`, `tests/support/helpers/toasts.js`, `tests/support/helpers/toast-theme-colours.js`, `tests/support/helpers/dialog-opening.js`, `tests/support/helpers/first-paint-probe.js`, `tests/e2e/home/welcome-transitions.e2e.js`, `tests/e2e/*/toast-*.e2e.js`, `tests/e2e/home/splash.e2e.js`, `tests/e2e/extensions/in-chat-agents-editor.e2e.js`, `tests/e2e/chat/chat-column-resize.e2e.js`, `tests/e2e/conversation/conversation-emoji-chooser.e2e.js`.
 
 ## A message in front of the control
 
@@ -91,3 +91,9 @@
 - **Rule:** Read a rect, an offset or a gap of a popover or sheet after its animations have finished: `getAnimations({ subtree: true })`, then `finished` (`readIconGap()` in `tests/e2e/mobile/action-menu-viewport.e2e.js`).
 - **Why:** A popover opens by scaling from 0.96, so a rect read while it runs is scaled. A 6 px gap reads as 5.5 px, and only a slow page is still inside the motion.
 - **Guard:** partial: `tests/e2e/mobile/action-menu-viewport.e2e.js` (`keeps the same gap between its icon and its label`); another spec that reads a rect of a menu is not found.
+
+## A sheet that is closing is still in the DOM
+
+- **Rule:** When a spec closes a sheet and then opens another that a shared selector names, wait for the first to leave the DOM (`toHaveCount(0)`) before the next `toBeVisible()`.
+- **Why:** A closing sheet stays in the DOM, `inert` and `hidden`, until its exit animation ends, so a selector such as `.sb-action-sheet:has(.sb-emoji-chooser)` names two elements and the strict-mode check fails at once.
+- **Guard:** partial: `tests/e2e/conversation/conversation-emoji-chooser.e2e.js` (`falls back to the "+" menu…`); another spec that reopens a sheet is not found.
