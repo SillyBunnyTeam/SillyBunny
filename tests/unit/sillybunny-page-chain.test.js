@@ -556,6 +556,55 @@ describe('coverSurface', () => {
         expect(page.style.getPropertyValue('--sb-page-height')).toBe('200px');
         cover.release();
     });
+
+    describe('while the covered surface runs an opening animation', () => {
+        let covered;
+        let page;
+        let rect;
+        let cover;
+
+        beforeEach(() => {
+            covered = document.createElement('div');
+            page = document.createElement('div');
+            document.body.append(covered, page);
+            rect = { top: 20, left: 30, width: 288, height: 192 };
+            covered.getBoundingClientRect = () => rect;
+            // WebKit settles `finished` of a CSS animation after `animationend`, so it stays pending here.
+            covered.getAnimations = () => [{ finished: new Promise(() => {}) }];
+            cover = coverSurface(covered, page);
+            rect = { top: 20, left: 14, width: 320, height: 224 };
+        });
+
+        afterEach(() => {
+            cover.release();
+        });
+
+        test('the page takes the settled rectangle when the covered surface fires animationend, without waiting for `finished`', () => {
+            expect(page.style.getPropertyValue('--sb-page-width')).toBe('288px');
+            covered.dispatchEvent(new Event('animationend'));
+            expect(page.style.getPropertyValue('--sb-page-left')).toBe('14px');
+            expect(page.style.getPropertyValue('--sb-page-width')).toBe('320px');
+            expect(page.style.getPropertyValue('--sb-page-height')).toBe('224px');
+        });
+
+        test('the page takes the settled rectangle when the animation is cancelled by its owner', () => {
+            covered.dispatchEvent(new Event('animationcancel'));
+            expect(page.style.getPropertyValue('--sb-page-width')).toBe('320px');
+        });
+
+        test('an animation that ends on a descendant of the covered surface does not count', () => {
+            const spinner = document.createElement('i');
+            covered.append(spinner);
+            spinner.dispatchEvent(new Event('animationend', { bubbles: true }));
+            expect(page.style.getPropertyValue('--sb-page-width')).toBe('288px');
+        });
+
+        test('the page stops following the covered surface once it is released', () => {
+            cover.release();
+            covered.dispatchEvent(new Event('animationend'));
+            expect(page.style.getPropertyValue('--sb-page-width')).toBe('288px');
+        });
+    });
 });
 
 describe('closeChain re-entry', () => {
