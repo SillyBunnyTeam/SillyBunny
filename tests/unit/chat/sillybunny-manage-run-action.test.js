@@ -4,12 +4,12 @@
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 
 const confirmDestructiveAction = jest.fn(async () => true);
-await jest.unstable_mockModule('../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
-await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
 }));
 
-const { runAction } = await import('../../public/scripts/sillybunny-manage/run-action.js');
+const { runAction } = await import('../../../public/scripts/sillybunny-manage/run-action.js');
 
 const events = [];
 

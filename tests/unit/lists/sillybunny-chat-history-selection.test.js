@@ -10,18 +10,18 @@ globalThis.TextEncoder ??= TextEncoder;
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 16, 12, 0, 0);
 
-jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
 }));
 const openPopover = jest.fn();
 const closeActionMenu = jest.fn();
-jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({ openPopover, closeActionMenu, openActionMenu: jest.fn() }));
+jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openPopover, closeActionMenu, openActionMenu: jest.fn() }));
 const confirmDestructiveAction = jest.fn();
-jest.unstable_mockModule('../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
-jest.unstable_mockModule('../../public/scripts/sillybunny-haptics.js', () => ({ haptic: jest.fn() }));
+jest.unstable_mockModule('../../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
+jest.unstable_mockModule('../../../public/scripts/sillybunny-haptics.js', () => ({ haptic: jest.fn() }));
 
-const { createChatHistorySelection } = await import('../../public/scripts/sillybunny-chat-history-selection.js');
-const { releaseRowIds } = await import('../../public/scripts/sillybunny-editor/rows.js');
+const { createChatHistorySelection } = await import('../../../public/scripts/sillybunny-chat-history-selection.js');
+const { releaseRowIds } = await import('../../../public/scripts/sillybunny-editor/rows.js');
 
 /** Chats as the list returns them: newest first, `open` is the open chat. */
 function chatsOf(entries) {

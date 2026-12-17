@@ -14,7 +14,7 @@ const loadWorldInfo = jest.fn(async name => ({ entries: {}, name }));
 const openWorldInfoEditor = jest.fn(async () => true);
 const worldInfo = { charLore: [] };
 const books = { users: {} };
-await jest.unstable_mockModule('../../public/scripts/world-info.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/world-info.js', () => ({
     world_names: worldNames,
     world_info: worldInfo,
     METADATA_KEY: 'world_info',
@@ -26,31 +26,31 @@ await jest.unstable_mockModule('../../public/scripts/world-info.js', () => ({
 const chatMetadata = {};
 const saveSettingsDebounced = jest.fn();
 const characters = [];
-await jest.unstable_mockModule('../../public/script.js', () => ({ characters, chat_metadata: chatMetadata, saveSettingsDebounced }));
+await jest.unstable_mockModule('../../../public/script.js', () => ({ characters, chat_metadata: chatMetadata, saveSettingsDebounced }));
 const powerUser = { personas: {}, persona_descriptions: {} };
-await jest.unstable_mockModule('../../public/scripts/power-user.js', () => ({ power_user: powerUser }));
+await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: powerUser }));
 const listeners = new Map();
-await jest.unstable_mockModule('../../public/scripts/events.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
     event_types: { WORLDINFO_UPDATED: 'updated', WORLDINFO_RENAMED: 'renamed', WORLDINFO_DELETED: 'deleted' },
     eventSource: {
         on: jest.fn((type, handler) => { listeners.set(type, [...(listeners.get(type) ?? []), handler]); }),
         removeListener: jest.fn((type, handler) => { listeners.set(type, (listeners.get(type) ?? []).filter(item => item !== handler)); }),
     },
 }));
-await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
 }));
 const confirmActiveEditorLeave = jest.fn(async () => true);
-await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/navigation.js', () => ({ confirmActiveEditorLeave }));
-await jest.unstable_mockModule('../../public/scripts/sillybunny-world-info-editor.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/navigation.js', () => ({ confirmActiveEditorLeave }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-world-info-editor.js', () => ({
     collectWorldInfoUsers: name => books.users[name] ?? [],
 }));
 const download = jest.fn();
-await jest.unstable_mockModule('../../public/scripts/utils.js', () => ({ download }));
+await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ download }));
 const getWorldInfoExportText = jest.fn(async data => `export of ${data.name}`);
-await jest.unstable_mockModule('../../public/scripts/sillybunny-world-info-export.js', () => ({ getWorldInfoExportText }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-world-info-export.js', () => ({ getWorldInfoExportText }));
 
-const { createAdapter } = await import('../../public/scripts/sillybunny-manage/adapters/lorebooks.js');
+const { createAdapter } = await import('../../../public/scripts/sillybunny-manage/adapters/lorebooks.js');
 
 const action = (adapter, id) => adapter.actions.find(item => item.id === id);
 const emit = type => (listeners.get(type) ?? []).forEach(handler => handler());
@@ -303,7 +303,7 @@ describe('the lorebooks adapter', () => {
 
 describe('the failure sentences of the lorebooks actions', () => {
     test('say how many of how many lorebooks could not be deleted or exported', async () => {
-        const { createAdapter } = await import('../../public/scripts/sillybunny-manage/adapters/lorebooks.js');
+        const { createAdapter } = await import('../../../public/scripts/sillybunny-manage/adapters/lorebooks.js');
         const actions = Object.fromEntries(createAdapter('lorebooks').actions.map(action => [action.id, action]));
         expect(actions.delete.failure(2, 5)).toBe('2 of 5 lorebooks could not be deleted');
         expect(actions.export.failure(1, 3)).toBe('1 of 3 lorebooks could not be exported');

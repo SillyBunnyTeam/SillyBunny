@@ -4,14 +4,14 @@
 import { jest, describe, test, expect, beforeAll, beforeEach, afterEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
-await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
     translate: value => value,
 }));
 /** What the page knows of the open character or group, which decides whether a script can go to the Scoped list. */
 const context = { characterId: 0, groupId: null };
 const openActionMenu = jest.fn();
-await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
     getRevealScrollTop: () => 0,
     positionPopover: () => {},
     openActionMenu,
@@ -21,15 +21,15 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js',
     getActionMenuTrigger: () => null,
 }));
 
-const { createRegexSelection } = await import('../../public/scripts/extensions/regex/sillybunny-selection.js');
-const { armRegexSelection, adoptRegexScriptRow, adoptRegexScriptList } = await import('../../public/scripts/sillybunny-editor/adapters/utility-dialogs.js');
+const { createRegexSelection } = await import('../../../public/scripts/extensions/regex/sillybunny-selection.js');
+const { armRegexSelection, adoptRegexScriptRow, adoptRegexScriptList } = await import('../../../public/scripts/sillybunny-editor/adapters/utility-dialogs.js');
 
 const RENDERED = 'sb:regex-scripts-rendered';
 const LISTS = { global: 'saved_regex_scripts', preset: 'saved_preset_scripts', scoped: 'saved_scoped_scripts' };
-const template = readFileSync(new URL('../../public/scripts/extensions/regex/scriptTemplate.html', import.meta.url), 'utf8');
+const template = readFileSync(new URL('../../../public/scripts/extensions/regex/scriptTemplate.html', import.meta.url), 'utf8');
 
 beforeAll(() => {
-    new Function(readFileSync(new URL('../../public/lib/jquery-3.5.1.min.js', import.meta.url), 'utf8')).call(window);
+    new Function(readFileSync(new URL('../../../public/lib/jquery-3.5.1.min.js', import.meta.url), 'utf8')).call(window);
     globalThis.$ = window.jQuery;
 });
 
@@ -364,7 +364,7 @@ describe('armRegexSelection', () => {
 });
 
 describe('the wiring of the regex scripts', () => {
-    const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+    const read = path => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
     const markedWithin = (source, needle, before = 3) => {
         const lines = source.split('\n');
         const at = lines.findIndex(line => line.includes(needle));

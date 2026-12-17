@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { inEngines } from './support/engines.js';
+import { inEngines } from '../../support/engines.js';
 
 // Selection Mode of Chat History: the Select Chats button of the bottom bar, the Select item of the menus, Select Older Than…
 // and Keep Newest…, the open chat that no action touches, and what Delete and Export do to the files. The server is stubbed, so

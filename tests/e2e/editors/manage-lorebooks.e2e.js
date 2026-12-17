@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { bootApp } from './support/app/boot.js';
-import { openPage } from './support/app/open.js';
-import { inEngines } from './support/engines.js';
+import { bootApp } from '../../support/app/boot.js';
+import { openPage } from '../../support/app/open.js';
+import { inEngines } from '../../support/engines.js';
 
 /*
  * "Manage World Info": the last footer item of the book switcher opens the Worlds/Lorebooks window, where Ctrl+click and

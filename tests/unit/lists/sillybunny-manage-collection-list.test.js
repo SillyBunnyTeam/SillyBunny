@@ -6,12 +6,12 @@ import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globa
 import { createFakeAdapter } from '../helpers/fake-manage-adapter.js';
 
 const confirmDestructiveAction = jest.fn(async () => true);
-await jest.unstable_mockModule('../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
-await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
 }));
 
-const { createCollectionList } = await import('../../public/scripts/sillybunny-manage/collection-list.js');
+const { createCollectionList } = await import('../../../public/scripts/sillybunny-manage/collection-list.js');
 
 const settle = async () => { for (let index = 0; index < 20; index++) await Promise.resolve(); };
 
@@ -479,7 +479,7 @@ describe('the adapter and the host', () => {
     });
 
     test('the module imports no dialog frame, so any host can mount it', () => {
-        const source = fs.readFileSync(new URL('../../public/scripts/sillybunny-manage/collection-list.js', import.meta.url), 'utf8');
+        const source = fs.readFileSync(new URL('../../../public/scripts/sillybunny-manage/collection-list.js', import.meta.url), 'utf8');
         expect(source).not.toMatch(/from\s+['"][^'"]*\/dialog\.js['"]/);
         expect(source).not.toMatch(/import\(\s*['"][^'"]*\/dialog\.js['"]/);
     });

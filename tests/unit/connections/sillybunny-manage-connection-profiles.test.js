@@ -4,17 +4,17 @@
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 
 const state = { settings: null };
-await jest.unstable_mockModule('../../public/scripts/extensions.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({
     extension_settings: { get connectionManager() { return state.settings; } },
 }));
 const saveSettings = jest.fn(async () => {});
-await jest.unstable_mockModule('../../public/script.js', () => ({ saveSettings }));
+await jest.unstable_mockModule('../../../public/script.js', () => ({ saveSettings }));
 const emit = jest.fn(async () => {});
-await jest.unstable_mockModule('../../public/scripts/events.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
     event_types: { CONNECTION_PROFILE_DELETED: 'connection_profile_deleted', CONNECTION_PROFILE_UPDATED: 'connection_profile_updated' },
     eventSource: { emit },
 }));
-await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
 }));
 const moveProfileToFolder = jest.fn((id, folderId) => {
@@ -24,15 +24,15 @@ const moveProfileToFolder = jest.fn((id, folderId) => {
     profile.folderId = folderId;
     return true;
 });
-await jest.unstable_mockModule('../../public/scripts/extensions/connection-manager/index.js', () => ({ moveProfileToFolder }));
+await jest.unstable_mockModule('../../../public/scripts/extensions/connection-manager/index.js', () => ({ moveProfileToFolder }));
 const confirmProfileSwitch = jest.fn(async () => true);
-await jest.unstable_mockModule('../../public/scripts/extensions/connection-manager/profile-dirty-state.js', () => ({ confirmProfileSwitch }));
+await jest.unstable_mockModule('../../../public/scripts/extensions/connection-manager/profile-dirty-state.js', () => ({ confirmProfileSwitch }));
 const picker = { options: null };
-await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/picker.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker.js', () => ({
     openPicker: jest.fn(options => { picker.options = options; return { close() {} }; }),
 }));
 
-const { createAdapter } = await import('../../public/scripts/sillybunny-manage/adapters/connection-profiles.js');
+const { createAdapter } = await import('../../../public/scripts/sillybunny-manage/adapters/connection-profiles.js');
 
 const action = (adapter, id) => adapter.actions.find(item => item.id === id);
 

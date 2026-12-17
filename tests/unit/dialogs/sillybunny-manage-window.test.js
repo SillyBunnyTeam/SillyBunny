@@ -6,28 +6,28 @@ import { createFakeAdapter } from '../helpers/fake-manage-adapter.js';
 
 let menuOptions;
 const openActionMenu = jest.fn(options => { menuOptions = options; });
-await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
     openActionMenu, openPopover: jest.fn(), closeActionMenu: jest.fn(),
 }));
 const confirmDestructiveAction = jest.fn(async () => true);
-await jest.unstable_mockModule('../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
-await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/picker.js', () => ({ closePicker: jest.fn(), openPicker: jest.fn() }));
-await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker.js', () => ({ closePicker: jest.fn(), openPicker: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', () => ({
     blockUpstreamDrawerClose: jest.fn(),
     createSheetController: ({ sheet, backdrop, getInitialFocus, onClose }) => ({
         open: () => { sheet.hidden = false; backdrop.hidden = false; getInitialFocus()?.focus(); },
         close: () => { sheet.hidden = true; backdrop.hidden = true; onClose(); return true; },
     }),
 }));
-await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
 }));
 
 let adapters;
 const loadManageAdapter = jest.fn(async id => adapters[id]);
-await jest.unstable_mockModule('../../public/scripts/sillybunny-manage/adapters/index.js', () => ({ loadManageAdapter }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-manage/adapters/index.js', () => ({ loadManageAdapter }));
 
-const { openManageWindow } = await import('../../public/scripts/sillybunny-manage/manage-window.js');
+const { openManageWindow } = await import('../../../public/scripts/sillybunny-manage/manage-window.js');
 
 const settle = async () => { for (let index = 0; index < 30; index++) await Promise.resolve(); };
 const host = () => document.querySelector('.sb-dialog-host[open]');

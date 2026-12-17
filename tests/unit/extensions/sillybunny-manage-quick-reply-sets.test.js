@@ -3,16 +3,16 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest/jsdom assertions. */
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 
-await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
 }));
 const downloadJsonFiles = jest.fn(async () => {});
-await jest.unstable_mockModule('../../public/scripts/sillybunny-manage/export-files.js', () => ({ downloadJsonFiles }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-manage/export-files.js', () => ({ downloadJsonFiles }));
 
 /** A set that serialises as upstream's does, and the list the extension keeps. */
 const sets = [];
 const makeSet = name => ({ name, toJSON() { return { version: 2, name, qrList: [] }; } });
-await jest.unstable_mockModule('../../public/scripts/extensions/quick-reply/src/QuickReplySet.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/extensions/quick-reply/src/QuickReplySet.js', () => ({
     QuickReplySet: {
         get list() { return sets; },
         get: name => sets.find(set => set.name === name),
@@ -26,9 +26,9 @@ const quickReplyApi = {
         sets.splice(index, 1);
     }),
 };
-await jest.unstable_mockModule('../../public/scripts/extensions/quick-reply/index.js', () => ({ quickReplyApi }));
+await jest.unstable_mockModule('../../../public/scripts/extensions/quick-reply/index.js', () => ({ quickReplyApi }));
 
-const { createAdapter } = await import('../../public/scripts/sillybunny-manage/adapters/quick-reply-sets.js');
+const { createAdapter } = await import('../../../public/scripts/sillybunny-manage/adapters/quick-reply-sets.js');
 
 const action = (adapter, id) => adapter.actions.find(item => item.id === id);
 

@@ -4,14 +4,14 @@ import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
 const extension_settings = { regex_presets: [] };
-await jest.unstable_mockModule('../../public/scripts/extensions.js', () => ({ extension_settings }));
+await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({ extension_settings }));
 const saveSettingsDebounced = jest.fn();
-await jest.unstable_mockModule('../../public/script.js', () => ({ saveSettingsDebounced }));
-await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+await jest.unstable_mockModule('../../../public/script.js', () => ({ saveSettingsDebounced }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
 }));
 
-const { createAdapter } = await import('../../public/scripts/sillybunny-manage/adapters/regex-presets.js');
+const { createAdapter } = await import('../../../public/scripts/sillybunny-manage/adapters/regex-presets.js');
 
 const preset = (id, name, isSelected = false) => ({ id, name, isSelected, global: [], scoped: [], preset: [] });
 const deleteAction = adapter => adapter.actions.find(item => item.id === 'delete');
@@ -149,7 +149,7 @@ describe('the regex presets adapter', () => {
 });
 
 describe('the wiring of the regex presets', () => {
-    const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+    const read = path => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
 
     test('the registry maps regex-presets to the adapter module', () => {
         expect(read('public/scripts/sillybunny-manage/adapters/index.js')).toMatch(/'regex-presets':\s*\(\)\s*=>\s*import\('\.\/regex-presets\.js'\)/);

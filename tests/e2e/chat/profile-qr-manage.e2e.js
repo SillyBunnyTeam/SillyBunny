@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { enableExtensions, extensionSettings } from './helpers/surfaces/need-kit.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
-import { bootApp } from './support/app/boot.js';
-import { openPage } from './support/app/open.js';
-import { inEngines } from './support/engines.js';
+import { bootApp } from '../../support/app/boot.js';
+import { openPage } from '../../support/app/open.js';
+import { inEngines } from '../../support/engines.js';
 
 /*
  * "Manage Profiles" and "Manage Quick Reply Sets": the last footer item of each drop-down opens the window of that collection,

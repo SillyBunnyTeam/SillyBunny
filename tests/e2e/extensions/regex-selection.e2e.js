@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { payload } from './helpers/preset-lorebook-dialogs.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
-import { bootApp } from './support/app/boot.js';
-import { openPage } from './support/app/open.js';
-import { inEngines } from './support/engines.js';
+import { bootApp } from '../../support/app/boot.js';
+import { openPage } from '../../support/app/open.js';
+import { inEngines } from '../../support/engines.js';
 
 /*
  * Selection Mode on the regex script lists, in place of upstream's Bulk Edit, and "Manage Regex Presets". The three script lists

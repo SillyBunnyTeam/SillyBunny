@@ -4,7 +4,7 @@
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
-const { loadManageAdapter } = await import('../../public/scripts/sillybunny-manage/adapters/index.js');
+const { loadManageAdapter } = await import('../../../public/scripts/sillybunny-manage/adapters/index.js');
 
 beforeEach(() => {
     globalThis.toastr = { error: jest.fn() };
@@ -34,14 +34,14 @@ describe('the Manage adapter registry', () => {
     });
 
     test('registers the lorebooks adapter, which loads from its own module', async () => {
-        const source = readFileSync(new URL('../../public/scripts/sillybunny-manage/adapters/index.js', import.meta.url), 'utf8');
+        const source = readFileSync(new URL('../../../public/scripts/sillybunny-manage/adapters/index.js', import.meta.url), 'utf8');
         expect(source).toMatch(/lorebooks:\s*\(\)\s*=>\s*import\('\.\/lorebooks\.js'\)/);
     });
 
     test.each([['connection-profiles', 'connection-profiles'], ['quick-reply-sets', 'quick-reply-sets']])(
         'registers %s, which has a module of its own',
         async (id, file) => {
-            const source = readFileSync(new URL('../../public/scripts/sillybunny-manage/adapters/index.js', import.meta.url), 'utf8');
+            const source = readFileSync(new URL('../../../public/scripts/sillybunny-manage/adapters/index.js', import.meta.url), 'utf8');
             expect(source).toMatch(new RegExp(`'${id}':\\s*\\(\\)\\s*=>\\s*import\\('\\./${file}\\.js'\\)`));
         },
     );
@@ -49,7 +49,7 @@ describe('the Manage adapter registry', () => {
     test.each(['openai', 'textgenerationwebui', 'kobold', 'novel', 'sysprompt', 'instruct', 'context', 'reasoning'])(
         'registers the preset kind %s, which one module serves',
         async id => {
-            const source = readFileSync(new URL('../../public/scripts/sillybunny-manage/adapters/index.js', import.meta.url), 'utf8');
+            const source = readFileSync(new URL('../../../public/scripts/sillybunny-manage/adapters/index.js', import.meta.url), 'utf8');
             expect(source).toMatch(new RegExp(`${id}:\\s*\\(\\)\\s*=>\\s*import\\('\\./presets\\.js'\\)`));
         },
     );

@@ -8,26 +8,26 @@ import { TextEncoder } from 'node:util';
 
 // jsdom does not define it, and the archive helper that the export reuses reads it at load.
 globalThis.TextEncoder ??= TextEncoder;
-(0, eval)(readFileSync(fileURLToPath(new URL('../../public/lib/jquery-3.5.1.min.js', import.meta.url)), 'utf8'));
+(0, eval)(readFileSync(fileURLToPath(new URL('../../../public/lib/jquery-3.5.1.min.js', import.meta.url)), 'utf8'));
 globalThis.$ = globalThis.window.jQuery;
 
 const managers = new Map();
-await jest.unstable_mockModule('../../public/scripts/preset-manager.js', () => ({ getPresetManager: id => managers.get(id) ?? null }));
+await jest.unstable_mockModule('../../../public/scripts/preset-manager.js', () => ({ getPresetManager: id => managers.get(id) ?? null }));
 const saveSettingsDebounced = jest.fn();
-await jest.unstable_mockModule('../../public/script.js', () => ({ saveSettingsDebounced }));
+await jest.unstable_mockModule('../../../public/script.js', () => ({ saveSettingsDebounced }));
 const emit = jest.fn(async () => {});
-await jest.unstable_mockModule('../../public/scripts/events.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
     event_types: { PRESET_DELETED: 'preset_deleted' },
     eventSource: { emit },
 }));
-await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
     translate: text => text,
 }));
 const download = jest.fn();
-await jest.unstable_mockModule('../../public/scripts/utils.js', () => ({ download }));
+await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ download }));
 
-const { createAdapter } = await import('../../public/scripts/sillybunny-manage/adapters/presets.js');
+const { createAdapter } = await import('../../../public/scripts/sillybunny-manage/adapters/presets.js');
 
 const IDS = ['openai', 'textgenerationwebui', 'kobold', 'novel', 'sysprompt', 'instruct', 'context', 'reasoning'];
 const TEMPLATE_IDS = ['instruct', 'context', 'reasoning'];
