@@ -4,7 +4,7 @@ This guide is for anyone who wants to write a Help Topic inside SillyBunny's Hel
 
 ## What Help Is
 
-Our Help handbook is primarily used for intermediary advice and documentation, separate from our external documentation, which is much more intricate and covers topics in extensive detail (coming later!). A user can open up the Help window with <kbd>F1</kbd> or from the Home menu. Each section has a few relevant topics: each topic typically explains one task, one idea or one problem.
+Our Help handbook is primarily used for intermediary advice and documentation, separate from our external documentation on [DeepWiki](https://deepwiki.com/SillyBunnyTeam/SillyBunny), which is much more intricate and covers topics in extensive detail. A user can open up the Help window with <kbd>F1</kbd> or from the Home menu. Each section has a few relevant topics: each topic typically explains one task, one idea or one problem.
 
 The text of each topic is stored in an individual Markdown file: `docs/help/<topic-id>.md`. You only need to edit these files to make changes: our bundled scripts automatically convert these files into proper formatting inside SillyBunny.
 

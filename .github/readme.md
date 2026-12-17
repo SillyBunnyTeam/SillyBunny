@@ -12,6 +12,7 @@
 [![Docker image](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml/badge.svg?branch=staging)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/docker-publish.yml)
 [![Android build](https://img.shields.io/github/actions/workflow/status/SillyBunnyTeam/SillyBunny/android-build.yml?branch=staging&label=Android%20build)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/android-build.yml)
 [![Installers](https://img.shields.io/github/actions/workflow/status/SillyBunnyTeam/SillyBunny/bootstrap-smoke.yml?branch=staging&event=push&label=installers)](https://github.com/SillyBunnyTeam/SillyBunny/actions/workflows/bootstrap-smoke.yml)
+[<img src="https://devin.ai/assets/askdeepwiki.png" alt="Ask DeepWiki" height="20">](https://deepwiki.com/SillyBunnyTeam/SillyBunny)
 
 **SillyBunny is a free and open-source application for character-based AI roleplay and story writing with a libadwaita design language.**
 
@@ -254,6 +255,8 @@ In the Android app, open **Settings > Updates**.
 We welcome contributions of every size, from a small fix to a new feature. You do not need to be an expert to start - we are happy to look into features and fixes that align with our project philosophy. If you can't program, we are also very happy to accept translation and documentation work!
 
 Please refer to our contributing guide on how to set up a developer environment, what we look for, and how to publish your work: [docs/CONTRIBUTING.md](/docs/CONTRIBUTING.md).
+
+If you'd like to understand how SillyBunny is built, our [DeepWiki page](https://deepwiki.com/SillyBunnyTeam/SillyBunny) explains its architecture and code in technical detail. Please note that the wiki is AI-generated from our latest release's code and documents. If it disagrees with them, trust the code and documents instead.
 
 Please note our general work ethic: we implement features on a case-by-case basis, with no strict deadlines or ETAs. As a result, we cannot promise any specific feature or rigid roadmap. Ultimately we are a small team focused on quality over quantity, which limits our throughput.
 

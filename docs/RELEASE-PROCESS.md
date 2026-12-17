@@ -128,6 +128,10 @@ Please note that releases are immutable once published, and must be carefully ch
     - Merge this PR with a merge commit. Never squash it: a squash drops the `release` parent.
     - If the automatic merge conflicts, the workflow opens a plain PR from `release` into `staging` and bumps no version. Follow [Resolving a Conflicted Back-Merge](#resolving-a-conflicted-back-merge).
 11. Check that the **🐋 Publish Docker Image** run for the release passes. It publishes the image tags `X.Y.Z`, `X.Y`, `X` and `latest`.
+12. Open our [DeepWiki page](https://deepwiki.com/SillyBunnyTeam/SillyBunny). Compare the commit in its "Last indexed" line with the release's merge commit. If the wiki is older, select **Refresh this wiki** and enter your email address.
+    - DeepWiki indexes only `release`, so the wiki cannot show the release before this step.
+    - A refresh is possible once every 7 days. When the page says that the wiki was recently refreshed, try again after the date it gives.
+    - DeepWiki also refreshes the wiki on its own schedule, because `README.md` has its badge. It does not say when.
 
 ### Resolving a Conflicted Back-Merge
 
@@ -212,7 +216,7 @@ A rollback needs a new release with a new version number. The tag of the earlier
    - `✅ Check Android APK Version` does not run, so step 4 is yours to check.
    - `✅ Check What's New` makes no check on a `rollback/*` branch.
 6. Merge the PR with a merge commit. Git installs get the restored files at their next update.
-7. Follow steps 7 to 11 of "Preparing a Release": tag, check the draft, publish, merge the back-merge PR and check the Docker image. A rollback has no section in `docs/CHANGELOG.md`, so the draft holds only the generated list. Write in the release notes what you rolled back and why.
+7. Follow steps 7 to 12 of "Preparing a Release": tag, check the draft, publish, merge the back-merge PR, check the Docker image and refresh the DeepWiki page. A rollback has no section in `docs/CHANGELOG.md`, so the draft holds only the generated list. Write in the release notes what you rolled back and why.
 
 The back-merge PR also removes the rolled-back changes from `staging`. To keep them in `staging` for a later fix, revert the restore commit of step 5 in a follow-up PR into `staging`:
 
