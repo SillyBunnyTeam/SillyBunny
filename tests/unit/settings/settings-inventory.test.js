@@ -388,6 +388,11 @@ describe('rules', () => {
         expect(isIgnoredPath('power_user.power')).toBe(false);
     });
 
+    test('the defaults that the Author\'s Note fills in are not a change that a control made', () => {
+        expect(isIgnoredPath('extension_settings.note.defaultDepth')).toBe(true);
+        expect(isIgnoredPath('extension_settings.note.allowWIScan')).toBe(false);
+    });
+
     test('a page that fills itself from the server names what it waits for', () => {
         expect(readyExtrasFor('settings.customize.data-security')).toContain('#sb-branch-select');
         expect(readyExtrasFor('settings.customize.interface')).toEqual([]);

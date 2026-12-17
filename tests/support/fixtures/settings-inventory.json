@@ -348,7 +348,7 @@
         {"identity":"#regex_preset_update","identityKind":"id","kind":"button","name":"Preset","where":"visible"},
         {"identity":"#regex_preset_apply","identityKind":"id","kind":"button","name":"Preset","where":"visible"},
         {"identity":"#regex_preset_delete","identityKind":"id","kind":"button","name":"Preset","where":"visible"},
-        {"identity":"#regex_preset_toggle","identityKind":"id","kind":"switch","name":"Disallow using preset regex","where":"visible","driver":"label","keys":["extension_settings.note.defaultDepth","extension_settings.note.defaultInterval","extension_settings.note.defaultPosition","extension_settings.note.defaultRole","extension_settings.preset_allowed_regex.openai"],"selfSaves":true},
+        {"identity":"#regex_preset_toggle","identityKind":"id","kind":"switch","name":"Disallow using preset regex","where":"visible","driver":"label","keys":["extension_settings.preset_allowed_regex.openai"],"selfSaves":true},
         {"identity":"#regex_scoped_toggle","identityKind":"id","kind":"switch","name":"Disallow using scoped regex","where":"visible","driver":"label","lands":"none"}
       ]
     },
@@ -3865,7 +3865,7 @@
         {"identity":"#custom_stopping_strings_macro","identityKind":"id","kind":"switch","name":"Replace Macro in Stop Strings","group":"Stopping Strings","where":"visible","keys":["power_user.custom_stopping_strings_macro"],"selfSaves":true},
         {"identity":"data:data-for=start_reply_with","identityKind":"data","kind":"button","name":"Expand the Editor","group":"Reply Prefix","where":"visible"},
         {"identity":"#start_reply_with","identityKind":"id","kind":"textarea","name":"Start Reply With","group":"Reply Prefix","where":"visible","keys":["power_user.user_prompt_bias"],"selfSaves":true},
-        {"identity":"#chat-show-reply-prefix-checkbox","identityKind":"id","kind":"switch","name":"Show reply prefix in chat","group":"Reply Prefix","where":"visible","keys":["extension_settings.note.defaultDepth","extension_settings.note.defaultInterval","extension_settings.note.defaultPosition","extension_settings.note.defaultRole","power_user.show_user_prompt_bias"],"selfSaves":true},
+        {"identity":"#chat-show-reply-prefix-checkbox","identityKind":"id","kind":"switch","name":"Show reply prefix in chat","group":"Reply Prefix","where":"visible","keys":["power_user.show_user_prompt_bias"],"selfSaves":true},
         {"identity":"#single_line","kind":"switch","where":"hidden"},
         {"identity":"#collapse-newlines-checkbox","identityKind":"id","kind":"switch","name":"Collapse Consecutive Newlines","group":"Text Cleanup","where":"visible","keys":["power_user.collapse_newlines"],"selfSaves":true},
         {"identity":"#trim_spaces","identityKind":"id","kind":"switch","name":"Trim spaces","group":"Text Cleanup","where":"visible","keys":["power_user.trim_spaces"],"selfSaves":true},
@@ -6621,7 +6621,7 @@
         {"identity":"#auto_save_msg_edits","identityKind":"id","kind":"switch","name":"Auto-save Message Edits","group":"Chat History","where":"visible","keys":["power_user.auto_save_msg_edits"],"selfSaves":true},
         {"identity":"#confirm_message_delete","identityKind":"id","kind":"switch","name":"Confirm message deletion","group":"Chat History","where":"visible","keys":["power_user.confirm_message_delete"],"selfSaves":true},
         {"identity":"#delete_messages_select_to_end","identityKind":"id","kind":"switch","name":"Select Following Messages on Delete","group":"Chat History","where":"visible","keys":["power_user.delete_messages_select_to_end"],"selfSaves":true},
-        {"identity":"#allow_name2_display","identityKind":"id","kind":"switch","name":"Show {{char}}: in responses","group":"Message Display","where":"visible","keys":["extension_settings.note.defaultDepth","extension_settings.note.defaultInterval","extension_settings.note.defaultPosition","extension_settings.note.defaultRole","power_user.allow_name2_display"],"selfSaves":true},
+        {"identity":"#allow_name2_display","identityKind":"id","kind":"switch","name":"Show {{char}}: in responses","group":"Message Display","where":"visible","keys":["power_user.allow_name2_display"],"selfSaves":true},
         {"identity":"#allow_name1_display","identityKind":"id","kind":"switch","name":"Show {{user}}: in responses","group":"Message Display","where":"visible","keys":["power_user.allow_name1_display"],"selfSaves":true},
         {"identity":"#encode_tags","identityKind":"id","kind":"switch","name":"Show <tags> in responses","group":"Message Display","where":"visible","keys":["power_user.encode_tags"],"selfSaves":true},
         {"identity":"#auto_fix_generated_markdown","identityKind":"id","kind":"switch","name":"Auto-fix Markdown","group":"Message Display","where":"visible","keys":["power_user.auto_fix_generated_markdown"],"selfSaves":true},
