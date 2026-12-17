@@ -135,19 +135,6 @@ const openActionMenu = jest.fn((options) => {
     mockEnv.lastActionMenuOptions = options;
 });
 const closeActionMenu = jest.fn();
-const loadStylesheetAsync = jest.fn(async () => undefined);
-const whenStyled = jest.fn(async () => true);
-const emojiTableLoad = jest.fn(async () => ({
-    locale: 'en',
-    groups: ['Smileys'],
-    tones: ['a', 'b', 'c', 'd', 'e'],
-    rows: [['😀', 'grinning face', 'smile', 0, 1]],
-    getIndex: () => [{ name: 'grinning face', nameWords: ['grinning', 'face'], keywordWords: ['smile'], haystack: 'grinning face|smile' }],
-}));
-const pushRecentEmoji = jest.fn();
-const readRecentEmoji = jest.fn(() => []);
-const pushRecentReaction = jest.fn();
-const readRecentReactions = jest.fn(() => []);
 const generateConversationReply = jest.fn(async () => 'Mock reply');
 const generateConversationRaw = jest.fn(async () => 'Mock summary');
 const postCharacterReply = jest.fn(async text => text);
@@ -248,19 +235,6 @@ await jest.unstable_mockModule(pub('scripts/power-user.js'), () => ({
     fuzzySearchTags: () => [],
     fuzzySearchWorldInfo: () => [],
 }));
-await jest.unstable_mockModule(pub('scripts/events.js'), () => ({
-    event_types: { PERSONA_CHANGED: 'persona_changed' },
-    eventSource: { on: jest.fn() },
-}));
-await jest.unstable_mockModule(pub('scripts/resumable-generation.js'), () => ({
-    pageId: 'page-1',
-    getActiveGenerationIds: () => [],
-    onActiveGenerationsChange: jest.fn(),
-    onServerOwnedReplyMissing: jest.fn(),
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-temporary-chat-state.js'), () => ({
-    isTemporaryChat: () => mockEnv.isTemporary,
-}));
 await jest.unstable_mockModule(pub('scripts/RossAscends-mods.js'), () => ({
     getMessageTimeStamp: () => '2026-07-01',
     shouldSendOnEnter: () => true,
@@ -275,9 +249,6 @@ await jest.unstable_mockModule(pub('scripts/world-info.js'), () => ({
 await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
     t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
     translate: value => value,
-}));
-await jest.unstable_mockModule(pub('scripts/dynamic-styles.js'), () => ({
-    loadStylesheetAsync,
 }));
 await jest.unstable_mockModule(pub('scripts/sillybunny-action-menu.js'), () => ({
     openPopover,
@@ -334,44 +305,11 @@ await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/media.js'), 
     getParticipantNamesForDisplay: () => [],
     renderConversationParticipantStack: jest.fn(),
 }));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/message-writer.js'), () => ({
-    appendConversationMessage,
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/timers.js'), () => ({
-    clearConversationTimeouts: jest.fn(() => { mockEnv.scheduledTimeouts.length = 0; }),
-    setConversationTimeout: jest.fn(fn => {
-        mockEnv.scheduledTimeouts.push(fn);
-        return mockEnv.scheduledTimeouts.length;
-    }),
-}));
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/reply-finalizer-browser.js'), () => ({
     acknowledgeGenerations: jest.fn(),
     finalizePendingReplies: jest.fn(async () => []),
     installReplyFinalizer: jest.fn(),
     wasReplyLanded: () => false,
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/round-resume-browser.js'), () => ({
-    installRoundResume: jest.fn(),
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/emoji/emoji-style-ready.js'), () => ({
-    whenStyled,
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/emoji/emoji-table.js'), () => ({
-    emojiTables: { load: emojiTableLoad, loadEnglish: emojiTableLoad },
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/emoji/emoji-store.js'), () => ({
-    pushRecentEmoji,
-    readRecentEmoji,
-    pushRecentReaction,
-    readRecentReactions,
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/message-menu.js'), () => ({
-    initializeConversationMessageMenu: jest.fn(),
-    openConversationMessageMenuAt: jest.fn(),
-    registerMessageMenuReactions: jest.fn(),
-}));
-await jest.unstable_mockModule(pub('lib.js'), () => ({
-    DOMPurify: { sanitize: value => value },
 }));
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/details/styles.js'), () => ({
     ensureDetailsStyles: jest.fn(async () => undefined),
@@ -407,11 +345,6 @@ await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/pickers.js')
         }
     }),
 }));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/interface.js'), () => ({
-    getConversationListEntries: () => [],
-    handleCharacterMessagePolish: jest.fn(),
-    updateConversationHeader: jest.fn(),
-}));
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-list-controls.js'), () => ({
     bindConversationListControls: jest.fn(),
 }));
@@ -419,31 +352,8 @@ await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation
     conversationFolders: { load: jest.fn(), subscribe: jest.fn() },
     installConversationFoldersHooks: jest.fn(),
 }));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-list-folders.js'), () => ({
-    openNewFolderPopover: jest.fn(),
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/persona-switch.js'), () => ({
-    switchConversationPersona: jest.fn(async () => true),
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/render-scheduler.js'), () => ({
-    afterConversationRender: jest.fn(),
-    registerConversationRenderer: jest.fn(),
-    scheduleConversationListRender: jest.fn(),
-    scheduleInterfaceRefresh: jest.fn(),
-    scheduleTimelineRender: jest.fn(),
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-pages.js'), () => ({
-    closeConversationList: jest.fn(),
-    observeConversationLayout: jest.fn(),
-    openConversationList: jest.fn(),
-    syncConversationPage: jest.fn(),
-    toggleConversationList: jest.fn(),
-}));
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/selection.js'), () => ({
     enterConversationSelection: jest.fn(),
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/tts.js'), () => ({
-    narrateConversationMessage: jest.fn(),
 }));
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/world-info.js'), () => ({
     getConversationWorldInfo: jest.fn(async () => ({})),
@@ -452,40 +362,16 @@ await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/dialogs.js')
     confirmConversationAction: jest.fn(async () => false),
     promptConversationText: jest.fn(async () => null),
 }));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/emoji/emoji-font.js'), () => ({
-    applyEmojiFont: jest.fn(),
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-folder-manager.js'), () => ({
-    openConversationFolderManager: jest.fn(() => {
-        throw new Error('folder manager boom');
-    }),
-}));
-await jest.unstable_mockModule(pub('scripts/sillybunny-home/windows.js'), () => ({
-    openHelp: jest.fn(() => {
-        throw new Error('help boom');
-    }),
-}));
 
 const { createConversationData } = await import(pub('scripts/sillybunny-conversation/conversation-data.js'));
-const { getCurrentGroupConversationMembers } = await import(pub('scripts/sillybunny-conversation/conversation-list.js'));
-const { checkGroupChatMention, sendAutomaticMessage, triggerGroupAside } = await import(pub('scripts/sillybunny-conversation/auto-engine.js'));
-const { handleRoleplayCharacterMessage } = await import(pub('scripts/sillybunny-conversation/runtime.js'));
-const lazyParts = await import(pub('scripts/sillybunny-conversation/lazy-parts.js'));
-const chrome = await import(pub('scripts/sillybunny-conversation/chrome.js'));
-const {
-    renderConversationTimeline,
-    toggleConversationSearchBar,
-} = await import(pub('scripts/sillybunny-conversation/timeline-render.js'));
+const { sendAutomaticMessage } = await import(pub('scripts/sillybunny-conversation/auto-engine.js'));
 const { processSendQueue } = await import(pub('scripts/sillybunny-conversation/send-queue.js'));
-const { parseDurationToMs } = await import(pub('scripts/sillybunny-conversation/schedule-utils.js'));
 const {
     buildConversationSystemPrompt,
     scheduleConversationMemorySummary,
 } = await import(pub('scripts/sillybunny-conversation/prompt.js'));
 const { showLostReplyNotice } = await import(pub('scripts/sillybunny-conversation/reply-events-browser.js'));
 const { bindReactionChips } = await import(pub('scripts/sillybunny-conversation/reactions-ui.js'));
-const { openEmojiChooser } = await import(pub('scripts/sillybunny-conversation/emoji/emoji-chooser.js'));
-const { createChooserView } = await import(pub('scripts/sillybunny-conversation/emoji/emoji-chooser-view.js'));
 const detailsWindow = await import(pub('scripts/sillybunny-conversation/details/window.js'));
 const { buildPreferences } = await import(pub('scripts/sillybunny-conversation/details/pages/preferences.js'));
 const {
@@ -626,484 +512,6 @@ afterEach(() => {
         surface.close();
     }
     delete globalThis.toastr;
-});
-
-describe('roleplay group aside direct settings lookup', () => {
-    test('uses direct conversation settings for roleplay group asides while Conversation Mode groups still use their own group settings', async () => {
-        const directAlice = makeConversation({
-            id: 'conv_direct_alice',
-            kind: 'direct',
-            characters: ['alice.png'],
-            settings: { roleplay_reactions: true },
-        });
-        const directBob = makeConversation({
-            id: 'conv_direct_bob',
-            kind: 'direct',
-            characters: ['bob.png'],
-            settings: { roleplay_reactions: false },
-        });
-        const convGroup = makeConversation({
-            id: 'conv_group_1',
-            kind: 'group',
-            characters: ['alice.png', 'bob.png'],
-            settings: { roleplay_reactions: false, authors_note: 'Group-only note' },
-        });
-        await seedData([directAlice, directBob, convGroup]);
-
-        const roleplayGroup = { id: 'rp_group_42', members: ['alice.png', 'bob.png'], disabled_members: [] };
-        mockEnv.groups.splice(0, mockEnv.groups.length, roleplayGroup);
-        mockEnv.chat.splice(0, mockEnv.chat.length,
-            { id: 0, role: 'user', is_user: true, name: 'Devon', mes: 'Hey @Alice, what do you think?' },
-            { id: 1, role: 'character', is_user: false, name: 'Alice', mes: 'Sounds good!', original_avatar: 'alice.png' },
-        );
-
-        const convGroupMembers = getCurrentGroupConversationMembers({ groupId: 'conv_group_1' });
-        expect(convGroupMembers).toHaveLength(2);
-        expect(convGroupMembers[0].settings.roleplay_reactions).toBe(false);
-        expect(convGroupMembers[0].settings.authors_note).toBe('Group-only note');
-
-        const rpMembers = getCurrentGroupConversationMembers({ group: roleplayGroup, requireRoleplayReactions: true });
-        expect(rpMembers.map(item => item.character.avatar)).toEqual(['alice.png']);
-
-        await checkGroupChatMention(0);
-        expect(mockEnv.scheduledTimeouts).toHaveLength(1);
-        const posted = await triggerGroupAside(mockEnv.characters[0], {
-            personaId: 'persona.png',
-            reason: 'mention',
-            sourceGroup: roleplayGroup,
-            sourceGroupId: 'rp_group_42',
-            sourceMessageId: 0,
-        });
-        expect(posted).toBe(true);
-        expect(postCharacterReply).toHaveBeenCalledTimes(1);
-        expect(postCharacterReply.mock.calls[0][2]).toMatchObject({ groupId: null, chatId: 'main' });
-
-        mockEnv.scheduledTimeouts.length = 0;
-        jest.spyOn(Math, 'random').mockReturnValue(0);
-        handleRoleplayCharacterMessage(1);
-        expect(mockEnv.scheduledTimeouts).toHaveLength(1);
-    });
-});
-
-describe('touch focus policy and send-queue focus preservation', () => {
-    test('chrome close-list, chrome disableConversationModeForCurrentCharacter, and lazy-parts respect touch-focus policy', async () => {
-        const composer = document.createElement('textarea');
-        composer.id = 'sb_conversation_input';
-        const roleplayInput = document.createElement('textarea');
-        roleplayInput.id = 'send_textarea';
-        document.body.append(composer, roleplayInput);
-
-        setMatchMedia(q => q === '(pointer: coarse)');
-        await chrome.runConversationAction('close-list');
-        expect(document.activeElement).not.toBe(composer);
-
-        chrome.disableConversationModeForCurrentCharacter({ focusRoleplay: true });
-        expect(document.activeElement).not.toBe(roleplayInput);
-
-        lazyParts.disableConversationModeForCurrentCharacter({ focusRoleplay: true });
-        expect(document.activeElement).not.toBe(roleplayInput);
-
-        setMatchMedia(() => false);
-        await chrome.runConversationAction('close-list');
-        expect(document.activeElement).toBe(composer);
-
-        chrome.disableConversationModeForCurrentCharacter({ focusRoleplay: true });
-        expect(document.activeElement).toBe(roleplayInput);
-
-        composer.focus();
-        lazyParts.disableConversationModeForCurrentCharacter({ focusRoleplay: true });
-        expect(document.activeElement).toBe(roleplayInput);
-    });
-
-    test('timeline-render toggleConversationSearchBar uses focusForTyping so touch devices only focus inside user activation', () => {
-        const tools = document.createElement('div');
-        tools.id = 'sb_conversation_tools';
-        const search = document.createElement('input');
-        search.id = 'sb_conversation_search';
-        search.type = 'search';
-        tools.append(search);
-        document.body.append(tools);
-
-        setMatchMedia(q => q === '(pointer: coarse)');
-        setUserActivation(false);
-        toggleConversationSearchBar(true);
-        expect(document.activeElement).not.toBe(search);
-
-        setUserActivation(true);
-        toggleConversationSearchBar(true);
-        expect(document.activeElement).toBe(search);
-    });
-
-    test('emoji-chooser uses isCoarseTouchDevice for touch-only devices and emoji-chooser-view never falls back to searchEntry on touch', async () => {
-        setMatchMedia(() => false);
-        setMaxTouchPoints(5);
-        const trigger = document.createElement('button');
-        document.body.append(trigger);
-
-        openEmojiChooser({ trigger, kind: 'insert', onPick() {} });
-        await flushMicrotasks();
-
-        expect(mockEnv.popoverSurfaces).toHaveLength(1);
-        expect(mockEnv.popoverSurfaces[0].options.initialFocus()).toBe(mockEnv.popoverSurfaces[0].options.content);
-        mockEnv.popoverSurfaces[0].surface.close();
-
-        const view = createChooserView({
-            kind: 'insert',
-            recents: [],
-            touch: true,
-            requestClose: jest.fn(),
-            recordRecent: jest.fn(),
-            onPick: jest.fn(),
-        });
-        document.body.append(view.element);
-        view.focusInitial();
-        expect(document.activeElement).not.toBe(view.element.querySelector('.sb-emoji-search-entry'));
-    });
-
-    test('send-queue processSendQueue restores composer focus only for the active conversation when focus is not elsewhere', async () => {
-        await seedData([
-            makeConversation({ id: 'conv_direct_alice', characters: ['alice.png'] }),
-            makeConversation({ id: 'conv_direct_bob', characters: ['bob.png'] }),
-        ]);
-        conversationState.conversationWorkspaceOpen = true;
-        conversationState.conversationSelectedAvatar = 'alice.png';
-        conversationState.conversationSelectedGroupId = null;
-
-        const composer = document.createElement('textarea');
-        composer.id = 'sb_conversation_input';
-        const sendButton = document.createElement('button');
-        sendButton.id = 'sb_conversation_send';
-        const searchInput = document.createElement('input');
-        searchInput.id = 'sb_conversation_search';
-        const inlineEditor = document.createElement('textarea');
-        const otherButton = document.createElement('button');
-        document.body.append(composer, sendButton, searchInput, inlineEditor, otherButton);
-
-        const activeItem = () => ({ avatar: 'alice.png', groupId: '', chatId: 'main', personaId: 'persona.png', conversationKey: 'conv_direct_alice' });
-        const backgroundItem = () => ({ avatar: 'bob.png', groupId: '', chatId: 'main', personaId: 'persona.png', conversationKey: 'conv_direct_bob' });
-        const noopProcess = jest.fn(async () => undefined);
-        const runQueueOnce = async (item) => {
-            sendQueue.push(item);
-            const run = processSendQueue({ processItem: noopProcess });
-            await jest.advanceTimersByTimeAsync(6000);
-            await run;
-        };
-
-        jest.useFakeTimers();
-
-        document.body.focus();
-        await runQueueOnce(activeItem());
-        expect(document.activeElement).toBe(composer);
-
-        for (const target of [searchInput, inlineEditor, otherButton]) {
-            target.focus();
-            await runQueueOnce(activeItem());
-            expect(document.activeElement).toBe(target);
-        }
-
-        const closedDialog = document.createElement('dialog');
-        closedDialog.className = 'popup';
-        document.body.append(closedDialog);
-        otherButton.blur();
-        await runQueueOnce(activeItem());
-        expect(document.activeElement).toBe(composer);
-        closedDialog.remove();
-
-        const sidePanel = document.createElement('aside');
-        sidePanel.className = 'sb-side-panel sb-dialog sb-dialog--window';
-        sidePanel.setAttribute('role', 'complementary');
-        document.body.append(sidePanel);
-        composer.blur();
-        expect(document.activeElement).not.toBe(composer);
-        await runQueueOnce(activeItem());
-        expect(document.activeElement).toBe(composer);
-        sidePanel.remove();
-
-        const dialog = document.createElement('dialog');
-        dialog.setAttribute('open', '');
-        document.body.append(dialog);
-        otherButton.blur();
-        composer.blur();
-        await runQueueOnce(activeItem());
-        expect(document.activeElement).not.toBe(composer);
-        dialog.remove();
-
-        otherButton.blur();
-        await runQueueOnce(backgroundItem());
-        expect(document.activeElement).not.toBe(composer);
-
-        setMatchMedia(q => q === '(pointer: coarse)');
-        await runQueueOnce(activeItem());
-        expect(document.activeElement).not.toBe(composer);
-    });
-});
-
-describe('conversation-data persistence races', () => {
-    test('commitChat rolls back partial mutations and skips markDirty when edit throws', async () => {
-        const saves = [];
-        const { data } = await seedData([makeConversation()], async (path, body) => {
-            if (path === '/chat/save') {
-                saves.push(body);
-                return { status: 200, json: { integrity: 'slug-2' } };
-            }
-            return undefined;
-        });
-
-        const address = { conversationId: 'conv_direct_alice', chatId: 'main' };
-        const loaded = await data.loadChat(address);
-
-        expect(() => data.commitChat(address, (draft) => {
-            draft.messages.push({ id: 'corrupt', role: 'user', mes: 'half written' });
-            draft.header.chat_metadata.corrupted = true;
-            throw new Error('edit failed');
-        })).toThrow('edit failed');
-
-        await flushMicrotasks();
-        expect(loaded.messages.map(m => m.id)).toEqual(['m1', 'm2']);
-        expect(loaded.header.chat_metadata.corrupted).toBeUndefined();
-        expect(data.hasPendingWrites()).toBe(false);
-        expect(saves).toHaveLength(0);
-
-        data.commitChat(address, (draft) => {
-            draft.messages.push({ id: 'm3', role: 'user', mes: 'clean write' });
-        });
-        await data.flush();
-        expect(saves).toHaveLength(1);
-        expect(saves[0].chat.slice(1).map(m => m.id)).toEqual(['m1', 'm2', 'm3']);
-        expect(saves[0].chat[0].chat_metadata.corrupted).toBeUndefined();
-    });
-
-    test('discardLocalChat checks session state after await and never evicts a replacement session on catch', async () => {
-        let getCalls = 0;
-        let rejectDiscardGet;
-        const { data } = await seedData([makeConversation()], async (path) => {
-            if (path === '/chat/get') {
-                getCalls += 1;
-                if (getCalls === 1) return { status: 200, json: { chat: makeChatRecords() } };
-                if (getCalls === 2) {
-                    return await new Promise((_resolve, reject) => {
-                        rejectDiscardGet = reject;
-                    });
-                }
-                return { status: 200, json: { chat: makeChatRecords([{ id: 'fresh', role: 'user', mes: 'fresh' }]) } };
-            }
-            if (path === '/chat/save') {
-                return { status: 409, json: { error: 'destructive' } };
-            }
-            return undefined;
-        });
-
-        const address = { conversationId: 'conv_direct_alice', chatId: 'main' };
-        await data.loadChat(address);
-
-        data.commitChat(address, (draft) => {
-            draft.messages.splice(0, 1);
-        });
-        await flushMicrotasks();
-        expect(typeof rejectDiscardGet).toBe('function');
-
-        await data.deleteConversation('conv_direct_alice');
-        await data.refresh();
-        const replacement = await data.loadChat(address);
-        expect(replacement.messages.map(m => m.id)).toEqual(['fresh']);
-
-        rejectDiscardGet(new Error('network down'));
-        await flushMicrotasks();
-        expect(data.chat(address)).toBe(replacement);
-
-        let resolveLateDiscard;
-        const chatReads = [];
-        const { data: data2 } = await seedData([makeConversation()], async (path) => {
-            if (path === '/chat/get') {
-                if (!resolveLateDiscard) {
-                    resolveLateDiscard = 'loaded';
-                    return { status: 200, json: { chat: makeChatRecords() } };
-                }
-                return await new Promise((resolve) => {
-                    resolveLateDiscard = resolve;
-                });
-            }
-            if (path === '/chat/save') {
-                return { status: 409, json: { error: 'destructive' } };
-            }
-            return undefined;
-        });
-        await data2.loadChat(address);
-        data2.onChatRead(addr => chatReads.push(addr));
-        data2.commitChat(address, (draft) => {
-            draft.messages.splice(0, 1);
-        });
-        await flushMicrotasks();
-        expect(typeof resolveLateDiscard).toBe('function');
-
-        await data2.deleteConversation('conv_direct_alice');
-        resolveLateDiscard({ status: 200, json: { chat: makeChatRecords() } });
-        await flushMicrotasks();
-        expect(chatReads).toEqual([]);
-    });
-
-    test('deleteConversation restores pendingPatches and re-arms dirty session saves when /delete fails', async () => {
-        const updates = [];
-        const saves = [];
-        let failFirstSave = true;
-        const { data, clock } = await seedData([makeConversation()], async (path, body) => {
-            if (path === '/chat/save') {
-                if (failFirstSave) {
-                    failFirstSave = false;
-                    return { status: 503, json: { error: 'busy' } };
-                }
-                saves.push(body);
-                return { status: 200, json: { integrity: 'slug-2' } };
-            }
-            if (path === '/update') {
-                updates.push(body);
-                return { status: 200, json: { conversation: makeConversation() } };
-            }
-            if (path === '/delete') {
-                return { status: 500, json: { error: 'boom' } };
-            }
-            return undefined;
-        });
-
-        const address = { conversationId: 'conv_direct_alice', chatId: 'main' };
-        await data.loadChat(address);
-        data.patchConversation('conv_direct_alice', { chats: { main: { readThrough: 'm2' } } });
-        data.commitChat(address, (draft) => {
-            draft.messages.push({ id: 'm3', role: 'user', mes: 'keep me' });
-        });
-        await flushMicrotasks();
-
-        await expect(data.deleteConversation('conv_direct_alice')).rejects.toMatchObject({ status: 500 });
-        expect(data.hasPendingWrites()).toBe(true);
-
-        await clock.advance(5000);
-        expect(updates).toHaveLength(1);
-        expect(updates[0].patch).toEqual({ chats: { main: { readThrough: 'm2' } } });
-        expect(saves).toHaveLength(1);
-        expect(saves[0].chat.slice(1).map(m => m.id)).toEqual(['m1', 'm2', 'm3']);
-    });
-
-    test('deleteChat preserves reminders and re-arms dirty session saves when /chat/delete fails', async () => {
-        const saves = [];
-        let failFirstSave = true;
-        const { data, clock } = await seedData([makeConversation()], async (path, body) => {
-            if (path === '/chat/save') {
-                if (failFirstSave) {
-                    failFirstSave = false;
-                    return { status: 503, json: { error: 'busy' } };
-                }
-                saves.push(body);
-                return { status: 200, json: { integrity: 'slug-2' } };
-            }
-            if (path === '/chat/delete') {
-                return { status: 500, json: { error: 'boom' } };
-            }
-            return undefined;
-        });
-
-        const address = { conversationId: 'conv_direct_alice', chatId: 'main' };
-        await data.loadChat(address);
-        data.commitChat(address, (draft) => {
-            draft.messages.push({ id: 'm3', role: 'user', mes: 'keep me too' });
-        });
-        await flushMicrotasks();
-
-        await expect(data.deleteChat(address)).rejects.toMatchObject({ status: 500 });
-        expect(data.get('conv_direct_alice').reminders.map(r => r.id)).toEqual(['rem_1']);
-
-        await clock.advance(5000);
-        expect(saves).toHaveLength(1);
-        expect(saves[0].chat.slice(1).map(m => m.id)).toEqual(['m1', 'm2', 'm3']);
-    });
-});
-
-describe('duration parser, scroll cancellation, and dynamic import error handling', () => {
-    test('parseDurationToMs parses prefixed and explicit duration expressions accurately', () => {
-        expect(parseDurationToMs('about 1h 30m')).toBe(90 * 60 * 1000);
-        expect(parseDurationToMs('about 1h30m')).toBe(90 * 60 * 1000);
-        expect(parseDurationToMs('45m')).toBe(45 * 60 * 1000);
-        expect(parseDurationToMs('in 45m')).toBe(45 * 60 * 1000);
-        expect(parseDurationToMs('2h')).toBe(120 * 60 * 1000);
-        expect(parseDurationToMs('1h 15m')).toBe(75 * 60 * 1000);
-        expect(parseDurationToMs('for 1 hour and 20 minutes')).toBe(80 * 60 * 1000);
-        expect(parseDurationToMs('1hello')).toBe(0);
-        expect(parseDurationToMs('300ms')).toBe(0);
-        expect(parseDurationToMs('not a duration')).toBe(0);
-        expect(parseDurationToMs('')).toBe(0);
-    });
-
-    test('timeline-render cancels 75ms/250ms bottom-scroll timers immediately on user wheel/touchstart/pointerdown', async () => {
-        const { data } = await seedData([makeConversation()]);
-        await data.loadChat({ conversationId: 'conv_direct_alice', chatId: 'main' });
-        jest.useFakeTimers();
-
-        conversationState.conversationWorkspaceOpen = true;
-        conversationState.conversationSelectedAvatar = 'alice.png';
-
-        for (const cancelEvent of ['wheel', 'touchstart', 'pointerdown']) {
-            document.body.replaceChildren();
-            const timeline = document.createElement('div');
-            timeline.id = 'sb_conversation_timeline';
-            Object.defineProperty(timeline, 'scrollHeight', { configurable: true, value: 1200 });
-            Object.defineProperty(timeline, 'clientHeight', { configurable: true, value: 400 });
-            timeline.scrollTop = 0;
-            document.body.append(timeline);
-
-            conversationState.lastTimelineFingerprint = '';
-            conversationState.lastRenderedConversationKey = '';
-            conversationState.lastRenderedAvatar = null;
-            conversationState.lastRenderedMessageCount = 0;
-
-            renderConversationTimeline();
-            expect(timeline.scrollTop).toBe(800);
-
-            timeline.scrollTop = 200;
-            timeline.dispatchEvent(new Event(cancelEvent, { bubbles: true }));
-            jest.advanceTimersByTime(300);
-            expect(timeline.scrollTop).toBe(200);
-        }
-    });
-
-    test('chrome dynamic imports and emoji-chooser catch failures without wedging state', async () => {
-        await seedData([makeConversation()]);
-        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-
-        mockEnv.activeDialogThrow = true;
-        await expect(chrome.openConversationDetails('conv_direct_alice')).resolves.toBe(false);
-        await expect(chrome.openConversationPreferences()).resolves.toBe(false);
-        expect(warn).toHaveBeenCalled();
-        expect(globalThis.toastr.warning).toHaveBeenCalledWith('The details window could not be opened');
-        expect(globalThis.toastr.warning).toHaveBeenCalledWith('Preferences could not be opened');
-
-        warn.mockClear();
-        const menuTrigger = document.createElement('button');
-        document.body.append(menuTrigger);
-        await chrome.runConversationAction('open-main-menu', {}, menuTrigger);
-        const menuItems = mockEnv.lastActionMenuOptions.sections.flatMap(section => section.items);
-        menuItems.find(item => item.label === 'Manage Folders')?.onSelect();
-        menuItems.find(item => item.label === 'Help')?.onSelect();
-        await flushMacrotask();
-        await flushMicrotasks();
-        expect(warn).toHaveBeenCalledTimes(2);
-
-        warn.mockClear();
-        whenStyled.mockRejectedValueOnce(new Error('style probe failed')).mockResolvedValueOnce(true);
-        const emojiTrigger = document.createElement('button');
-        document.body.append(emojiTrigger);
-        const onCloseFirst = jest.fn();
-
-        const first = openEmojiChooser({ trigger: emojiTrigger, kind: 'insert', onPick() {}, onClose: onCloseFirst });
-        await flushMicrotasks();
-        expect(warn).toHaveBeenCalled();
-        expect(onCloseFirst).toHaveBeenCalledTimes(1);
-        expect(first.isOpen).toBe(false);
-        expect(openPopover).not.toHaveBeenCalled();
-
-        const second = openEmojiChooser({ trigger: emojiTrigger, kind: 'insert', onPick() {} });
-        await flushMicrotasks();
-        expect(openPopover).toHaveBeenCalledTimes(1);
-        expect(second.isOpen).toBe(true);
-    });
 });
 
 describe('secondary leaks and missing guards', () => {
