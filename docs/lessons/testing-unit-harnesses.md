@@ -22,7 +22,7 @@
 
 ## Functions that a test runs in a VM context
 
-- **Rule:** Some tests run a function of `public/scripts/openai.js` in `vm.createContext()` with only the globals that the test lists (`loadDeclarations()` in `tests/unit/extensions/in-chat-agent-runtime-row.test.js`; source slices in `tests/unit/chat/generation-first-token-latency.test.js`). A new module-level helper or DOM lookup in such a function needs a `typeof x !== 'undefined'` or `typeof document?.getElementById === 'function'` guard, or an entry in the test's context.
+- **Rule:** Some tests run a function of `public/scripts/openai.js` in `vm.createContext()` with only the globals that the test lists (`loadDeclarations()` in `tests/unit/extensions/in-chat-agent-runtime-row.test.js`; source slices in `tests/unit/connections/openai-squash-system-messages.test.js`). A new module-level helper or DOM lookup in such a function needs a `typeof x !== 'undefined'` or `typeof document?.getElementById === 'function'` guard, or an entry in the test's context.
 - **Why:** The test fails with a `ReferenceError` that does not name the cause.
 - **Guard:** none: `prepareOpenAIMessages()` follows the rule (`public/scripts/openai.js`), and the failing test is the only signal.
 

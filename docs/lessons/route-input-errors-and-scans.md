@@ -54,7 +54,7 @@
 
 - **Rule:** A regex or parser that runs on request data, above all before authentication (`parseAcceptEncoding()`), must read each character in one way. Do not let two parts of a pattern split a run of digits. Make an open-ended class exclude the character that starts the next candidate (`[`, `<`, `(` in `extractExternalMediaSpans()`).
 - **Why:** A 16 KiB header or a 0.2 MB card field holds the server thread for seconds.
-- **Guard:** partial: `tests/unit/server/memory-and-media-platform.test.js`, `tests/unit/data/external-media-import.test.js`. A new pattern has no guard.
+- **Guard:** partial: `tests/unit/server/response-compression-zstd-negotiation.test.js`, `tests/unit/data/external-media-import.test.js`. A new pattern has no guard.
 
 ## Patterns over long text
 
