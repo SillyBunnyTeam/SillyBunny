@@ -130,7 +130,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Lists, row handlers and editors](lessons/lists-and-editors.md) (17): row handlers, keyboard moves, editor headers
 - [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (7): names that hold visible text, row roles, descriptions
 - [Label, copy and button-form checks](lessons/copy-and-label-checks.md) (8): label checker, locale keys, placeholders, button forms
-- [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) (12): patches, landing replies, deleted targets, automatic messages
+- [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) (13): patches, landing replies, deleted targets, automatic messages
 - [Conversation details window](lessons/conversation-details-window.md) (6): row writer, signatures, bulk actions, icons
 - [Conversation list, timeline and composer](lessons/conversation-list-timeline-and-composer.md) (11): list redraws, switch guard, drafts, message menu
 - [Derived art files](lessons/art-pipeline.md) (5): masters, derive, managed versions, cache keys

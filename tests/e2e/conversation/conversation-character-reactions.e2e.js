@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { openDetails, openDetailsApp, readStored, seedAndOpen, shownPage } from '../../support/helpers/conversation-details.js';
 import { seedConversation } from '../../support/helpers/conversation-seed.js';
 import { bootApp } from '../../support/app/boot.js';
+import { fetchBodyOrSkip } from '../../support/helpers/route-fetch.js';
 
 // A character reacts when it replies: the reply carries [react: <emoji>], which is taken out of the text and shown as a
 // reaction under the message of the user that the reply answers. The tests answer from a fake model, on the path where
@@ -149,6 +150,32 @@ async function settleWrites(page) {
     ).toBe(true);
 }
 
+/**
+ * Holds the answer of the next read of the conversation list that the page makes. The server answers the read at once,
+ * so what the page gets is the list as it was then, and `release()` delivers it when the test says.
+ * @param {import('@playwright/test').Page} page
+ */
+async function holdNextListAnswer(page) {
+    let release;
+    let arrive;
+    const released = new Promise((resolve) => {
+        release = resolve;
+    });
+    const arrived = new Promise((resolve) => {
+        arrive = resolve;
+    });
+    await page.route(`**${ROUTE_PREFIX}/list`, async (route) => {
+        const fetched = await fetchBodyOrSkip(route, response => response.body());
+        if (!fetched) {
+            return;
+        }
+        arrive();
+        await released;
+        await route.fulfill({ response: fetched.response, body: fetched.body });
+    }, { times: 1 });
+    return { arrived, release };
+}
+
 /** Closes a page the way a user closes a tab, which hands its replies to the server, and waits for the page to be gone. */
 async function closeTab(page) {
     await settleWrites(page);
@@ -291,6 +318,38 @@ test.describe('on the page that writes the reply', () => {
 
         expect(model.requests[0].text).toContain('[react: <emoji>]');
         expect(model.requests[1].text).not.toContain('[react:');
+    });
+
+    test('is sent to the conversation that replaced another one, whenever an older answer of the list arrives', async ({ page }) => {
+        const characters = await openApp(page);
+        const first = await seedConversationThatAnswers(page, characters, { react: true });
+        await openConversation(page, first);
+        await send(page, 'First question?');
+        await model.waitForRequests(1);
+        model.answer(0, 'First answer.');
+        await expect.poll(() => bubbleTexts(page)).toContain('First answer.');
+        await settleWrites(page);
+
+        // A read of the list that the page makes while the first conversation is still on the server. Any read can be this
+        // one: the page reads the list again after a save of a chat that is gone, and after the server wrote a reply.
+        const olderList = await holdNextListAnswer(page);
+        await page.evaluate(async () => {
+            const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
+            void conversationData.refresh();
+        });
+        await olderList.arrived;
+
+        const second = await seedConversationThatAnswers(page, characters, { react: false });
+        await openConversation(page, second);
+        await send(page, 'Second question?');
+        await expect(page.locator('.sb-conversation-message[data-role="user"]').filter({ hasText: 'Second question?' })).toBeVisible();
+        olderList.release();
+
+        await model.waitForRequests(2);
+        expect(model.requests[1].text).toContain('Second question?');
+        await expect(page.locator(COMPOSER)).toHaveValue('');
+        await expect(page.locator('.sb-conversation-message[data-role="user"]').filter({ hasText: 'Second question?' })).toBeVisible();
+        expect(await bubbleTexts(page), 'the first conversation did not come back').not.toContain('First answer.');
     });
 
     test('tells the model what the user reacted to, in the next request', async ({ page }) => {

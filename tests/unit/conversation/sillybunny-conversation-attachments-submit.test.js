@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+/* global globalThis, toastr */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom uses synchronous DOM assertions. */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
@@ -157,6 +158,7 @@ beforeEach(() => {
     sendQueue.length = 0;
 
     jest.clearAllMocks();
+    globalThis.toastr = { error: jest.fn(), warning: jest.fn() };
     ensureDirectConversation.mockResolvedValue({ id: 'conv_1', activeChatId: 'main' });
     ensureConversationChatLoaded.mockResolvedValue({ conversationId: 'conv_1', chatId: 'main' });
     appendConversationChatMessage.mockImplementation((_avatar, message) => ({ id: 'msg-1', ...message }));
@@ -262,6 +264,43 @@ describe('submitConversationInput concurrency and draft safety', () => {
         expect(appendFileContent).toHaveBeenCalledTimes(1);
         expect(promptContext).toContain('Attached file: notes.txt');
         expect(promptContext).toContain('Attached file text: Contents of notes.txt');
+    });
+
+    describe('a message that the chat does not take', () => {
+        // The conversation can be gone from the cache by the time that the message is written, which the store answers with null.
+        function expectDraftKept() {
+            expect(sendQueue).toHaveLength(0);
+            expect(processSendQueue).not.toHaveBeenCalled();
+            expect(updateLastUserActivity).not.toHaveBeenCalled();
+            expect(toastr.error).toHaveBeenCalledTimes(1);
+            expect(conversationState.conversationUploadActive).toBe(false);
+        }
+
+        test('keeps the text in the box and tells the user, and queues no reply', async () => {
+            appendConversationChatMessage.mockReturnValueOnce(null);
+            input.value = 'Hello Nova';
+
+            await submitConversationInput();
+
+            expect(appendConversationChatMessage).toHaveBeenCalledTimes(1);
+            expect(input.value).toBe('Hello Nova');
+            expectDraftKept();
+        });
+
+        test('keeps the text and the files when the message with its files is not taken', async () => {
+            holdFiles([{ name: 'notes.txt', type: 'text/plain', size: 12 }]);
+            populateFileAttachment.mockImplementationOnce(async (messageInput) => {
+                messageInput.extra.files = [{ url: '/user/files/notes.txt', name: 'notes.txt' }];
+            });
+            appendConversationChatMessage.mockReturnValueOnce(null);
+            input.value = 'Hello with a file';
+
+            await submitConversationInput();
+
+            expect(input.value).toBe('Hello with a file');
+            expect(fileInput.files).toHaveLength(1);
+            expectDraftKept();
+        });
     });
 
     describe('an attachment that does not upload', () => {

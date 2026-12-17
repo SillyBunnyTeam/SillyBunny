@@ -183,6 +183,14 @@ export function createConversationData(adapter) {
     let retryTimer = null;
     let openKey = '';
     let useCounter = 0;
+    /** Counts the reads of the list and the changes that this page learns of, so that two of them can be put in order. */
+    let knowledgeClock = 0;
+    /**
+     * When this page last learned that a conversation exists or that it is gone: the clock value of the change, or of the
+     * list that told it. A list that was asked for earlier than that is older than what the page knows about the conversation.
+     * @type {Map<string, number>}
+     */
+    const existenceChangedAt = new Map();
 
     // ------------------------------------------------------------------------------------------------------------
     // Events
@@ -343,7 +351,7 @@ export function createConversationData(adapter) {
      * Takes a conversation as the server sends it into the cache, keeping the view object that readers hold. The list
      * carries the summary of every chat; the other routes answer without one, and the chat then keeps the summary it had.
      */
-    function ingestConversation(conversation, { withSummaries = false } = {}) {
+    function ingestConversation(conversation, { withSummaries = false, knownAt = ++knowledgeClock } = {}) {
         const existing = views.get(conversation.id);
         const chats = (conversation.chats ?? []).map((entry) => {
             const previous = existing?.chats?.find(item => item.id === entry.id);
@@ -356,6 +364,7 @@ export function createConversationData(adapter) {
         const view = existing ? replaceContents(existing, next) : next;
         if (!existing) {
             views.set(view.id, view);
+            existenceChangedAt.set(view.id, knownAt);
         }
         for (const entry of view.chats) {
             refreshEntrySummary(view, entry);
@@ -372,20 +381,30 @@ export function createConversationData(adapter) {
         return view;
     }
 
-    function ingestList(conversations) {
+    /**
+     * Takes the list as the server answered it. Answers can arrive in another order than the requests were made, so the
+     * list says nothing about a conversation that this page made or removed after it asked: that conversation is left
+     * as it is, neither dropped for being missing nor brought back for being there.
+     * @param {number} askedAt The value of `knowledgeClock` when the list was asked for.
+     */
+    function ingestList(conversations, askedAt) {
+        const isNewerThanList = id => (existenceChangedAt.get(id) ?? 0) > askedAt;
         const seen = new Set();
         for (const conversation of conversations) {
             seen.add(conversation.id);
-            ingestConversation(conversation, { withSummaries: true });
+            if (!isNewerThanList(conversation.id)) {
+                ingestConversation(conversation, { withSummaries: true, knownAt: askedAt });
+            }
         }
         for (const id of [...views.keys()]) {
-            if (!seen.has(id)) {
-                dropConversation(id);
+            if (!seen.has(id) && !isNewerThanList(id)) {
+                dropConversation(id, askedAt);
             }
         }
     }
 
-    function dropConversation(id) {
+    function dropConversation(id, knownAt = ++knowledgeClock) {
+        existenceChangedAt.set(id, knownAt);
         const view = views.get(id);
         announceRemoval({ conversationId: id });
         for (const chat of view?.chats ?? []) {
@@ -1644,11 +1663,12 @@ export function createConversationData(adapter) {
     }
 
     async function load() {
+        const askedAt = ++knowledgeClock;
         const [listAnswer, charactersAnswer] = await Promise.all([request('/list', {}), request('/characters/get', {})]);
         if (listAnswer.status !== 200) {
             throw failureOf(listAnswer);
         }
-        ingestList(listAnswer.json.conversations ?? []);
+        ingestList(listAnswer.json.conversations ?? [], askedAt);
         if (charactersAnswer.status === 200) {
             characterState = { version: charactersAnswer.json.version ?? 1, characters: { ...(charactersAnswer.json.characters ?? {}) } };
             // Keep in-flight and queued character edits over the server snapshot so refresh does not revert them.
