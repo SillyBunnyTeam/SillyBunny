@@ -31,7 +31,7 @@ The sections of this document follow the order of the work. A small fix needs th
 5. Open the PR against `staging`, and write its title and description yourself (see [Writing the Pull Request](#writing-the-pull-request)).
 6. Wait for review (see [Review and Merge](#review-and-merge)).
 
-Some work has its own document. Reading these is only required when your work is of that kind:
+Some work has its own document. You only need to read these when your work is of that kind:
 
 - **Releases, hotfixes and rollbacks** — [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md).
 - **Upstream sync** — [docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md).
@@ -110,7 +110,7 @@ You need these tools only for work in `android/`:
 
 ## Records to Keep Current
 
-Note: it is OK to skip this step when submitting a PR. We will check and write these in our review process if skipped.
+Note: if you are not on the SillyBunny team, it is OK to skip these records when you submit a PR. We will check and write them during our review. Maintainers and agents keep them current in every PR.
 
 - **Touch ledger.** Update the entry of each upstream-origin file that you change, in the same PR (see Code Rules).
 - **Lexicon.** The SillyBunny Lexicon is the lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.
