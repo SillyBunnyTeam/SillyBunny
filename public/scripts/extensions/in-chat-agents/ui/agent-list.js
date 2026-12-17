@@ -326,7 +326,9 @@ export function mountAgentsPanel(column) {
                 filters.onlyOn = false;
                 filters.categories = [];
                 accountStorage.setItem(ONLY_ON_KEY, 'false');
-                refresh();
+                // The search ends on a press outside it, in the capture phase of the click. A redraw now would put the header's switch back
+                // to its saved state after the click has toggled it, and the click would be lost.
+                refreshSoon();
             },
         },
     });
