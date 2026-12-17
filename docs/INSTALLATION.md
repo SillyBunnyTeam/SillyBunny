@@ -27,11 +27,11 @@ This document explains in greater detail how to install, start and update SillyB
 
 ## Application Requirements
 
-The following is required to install SillyBunny:
+You need the following to install SillyBunny:
 
 - **Git** — Every install except Docker and the Android app needs Git, because updates are reliant on it. The installer and the launchers automatically install Git when it is missing.
 - **Bun** — Version 1.4.5 or later. The launchers automatically install Bun when it is missing.
-- **Node.js** — Version 22.13 or later, with npm. It is required when choosing Node.js, and on macOS, where it is the default. On macOS, Termux and Linux the launchers automatically install it when it is missing. On Windows, you will have to install it yourself from [https://nodejs.org/](https://nodejs.org/). Please note that Node.js versions older than 22.13 turn off the character cache and the conversation index features.
+- **Node.js** — Version 22.13 or later, with npm. You need it when you choose Node.js, and on macOS, where it is the default. On macOS, Termux and Linux the launchers automatically install it when it is missing. On Windows, you will have to install it yourself from [https://nodejs.org/](https://nodejs.org/). Please note that Node.js versions older than 22.13 turn off the character cache and the conversation index features.
 - **Internet** — The first start downloads packages from npm. The installer and the Android app also download directly from GitHub.
 - **Docker** — For the Docker install only: Docker with the `docker compose` command.
 - **Android** — Android 10 or later on a 64-bit ARM device (`arm64-v8a`), and about 1.34 GB of free storage.
@@ -48,7 +48,7 @@ The installer downloads SillyBunny, sets up git for updates, and starts SillyBun
 1. Open the [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest).
 2. Under **Assets**, download `Install-SillyBunny.cmd` and `Install-SillyBunny.ps1` into the same folder. Do not use the folder that you want to install into.
 3. Double-click `Install-SillyBunny.cmd`.
-4. Answer the questions of the setup wizard, or press Enter to accept each default.
+4. Answer the setup wizard's questions, or press Enter to accept each default.
 5. Press Enter when the wizard asks you to begin.
 6. Wait. The installer prints `[SillyBunny] Downloading SillyBunny (release) into` and the install folder. The default folder is `%USERPROFILE%\SillyBunny`.
 7. Wait until the console prints a line that starts with `Go to:`. SillyBunny opens your browser. If it does not, open the address in that line.
@@ -63,7 +63,7 @@ If Git is missing, the installer installs it with winget, Chocolatey or Scoop. I
 2. Under **Assets**, download `install.sh`.
 3. Open a terminal in the folder that holds the file.
 4. Run `bash install.sh`.
-5. Answer the questions of the setup wizard, or press Enter to accept each default.
+5. Answer the setup wizard's questions, or press Enter to accept each default.
 6. Wait. The installer prints `[SillyBunny] Downloading SillyBunny (release) into` and the install folder. The default folder is `~/SillyBunny`.
 7. Wait until the terminal prints a line that starts with `Go to:`. SillyBunny opens your browser. If it does not, open the address in that line.
 
@@ -163,7 +163,7 @@ docker compose --project-directory . -f docker/docker-compose.yml up --build
 
 The compose file stores your files in four folders of the checkout: `docker/config`, `docker/data`, `docker/plugins` and `docker/extensions`. On first start, the container copies the default `config.yaml` into `docker/config`.
 
-Set `PUID` and `PGID` in the environment to the IDs of your host user and group. The default for both is 1000. The container changes the owner of the mounted folders to match.
+Set `PUID` and `PGID` in the environment to your host user and group IDs. The default for both is 1000. The container changes the mounted folders' owner to match.
 
 The in-app updater does not work in Docker. To update, pull the new image and start the container again:
 
@@ -183,7 +183,7 @@ The signed Android APK is the supported way to run SillyBunny on Android. It nee
 1. Download the APK: [`SillyBunny-android-arm64-v8a.apk`](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/SillyBunny-android-arm64-v8a.apk).
 2. Open the downloaded file. If Android asks, allow your browser or file manager to install unknown apps.
 3. Confirm the install.
-4. Open **SillyBunny**. The first screen is titled **Set up SillyBunny**.
+4. Open **SillyBunny**. The first screen's title is **Set up SillyBunny**.
 5. Review the permission cards, and allow what you need:
    - **Notifications** — shows setup progress and the server status. Android 13 and later ask for this permission.
    - **Background use** — stops Android from pausing the local server when you switch apps.
@@ -324,7 +324,7 @@ A launcher automatically checks for new SillyBunny updates at each start. It upd
 - You changed no local SillyBunny files. A changed `bun.lock` alone does not count, because the launcher restores it.
 - The update only adds new commits (a fast-forward).
 
-The launcher prints `Checking for updates on` and the name of the branch. Then it prints either `SillyBunny is already up to date.` or `Updated SillyBunny from` and two commit IDs. The launcher then installs any changed packages.
+The launcher prints `Checking for updates on` and the branch's name. Then it prints either `SillyBunny is already up to date.` or `Updated SillyBunny from` and two commit IDs. The launcher then installs any changed packages.
 
 ### Update from the Command Line
 
@@ -344,7 +344,7 @@ You can also run the installer again. It updates the existing install.
 
 ## The Staging Branch
 
-The `staging` branch gets rapid changes before the `release` branch, and is intended for development and testing purposes. It is considered less stable and may include breaking changes. Use it at your own risk.
+The `staging` branch gets rapid changes before the `release` branch, and we intend it for development and testing purposes. We consider it less stable, and it may include breaking changes. Use it at your own risk.
 
 To switch to `staging` in the app:
 
@@ -366,9 +366,9 @@ SillyBunny directly reads SillyTavern's data structure. You can import it from i
 1. Install SillyBunny and start it.
 2. Open **Customize > Data & Security**, and find **Import & Restore**.
 3. Do one of these:
-   - Enter the path of your SillyTavern folder in **Import From Folder Path**, and select **Import Folder**. The path can name the SillyTavern folder, its `data` folder, or one user folder. The path must exist on the machine that runs the server. Only admin accounts can use this.
+   - Enter your SillyTavern folder's path in **Import From Folder Path**, and select **Import Folder**. The path can name the SillyTavern folder, its `data` folder, or one user folder. The path must exist on the machine that runs the server. Only admin accounts can use this.
    - Select **Import Backup ZIP**, and choose the backup ZIP that SillyTavern exports. In Docker, use this method.
-4. Confirm the dialog. Files with the same name are replaced.
+4. Confirm the dialog. SillyBunny replaces files with the same name.
 5. Wait. The page reloads when the import finishes.
 
 **Sync Extensions** copies only your third-party extensions and shows a report.
