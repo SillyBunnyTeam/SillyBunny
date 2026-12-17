@@ -110,7 +110,7 @@ You need these tools only for work in `android/`:
 
 ## Records to Keep Current
 
-Note: if you are not a SillyBunny maintainer, it is OK to skip these records when you submit a PR. We will check and write them during our review. We will keep them current with every approved PR.
+Note: if you are not a SillyBunny maintainer or running an agent, it is OK to skip these records when you submit a PR. We will check and write them during our review. We will keep them current with every approved PR.
 
 - **Touch ledger.** Update the entry for each upstream-origin file that you change, in the same PR (see Code Rules).
 - **Lexicon.** The SillyBunny Lexicon is a bundled lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.

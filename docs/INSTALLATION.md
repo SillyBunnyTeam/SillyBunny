@@ -27,7 +27,7 @@ Welcome! This document explains in greater detail how to install, start and upda
 
 ## Application Requirements
 
-You need the following to install SillyBunny. Most dependencies will be automatically installed when using our installer files or launchers:
+You need the following to install SillyBunny. Most dependencies are automatically installed when using our installer files or launchers:
 
 - **Git** — Every install except Docker and the Android app needs Git, because updates are reliant on it. The installer and the launchers automatically install Git when it is missing.
 - **Bun** — Version 1.4.5 or later. The launchers automatically install Bun when it is missing.
@@ -344,7 +344,7 @@ You can also run the installer again. It updates the existing install.
 
 ## The Staging Branch
 
-The `staging` branch gets rapid changes before the `release` branch, and we intend it to be used for development and testing purposes. We consider it less stable, and it may include breaking changes. Use it at your own risk; it is not intended for production use.
+The `staging` branch gets rapid changes before the `release` branch, and we intend it for development and testing. We consider it less stable, and it may include breaking changes. Use it at your own risk; it is not intended for production use.
 
 To switch to `staging` in the app:
 
