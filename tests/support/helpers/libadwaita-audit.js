@@ -420,6 +420,7 @@ export const LIBADWAITA_AUDIT_ALLOWLIST = Object.freeze([
     { selector: '.sb-subpage-row > .ds-row-text', rule: 'content-inset', reason: 'A subpage row leads with an icon, so its text starts after the icon (38px) and not at the row inset' },
     { selector: '#user-settings-utility-actions', rule: 'content-inset', reason: 'The suffix of the utility-actions row sits 32px from the group edge at 390px, not 12px' },
     { selector: '#sb-slider-mode', rule: 'content-inset', reason: 'The mode switch of the slider row sits 43px from the group edge at 390px, not 12px' },
+    { selector: '#sb-markdown-engine', rule: 'content-inset', reason: 'The engine switch of the Markdown Engine row wraps under the title at 390px, so it starts at the row inset and its right edge is far from the group edge' },
     { selector: '#bpt-animated-bg-panel', rule: 'group-anatomy', reason: 'The animated-background panel comes from an extension that draws its own header, with a 12px gap to the first row where the settings groups use 6px' },
     { selector: '#bpt-animated-bg-panel', rule: 'row-edges', reason: 'The animated-background panel comes from an extension whose last row keeps its bottom border' },
     { selector: '#sb-background-settings-controls', rule: 'row-edges', reason: 'The last row of the background controls keeps its bottom border because the controls after it are shown or hidden by script' },

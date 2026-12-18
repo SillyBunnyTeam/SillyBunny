@@ -8,6 +8,12 @@
 - **Why:** No other config, workflow or npm script runs `tests/audit/`, so its baselines drift without a CI failure.
 - **Guard:** partial: `tests/unit/ci/surface-registry.test.js` (the audit config picks up the audit specs); nothing runs them.
 
+## A fixture update run judges one check
+
+- **Rule:** A run with `SURFACE_AXE_UPDATE=1` or `SURFACE_COPY_UPDATE=1` runs only that check, and `SURFACE_KEYBOARD_UPDATE=1` only writes the keyboard fixture. After an update, run the whole audit config once.
+- **Why:** The other checks (smoke, parity, copy, the settings inventory) are not run by an update, and drift in them goes unseen until the next full run.
+- **Guard:** none: no gate runs the audit config.
+
 ## A surface must prove that it opened
 
 - **Rule:** The `ready` of a surface or state names elements that exist only once it is open. Never repeat the selector that the entry step clicks. An element at `opacity: 0` or a disabled control still counts as visible.

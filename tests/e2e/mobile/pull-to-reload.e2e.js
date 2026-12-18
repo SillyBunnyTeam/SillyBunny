@@ -419,7 +419,7 @@ inEngines(() => {
             await openCustomizeInterface(page);
             const row = page.locator('#sb-pull-to-reload-input').locator('xpath=ancestor::*[contains(@class, "ds-row")][1]');
             await expect(row.locator('.ds-row-label')).toHaveText('Pull to Reload');
-            await expect(row.locator('.ds-row-subtitle')).toHaveText('Enables pull from top to reload functionality on mobile devices.');
+            await expect(row.locator('.ds-row-subtitle')).toHaveText('Enables pull from top to reload functionality on mobile devices');
             await expect(page.locator('#sb-pull-to-reload-input')).toBeChecked();
             await expect(page.locator('#sb-mobile-settings-outlet #sb-pull-to-reload-input')).toHaveCount(1);
             await expect(page.locator('html')).toHaveAttribute('data-sb-pull-to-reload', 'true');

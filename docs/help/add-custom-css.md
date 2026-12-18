@@ -13,7 +13,7 @@ Custom CSS can entirely change the look of SillyBunny's interface. We support ma
 
 To let a model write the CSS:
 
-1. Select **Generate CSS With AI** in the header of the editor.
+1. Select **Generate CSS With AI** in the editor's header.
 2. Describe the changes that you want to see.
 3. Select **Replace current CSS** or **Append below current CSS**, then confirm.
 

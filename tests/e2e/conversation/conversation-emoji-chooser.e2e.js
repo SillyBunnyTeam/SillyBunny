@@ -378,6 +378,10 @@ inEngines(() => {
             await expect(sheet.locator('[role="option"]').first()).toBeVisible();
             // The sheet takes the focus, and the search entry does not, so the keyboard stays down.
             await expect(sheet.locator(SEARCH)).not.toBeFocused();
+            // The sheet rises on a spring, so a box read before its motion ends sits lower than where it rests.
+            await sheet.evaluate(node => Promise.all(node.getAnimations({ subtree: true })
+                .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+                .map(animation => animation.finished.catch(() => {}))));
             await page.screenshot({ path: testInfo.outputPath('chooser-sheet.png') });
 
             const box = await sheet.boundingBox();
