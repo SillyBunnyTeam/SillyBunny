@@ -1,6 +1,6 @@
-# SILLYBUNNY SECURITY
+# SillyBunny Security Policy
 
-We take the security of this project seriously. If you discover any security vulnerabilities or have concerns regarding the security of this repository, please reach out to us immediately. We appreciate your efforts in responsibly disclosing the issue and will make every effort to address it promptly.
+We take this project's security seriously. If you discover any security vulnerabilities or have concerns regarding this repository's security, please reach out to us immediately. We appreciate your efforts in responsibly disclosing the issue and will make every effort to address it promptly.
 
 ## Table of Contents
 
@@ -15,7 +15,7 @@ We take the security of this project seriously. If you discover any security vul
 
 ## Our Commitment
 
-SillyBunny is designed to run on your own machine and hold private data, such as chats, character cards, settings, and API keys. We treat the protection of that data as a requirement of every change to the project.
+We designed SillyBunny to run on your own machine and hold private data, such as chats, character cards, settings, and API keys. We treat protecting that data as a requirement of every change to the project.
 
 We do not add a larger feature until we have reviewed its security implications. A feature that we cannot make safe is out of scope for the project, even when it is useful or often requested. This applies most to features that open the application or its data to other programs and services.
 
@@ -27,7 +27,7 @@ We accept reports for the `staging` and `release` branches.
 
 To report a security vulnerability, please follow these steps:
 
-1. Go to the **Security** tab of this repository on GitHub.
+1. Go to this repository's **Security** tab on GitHub.
 2. Click on **"Report a vulnerability"**.
 3. Provide a clear description of the vulnerability and its potential impact. Be as detailed as possible.
 4. If applicable, include steps or a PoC (Proof of Concept) to reproduce the vulnerability.
@@ -47,7 +47,7 @@ Only the latest stable release receives security fixes. Before you report a vuln
 
 ## Scope
 
-This security policy applies to all code and files within this repository, including launcher/update flows, server routes, browser-side code, bundled defaults, bundled extensions, Docker/runtime helpers, and dependencies actively maintained by us. If you encounter a security issue in a dependency that is not directly maintained by us, please follow responsible disclosure practices and report it to the respective project.
+This security policy applies to all code and files within this repository, including launcher/update flows, server routes, browser-side code, bundled defaults, bundled extensions, Docker/runtime helpers, and dependencies that we actively maintain. If you encounter a security issue in a dependency that we do not directly maintain, please follow responsible disclosure practices and report it to the respective project.
 
 Examples of in-scope issues include, but are not limited to:
 
@@ -59,7 +59,7 @@ Examples of in-scope issues include, but are not limited to:
 - Remote request filtering bypasses, SSRF-style provider requests, unsafe proxy handling, or model/provider integrations that leak private local data.
 - Crafted requests, images, or archives that stop or hang the server.
 - Security regressions in Bun or Node.js parity paths, Docker startup, Termux launchers, or updater flows.
-- Tampering or verification bypasses in the installers or release assets, including the `SHA256SUMS` file, the build provenance attestation of a release, and the checksum-pinned Git download of the Windows installer.
+- Tampering or verification bypasses in the installers or release assets, including the `SHA256SUMS` file, a release's build provenance attestation, and the Windows installer's checksum-pinned Git download.
 - Bypasses of the Android APK launch-token gate, which limits the in-app local server to requests carrying the active launch token for that app session.
 - Tampering or verification bypasses in `android-update.json`, the app's APK signing-certificate checks, or the release workflow check that rejects a signing certificate differing from earlier releases.
 - Integrity or provenance issues in the Android runtime pipeline, including digest-pinned Node.js binaries on GHCR, the checksum-pinned Bun release, pinned Termux packages, and the GHCR input mirror holding copies of them.
@@ -71,7 +71,7 @@ While we strive to ensure the security of this project, please note that there m
 
 Some input runs as part of SillyBunny, with its access to your data, and we do not treat it as hostile:
 
-- Third-party extensions and server plugins. Server plugins are off by default, and we are not responsible for any damage caused by installing a third-party extension.
+- Third-party extensions and server plugins. Server plugins are off by default, and we are not responsible for any damage that installing a third-party extension causes.
 - Backup archives. An import restores every file of the account, including its extensions, settings, and saved API keys. Be mindful of these as they contain sensitive data.
 
 Install or import these only from a source that you trust. A report that depends on the user installing a malicious extension, server plugin, or backup archive is outside the scope of this policy.

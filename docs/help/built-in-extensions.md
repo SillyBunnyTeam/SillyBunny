@@ -9,7 +9,7 @@ SillyBunny comes bundled with these extensions, so you don't need to install the
 | Extension | What it does |
 |---|---|
 | **Bunny Preset Tools** | Sorts your prompts into sections that you can fold, lets you search them, and adds video backgrounds |
-| **Character Expressions** | Shows an expression sprite of the character that changes with the emotion of each message, determined by a model classifier |
+| **Character Expressions** | Shows the character's expression sprite, which changes with each message's emotion. A model classifier detects the emotion |
 | **Chat Translation** | Translates your chat messages, by hand or automatically |
 | **Guided Generations** | Lets you guide or rewrite a reply or your own next message with in-chat instructions. You can access these controls in the bottom chat bar by default |
 | **Image Captioning** | Describes a picture in text, so text-only models can understand what it shows |
