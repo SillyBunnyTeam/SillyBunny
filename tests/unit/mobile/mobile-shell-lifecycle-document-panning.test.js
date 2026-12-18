@@ -185,9 +185,13 @@ describe('mobile shell document panning and viewport reset', () => {
         const sendFormButton = createElementStub({ parentElement: sendFormChrome });
         const genericButton = createElementStub({ matches: s => selectorListIncludes(s, 'button') });
         const companionHandle = createElementStub({ closest: s => selectorListIncludes(s, '#ica--tracker-panel-handle') ? companionHandle : null });
-        const companionPanel = createElementStub({ matches: s => selectorListIncludes(s, '#ica--tracker-panel') || selectorListIncludes(s, '.ica--tpanel'), scrollHeight: 1200, clientHeight: 600, scrollTop: 120 });
-        const companionPanelAtTop = createElementStub({ matches: s => selectorListIncludes(s, '#ica--tracker-panel') || selectorListIncludes(s, '.ica--tpanel'), scrollHeight: 1200, clientHeight: 600 });
+        const companionSheet = createElementStub({ matches: s => selectorListIncludes(s, '.sb-side-panel') });
+        const companionScroller = createElementStub({ parentElement: companionSheet, scrollHeight: 1200, clientHeight: 600, scrollTop: 120 });
+        const companionScrollerAtTop = createElementStub({ parentElement: companionSheet, scrollHeight: 1200, clientHeight: 600 });
+        const companionPanel = createElementStub({ parentElement: companionScroller, matches: s => selectorListIncludes(s, '#ica--tracker-panel') || selectorListIncludes(s, '.ica--tpanel') });
+        const companionPanelAtTop = createElementStub({ parentElement: companionScrollerAtTop, matches: s => selectorListIncludes(s, '#ica--tracker-panel') || selectorListIncludes(s, '.ica--tpanel') });
         const companionPanelBody = createElementStub({ parentElement: companionPanel });
+        const companionPanelBodyAtTop = createElementStub({ parentElement: companionPanelAtTop });
         const guidedActionsContainer = createElementStub({ parentElement: sendFormChrome, matches: s => selectorListIncludes(s, '.gg-action-buttons-container') });
         const guidedActionsGap = createElementStub({ parentElement: guidedActionsContainer });
         const bottomChatBar = createElementStub({ matches: s => selectorListIncludes(s, '#sb-bottom-chat-bar') });
@@ -238,7 +242,7 @@ describe('mobile shell document panning and viewport reset', () => {
             [createTouchMove(companionHandle, { x: -40, y: 1 }), true],
             [createTouchMove(companionHandle, { x: 1, y: 40 }), true],
             [createTouchMove(companionPanelBody, { x: 1, y: -40 }), false],
-            [createTouchMove(companionPanelAtTop, { x: 1, y: 40 }), true],
+            [createTouchMove(companionPanelBodyAtTop, { x: 1, y: 40 }), true],
             [createTouchMove(companionPanelBody, { x: -40, y: 1 }), true],
             [createTouchMove(composerGap, { y: -40 }), true],
             [createTouchMove(guidedActionsGap, { y: -40 }), true],
@@ -265,6 +269,44 @@ describe('mobile shell document panning and viewport reset', () => {
             [createTouchMove(composerGap, { cancelable: false }), false],
         ]) {
             expect(shouldBlockMobileDocumentPan(move.event, { touchStart: move.touchStart })).toBe(expected);
+        }
+    });
+
+    test('lets a swipe scroll the companion panel in the side panel body that holds it', () => {
+        const side = document.createElement('aside');
+        side.className = 'sb-side-panel sb-dialog';
+        side.innerHTML = `
+            <header class="sb-side-panel__header"><button type="button" class="ica--cdash-action"></button></header>
+            <div class="sb-dialog__body sb-side-panel__body" style="overflow-y: auto">
+                <div class="sb-side-panel__content">
+                    <div id="ica--tracker-panel" class="ica--tpanel">
+                        <div class="ica--tpanel-body">
+                            <section class="ica--tpanel-agent">
+                                <div class="ica--tpanel-agent-head"><button type="button" class="ica--cdash-action"></button></div>
+                                <div class="ica--tpanel-agent-body"><p>Shard</p></div>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+        document.body.append(side);
+        activeCleanups.push(() => side.remove());
+        const scroller = side.querySelector('.sb-side-panel__body');
+        Object.defineProperties(scroller, {
+            scrollHeight: { configurable: true, value: 1200 },
+            clientHeight: { configurable: true, value: 600 },
+        });
+        const targets = [side.querySelector('p'), side.querySelector('.ica--tpanel-agent-head'), side.querySelector('.ica--tpanel-agent-head button')];
+
+        for (const target of targets) {
+            scroller.scrollTop = 0;
+            const down = createTouchMove(target, { y: -40 });
+            expect(shouldBlockMobileDocumentPan(down.event, { touchStart: down.touchStart })).toBe(false);
+            const upAtTop = createTouchMove(target, { y: 40 });
+            expect(shouldBlockMobileDocumentPan(upAtTop.event, { touchStart: upAtTop.touchStart })).toBe(true);
+            scroller.scrollTop = 600;
+            const downAtEnd = createTouchMove(target, { y: -40 });
+            expect(shouldBlockMobileDocumentPan(downAtEnd.event, { touchStart: downAtEnd.touchStart })).toBe(true);
         }
     });
 
