@@ -199,7 +199,7 @@ export function createInterfaceSettingsUiController({
         return createInterfaceSwitchRow({
             id: 'sb-pull-to-reload-input',
             label: t`Pull to Reload`,
-            subtitle: t`Enables pull from top to reload functionality on mobile devices.`,
+            subtitle: t`Enables pull from top to reload functionality on mobile devices`,
             field: 'pull-to-reload',
             dataAttribute: 'data-sb-pull-to-reload-input',
             onChange: checked => setPullToReload(checked),

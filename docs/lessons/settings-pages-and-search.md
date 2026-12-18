@@ -49,3 +49,9 @@
 - **Rule:** A `document` keydown listener for Escape in the capture phase returns early when the event's target sits inside an open `dialog` that the listener does not own.
 - **Why:** The capture phase runs before the window's own handler, so the top-bar search closed behind Help and Help stayed open on that Escape.
 - **Guard:** `tests/e2e/home/help-shortcuts.e2e.js`
+
+## A drawer header that stops being a toggle
+
+- **Rule:** When a drawer is flattened, its header loses the marks that the keyboard and accessibility passes give a toggle: `interactable`, `tabindex`, `role` and `aria-expanded` (`flattenSettingsDrawer()`).
+- **Why:** Those passes mark the toggle when it is added, and whether they run before or after the flattening depends on when the drawer was built. A heading that kept the marks is a Tab stop and a button that does nothing, on some loads only.
+- **Guard:** `tests/unit/settings/sillybunny-settings-content.test.js` (`the heading of a flattened drawer is no control…`)
