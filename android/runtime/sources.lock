@@ -81,26 +81,26 @@
         ],
         "shasums": {
             "filename": "SHASUMS256.txt",
-            "sha256": "9b0d4aa4d20a4f1afaf2cdcf99175ad90d1856d24c7d31dc46f72369b73e2d35",
-            "url": "https://nodejs.org/dist/v26.13.0/SHASUMS256.txt"
+            "sha256": "40b09f614d4a1a82146d7f04754575492c8d705c1531a194617f5ef3368df1d8",
+            "url": "https://nodejs.org/dist/v26.15.1/SHASUMS256.txt"
         },
         "signature": {
             "filename": "SHASUMS256.txt.sig",
-            "sha256": "38b4b9f70ed8890f7b19aacceb1cf842842fdbe1b619c0325353a22eb717aee5",
-            "url": "https://nodejs.org/dist/v26.13.0/SHASUMS256.txt.sig"
+            "sha256": "e2bb46ff584a3741d20e6e56ce9e01156bc05a804b05778d76f6a8f4c840db8d",
+            "url": "https://nodejs.org/dist/v26.15.1/SHASUMS256.txt.sig"
         },
         "source": {
-            "filename": "node-v26.13.0.tar.xz",
-            "sha256": "263f639ecfa7a17b49438d76cdbf9aff73179e3c7cb789da69b900718427fa2e",
-            "url": "https://nodejs.org/dist/v26.13.0/node-v26.13.0.tar.xz"
+            "filename": "node-v26.15.1.tar.xz",
+            "sha256": "d8c56403ffefb6540335541eb03261a3bb107ada6f4f5798b39890f35556e1f7",
+            "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1.tar.xz"
         },
-        "version": "26.13.0"
+        "version": "26.15.1"
     },
     "npm": {
         "source": "node",
-        "version": "11.20.0"
+        "version": "11.21.3"
     },
-    "runtimeLockSha256": "b12448f588b3decc99e005c6f95471e02f27b3e47c93f046d4749545b3351747",
+    "runtimeLockSha256": "b14ac11737232847d79fc5450ff6025018408d3185343c1bf983aa5ca4c64274",
     "schema": 1,
     "termux": {
         "buildSystems": [

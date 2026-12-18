@@ -236,13 +236,13 @@
         ]
     },
     "node": {
-        "version": "26.13.0",
+        "version": "26.15.1",
         "source": {
             "repository": "https://github.com/nodejs/node.git",
-            "tag": "v26.13.0",
-            "commit": "18b32a3b1552e199a01f1a8d9fd64aa756d3b75b",
-            "tarball": "node-v26.13.0.tar.xz",
-            "tarballSha256": "263f639ecfa7a17b49438d76cdbf9aff73179e3c7cb789da69b900718427fa2e"
+            "tag": "v26.15.1",
+            "commit": "941629326e97614302fbb7094fc4881da338ca26",
+            "tarball": "node-v26.15.1.tar.xz",
+            "tarballSha256": "d8c56403ffefb6540335541eb03261a3bb107ada6f4f5798b39890f35556e1f7"
         },
         "ndk": {
             "revision": "30.0.16248370",
@@ -265,17 +265,17 @@
         "binaries": {
             "arm64-v8a": {
                 "repository": "ghcr.io/sillybunnyteam/sillybunny-android-runtime",
-                "tag": "node-26.13.0-06a14ab3ed10-arm64-v8a",
-                "digest": "sha256:aaae90eba3c98405147318e90e369829def6aa3664b5a3f0be917ec6f619bf63",
-                "sha256": "7eeef889b6dea3289d1049575c11ae3c628ad37b8c8a92bc30c26662abe0913c",
-                "size": 97431328
+                "tag": "node-26.15.1-06a14ab3ed10-arm64-v8a",
+                "digest": null,
+                "sha256": null,
+                "size": null
             },
             "x86_64": {
                 "repository": "ghcr.io/sillybunnyteam/sillybunny-android-runtime",
-                "tag": "node-26.13.0-06a14ab3ed10-x86_64",
-                "digest": "sha256:ee4050b29f34a8b4eae4ed1caf5557e7d64304a05885848a578f754c26de8416",
-                "sha256": "415e8cdd56b4efc78526fc63e18d019da92f8d4119fcef468f94d3e324b5ca28",
-                "size": 99708904
+                "tag": "node-26.15.1-06a14ab3ed10-x86_64",
+                "digest": null,
+                "sha256": null,
+                "size": null
             }
         }
     },
@@ -310,7 +310,7 @@
         }
     },
     "npm": {
-        "version": "11.20.0",
+        "version": "11.21.3",
         "source": "node"
     },
     "mirror": {
