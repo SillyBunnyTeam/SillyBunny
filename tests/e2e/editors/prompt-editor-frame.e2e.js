@@ -113,8 +113,12 @@ function openFrameOf({ detail }) {
     };
 }
 
-/** The open editor slides in from beside the window; measure it once it is on screen and two reads in a row agree. */
+/**
+ * The open editor slides in from beside the window; measure it once the list shell has ended the slide. Two reads that agree do
+ * not say that: both can fall in one frame of the slide, and under load they do.
+ */
 async function settledOpenFrame(page, detail) {
+    await expect(page.locator('.sb-list-editor__detail--travelling')).toHaveCount(0);
     let last = await page.evaluate(openFrameOf, { detail });
     await expect.poll(async () => {
         const next = await page.evaluate(openFrameOf, { detail });
