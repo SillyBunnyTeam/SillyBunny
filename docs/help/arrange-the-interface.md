@@ -2,7 +2,7 @@
 description: Change interface settings such as page width, text size, top bar settings, and Quick Access buttons
 ---
 
-You can change the size and the layout of the user interface to suit your screen and your eyes. As an example: you can make the UI text larger, widen the chat, or put your favourite pages one click away in the top bar. Please note that UI settings are located in two separate tabs: **Appearance** for sizes and visuals, and **Interface** for behaviour.
+You can change the user interface's size and layout to suit your screen and your eyes. As an example: you can make the UI text larger, widen the chat, or put your favourite pages one click away in the top bar. Please note that you'll find UI settings in two separate tabs: **Appearance** for sizes and visuals, and **Interface** for behaviour.
 
 ## Steps
 

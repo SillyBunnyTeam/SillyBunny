@@ -73,7 +73,10 @@ for (const viewport of VISUAL_NOVEL_VIEWPORTS) {
                 const composer = document.getElementById('send_form');
                 const holders = [...document.querySelectorAll('#visual-novel-wrapper .expression-holder:not(.hidden)')];
                 const composerBox = box(composer);
-                const hit = document.elementFromPoint((composerBox.left + composerBox.right) / 2, (composerBox.top + composerBox.bottom) / 2);
+                // A short window can hold the composer only in part, and a point outside the window hits nothing: the press is aimed at the middle of the part that is inside.
+                const shownTop = Math.max(composerBox.top, 0);
+                const shownBottom = Math.min(composerBox.bottom, innerHeight);
+                const hit = shownTop < shownBottom ? document.elementFromPoint((composerBox.left + composerBox.right) / 2, (shownTop + shownBottom) / 2) : null;
                 return {
                     viewport: { width: innerWidth, height: innerHeight },
                     topBar: box(document.getElementById('top-bar')),
@@ -93,6 +96,7 @@ for (const viewport of VISUAL_NOVEL_VIEWPORTS) {
                 expect(image.bottom).toBeLessThanOrEqual(measured.chat.top + 0.75);
                 expect(image.top).toBeGreaterThanOrEqual(measured.topBar.bottom - 0.75);
             }
+            expect(measured.composerHit, 'part of the composer is inside the window').not.toBeNull();
             expect(measured.composerHit?.inSprites, 'a press on the composer reaches the composer and not a sprite').toBe(false);
         } finally {
             await context.close();

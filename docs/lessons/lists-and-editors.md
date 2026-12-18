@@ -68,6 +68,12 @@
 - **Why:** Otherwise the filter outlives the search with no visible sign, because the bar that shows it is hidden, and a press outside closes the bar over it.
 - **Guard:** `tests/unit/lists/sillybunny-list-search.test.js` (`filters`), `tests/support/helpers/list-search-dismiss.js` (the filter steps, run by the World Info and Agents specs)
 
+## A filter reset that ends a search inside a click
+
+- **Rule:** The `reset()` of a list's `filters` runs while the click that ended the search is still on its way, so it asks for a later redraw (`refreshSoon()`) and does not redraw at once.
+- **Why:** A redraw that sets a header control from its saved value (the Agents On switch) overwrites the change that the same click made, and the press does nothing.
+- **Guard:** `tests/e2e/extensions/in-chat-agents-list.e2e.js` (`the Agents On switch turns agents off and on at the first press…`)
+
 ## Header icon controls and the editors' button rules
 
 - **Rule:** Give each editor header icon control (Back, item menu, Edit/Preview toggle) the classes `sb-editor-icon-button sb-header-icon-button`. A rule that restyles `.menu_button` inside an editor excludes it with `:not(.sb-header-icon-button)`.

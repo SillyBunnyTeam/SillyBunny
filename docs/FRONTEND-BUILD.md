@@ -1,6 +1,6 @@
-# SILLYBUNNY FRONTEND BUILD
+# SillyBunny Frontend Build Guide
 
-The frontend build turns the files in `public/` into minified files with hashed names in `dist/frontend/`, which the browser can cache for a year. You do not need it to contribute. Docker images contain a build, and git installs fetch the build of a release when `gh` can verify it. The server uses `public/` when it has no valid build.
+The frontend build turns the files in `public/` into minified files with hashed names in `dist/frontend/`, which the browser can cache for a year. You do not need it to contribute. Docker images contain a build, and git installs fetch a release's build when `gh` can verify it. The server uses `public/` when it has no valid build.
 
 This document is for people who change the build, the asset server or the performance budgets.
 
@@ -21,7 +21,7 @@ The server serves `dist/frontend/` only when all of these are true:
 
 - `performance.frontendBuild.enabled` is not turned off (see below).
 - The environment variable `SB_DEV` is not `1`, `true` or `yes`.
-- `dist/frontend/asset-manifest.json` exists, and its `inputsHash` equals the hash of the current inputs: every buildable file in `public/`, `webpack.config.js`, `package.json`, `package-lock.json`, `bun.lock` and `scripts/build-frontend-assets.js`.
+- `dist/frontend/asset-manifest.json` exists, and its `inputsHash` equals the current inputs' hash: every buildable file in `public/`, `webpack.config.js`, `package.json`, `package-lock.json`, `bun.lock` and `scripts/build-frontend-assets.js`.
 - Every hashed file in the manifest has the content that its name states.
 
 If one of these is false, the server serves the plain files from `public/`. Any edit to a file in `public/` makes the build stale. The server then prints this warning once: "Frontend asset manifest inputsHash mismatch; falling back to raw public/ assets."
@@ -47,7 +47,7 @@ SILLYTAVERN_PERFORMANCE_FRONTENDBUILD_ENABLED=false bun run start
 
 `SB_DEV=1` always turns the build off, and it wins over the setting. The end-to-end coverage runs use it.
 
-`performance.frontendBuild.immutableMaxAge` sets the cache time of hashed files in seconds. The default is `31536000` (one year).
+`performance.frontendBuild.immutableMaxAge` sets hashed files' cache time in seconds. The default is `31536000` (one year).
 
 ---
 
@@ -65,8 +65,8 @@ The build does these things:
 
 - It builds `lib.js` with webpack from the installed packages.
 - It minifies JavaScript with `terser`, except files that are minified already. `terser` is a development dependency. Without it, the build prints a warning and keeps the JavaScript unminified.
-- It inlines the `@import` rules of each stylesheet, and it minifies the CSS.
-- It names each JavaScript, CSS, font, image, audio and WebAssembly file `name-<hash>.ext`. The hash is the first 12 hexadecimal digits of the SHA-256 of the file.
+- It inlines each stylesheet's `@import` rules, and it minifies the CSS.
+- It names each JavaScript, CSS, font, image, audio and WebAssembly file `name-<hash>.ext`. The hash is the first 12 hexadecimal digits of the file's SHA-256.
 - It writes `asset-manifest.json`, with the hashes and an import map, and `.inputs-stamp.json`, a stamp that is valid only on the machine that built it.
 
 The build does not include user data, such as `chats/` or `characters/`, or the file `css/user.css`. It includes only the third-party extensions `BunnyPresetTools` and `ChatCompletionTabs`. The server serves other third-party extensions from `public/`.
@@ -109,7 +109,7 @@ The server sets these cache headers:
 | `.js`, `.mjs`, `.css`, `.html`, `.json` and `.map` files from `public/` | `no-cache` |
 | Other files from `public/` | `public, max-age=3600` |
 
-The `max-age` of hashed files follows `performance.frontendBuild.immutableMaxAge`. The server does not send a hashed file whose content differs from its name. It then serves `public/` and prints a warning.
+Hashed files' `max-age` follows `performance.frontendBuild.immutableMaxAge`. The server does not send a hashed file whose content differs from its name. It then serves `public/` and prints a warning.
 
 A browser without import map support gets the plain `public/` page: the page reloads once with `?sbRawFrontend=1`.
 
@@ -126,10 +126,10 @@ The service worker caches the files under `public/css/`, `public/lib/`, `public/
 
 ### Composed Stylesheets
 
-`css/sillybunny-theme.css`, `css/sillybunny-tabs.css` and `css/sillybunny-settings.css` are generated. Each is the join of the numbered parts (`NNN-name.css`) in the folder with the sheet's name, such as `css/sillybunny-tabs/`, in number order, with a marker comment before each part and a generated header.
+`npm run stamp:css` generates `css/sillybunny-theme.css`, `css/sillybunny-tabs.css` and `css/sillybunny-settings.css`. Each is the join of the numbered parts (`NNN-name.css`) in the folder with the sheet's name, such as `css/sillybunny-tabs/`, in number order, with a marker comment before each part and a generated header.
 
 - Edit a part, then run `npm run stamp:css`. It writes the sheets, then the keys, which hash the composed text.
-- The command refuses a sheet that was edited by hand, and names the part. Make the change in the part, restore the sheet with `git checkout -- public/<sheet>`, and run the command again.
+- The command refuses a sheet that you edited by hand, and names the part. Make the change in the part, restore the sheet with `git checkout -- public/<sheet>`, and run the command again.
 - On a merge conflict in a sheet, take one side, then run `npm run stamp:css`. Resolve a conflict in a part as in any other file.
 - The page links the composed sheet, so the number of requests does not change. The build and the inputs hash leave the part folders out (`EXCLUDED_PUBLIC_DIRECTORIES` in `src/frontend-assets.js`). The design-rule audit scans the parts and not the composed sheets.
 - A rule of equal specificity wins by coming later, and the parts keep their order in the sheet. Number a new part so that its rules come where their ties need them.
@@ -149,7 +149,7 @@ The script needs Playwright. Run `npm ci --prefix tests` first. It measures two 
 
 - **`SILLYBUNNY_PERF_URL`** — the server address. The default is `http://127.0.0.1:4444`.
 - **`SILLYBUNNY_PERF_PROFILES`** — a comma-separated list of profiles, for example `mobile`.
-- **`SILLYBUNNY_PERF_OUTPUT`** — the path of the result file.
+- **`SILLYBUNNY_PERF_OUTPUT`** — the result file's path.
 
 Run the static budget check without a server:
 

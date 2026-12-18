@@ -2,7 +2,7 @@
 description: Learn what an in-chat agent is, when it runs, and how inline agents and companions differ
 ---
 
-An *agent* is a saved prompt that runs alongside a reply. As a primer: while a preset shapes the reply itself, an agent executes a different job separate from the main reply. It can prepare something before your main model writes, rewrite the reply afterwards, or run alongside the main response. Agents are a SillyBunny-exclusive feature not found in SillyTavern. Please note that they are primarily designed for *Roleplay* mode.
+An *agent* is a saved prompt that runs alongside a reply. As a primer: while a preset shapes the reply itself, an agent executes a different job separate from the main reply. It can prepare something before your main model writes, rewrite the reply afterwards, or run alongside the main response. Agents are a SillyBunny-exclusive feature not found in SillyTavern. Please note that we primarily designed them for *Roleplay* mode.
 
 ## How It Works
 

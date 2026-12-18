@@ -1192,7 +1192,10 @@ inEngines(() => {
      * slide or the height motion runs, and the shadow of the surface.
      *
      * The growth is tied to the animations and not to the clock, because a late change only restarts the height motion
-     * when the motion has not passed `LAST_RETARGET_PROGRESS`, and a delayed first frame would move a timer past that:
+     * when the motion has not passed `LAST_RETARGET_PROGRESS`, and a delayed first frame would move a timer past that.
+     * A starved page can also draw frames further apart than the whole window in which the motion is near its end, or
+     * than the motion that the growth starts, so for `'near-end'` the motions are held and moved into that window, and
+     * the motions that the growth starts wait, paused from the moment they are made, for a frame that sees the slide gone:
      * - `'near-end'` grows the page once the height motion is near its end, so the change starts a new motion that
      *   outlasts the slide;
      * - `'after-slide'` grows it once only the height motion is left, so the change must retarget a motion that is
@@ -1217,16 +1220,46 @@ inEngines(() => {
             };
             window.qaChild = openDialog({ title: 'Child', content: block });
             const samples = [];
+            let held = [];
+            let late = [];
+            let waiting = false;
+            const nativeAnimate = Element.prototype.animate;
+            Element.prototype.animate = function animate(...args) {
+                const animation = nativeAnimate.apply(this, args);
+                if (waiting && this.closest('.sb-dialog-host') && !this.classList.contains('sb-dialog__page')) {
+                    animation.pause();
+                    late.push(animation);
+                }
+                return animation;
+            };
             const sample = () => {
-                const running = document.getAnimations().filter(animation => animation.effect?.target?.closest?.('.sb-dialog-host')
-                && animation.playState === 'running' && Number.isFinite(animation.effect.getComputedTiming().endTime) && animation.effect.getComputedTiming().endTime > 5);
+                const motions = () => document.getAnimations().filter(animation => animation.effect?.target?.closest?.('.sb-dialog-host')
+                && (animation.playState === 'running' || animation.playState === 'paused') && Number.isFinite(animation.effect.getComputedTiming().endTime) && animation.effect.getComputedTiming().endTime > 5);
+                const isHeight = animation => animation.effect.target.classList.contains('sb-dialog__pages');
+                if (pending[0] === 'near-end' && !held.length && motions().some(isHeight)) {
+                    // The motions stand still where they are put, so the page grows inside the window whatever the frame rate is.
+                    held = motions();
+                    const { endTime } = held.find(isHeight).effect.getComputedTiming();
+                    const progressAt = fraction => {
+                        held.forEach((animation) => { animation.pause(); animation.currentTime = fraction * endTime; });
+                        return held.find(isHeight).effect.getComputedTiming().progress;
+                    };
+                    for (let fraction = 0.5; fraction < 1 && progressAt(fraction) < 0.99; fraction += 0.01);
+                } else if (held.length && grown.length) {
+                    // The slide runs out; the motions that the growth starts are made paused and wait for a frame that sees the slide gone.
+                    held.forEach((animation) => { if (animation.playState === 'paused') animation.play(); });
+                    held = [];
+                }
+                const running = motions();
                 const slide = running.some(animation => animation.effect.target.classList.contains('sb-dialog__page') && !animation.effect.pseudoElement);
-                const heightMotion = running.find(animation => animation.effect.target.classList.contains('sb-dialog__pages'));
+                const heightMotion = running.find(isHeight);
                 if (samples.some(earlier => earlier.slide) && !slide) slideHasEnded = true;
                 const progress = heightMotion?.effect.getComputedTiming().progress ?? null;
                 const due = { 'near-end': progress >= 0.985 && progress <= 0.999, 'after-slide': slideHasEnded && heightMotion !== undefined };
                 if (pending.length && due[pending[0]]) {
-                    grown.push({ trigger: pending.shift(), progress });
+                    const trigger = pending.shift();
+                    grown.push({ trigger, progress });
+                    if (trigger === 'near-end') waiting = true;
                     block.style.height = `${300 + 120 * grown.length}px`;
                 }
                 samples.push({
@@ -1235,9 +1268,15 @@ inEngines(() => {
                     shadow: getComputedStyle(node).boxShadow,
                     paging: node.classList.contains('is-paging'),
                 });
+                if (late.length && !slide) {
+                    late.forEach((animation) => { if (animation.playState === 'paused') animation.play(); });
+                    late = [];
+                    waiting = false;
+                }
                 if (samples.length < 15 || running.length) requestAnimationFrame(sample);
                 else {
                     Element.prototype.getBoundingClientRect = readBox;
+                    Element.prototype.animate = nativeAnimate;
                     resolve({ restingShadow, samples, grown, reads });
                 }
             };

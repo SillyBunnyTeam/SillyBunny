@@ -326,6 +326,24 @@ for (const width of [1440, 390]) {
     });
 }
 
+test('the Agents On switch turns agents off and on at the first press while an empty search bar holds the focus', async ({ page, baseURL }) => {
+    const { root } = await openAgents(page, baseURL);
+    const search = root.getByRole('searchbox', { name: 'Search Agents', exact: true });
+    const globalSwitch = root.getByRole('switch', { name: 'Agents On', exact: true });
+    const agentsOn = () => page.evaluate(async () => (await import('/scripts/extensions/in-chat-agents/agent-store.js')).areAgentsGloballyEnabled());
+    await root.getByRole('button', { name: 'Search Agents', exact: true }).click();
+    await expect(search).toBeFocused();
+    await expect(globalSwitch).toBeChecked();
+    // The press ends the empty search, which redraws the header while the click is still on its way to the switch.
+    await globalSwitch.click();
+    await expect(search).toBeHidden();
+    await expect(globalSwitch).not.toBeChecked();
+    expect(await agentsOn()).toBe(false);
+    await globalSwitch.click();
+    await expect(globalSwitch).toBeChecked();
+    expect(await agentsOn()).toBe(true);
+});
+
 for (const width of [1440, 390]) {
     test(`${width}px filters live beside search and end with it, and the search toggle is pressed while the field is shown`, async ({ page, baseURL }) => {
         const { root, saves } = await openAgents(page, baseURL, width);
