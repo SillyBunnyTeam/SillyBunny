@@ -1,4 +1,4 @@
-# SILLYBUNNY UPSTREAM SYNC
+# SillyBunny Upstream Sync Process
 
 This is a technical reference for the few people who merge SillyTavern, the upstream project, into SillyBunny. If you send a normal PR, you only need to know that a sync is always a separate PR.
 
@@ -19,7 +19,7 @@ The sections "Rules" to "Check the Result" are the procedure. The last section, 
 - **Sync from a release tag.** Sync from the latest upstream release tag, not from upstream `staging`.
 - **Do the sync first.** When upstream publishes a new release tag, a sync has priority over new features and bug fixes.
 - **One sync, one PR.** A sync is a standalone pull request (PR) with a `sync:` title. It targets `staging`. Never mix feature or fix work into it. Make follow-up fixes in later PRs.
-- **Use a merge commit.** Merge the sync PR with a merge commit. A squash or a rebase drops the upstream parent. Then the tag commit is not in the history of `staging`, and the next sync sees the same upstream changes again.
+- **Use a merge commit.** Merge the sync PR with a merge commit. A squash or a rebase drops the upstream parent. Then the tag commit is not in `staging`'s history, and the next sync sees the same upstream changes again.
 - **Keep upstream tags out of `origin`.** Never run `git push --tags`. See [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md).
 - **Protect every divergence.** Each change to an upstream-origin file needs a `SillyBunny:` comment and an entry in the touch ledger. The touch ledger, [docs/UPSTREAM-TOUCH-LEDGER.md](UPSTREAM-TOUCH-LEDGER.md), is a table of every upstream file we changed. Conflicts must fall only in files that the ledger and its tests already protect.
 
@@ -124,7 +124,7 @@ Each tagged SillyBunny release records the SillyTavern release that it is based 
 
 This section is history. You do not need it for the procedure. The facts in it are dated.
 
-- **2026-06-11, PR #406 (`398e2087c`)** — SillyBunny's public history was re-rooted before the SillyTavern 1.18 migration, so older SillyBunny commits share no ancestry with upstream. This PR joined the histories with a merge commit at tag 1.18.0 (`51ad27fb86d39a3daca3adaa970375c9670c12df`). The 1.18 code was ported by hand.
+- **2026-06-11, PR #406 (`398e2087c`)** — we re-rooted SillyBunny's public history before the SillyTavern 1.18 migration, so older SillyBunny commits share no ancestry with upstream. This PR joined the histories with a merge commit at tag 1.18.0 (`51ad27fb86d39a3daca3adaa970375c9670c12df`). We ported the 1.18 code by hand.
 - **2026-09-13, PR #843 (`1cb50e8b0`)** — the merge base moved to `c0a417b240c640037bab69529aa1e0c466c69397`, an upstream `staging` commit that tag 1.19.0 contains.
 - **2026-11-09, PR #958 (`4df25e977`)** — a merge of upstream `staging` at `ad29cbda6`.
 - **2026-11-23, PR #1017 (`b97b0a882`)** — a merge of tag 1.19.1 (`82b64a45c34facbc98ff4b9f33c067d3ccab6a17`) on the branch `sync/st-1.19.1`. The merge base moved from `ad29cbda6` to `82b64a45c`. In this merge, SillyBunny kept its own `package.json`, `package-lock.json` and `src/endpoints/` checks, and the deleted `.github/workflows/npm-publish.yml`. It took upstream's changes in `public/scripts/chats.js` and `src/charx.js`.

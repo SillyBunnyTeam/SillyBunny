@@ -1,4 +1,4 @@
-# SILLYBUNNY CONTRIBUTING
+# SillyBunny Contributing Guide
 
 ## Table of Contents
 
@@ -7,7 +7,7 @@
 - [Code Rules](#code-rules)
 - [Records to Keep Current](#records-to-keep-current)
 - [Branches, Commits and PR Titles](#branches-commits-and-pr-titles)
-- [Writing the Pull Request](#writing-the-pull-request)
+- [Writing a Pull Request](#writing-a-pull-request)
 - [Checks Before You Open It](#checks-before-you-open-it)
 - [Review and Merge](#review-and-merge)
 - [Licence](#licence)
@@ -18,9 +18,9 @@
 
 Thank you for wanting to contribute to SillyBunny! We welcome pull requests (PRs) of various kinds, including small fixes.
 
-We liberally use LLMs in this project, and you are welcome to contribute with AI assistance. Follow this guide, and make sure that you understand your code well enough to explain it in your own words. Code quality matters, not the source. The [README](/README.md) has our AI disclaimer.
+We liberally use LLMs in this project, and you are welcome to contribute with AI assistance. Follow this guide, and make sure that you understand your code well enough to explain it in your own words. Code quality matters, not the source. The project's [README](/README.md) has our general AI disclaimer.
 
-[docs/PRODUCT.md](PRODUCT.md) states the direction of the project. Read it before you plan a large change. For a change to the user interface, please read [docs/DESIGN.md](DESIGN.md) - we are strict with SillyBunny's UI/UX direction, and will reject anything non-compliant.
+[docs/PRODUCT.md](PRODUCT.md) states our project's direction. Read it before you plan a large change. For a change to the user interface, please read [docs/DESIGN.md](DESIGN.md) - we are strict with SillyBunny's UI/UX direction, and will reject anything non-compliant.
 
 The sections of this document follow the order of the work. A small fix needs these steps:
 
@@ -28,10 +28,10 @@ The sections of this document follow the order of the work. A small fix needs th
 2. Follow the [Code Rules](#code-rules) while you change the code.
 3. Name your branch and your PR title as described in [Branches, Commits and PR Titles](#branches-commits-and-pr-titles).
 4. Run the checks in [Checks Before You Open It](#checks-before-you-open-it).
-5. Open the PR against `staging`, and write its title and description yourself (see [Writing the Pull Request](#writing-the-pull-request)).
+5. Open the PR against `staging`, and write its title and description yourself (see [Writing a Pull Request](#writing-a-pull-request)).
 6. Wait for review (see [Review and Merge](#review-and-merge)).
 
-Some work has its own document. Read it only when your work is of that kind:
+Some work has its own document. You only need to read these when relevant:
 
 - **Releases, hotfixes and rollbacks** — [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md).
 - **Upstream sync** — [docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md).
@@ -68,7 +68,7 @@ Some work has its own document. Read it only when your work is of that kind:
 
 5. To run end-to-end tests, install a Playwright browser. Run `npx playwright install chromium` inside `tests/`.
 
-The launchers (`./start.sh`, `Start.bat` and others) choose a runtime for you. [docs/INSTALLATION.md](INSTALLATION.md) lists every launcher, the runtime that each platform gets, and how to force a runtime.
+The launchers (`./start.sh`, `Start.bat` and others) choose a runtime for you. [docs/INSTALLATION.md](INSTALLATION.md) lists every launcher, the runtimes they use, and how to force a specific runtime.
 
 ### Android Development
 
@@ -82,9 +82,9 @@ You need these tools only for work in `android/`:
 
 ## Code Rules
 
-- **Stay close to upstream.** SillyBunny is a fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). Keep your code as compatible with upstream as you can. This helps keep upstream sync jobs easy and reduces code drift.
+- **Stay close to upstream.** SillyBunny is a fork of [SillyTavern](https://github.com/SillyTavern/SillyTavern). Keep your code as compatible with upstream as you can. This helps keep upstream sync jobs easy, improves backwards compatibility, and reduces code drift.
 - **Keep SillyTavern data working.** A user must be able to import SillyTavern settings, characters, chats, presets and extensions, and use them as expected.
-- **Keep changes focused.** Prefer larger PRs that address a specific larger feature or issue than multiple smaller ones. Small PRs are preferred for fixes and small additions/removals.
+- **Keep changes focused.** Prefer larger PRs that address a specific larger feature or issue than multiple smaller ones. We prefer small PRs for fixes and small additions/removals.
 - **Use `TODO(copy)` as a placeholder for AI wording.** Do not use AI to write project text that you have not supplied, such as help text, descriptions or documentation, unless you have heavily supervised its output. In HTML, also add `data-sb-copy-placeholder="true"`. Tell us where each placeholder is in the PR description. A PR into `release` fails the "Check Placeholder Copy" check while a placeholder remains in shipped app files, installer scripts, or `README.md` (it does not scan `docs/` or `.github/`).
 - **Reuse code and formats.** Write shared logic so that other files can import it. Keep existing IDs, metadata keys, state formats, migration paths and bundled-template update flows. Try not to add a new persistent structure when an existing format fits.
 - **Put SillyBunny code in its own files.** Change base SillyTavern code only when you must. UI changes are the exception: markup and styles in an upstream file may change in place. Logic, UI logic too, goes into a SillyBunny module, and the upstream file only calls it.
@@ -95,7 +95,7 @@ You need these tools only for work in `android/`:
 - **Mark every change to an upstream-origin file.** An upstream-origin file is a file that comes from SillyTavern. Do these two things for each change:
   1. Put a comment on the divergence that starts with `SillyBunny:` and gives the reason. Use `// SillyBunny: <why>` in JavaScript, `/* SillyBunny: <why> */` in CSS and `<!-- SillyBunny: <why> -->` in HTML.
   2. Add or update the file's entry in [docs/UPSTREAM-TOUCH-LEDGER.md](UPSTREAM-TOUCH-LEDGER.md), the table of every upstream file we changed. Fill in every field of the entry.
-- **Write short comments.** Write comments in ASD-STE100 Simplified Technical English. A comment explains why complex code does what it does, when the code cannot say it. Do not refer to other parts of the code. Match the comment style of the file.
+- **Write short code comments.** Write comments in ASD-STE100 Simplified Technical English. A comment explains why complex code does what it does, when the code cannot say it. Do not refer to other parts of the code. Match the file's comment style.
 - **Keep Node.js working.** Bun is the main runtime, and Node.js must work too. Do not use a Bun-only API, such as `Bun.file()` or `Bun.serve()`, unless you add a standard Node.js fallback. Test structural changes in both runtimes.
 - **Support desktop and mobile.** A new feature must work on both. A UI change must not break the other platform. We support:
   - Safari and iOS Safari 16.4 or later.
@@ -104,21 +104,25 @@ You need these tools only for work in `android/`:
 - **Do not weaken `.npmrc`.** It turns off install scripts, so a package cannot run code when you install it. It makes npm skip package versions that are less than 7 days old. It blocks dependencies from directories, files and git URLs.
 - **Do not edit version numbers by hand.** The version is in several files. `npm run version:bump -- X.Y.Z` changes all of them together, and the [release process](RELEASE-PROCESS.md) uses it.
 - **Change `default/` with care.** It holds the bundled presets, agents, templates and characters that a new install receives. A change there reaches fresh installs and existing users, so test both.
-- **Do not add a ZIP install path.** Installs are git checkouts, Docker, or the Android app. ZIP installs are not supported from v2.0.0.
+- **Do not add a ZIP install path.** Installs are git checkouts, Docker, or the Android app. We do not support ZIP installs from v2.0.0.
 
 ---
 
 ## Records to Keep Current
 
-- **Touch ledger.** Update the entry of each upstream-origin file that you change, in the same PR (see Code Rules).
-- **Lexicon.** The SillyBunny Lexicon is the lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.
-- **Lessons.** [docs/LESSONS.md](LESSONS.md) is the index of the lessons in `docs/lessons/`: rules about bug classes that new code can repeat. Read the files it names for the paths you change. Add an entry only for such a class, or for a limit that no test can guard. A fix of one place needs a test, not an entry.
+Note: if you are not a SillyBunny maintainer or running an agent, it is OK to skip these records when you submit a PR. We will check and write them during our review. We will keep them current with every approved PR.
+
+- **Touch ledger.** Update the entry for each upstream-origin file that you change, in the same PR (see Code Rules).
+- **Lexicon.** The SillyBunny Lexicon is a bundled lorebook that teaches the bundled assistants how SillyBunny works. When you add, rename, move or remove something that users can see or do, update the Lexicon and its manifest in the same PR. [docs/LEXICON.md](LEXICON.md) gives the steps and the tests.
+- **Help handbook.** SillyBunny comes bundled with an in-app Help handbook, which serves as an intermediary way to provide documentation, advice, and knowledge to its users. The Help handbook should include a new topic when introducing a significant new feature, or when editing older topics and their functionality. See [docs/HELP-GUIDE.md](HELP-GUIDE.md) for more information.
+- **DeepWiki outline.** `.devin/wiki.json` defines our [DeepWiki](https://deepwiki.com/SillyBunnyTeam/SillyBunny) page integration, including its pages, the files that each page covers, and the SillyBunny-only files whose names do not start with `sillybunny-`. When you add, rename, move or remove a subsystem or a file that it names, or add a file of that last kind, update `.devin/wiki.json` in the same PR. `tests/unit/ci/devin-wiki-config.test.js` automatically checks this.
+- **Lessons.** [docs/LESSONS.md](LESSONS.md) is an index of the lessons found in `docs/lessons/`. These lessons state rules about bug classes that new code can potentially repeat. Read the files it names for the paths you change. Add an entry only for such a class, or for a limit that no test can guard. A fix in one place needs a test, not an entry.
 
 ---
 
 ## Branches, Commits and PR Titles
 
-Start the title of your PR with a type from the table, an optional scope in brackets, a colon and a space. For example: `fix(ui): keep the menu open`. The "Validate PR Metadata" check rejects other titles. A `!` before the colon marks a breaking change.
+Start your PR's title with a type from the table, an optional scope in brackets, a colon and a space. For example: `fix(ui): keep the menu open`. The "Validate PR Metadata" check rejects other titles. A `!` before the colon marks a breaking change.
 
 | Type | Use it for |
 |---|---|
@@ -142,7 +146,7 @@ Name your branch `<type>/<short-slug>`, with the same types. For example: `fix/g
 
 ---
 
-## Writing the Pull Request
+## Writing a Pull Request
 
 Write the title and the description yourself, without AI help. The PR template has three headings. Answer each one:
 
@@ -153,7 +157,7 @@ Write the title and the description yourself, without AI help. The PR template h
 We ask for a description in your own words for these reasons:
 
 - It shows what you intend, with less room for error than a model's reading of your change.
-- It is kept short, and it has no extraneous detail.
+- It stays short, and it has no extraneous detail.
 - It helps us easily identify regressions.
 - It shows that you understand your code and intent.
 
@@ -217,7 +221,7 @@ Nobody can commit directly to `staging` or `release`. Every change must go throu
 Before a PR can merge into `staging`:
 
 - A maintainer who is a code owner must approve it. We need at least one approval.
-- Every review conversation must be resolved.
+- You must resolve every review conversation.
 - Your branch must be up to date with `staging`.
 - The required checks in [CI Checks](#ci-checks) must pass.
 
