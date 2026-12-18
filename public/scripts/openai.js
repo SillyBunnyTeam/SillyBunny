@@ -142,6 +142,7 @@ import { getKoboldCppChatState, refreshKoboldCppModels } from './sillybunny-kobo
 import { OPENAI_SETTINGS_GROUPS, groupSettingsIntoDrawers, syncGroupedSettingsVisibility } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
 import { createFailedResponseError, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
+import { isProviderErrorPayload } from './sillybunny-provider-message.js';
 // SillyBunny: model details for the shared picker rows of the Connections select rows.
 import { registerOptionDetails } from './sillybunny-editor/option-details.js';
 import { describeAimlapiModel, describeChutesModel, describeElectronHubModel, describeOpenRouterModel } from './sillybunny-model-details.js';
@@ -2138,8 +2139,14 @@ export async function prepareOpenAIMessages({
  * @returns {string} Error message to display and throw
  */
 function getChatCompletionErrorMessage(data, response) {
-    const error = data?.error ?? data?.detail?.error;
-    const message = typeof error === 'string' ? error : (error?.message || error?.code || error?.type);
+    // SillyBunny: check trimmed top-level message and detail fallbacks before HTTP statusText so gateway/FastAPI errors surface real text.
+    const payload = /** @type {any} */ (data);
+    const error = payload?.error ?? payload?.detail?.error;
+    const stringMessage = (typeof payload?.message === 'string' && payload.message.trim())
+        || (typeof payload?.detail === 'string' && payload.detail.trim())
+        || (typeof payload?.detail?.[0]?.msg === 'string' && payload.detail[0].msg.trim())
+        || undefined;
+    const message = typeof error === 'string' ? error : (error?.message || error?.code || error?.type || stringMessage);
     return String(message || (!response.ok && response.statusText) || t`Unknown error`);
 }
 
@@ -2184,7 +2191,8 @@ export function tryParseStreamingError(response, decoded, { quiet = false } = {}
         // these do not throw correctly (equiv to Error("[object Object]"))
         // if trying to fix "[object Object]" displayed to users, start here
 
-        if (data.error || data.message || data.detail) {
+        // SillyBunny: ignore non-error streaming frames whose `message` is an object (e.g. Anthropic message_start or Ollama chunks).
+        if (isProviderErrorPayload(data)) {
             !quiet && showChatCompletionError(data, response, 'Chat Completion API');
             reported = !quiet;
             throw new Error(typeof data === 'string' ? data : JSON.stringify(data));

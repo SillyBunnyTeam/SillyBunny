@@ -465,5 +465,48 @@ describe('upstream provider request integration', () => {
         expect(runtime.error({ detail: { error: { type: 'rate_limit' } } }, ok)).toBe('rate_limit');
         expect(runtime.error({ error: {} }, ok)).toBe('Unknown error');
         expect(runtime.error({ error: {} }, { ok: false, statusText: 'Bad Gateway' })).toBe('Bad Gateway');
+        expect(runtime.error({ error: {}, message: '   ' }, { ok: false, statusText: 'Bad Gateway' })).toBe('Bad Gateway');
+        expect(runtime.error({ message: 'Model is loading' }, ok)).toBe('Model is loading');
+        expect(runtime.error({ detail: 'Not authenticated' }, ok)).toBe('Not authenticated');
+        expect(runtime.error({ detail: [{ msg: 'Field required' }] }, ok)).toBe('Field required');
+        expect(runtime.error({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, ok)).toBe('Overloaded');
+    });
+
+    test('tryParseStreamingError ignores non-error stream frames and catches real provider errors', () => {
+        configureRuntime();
+        const ok = { ok: true, statusText: 'OK' };
+
+        for (const nonErrorFrame of [
+            { type: 'message_start', message: { id: 'msg_01', type: 'message', role: 'assistant', content: [] } },
+            { model: 'llama3', message: { role: 'assistant', content: 'hi' }, done: false },
+            { detail: {} },
+            { detail: [] },
+            { detail: '   ' },
+            { message: '   ' },
+        ]) {
+            mocks.requestErrors.showRequestError.mockClear();
+            expect(openai.tryParseStreamingError(ok, JSON.stringify(nonErrorFrame))).toBe(false);
+            expect(mocks.requestErrors.showRequestError).not.toHaveBeenCalled();
+        }
+
+        const geminiArrayError = [{ error: { message: 'API key not valid' } }];
+        mocks.requestErrors.showRequestError.mockClear();
+        expect(openai.tryParseStreamingError(ok, JSON.stringify(geminiArrayError))).toBe(true);
+        expect(mocks.requestErrors.showRequestError).toHaveBeenCalledTimes(1);
+        expect(mocks.requestErrors.showRequestError).toHaveBeenCalledWith(expect.objectContaining({
+            body: geminiArrayError,
+        }));
+
+        const anthropicError = { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } };
+        mocks.requestErrors.showRequestError.mockClear();
+        expect(openai.tryParseStreamingError(ok, JSON.stringify(anthropicError))).toBe(true);
+        expect(mocks.requestErrors.showRequestError).toHaveBeenCalledTimes(1);
+        expect(mocks.requestErrors.showRequestError.mock.calls[0][0].statusText).toBe('Overloaded');
+
+        const gatewayMessage = { message: 'Model is loading' };
+        mocks.requestErrors.showRequestError.mockClear();
+        expect(openai.tryParseStreamingError(ok, JSON.stringify(gatewayMessage))).toBe(true);
+        expect(mocks.requestErrors.showRequestError).toHaveBeenCalledTimes(1);
+        expect(mocks.requestErrors.showRequestError.mock.calls[0][0].statusText).toBe('Model is loading');
     });
 });

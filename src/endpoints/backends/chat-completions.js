@@ -527,7 +527,8 @@ async function sendClaudeRequest(request, response) {
 
         logVerboseGenerationRequest('Claude', request, requestBody);
 
-        const requestUrl = apiUrl + '/messages';
+        // SillyBunny: strip trailing slash on base URL before appending /messages so reverse proxies do not receive //messages.
+        const requestUrl = trimTrailingSlash(apiUrl) + '/messages';
         const requestOptions = {
             method: 'POST',
             signal: controller.signal,
@@ -1127,7 +1128,8 @@ async function sendMistralAIRequest(request, response) {
 
         logVerboseGenerationRequest('MistralAI', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
         } else {
@@ -1344,7 +1346,8 @@ async function sendDeepSeekRequest(request, response) {
 
         logVerboseGenerationRequest('DeepSeek', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1457,7 +1460,8 @@ async function sendXaiRequest(request, response) {
 
         logVerboseGenerationRequest('xAI', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1559,7 +1563,8 @@ async function sendAimlapiRequest(request, response) {
 
         logVerboseGenerationRequest('AI/ML API', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1664,7 +1669,8 @@ async function sendElectronHubRequest(request, response) {
 
         logVerboseGenerationRequest('Electron Hub', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1762,7 +1768,8 @@ async function sendChutesRequest(request, response) {
 
         logVerboseGenerationRequest('Chutes', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1839,7 +1846,8 @@ async function sendMinimaxRequest(request, response) {
 
         logVerboseGenerationRequest('MiniMax', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             return forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -4109,9 +4117,11 @@ async function handleChatCompletionsGenerate(request, response) {
         }
 
         const textPrompt = isTextCompletion ? convertTextCompletionPrompt(request.body.messages) : '';
+        // SillyBunny: strip trailing slash on base URL (e.g. reverse_proxy or custom_url) before appending the endpoint path.
+        const normalizedApiUrl = trimTrailingSlash(apiUrl);
         const endpointUrl = isTextCompletion && request.body.chat_completion_source !== CHAT_COMPLETION_SOURCES.OPENROUTER ?
-            `${apiUrl}/completions` :
-            `${apiUrl}/chat/completions`;
+            `${normalizedApiUrl}/completions` :
+            `${normalizedApiUrl}/chat/completions`;
 
         const controller = new AbortController();
         // SillyBunny: KoboldCpp also gets an abort by key, because a proxy can keep KoboldCpp's side of a dropped connection open.
