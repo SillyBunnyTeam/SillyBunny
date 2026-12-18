@@ -14,6 +14,12 @@
 - **Why:** An animated height forces layout on each frame, and a stalled picker or sheet drops to a few FPS under CPU throttling.
 - **Guard:** partial: `tests/unit/settings/sillybunny-motion.test.js` (`promoteTransitionClass()`), `scripts/check-frontend-budgets.js` (counts `will-change` and `backdrop-filter`); `tests/e2e/home/welcome-transitions.e2e.js` (the surface animates only its clip and edge strips); `tests/foundation/shared-ui.e2e.js` (the native select rule); other animations are untested
 
+## A size container whose width animates
+
+- **Rule:** An element that animates its width is no size container (`container-type`) while it does. The list shell marks its root `data-sliding` for a slide, and `sillybunny-editor-shell.css` drops the sidebar's container type for that time.
+- **Why:** Firefox restyles every descendant of a size container in each frame in which its width changes, also when no rule queries it, so a long list drops frames. Blink does not.
+- **Guard:** `tests/e2e/lists/list-editor-slide-work.e2e.js` (container type of the sidebar in the open and the close slide; Chromium, Firefox, WebKit), `tests/unit/lists/sillybunny-list-editor.test.js` (`sliding mark`)
+
 ## No permanent pollers
 
 - **Rule:** Do not start a `setInterval` poller. Use lifecycle events, or a one-shot or scoped `MutationObserver` that disconnects when its targets exist. Re-read settings on the app events (`SETTINGS_UPDATED`, `SETTINGS_LOADED`, `EXTENSION_SETTINGS_LOADED`, `OAI_PRESET_CHANGED_AFTER`, `CHAT_CHANGED`) and not on a timer.

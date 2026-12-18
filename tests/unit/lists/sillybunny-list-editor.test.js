@@ -592,6 +592,59 @@ describe('createListEditor', () => {
         });
     });
 
+    describe('sliding mark', () => {
+        // The sheet drops the size container of the sidebar while this mark is on, because the slide animates the sidebar's width.
+        function recordSlides() {
+            const marks = [];
+            let editor;
+            mockPlay.mockImplementation((_node, _frames, opts) => {
+                marks.push(editor.root.dataset.sliding);
+                opts?.onEnd?.();
+                return { cancel: jest.fn() };
+            });
+            return { marks, attach: value => { editor = value; } };
+        }
+
+        test('is on while the open slide and the close slide animate, and off after each ends', async () => {
+            const { marks, attach } = recordSlides();
+            const editor = createListEditor(makeConfig());
+            attach(editor);
+            await editor.selectItem({ id: 1 });
+            expect(marks).toEqual(['true', 'true']);
+            expect(editor.root.dataset.sliding).toBeUndefined();
+            marks.length = 0;
+            await editor.deselectItem();
+            expect(marks).toEqual(['true', 'true']);
+            expect(editor.root.dataset.sliding).toBeUndefined();
+            editor.destroy();
+        });
+
+        test('goes off when a slide is cancelled before it ends', async () => {
+            mockPlay.mockImplementation(() => ({ cancel: jest.fn() }));
+            mockPrefersReducedMotion.mockReturnValue(false);
+            const editor = createListEditor(makeConfig());
+            await editor.selectItem({ id: 1 });
+            expect(editor.root.dataset.sliding).toBe('true');
+            editor.cancelNavigation();
+            expect(editor.root.dataset.sliding).toBeUndefined();
+            mockPrefersReducedMotion.mockReturnValue(true);
+            editor.destroy();
+        });
+
+        test('stays off when the panes stack, because that slide animates no width', async () => {
+            global.matchMedia = jest.fn(() => ({ matches: true, media: '', addEventListener: jest.fn(), removeEventListener: jest.fn() }));
+            const { marks, attach } = recordSlides();
+            const editor = createListEditor(makeConfig());
+            attach(editor);
+            editor.layout();
+            await editor.selectItem({ id: 1 });
+            await editor.deselectItem();
+            expect(marks.length).toBeGreaterThan(0);
+            expect(marks.every(mark => mark === undefined)).toBe(true);
+            editor.destroy();
+        });
+    });
+
     describe('deselectNow (synchronous)', () => {
         test('immediately clears selectedItem without animation', async () => {
             const config = makeConfig();

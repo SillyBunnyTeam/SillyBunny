@@ -41,6 +41,9 @@ let pendingDraft = null;
 const activePanel = () => [...controllers].find(controller => controller.isVisible()) ?? [...controllers][0];
 
 async function revealAgentsTab() {
+    // The tab shows already when the navigation closes or replaces an open entry. Activating it again would draw the whole list
+    // before the slide, and that work lands in the first frame of the slide.
+    if (activePanel()?.isVisible()) return;
     await globalThis.SillyBunnyShell.openTab('left', 'agents');
     // The shell API opens the mobile category list; activating its tab reveals the content pane.
     document.querySelector('[data-sb-settings-tab="agents"]')?.click();

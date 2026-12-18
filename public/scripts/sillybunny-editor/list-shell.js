@@ -6,7 +6,7 @@ import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget } from './tou
 
 const DEFAULT_COLLAPSE_AT = 720;
 
-export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' };
+export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=a3fc934035', id: 'deferred-editor-shell-css' };
 /** The header, action, field and section rules that every explicit-save editor shares. index.html preloads it. */
 export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' };
 export const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
@@ -309,6 +309,7 @@ export function createListEditor(config) {
         if (detail.classList.contains('sb-list-editor__detail--travelling')) {
             detail.classList.remove('sb-list-editor__detail--travelling');
         }
+        if (root.dataset.sliding !== undefined) delete root.dataset.sliding;
         if (detail.hidden !== !isOpen) detail.hidden = !isOpen;
         if (detail.inert !== !isOpen) detail.inert = !isOpen;
         const listInert = collapsed && isOpen;
@@ -337,6 +338,8 @@ export function createListEditor(config) {
         detail.style.width = `${collapsed ? containerWidth : containerWidth - targetListWidth - 1}px`;
         detail.style.transform = opening ? 'translateX(100%)' : 'none';
         sidebar.style.width = `${startListWidth}px`;
+        // The list animates its width in this slide, so the sheet stops it from being a size container until the slide ends.
+        if (!collapsed) root.dataset.sliding = 'true';
         if (collapsed) {
             sidebar.style.transform = opening ? 'none' : 'translateX(-26%)';
             sidebar.style.opacity = opening ? '1' : '0.42';
