@@ -228,6 +228,48 @@ describe('Claude 5 backend request handling', () => {
         expect(body.top_k).toBeUndefined();
     });
 
+    test('F1: applies claude_disable_top_p and claude_disable_temperature before limited-sampling mutual exclusion', async () => {
+        const getBody = captureClaudePayload();
+
+        const disableTopPRes = await makeRequest({
+            model: 'claude-sonnet-4-6',
+            temperature: 0.8,
+            top_p: 0.95,
+            claude_disable_top_p: true,
+        });
+        expect(disableTopPRes.status).toBe(200);
+        expect(getBody().temperature).toBe(0.8);
+        expect(getBody()).not.toHaveProperty('top_p');
+
+        const disableTempRes = await makeRequest({
+            model: 'claude-sonnet-4-6',
+            temperature: 0.8,
+            top_p: 1.0,
+            claude_disable_temperature: true,
+        });
+        expect(disableTempRes.status).toBe(200);
+        expect(getBody()).not.toHaveProperty('temperature');
+        expect(getBody().top_p).toBe(1.0);
+
+        const defaultTieRes = await makeRequest({
+            model: 'claude-sonnet-4-6',
+            temperature: 0.8,
+            top_p: 0.95,
+        });
+        expect(defaultTieRes.status).toBe(200);
+        expect(getBody()).not.toHaveProperty('temperature');
+        expect(getBody().top_p).toBe(0.95);
+    });
+
+    test.each(['claude-opus-4-7', 'claude-opus-4.8'])('%s omits temperature, top_p, and top_k on native Claude route', async (model) => {
+        const getBody = captureClaudePayload();
+        const res = await makeRequest({ model, reasoning_effort: 'none' });
+        expect(res.status).toBe(200);
+        expect(getBody()).not.toHaveProperty('temperature');
+        expect(getBody()).not.toHaveProperty('top_p');
+        expect(getBody()).not.toHaveProperty('top_k');
+    });
+
     test.each(currentClaude5Models)('%s with no reasoning_effort sends thinking.type disabled', async (model) => {
         const getBody = captureClaudePayload();
         const res = await makeRequest({ model });

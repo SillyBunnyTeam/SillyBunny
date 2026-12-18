@@ -133,7 +133,8 @@ import {
     resolveEffectiveParameterDecision,
     setTargetParameterState,
 } from './sampling-parameter-policy.js';
-import { applyClaudeModelParameterConstraints, applyKimiK3ModelParameterConstraints, isKimiK3Model } from './openai-model-capabilities.js';
+// SillyBunny: shared Chat Completion model-family capability constraints live in openai-model-capabilities.js.
+import { applyChatCompletionModelConstraints, isKimiK3Model } from './openai-model-capabilities.js';
 import { TOOL_CALL_RECURSE_LIMIT_DEFAULT, normalizeToolCallRecurseLimit } from './tool-call-recurse-limit.js';
 import { LINKAPI_ENDPOINT, getLinkApiRequestFormat } from './linkapi-utils.js';
 // SillyBunny: the KoboldCpp Chat Completion state and model list live in the KoboldCpp module to keep this file close to upstream.
@@ -3452,11 +3453,16 @@ function getAimlapiModelTemplate(option) {
  * Get the reasoning effort from chat completion settings
  * @param {ChatCompletionSettings} settings Chat completion settings
  * @param {string} model Model name (optional, used for ElectronHub)
- * @returns {string} Reasoning effort, if present
+ * @returns {string|undefined} Reasoning effort, if present
  */
 function getReasoningEffort(settings = null, model = null) {
     settings = settings ?? oai_settings;
     model = model ?? getChatCompletionModel(settings);
+
+    // SillyBunny: 'auto' means unset; omit it before any source or proxy branch forwards it on the wire.
+    if (String(settings.reasoning_effort ?? '').trim().toLowerCase() === 'auto') {
+        return undefined;
+    }
 
     // These sources expect the effort as string.
     const reasoningEffortSources = [
@@ -3887,8 +3893,7 @@ export async function createGenerationParameters(settings, model, type, messages
         generate_data.top_p = generate_data.top_p || 0.01;
         generate_data.stop = getCustomStoppingStrings(1);
         generate_data.zai_endpoint = settings.zai_endpoint || ZAI_ENDPOINT.COMMON;
-        delete generate_data.presence_penalty;
-        delete generate_data.frequency_penalty;
+        // SillyBunny: presence_penalty and frequency_penalty are excluded via sampling-parameter-policy.
     }
 
     if (settings.chat_completion_source === chat_completion_sources.POLLINATIONS) {
@@ -3930,17 +3935,6 @@ export async function createGenerationParameters(settings, model, type, messages
         generate_data.top_a = Number(settings.top_a_openai);
     }
 
-    // https://platform.moonshot.ai/docs/api/chat#public-service-address
-    if (settings.chat_completion_source === chat_completion_sources.MOONSHOT) {
-        // >Kimi API is fully compatible with OpenAI's API format
-        if (/kimi-k2.5/.test(model)) {
-            delete generate_data.temperature;
-            delete generate_data.top_p;
-            delete generate_data.frequency_penalty;
-            delete generate_data.presence_penalty;
-        }
-    }
-
     if (settings.chat_completion_source === chat_completion_sources.LINKAPI) {
         generate_data.linkapi_endpoint = settings.linkapi_endpoint || LINKAPI_ENDPOINT.GLOBAL;
         const linkApiFormat = getLinkApiRequestFormat(model);
@@ -3968,77 +3962,11 @@ export async function createGenerationParameters(settings, model, type, messages
         generate_data.seed = settings.seed;
     }
 
-    if ([chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES, chat_completion_sources.AZURE_OPENAI].includes(settings.chat_completion_source) && /^(o1|o3|o4)/.test(model) ||
-        (chat_completion_sources.OPENROUTER === settings.chat_completion_source && /^openai\/(o1|o3|o4)/.test(model))) {
-        generate_data.max_completion_tokens = generate_data.max_tokens;
-        delete generate_data.max_tokens;
-        delete generate_data.logprobs;
-        delete generate_data.top_logprobs;
-        delete generate_data.stop;
-        delete generate_data.logit_bias;
-        delete generate_data.temperature;
-        delete generate_data.top_p;
-        delete generate_data.frequency_penalty;
-        delete generate_data.presence_penalty;
-        if (/^(openai\/)?(o1)/.test(model)) {
-            generate_data.messages.forEach((msg) => {
-                if (msg.role === 'system') {
-                    msg.role = 'user';
-                }
-            });
-            delete generate_data.n;
-            delete generate_data.tools;
-            delete generate_data.tool_choice;
-        }
-    }
-
-    if (gptSources.includes(settings.chat_completion_source) && /gpt-5/.test(model)) {
-        generate_data.max_completion_tokens = generate_data.max_tokens;
-        delete generate_data.max_tokens;
-        delete generate_data.logprobs;
-        delete generate_data.top_logprobs;
-        if (/gpt-5-chat-latest/.test(model)) {
-            delete generate_data.tools;
-            delete generate_data.tool_choice;
-        } else if (/gpt-5\.\d/.test(model) && !/chat-latest/.test(model)) {
-            delete generate_data.frequency_penalty;
-            delete generate_data.presence_penalty;
-            delete generate_data.logit_bias;
-            delete generate_data.stop;
-        } else {
-            delete generate_data.temperature;
-            delete generate_data.top_p;
-            delete generate_data.frequency_penalty;
-            delete generate_data.presence_penalty;
-            delete generate_data.logit_bias;
-            delete generate_data.stop;
-        }
-    }
-
-    if (gptSources.includes(settings.chat_completion_source) && /gpt-6(?:\.\d+)?-/.test(model)) {
-        generate_data.max_completion_tokens = generate_data.max_tokens;
-        delete generate_data.max_tokens;
-        if (model.includes('gpt-6-astra') || model.includes('gpt-6.1-sol') || generate_data.reasoning_effort !== 'none') {
-            delete generate_data.temperature;
-            delete generate_data.top_p;
-            delete generate_data.logprobs;
-            delete generate_data.top_logprobs;
-        }
-    }
-
-    // SillyBunny: Claude Fable and Sonnet 5 reject sampling parameters, including through provider-prefixed proxy model ids.
-    applyClaudeModelParameterConstraints(generate_data, {
-        preserveReasoning: [chat_completion_sources.CLAUDE, chat_completion_sources.LINKAPI].includes(settings.chat_completion_source),
-    });
-    if (isKimiK3Request) {
-        applyKimiK3ModelParameterConstraints(generate_data);
-    }
-
     if (jsonSchema) {
         generate_data.json_schema = jsonSchema;
     }
 
-    // SillyBunny: apply per-target transmission choices without changing sampler presets.
+    // SillyBunny: apply per-target transmission choices without changing sampler presets, then run model-family constraints.
     const requestSource = settings.chat_completion_source || '';
     const requestProfile = selected_custom_endpoint_preset?.secretId || undefined;
     const targetKey = createSamplingTargetKey({
@@ -4059,22 +3987,42 @@ export async function createGenerationParameters(settings, model, type, messages
         frequency_penalty: settings.freq_pen_openai,
     };
 
-    // SillyBunny: KoboldCpp keeps its own exclude list.
-    const legacyExclusions = parseLegacySamplingExclusions(settings.chat_completion_source === chat_completion_sources.KOBOLDCPP
-        ? settings.koboldcpp_exclude_body
-        : settings.custom_exclude_body);
+    // SillyBunny: KoboldCpp keeps its own exclude list, and Custom exclusions never leak to other sources.
+    const legacyExclusions = parseLegacySamplingExclusions(
+        settings.chat_completion_source === chat_completion_sources.KOBOLDCPP
+            ? settings.koboldcpp_exclude_body
+            : settings.chat_completion_source === chat_completion_sources.CUSTOM
+                ? settings.custom_exclude_body
+                : '',
+    );
 
     const samplingContext = createSamplingRequestContext({
         backend: 'chat',
         source: requestSource,
         model: model,
         customProfileId: requestProfile,
+        reasoningEffort: generate_data.reasoning_effort,
         activeValues,
         policy,
         legacyExclusions,
     });
 
-    applySamplingParameterPolicy(generate_data, samplingContext);
+    const { decisions } = applySamplingParameterPolicy(generate_data, samplingContext);
+
+    // SillyBunny: enforce non-policy model constraints and mutual exclusions after policy resolution.
+    applyChatCompletionModelConstraints(generate_data, {
+        source: requestSource,
+        preserveReasoning: requestSource === chat_completion_sources.CLAUDE
+            || (requestSource === chat_completion_sources.LINKAPI && getLinkApiRequestFormat(model) === 'anthropic'),
+        customReasoningParamName: requestSource === chat_completion_sources.CUSTOM
+            ? settings.custom_reasoning_param_name
+            : undefined,
+        customReasoningParamFormat: requestSource === chat_completion_sources.CUSTOM
+            ? settings.custom_reasoning_param_format
+            : undefined,
+        reasoningEffort: generate_data.reasoning_effort,
+        decisions,
+    });
 
     return { generate_data, stream, canMultiSwipe };
 }
@@ -10483,15 +10431,25 @@ export function getSamplingParameterViewModel(parameterId) {
     const customProfileId = selected_custom_endpoint_preset?.secretId || undefined;
     const targetKey = createSamplingTargetKey({ source, model, customProfileId });
     const policy = getTargetSamplingPolicy(oai_settings.model_sampling_policies, targetKey);
-    const decision = resolveEffectiveParameterDecision(parameterId, {
+    // SillyBunny: pass resolved reasoningEffort and source-scoped exclusions so UI badges match request assembly.
+    const reasoningEffort = getReasoningEffort(oai_settings, model);
+    const legacyExclusions = parseLegacySamplingExclusions(
+        source === chat_completion_sources.KOBOLDCPP
+            ? oai_settings.koboldcpp_exclude_body
+            : source === chat_completion_sources.CUSTOM
+                ? oai_settings.custom_exclude_body
+                : '',
+    );
+    const decision = resolveEffectiveParameterDecision(parameterId, createSamplingRequestContext({
         backend: 'chat',
         source,
         model,
         customProfileId,
+        reasoningEffort,
         policy,
-        legacyExclusions: new Set(),
+        legacyExclusions,
         activeValues: {},
-    });
+    }));
     return {
         ...decision,
         targetKey: targetKey || null,

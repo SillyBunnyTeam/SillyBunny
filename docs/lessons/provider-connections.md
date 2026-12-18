@@ -61,3 +61,9 @@
 - **Rule:** Give every Chat Completion source a branch in `onModelChange()` or `applyConfigurableContextLimit()` (`public/scripts/openai.js`) that sets the maximum of `#openai_max_context`. A source with a fetched model list sets it after the list loads.
 - **Why:** A source without a branch keeps the maximum of the previous source, or the 32767 of `public/index.html`, and the counter follows it.
 - **Guard:** partial: `tests/openai-static-models.test.js` (Gemini Interactions after MiniMax); no test lists every source.
+
+## Model parameter exclusions belong in the shared capability seam
+
+- **Rule:** Define model-family sampling and reasoning exclusions in `public/scripts/openai-model-capabilities.js` and `BUILTIN_SAMPLING_CAPABILITIES` in `public/scripts/sampling-parameter-policy.js`, never only in `public/scripts/openai.js` or one server handler.
+- **Why:** Direct server callers, proxies, `explicit-include`, and the Sampling UI read the shared seam, so source-local or frontend-only guards drift and leak rejected parameters.
+- **Guard:** `tests/sampling-parameter-policy.test.js`, `tests/openai-model-capabilities.test.js`, `tests/provider-contract-chat-completions.test.js`

@@ -17,6 +17,21 @@
  * @module sampling-parameter-policy
  */
 
+import {
+    isClaudeModel,
+    isClaudeNoSamplingModel,
+    isGeminiModel,
+    isGeminiNoSamplingModel,
+    isGpt5NoPenaltiesModel,
+    isGpt5NoSamplingModel,
+    isGpt6AlwaysNoSamplingModel,
+    isGpt6ConditionalSamplingModel,
+    isGrokModel,
+    isKimiK25Model,
+    isKimiK3Model,
+    isOpenAiOSeriesModel,
+} from './openai-model-capabilities.js';
+
 // ---------------------------------------------------------------------------
 // Constants and types
 // ---------------------------------------------------------------------------
@@ -88,6 +103,7 @@ const FORBIDDEN_PATH_SEGMENTS = new Set([
  * @property {string} model
  * @property {string} [customProfileId]
  * @property {string} [adapter]
+ * @property {string} [reasoningEffort]
  * @property {string} [targetKey]
  * @property {Readonly<Object<string, unknown>>} activeValues
  * @property {Readonly<TargetPolicy>} policy
@@ -178,7 +194,9 @@ export const SAMPLING_PARAMETER_DESCRIPTORS = deepFreeze({
  * @typedef {Object} CapabilityMatch
  * @property {SamplingBackend} [backend]
  * @property {string} [adapter]
+ * @property {string} [source]
  * @property {string} [modelFamily]
+ * @property {boolean} [whenReasoningNotNone]
  */
 
 /**
@@ -191,8 +209,8 @@ export const SAMPLING_PARAMETER_DESCRIPTORS = deepFreeze({
 
 /**
  * Built-in capability rules. Matching is source-agnostic for model-family
- * rules so that proxied Grok / o-series routes are protected. Only
- * adapter/backend-specific rules are scoped to a single route.
+ * rules so that proxied Grok / o-series / Claude / Gemini / GPT / Kimi routes
+ * are protected. Only source/adapter/backend-specific rules are scoped.
  *
  * @type {ReadonlyArray<CapabilityRule>}
  */
@@ -219,6 +237,143 @@ const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
             'presence_penalty',
             'frequency_penalty',
         ],
+    },
+    {
+        id: 'claude-no-penalties',
+        description:
+            'Anthropic Claude models do not support presence or frequency penalties.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'claude',
+        },
+        forbidden: ['presence_penalty', 'frequency_penalty'],
+    },
+    {
+        id: 'claude-no-sampling',
+        description:
+            'Claude Opus 4.7/4.8, Fable, and Claude 5 models reject sampling parameters.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'claude-no-sampling',
+        },
+        forbidden: [
+            'temperature',
+            'top_p',
+            'presence_penalty',
+            'frequency_penalty',
+        ],
+    },
+    {
+        id: 'gemini-no-penalties',
+        description:
+            'Google Gemini models reject presence and frequency penalties.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'gemini',
+        },
+        forbidden: ['presence_penalty', 'frequency_penalty'],
+    },
+    {
+        id: 'gemini-no-sampling',
+        description:
+            'Gemini 3.6–3.9, 3.5-flash-lite, 4.x, and Nano Banana models reject sampling parameters.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'gemini-no-sampling',
+        },
+        forbidden: [
+            'temperature',
+            'top_p',
+            'presence_penalty',
+            'frequency_penalty',
+        ],
+    },
+    {
+        id: 'gpt-5-no-penalties',
+        description:
+            'GPT-5 models (except gpt-5-chat-latest) reject presence and frequency penalties.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'gpt-5-no-penalties',
+        },
+        forbidden: ['presence_penalty', 'frequency_penalty'],
+    },
+    {
+        id: 'gpt-5-no-sampling',
+        description:
+            'Base GPT-5 and GPT-5 chat-latest point models reject temperature and top_p.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'gpt-5-no-sampling',
+        },
+        forbidden: ['temperature', 'top_p'],
+    },
+    {
+        id: 'gpt-6-always-no-sampling',
+        description:
+            'GPT-6 Astra and GPT-6.1 Sol reject sampling and penalty parameters.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'gpt-6-always-no-sampling',
+        },
+        forbidden: [
+            'temperature',
+            'top_p',
+            'presence_penalty',
+            'frequency_penalty',
+        ],
+    },
+    {
+        id: 'gpt-6-reasoning-no-sampling',
+        description:
+            'GPT-6 Sol, Luna, and 6.1 Terra reject temperature and top_p unless reasoning effort is none.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'gpt-6-conditional-sampling',
+            whenReasoningNotNone: true,
+        },
+        forbidden: ['temperature', 'top_p'],
+    },
+    {
+        id: 'kimi-k3-no-sampling',
+        description:
+            'Kimi K3 models reject sampling and penalty parameters.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'kimi-k3',
+        },
+        forbidden: [
+            'temperature',
+            'top_p',
+            'presence_penalty',
+            'frequency_penalty',
+        ],
+    },
+    {
+        id: 'moonshot-kimi-k25-no-sampling',
+        description:
+            'Moonshot Kimi K2.5 rejects sampling and penalty parameters.',
+        match: {
+            backend: 'chat',
+            source: 'moonshot',
+            modelFamily: 'kimi-k2.5',
+        },
+        forbidden: [
+            'temperature',
+            'top_p',
+            'presence_penalty',
+            'frequency_penalty',
+        ],
+    },
+    {
+        id: 'zai-no-penalties',
+        description:
+            'Z.AI endpoints reject presence and frequency penalties.',
+        match: {
+            backend: 'chat',
+            source: 'zai',
+        },
+        forbidden: ['presence_penalty', 'frequency_penalty'],
     },
     {
         id: 'ollama-text-no-typical-p',
@@ -540,9 +695,29 @@ function matchModelFamily(family, model) {
     }
     switch (family) {
         case 'grok':
-            return /(?:^|[/:_-])grok(?:$|[/:_-])/i.test(model);
+            return isGrokModel(model);
         case 'openai-o-series':
-            return /(?:^|[/:_-])o[134](?:-mini|-preview)?(?:$|[/:_-])/i.test(model);
+            return isOpenAiOSeriesModel(model);
+        case 'claude':
+            return isClaudeModel(model);
+        case 'claude-no-sampling':
+            return isClaudeNoSamplingModel(model);
+        case 'gemini':
+            return isGeminiModel(model);
+        case 'gemini-no-sampling':
+            return isGeminiNoSamplingModel(model);
+        case 'gpt-5-no-penalties':
+            return isGpt5NoPenaltiesModel(model);
+        case 'gpt-5-no-sampling':
+            return isGpt5NoSamplingModel(model);
+        case 'gpt-6-always-no-sampling':
+            return isGpt6AlwaysNoSamplingModel(model);
+        case 'gpt-6-conditional-sampling':
+            return isGpt6ConditionalSamplingModel(model);
+        case 'kimi-k3':
+            return isKimiK3Model(model);
+        case 'kimi-k2.5':
+            return isKimiK25Model(model);
         default:
             return false;
     }
@@ -569,8 +744,26 @@ function matchCapabilityRule(rule, requestContext) {
         }
     }
 
+    if (match.source) {
+        const ctxSource = typeof requestContext.source === 'string'
+            ? requestContext.source.trim().toLowerCase()
+            : '';
+        if (ctxSource !== String(match.source).trim().toLowerCase()) {
+            return false;
+        }
+    }
+
     if (match.modelFamily) {
         if (!matchModelFamily(match.modelFamily, requestContext.model || '')) {
+            return false;
+        }
+    }
+
+    if (match.whenReasoningNotNone) {
+        const effort = typeof requestContext.reasoningEffort === 'string'
+            ? requestContext.reasoningEffort.trim().toLowerCase()
+            : '';
+        if (effort === 'none') {
             return false;
         }
     }
@@ -812,6 +1005,7 @@ export function deleteOwnPath(object, path) {
  * @property {string} [model]
  * @property {string} [customProfileId]
  * @property {string} [adapter]
+ * @property {string} [reasoningEffort]
  * @property {Object<string, unknown>} [activeValues]
  * @property {TargetPolicy} [policy]
  * @property {Iterable<string>|ReadonlySet<string>} [legacyExclusions]
@@ -867,12 +1061,17 @@ export function createSamplingRequestContext(input) {
         customProfileId: safeInput.customProfileId,
     }) || '';
 
+    const reasoningEffort = typeof safeInput.reasoningEffort === 'string' && safeInput.reasoningEffort.trim()
+        ? safeInput.reasoningEffort.trim().toLowerCase()
+        : undefined;
+
     return Object.freeze({
         backend: safeInput.backend,
         source: safeInput.source || '',
         model: normalizeModelId(safeInput.model),
         customProfileId: safeInput.customProfileId || undefined,
         adapter: safeInput.adapter || undefined,
+        reasoningEffort,
         targetKey,
         activeValues: Object.freeze(activeValues),
         policy,

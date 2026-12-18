@@ -33,6 +33,7 @@ function makeContext(overrides = {}) {
         model: overrides.model ?? 'gpt-4.1',
         customProfileId: overrides.customProfileId,
         adapter: overrides.adapter,
+        reasoningEffort: overrides.reasoningEffort,
         activeValues: overrides.activeValues || {},
         policy: overrides.policy || { parameters: {} },
         legacyExclusions: overrides.legacyExclusions || new Set(),
@@ -204,12 +205,14 @@ describe('capability matching', () => {
         'grok-2-latest',
         'x-ai/grok-2',
         'openrouter/x-ai/grok-2',
+        '[SP]grok-4.6',
     ];
     const grokNegatives = [
         'gpt-4.1',
         'gpt-4o',
         'claude-3-sonnet',
         'grokking-test',
+        'not-grok-4',
     ];
     test.each(grokPositives)('grok positive: %s', model => {
         const rules = getMatchingCapabilityRules({ backend: 'chat', model });
@@ -225,12 +228,17 @@ describe('capability matching', () => {
         'o1-mini',
         'o3',
         'openai/o3-mini',
+        '[SP]o3-mini',
+        '~openai/o3-mini',
+        'o3-pro',
         'o4-mini',
+        'o4-mini-high',
     ];
     const oSeriesNegatives = [
         'gpt-4o',
         'gpt-4.1',
         'claude-3-sonnet',
+        'not-o3-mini',
     ];
     test.each(oSeriesPositives)('o-series positive: %s', model => {
         const rules = getMatchingCapabilityRules({ backend: 'chat', model });
@@ -241,6 +249,109 @@ describe('capability matching', () => {
         const rules = getMatchingCapabilityRules({ backend: 'chat', model });
         expect(rules.map(r => r.id))
             .not.toContain('openai-o-series-restricted-sampling');
+    });
+
+    test.each([
+        'claude-3-5-sonnet-20241022',
+        'anthropic/claude-3.5-sonnet',
+        '[SP]claude-sonnet-4-6',
+        '~anthropic/claude-opus-4-1',
+    ])('claude penalty positive (sampling allowed): %s', model => {
+        const rules = getMatchingCapabilityRules({ backend: 'chat', model }).map(r => r.id);
+        expect(rules).toContain('claude-no-penalties');
+        expect(rules).not.toContain('claude-no-sampling');
+    });
+
+    test.each([
+        'claude-opus-4-7',
+        'anthropic/claude-opus-4.8',
+        'claude-fable-5',
+        'anthropic/claude-sonnet-5',
+        'claude-opus-5-5',
+        'claude-haiku-5-5',
+        '[SP]claude-sonnet-5',
+    ])('claude no-sampling positive: %s', model => {
+        const rules = getMatchingCapabilityRules({ backend: 'chat', model }).map(r => r.id);
+        expect(rules).toContain('claude-no-penalties');
+        expect(rules).toContain('claude-no-sampling');
+    });
+
+    test.each([
+        'not-claude-sonnet-5',
+        'gpt-4o',
+    ])('claude boundary negative: %s', model => {
+        const rules = getMatchingCapabilityRules({ backend: 'chat', model }).map(r => r.id);
+        expect(rules).not.toContain('claude-no-penalties');
+        expect(rules).not.toContain('claude-no-sampling');
+    });
+
+    test.each([
+        'gemini-2.5-flash',
+        'google/gemini-2.5-pro',
+    ])('gemini penalty positive (sampling allowed): %s', model => {
+        const rules = getMatchingCapabilityRules({ backend: 'chat', model }).map(r => r.id);
+        expect(rules).toContain('gemini-no-penalties');
+        expect(rules).not.toContain('gemini-no-sampling');
+    });
+
+    test.each([
+        'gemini-3.6-flash',
+        'gemini-3.8-flash',
+        'gemini-3.9-pro',
+        'gemini-3.5-flash-lite',
+        'gemini-4-argon',
+        'gemini-nano-banana-2.1',
+        'google/gemini-3.6-flash',
+        '[SP]gemini-3.6-flash',
+    ])('gemini no-sampling positive: %s', model => {
+        const rules = getMatchingCapabilityRules({ backend: 'chat', model }).map(r => r.id);
+        expect(rules).toContain('gemini-no-penalties');
+        expect(rules).toContain('gemini-no-sampling');
+    });
+
+    test('gemma and non-boundary gemini names do not match gemini capability rules', () => {
+        for (const model of ['gemma-3-27b-it', 'not-gemini-4']) {
+            const rules = getMatchingCapabilityRules({ backend: 'chat', model }).map(r => r.id);
+            expect(rules).not.toContain('gemini-no-penalties');
+            expect(rules).not.toContain('gemini-no-sampling');
+        }
+    });
+
+    test('GPT-5 and GPT-6 capability matching respects point releases and reasoningEffort none', () => {
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: 'gpt-5' }).map(r => r.id))
+            .toEqual(expect.arrayContaining(['gpt-5-no-penalties', 'gpt-5-no-sampling']));
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: 'gpt-5.2-chat-latest' }).map(r => r.id))
+            .toEqual(expect.arrayContaining(['gpt-5-no-penalties', 'gpt-5-no-sampling']));
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: 'gpt-5.1' }).map(r => r.id))
+            .toContain('gpt-5-no-penalties');
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: 'gpt-5.1' }).map(r => r.id))
+            .not.toContain('gpt-5-no-sampling');
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: 'gpt-5-chat-latest' }).map(r => r.id))
+            .not.toContain('gpt-5-no-penalties');
+
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: 'gpt-6-astra', reasoningEffort: 'none' }).map(r => r.id))
+            .toContain('gpt-6-always-no-sampling');
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: 'gpt-6-sol', reasoningEffort: 'none' }).map(r => r.id))
+            .not.toContain('gpt-6-reasoning-no-sampling');
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: 'gpt-6-sol', reasoningEffort: 'high' }).map(r => r.id))
+            .toContain('gpt-6-reasoning-no-sampling');
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: 'gpt-6-sol' }).map(r => r.id))
+            .toContain('gpt-6-reasoning-no-sampling');
+    });
+
+    test('Kimi K3, Moonshot Kimi K2.5, and Z.AI capability rules match expected scopes', () => {
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: '[SP]kimi-k3' }).map(r => r.id))
+            .toContain('kimi-k3-no-sampling');
+        expect(getMatchingCapabilityRules({ backend: 'chat', model: 'not-kimi-k3' }).map(r => r.id))
+            .not.toContain('kimi-k3-no-sampling');
+        expect(getMatchingCapabilityRules({ backend: 'chat', source: 'moonshot', model: 'kimi-k2.5' }).map(r => r.id))
+            .toContain('moonshot-kimi-k25-no-sampling');
+        expect(getMatchingCapabilityRules({ backend: 'chat', source: 'custom', model: 'kimi-k2.5' }).map(r => r.id))
+            .not.toContain('moonshot-kimi-k25-no-sampling');
+        expect(getMatchingCapabilityRules({ backend: 'chat', source: 'zai', model: 'glm-4.5' }).map(r => r.id))
+            .toContain('zai-no-penalties');
+        expect(getMatchingCapabilityRules({ backend: 'chat', source: 'openai', model: 'glm-4.5' }).map(r => r.id))
+            .not.toContain('zai-no-penalties');
     });
 
     test('Ollama text route matches, other text adapters do not', () => {
@@ -265,16 +376,36 @@ describe('capability matching', () => {
 // ---------------------------------------------------------------------------
 
 describe('resolveEffectiveParameterDecision — precedence', () => {
-    test('capability forbidden overrides explicit include', () => {
+    test('capability forbidden overrides explicit include for o1-mini, claude-sonnet-5, gemini-3.6-flash, and gpt-6-astra', () => {
+        for (const [model, expectedRule] of [
+            ['o1-mini', 'openai-o-series-restricted-sampling'],
+            ['claude-sonnet-5', 'claude-no-sampling'],
+            ['gemini-3.6-flash', 'gemini-no-sampling'],
+            ['gpt-6-astra', 'gpt-6-always-no-sampling'],
+        ]) {
+            const ctx = makeContext({
+                model,
+                policy: { parameters: { temperature: 'include' } },
+            });
+            const decision = resolveEffectiveParameterDecision('temperature', ctx);
+            expect(decision.action).toBe('omit');
+            expect(decision.reason).toBe('capability-forbidden');
+            expect(decision.storedState).toBe('include');
+            expect(decision.capabilityRuleId).toBe(expectedRule);
+        }
+    });
+
+    test('un-profiled custom targetKey is null yet capability-forbidden still enforces', () => {
+        expect(createSamplingTargetKey({ source: 'custom', model: 'claude-sonnet-5' })).toBeNull();
         const ctx = makeContext({
-            model: 'o1-mini',
+            source: 'custom',
+            model: 'claude-sonnet-5',
             policy: { parameters: { temperature: 'include' } },
         });
+        expect(ctx.targetKey).toBe('');
         const decision = resolveEffectiveParameterDecision('temperature', ctx);
         expect(decision.action).toBe('omit');
         expect(decision.reason).toBe('capability-forbidden');
-        expect(decision.storedState).toBe('include');
-        expect(decision.capabilityRuleId).toBe('openai-o-series-restricted-sampling');
     });
     test('explicit omit wins over legacy exclusion', () => {
         const ctx = makeContext({

@@ -11,7 +11,19 @@ import fetch from 'node-fetch';
 import urlJoin from 'url-join';
 import { getLocalPromptCacheValue, isLikelyLocalServerUrl } from '../../../public/scripts/local-url-utils.js';
 import { getLinkApiBaseUrl, getLinkApiRequestFormat } from '../../../public/scripts/linkapi-utils.js';
-import { applyGrokModelParameterConstraints, applyKimiK3ModelParameterConstraints, isKimiK3Model, zaiSupportsReasoningEffort } from '../../../public/scripts/openai-model-capabilities.js';
+// SillyBunny: shared model-family capability predicates and constraint sanitizer.
+import {
+    applyChatCompletionModelConstraints,
+    applyClaudeModelParameterConstraints,
+    applyGrokModelParameterConstraints,
+    applyKimiK3ModelParameterConstraints,
+    isClaudeLimitedSamplingModel,
+    isClaudeNoSamplingModel,
+    isGeminiNoSamplingModel,
+    isKimiK3Model,
+    zaiSupportsReasoningEffort,
+} from '../../../public/scripts/openai-model-capabilities.js';
+import { applySamplingParameterPolicy, createSamplingRequestContext } from '../../../public/scripts/sampling-parameter-policy.js';
 import { applyGenerationRequestControls, requestUsesReasoning } from '../../../public/scripts/generation-request-controls.js';
 
 import {
@@ -73,7 +85,7 @@ import {
     applySessionRoutingKey,
     isOpenRouterGeminiModel,
 } from '../../prompt-caching.js';
-import { applyReasoningEffortNormalization, toWireReasoningEffort } from '../../reasoning-effort.js';
+import { applyReasoningEffortNormalization, toOptionalWireReasoningEffort } from '../../reasoning-effort.js';
 import { isBunRuntime } from '../../runtime.js';
 import {
     capFirstGenerateContentBody,
@@ -195,11 +207,7 @@ function hasCustomReasoningParamConfig(requestBody) {
 }
 
 function resolveCustomOpenAiReasoningEffort(requestBody) {
-    if (!requestBody.reasoning_effort) {
-        return undefined;
-    }
-
-    return toWireReasoningEffort(requestBody.reasoning_effort);
+    return toOptionalWireReasoningEffort(requestBody.reasoning_effort);
 }
 
 function shouldEnableCustomReasoning(requestBody) {
@@ -243,6 +251,56 @@ function applyCustomReasoningParameters(bodyParams, requestBody) {
             bodyParams[paramName] = { type: isEnabled ? enabledValue : disabledValue };
             break;
     }
+}
+
+/**
+ * Sanitizes an outbound chat-completion payload through the shared sampling policy
+ * and model capability constraints before sending it upstream.
+ *
+ * @param {Record<string, any>} payload Outbound provider request body
+ * @param {Record<string, any>} rawRequestBody Original incoming `/generate` request body
+ * @param {{ skipTokenKeySwap?: boolean }} [options] Sanitization options
+ * @returns {Record<string, any>} Sanitized outbound payload
+ */
+function sanitizeOutboundChatRequest(payload, rawRequestBody, { skipTokenKeySwap = false } = {}) {
+    const source = rawRequestBody?.chat_completion_source || '';
+    const model = rawRequestBody?.model ?? payload?.model ?? '';
+    const reasoningEffort = rawRequestBody?.reasoning_effort;
+    const samplingContext = createSamplingRequestContext({
+        backend: 'chat',
+        source,
+        model,
+        reasoningEffort,
+    });
+    const { decisions } = applySamplingParameterPolicy(payload, samplingContext);
+    const preserveReasoning = source === CHAT_COMPLETION_SOURCES.CLAUDE
+        || (source === CHAT_COMPLETION_SOURCES.LINKAPI && getLinkApiRequestFormat(model) === 'anthropic');
+
+    const customReasoningParamName = source === CHAT_COMPLETION_SOURCES.CUSTOM
+        ? rawRequestBody?.custom_reasoning_param_name
+        : undefined;
+    const customReasoningParamFormat = source === CHAT_COMPLETION_SOURCES.CUSTOM
+        ? rawRequestBody?.custom_reasoning_param_format
+        : undefined;
+
+    applyClaudeModelParameterConstraints(payload, {
+        preserveReasoning,
+        customReasoningParamName,
+        customReasoningParamFormat,
+    });
+    applyGrokModelParameterConstraints(payload);
+    applyKimiK3ModelParameterConstraints(payload);
+
+    return applyChatCompletionModelConstraints(payload, {
+        source,
+        model,
+        preserveReasoning,
+        skipTokenKeySwap,
+        customReasoningParamName,
+        customReasoningParamFormat,
+        reasoningEffort,
+        decisions,
+    });
 }
 
 function getOpenAiCompatibleServerUrl(requestBody) {
@@ -354,13 +412,14 @@ async function sendClaudeRequest(request, response) {
         const isSonnet55Model = /claude-sonnet-5-5(?:[-/:]|$)/.test(request.body.model);
         const useThinking = /^claude-(3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|sonnet-4-6|opus-4-7)/.test(request.body.model) || isFableModel || isClaude5Model;
         const useWebSearch = (/^claude-(3-5|3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|sonnet-4-6|opus-4-7)/.test(request.body.model) || isFableModel || isClaude5Model) && Boolean(request.body.enable_web_search);
-        const isLimitedSampling = /^claude-(opus-4-1|sonnet-4-5|haiku-4-5|opus-4-5|opus-4-6|opus-4-7|opus-4-8|sonnet-4-6)/.test(request.body.model);
+        // SillyBunny: shared capability predicates unify limited-sampling and no-sampling detection across routes.
+        const isLimitedSampling = isClaudeLimitedSamplingModel(request.body.model);
         const useVerbosity = /^claude-(opus-4-5|opus-4-6|sonnet-4-6|opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model;
         const noPrefillModel = /^claude-(opus-4-6|sonnet-4-6|opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model;
         // SillyBunny: read per request so a saved config applies without a restart.
         const enableAdaptiveThinking = getConfigValue('claude.enableAdaptiveThinking', true, 'boolean');
         const isAdaptiveModel = /^claude-(opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model || (enableAdaptiveThinking && /^claude-(opus-4-6|sonnet-4-6)/.test(request.body.model));
-        const noSamplingModel = /^claude-(opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model;
+        const noSamplingModel = isClaudeNoSamplingModel(request.body.model);
         let fixThinkingPrefill = false;
         // Add custom stop sequences
         const stopSequences = [];
@@ -435,14 +494,7 @@ async function sendClaudeRequest(request, response) {
             betaHeaders,
         });
 
-        if (isLimitedSampling) {
-            if (requestBody.top_p < 1) {
-                delete requestBody.temperature;
-            } else {
-                delete requestBody.top_p;
-            }
-        }
-
+        // SillyBunny: apply explicit claude_disable_* flags before limited-sampling mutual exclusion.
         if (request.body.claude_disable_temperature) {
             delete requestBody.temperature;
         }
@@ -455,6 +507,12 @@ async function sendClaudeRequest(request, response) {
             delete requestBody.temperature;
             delete requestBody.top_p;
             delete requestBody.top_k;
+        } else if (isLimitedSampling && requestBody.temperature !== undefined && requestBody.top_p !== undefined) {
+            if (requestBody.top_p < 1) {
+                delete requestBody.temperature;
+            } else {
+                delete requestBody.top_p;
+            }
         }
 
         const reasoningEffort = request.body.reasoning_effort;
@@ -666,7 +724,8 @@ async function sendMakerSuiteRequest(request, response) {
         const isThinkingConfigModel = m => (/^gemini-2.5-(flash|pro)/.test(m) && !/-image(-preview)?$/.test(m)) || (/^gemini-3[.\d]*-(flash|pro)/.test(m)) || /^gemini-(?:4|nano-banana)/.test(m); // SillyBunny: Gemini 4 and Nano Banana take thinkingLevel
         const isImageSizeModel = m => /^gemini-(?:3|nano-banana)/.test(m) && !/flash-lite-image/.test(m); // SillyBunny: Nano Banana takes imageSize, and gemini-3.1-flash-lite-image renders only at 1K, so it gets none
         // https://ai.google.dev/gemini-api/docs/latest-model#api-changes-and-parameter-updates
-        const noSamplingModel = /gemini-3\.[678]-flash|gemini-3\.5-flash-lite|gemini-4|gemini-nano-banana/.test(model); // SillyBunny: Gemini 4 and Nano Banana ignore sampling parameters
+        // SillyBunny: share Gemini no-sampling detection with capability policy and Interactions API.
+        const noSamplingModel = isGeminiNoSamplingModel(model);
 
         const noSearchModels = [
             'gemini-2.0-flash-lite',
@@ -1277,8 +1336,9 @@ async function sendDeepSeekRequest(request, response) {
             bodyParams['logprobs'] = true;
         }
 
-        if (isThinkingModel && request.body.reasoning_effort && !['auto', 'none'].includes(request.body.reasoning_effort)) {
-            bodyParams['reasoning_effort'] = toWireReasoningEffort(request.body.reasoning_effort);
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (isThinkingModel && wireEffort !== undefined && wireEffort !== 'none') {
+            bodyParams['reasoning_effort'] = wireEffort;
         }
 
         if (Array.isArray(request.body.tools) && request.body.tools.length > 0) {
@@ -1403,8 +1463,9 @@ async function sendXaiRequest(request, response) {
             bodyParams['stop'] = request.body.stop;
         }
 
-        if (request.body.reasoning_effort && !['auto', 'none'].includes(request.body.reasoning_effort)) {
-            bodyParams['reasoning_effort'] = toWireReasoningEffort(request.body.reasoning_effort);
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined && wireEffort !== 'none') {
+            bodyParams['reasoning_effort'] = wireEffort;
         }
 
         if (request.body.json_schema) {
@@ -1434,6 +1495,9 @@ async function sendXaiRequest(request, response) {
             'n': request.body.n,
             ...bodyParams,
         };
+
+        // SillyBunny: enforce shared sampling policy and capability constraints on direct aggregator/xAI payloads.
+        sanitizeOutboundChatRequest(requestBody, request.body);
 
         const config = {
             method: 'POST',
@@ -1516,8 +1580,9 @@ async function sendAimlapiRequest(request, response) {
             bodyParams['stop'] = request.body.stop;
         }
 
-        if (request.body.reasoning_effort) {
-            bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
+            bodyParams['reasoning_effort'] = wireEffort;
         }
 
         if (request.body.json_schema) {
@@ -1545,6 +1610,9 @@ async function sendAimlapiRequest(request, response) {
             'n': request.body.n,
             ...bodyParams,
         };
+
+        // SillyBunny: enforce shared sampling policy and capability constraints on direct aggregator payloads.
+        sanitizeOutboundChatRequest(requestBody, request.body);
 
         const config = {
             method: 'POST',
@@ -1613,8 +1681,9 @@ async function sendElectronHubRequest(request, response) {
             bodyParams['tool_choice'] = request.body.tool_choice;
         }
 
-        if (request.body.reasoning_effort) {
-            bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
+            bodyParams['reasoning_effort'] = wireEffort;
         }
 
         if (request.body.json_schema) {
@@ -1651,6 +1720,9 @@ async function sendElectronHubRequest(request, response) {
             'seed': request.body.seed,
             ...bodyParams,
         };
+
+        // SillyBunny: enforce shared sampling policy and capability constraints on direct aggregator payloads.
+        sanitizeOutboundChatRequest(requestBody, request.body);
 
         const config = {
             method: 'POST',
@@ -1731,6 +1803,11 @@ async function sendChutesRequest(request, response) {
             };
         }
 
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
+            bodyParams['reasoning_effort'] = wireEffort;
+        }
+
         const requestBody = {
             'messages': request.body.messages,
             'model': request.body.model,
@@ -1745,10 +1822,12 @@ async function sendChutesRequest(request, response) {
             'top_k': request.body.top_k > 0 ? request.body.top_k : undefined,
             'seed': request.body.seed,
             'stop': request.body.stop,
-            'reasoning_effort': request.body.reasoning_effort,
             'logit_bias': request.body.logit_bias,
             ...bodyParams,
         };
+
+        // SillyBunny: enforce shared sampling policy and capability constraints on direct aggregator payloads.
+        sanitizeOutboundChatRequest(requestBody, request.body);
 
         const config = {
             method: 'POST',
@@ -1932,10 +2011,16 @@ async function sendAzureOpenAIRequest(request, response) {
         apiRequestBody.logprobs = true;
     }
 
-    // Do not send reasoning effort to models which do not support it
-    apiRequestBody['reasoning_effort'] = OPENAI_REASONING_EFFORT_MODELS.includes(request.body.model)
-        ? toWireReasoningEffort(request.body.reasoning_effort)
-        : undefined;
+    // Do not send reasoning effort to models which do not support it, and never emit 'auto'
+    const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+    if (wireEffort !== undefined && OPENAI_REASONING_EFFORT_MODELS.includes(request.body.model)) {
+        apiRequestBody['reasoning_effort'] = wireEffort;
+    } else {
+        delete apiRequestBody['reasoning_effort'];
+    }
+
+    // SillyBunny: enforce shared sampling policy and capability constraints on Azure OpenAI payloads.
+    sanitizeOutboundChatRequest(apiRequestBody, request.body);
 
     const controller = new AbortController();
     abortOnRequestClose(request, controller, response);
@@ -2968,9 +3053,10 @@ async function sendOpenAIResponsesRequest(request, response) {
             userHandle: request.user?.profile?.handle,
         });
 
-        if (request.body.reasoning_effort) {
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
             requestBody.reasoning = {
-                effort: toWireReasoningEffort(request.body.reasoning_effort),
+                effort: wireEffort,
             };
         }
 
@@ -2980,17 +3066,8 @@ async function sendOpenAIResponsesRequest(request, response) {
             };
         }
 
-        // Model-specific parameter cleanup (mirrors frontend logic in createGenerationParameters)
-        const model = request.body.model || '';
-        if (/^(o1|o3|o4)/.test(model)) {
-            delete requestBody.temperature;
-            delete requestBody.top_p;
-        } else if (/gpt-5/.test(model)) {
-            if (!/gpt-5-chat-latest/.test(model) && !/gpt-5\.\d/.test(model)) {
-                delete requestBody.temperature;
-                delete requestBody.top_p;
-            }
-        }
+        // SillyBunny: enforce shared sampling policy and capability constraints (preserving max_output_tokens).
+        sanitizeOutboundChatRequest(requestBody, request.body, { skipTokenKeySwap: true });
 
         const endpointUrl = new URL('responses', trimTrailingSlash(apiUrl) + '/').toString();
         const config = {
@@ -3462,7 +3539,8 @@ async function sendGeminiInteractionsRequest(request, response) {
         };
 
         // Gemini 4 and Gemini 3.6+ ignore custom sampling values and return deprecation warning headers.
-        if (/^gemini-4/.test(model) || /^gemini-3\.[6-9]/.test(model)) {
+        // SillyBunny: share Gemini no-sampling detection with capability policy and generateContent.
+        if (isGeminiNoSamplingModel(model)) {
             delete generationConfig.temperature;
             delete generationConfig.top_p;
         }
@@ -3606,31 +3684,6 @@ async function handleChatCompletionsGenerate(request, response) {
         // to the provider verbatim.
         applyReasoningEffortNormalization(request.body);
 
-        // SillyBunny: enforce upstream GPT-6 Astra and GPT-6.1 constraints before dispatch so profile overrides
-        // follow the same rules as the frontend builder.
-        if ([CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES, CHAT_COMPLETION_SOURCES.AZURE_OPENAI, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source)
-            && /gpt-(?:6-astra|6\.1-(?:sol|terra))/.test(request.body.model)) {
-            // A profile override can supply max_tokens after a preset set max_completion_tokens.
-            request.body.max_completion_tokens = request.body.max_tokens ?? request.body.max_completion_tokens;
-            delete request.body.max_tokens;
-            if (/gpt-(?:6-astra|6\.1-sol)/.test(request.body.model) || request.body.reasoning_effort !== 'none') {
-                for (const key of ['temperature', 'top_p', 'logprobs', 'top_logprobs']) {
-                    delete request.body[key];
-                }
-            }
-            if (/gpt-(?:6-astra|6\.1-sol)/.test(request.body.model)
-                && [CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)) {
-                for (const key of ['frequency_penalty', 'presence_penalty', 'logit_bias', 'stop']) {
-                    delete request.body[key];
-                }
-            }
-            if ([CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.AZURE_OPENAI].includes(request.body.chat_completion_source)
-                && /^gpt-(?:6-astra|6\.1-(?:sol|terra))/.test(request.body.model)) {
-                delete request.body.tools;
-                delete request.body.tool_choice;
-            }
-        }
-
         console.log(`[ChatCompletions] generate: type=${request.body.type} source=${request.body.chat_completion_source} model=${request.body.model} stream=${request.body.stream}`);
 
         const postProcessingType = request.body.custom_prompt_post_processing;
@@ -3771,8 +3824,9 @@ async function handleChatCompletionsGenerate(request, response) {
                 bodyParams['route'] = 'fallback';
             }
 
-            if (request.body.reasoning_effort) {
-                bodyParams['reasoning']['effort'] = request.body.reasoning_effort;
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (wireEffort !== undefined) {
+                bodyParams['reasoning']['effort'] = wireEffort;
             }
 
             if (request.body.verbosity) {
@@ -3832,8 +3886,9 @@ async function handleChatCompletionsGenerate(request, response) {
             apiUrl = API_PERPLEXITY;
             apiKey = readSecret(request.user.directories, SECRET_KEYS.PERPLEXITY);
             headers = {};
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
             bodyParams = {
-                reasoning_effort: request.body.reasoning_effort,
+                ...(wireEffort !== undefined ? { reasoning_effort: wireEffort } : {}),
             };
             request.body.messages = postProcessPrompt(request.body.messages, PROMPT_PROCESSING_TYPE.STRICT, getPromptNames(request));
             if (request.body.json_schema) {
@@ -3865,8 +3920,9 @@ async function handleChatCompletionsGenerate(request, response) {
             apiKey = readSecret(request.user.directories, SECRET_KEYS.FIREWORKS);
             headers = {};
             bodyParams = {};
-            if (request.body.reasoning_effort) {
-                bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (wireEffort !== undefined) {
+                bodyParams['reasoning_effort'] = wireEffort;
             }
             if (request.body.json_schema) {
                 bodyParams['response_format'] = {
@@ -3941,8 +3997,9 @@ async function handleChatCompletionsGenerate(request, response) {
             }
             // SillyBunny divergence: 'auto' is truthy but means "unset", and upstream shipped it as
             // a bare `"reasoning": {}`. Every real rung, 'none' included, goes through untouched.
-            if (request.body.reasoning_effort && request.body.reasoning_effort !== 'auto') {
-                bodyParams['reasoning'] = { effort: toWireReasoningEffort(request.body.reasoning_effort) };
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (wireEffort !== undefined) {
+                bodyParams['reasoning'] = { effort: wireEffort };
             }
 
             // SillyBunny: apply Claude system prompt and depth cache markers on NanoGPT.
@@ -3962,7 +4019,10 @@ async function handleChatCompletionsGenerate(request, response) {
                 seed: request.body.seed ?? Math.floor(Math.random() * 99999999),
             };
             if (!isAnonymous) {
-                bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+                const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+                if (wireEffort !== undefined) {
+                    bodyParams['reasoning_effort'] = wireEffort;
+                }
                 if (request.body.json_schema) {
                     bodyParams['response_format'] = {
                         type: 'json_schema',
@@ -3983,8 +4043,9 @@ async function handleChatCompletionsGenerate(request, response) {
             };
             // SillyBunny divergence: K3 always reasons and takes the depth from a top-level
             // reasoning_effort instead of the thinking object the older Kimi models use.
-            if (isKimiK3Model(request.body.model) && request.body.reasoning_effort && !['auto', 'none'].includes(request.body.reasoning_effort)) {
-                bodyParams['reasoning_effort'] = toWireReasoningEffort(request.body.reasoning_effort);
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (isKimiK3Model(request.body.model) && wireEffort !== undefined && wireEffort !== 'none') {
+                bodyParams['reasoning_effort'] = wireEffort;
             }
             request.body.json_schema
                 ? setJsonObjectFormat(bodyParams, request.body.messages, request.body.json_schema)
@@ -3993,8 +4054,9 @@ async function handleChatCompletionsGenerate(request, response) {
             apiUrl = API_COMETAPI;
             apiKey = readSecret(request.user.directories, SECRET_KEYS.COMETAPI);
             headers = {};
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
             bodyParams = {
-                reasoning_effort: request.body.reasoning_effort,
+                ...(wireEffort !== undefined ? { reasoning_effort: wireEffort } : {}),
             };
             throw new Error('This provider is temporarily disabled.');
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.ZAI) {
@@ -4012,8 +4074,9 @@ async function handleChatCompletionsGenerate(request, response) {
             };
             // SillyBunny divergence: Z.AI takes the reasoning depth alongside thinking.type from
             // GLM-5.2 onwards.
-            if (zaiSupportsReasoningEffort(request.body.model) && request.body.reasoning_effort && !['auto', 'none'].includes(request.body.reasoning_effort)) {
-                bodyParams['reasoning_effort'] = toWireReasoningEffort(request.body.reasoning_effort);
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (zaiSupportsReasoningEffort(request.body.model) && wireEffort !== undefined && wireEffort !== 'none') {
+                bodyParams['reasoning_effort'] = wireEffort;
             }
             if (request.body.json_schema) {
                 setJsonObjectFormat(bodyParams, request.body.messages, request.body.json_schema);
@@ -4053,8 +4116,9 @@ async function handleChatCompletionsGenerate(request, response) {
             apiKey = readSecret(request.user.directories, SECRET_KEYS.LINKAPI, request.body.secret_id);
             headers = {};
             bodyParams = {};
-            if (request.body.reasoning_effort && request.body.reasoning_effort !== 'none') {
-                bodyParams['reasoning_effort'] = toWireReasoningEffort(request.body.reasoning_effort);
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (wireEffort !== undefined && wireEffort !== 'none') {
+                bodyParams['reasoning_effort'] = wireEffort;
             }
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.KOBOLDCPP) {
             // SillyBunny: KoboldCpp's own Chat Completions API. Its key, when one is saved, is in the headers.
@@ -4082,11 +4146,12 @@ async function handleChatCompletionsGenerate(request, response) {
         // A few of OpenAIs reasoning models support reasoning effort
         const shouldUseDefaultOpenAiReasoningEffort = request.body.chat_completion_source !== CHAT_COMPLETION_SOURCES.CUSTOM
             || !hasCustomReasoningParamConfig(request.body);
-        if (request.body.reasoning_effort
+        const defaultWireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (defaultWireEffort !== undefined
             && shouldUseDefaultOpenAiReasoningEffort
             && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)
             && OPENAI_REASONING_EFFORT_MODELS.includes(request.body.model)) {
-            bodyParams['reasoning_effort'] = toWireReasoningEffort(request.body.reasoning_effort);
+            bodyParams['reasoning_effort'] = defaultWireEffort;
         }
 
         if (request.body.verbosity && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)) {
@@ -4161,19 +4226,12 @@ async function handleChatCompletionsGenerate(request, response) {
             ...bodyParams,
         };
 
-        // LinkAPI relays Grok verbatim, so penalty samplers reach a reasoning model and error the
-        // request. Stripped here rather than frontend-side to also cover requests that skip the frontend builder.
-        if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.LINKAPI) {
-            applyGrokModelParameterConstraints(requestBody);
-        }
+        // SillyBunny: enforce shared sampling policy and model capability constraints across all OpenAI-compatible routes.
+        sanitizeOutboundChatRequest(requestBody, request.body);
 
         const isKimiK3Request = !isTextCompletion
             && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.MOONSHOT, CHAT_COMPLETION_SOURCES.NANOGPT, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source)
             && isKimiK3Model(requestBody.model);
-
-        if (isKimiK3Request) {
-            applyKimiK3ModelParameterConstraints(requestBody);
-        }
 
         // SillyBunny: Claude models that require adaptive thinking reject legacy thinking types supplied by Custom endpoint settings.
         if (!isTextCompletion && request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
