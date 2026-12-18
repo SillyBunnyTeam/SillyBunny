@@ -132,6 +132,10 @@ export async function openRoleplayTranscript(page, baseURL, { theme = 'Libadwait
     await expect(page.locator('#chat > .mes[tabindex="0"]')).toHaveCount(1);
     // The Tab stop is on the newest message once the whole chat has been drawn, and a chat drawn in several frames moves it there late.
     await expect(page.locator('#chat > .mes[mesid]').last()).toHaveAttribute('tabindex', '0');
+    // getChat() focuses the composer once, a fixed time after the chat loaded, unless a touch device or a text field holds the focus.
+    // A Tab or Shift+Tab that left the composer before that moment is undone by it, so the walk would start again from the composer.
+    const takesFocus = await page.evaluate(async () => !(await import('/scripts/sillybunny-editor/touch-focus.js')).avoidsAutoTextFocus());
+    if (takesFocus) await expect(page.locator('#send_textarea')).toBeFocused();
 }
 
 /**

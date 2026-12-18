@@ -47,8 +47,8 @@
 ## A box read while a list editor's detail slides
 
 - **Rule:** After a row opens the detail of a list editor, wait until `.sb-list-editor__detail--travelling` is gone before you read the boxes of its header (`toHaveCount(0)`). Do not poll a coordinate against a threshold.
-- **Why:** The detail keeps that class while its spring runs. Its header still moves when the coordinate passes a threshold, so two reads in a row differ by pixels.
-- **Guard:** `tests/e2e/editors/persona-editor.e2e.js` (`the editor header holds Save and the menu at 320px…`)
+- **Why:** The detail keeps that class while its spring runs. Its header still moves when the coordinate passes a threshold, so two reads differ by pixels, and under load both can fall in one frame and agree.
+- **Guard:** `tests/e2e/editors/persona-editor.e2e.js` (`the editor header holds Save and the menu at 320px…`), `tests/e2e/editors/prompt-editor-frame.e2e.js`
 
 ## A toast container glides by a transition of its own
 

@@ -36,7 +36,7 @@
 
 - **Rule:** After a spec loads a chat, wait for a page timer with `debounce_timeout.short` (`waitForComposerFocusStep()` in `tests/e2e/art/greeting-art.e2e.js`) before it focuses a control or presses a key, unless `avoidsAutoTextFocus()` is true. Before it scrolls, turn the wheel over `#chat`.
 - **Why:** The app focuses the composer a debounce after each load, and a chat from Home loads twice, so a focus can come when the composer has it. It takes Enter from buttons.
-- **Guard:** partial: `tests/e2e/art/greeting-art.e2e.js`; `seedChat` in `tests/e2e/mobile/action-menu-viewport.e2e.js` waits for the composer focus only.
+- **Guard:** partial: `tests/e2e/art/greeting-art.e2e.js`; `seedChat` in `tests/e2e/mobile/action-menu-viewport.e2e.js` waits for the composer focus only; `openRoleplayTranscript` in `tests/support/helpers/transcript.js` waits for it where the device takes it.
 
 ## A blur that the app undoes
 
