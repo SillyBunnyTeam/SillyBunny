@@ -127,7 +127,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (8): toast rules, timeouts, toastr calls, colours
 - [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (9): page frame, scrollbars, one switch, search index, document Escape
 - [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (19): adopted controls, hover text, extension rows, sprites
-- [Lists, row handlers and editors](lessons/lists-and-editors.md) (18): row handlers, keyboard moves, key guards of selection lists, editor headers
+- [Lists, row handlers and editors](lessons/lists-and-editors.md) (19): row handlers, keyboard moves, key guards of selection lists, editor headers
 - [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (7): names that hold visible text, row roles, descriptions
 - [Label, copy and button-form checks](lessons/copy-and-label-checks.md) (8): label checker, locale keys, placeholders, button forms
 - [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) (13): patches, landing replies, deleted targets, automatic messages
