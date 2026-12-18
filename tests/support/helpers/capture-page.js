@@ -590,7 +590,7 @@ export const waitForScrollerStable = scroller => scroller.evaluate(element => ne
  * them for a person who asked for less motion: `reduced-motion` on the body, which `prefersReducedMotion()` reads, so every figure
  * puts its neutral picture back. That class also stops every animation and transition of the page (`sillybunny-theme.css`), which
  * removes the end state of one that fills forwards, so it is applied only where it is needed: when a figure of the art player is
- * in the window and nothing covers it, and never for an overlay (the window behind it is not compared), nor when the capture
+ * in the window and something of it is not covered, and never for an overlay (the window behind it is not compared), nor when the capture
  * is of the reduced-motion variant (the page holds it already). `mode` is `auto` (that rule), `always` (every capture) or `off`
  * (never), the last two for finding out what the hold changes.
  * Waits until no figure plays. Returns whether it held, a note if the wait stopped at its limit, and `release`, which takes the class off again.
@@ -612,8 +612,11 @@ export async function holdArtStill(page, { overlay = false, reducedMotionVariant
             if (box.width === 0 || box.height === 0 || box.bottom <= 0 || box.right <= 0 || box.top >= innerHeight || box.left >= innerWidth) {
                 return false;
             }
-            const top = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, box.left + box.width / 2)), Math.min(innerHeight - 1, Math.max(0, box.top + box.height / 2)));
-            return Boolean(top) && figure.contains(top);
+            // A popover can cover the middle of a figure and leave the rest of it on show, so nine points of the box are tried.
+            return [0.1, 0.5, 0.9].some(across => [0.1, 0.5, 0.9].some((down) => {
+                const top = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, box.left + box.width * across)), Math.min(innerHeight - 1, Math.max(0, box.top + box.height * down)));
+                return Boolean(top) && figure.contains(top);
+            }));
         });
         if (!shown && !always) {
             return false;

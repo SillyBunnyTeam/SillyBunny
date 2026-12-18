@@ -15,7 +15,7 @@ If you'd like to mark a place that you can return to later, select **Create chec
 
 In Conversation:
 
-1. Open the menu of a message.
+1. Open a message's menu.
 2. Select **Branch From Here**. SillyBunny opens the new chat inside the same conversation, and the character keeps its memory of what came before.
 
 ## Troubleshooting

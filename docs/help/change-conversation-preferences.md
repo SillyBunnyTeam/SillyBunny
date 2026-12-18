@@ -6,7 +6,7 @@ Inside Conversation mode, the **Preferences** page holds settings that apply to 
 
 ## Steps
 
-1. In the header of the conversation list, open **Main Menu**.
+1. In the conversation list's header, open **Main Menu**.
 2. Select **Preferences**.
 3. Change a setting. The table below shows what each group holds.
 
@@ -25,5 +25,5 @@ As a tip: a dedicated **Connection Profile** here is worth setting up. It lets y
 ## Troubleshooting
 
 - If you notice that characters never message you first, check your **Status**. **Do Not Disturb** and **Invisible** stop them from messaging you first.
-- Please note that you won't find a setting here for the length of a reply. The response length directly follows your connection profile and its preset.
+- Please note that you won't find a setting for reply length here. The response length directly follows your connection profile and its preset.
 - If you turn off **Use Lorebooks**, none of your conversations can use a character's connected lorebook.

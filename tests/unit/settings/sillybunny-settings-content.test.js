@@ -226,6 +226,24 @@ describe('flattening settings drawers', () => {
         top: element.classList.contains(SB_FLAT_SECTION_TOP_CLASS),
     });
 
+    test('the heading of a flattened drawer is no control, whether the keyboard and accessibility passes marked the toggle before or after', () => {
+        const root = document.createElement('div');
+        const marked = drawer('marked');
+        const toggle = marked.querySelector('.inline-drawer-toggle');
+        toggle.classList.add('interactable');
+        toggle.setAttribute('tabindex', '0');
+        toggle.setAttribute('role', 'button');
+        toggle.setAttribute('aria-expanded', 'false');
+        root.append(marked);
+
+        flattenNestedSettingsDrawers(root, { includeTopLevel: true });
+
+        expect(toggle.className).toBe('sb-settings-flat-header');
+        expect(toggle.hasAttribute('tabindex')).toBe(false);
+        expect(toggle.hasAttribute('role')).toBe(false);
+        expect(toggle.hasAttribute('aria-expanded')).toBe(false);
+    });
+
     test('a drawer inside another one is a subsection when both exist on the first run', () => {
         const root = document.createElement('div');
         const outer = drawer('outer');

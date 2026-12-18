@@ -13,7 +13,7 @@ You'll need to connect to a model first. Each agent sends its own requests to a 
 1. Open **Backend ▸ Agents**.
 2. Make sure that **Agents On** is on. This switch controls all of your agents at once.
 3. If your list is empty, select **Add Agent**, then select **New Agent From Template…**. Feel free to pick any template from the ones that we bundle.
-4. Turn on the switch on the row of each agent that you want.
+4. For each agent you want to enable, turn on the switch on its row.
 
 The header shows how many agents you have on, and how many tokens they add to your prompt.
 

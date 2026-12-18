@@ -1,6 +1,6 @@
 # Testing: dialogs, motion and notifications
 
-**Read this when you change:** `tests/support/helpers/dialog-pages.js`, `tests/support/helpers/toasts.js`, `tests/support/helpers/toast-theme-colours.js`, `tests/support/helpers/dialog-opening.js`, `tests/support/helpers/first-paint-probe.js`, `tests/e2e/home/welcome-transitions.e2e.js`, `tests/e2e/*/toast-*.e2e.js`, `tests/e2e/home/splash.e2e.js`, `tests/e2e/extensions/in-chat-agents-editor.e2e.js`, `tests/e2e/chat/chat-column-resize.e2e.js`, `tests/e2e/conversation/conversation-emoji-chooser.e2e.js`.
+**Read this when you change:** `tests/support/helpers/dialog-pages.js`, `tests/support/helpers/toasts.js`, `tests/support/helpers/toast-theme-colours.js`, `tests/support/helpers/dialog-opening.js`, `tests/support/helpers/first-paint-probe.js`, `tests/e2e/home/welcome-transitions.e2e.js`, `tests/e2e/*/toast-*.e2e.js`, `tests/e2e/home/splash.e2e.js`, `tests/e2e/extensions/in-chat-agents-editor.e2e.js`, `tests/e2e/chat/chat-column-resize.e2e.js`, `tests/e2e/conversation/conversation-emoji-chooser.e2e.js`, `tests/e2e/dialogs/sillybunny-dialog-frame.e2e.js`.
 
 ## A message in front of the control
 
@@ -96,10 +96,16 @@
 
 - **Rule:** Before a spec reads a box of a dialog or sheet that opened, wait for the `finished` promise of each finite animation in it, as well as for `playState` (`dialogSettled()` in `tests/e2e/dialogs/toast-over-dialog.e2e.js`).
 - **Why:** WebKit reports a slide as `finished` while the sheet still has the transform of its last frame. The page drops that transform when `finished` resolves, so an earlier read is off by pixels.
-- **Guard:** `tests/e2e/dialogs/toast-over-dialog.e2e.js` (`a tall sheet with an action row…`)
+- **Guard:** `tests/e2e/dialogs/toast-over-dialog.e2e.js` (`a tall sheet with an action row…`), `tests/e2e/conversation/conversation-emoji-chooser.e2e.js` (`the chooser is a bottom sheet…`)
 
 ## A sheet that is closing is still in the DOM
 
 - **Rule:** When a spec closes a sheet and then opens another that a shared selector names, wait for the first to leave the DOM (`toHaveCount(0)`) before the next `toBeVisible()`.
 - **Why:** A closing sheet stays in the DOM, `inert` and `hidden`, until its exit animation ends, so a selector such as `.sb-action-sheet:has(.sb-emoji-chooser)` names two elements and the strict-mode check fails at once.
 - **Guard:** partial: `tests/e2e/conversation/conversation-emoji-chooser.e2e.js` (`falls back to the "+" menu…`); another spec that reopens a sheet is not found.
+
+## A frame sample cannot wait for a short window of a motion
+
+- **Rule:** To act while a motion is near its end, or after one of its parts has ended, `pause()` the motions and set `currentTime`. Pause the motions that the action starts in a wrapper of `Element.prototype.animate`, and release them in a frame that saw the state.
+- **Why:** A starved WebKit page draws frames further apart than the window, so no sample lands in it.
+- **Guard:** `tests/e2e/dialogs/sillybunny-dialog-frame.e2e.js` (`a height motion that outlasts the slide…`)

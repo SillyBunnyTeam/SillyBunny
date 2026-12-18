@@ -125,9 +125,9 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) (16): Popup adapters, dialog pages, Window rows, a disabled opener
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (9): popovers, pickers, glyph boxes, context-menu key, secondary click, clicks that a control stops, a press on a popover trigger, arrow keys
 - [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (8): toast rules, timeouts, toastr calls, colours
-- [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (8): page frame, scrollbars, one switch, search index, document Escape
+- [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (9): page frame, scrollbars, one switch, search index, document Escape
 - [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (19): adopted controls, hover text, extension rows, sprites
-- [Lists, row handlers and editors](lessons/lists-and-editors.md) (17): row handlers, keyboard moves, editor headers
+- [Lists, row handlers and editors](lessons/lists-and-editors.md) (18): row handlers, keyboard moves, editor headers
 - [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (7): names that hold visible text, row roles, descriptions
 - [Label, copy and button-form checks](lessons/copy-and-label-checks.md) (8): label checker, locale keys, placeholders, button forms
 - [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) (13): patches, landing replies, deleted targets, automatic messages
@@ -143,7 +143,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
 - [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (19): route harnesses, git, servers, Windows, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
-- [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (16): opt-in audits, surface registry, probes
+- [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (17): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests
-- [Testing: dialogs, motion and notifications](lessons/testing-dialogs-and-motion.md) (17): page slides, toasts, reduced motion
+- [Testing: dialogs, motion and notifications](lessons/testing-dialogs-and-motion.md) (18): page slides, toasts, reduced motion
 - [Testing: layout, art, Home and chat specs](lessons/testing-layout-art-and-chat-specs.md) (16): fit helpers, scale, art pictures, chat specs, a card menu read while Home replaces its cards

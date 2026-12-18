@@ -175,13 +175,18 @@ async function mockSprite(page) {
     await page.route('**/audit-expression-sprite.png', route => route.fulfill({ contentType: 'image/png', body: SPRITE_IMAGE }));
 }
 
-/** Keeps the expressions extension off its classifier, which would fetch a model, and sets the one sprite label that the mock serves. */
+/**
+ * Keeps the expressions extension off its classifier, which would fetch a model, and sets the one sprite label that the mock serves.
+ * It also turns off the jQuery effects: the extension swaps a sprite by fading a clone in over the old picture, and on a loaded
+ * machine that fade can stand still half way for good, which leaves the old, empty picture first in its holder.
+ */
 async function useMockedExpressions(page) {
     await page.waitForFunction(() => Boolean(window.SillyTavern.getContext().extensionSettings.expressions));
     await page.evaluate(() => {
         const settings = window.SillyTavern.getContext().extensionSettings.expressions;
         settings.api = 'none';
         settings.fallback_expression = 'caring';
+        window.$.fx.off = true;
     });
 }
 

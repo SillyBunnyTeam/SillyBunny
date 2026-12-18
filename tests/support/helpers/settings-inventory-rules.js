@@ -45,6 +45,7 @@ const IGNORED_PATHS = Object.freeze([
     { path: /^accountStorage\.WelcomePage_GettingStarted$/, reason: 'the Getting Started checklist marks a step done when a connection or a preset changes' },
     { path: /^accountStorage\.StoryStringValidationCache$/, reason: 'a cache of the story string check, written when a context template is read' },
     { path: /^accountStorage\.WINavOpened$/, reason: 'remembers that the World Info panel was opened' },
+    { path: /^extension_settings\.note\.default(?:Depth|Interval|Position|Role)$/, reason: 'the Author\'s Note writes these defaults the first time it loads its settings, and the first save after that carries them, whichever control was changed' },
 ]);
 
 /**
