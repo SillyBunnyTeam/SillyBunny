@@ -96,7 +96,7 @@
 
 - **Rule:** Before a spec reads a box of a dialog or sheet that opened, wait for the `finished` promise of each finite animation in it, as well as for `playState` (`dialogSettled()` in `tests/e2e/dialogs/toast-over-dialog.e2e.js`).
 - **Why:** WebKit reports a slide as `finished` while the sheet still has the transform of its last frame. The page drops that transform when `finished` resolves, so an earlier read is off by pixels.
-- **Guard:** `tests/e2e/dialogs/toast-over-dialog.e2e.js` (`a tall sheet with an action row…`)
+- **Guard:** `tests/e2e/dialogs/toast-over-dialog.e2e.js` (`a tall sheet with an action row…`), `tests/e2e/conversation/conversation-emoji-chooser.e2e.js` (`the chooser is a bottom sheet…`)
 
 ## A sheet that is closing is still in the DOM
 
