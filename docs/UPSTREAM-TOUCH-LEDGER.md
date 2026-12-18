@@ -5029,6 +5029,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-16, staging merge round 2. |
 | Owner | Prompt assembly integrator. |
 
+### `public/script.js` - Roleplay composer and message edit drafts kept in `sessionStorage`
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`messageEdit` (`draftText` option); import of `createDeferredModule`; the `wakeRoleplayDrafts` block in the `jQuery(async function ()` ready handler] |
+| Area | Roleplay composer text and unsaved inline message edits across a reload of the tab. |
+| Divergence reason | Upstream keeps one composer text for the account in `localStorage`, shared by all tabs, and no edit. SillyBunny also keeps a text for each chat in `sessionStorage` and the unsaved edit, and gives them back. A restored edit opens without focus, so the phone keyboard stays closed. |
+| Target seam | `public/scripts/sillybunny-roleplay-drafts.js` (`startRoleplayDrafts`); `public/scripts/sillybunny-roleplay-draft-store.js` (`createDraftStore`). |
+| Adapter shape | `messageEdit(id, { draftText })` shows `draftText` in place of the message text and skips the focus and caret lines when it is set. The ready handler holds an `input` listener and a `CHAT_CHANGED` listener that load the module through `createDeferredModule` on the first input in `#send_textarea` or `.edit_textarea`, or when `sb_roleplay_drafts` exists. |
+| Protecting tests | `tests/unit/chat/sillybunny-roleplay-draft-store.test.js` (caps, throttle, no write when unchanged); `tests/e2e/chat/roleplay-drafts.e2e.js` (restore after a reload, upstream's text kept, gone after send, save, cancel and a changed message, desktop and phone, three engines). |
+| Validation | 2026-12-18: root and `tests/` lint, the draft unit test, `tests/e2e/chat/roleplay-drafts.e2e.js` in Chromium, WebKit and Firefox, `npm run check:frontend-budgets`. |
+| Rollback path | Remove the import and the `wakeRoleplayDrafts` block, restore `messageEdit` to one parameter with its unconditional focus, and delete the two modules and their tests. The key `sb_roleplay_drafts` then goes unread and ends with the tab. |
+| Last reviewed | 2026-12-18, `feat/roleplay-composer-drafts`. |
+| Owner | Chat composer integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
