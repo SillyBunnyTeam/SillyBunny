@@ -91,10 +91,11 @@ The sections "Rules" to "Check the Result" are the procedure. The last section, 
 
    Then regenerate the upstream template fixture from `refs/remotes/upstream/release` in `tests/`, and commit it: `WRITE_UPSTREAM_TEMPLATE_FIXTURE=1 npm run test:unit -- upstream-template-compatibility`.
 
-6. If the tag is a new SillyTavern minor version, add an entry to `public/scripts/sillybunny-version-map.js` under the SillyBunny top-level version number (for example, `2` for v2.x, nested by the second number `0` for v2.0). Update `tests/unit/home/sillybunny-version-map.test.js` to match. The map tells extensions which SillyTavern version SillyBunny matches.
-7. Update the ledger entries that your conflict work changed. Fill in "Validation" and "Last reviewed".
-8. Commit the merge. In the message, say which side you kept for each conflicted file.
-9. Open the PR into `staging` with a `sync:` title.
+6. Upstream's test files have been moved and are now listed in `movedFrom` in `tests/support/fixtures/upstream-marker-baseline.json`. When git reports a modify/delete conflict on one of those upstream paths, apply upstream's change to the moved file and delete the old path. Place a new upstream test in `tests/unit/<area>/` or `tests/e2e/<area>/` and add it to `movedFrom`; a new file in `tests/frontend/` stays there. Then set the commit and the file list in `tests/support/fixtures/upstream-frontend-files.json` to the new tag.
+7. If the tag is a new SillyTavern minor version, add an entry to `public/scripts/sillybunny-version-map.js` under the SillyBunny top-level version number (for example, `2` for v2.x, nested by the second number `0` for v2.0). Update `tests/unit/home/sillybunny-version-map.test.js` to match. The map tells extensions which SillyTavern version SillyBunny matches.
+8. Update the ledger entries that your conflict work changed. Fill in "Validation" and "Last reviewed".
+9. Commit the merge. In the message, say which side you kept for each conflicted file.
+10. Open the PR into `staging` with a `sync:` title.
 
 ---
 
