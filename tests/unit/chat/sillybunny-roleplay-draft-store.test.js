@@ -10,10 +10,8 @@ const LIMITS = { entries: 24, characters: 200_000 };
 
 const stored = () => JSON.parse(sessionStorage.getItem(STORAGE_KEY));
 
-/** A store over the real sessionStorage of jsdom, with the setItem calls counted. */
-function openStore() {
-    return createDraftStore();
-}
+/** The store of the next page of the tab, which reads the real sessionStorage of jsdom. */
+const openStore = (account = 'user-a') => createDraftStore({ account: () => account });
 
 let setItem;
 
@@ -81,6 +79,19 @@ describe('a stored draft', () => {
     });
 });
 
+describe('a tab that another account logs in to', () => {
+    test('gives it none of the drafts, and drops them from the storage', () => {
+        const store = openStore('user-a');
+        store.set('composer', 'chat', { text: 'of the first account' });
+        store.flush();
+
+        const next = openStore('user-b');
+
+        expect(next.get('composer', 'chat')).toBeNull();
+        expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    });
+});
+
 describe('the writes', () => {
     test('wait for the delay, and many changes in that time are one write of the last one', () => {
         const store = openStore();
@@ -93,6 +104,20 @@ describe('the writes', () => {
 
         expect(setItem).toHaveBeenCalledTimes(1);
         expect(stored().entries[0].text).toBe('hello');
+    });
+
+    test('come once in the delay while the user types on: a key does not put the write off', () => {
+        const store = openStore();
+        store.set('composer', 'chat', { text: 'h' });
+        jest.advanceTimersByTime(WRITE_DELAY_MS - 1);
+        store.set('composer', 'chat', { text: 'he' });
+        jest.advanceTimersByTime(1);
+        expect(stored().entries[0].text).toBe('he');
+
+        store.set('composer', 'chat', { text: 'hel' });
+        jest.advanceTimersByTime(WRITE_DELAY_MS);
+        expect(stored().entries[0].text).toBe('hel');
+        expect(setItem).toHaveBeenCalledTimes(2);
     });
 
     test('do not happen when the text did not change', () => {
@@ -187,6 +212,17 @@ describe('the limits', () => {
         expect(sessionStorage.getItem(STORAGE_KEY).length).toBeLessThanOrEqual(LIMITS.characters);
         expect(store.get('composer', 'first')).toBeNull();
         expect(store.get('composer', 'fourth')).not.toBeNull();
+    });
+
+    test('drop a draft that is larger than the whole cap, and keep the others', () => {
+        const store = openStore();
+        store.set('composer', 'first', { text: 'small' });
+        store.set('edit', 'first', { text: 'small edit', mes: 1 });
+        // The cap counts the stored JSON, where a line break takes two characters.
+        store.set('composer', 'second', { text: '\n'.repeat(LIMITS.characters / 2) + 'x' });
+        store.flush();
+
+        expect(stored().entries.map(entry => entry.text)).toEqual(['small', 'small edit']);
     });
 
     test('store no draft that is larger than the whole cap, rather than a cut one, and drop its earlier text', () => {

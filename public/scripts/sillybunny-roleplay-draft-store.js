@@ -2,17 +2,18 @@
  * Drafts of the Roleplay composer and of an inline message edit, kept in `sessionStorage` so that a reload of the tab
  * (a killed renderer, a discarded tab, a server restart) gives them back. They never leave the browser.
  *
- * A draft is one entry for each kind and chat. The storage holds a bounded number of entries and characters: when a
- * write would exceed a cap, the entry that was set longest ago goes first. A change is written after a short delay, so
- * typing does not write on every key, and a write that would store what the storage holds already is skipped.
+ * A draft is one entry for each kind and chat. The storage holds the drafts of one account, and a bounded number of entries
+ * and characters: when a write would exceed a cap, the entry that was set longest ago goes first. The first change starts a
+ * short delay, and the write after it takes the later changes too, so typing does not write on every key. A write that
+ * would store what the storage holds already is skipped.
  */
 
 const STORAGE_KEY = 'sb_roleplay_drafts';
 
-/** How long a change waits for the next one before it is written. */
+/** How long after the first unwritten change the store writes. */
 const WRITE_DELAY_MS = 1000;
 
-/** The most entries and the most characters of the stored JSON. A text that alone is over the second cap is not kept. */
+/** The most entries, and the most characters of the stored JSON. An entry that is over the second cap by itself is not kept. */
 const LIMITS = Object.freeze({ entries: 24, characters: 200_000 });
 
 const VERSION = 1;
@@ -22,8 +23,9 @@ const VERSION = 1;
  * @property {string} kind What the draft belongs to: `composer` or `edit`.
  * @property {string} chat The chat that it belongs to.
  * @property {string} text
- * @property {number} [mes] The message of an edit.
- * @property {string} [base] The fingerprint of the message text that the edit started from.
+ * @property {number} [mes] The id of the message of an edit.
+ * @property {string} [identity] The identity of that message, which stays when its id changes.
+ * @property {string} [base] The hash of the message text that the edit started from.
  */
 
 /**
@@ -33,15 +35,15 @@ const VERSION = 1;
 function isDraft(value) {
     const draft = /** @type {Record<string, unknown>|null} */ (value);
     return Boolean(draft) && typeof draft === 'object'
-        && typeof draft.kind === 'string' && typeof draft.chat === 'string' && typeof draft.text === 'string'
-        && (draft.mes === undefined || typeof draft.mes === 'number')
-        && (draft.base === undefined || typeof draft.base === 'string');
+        && typeof draft.kind === 'string' && typeof draft.chat === 'string' && typeof draft.text === 'string';
 }
 
 /**
- * @param {() => Storage} [storage] Read on each use: the storage can be blocked, and then reading it throws.
+ * @param {object} options
+ * @param {() => string} options.account The account that the drafts belong to. Another account can log in in the same tab.
+ * @param {() => Storage} [options.storage] Read on each use: the storage can be blocked, and then reading it throws.
  */
-export function createDraftStore({ storage = () => globalThis.sessionStorage } = {}) {
+export function createDraftStore({ account, storage = () => globalThis.sessionStorage }) {
     /** Oldest first: a draft that is set again moves to the end. @type {Draft[]|null} */
     let entries = null;
     let changed = false;
@@ -58,8 +60,11 @@ export function createDraftStore({ storage = () => globalThis.sessionStorage } =
         try {
             held = storage().getItem(STORAGE_KEY);
             const stored = JSON.parse(held);
-            if (stored?.v === VERSION && Array.isArray(stored.entries)) {
+            if (stored?.v === VERSION && stored.account === account() && Array.isArray(stored.entries)) {
                 entries = stored.entries.filter(entry => isDraft(entry) && entry.text.trim());
+            } else if (held !== null) {
+                storage().removeItem(STORAGE_KEY);
+                held = null;
             }
         } catch {
             // Blocked or not JSON: the page starts with no drafts.
@@ -67,17 +72,17 @@ export function createDraftStore({ storage = () => globalThis.sessionStorage } =
         return entries;
     }
 
+    const toJson = drafts => JSON.stringify({ v: VERSION, account: account(), entries: drafts });
+
     function serialize() {
-        const list = load();
-        while (list.length > LIMITS.entries) {
-            list.shift();
-        }
-        while (list.length) {
-            const json = JSON.stringify({ v: VERSION, entries: list });
+        // An entry that cannot fit goes first, so that it does not push out the others.
+        entries = load().filter(entry => toJson([entry]).length <= LIMITS.characters).slice(-LIMITS.entries);
+        while (entries.length) {
+            const json = toJson(entries);
             if (json.length <= LIMITS.characters) {
                 return json;
             }
-            list.shift();
+            entries.shift();
         }
         return null;
     }
@@ -144,22 +149,18 @@ export function createDraftStore({ storage = () => globalThis.sessionStorage } =
          * Sets the draft of a kind and chat. Text with nothing but blanks removes it.
          * @param {string} kind
          * @param {string} chat
-         * @param {{ text: string, mes?: number, base?: string }} fields
+         * @param {Omit<Draft, 'kind' | 'chat'>} fields
          */
-        set(kind, chat, { text, mes, base }) {
-            if (!text.trim()) {
+        set(kind, chat, fields) {
+            if (!fields.text.trim()) {
                 remove(kind, chat);
                 return;
             }
             const index = find(kind, chat);
-            const earlier = load()[index];
-            if (earlier && earlier.text === text && earlier.mes === mes && earlier.base === base) {
-                return;
-            }
             if (index !== -1) {
                 load().splice(index, 1);
             }
-            load().push({ kind, chat, text, ...(mes === undefined ? {} : { mes }), ...(base === undefined ? {} : { base }) });
+            load().push({ ...fields, kind, chat });
             schedule();
         },
 

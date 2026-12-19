@@ -21,6 +21,7 @@ import { selected_group } from './group-chats.js';
 import { createDraftStore } from './sillybunny-roleplay-draft-store.js';
 import { power_user } from './power-user.js';
 import { isTemporaryChat } from './sillybunny-temporary-chat-state.js';
+import { getCurrentUserHandle } from './user.js';
 import { trimSpaces } from './utils.js';
 
 const COMPOSER_ID = 'send_textarea';
@@ -30,7 +31,7 @@ const EDIT = 'edit';
 /** How many pages of older messages a restore may render to reach the message of an edit. */
 const MAX_OLDER_PAGES = 100;
 
-const store = createDraftStore();
+const store = createDraftStore({ account: getCurrentUserHandle });
 
 /** The chat that the composer belongs to now, empty when the open chat keeps no drafts (no chat, a temporary chat). */
 let owner = '';
