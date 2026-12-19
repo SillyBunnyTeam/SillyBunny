@@ -88,9 +88,9 @@
 
 ## A rename over an existing file on Windows
 
-- **Rule:** Move a finished temporary file over an existing one as `movePartialFileIntoPlace()` in `src/import-partial-files.js` does: retry `EPERM`, `EBUSY` and `EACCES` on Windows after short waits, and copy only the old file's permission bits where POSIX modes exist.
-- **Why:** A scanner or the indexer holds a just-closed file for a moment, so a bare `rename()` fails and an import stops part way, and the new file loses the old mode.
-- **Guard:** partial: `tests/unit/data/users-backup-zip-failures.test.js` (the ZIP import: a rename refused once and every time, the kept permission bits); no test finds a new bare `rename()` over an existing file.
+- **Rule:** Replace an existing file through `withWindowsRenameRetry()` in `src/import-partial-files.js`, and wrap a whole write-file-atomic call in it, as `writeMetadataIndex()` does. Where POSIX modes exist, copy only the old permission bits, as `movePartialFileIntoPlace()` does.
+- **Why:** On Windows, an open handle (an unlocked reader, a scanner) blocks a rename for a moment, so a bare `rename()` stops an import or loses a metadata batch; on POSIX, a plain rename drops the old mode.
+- **Guard:** partial: `tests/unit/data/users-backup-zip-failures.test.js` (ZIP import, permission bits), `tests/unit/data/image-metadata-windows-retry.test.js` (metadata index), `tests/unit/data/import-partial-files.test.js` (retry limits); no test finds a new bare `rename()` over an existing file.
 
 ## Canonical paths on Windows volumes
 
