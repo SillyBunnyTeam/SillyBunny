@@ -14,6 +14,7 @@ const messageEdit = jest.fn(async (id, { draftText = null } = {}) => {
     document.querySelector(`.mes[mesid="${id}"]`).append(editor);
 });
 const showMoreMessages = jest.fn(async () => {});
+const autoFitSendTextAreaDebounced = jest.fn();
 
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: app.characters,
@@ -30,7 +31,7 @@ await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
 }));
 await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({ selected_group: null }));
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: powerUser }));
-await jest.unstable_mockModule('../../../public/scripts/RossAscends-mods.js', () => ({ autoFitSendTextAreaDebounced: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/RossAscends-mods.js', () => ({ autoFitSendTextAreaDebounced }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-temporary-chat-state.js', () => ({ isTemporaryChat: () => app.temporary }));
 await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({ getCurrentUserHandle: () => app.account }));
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({
@@ -182,7 +183,7 @@ describe('a text that the user did not type in the open chat', () => {
 });
 
 describe('a restored text', () => {
-    test('comes without an input event, which would make upstream keep it as the text of the account', async () => {
+    test('comes without an input event, which would make upstream keep it as the text of the account, and the box still fits it', async () => {
         await openChat('Chat A');
         type('mine');
         await reload();
@@ -193,6 +194,7 @@ describe('a restored text', () => {
 
         expect(box().value).toBe('mine');
         expect(onInput).not.toHaveBeenCalled();
+        expect(autoFitSendTextAreaDebounced).toHaveBeenCalledTimes(1);
     });
 
     test('stays with its chat when nobody typed in it, also where the chat is open on the way to a new one', async () => {
