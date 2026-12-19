@@ -8244,7 +8244,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             jailbreak,
             charDepthPrompt,
             creatorNotes,
-        } = getCharacterCardFieldsLazy(); // SillyBunny: the lazy reader of the card fields is always defined, so it is called without a type check.
+        } = getCharacterCardFieldsLazy(); // SillyBunny: the lazy reader takes the place of upstream's getCharacterCardFields(), so a field that this turn does not read is not macro-substituted.
 
         // Depth prompt (character-specific A/N)
         removeDepthPrompts();
