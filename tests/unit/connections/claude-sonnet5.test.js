@@ -228,6 +228,48 @@ describe('Claude 5 backend request handling', () => {
         expect(body.top_k).toBeUndefined();
     });
 
+    test('applies claude_disable_top_p and claude_disable_temperature before limited-sampling mutual exclusion', async () => {
+        const getBody = captureClaudePayload();
+
+        const disableTopPRes = await makeRequest({
+            model: 'claude-sonnet-4-6',
+            temperature: 0.8,
+            top_p: 0.95,
+            claude_disable_top_p: true,
+        });
+        expect(disableTopPRes.status).toBe(200);
+        expect(getBody().temperature).toBe(0.8);
+        expect(getBody()).not.toHaveProperty('top_p');
+
+        const disableTempRes = await makeRequest({
+            model: 'claude-sonnet-4-6',
+            temperature: 0.8,
+            top_p: 1.0,
+            claude_disable_temperature: true,
+        });
+        expect(disableTempRes.status).toBe(200);
+        expect(getBody()).not.toHaveProperty('temperature');
+        expect(getBody().top_p).toBe(1.0);
+
+        const defaultTieRes = await makeRequest({
+            model: 'claude-sonnet-4-6',
+            temperature: 0.8,
+            top_p: 0.95,
+        });
+        expect(defaultTieRes.status).toBe(200);
+        expect(getBody()).not.toHaveProperty('temperature');
+        expect(getBody().top_p).toBe(0.95);
+    });
+
+    test.each(['claude-opus-4-7', 'claude-opus-4-8'])('%s omits temperature, top_p, and top_k on native Claude route', async (model) => {
+        const getBody = captureClaudePayload();
+        const res = await makeRequest({ model, reasoning_effort: 'none' });
+        expect(res.status).toBe(200);
+        expect(getBody()).not.toHaveProperty('temperature');
+        expect(getBody()).not.toHaveProperty('top_p');
+        expect(getBody()).not.toHaveProperty('top_k');
+    });
+
     test.each(currentClaude5Models)('%s with no reasoning_effort sends thinking.type disabled', async (model) => {
         const getBody = captureClaudePayload();
         const res = await makeRequest({ model });
@@ -261,6 +303,16 @@ describe('Claude 5 backend request handling', () => {
         expect(body.temperature).toBeUndefined();
         expect(body.top_p).toBeUndefined();
         expect(body.top_k).toBeUndefined();
+    });
+
+    test.each(['claude-fable-5', 'claude-opus-5', 'claude-sonnet-5', 'claude-haiku-5'])('%s with effort auto and include_reasoning sends adaptive thinking with summaries', async (model) => {
+        const getBody = captureClaudePayload();
+        const res = await makeRequest({ model, reasoning_effort: 'auto', include_reasoning: true });
+        expect(res.status).toBe(200);
+        const body = getBody();
+
+        expect(body.thinking).toEqual({ type: 'adaptive', display: 'summarized' });
+        expect(body.output_config?.effort).toBeUndefined();
     });
 
     test.each(currentClaude5Models)('%s with include_reasoning adds display:summarized to thinking', async (model) => {

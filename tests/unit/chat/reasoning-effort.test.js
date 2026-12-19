@@ -4,6 +4,7 @@ import {
     isKnownReasoningEffort,
     normalizeReasoningEffort,
     REASONING_EFFORT,
+    toOptionalWireReasoningEffort,
 } from '../../../src/reasoning-effort.js';
 
 describe('normalizeReasoningEffort', () => {
@@ -116,5 +117,21 @@ describe('applyReasoningEffortNormalization', () => {
         expect(() => applyReasoningEffortNormalization(null)).not.toThrow();
         expect(() => applyReasoningEffortNormalization(undefined)).not.toThrow();
         expect(() => applyReasoningEffortNormalization('body')).not.toThrow();
+    });
+});
+
+describe('toOptionalWireReasoningEffort', () => {
+    test('returns undefined for empty or auto values', () => {
+        for (const value of ['', '   ', 'auto', 'AUTO', null, undefined, 42]) {
+            expect(toOptionalWireReasoningEffort(value)).toBeUndefined();
+        }
+    });
+
+    test('maps min to minimal and preserves other wire values', () => {
+        expect(toOptionalWireReasoningEffort('min')).toBe('minimal');
+        expect(toOptionalWireReasoningEffort('none')).toBe('none');
+        expect(toOptionalWireReasoningEffort('low')).toBe('low');
+        expect(toOptionalWireReasoningEffort('high')).toBe('high');
+        expect(toOptionalWireReasoningEffort('UltraFast')).toBe('UltraFast');
     });
 });

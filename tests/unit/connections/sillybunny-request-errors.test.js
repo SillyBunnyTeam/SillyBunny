@@ -3,7 +3,7 @@
  */
 import { describe, expect, jest, test } from '@jest/globals';
 
-import { extractProviderMessage } from '../../../public/scripts/sillybunny-provider-message.js';
+import { extractProviderMessage, isProviderErrorPayload } from '../../../public/scripts/sillybunny-provider-message.js';
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, ''),
 }));
@@ -60,6 +60,48 @@ describe('extractProviderMessage', () => {
 
     test('stops at deeply nested bodies', () => {
         expect(extractProviderMessage({ error: { error: { error: { error: { error: { message: 'deep' } } } } } })).toBe('');
+    });
+});
+
+describe('isProviderErrorPayload', () => {
+    test.each([
+        ['Anthropic message_start frame', { type: 'message_start', message: { id: 'msg_01', type: 'message', role: 'assistant', content: [] } }],
+        ['Ollama streaming chunk object', { model: 'llama3', message: { role: 'assistant', content: 'hi' }, done: false }],
+        ['empty detail object', { detail: {} }],
+        ['empty detail array', { detail: [] }],
+        ['whitespace detail string', { detail: '   ' }],
+        ['whitespace message string', { message: '   ' }],
+        ['OpenAI streaming delta', { id: 'cmpl-1', choices: [{ delta: { content: 'hi' } }] }],
+        ['null', null],
+        ['primitive string', 'error'],
+    ])('returns false for %s', (_name, payload) => {
+        expect(isProviderErrorPayload(payload)).toBe(false);
+    });
+
+    test.each([
+        ['Anthropic error event', { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }],
+        ['empty error object', { error: {} }],
+        ['plain string error', { error: 'Provider unavailable' }],
+        ['non-empty message string', { message: 'Model is loading' }],
+        ['non-empty detail string', { detail: 'Not authenticated' }],
+        ['non-empty FastAPI detail array', { detail: [{ msg: 'Field required' }] }],
+        ['non-empty detail object', { detail: { error: { message: 'Quota exceeded' } } }],
+        ['Gemini array error payload', [{ error: { message: 'API key not valid' } }]],
+    ])('returns true for %s', (_name, payload) => {
+        expect(isProviderErrorPayload(payload)).toBe(true);
+    });
+
+    // Events of a real Claude stream, recorded through an Anthropic-format proxy, as the stream reader receives them.
+    test.each([
+        ['message_start', '{"type":"message_start","message":{"model":"claude-opus-4-6","id":"msg_011Ci9ugSXchrGpSwCbwBZZs","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":3,"cache_creation_input_tokens":12382,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":12382,"ephemeral_1h_input_tokens":0},"output_tokens":1,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}}'],
+        ['content_block_start', '{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""} }'],
+        ['ping', '{"type": "ping"}'],
+        ['content_block_delta', '{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" bland,"}      }'],
+        ['content_block_stop', '{"type":"content_block_stop","index":0     }'],
+        ['message_delta', '{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":3,"cache_creation_input_tokens":12382,"cache_read_input_tokens":0,"output_tokens":30}         }'],
+        ['message_stop', '{"type":"message_stop"      }'],
+    ])('returns false for the recorded %s event', (_name, data) => {
+        expect(isProviderErrorPayload(JSON.parse(data))).toBe(false);
     });
 });
 
