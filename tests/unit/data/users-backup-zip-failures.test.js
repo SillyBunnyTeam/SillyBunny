@@ -286,6 +286,20 @@ describe('POST /api/users/import-sillytavern/zip, a rename into place that the f
             expect(fs.readFileSync(memberFile('secrets.json'), 'utf8')).toBe('{"api_key_openai":"from the archive"}');
             expect(fs.statSync(memberFile('secrets.json')).mode & 0o777).toBe(0o600);
         });
+
+        test('replaces the file when the file system refuses to change a mode', async () => {
+            writeExistingChat();
+            const [errno, [, description]] = [...util.getSystemErrorMap()].find(([, [name]]) => name === 'EPERM');
+            spies.push(jest.spyOn(fs.promises, 'chmod').mockImplementation(async (target) => {
+                throw Object.assign(new Error(`EPERM: ${description}, chmod '${target}'`), { errno, code: 'EPERM', syscall: 'chmod', path: String(target) });
+            }));
+
+            const reply = await importZip(await createZip({ ...SETTINGS, [CHAT]: 'from the archive' }));
+
+            expect(reply).toMatchObject({ status: 200, body: { importedFiles: 2 } });
+            expect(fs.readFileSync(memberFile(CHAT), 'utf8')).toBe('from the archive');
+            expect(fs.readdirSync(path.dirname(memberFile(CHAT)))).toEqual([path.basename(CHAT)]);
+        });
     });
 });
 
