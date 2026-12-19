@@ -52,10 +52,8 @@ async function emit(name, ...args) {
     }
 }
 
-/** Loads the module into a page that has no chat open, as script.js does for a tab that holds a draft. */
-async function loadPage() {
-    document.body.innerHTML = '<div id="chat"></div><textarea id="send_textarea"></textarea>';
-    app.chatId = undefined;
+/** Loads the module, and starts it with the `input` that loaded it, as script.js does. */
+async function startModule(input) {
     for (const target of [document, window]) {
         const { addEventListener } = target;
         target.addEventListener = (...args) => {
@@ -63,9 +61,18 @@ async function loadPage() {
             addEventListener.apply(target, args);
         };
     }
-    (await import('../../../public/scripts/sillybunny-roleplay-drafts.js')).startRoleplayDrafts();
+    (await import('../../../public/scripts/sillybunny-roleplay-drafts.js')).startRoleplayDrafts(input);
     for (const target of [document, window]) {
         delete target.addEventListener;
+    }
+}
+
+/** A page that has no chat open. */
+async function loadPage({ start = true } = {}) {
+    document.body.innerHTML = '<div id="chat"></div><textarea id="send_textarea"></textarea>';
+    app.chatId = undefined;
+    if (start) {
+        await startModule();
     }
 }
 
@@ -352,9 +359,14 @@ describe('an unsaved message edit', () => {
         await emit('MESSAGE_DELETED', 2);
         expect(storedDrafts()).toEqual([['edit', 'Chat A', '*nods twice*']]);
 
-        app.chat.splice(1, 1);
-        edited.remove();
+        // The editor is not open yet when the restore still loads older messages.
+        editor().remove();
+        app.chat.shift();
         await emit('MESSAGE_DELETED', 1);
+        expect(storedDrafts()).toEqual([['edit', 'Chat A', '*nods twice*']]);
+
+        app.chat.length = 0;
+        await emit('MESSAGE_DELETED', 0);
         expect(storedDrafts()).toEqual([]);
     });
 
@@ -376,6 +388,17 @@ describe('an unsaved message edit', () => {
         document.getElementById('chat').append(...messages);
         await emit('MESSAGE_UPDATED', 1);
         await jest.advanceTimersByTimeAsync(0);
+        expect(storedDrafts()).toEqual([]);
+    });
+
+    test('is dropped by Cancel after its message was moved up, which sends no event', async () => {
+        await openChat('Chat A', { messages: [greeting, userNods] });
+        await editMessage(1, '*nods slowly*');
+
+        drawMessages([userNods, greeting]);
+        await emit('MESSAGE_UPDATED', 0);
+        await jest.advanceTimersByTimeAsync(0);
+
         expect(storedDrafts()).toEqual([]);
     });
 
@@ -441,7 +464,26 @@ describe('an unsaved message edit', () => {
             expect(messageEdit.mock.calls).toEqual([[1, { draftText: '*nods slowly*' }]]);
         });
 
-        test('is kept, and nothing loads in the other chat, when another chat opens meanwhile', async () => {
+        test.each([
+            ['its message is deleted', () => app.chat.splice(1, 1)],
+            ['the user opens another edit', () => messageEdit(6)],
+        ])('is not restored any more when %s meanwhile', async (_change, change) => {
+            let release;
+            const held = new Promise((resolve) => { release = resolve; });
+            await storeEdit();
+            showMoreMessages.mockImplementation(() => held);
+            await openChat('Chat A', { messages, from: 6 });
+
+            await change();
+            jest.clearAllMocks();
+            release();
+            await jest.runAllTimersAsync();
+
+            expect(showMoreMessages).not.toHaveBeenCalled();
+            expect(messageEdit).not.toHaveBeenCalled();
+        });
+
+        test('is kept, and nothing loads or opens in the other chat, when a branch with the same messages opens meanwhile', async () => {
             let release;
             const held = new Promise((resolve) => { release = resolve; });
             loadOlderMessages(() => held);
@@ -449,11 +491,12 @@ describe('an unsaved message edit', () => {
             await openChat('Chat A', { messages, from: 6 });
             showMoreMessages.mockClear();
 
-            await openChat('Chat B', { messages: [greeting] });
+            await openChat('Branch of chat A', { messages, from: 1 });
             release();
             await jest.runAllTimersAsync();
 
             expect(showMoreMessages).not.toHaveBeenCalled();
+            expect(messageEdit).not.toHaveBeenCalled();
             expect(storedDrafts()).toEqual([['edit', 'Chat A', '*nods slowly*']]);
         });
     });
@@ -531,6 +574,22 @@ describe('a chat that is deleted or renamed', () => {
 });
 
 describe('the page', () => {
+    test('keeps the text of the input that loaded the module, and no text that was in the box before', async () => {
+        leavePage();
+        await loadPage({ start: false });
+        box().value = 'of another tab';
+        await openChat('Chat A');
+        await startModule();
+        expect(storedDrafts()).toEqual([]);
+
+        leavePage();
+        let input;
+        box().addEventListener('input', (event) => { input = event; }, { once: true });
+        type('the first keys');
+        await startModule(input);
+        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'the first keys']]);
+    });
+
     test('writes at once when it hides, because a hidden page can be discarded without another event', async () => {
         await openChat('Chat A');
         type('mine');

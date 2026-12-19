@@ -53,9 +53,6 @@ let typed = false;
 
 let started = false;
 
-/** Counts the restores, so that one that waits for older messages stops when a chat opens. */
-let restoreRun = 0;
-
 /** @returns {string} The key of the chat on screen. Another chat can get it after a delete or a rename, so those move the drafts. */
 function getChatKey() {
     const chatId = isTemporaryChat() ? '' : getCurrentChatId();
@@ -182,7 +179,11 @@ function settleEditAfterUpdate(id) {
     }
     const key = owner;
     setTimeout(() => {
-        if (key && key === owner && store.get(EDIT, key)?.mes === Number(id) && !getOpenEdit() && chatElement[0]?.querySelector('.mes')) {
+        if (!key || key !== owner || getOpenEdit() || !chatElement[0]?.querySelector('.mes')) {
+            return;
+        }
+        // The message can have another id than the draft says, because the user can move it while the edit is open.
+        if (store.get(EDIT, key)?.identity === getMessageIdentity(chat[id])) {
             store.remove(EDIT, key);
         }
     }, 0);
@@ -192,10 +193,10 @@ const getOldestMessageOnScreen = () => Number(chatElement[0]?.querySelector('.me
 
 /**
  * Opens the unsaved edit of a chat again, after a load of the older messages that its message is among. The chat can be
- * cleared or replaced during each load, and the user can open another edit. The restore then ends and leaves the draft in
- * the store for the next time that the chat opens.
+ * cleared or replaced during each load, by a branch with the same messages too, and the user can open another edit. The
+ * restore then ends and leaves the draft in the store for the next time that the chat opens.
  */
-async function restoreEdit(key, run) {
+async function restoreEdit(key) {
     const draft = key && !getOpenEdit() && store.get(EDIT, key);
     if (!draft) {
         return;
@@ -207,7 +208,7 @@ async function restoreEdit(key, run) {
     for (let page = 0; page < MAX_OLDER_PAGES; page++) {
         const id = findEditedMessage(draft);
         const oldest = getOldestMessageOnScreen();
-        if (run !== restoreRun || key !== getChatKey() || id === -1 || Number.isNaN(oldest) || getOpenEdit()) {
+        if (key !== getChatKey() || id === -1 || Number.isNaN(oldest) || getOpenEdit()) {
             return;
         }
         if (chatElement[0]?.querySelector(`.mes[mesid="${id}"]`)) {
@@ -225,7 +226,7 @@ async function restoreEdit(key, run) {
 function onChatChanged() {
     owner = getChatKey();
     settleComposer();
-    restoreEdit(owner, ++restoreRun).catch(error => console.error('Could not restore the message edit.', error));
+    restoreEdit(owner).catch(error => console.error('Could not restore the message edit.', error));
 }
 
 /**
@@ -233,15 +234,15 @@ function onChatChanged() {
  * @param {(chat: string) => string} rename Gives the key that a chat has now, empty when the chat is gone.
  */
 function rekeyDrafts(rename) {
-    for (const { kind, chat, ...fields } of store.list()) {
-        const key = rename(chat);
-        if (key === chat) {
+    for (const { kind, chat: from, ...fields } of store.list()) {
+        const to = rename(from);
+        if (to === from) {
             continue;
         }
-        if (key) {
-            store.set(kind, key, fields);
+        if (to) {
+            store.set(kind, to, fields);
         }
-        store.remove(kind, chat);
+        store.remove(kind, from);
     }
     owner = owner && rename(owner);
     boxChat = boxChat && rename(boxChat);
