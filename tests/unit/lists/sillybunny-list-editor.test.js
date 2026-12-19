@@ -607,6 +607,7 @@ describe('createListEditor', () => {
         }
 
         test('is on while the open slide and the close slide animate, and off after each ends', async () => {
+            mockPrefersReducedMotion.mockReturnValue(false);
             const { marks, attach } = recordSlides();
             const editor = createListEditor(makeConfig());
             attach(editor);
@@ -631,7 +632,19 @@ describe('createListEditor', () => {
             editor.destroy();
         });
 
+        test('stays off under reduced motion, because no width animates', async () => {
+            const { marks, attach } = recordSlides();
+            const editor = createListEditor(makeConfig());
+            attach(editor);
+            await editor.selectItem({ id: 1 });
+            await editor.deselectItem();
+            expect(marks.length).toBeGreaterThan(0);
+            expect(marks.every(mark => mark === undefined)).toBe(true);
+            editor.destroy();
+        });
+
         test('stays off when the panes stack, because that slide animates no width', async () => {
+            mockPrefersReducedMotion.mockReturnValue(false);
             global.matchMedia = jest.fn(() => ({ matches: true, media: '', addEventListener: jest.fn(), removeEventListener: jest.fn() }));
             const { marks, attach } = recordSlides();
             const editor = createListEditor(makeConfig());

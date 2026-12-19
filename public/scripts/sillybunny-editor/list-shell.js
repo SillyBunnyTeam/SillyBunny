@@ -331,6 +331,7 @@ export function createListEditor(config) {
         const frame = { handles: [], remaining: 2, startFrame: 0, containerWidth };
         transition = frame;
         const targetListWidth = listWidth(containerWidth);
+        const still = prefersReducedMotion();
         detail.hidden = false;
         detail.inert = !opening;
         detail.classList.add('sb-list-editor__detail--travelling');
@@ -339,7 +340,7 @@ export function createListEditor(config) {
         detail.style.transform = opening ? 'translateX(100%)' : 'none';
         sidebar.style.width = `${startListWidth}px`;
         // The list animates its width in this slide, so the sheet stops it from being a size container until the slide ends.
-        if (!collapsed) root.dataset.sliding = 'true';
+        if (!collapsed && !still) root.dataset.sliding = 'true';
         if (collapsed) {
             sidebar.style.transform = opening ? 'none' : 'translateX(-26%)';
             sidebar.style.opacity = opening ? '1' : '0.42';
@@ -368,7 +369,7 @@ export function createListEditor(config) {
         };
         // Settle the new detail DOM and its container-query layout before the first animation frame.
         if (opening) detail.getBoundingClientRect();
-        if (prefersReducedMotion()) start();
+        if (still) start();
         else frame.startFrame = requestAnimationFrame(start);
     }
 
