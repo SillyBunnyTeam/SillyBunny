@@ -1463,15 +1463,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/express-common.js` [`getForwardedIps()`, `isIpInPatterns()`, `normalizeIpAddress()`, `getTrustedProxies()`, `getIpAddress()`]; `src/middleware/whitelist.js` [forwarded-address check; Docker host names resolved once]; `src/middleware/basicAuth.js` [`matchesConfiguredUser()`]; `src/middleware/hostWhitelist.js` [`hostWhitelist.enabled` read]; `default/config.yaml` [comments of `rateLimiting.preferRealIpHeader`, `forwardedHeaders`, `forwardedHeaders.xForwardedFor`] |
+| File | `src/express-common.js` [`getForwardedIps()`, `isIpInPatterns()`, `normalizeIpAddress()`, `getTrustedProxies()`, `getIpAddress()`]; `src/middleware/whitelist.js` [forwarded-address check; Docker host names resolved once: `resolveDockerHosts()`, `addDockerHostsToWhitelist()`]; `src/middleware/basicAuth.js` [`matchesConfiguredUser()`]; `src/middleware/hostWhitelist.js` [`hostWhitelist.enabled` read]; `default/config.yaml` [comments of `rateLimiting.preferRealIpHeader`, `forwardedHeaders`, `forwardedHeaders.xForwardedFor`] |
 | Area | Access control: IP whitelist, rate-limit keys, basic auth and host whitelist. |
 | Divergence reason | A forwarded client address counts only when a listed proxy set it, because a proxy adds the address it saw at the right end of `X-Forwarded-For` and passes other forwarded headers through unchanged. Basic auth must refuse an empty or non-string configured username or password. |
 | Target seam | `none yet`: the forwarded-address logic in `src/express-common.js` (`compileIpPatterns`, `isIpInPatterns`, `getForwardedIps`, `getTrustedProxies`, `getTrustedForwardedIp`; about 180 lines) is inline. Open question: move it into its own `src/` module? Other guards: `none: permanent hook` (upstream middleware checks). |
-| Adapter shape | `express-common.js`: `getForwardedIps(req, trustedProxies)` replaces `getRealOrForwardedIp()`; it reads `X-Forwarded-For` from the right past trusted hops. `isIpInPatterns()` uses the strict `normalizeIpAddress()`. `getIpAddress()` adds a forwarded address only when the socket is a trusted hop and every enabled header names the same valid address. `whitelist.js` blocks unless every `getForwardedIps()` address is listed, and resolves the Docker host names once per process. `basicAuth.js`: `matchesConfiguredUser()` refuses empty or non-string credentials and compares SHA-256 digests with `crypto.timingSafeEqual()`. `hostWhitelist.js` reads `hostWhitelist.enabled` with the `'boolean'` converter. |
-| Protecting tests | `tests/unit/server/forwarded-client-address.test.js`, `tests/unit/server/basic-auth-configured-credentials.test.js`, `tests/unit/server/host-whitelist-enabled-switch.test.js`, `tests/unit/server/require-https-client-address.test.js` (`src/middleware/requireHttps.js`, which uses `getTrustedProxies()` and `isIpInPatterns()`) |
-| Validation | `npm run test:unit -- tests/unit/server/forwarded-client-address.test.js tests/unit/server/require-https-client-address.test.js tests/unit/server/basic-auth-configured-credentials.test.js tests/unit/server/host-whitelist-enabled-switch.test.js`, lint in the root and `tests/`, boot with `bun server.js` and `node server.js`. |
-| Rollback path | Revert the five commits `1b127a865` (whitelist), `06dc7a6e0` (rate-limit keys), `e059e5d23` (`requireHttps`), `0a836ed40` (basic auth) and `30ecce06d` (host whitelist switch), or the hunks of each file. `src/middleware/requireHttps.js` imports `getTrustedProxies()` and `isIpInPatterns()`, so it reverts with them. Restore the three `default/config.yaml` comments to upstream text. |
-| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
+| Adapter shape | `express-common.js`: `getForwardedIps(req, trustedProxies)` replaces `getRealOrForwardedIp()`; it reads `X-Forwarded-For` from the right past trusted hops. `isIpInPatterns()` uses the strict `normalizeIpAddress()`. `getIpAddress()` adds a forwarded address only when the socket is a trusted hop and every enabled header names the same valid address. `whitelist.js` blocks unless every `getForwardedIps()` address is listed, and resolves the Docker host names once per process: `addDockerHostsToWhitelist()` keeps the promise of `resolveDockerHosts()`, upstream's function under a new name. `basicAuth.js`: `matchesConfiguredUser()` refuses empty or non-string credentials and compares SHA-256 digests with `crypto.timingSafeEqual()`. `hostWhitelist.js` reads `hostWhitelist.enabled` with the `'boolean'` converter. |
+| Protecting tests | `tests/unit/server/forwarded-client-address.test.js`, `tests/unit/server/middleware-whitelist.test.js` (Docker host names resolved once), `tests/unit/server/basic-auth-configured-credentials.test.js`, `tests/unit/server/host-whitelist-enabled-switch.test.js`, `tests/unit/server/require-https-client-address.test.js` (`src/middleware/requireHttps.js`, which uses `getTrustedProxies()` and `isIpInPatterns()`) |
+| Validation | 2026-12-19: `forwarded-client-address`, `middleware-whitelist`, `require-https-client-address`, `basic-auth-configured-credentials` and `host-whitelist-enabled-switch` unit tests; root lint; the upstream-markers repository check. |
+| Rollback path | Revert the five commits `1b127a865` (whitelist), `06dc7a6e0` (rate-limit keys), `e059e5d23` (`requireHttps`), `0a836ed40` (basic auth) and `30ecce06d` (host whitelist switch) and the Docker host wrapper, or the hunks of each file. `src/middleware/requireHttps.js` imports `getTrustedProxies()` and `isIpInPatterns()`, so it reverts with them. Restore the three `default/config.yaml` comments to upstream text. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Server runtime integrator. |
 
 ### `src/transformers.js` - caption image decoding
@@ -1949,9 +1949,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-tabs.js`; the thumbnail and image-metadata helpers. |
 | Adapter shape | Upstream archive and image routes stay stable; fork behaviour covers recovery UI, mobile presets and metadata helpers. Disconnected backup controls count as stale, so the browser recreates them after Chat History restores its legacy tree. In `image-metadata.js`, every writer of the metadata index runs its read, change and write inside `withMetadataIndexLock()` (`src/file-lock.js`, with no `directory`, so a purged user's root is not made again), and `getOrGenerateMetadataBatch()` and `ensureAddedTimestamps()` lock only the merge, not the decode. In `chat-backups.css`, the cleanup row's age, keep and unit fields take `--sb-control-min-height`, and its buttons keep the shared `.menu_button` floor, not a fixed `34px`. |
 | Protecting tests | `tests/unit/data/backups-hardening.test.js`; `tests/unit/editors/character-save-guard.test.js`; `tests/unit/data/thumbnails-endpoint.test.js`; `tests/unit/data/image-metadata-concurrent-writes.test.js` (no lost folder or metadata write); `tests/unit/data/image-metadata-purged-user.test.js` (a purged root stays gone); `tests/unit/data/mobile-thumbnail-preset.test.js`; `tests/unit/data/chat-avatar-thumbnail-urls.test.js`; `tests/e2e/dialogs/sillybunny-overlays.e2e.js` (includes "Backups cleanup controls reach the target floor of the pointer"). |
-| Validation | 2026-12-11: `tests/unit/data/image-metadata-concurrent-writes.test.js`, `tests/unit/data/image-metadata-purged-user.test.js`, thumbnail and metadata unit tests, `npm run lint`. |
+| Validation | 2026-12-19: `tests/unit/data/image-metadata-concurrent-writes.test.js`, `tests/unit/data/image-metadata-purged-user.test.js`, the upstream-markers repository check, root lint. |
 | Rollback path | Revert the backup UI and the mobile and media adapters. User chat and character data stay. |
-| Last reviewed | 2026-12-11, purged user's root and the metadata index lock. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Chat and media integrator. |
 
 ### `start.sh` - Android app runtime
@@ -4589,9 +4589,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-request-errors.js` (error toast and hints); `public/scripts/sillybunny-provider-message.js` (finds the provider's sentence; the server imports it too). |
 | Adapter shape | Browser: one import and one `showRequestError(...)` or `createFailedResponseError(...)` call at each failed-response site in the seven browser files; `tryParseStreamingError` returns a boolean. Server: `getRelayedStatus()` in `src/util.js` maps a provider 401 to 400 and sends the provider's status in `X-Upstream-Status`; `forwardFetchResponse` and every route that sends a provider's error status call it (`chat-completions.js`, `text-completions.js`, `anthropic.js`, `google.js`); `chat-completions.js` puts the provider's message, at most 300 characters, in non-streaming error bodies. |
 | Protecting tests | `tests/unit/connections/sillybunny-request-errors.test.js`; `tests/unit/connections/sillybunny-request-error-sites.test.js`; `tests/unit/server/util.test.js`; `tests/unit/connections/nai-settings.test.js`; `tests/unit/conversation/sillybunny-conversation-core-generation-regressions.test.js`; `tests/e2e/connections/request-errors.e2e.js`; `tests/unit/connections/provider-contract-chat-completions.test.js`; `tests/unit/connections/provider-contract-text-completions.test.js`; `tests/unit/connections/provider-contract-anthropic.test.js`; `tests/unit/connections/lower-risk-speech-contract.test.js`. |
-| Validation | 2026-11-04: lint, focused and full unit suites, frontend budgets, `tests/e2e/connections/request-errors.e2e.js` 10/10 on a Bun server. |
+| Validation | 2026-12-19: root lint; `provider-contract-chat-completions` unit suite; the upstream-markers repository check. |
 | Rollback path | Restore the original failure handling at each site that calls `showRequestError()` or `createFailedResponseError()`. Restore the three `toastr.error` branches in `tryParseStreamingError`. Remove `getRelayedStatus()` and its calls, so that the provider's status passes unchanged, and the provider message from the `chat-completions.js` error bodies. Delete the two seam files. No saved data changes. |
-| Last reviewed | 2026-12-09, phase 5 fix f1: one 401 rule for every route. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Generation lifecycle owner. |
 
 ### `public/scripts/openai.js` - Chutes and Electron Hub model sort and group helpers
@@ -4784,9 +4784,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `downloadProviderImage()` in `src/provider-image-download.js` (with `readResponseBufferBounded()` and `requestWithNodeHttp()` from `src/external-media-import.js`). |
 | Adapter shape | NanoGPT non-OK error text is forwarded with status 500, as upstream does. A returned download `url` goes through `downloadProviderImage()`; failure answers 500 as `text/plain` with `<Provider> <message>.`, where the message holds only the reason, never the URL or remote text. TogetherAI, BFL, fal.ai, AI/ML API and Z.AI do the same. Z.AI retries a 404 through `error.status`. fal.ai no longer sends its key to the image URL. BFL and fal.ai request only job URLs that `isProviderJobUrl()` accepts (`bfl.ai`, `queue.fal.run`), else 500. Z.AI video downloads through the helper with its own limits. The fal.ai error answer drops an `Error` cause. |
 | Protecting tests | `tests/unit/connections/nanogpt-image-generation.test.js` (route); `tests/unit/connections/provider-image-url-downloads.test.js` (other routes); `tests/unit/connections/provider-image-download.test.js` (helper); `tests/unit/connections/stable-diffusion.test.js` (as upstream); `tests/unit/data/external-media-import.test.js`. |
-| Validation | 2026-12-11: root and `tests/` lint; unit run of `nanogpt-image-generation`, `provider-image-url-downloads` (content type of failures), `provider-image-download`, `stable-diffusion`, `external-media-import`. |
+| Validation | 2026-12-19: root lint; unit run of `nanogpt-image-generation`, `provider-image-url-downloads`, `provider-image-download`, `stable-diffusion`, `external-media-import`; the upstream-markers repository check. |
 | Rollback path | Restore upstream's blocks (bare `fetch()` of each returned URL), remove the `downloadProviderImage` import, delete `src/provider-image-download.js` and its two tests, and drop the two `export` keywords on `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. At the sync that brings ST #6107, keep the `downloadProviderImage()` call. |
-| Last reviewed | 2026-12-11, `text/plain` type of the download failure replies. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Server and image-generation provider integrator. |
 
 ### `src/endpoints/stable-diffusion.js` - failed backend answers, last Fal.ai page and job time-outs
@@ -4904,9 +4904,24 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `POST /api/minimax/generate-voice` with a failed MiniMax answer. |
 | Adapter shape | The route reads the error body once as text, parses it with `tryParse()`, and keeps the JSON and text messages of the earlier branches. |
 | Protecting tests | `tests/unit/connections/lower-risk-speech-contract.test.js` (`reports the HTTP error of`). |
-| Validation | 2026-12-09: root and `tests/` lint; unit run of `lower-risk-speech-contract`. |
+| Validation | 2026-12-19: root lint; unit run of `lower-risk-speech-contract`; the upstream-markers repository check. |
 | Rollback path | Restore the `json()` then `text()` reads. Drop this entry at the sync that brings the upstream fix. |
-| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
+| Owner | Server and provider integrator. |
+
+### `src/endpoints/backends/chat-completions.js` - token bias helper before its loop
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/backends/chat-completions.js` [`POST /bias`: `getEntryTokens`] |
+| Area | Logit bias route: the token ids of each bias entry. |
+| Divergence reason | Upstream declares `getEntryTokens()` as a function after the `return` inside the route's `try` block. ESLint's `no-inner-declarations` rule, which the root config is to enable, refuses a function declaration inside a block. |
+| Target seam | `none: permanent hook` (the declaration form of a helper inside an upstream route). |
+| Adapter shape | `POST /bias` declares `const getEntryTokens = (text, encode) => { ... };` after it picks the tokenizer, then runs upstream's loop over the request body and its `return`. The JSDoc and the body of the helper are upstream's. |
+| Protecting tests | none: no behaviour depends on the declaration form; `no-inner-declarations` in `.eslintrc.cjs` catches a return to upstream's form once the rule is on. |
+| Validation | 2026-12-19: root lint; unit run of `security-ssrf-and-provider-urls` (`/bias` answers JSON); the upstream-markers repository check. |
+| Rollback path | Put upstream's order back: the loop over the request body and its `return` first, then `function getEntryTokens(text, encode)` after the `return`. Remove the `SillyBunny:` comment above the JSDoc. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Server and provider integrator. |
 
 ### `src/endpoints/vectors.js` - batches of the webllm and koboldcpp sources
