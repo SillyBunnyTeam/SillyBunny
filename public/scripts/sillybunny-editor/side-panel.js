@@ -407,9 +407,9 @@ export function getMenuTriggerFor(opener) {
 }
 
 /**
- * Gives the focus back after Escape closed a floating panel that held it. Such a panel is not a side panel and records no opener,
- * so the control that was activated last outside it stands in: the control that opened it, unless another was pressed since.
- * The send box is the fallback when that control is gone.
+ * Gives the focus back after Escape closed a floating panel that held it. The focus goes to a control of the record that was made
+ * when the panel took the focus, if that control is still shown. Otherwise the control that was activated last outside the panel
+ * stands in, and the send box is the fallback when that control is gone too.
  * @param {Element} panel
  */
 function returnFocusAfterFloatingClose(panel) {

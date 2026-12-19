@@ -1808,6 +1808,7 @@ falai.post('/generate', async (request, response) => {
             }
 
             if (statusData?.status === 'COMPLETED') {
+                // SillyBunny: the response URL is remote data and its request carries the API key, so only the queue host gets a request.
                 if (!isProviderJobUrl(statusData?.response_url, 'queue.fal.run')) {
                     console.warn('FAL.AI returned a response URL on another host.');
                     return response.sendStatus(500);

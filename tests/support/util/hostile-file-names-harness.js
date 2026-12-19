@@ -230,6 +230,7 @@ export async function startHarness(environment, routers, { seed } = {}) {
     const { getUserDirectories } = await import('../../../src/users.js');
     const { createUploadStorage } = await import('../../../src/middleware/uploadStorage.js');
     const { default: multerMonkeyPatch } = await import('../../../src/middleware/multerMonkeyPatch.js');
+    const { conversationIndex } = await import('../../../src/conversation-index.js');
 
     const { tempRoot, dataRoot } = environment;
     const directories = getUserDirectories(USER_HANDLE);
@@ -315,7 +316,12 @@ export async function startHarness(environment, routers, { seed } = {}) {
         }
     }
 
-    const outsideTreeSkip = new Set([userRoot, uploadsRoot]);
+    // The conversation index has no setting that turns it off. It keeps its database file and the WAL and SHM files of
+    // that database open, and Windows cannot delete an open file, so the restore between inputs must leave these three
+    // files alone. Their folder is made before the baseline, so the folder is no change, and any other file in it is one.
+    fs.mkdirSync(path.dirname(conversationIndex.filePath), { recursive: true });
+    const conversationIndexFiles = ['', '-wal', '-shm'].map(suffix => `${conversationIndex.filePath}${suffix}`);
+    const outsideTreeSkip = new Set([userRoot, uploadsRoot, ...conversationIndexFiles]);
     const userBaseline = hashTree(userRoot);
     const outsideBaseline = hashTree(tempRoot, outsideTreeSkip);
     // These inputs are absolute paths outside the temp folder, so the tree hash cannot see a write to them.

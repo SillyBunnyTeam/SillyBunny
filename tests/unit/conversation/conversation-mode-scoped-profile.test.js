@@ -46,8 +46,9 @@ async function importGenerationAndPromptHarness({
     generateRaw = jest.fn(async () => 'Active reply'),
     getProfileResponseLength = jest.fn(async () => 420),
     getActiveApiResponseLength = jest.fn(async len => (len > 0 ? len : 250)),
-    // The preset of the profile allows 420 tokens, and the preset of the active connection 250.
-    capToPresetResponseLength = jest.fn(async (ceiling, profile) => Math.min(ceiling, profile ? 420 : 250)),
+    // The preset of the profile allows 420 tokens, and the preset of the active connection 250. A floor lifts the request
+    // above a shorter preset but never above the ceiling, as the real cap does.
+    capToPresetResponseLength = jest.fn(async (ceiling, profile, floor = 0) => Math.min(ceiling, Math.max(floor, profile ? 420 : 250))),
     messages = [],
     group = null,
     characters = [
@@ -419,14 +420,14 @@ describe('conversation mode scoped connection profile', () => {
         expect(harness.generateRaw).toHaveBeenCalledWith(expect.objectContaining({ responseLength: 250 }));
     });
 
-    test('the memory summary asks for its ceiling, so that the preset can lower it', async () => {
+    test('the memory summary asks for its ceiling, which a short preset lowers no further than 2048 tokens, so that the summary is not cut', async () => {
         const messages = [{ id: 'u1', role: 'user', name: 'Alex', mes: 'Remember my tea order.' }];
         const harness = await importGenerationAndPromptHarness({ messages, memoryChat: { messages } });
 
         await harness.promptMod.updateConversationMemorySummary('alice.png', { force: true });
 
-        expect(harness.capToPresetResponseLength).toHaveBeenCalledWith(MEMORY_SUMMARY_RESPONSE_TOKENS, { id: 'prof-1', name: 'Scoped Profile' }, undefined);
-        expect(harness.cmrsSendRequest.mock.calls[0][2]).toBe(420);
+        expect(harness.capToPresetResponseLength).toHaveBeenCalledWith(MEMORY_SUMMARY_RESPONSE_TOKENS, { id: 'prof-1', name: 'Scoped Profile' }, 2048);
+        expect(harness.cmrsSendRequest.mock.calls[0][2]).toBe(2048);
     });
 
     test('routes explicitly prefixed group replies to the named participant and attaches reply references once per speaker', async () => {

@@ -59,10 +59,25 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-editor/touch-focus.js` (`avoidsAutoTextFocus`, `isCoarseTouchDevice`, `shouldSkipAutoFocus`, `showModalWithoutTextAutoFocus`, `blurActiveTextEntry`, `focusForTyping`, `focusOnlyTextEntry`, `createFieldFocusWatch`). |
 | Adapter shape | Each focus site imports a guard from `touch-focus.js` and skips automatic text focus when `avoidsAutoTextFocus()` is true (unlocking after a physical key press while no on-screen keyboard is open, reverting on touch). `popup.js` runs `showModalWithoutTextAutoFocus` in `show()` and `closeListener`, and `focusOnlyTextEntry` for `POPUP_TYPE.INPUT`. `initCharacterSearch` calls `focusForTyping`. `focusUiSurface` takes `endOfLoad`, passed from `getChatResult` and `getTemporaryChat` through `select_selected_character` and `select_rm_create`. The delayed autofocus of `getChat` and `getTemporaryChat` reads the lock at load and again when its timer fires, so a physical key pressed during the wait does not pull the focus to the message box. Every hunk carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/unit/mobile/sillybunny-touch-focus.test.js` (guards); `tests/e2e/mobile/mobile-touch-autofocus.e2e.js` (no auto focus on touch); `tests/e2e/mobile/mobile-intent-focus.e2e.js` (tap-to-type focus, focus kept during a chat load); `tests/unit/chat/temporary-chat-navigation.test.js`; `tests/unit/chat/temporary-chat-seams.test.js`; `tests/e2e/lists/character-folders.e2e.js`; `tests/e2e/dialogs/swipe-picker.e2e.js`; `tests/unit/dialogs/sillybunny-dialog.test.js`; `tests/e2e/dialogs/colour-picker-dismissal.e2e.js`; `tests/e2e/chat/roleplay-composer-visibility.e2e.js`. |
-| Validation | 2026-12-11: lint, unit suite, `tests/e2e/mobile/mobile-touch-autofocus.e2e.js` (Chromium, simulated `Tab`), `tests/e2e/mobile/mobile-intent-focus.e2e.js`, `tests/e2e/chat/roleplay-composer-visibility.e2e.js`. Not tested: WebKit, a real on-screen keyboard, a floating or split iPad keyboard (viewport stays full; guard misses it). |
+| Validation | 2026-12-19 (comments only): root lint, `sillybunny-touch-focus` and `temporary-chat-navigation` unit tests, frontend budgets. Not tested: WebKit, a real on-screen keyboard, a split iPad keyboard. |
 | Rollback path | Remove the marked guards and imports in the six files; direct `showModal()`, `autofocus` and `.focus()` calls return. Revert the touch-focus assertions in `tests/unit/chat/temporary-chat-navigation.test.js` and `tests/e2e/lists/character-folders.e2e.js`; delete `tests/e2e/mobile/mobile-touch-autofocus.e2e.js`. Tap-to-type alone: restore `if (newVisibility && !avoidsAutoTextFocus()) searchInput.trigger('focus');` in `initCharacterSearch`; delete the `focusOnlyTextEntry` line in `Popup#show()`. |
-| Last reviewed | 2026-12-11, PR #1142. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | UI shell and mobile integrator. |
+
+### `public/script.js` - the editor of a selected character keeps its fields
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`select_selected_character()` passes `resetForm: false`; `select_rm_create()`: `resetForm` option, its two guards and the early return] |
+| Area | Character editor: opening the editor of a selected character. |
+| Divergence reason | Upstream's `select_selected_character()` runs all of `select_rm_create()`, which writes the empty create defaults into the editor fields. In SillyBunny that left the definitions of a selected character empty (#423). |
+| Target seam | `none: permanent hook` (an option of an upstream function). |
+| Adapter shape | `select_rm_create()` takes `resetForm` (default `true`). With `false` it sets no create menu type, loads no create avatar and writes no create defaults: it hides the create-only controls, moves the focus to the right panel with `focusUiSurface()` and returns. `select_selected_character()` calls it with `resetForm: false`. A `SillyBunny:` line in the JSDoc of each function states the divergence. |
+| Protecting tests | none: no test checks that selecting a character keeps its fields; `tests/e2e/editors/character-editor-rendering.e2e.js` opens the editor through `select_selected_character()` and checks its previews. |
+| Validation | 2026-12-19 (comments only): root lint, `npm run check:frontend-budgets`, the upstream-markers repository check. |
+| Rollback path | Drop the `resetForm` option, its guards and the early return from `select_rm_create()`, call it with `{ switchMenu }` in `select_selected_character()`, and remove the two `SillyBunny:` JSDoc lines. Selected characters then show empty definitions again. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
+| Owner | UI overhaul integrator. |
 
 ### `public/script.js` - the focus step of a surface waits for an inert ancestor
 
@@ -1124,9 +1139,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-settings-content.js` (`SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS`, Data & Security `export` category). |
 | Adapter shape | Two static rows in `index.html` whose buttons reuse the upstream `Download Backup` and `Settings Snapshots` i18n keys; the section order places them in `export` after Import & Restore. The `user.js` ready block binds the two buttons; `openUserProfile()` does not bind the popup's. `backupUserData()` shows one toast for a failure that the server gave no message for, and the server's message when it gave one. `userProfile.html` has no backup or snapshot button, and Account Actions carries `data-require-accounts`, so it hides with Change Password when accounts are off. |
 | Protecting tests | `tests/unit/settings/sillybunny-settings-content.test.js`; `tests/e2e/data/backup-export-failure.e2e.js`; `tests/e2e/settings/startup-on-demand.e2e.js` (Export downloads a backup; Download Backup re-enabled after a failed backup; Export opens Settings Snapshots; Account popup lacks both buttons). |
-| Validation | 2026-10-23: `sillybunny-settings-content.test.js`, `startup-on-demand.e2e.js -g "Data & Security\|Download Backup\|Account popup"`, lint, frontend budgets, browser check at 1440px and 390px. |
+| Validation | 2026-12-19 (comments in `backupUserData()` only): `sillybunny-settings-content.test.js`, root lint, `npm run check:frontend-budgets`, the upstream-markers repository check. |
 | Rollback path | Remove the two rows from `index.html`, their entries in `SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS` and the `export` category, and the two handlers in `user.js`. In `openUserProfile()`, bind both popup buttons again; restore them in `userProfile.html`; drop `data-require-accounts` from Account Actions. In `backupUserData()`, remove `reported` and the `catch` toast. |
-| Last reviewed | 2026-12-10, a failed backup export shows a toast. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### `public/css/backgrounds.css` - background image transparency
@@ -1463,15 +1478,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/express-common.js` [`getForwardedIps()`, `isIpInPatterns()`, `normalizeIpAddress()`, `getTrustedProxies()`, `getIpAddress()`]; `src/middleware/whitelist.js` [forwarded-address check; Docker host names resolved once]; `src/middleware/basicAuth.js` [`matchesConfiguredUser()`]; `src/middleware/hostWhitelist.js` [`hostWhitelist.enabled` read]; `default/config.yaml` [comments of `rateLimiting.preferRealIpHeader`, `forwardedHeaders`, `forwardedHeaders.xForwardedFor`] |
+| File | `src/express-common.js` [`getForwardedIps()`, `isIpInPatterns()`, `normalizeIpAddress()`, `getTrustedProxies()`, `getIpAddress()`]; `src/middleware/whitelist.js` [forwarded-address check; Docker host names resolved once: `resolveDockerHosts()`, `addDockerHostsToWhitelist()`]; `src/middleware/basicAuth.js` [`matchesConfiguredUser()`]; `src/middleware/hostWhitelist.js` [`hostWhitelist.enabled` read]; `default/config.yaml` [comments of `rateLimiting.preferRealIpHeader`, `forwardedHeaders`, `forwardedHeaders.xForwardedFor`] |
 | Area | Access control: IP whitelist, rate-limit keys, basic auth and host whitelist. |
 | Divergence reason | A forwarded client address counts only when a listed proxy set it, because a proxy adds the address it saw at the right end of `X-Forwarded-For` and passes other forwarded headers through unchanged. Basic auth must refuse an empty or non-string configured username or password. |
 | Target seam | `none yet`: the forwarded-address logic in `src/express-common.js` (`compileIpPatterns`, `isIpInPatterns`, `getForwardedIps`, `getTrustedProxies`, `getTrustedForwardedIp`; about 180 lines) is inline. Open question: move it into its own `src/` module? Other guards: `none: permanent hook` (upstream middleware checks). |
-| Adapter shape | `express-common.js`: `getForwardedIps(req, trustedProxies)` replaces `getRealOrForwardedIp()`; it reads `X-Forwarded-For` from the right past trusted hops. `isIpInPatterns()` uses the strict `normalizeIpAddress()`. `getIpAddress()` adds a forwarded address only when the socket is a trusted hop and every enabled header names the same valid address. `whitelist.js` blocks unless every `getForwardedIps()` address is listed, and resolves the Docker host names once per process. `basicAuth.js`: `matchesConfiguredUser()` refuses empty or non-string credentials and compares SHA-256 digests with `crypto.timingSafeEqual()`. `hostWhitelist.js` reads `hostWhitelist.enabled` with the `'boolean'` converter. |
-| Protecting tests | `tests/unit/server/forwarded-client-address.test.js`, `tests/unit/server/basic-auth-configured-credentials.test.js`, `tests/unit/server/host-whitelist-enabled-switch.test.js`, `tests/unit/server/require-https-client-address.test.js` (`src/middleware/requireHttps.js`, which uses `getTrustedProxies()` and `isIpInPatterns()`) |
-| Validation | `npm run test:unit -- tests/unit/server/forwarded-client-address.test.js tests/unit/server/require-https-client-address.test.js tests/unit/server/basic-auth-configured-credentials.test.js tests/unit/server/host-whitelist-enabled-switch.test.js`, lint in the root and `tests/`, boot with `bun server.js` and `node server.js`. |
-| Rollback path | Revert the five commits `1b127a865` (whitelist), `06dc7a6e0` (rate-limit keys), `e059e5d23` (`requireHttps`), `0a836ed40` (basic auth) and `30ecce06d` (host whitelist switch), or the hunks of each file. `src/middleware/requireHttps.js` imports `getTrustedProxies()` and `isIpInPatterns()`, so it reverts with them. Restore the three `default/config.yaml` comments to upstream text. |
-| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
+| Adapter shape | `express-common.js`: `getForwardedIps(req, trustedProxies)` replaces `getRealOrForwardedIp()`; it reads `X-Forwarded-For` from the right past trusted hops. `isIpInPatterns()` uses the strict `normalizeIpAddress()`. `getIpAddress()` adds a forwarded address only when the socket is a trusted hop and every enabled header names the same valid address. `whitelist.js` blocks unless every `getForwardedIps()` address is listed, and resolves the Docker host names once per process: `addDockerHostsToWhitelist()` keeps the promise of `resolveDockerHosts()`, upstream's function under a new name. `basicAuth.js`: `matchesConfiguredUser()` refuses empty or non-string credentials and compares SHA-256 digests with `crypto.timingSafeEqual()`. `hostWhitelist.js` reads `hostWhitelist.enabled` with the `'boolean'` converter. |
+| Protecting tests | `tests/unit/server/forwarded-client-address.test.js`, `tests/unit/server/middleware-whitelist.test.js` (Docker host names resolved once), `tests/unit/server/basic-auth-configured-credentials.test.js`, `tests/unit/server/host-whitelist-enabled-switch.test.js`, `tests/unit/server/require-https-client-address.test.js` (`src/middleware/requireHttps.js`, which uses `getTrustedProxies()` and `isIpInPatterns()`) |
+| Validation | 2026-12-19: `forwarded-client-address`, `middleware-whitelist`, `require-https-client-address`, `basic-auth-configured-credentials` and `host-whitelist-enabled-switch` unit tests; root lint; the upstream-markers repository check. |
+| Rollback path | Revert the five commits `1b127a865` (whitelist), `06dc7a6e0` (rate-limit keys), `e059e5d23` (`requireHttps`), `0a836ed40` (basic auth) and `30ecce06d` (host whitelist switch) and the Docker host wrapper, or the hunks of each file. `src/middleware/requireHttps.js` imports `getTrustedProxies()` and `isIpInPatterns()`, so it reverts with them. Restore the three `default/config.yaml` comments to upstream text. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Server runtime integrator. |
 
 ### `src/transformers.js` - caption image decoding
@@ -1628,15 +1643,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/users.js` [`isUserRootInsideDataRoot()`; `setUserDataMiddleware()` `storage.getItem()` `try`]; `src/endpoints/users-public.js` [`/login` and handle checks]; `src/endpoints/users-private.js` [`passwordLimiter`, `checkAccountPassword()`, `/change-password`, `/reset-settings`, `/reset-step2`, `/delete`, `/backup`]; `src/endpoints/users-admin.js` [handle and field checks; `MAX_HANDLE_LENGTH`; `POST /create` `try` around the folder creation] |
+| File | `src/users.js` [`isUserRootInsideDataRoot()`; `setUserDataMiddleware()` `storage.getItem()` `try`]; `src/endpoints/users-public.js` [`/login` and handle checks]; `src/endpoints/users-private.js` [`passwordLimiter`, `checkAccountPassword()`, `/change-password`, `/reset-settings`, `/reset-step2`, `/delete`, `/backup`]; `src/endpoints/users-admin.js` [handle and field checks; `MAX_HANDLE_LENGTH` with its `getSettingsBackupFilePrefix` and `generateTimestamp` imports; `POST /create` `try` around the folder creation] |
 | Area | Account routes: request fields, password attempts, user folders and the user lookup for a session. |
 | Divergence reason | Account routes check request fields, handles and user folders before they act, and limit password attempts per account. `toKey()` reads an array as a handle and `getUserDirectories()` joins a handle into a path as it is, so a crafted request could reach a folder outside the data root. |
 | Target seam | `none: permanent hook` (security guards inside upstream account routes). |
-| Adapter shape | Each route that reads a handle checks it is a non-empty string before `toKey()` or `getUserDirectories()`. Password, new password and avatar fields are checked for strings before `getPasswordHash()` or the data URL check; `/login` hashes a missing password as an empty one. `/create` refuses a slug over 255 characters and undoes the account when the folder fails. `users-private.js` adds `passwordLimiter` (`rateLimiting.accountsLoginMaxAttempts`, 60 s, keyed by handle) and `checkAccountPassword()`; the `catch` blocks answer 429 with Retry-After. `/reset-step2` checks the reset limiter first. `isUserRootInsideDataRoot()` guards `/delete` with `purge` and `/backup`. `setUserDataMiddleware()` answers 500 on a storage read failure. |
+| Adapter shape | Each route that reads a handle checks it is a non-empty string before `toKey()` or `getUserDirectories()`. Password, new password and avatar fields must be strings before `getPasswordHash()` or the data URL check; `/login` hashes a missing password as empty. `/create` caps a slug at 255 less the settings backup name and undoes the account when the folder fails. `users-private.js` adds `passwordLimiter` (`rateLimiting.accountsLoginMaxAttempts`, 60 s, keyed by handle) and `checkAccountPassword()`; the `catch` blocks answer 429 with Retry-After. `/reset-step2` checks the reset limiter first. `isUserRootInsideDataRoot()` guards `/delete` with `purge` and `/backup`. `setUserDataMiddleware()` answers 500 on a storage read failure. |
 | Protecting tests | `tests/unit/server/users-request-fields.test.js`, `tests/unit/server/users-password-attempts.test.js`, `tests/unit/server/users-folder-guards.test.js`, `tests/unit/server/users-session-read-failure.test.js`, `tests/unit/server/users-admin-routes.test.js`, `tests/unit/server/hostile-file-names-users.test.js` |
-| Validation | `npm run test:unit --prefix tests -- users-request-fields.test.js users-password-attempts.test.js users-folder-guards.test.js users-session-read-failure.test.js`, `npm run lint`, scratch servers under Bun and Node.js. |
+| Validation | 2026-12-19: `users-admin-routes`, `users-request-fields`, `users-password-attempts`, `users-folder-guards` and `users-session-read-failure` unit tests on Windows and Linux; root and `tests/` lint. |
 | Rollback path | Revert the hunks marked `SillyBunny:` in the four files. This removes `passwordLimiter`, `checkAccountPassword()`, `isUserRootInsideDataRoot()` and `MAX_HANDLE_LENGTH` with their calls. |
-| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js` and `src/server-main.js` - character card index
@@ -1751,12 +1766,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/endpoints/users-private.js` [`/import-sillytavern/folder` and `/import-sillytavern/extensions` routes; `getImportReadCheck()`; `resolveReadableImportRoot()`; `syncThirdPartyExtension()`; `detectZipImportBase()`; `hasPortableNames()`; `importZipContents()`; `writeZipEntries()`; ZIP route error status]; `src/import-partial-files.js` |
 | Area | Account data and backup compatibility. |
 | Divergence reason | SillyBunny keeps fork-owned account metadata, user directories and import markers, and keeps upstream archive safety. Only an admin imports from a server folder, and a bad backup ZIP fails before anything is written. |
-| Target seam | `src/users.js`, `src/entity-date-added.js`, and the private-user endpoint helpers. |
-| Adapter shape | Archive validation, route contracts and account-directory resolution stay upstream; fork metadata helpers stay separate. The two folder routes run behind `requireAdminMiddleware`; their read check (`getImportReadCheck()`, `resolveReadableImportRoot()`) passes every path for an admin. `syncThirdPartyExtension()` keeps the old extension at `<temp folder>-previous` until the synced copy is in place. `detectZipImportBase()` refuses a ZIP before any write. Then `runImportAfterSweepingPartialFiles()` removes stale `.import-*.partial` files, and `writeZipEntries()` writes each entry to a temporary file and renames it; a failed entry closes the archive. The ZIP route answers 500 for an error with a `syscall`, else 400. |
+| Target seam | `src/users.js`, `src/entity-date-added.js`, `src/import-partial-files.js` (`movePartialFileIntoPlace()`), and the private-user endpoint helpers. |
+| Adapter shape | Archive validation, route contracts and account-directory resolution stay upstream; fork metadata helpers stay separate. The two folder routes run behind `requireAdminMiddleware`; their read check (`getImportReadCheck()`, `resolveReadableImportRoot()`) passes every path for an admin. `syncThirdPartyExtension()` keeps the old extension at `<temp folder>-previous` until the synced copy is in place. `detectZipImportBase()` refuses a ZIP before any write. `runImportAfterSweepingPartialFiles()` then removes stale `.import-*.partial` files, and `writeZipEntries()` writes each entry to a temporary file, which `movePartialFileIntoPlace()` renames with the old file's mode, retrying Windows `EPERM`/`EBUSY`/`EACCES`; a failed entry closes the archive. The ZIP route answers 500 for an error with a `syscall`, else 400. |
 | Protecting tests | `tests/unit/data/backups-hardening.test.js`; `tests/unit/server/users-import-guards.test.js`; `tests/unit/server/users-import-accounts-off.test.js`; `tests/unit/data/users-backup-zip-failures.test.js`; `tests/unit/data/import-partial-files.test.js`; `tests/unit/server/users-extension-sync-swap.test.js`; manual export and import smoke with a fork account archive. |
-| Validation | `node --check src/endpoints/users-private.js`; `npm run lint`; archive traversal smoke; `users-import-guards`, `users-import-accounts-off`, `users-backup-zip-failures` and `users-extension-sync-swap` unit tests. |
+| Validation | 2026-12-19: root lint; `users-backup-zip-failures`, `import-partial-files` and five other import unit suites on Windows and Linux; live ZIP import on Bun and Node.js, a held destination included. |
 | Rollback path | Revert the fork metadata branches; keep upstream archive validation. To let any user import server folders, remove `requireAdminMiddleware` from the two routes and `updateFolderImportVisibility()` with its call and `SETTINGS_LOADED` listener in `public/scripts/sillybunny-tabs/importer-ui.js`. Undo ZIP handling: remove `hasPortableNames()`, the `try` around `createWriteStream()`, the `zipfile.close()`, the temporary file, the sweep (`src/import-partial-files.js`), the `syscall` branch. Undo the read check: remove both helpers and their calls. Undo the swap: restore the `rm()` before the `rename()`. No stored data changes. |
-| Last reviewed | 2026-12-10, stale partial files of an import are swept. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Account and release integrator. |
 
 ### `src/electron/` - Electron launcher removal
@@ -1949,9 +1964,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-tabs.js`; the thumbnail and image-metadata helpers. |
 | Adapter shape | Upstream archive and image routes stay stable; fork behaviour covers recovery UI, mobile presets and metadata helpers. Disconnected backup controls count as stale, so the browser recreates them after Chat History restores its legacy tree. In `image-metadata.js`, every writer of the metadata index runs its read, change and write inside `withMetadataIndexLock()` (`src/file-lock.js`, with no `directory`, so a purged user's root is not made again), and `getOrGenerateMetadataBatch()` and `ensureAddedTimestamps()` lock only the merge, not the decode. In `chat-backups.css`, the cleanup row's age, keep and unit fields take `--sb-control-min-height`, and its buttons keep the shared `.menu_button` floor, not a fixed `34px`. |
 | Protecting tests | `tests/unit/data/backups-hardening.test.js`; `tests/unit/editors/character-save-guard.test.js`; `tests/unit/data/thumbnails-endpoint.test.js`; `tests/unit/data/image-metadata-concurrent-writes.test.js` (no lost folder or metadata write); `tests/unit/data/image-metadata-purged-user.test.js` (a purged root stays gone); `tests/unit/data/mobile-thumbnail-preset.test.js`; `tests/unit/data/chat-avatar-thumbnail-urls.test.js`; `tests/e2e/dialogs/sillybunny-overlays.e2e.js` (includes "Backups cleanup controls reach the target floor of the pointer"). |
-| Validation | 2026-12-11: `tests/unit/data/image-metadata-concurrent-writes.test.js`, `tests/unit/data/image-metadata-purged-user.test.js`, thumbnail and metadata unit tests, `npm run lint`. |
+| Validation | 2026-12-19: `tests/unit/data/image-metadata-concurrent-writes.test.js`, `tests/unit/data/image-metadata-purged-user.test.js`, the upstream-markers repository check, root lint. |
 | Rollback path | Revert the backup UI and the mobile and media adapters. User chat and character data stay. |
-| Last reviewed | 2026-12-11, purged user's root and the metadata index lock. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Chat and media integrator. |
 
 ### `start.sh` - Android app runtime
@@ -3758,15 +3773,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/users.js` [`archiver` import removed; `createBackupArchive()`; `zip-native-deflate.js` import] |
+| File | `src/users.js` [`archiver` import removed; `createBackupArchive()`; `walkBackupFiles()`; `zip-native-deflate.js` import] |
 | Area | Full account data backup export (`POST /api/users/backup`, `createBackupArchive()`). |
 | Divergence reason | Upstream imports `archiver` (81 transitive packages) at startup, which adds cold-boot latency and memory even when no backup is exported. SillyBunny streams backups with lazy `fflate` (STORE for compressed media) and falls back to lazy `archiver` only past ZIP64 limits. |
 | Target seam | `src/zip-native-deflate.js` (`NativeDeflateZipEntry`, `crc32()`, `BACKUP_DEFLATE_LEVEL`, `getZipEntryName()`, `getZipUnixAttributes()`); the streaming helpers stay in `src/users.js`. |
-| Adapter shape | No top-level `import archiver`. `createBackupArchive()` streams files through lazy `import('fflate')`: `Zip`, `NativeDeflateZipEntry` for compressible files (native zlib, level 1), `ZipPassThrough` STORE for compressed media, clamped DOS mtimes, 64 KiB backpressured reads, symlink and secret exclusions, `ENOENT`/`ENOTDIR` tolerance for vanished files and subdirectories, and mid-stream ZIP32 entry and offset bounds. It falls back to lazy `import('archiver')` with `forceZip64: true` past ZIP32 limits. The folder resolves with `realpath()`; files open with `O_NOFOLLOW`. Entries carry Unix modes and `getZipEntryName()` names (resolving `.` and `..`); a repeated name is skipped; non-empty folders and symlinks have no entries. The ZIP64 path listens for read-stream errors. |
+| Adapter shape | No top-level `import archiver`. `createBackupArchive()` streams files through lazy `import('fflate')`: `Zip`, `NativeDeflateZipEntry` for compressible files (native zlib, level 1), `ZipPassThrough` STORE for compressed media, clamped DOS mtimes, 64 KiB backpressured reads, secret exclusions, `ENOENT`/`ENOTDIR` tolerance for vanished paths, and mid-stream ZIP32 entry and offset bounds. It falls back to lazy `import('archiver')` with `forceZip64: true` past ZIP32 limits. The folder resolves with `realpath()`; files open with `O_NOFOLLOW`. Entries carry Unix modes and `getZipEntryName()` names (resolving `.` and `..`); a renamed file that repeats a name is skipped; non-empty folders and symlinks have no entries. The ZIP64 path listens for read-stream errors. |
 | Protecting tests | `tests/unit/server/prebuilt-lib-and-backup-zip.test.js`; `tests/unit/server/zip-native-deflate.test.js`; `tests/unit/data/users-backup-restore-names.test.js`; `tests/unit/server/users-private-routes.test.js`; `tests/unit/server/users-folder-guards.test.js`; `tests/unit/data/users-backup-zip-failures.test.js`. |
-| Validation | 2026-12-09: root and `tests/` lint, server typecheck, backup ZIP Jest suites on Windows and Linux, and live Node/Bun backup checks. |
+| Validation | 2026-12-19: root and `tests/` lint; backup ZIP Jest suites on Windows and Linux; live export and import through the routes on Bun and Node.js scratch servers. |
 | Rollback path | Restore the top-level `archiver` import and the previous `createBackupArchive()` body, and remove the backup ZIP tests from `tests/unit/server/prebuilt-lib-and-backup-zip.test.js`. The backup stays standard ZIP/ZIP64; no user data changes. |
-| Last reviewed | 2026-12-09, phase 5 fix s3. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Server and data compatibility integrator. |
 
 ### `Dockerfile` and `docker/docker-entrypoint.sh` - cached layer install, prebuilt dist assets, and direct init
@@ -3777,11 +3792,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Docker image build caching, prebuilt vendor and frontend asset baking, and container startup initialisation. |
 | Divergence reason | Upstream copies the whole repository before `bun install` (the dependency layer rebuilds on every commit), builds an unminified `/lib.js` with no prebuilt `dist/frontend/`, and starts `bun run init` through a package-manager wrapper on every container start. SillyBunny caches the dependency layer, bakes minified `dist/` assets and runs init directly. |
 | Target seam | `scripts/build-prebuilt-lib.js`, `scripts/build-frontend-assets.js` (`--require-terser`), `docker/build-lib.js` and `src/server-init.js`. |
-| Adapter shape | `Dockerfile`: multi-stage build with `ARG APP_HOME=/home/bun/app`; the runtime `apk add` line has `bash` for the Quick Image Gen sync. The `builder` stage (`FROM oven/bun:1.4.5-alpine AS builder`) has no `NODE_ENV=production`, copies `package.json`, `bun.lock` and `.npmrc` before `bun install --frozen-lockfile`, copies the source, then runs `node ./scripts/build-prebuilt-lib.js` (fallback `bun ./docker/build-lib.js`) and `node "./scripts/build-frontend-assets.js" --require-terser`. A failed library build fails the image; a failed frontend build removes `dist/frontend` and does not. The runtime stage keeps `ENV NODE_ENV=production` and `ENV SILLYBUNNY_DOCKER=1`, installs with `--production` after copying the manifests, and takes `dist` with `COPY --from=builder`. `docker-entrypoint.sh`: `bun src/server-init.js` replaces `bun run init`. |
+| Adapter shape | `Dockerfile`: multi-stage build with `ARG APP_HOME=/home/bun/app`. The `builder` stage (`FROM oven/bun:1.4.5-alpine AS builder`) has no `NODE_ENV=production`, copies `package.json`, `bun.lock` and `.npmrc` before `bun install --frozen-lockfile`, copies the source, then runs `node ./scripts/build-prebuilt-lib.js` (fallback `bun ./docker/build-lib.js`) and `node "./scripts/build-frontend-assets.js" --require-terser`. A failed library build fails the image; a failed frontend build removes `dist/frontend` and does not. The runtime stage keeps `ENV NODE_ENV=production` and `ENV SILLYBUNNY_DOCKER=1`, installs with `--production` after copying the manifests, and takes `dist` with `COPY --from=builder`. `docker-entrypoint.sh`: `bun src/server-init.js` replaces `bun run init`. |
 | Protecting tests | `tests/unit/server/sillybunny-launcher-smol.test.js`; `tests/unit/server/install-type.test.js`; `tests/unit/server/release-asset-seeder.test.js`; `tests/unit/server/self-update-release-asset-seeding.test.js`; `tests/unit/server/dockerfile-prebuilt-asset-build.test.js`; `tests/unit/ci/frontend-build-terser.test.js`; `tests/unit/ci/docker-smoke.test.js` (every command is installed). |
-| Validation | 2026-11-30 (no local Docker daemon): `Dockerfile` order and build-step `/bin/sh -c` tests, `bun install` stage parity, both build scripts with `--require-terser`, Bun and Node.js serving checks. |
+| Validation | 2026-12-19 (no Docker build): `tests/unit/ci/docker-smoke.test.js` and `tests/unit/server/dockerfile-prebuilt-asset-build.test.js` on Windows and Linux; the entrypoint and server code start no `bash`. |
 | Rollback path | Restore the single-stage `Dockerfile` (`COPY --chown=bun:bun . ./` before `bun install`, and `bun "./docker/build-lib.js"`), remove `--require-terser` from `scripts/build-frontend-assets.js`, and restore `$PREFIX bun run init` in `docker/docker-entrypoint.sh`. No user volume or config format changes. |
-| Last reviewed | 2026-12-09, phase 5 fix s3. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Runtime and release integrator. |
 
 ### `webpack.config.js`, `public/scripts/extensions.js`, `default/config.yaml`, and `src/server-main.js` - extension-safe ESM importmap, flattened CSS, and Bun pre-minified `/lib.js` vendors
@@ -3809,9 +3824,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | The marked code in the seven files: `loadWorldInfo({ readOnly })`; `prepareMultimodalImage()` LRU; `squashSystemMessages()`; `buildRuntimeAgentMessages()`; `markItemizedPromptsDirty()`; `parseDocumentCached()`; `getCompiledStoryStringTemplate()`. |
 | Adapter shape | `world-info.js`: `{ readOnly }` skips `originalData` clones; `Promise.all` book loads; per-scan regex caches; `checkWorldInfo()` counts per-entry tokens in one `Promise.all` batch, pre-expands common macros, and verifies joined text near budget. `openai.js`: single-pass `squashSystemMessages()` preserving upstream boundaries; optional `name` on `Message.createAsync()` and `Message.fromPromptAsync()`; parallel `primeOpenAITokenCache()`; `buildRuntimeAgentMessages()` counts off the send path unless `dryRun` or Prompt Manager is open; 32-entry / 32 MiB `prepareMultimodalImage()` LRU. `itemized-prompts.js`: dirty and loaded-chat guard in `saveItemizedPrompts()`. `script.js`: 5-second `pingServer({ allowRecentContact: true })`; `getCharacterCardFieldsLazy()`; `main_api !== 'openai'` shadow-prompt guard; `markItemizedPromptsDirty()`; `countLastMessageForAutoContinue()`. `MacroEngine.js`: 512-entry / 16 MiB CST LRU (4 MiB per entry, 64 KiB key limit). `core-macros.js`: module-scoped `{{if}}` regexes, no-`{{else}}` skip, 256-entry `elseSplitCache`. `power-user.js`: 64-entry template LRU; direct `instruct` and `context` reads. |
 | Protecting tests | `tests/unit/chat/world-info-batched-counting.test.js`; `tests/unit/editors/world-info-macro-order.test.js`; `tests/unit/editors/world-info-activation.test.js`; `tests/unit/editors/world-info-scan-core.test.js`; `tests/unit/editors/world-info-save.test.js`; `tests/unit/connections/upstream-provider-parity.test.js`; `tests/unit/extensions/in-chat-agent-runtime-row.test.js`; `tests/unit/connections/tokenizer-cache-priming.test.js`; `tests/unit/chat/macro-comment-pipes.test.js`; `tests/unit/chat/sillybunny-macro-whitespace.test.js`. |
-| Validation | 2026-12-11: root and `tests/` lint, `npm run check:frontend-budgets`, `check:frontend-contracts`, `check:design-rules`, focused Jest suites, Bun and Node.js boot smokes. |
+| Validation | 2026-12-19 (comment on the `getCharacterCardFieldsLazy()` call only): root lint, `npm run check:frontend-budgets`. |
 | Rollback path | Revert the marked `SillyBunny:` hunks in the seven files and remove `tests/unit/chat/world-info-batched-counting.test.js`, `tests/unit/connections/openai-squash-system-messages.test.js`, `tests/unit/chat/pre-send-waterfall.test.js` and `tests/unit/chat/macro-engine-template-caches.test.js`. All caches and dirty flags are in memory; no saved chat, preset or setting format changes. |
-| Last reviewed | 2026-12-11, `fix/perf-tuning-and-hardening`. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Frontend runtime and generation pipeline integrator. |
 
 ### `src/server-main.js`, `src/private-request-filter.js`, `src/request-proxy.js`, `src/endpoints/google.js`, `src/endpoints/backends/chat-completions.js` and `src/util.js` - server TTFT pooling, Vertex OAuth2 cache, OpenRouter catalog SWR, SSE UTF-8 and Node netstat skip
@@ -4238,15 +4253,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions.js` [`saveMetadataDebounced()`, `discoverExtensions()`, `getExtensionSettingsStructureKey()`, `getExtensionSettingsDedupeKey()`, `addExtensionScript()`, `escapeCssAttributeValue()`, `generateExtensionHtml()`, `onToggleAllExtensions()`, `showExtensionsDetails()`, `onReinstallClick()`, `onMoveClick()`, `onUpdateClick()`, `switchExtensionBranch()`, `installExtension()`, `loadExtensionSettings()`, `checkForUpdatesManual()`, `getExtensionVersion()`, `checkForExtensionUpdates()`, `parseCharacterJsonData()`, `writeExtensionField()`, `writeExtensionFieldBulk()`] |
+| File | `public/scripts/extensions.js` [`saveMetadataDebounced()`, `discoverExtensions()`, `getExtensionSettingsStructureKey()`, `getExtensionSettingsDedupeKey()`, `addExtensionScript()`, `escapeCssAttributeValue()`, `generateExtensionHtml()`, `onToggleAllExtensions()`, `showExtensionsDetails()`, `onReinstallClick()`, `onMoveClick()`, `onUpdateClick()`, `switchExtensionBranch()`, `installExtension()`, `loadExtensionSettings()`, `checkForUpdatesManual()`, `getExtensionVersion()`, `checkForExtensionUpdates()`, `parseCharacterJsonData()`, `writeExtensionField()`, `writeExtensionFieldBulk()`; `.btn_reinstall` handler in `initExtensions()`] |
 | Area | Extension script loading, discovery error handling, reinstall/XSS escaping, modal recovery, and field parsing. |
-| Divergence reason | Failed script loads hung retries forever, failed discovery wiped `disabledExtensions`, `onReinstallClick` missed `getFullExtensionName()` and injected raw homepage HTML, `showExtensionsDetails` locked open on save errors, names reached HTML/selectors unescaped, drawer dedupe collided on generic wrappers, and version or `json_data` edge cases threw. |
+| Divergence reason | Failed script loads hung retries forever, failed discovery wiped `disabledExtensions`, `onReinstallClick` missed `getFullExtensionName()` and injected raw homepage HTML, `showExtensionsDetails` locked open on save errors, names reached HTML/selectors unescaped, drawer dedupe collided on generic wrappers, and version or `json_data` edge cases threw. Reinstall, a SillyBunny addition, clones a broken extension again. |
 | Target seam | `public/scripts/utils.js` (`escapeHtml`); `public/scripts/sillybunny-editor/adapters/extensions-manager-dialog.js`. |
-| Adapter shape | `inFlightExtensionScripts` deduplicates loads, resolves existing scripts, and removes failed tags. `discoverExtensions()` falls back to `/api/extensions/discover` and returns `null` on failure so `loadExtensionSettings()` preserves `disabledExtensions`. `onReinstallClick()` resolves `fullExtensionName`, validates homepage via `getExtensionHomePage()`, escapes popup HTML, strips leading `/` on delete, and checks `installExtension()`. `showExtensionsDetails()`, `onMoveClick()`, and `onUpdateClick()` reset locks/spinners in `finally`; the manager close reads `saveSettings(0, { returnResult: true })` and treats a non-true result as a failed save. `escapeCssAttributeValue()` and `escapeHtml()` protect selectors and templates; drawer dedupe inspects inner IDs/names/headings; version checks and `parseCharacterJsonData()` guard malformed payloads. |
+| Adapter shape | `inFlightExtensionScripts` deduplicates loads, resolves existing scripts, and removes failed tags. `discoverExtensions()` falls back to `/api/extensions/discover` and returns `null` on failure so `loadExtensionSettings()` preserves `disabledExtensions`. `initExtensions()` binds `.btn_reinstall` to `onReinstallClick()`, which resolves `fullExtensionName`, validates homepage via `getExtensionHomePage()`, escapes popup HTML, strips leading `/` on delete, and checks `installExtension()`. `showExtensionsDetails()`, `onMoveClick()`, and `onUpdateClick()` reset locks/spinners in `finally`; the manager close reads `saveSettings(0, { returnResult: true })` and treats a non-true result as a failed save. `escapeCssAttributeValue()` and `escapeHtml()` protect selectors and templates; drawer dedupe inspects inner IDs/names/headings; version checks and `parseCharacterJsonData()` guard malformed payloads. |
 | Protecting tests | `tests/unit/extensions/extensions-module-failure-guards.test.js`; `tests/unit/extensions/extensions-discover.test.js`; `tests/unit/extensions/extensions-disable.test.js`; `tests/unit/extensions/extension-boot-lifecycle.test.js`; `tests/unit/extensions/extension-load-errors.test.js`; `tests/unit/extensions/sillybunny-extension-actions.test.js`; `tests/unit/extensions/sillybunny-extension-settings.test.js`; `tests/unit/server/startup-module-graph.test.js`. |
-| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering fresh install and settings save. |
+| Validation | 2026-12-19 (comment only): root lint; `npm run check:frontend-budgets`; `extensions-module-failure-guards` and `sillybunny-extension-actions` unit tests. |
 | Rollback path | Revert the `SillyBunny:` marked hunks in `public/scripts/extensions.js` and remove the `extensions.js` tests from `tests/unit/extensions/extensions-module-failure-guards.test.js`. No stored format changes. |
-| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Client security, extensions, and reliability integrator. |
 
 ### `public/scripts/world-info.js` - timed-effects isolation, XSS hardening, save/editor/unload reliability, and cache bounds
@@ -4302,11 +4317,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Connection Manager profile switching, Reload cancellation, delete events, and `/profile-genstream` fallback. |
 | Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, delete handlers emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, `/profile-genstream` fallback dropped `signal` and `onStop`, and profile deletion HTML escaping duplicated `utils.js`. |
 | Target seam | `public/scripts/extensions/connection-manager/profile-dirty-state.js`; `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; `public/scripts/utils.js`. |
-| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from delete helpers so events emit only when the active profile was removed, forward `signal` and `onStop` in `/profile-genstream` fallback, and reuse shared `escapeHtml` from `utils.js`. |
+| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from delete helpers so events emit only when the active profile was removed, forward `signal` to the `/profile-genstream` fallback request and `onStop` to the display of its result, and reuse shared `escapeHtml` from `utils.js`. |
 | Protecting tests | `tests/unit/connections/connection-manager-dialog-cleanup.test.js`; `tests/unit/connections/connection-manager-profile-races.test.js`; `tests/unit/connections/connection-profile-kept-values-apply.test.js`; `tests/unit/connections/connection-profile-dirty-state-reads.test.js`; `tests/unit/connections/connection-profile-change-notice-reporting.test.js`; `tests/unit/connections/connection-manager-dialogs.test.js`; `tests/unit/server/startup-module-graph.test.js`. |
-| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering settings save. |
+| Validation | 2026-12-19 (comments only): root lint; `npm run check:frontend-budgets`; `connection-manager-profile-races` and `connection-manager-dialogs` unit tests. |
 | Rollback path | Revert the marked `// SillyBunny:` blocks in `public/scripts/extensions/connection-manager/index.js` and restore local `escapeAttr`. No saved profile format changes. |
-| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Built-in extensions and UI overhaul integrator. |
 
 ### `package.json` - security dependency floors and top-level Zod v4 override
@@ -4574,9 +4589,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | None: one local helper in the file. |
 | Adapter shape | `reloadChatIfOpen()` calls `reloadCurrentChat()` only when `getCurrentChatId()` returns a chat. The call sites that already check for an open chat stay as they are. |
 | Protecting tests | `tests/unit/extensions/regex-preset-reload-guard.test.js`. |
-| Validation | 2026-12-09: the guard test, which also fails on a new unguarded call, and root lint. |
-| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()` and delete the helper. No saved data changes. |
-| Last reviewed | 2026-12-09, six unguarded chat reloads. |
+| Validation | 2026-12-19: the guard test, which also fails on a new unguarded call; root lint; `npm run check:frontend-budgets`; the upstream-markers repository check. |
+| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()` and delete the helper and the `SillyBunny:` comments of its calls. No saved data changes. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js`, `src/util.js`, `src/endpoints/backends/chat-completions.js`, `src/endpoints/backends/text-completions.js`, `src/endpoints/anthropic.js`, and `src/endpoints/google.js` - provider request errors
@@ -4589,9 +4604,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-request-errors.js` (error toast and hints); `public/scripts/sillybunny-provider-message.js` (finds the provider's sentence; the server imports it too). |
 | Adapter shape | Browser: one import and one `showRequestError(...)` or `createFailedResponseError(...)` call at each failed-response site in the seven browser files; `tryParseStreamingError` returns a boolean. Server: `getRelayedStatus()` in `src/util.js` maps a provider 401 to 400 and sends the provider's status in `X-Upstream-Status`; `forwardFetchResponse` and every route that sends a provider's error status call it (`chat-completions.js`, `text-completions.js`, `anthropic.js`, `google.js`); `chat-completions.js` puts the provider's message, at most 300 characters, in non-streaming error bodies. |
 | Protecting tests | `tests/unit/connections/sillybunny-request-errors.test.js`; `tests/unit/connections/sillybunny-request-error-sites.test.js`; `tests/unit/server/util.test.js`; `tests/unit/connections/nai-settings.test.js`; `tests/unit/conversation/sillybunny-conversation-core-generation-regressions.test.js`; `tests/e2e/connections/request-errors.e2e.js`; `tests/unit/connections/provider-contract-chat-completions.test.js`; `tests/unit/connections/provider-contract-text-completions.test.js`; `tests/unit/connections/provider-contract-anthropic.test.js`; `tests/unit/connections/lower-risk-speech-contract.test.js`. |
-| Validation | 2026-11-04: lint, focused and full unit suites, frontend budgets, `tests/e2e/connections/request-errors.e2e.js` 10/10 on a Bun server. |
+| Validation | 2026-12-19: root lint; `provider-contract-chat-completions` unit suite; the upstream-markers repository check. |
 | Rollback path | Restore the original failure handling at each site that calls `showRequestError()` or `createFailedResponseError()`. Restore the three `toastr.error` branches in `tryParseStreamingError`. Remove `getRelayedStatus()` and its calls, so that the provider's status passes unchanged, and the provider message from the `chat-completions.js` error bodies. Delete the two seam files. No saved data changes. |
-| Last reviewed | 2026-12-09, phase 5 fix f1: one 401 rule for every route. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Generation lifecycle owner. |
 
 ### `public/scripts/openai.js` - Chutes and Electron Hub model sort and group helpers
@@ -4604,9 +4619,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `none yet` |
 | Adapter shape | The four helpers equal upstream's before #5536 and have not changed since the first SillyBunny commit. `saveModelList()` calls them with `chutes_sort_models`, `electronhub_sort_models` and `electronhub_group_models`. A sync that takes #5536 replaces helpers, calls and per-source settings together. |
 | Protecting tests | None. No test loads these helpers. |
-| Validation | 2026-12-12: root and `tests/` lint, unit suite, `check:frontend-budgets`; no browser run. |
+| Validation | 2026-12-19 (comment only): root lint; `npm run check:frontend-budgets`; no browser run. |
 | Rollback path | Replace the four helpers and their calls with upstream's `sortModelsBy()` and `groupModelsByVendor()`, and move the three per-source settings to the shared ones so saved presets keep working. |
-| Last reviewed | 2026-12-12, `test/marker-keys-stable` (marker added). |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js` - a chat reload keeps its group target while the speaking member changes
@@ -4739,9 +4754,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `getMenuKeyTarget()` in `public/scripts/sillybunny-editor/sheet-gestures.js` for the arrow keys; the keyboard layer of `keyboard.js` for Enter and Space; `focusFloatingPanel()` in `side-panel.js` for the focus into a floating panel. |
 | Adapter shape | Three selectors in `interactableSelectors` and one in `buttonSelectors`, each under a `// SillyBunny:` marker. In the gallery, Enter and Space on a thumbnail send a whole mouse click, because nanogallery2 reads a Hammer tap and ignores a lone `click`. The two list selectors skip `.ctx-menu`. A chip with a shown remove control and no action of its own is no button. The snapshot header takes `interactable`, because the layer leaves out `.inline-drawer-toggle` with `aria-expanded`. The menu takes the focus when shown, walks its rows with the arrow keys, Home and End, opens and closes a submenu with Right, Left and Escape, and gives the focus back. The Menu key and Shift+F10 on a button open it, through `bindContextMenuKeys()` in `sillybunny-editor.js`. |
 | Protecting tests | `tests/e2e/settings/keyboard-gap-routes.e2e.js` (abort button, a real gallery thumbnail opens its image); `tests/e2e/extensions/quick-reply-context-menu.e2e.js` (the context menu, three engines); `tests/e2e/dialogs/window-content-dialogs.e2e.js` (snapshot header and Make a Snapshot); `tests/e2e/extensions/quick-reply-popout-focus.e2e.js` (the popout takes the focus, three engines); `tests/e2e/dialogs/sillybunny-overlays.e2e.js` (bulk tag chips); `tests/unit/settings/sillybunny-keyboard-enter.test.js`; `tests/unit/settings/sillybunny-entity-tag-accessibility.test.js`. |
-| Validation | 2026-12-11: the specs in Chromium at 1440×900 and 390×844, the menu spec also in WebKit and Firefox; the unit test. |
+| Validation | 2026-12-19 (comments in `gallery/index.js` only): `sillybunny-keyboard-enter` unit test, root lint, `npm run check:frontend-budgets`, the upstream-markers repository check. |
 | Rollback path | Revert each marked hunk of the files in File, and in `tags.js` restore the `.sb-editor-sheet, .sb-character-list` condition. Delete `tests/e2e/extensions/quick-reply-popout-focus.e2e.js` and the added cases of the other specs. |
-| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/quick-reply/src/QuickReply.js` and `public/scripts/extensions/quick-reply/html/qrEditor.html` - leaving the message field with the keyboard
@@ -4784,9 +4799,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `downloadProviderImage()` in `src/provider-image-download.js` (with `readResponseBufferBounded()` and `requestWithNodeHttp()` from `src/external-media-import.js`). |
 | Adapter shape | NanoGPT non-OK error text is forwarded with status 500, as upstream does. A returned download `url` goes through `downloadProviderImage()`; failure answers 500 as `text/plain` with `<Provider> <message>.`, where the message holds only the reason, never the URL or remote text. TogetherAI, BFL, fal.ai, AI/ML API and Z.AI do the same. Z.AI retries a 404 through `error.status`. fal.ai no longer sends its key to the image URL. BFL and fal.ai request only job URLs that `isProviderJobUrl()` accepts (`bfl.ai`, `queue.fal.run`), else 500. Z.AI video downloads through the helper with its own limits. The fal.ai error answer drops an `Error` cause. |
 | Protecting tests | `tests/unit/connections/nanogpt-image-generation.test.js` (route); `tests/unit/connections/provider-image-url-downloads.test.js` (other routes); `tests/unit/connections/provider-image-download.test.js` (helper); `tests/unit/connections/stable-diffusion.test.js` (as upstream); `tests/unit/data/external-media-import.test.js`. |
-| Validation | 2026-12-11: root and `tests/` lint; unit run of `nanogpt-image-generation`, `provider-image-url-downloads` (content type of failures), `provider-image-download`, `stable-diffusion`, `external-media-import`. |
+| Validation | 2026-12-19: root lint; unit run of `nanogpt-image-generation`, `provider-image-url-downloads`, `provider-image-download`, `stable-diffusion`, `external-media-import`; the upstream-markers repository check. |
 | Rollback path | Restore upstream's blocks (bare `fetch()` of each returned URL), remove the `downloadProviderImage` import, delete `src/provider-image-download.js` and its two tests, and drop the two `export` keywords on `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. At the sync that brings ST #6107, keep the `downloadProviderImage()` call. |
-| Last reviewed | 2026-12-11, `text/plain` type of the download failure replies. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Server and image-generation provider integrator. |
 
 ### `src/endpoints/stable-diffusion.js` - failed backend answers, last Fal.ai page and job time-outs
@@ -4904,9 +4919,24 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `POST /api/minimax/generate-voice` with a failed MiniMax answer. |
 | Adapter shape | The route reads the error body once as text, parses it with `tryParse()`, and keeps the JSON and text messages of the earlier branches. |
 | Protecting tests | `tests/unit/connections/lower-risk-speech-contract.test.js` (`reports the HTTP error of`). |
-| Validation | 2026-12-09: root and `tests/` lint; unit run of `lower-risk-speech-contract`. |
+| Validation | 2026-12-19: root lint; unit run of `lower-risk-speech-contract`; the upstream-markers repository check. |
 | Rollback path | Restore the `json()` then `text()` reads. Drop this entry at the sync that brings the upstream fix. |
-| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
+| Owner | Server and provider integrator. |
+
+### `src/endpoints/backends/chat-completions.js` - token bias helper before its loop
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/backends/chat-completions.js` [`POST /bias`: `getEntryTokens`] |
+| Area | Logit bias route: the token ids of each bias entry. |
+| Divergence reason | Upstream declares `getEntryTokens()` as a function after the `return` inside the route's `try` block. ESLint's `no-inner-declarations` rule, which the root config is to enable, refuses a function declaration inside a block. |
+| Target seam | `none: permanent hook` (the declaration form of a helper inside an upstream route). |
+| Adapter shape | `POST /bias` declares `const getEntryTokens = (text, encode) => { ... };` after it picks the tokenizer, then runs upstream's loop over the request body and its `return`. The JSDoc and the body of the helper are upstream's. |
+| Protecting tests | none: no behaviour depends on the declaration form; `no-inner-declarations` in `.eslintrc.cjs` catches a return to upstream's form once the rule is on. |
+| Validation | 2026-12-19: root lint; unit run of `security-ssrf-and-provider-urls` (`/bias` answers JSON); the upstream-markers repository check. |
+| Rollback path | Put upstream's order back: the loop over the request body and its `return` first, then `function getEntryTokens(text, encode)` after the `return`. Remove the `SillyBunny:` comment above the JSDoc. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Server and provider integrator. |
 
 ### `src/endpoints/vectors.js` - batches of the webllm and koboldcpp sources
@@ -5022,11 +5052,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | The Author's Note prompt that World Info entries and the persona description are added to. |
 | Divergence reason | Upstream adds to the note by reading its prompt back and writing a longer one. A dry run of the top bar overlaps a real generation, and the second build reads what the first wrote, so the entries went into the prompt twice. |
 | Target seam | `none: permanent hook` (the parts live in `authors-note.js`, and the other two files only hand theirs over). |
-| Adapter shape | `setFloatingPrompt()` stores the note as the base and clears the other parts. The World Info scan calls `setNoteWorldInfo(top, bottom)`, and the persona step calls `setNotePersonaDescription(text, top)`. Each rewrites the whole prompt from the parts. Nothing reads the prompt back. |
+| Adapter shape | `setFloatingPrompt()` stores the note as the base and clears the other parts. The World Info scan calls `setNoteWorldInfo(top, bottom)`, and the persona step calls `setNotePersonaDescription(text, top)`. Each rewrites the whole prompt from the parts. Nothing reads the prompt back. A `SillyBunny:` comment above `noteParts` states the divergence. |
 | Protecting tests | `tests/unit/editors/authors-note-chat-metadata.test.js` (overlapping builds, persona once); `tests/unit/editors/authors-note-persona-prompt.test.js`; `tests/unit/editors/world-info-scan-target.test.js`; `tests/e2e/chat/golden-prompts.e2e.js` (World Info positions, 24 runs). |
-| Validation | 2026-12-16: the two new unit tests fail without the change and pass with it; golden World Info positions 24 of 24, before 22 of 24. |
-| Rollback path | Restore the read-and-write of the note prompt in `checkWorldInfo()` and `addPersonaDescriptionExtensionPrompt()`, and drop the parts. A dry run can then add entries twice again. No stored data changes. |
-| Last reviewed | 2026-12-16, staging merge round 2. |
+| Validation | 2026-12-19 (comment only): `authors-note-chat-metadata`, `authors-note-persona-prompt` and `world-info-scan-target` unit tests; root lint; `npm run check:frontend-budgets`. |
+| Rollback path | Restore the read-and-write of the note prompt in `checkWorldInfo()` and `addPersonaDescriptionExtensionPrompt()`, and drop the parts and their `SillyBunny:` comment. A dry run can then add entries twice again. No stored data changes. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Prompt assembly integrator. |
 
 ### `public/script.js` - Roleplay composer and message edit drafts kept in `sessionStorage`

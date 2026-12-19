@@ -30,7 +30,7 @@ function iconsNamedIn(source) {
     return [...names];
 }
 
-const named = listSources(MODE_DIRECTORY).map(file => ({ file: path.relative(MODE_DIRECTORY, file), names: iconsNamedIn(readFileSync(file, 'utf8')) }));
+const named = listSources(MODE_DIRECTORY).map(file => ({ file: path.relative(MODE_DIRECTORY, file).split(path.sep).join('/'), names: iconsNamedIn(readFileSync(file, 'utf8')) }));
 
 describe('Conversation Mode: the icons that a button or a menu item names are in the bundled font', () => {
     test('no file of the mode names an icon that the font lacks', () => {

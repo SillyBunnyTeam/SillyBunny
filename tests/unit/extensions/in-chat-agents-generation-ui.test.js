@@ -938,6 +938,18 @@ describe('in-chat agents generation UI', () => {
         expect(env.column.querySelectorAll('.ds-entity-row input[type="checkbox"]').length).toBeGreaterThan(0);
     });
 
+    test('a list that is restored with only its saved filter on shows the search bar and leaves the focus where it was', async () => {
+        const env = await bootInChatAgents({ agents: [makeAgent()] });
+        const outside = document.createElement('button');
+        document.body.append(outside);
+        outside.focus();
+
+        env.panelController.restoreState({ query: '', filters: { categories: [], onlyOn: true }, scrollTop: 0 });
+
+        expect(env.column.querySelector('.ica-agents-search').hidden).toBe(false);
+        expect(document.activeElement).toBe(outside);
+    });
+
     test('migrates Level Up and User-based Stats context links once and skips once migrated', async () => {
         const levelUp = makeCompanion({
             id: 'saved-level-up',
