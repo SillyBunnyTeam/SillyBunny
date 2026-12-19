@@ -1528,9 +1528,9 @@ function isTransientBackupPathError(error) {
  */
 async function* walkBackupFiles(resolvedRoot) {
     // SillyBunny: two files can clean to one ZIP name (`chats/a\..\bar.json` and `chats/bar.json`), and the restore lets the later entry overwrite the earlier one without a message.
-    // A file whose path is already its ZIP name claims the name during the walk. A renamed file waits until the walk ends and takes only a name that is still free, so the sort order cannot give the name to the renamed file.
+    // A file whose path is already its ZIP name claims the name during the walk. A renamed file waits until the walk ends, and its lstat runs at its turn: it takes only a name that is still free, and a renamed file that is gone or became a link by then takes none.
     const emittedNames = new Set();
-    /** @type {Array<{ absolutePath: string, entryName: string, archiveName: string, size: number }>} */
+    /** @type {Array<{ absolutePath: string, entryName: string, archiveName: string }>} */
     const renamedFiles = [];
     /**
      * @param {string} entryName Path of the file on disk, relative to the root
@@ -1544,6 +1544,22 @@ async function* walkBackupFiles(resolvedRoot) {
         }
         emittedNames.add(archiveName);
         return true;
+    };
+    /**
+     * @param {string} absolutePath File found by the walk
+     * @returns {Promise<fs.Stats | null>} Its lstat, or null when it vanished, is a symlink or is not a regular file
+     */
+    const statRegularFile = async (absolutePath) => {
+        let stat;
+        try {
+            stat = await fs.promises.lstat(absolutePath);
+        } catch (error) {
+            if (isTransientBackupPathError(error)) {
+                return null;
+            }
+            throw error;
+        }
+        return stat.isSymbolicLink() || !stat.isFile() ? null : stat;
     };
 
     /**
@@ -1609,24 +1625,13 @@ async function* walkBackupFiles(resolvedRoot) {
                 if (!archiveName) {
                     continue;
                 }
-
-                let stat;
-                try {
-                    stat = await fs.promises.lstat(absolutePath);
-                } catch (error) {
-                    if (isTransientBackupPathError(error)) {
-                        continue;
-                    }
-                    throw error;
-                }
-                if (stat.isSymbolicLink() || !stat.isFile()) {
-                    continue;
-                }
                 if (archiveName !== entryName) {
-                    renamedFiles.push({ absolutePath, entryName, archiveName, size: stat.size });
+                    renamedFiles.push({ absolutePath, entryName, archiveName });
                     continue;
                 }
-                if (!claimArchiveName(entryName, archiveName)) {
+
+                const stat = await statRegularFile(absolutePath);
+                if (!stat || !claimArchiveName(entryName, archiveName)) {
                     continue;
                 }
                 yield { absolutePath, entryName: archiveName, size: stat.size };
@@ -1636,8 +1641,9 @@ async function* walkBackupFiles(resolvedRoot) {
 
     yield* walk(resolvedRoot, '');
     for (const file of renamedFiles) {
-        if (claimArchiveName(file.entryName, file.archiveName)) {
-            yield { absolutePath: file.absolutePath, entryName: file.archiveName, size: file.size };
+        const stat = await statRegularFile(file.absolutePath);
+        if (stat && claimArchiveName(file.entryName, file.archiveName)) {
+            yield { absolutePath: file.absolutePath, entryName: file.archiveName, size: stat.size };
         }
     }
 }

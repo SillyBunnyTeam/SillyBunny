@@ -174,4 +174,43 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
             warn.mockRestore();
         }
     });
+
+    // The ZIP64 fallback walks the folder a second time, and that walk never sees the first file, so only the streaming path shows the turn.
+    test.each([
+        ['is removed', (file) => fs.rmSync(file)],
+        ['is replaced by a link', (file, sourceRoot) => {
+            fs.rmSync(file);
+            fs.symlinkSync(path.join(sourceRoot, 'settings.json'), file);
+        }],
+    ])('gives the ZIP name to the next file that cleans to it when the first such file %s before its turn', async (_label, change) => {
+        const sourceRoot = harness.userRoot(SOURCE_HANDLE);
+        fs.mkdirSync(path.join(sourceRoot, 'chats'), { recursive: true });
+        const first = path.join(sourceRoot, 'chats', 'a\\..\\baz.json');
+        fs.writeFileSync(first, '{"odd":"first"}');
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'b\\..\\baz.json'), '{"odd":"second"}');
+        fs.writeFileSync(path.join(sourceRoot, 'settings.json'), '{"theme":"bunny"}');
+        // The walk reaches settings.json after it listed chats/, so the change lands between that listing and the turn of the two odd files.
+        const lstat = fs.promises.lstat;
+        let changed = false;
+        const lstatSpy = jest.spyOn(fs.promises, 'lstat').mockImplementation(async (target, ...rest) => {
+            if (!changed && path.basename(String(target)) === 'settings.json') {
+                changed = true;
+                change(first, sourceRoot);
+            }
+            return await lstat.call(fs.promises, target, ...rest);
+        });
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
+
+        try {
+            const zipBuffer = await backupSourceFolder();
+
+            expect(changed).toBe(true);
+            expect(await listEntryNames(zipBuffer)).toEqual(['chats/baz.json', 'settings.json']);
+            const unzipped = unzipSync(new Uint8Array(zipBuffer));
+            expect(JSON.parse(Buffer.from(unzipped['chats/baz.json']).toString('utf8'))).toEqual({ odd: 'second' });
+        } finally {
+            lstatSpy.mockRestore();
+            warn.mockRestore();
+        }
+    });
 });
