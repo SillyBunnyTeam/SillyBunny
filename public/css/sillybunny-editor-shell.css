@@ -1589,7 +1589,9 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
 }
 
 [data-selection-mode='true'] button.menu_button.sb-selection-action:disabled {
+    min-block-size: 40px;
     margin: 0;
+    padding: 9px 12px;
     border: 0;
     border-radius: var(--sb-radius-control);
     background: transparent;
