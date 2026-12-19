@@ -7,7 +7,8 @@ import { write as writeCard } from '../../../src/character-card-parser.js';
 import { diffTrees, hashTree, prepareEnvironment, SEED_PNG, USER_HANDLE } from '../../support/util/hostile-file-names-harness.js';
 
 // A backslash is an ordinary character of a file name on Linux and macOS, and a separator on Windows.
-const describePosix = process.platform === 'win32' ? describe.skip : describe;
+const backslashSeparates = process.platform === 'win32';
+const describePosix = backslashSeparates ? describe.skip : describe;
 
 const AVATAR = 'back\\slash.png';
 const FOLDER = 'back\\slash';
@@ -65,6 +66,9 @@ describe('the chats of a card whose file name holds a backslash', () => {
         for (const directory of [directories.characters, directories.chats, directories.backups]) {
             fs.rmSync(directory, { recursive: true, force: true });
             fs.mkdirSync(directory, { recursive: true });
+        }
+        if (backslashSeparates) {
+            return;
         }
         const card = JSON.stringify({ name: 'backslash', spec: 'chara_card_v2', spec_version: '2.0', data: { name: 'backslash', first_mes: 'hello', extensions: {} } });
         fs.writeFileSync(path.join(directories.characters, AVATAR), writeCard(SEED_PNG, card));
