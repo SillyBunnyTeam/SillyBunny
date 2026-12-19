@@ -310,8 +310,8 @@ import {
     getInstructStoppingSequences,
 } from './scripts/instruct-mode.js';
 import { initLocales, t } from './scripts/i18n.js';
-// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
-import { importOrReport } from './scripts/deferred-module.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open. The Roleplay drafts module loads on demand.
+import { createDeferredModule, importOrReport } from './scripts/deferred-module.js';
 import { getFriendlyTokenizerName, getTokenCount, getTokenCountAsync, initTokenizers, saveTokenCache } from './scripts/tokenizers.js';
 import {
     user_avatar,
@@ -378,7 +378,6 @@ import { compressRequest, setRequestCompressionConfig } from './scripts/request-
 import { canJumpToSwipeForMessage, canOpenSwipePickerForMessage, initSwipePicker } from './scripts/swipe-picker.js';
 import { bindIOSFastTapSendButton, isIOSWebKitPlatform, keepTextareaFocusOnPress } from './scripts/mobile-send-button.js';
 import { DELETE_CHOICE, confirmMessageDeletion, confirmVerb } from './scripts/sillybunny-delete-confirm.js';
-import { createDeferredModule } from './scripts/deferred-module.js'; // SillyBunny: loads the Roleplay drafts module on first use.
 // SillyBunny: a temporary chat is never written; the narrow write seams in this file ask this flag. The module has no imports, so it adds no cycle.
 import { getStoredChatName, isTemporaryChat, isTemporaryChatWith, reassertReservedChatName } from './scripts/sillybunny-temporary-chat-state.js';
 // SillyBunny: starting, saving and leaving a temporary chat; its functions run only after script.js has loaded.
@@ -18644,18 +18643,18 @@ jQuery(async function () {
         });
     }
 
-    // SillyBunny: unsent composer text and an unsaved message edit survive a reload of the tab. The module loads on the first input in either box, or when a draft is stored, so a start without a draft does not fetch it.
+    // SillyBunny: unsent composer text and an unsaved message edit survive a reload of the tab. The module loads when a draft is stored, or on the first input in either box while a chat is open. Upstream fills the composer at start before a chat is open, so that does not fetch it.
     const loadRoleplayDrafts = createDeferredModule(new URL('./scripts/sillybunny-roleplay-drafts.js', import.meta.url));
-    const wakeRoleplayDrafts = () => loadRoleplayDrafts()
+    const wakeRoleplayDrafts = (input) => loadRoleplayDrafts()
         .then((drafts) => {
-            drafts.startRoleplayDrafts();
+            drafts.startRoleplayDrafts(input);
             document.removeEventListener('input', onDraftInput);
             eventSource.removeListener(event_types.CHAT_CHANGED, onDraftChat);
         })
         .catch(error => console.error('Could not load the Roleplay drafts.', error));
     const onDraftInput = (e) => {
-        if (e.target instanceof HTMLTextAreaElement && (e.target.id === 'send_textarea' || e.target.classList.contains('edit_textarea'))) {
-            wakeRoleplayDrafts();
+        if (getCurrentChatId() && e.target instanceof HTMLTextAreaElement && (e.target.id === 'send_textarea' || e.target.classList.contains('edit_textarea'))) {
+            wakeRoleplayDrafts(e);
         }
     };
     const onDraftChat = () => {

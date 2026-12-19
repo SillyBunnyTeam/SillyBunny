@@ -2,25 +2,30 @@
  * Keeps what the user has not sent or saved in Roleplay across a reload of the tab: the text of the composer
  * (`#send_textarea`) and the text of an open inline message edit, each for the chat that it belongs to.
  *
- * Upstream keeps one composer text for the whole account in `localStorage` (RossAscends-mods.js, the "Restore User Input"
- * setting) and puts it in the box when the page starts, whatever chat opens. That text is shared by every tab, it outlives
- * the tab, and the last second of typing is missing when the page goes away. This module does not replace it: it keeps
- * a text for each chat in `sessionStorage` and fills the box only when it is still empty after upstream was done, so that
- * the two never write the box at once. The composer is left alone when that setting is off. Upstream also leaves the text
- * in the box when another chat opens, so this module does the same: the box belongs to the chat on screen, and its
- * text moves with the box. An edit is restored only when its message still has the text that it started from. A restore
- * never focuses a field, so the on-screen keyboard of a phone stays closed.
+ * Upstream has one composer for all chats, and its text stays in the box when another chat opens. The "Restore User Input"
+ * setting (RossAscends-mods.js) also keeps the text in `localStorage`, once for the account and all its tabs, and puts it in
+ * the box when the page starts. This module leaves both as they are. Its rules keep the draft of each chat safe from that:
  *
- * script.js loads this module on the first input in either box, or when a draft is stored, so a start without a draft
- * does not fetch it.
+ * - An `input` while a chat is open makes the box the draft of that chat. A text that came into the box in another way is the
+ *   draft of no chat.
+ * - A text that the user typed moves with the box: it becomes the draft of the next chat and leaves the earlier one. When the
+ *   next chat has a draft already, both drafts stay as they are until the user types there.
+ * - A text that was restored and that nobody typed in stays with its chat: the box is empty when another chat opens.
+ *
+ * A restore fills only an empty box, and the composer is left alone while that setting is off. An edit is restored only on
+ * the message that it started from, and only while that message has the same text. A restore never focuses a field, so the
+ * on-screen keyboard of a phone stays closed.
+ *
+ * script.js loads this module when a draft is stored, or on the first input in either box while a chat is open.
  */
 
 import { characters, chat, chatElement, getCurrentChatId, messageEdit, showMoreMessages, this_chid } from '../script.js';
 import { eventSource, event_types } from './events.js';
 import { getCommitChatKey, getMessageIdentity, hashCommitText } from './generation-commit-plan.js';
 import { selected_group } from './group-chats.js';
-import { createDraftStore } from './sillybunny-roleplay-draft-store.js';
 import { power_user } from './power-user.js';
+import { autoFitSendTextAreaDebounced } from './RossAscends-mods.js';
+import { createDraftStore } from './sillybunny-roleplay-draft-store.js';
 import { isTemporaryChat } from './sillybunny-temporary-chat-state.js';
 import { getCurrentUserHandle } from './user.js';
 import { delay, trimSpaces } from './utils.js';
@@ -37,8 +42,14 @@ const LOAD_WAIT_MS = 50;
 
 const store = createDraftStore({ account: getCurrentUserHandle });
 
-/** The chat that the composer belongs to now, empty when the open chat keeps no drafts (no chat, a temporary chat). */
+/** The open chat, empty when it keeps no drafts (no chat, a temporary chat). */
 let owner = '';
+
+/** The chat whose draft the box holds, empty when the text is the draft of no chat. */
+let boxChat = '';
+
+/** True when the user typed in the box since the draft of `boxChat` was put there. */
+let typed = false;
 
 let started = false;
 
@@ -66,10 +77,60 @@ function getOpenEdit() {
 /** The composer follows the upstream setting that lets the user keep a typed text out of a reload. */
 const keepsComposer = () => power_user.restore_user_input !== false;
 
-function saveComposer() {
+/**
+ * Puts a text in the box without an `input` event: on that event, upstream copies the box into the text that it keeps for all
+ * tabs of the account.
+ */
+function fillBox(box, text) {
+    box.value = text;
+    if (!globalThis.CSS?.supports?.('field-sizing', 'content')) {
+        autoFitSendTextAreaDebounced();
+    }
+}
+
+function saveComposer(box) {
+    const chatOfText = box.value.trim() && keepsComposer() ? owner : '';
+    if (boxChat && boxChat !== chatOfText) {
+        store.remove(COMPOSER, boxChat);
+    }
+    boxChat = chatOfText;
+    typed = true;
+    if (boxChat) {
+        store.set(COMPOSER, boxChat, { text: box.value });
+    }
+}
+
+/** For a chat that opens or closes: applies the rules for a text that is in the box, and gives an empty box the draft of the open chat. */
+function settleComposer() {
     const box = getComposer();
-    if (owner && box && keepsComposer()) {
-        store.set(COMPOSER, owner, { text: box.value });
+    if (!box || !keepsComposer()) {
+        return;
+    }
+    // Code that changed the box without an `input` did not touch the draft, so the draft stays with its chat.
+    if (boxChat && store.get(COMPOSER, boxChat)?.text !== box.value) {
+        boxChat = '';
+    }
+    if (boxChat && boxChat !== owner) {
+        if (!typed) {
+            fillBox(box, '');
+            boxChat = '';
+        } else if (owner && !store.get(COMPOSER, owner)) {
+            store.set(COMPOSER, owner, { text: box.value });
+            store.remove(COMPOSER, boxChat);
+            boxChat = owner;
+        }
+    }
+    const draft = owner && store.get(COMPOSER, owner);
+    if (!draft || boxChat === owner) {
+        return;
+    }
+    if (!box.value.trim()) {
+        fillBox(box, draft.text);
+    }
+    // Upstream can have put the same text back at start.
+    if (box.value === draft.text) {
+        boxChat = owner;
+        typed = false;
     }
 }
 
@@ -127,17 +188,6 @@ function settleEditAfterUpdate(id) {
     }, 0);
 }
 
-function restoreComposer(key) {
-    const box = getComposer();
-    const draft = store.get(COMPOSER, key);
-    if (!box || !draft || box.value.trim() || !keepsComposer()) {
-        return;
-    }
-    box.value = draft.text;
-    // The box resizes to what it holds on this event.
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
 const getOldestMessageOnScreen = () => Number(chatElement[0]?.querySelector('.mes')?.getAttribute('mesid'));
 
 /**
@@ -173,50 +223,45 @@ async function restoreEdit(key, run) {
 }
 
 function onChatChanged() {
-    const previous = owner;
     owner = getChatKey();
-    const run = ++restoreRun;
-    if (!owner) {
-        return;
-    }
-    const box = getComposer();
-    if (box?.value.trim()) {
-        // The text stayed in the box when the chat changed, so it is this chat's now and no longer the earlier chat's.
-        if (previous && previous !== owner && store.get(COMPOSER, previous)?.text === box.value) {
-            store.remove(COMPOSER, previous);
-        }
-        saveComposer();
-    } else {
-        restoreComposer(owner);
-    }
-    restoreEdit(owner, run).catch(error => console.error('Could not restore the message edit.', error));
+    settleComposer();
+    restoreEdit(owner, ++restoreRun).catch(error => console.error('Could not restore the message edit.', error));
 }
 
-function onInput(event) {
-    const target = event.target;
+function onInput({ target }) {
     if (!(target instanceof HTMLTextAreaElement)) {
         return;
     }
     if (target.id === COMPOSER_ID) {
-        saveComposer();
+        saveComposer(target);
     } else if (target.classList.contains('edit_textarea')) {
         saveEdit();
     }
 }
 
-/** Writes what the boxes hold now, for a page that goes away or hides: its last keys may not have been saved yet. */
+/** For a page that goes away or hides. The edit is saved again, because a move of its message up or down sends no `input`. */
 function flushDrafts() {
-    saveComposer();
     saveEdit();
     store.flush();
 }
 
-/** Starts the module. Calling it again does nothing. */
-export function startRoleplayDrafts() {
-    if (started) {
-        return;
+/**
+ * Starts the module. Calling it again does not start it twice.
+ * @param {Event} [input] The `input` that loaded the module, which came before the listener of this module.
+ */
+export function startRoleplayDrafts(input) {
+    if (!started) {
+        started = true;
+        listen();
+        // The chat that is open now was loaded before this module was.
+        onChatChanged();
     }
-    started = true;
+    if (input) {
+        onInput(input);
+    }
+}
+
+function listen() {
     document.addEventListener('input', onInput);
     window.addEventListener('pagehide', flushDrafts);
     document.addEventListener('visibilitychange', () => {
@@ -225,11 +270,6 @@ export function startRoleplayDrafts() {
         }
     });
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
-    // A send empties the box without a key press, and an edit ends in a save, a cancel or the delete of its message.
-    eventSource.on(event_types.MESSAGE_SENT, saveComposer);
     eventSource.on(event_types.MESSAGE_UPDATED, settleEditAfterUpdate);
     eventSource.on(event_types.MESSAGE_DELETED, settleEditAfterDelete);
-    // The chat that is open now was loaded before this module was.
-    onChatChanged();
-    saveEdit();
 }

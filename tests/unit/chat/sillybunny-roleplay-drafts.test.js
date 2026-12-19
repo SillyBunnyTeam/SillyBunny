@@ -146,6 +146,150 @@ afterEach(() => {
     jest.useRealTimers();
 });
 
+describe('a text that the user did not type in the open chat', () => {
+    test('does not replace the draft of the chat: upstream puts the text of another tab in the box at start', async () => {
+        await openChat('Chat A');
+        type('mine');
+        await reload();
+        box().value = 'of another tab';
+
+        await openChat('Chat A');
+
+        expect(box().value).toBe('of another tab');
+        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'mine']]);
+    });
+
+    test('takes no draft with it when the user empties the box, and is the draft once the user types in it', async () => {
+        await openChat('Chat A');
+        type('mine');
+        await reload();
+        box().value = 'of another tab';
+        await openChat('Chat A');
+
+        type('');
+        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'mine']]);
+
+        type('new');
+        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'new']]);
+    });
+});
+
+describe('a restored text', () => {
+    test('comes without an input event, which would make upstream keep it as the text of the account', async () => {
+        await openChat('Chat A');
+        type('mine');
+        await reload();
+        const onInput = jest.fn();
+        box().addEventListener('input', onInput);
+
+        await openChat('Chat A');
+
+        expect(box().value).toBe('mine');
+        expect(onInput).not.toHaveBeenCalled();
+    });
+
+    test('stays with its chat when nobody typed in it, also where the chat is open on the way to a new one', async () => {
+        await openChat('Chat A');
+        type('mine');
+        await reload();
+        await openChat('Chat A');
+
+        await openChat('New chat');
+
+        expect(box().value).toBe('');
+        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'mine']]);
+        await openChat('Chat A');
+        expect(box().value).toBe('mine');
+    });
+
+    test('stays with its chat when it was upstream that put the same text back', async () => {
+        await openChat('Chat A');
+        type('mine');
+        await reload();
+        box().value = 'mine';
+        await openChat('Chat A');
+
+        await closeChat();
+
+        expect(box().value).toBe('');
+        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'mine']]);
+    });
+
+    test('is gone when it is sent', async () => {
+        await openChat('Chat A');
+        type('mine');
+        await reload();
+        await openChat('Chat A');
+
+        type('');
+
+        expect(storedDrafts()).toEqual([]);
+    });
+});
+
+describe('a typed text that moves with the box', () => {
+    test('is the draft of the next chat only', async () => {
+        await openChat('Chat A');
+        type('moving');
+
+        await openChat('Chat B');
+
+        expect(box().value).toBe('moving');
+        expect(storedDrafts()).toEqual([['composer', 'Chat B', 'moving']]);
+    });
+
+    test('leaves its first chat through Home too, so it is in no chat once it was sent', async () => {
+        await openChat('Chat A');
+        type('moving');
+
+        await closeChat();
+        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'moving']]);
+        await openChat('Chat B');
+        expect(storedDrafts()).toEqual([['composer', 'Chat B', 'moving']]);
+
+        type('');
+        expect(storedDrafts()).toEqual([]);
+    });
+
+    test('leaves its chat when it is sent in a temporary chat', async () => {
+        await openChat('Chat A');
+        type('moving');
+
+        await openTemporaryChat();
+        type('');
+
+        expect(storedDrafts()).toEqual([]);
+    });
+
+    test('leaves the draft of the next chat alone until the user types there', async () => {
+        await openChat('Chat B');
+        type('kept for B');
+        box().value = '';
+        await openChat('Chat A');
+        type('moving');
+
+        await openChat('Chat B');
+        expect(box().value).toBe('moving');
+        expect(storedDrafts()).toEqual([['composer', 'Chat B', 'kept for B'], ['composer', 'Chat A', 'moving']]);
+
+        type('moving, and more');
+        expect(storedDrafts()).toEqual([['composer', 'Chat B', 'moving, and more']]);
+    });
+
+    test('leaves the draft of the next chat alone when it is sent there', async () => {
+        await openChat('Chat B');
+        type('kept for B');
+        box().value = '';
+        await openChat('Chat A');
+        type('moving');
+
+        await openChat('Chat B');
+        type('');
+
+        expect(storedDrafts()).toEqual([['composer', 'Chat B', 'kept for B']]);
+    });
+});
+
 describe('a chat that keeps no draft of the composer', () => {
     test('is a temporary chat', async () => {
         await openTemporaryChat();

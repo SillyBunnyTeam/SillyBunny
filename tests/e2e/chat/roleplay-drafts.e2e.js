@@ -78,7 +78,7 @@ const currentChatId = page => page.evaluate(() => window.SillyTavern.getContext(
 /**
  * Boots the app, and opens a new chat of the sample character. Returns the id of that chat.
  *
- * Upstream's "Restore User Input" saves the box in `localStorage` a second after the last key and fills it when the page starts,
+ * Upstream's "Restore User Input" saves the box in `localStorage` a moment after the last key and fills it when the page starts,
  * and a browser may restore a textarea by itself on a reload. Both can bring back a text that the test emptied or sent, and both
  * hide whether the draft did its work. So the page never writes the key of upstream's text, and the box is not restored by the
  * browser (see `reopenChat()`). `upstream: true` leaves the key alone, for the test of the two together.
@@ -124,6 +124,17 @@ async function reopenChat(page, chatId, { upstreamText = null } = {}) {
 }
 
 const storedDrafts = page => page.evaluate(() => JSON.parse(sessionStorage.getItem('sb_roleplay_drafts'))?.entries ?? []);
+
+/**
+ * The text that upstream keeps, after the delay of its save: a timer with the same delay that starts now ends after a save that
+ * is already waiting.
+ */
+const readUpstreamText = page => page.evaluate(async () => {
+    const { debounce_timeout } = await import('/scripts/constants.js');
+    const { getCurrentUserHandle } = await import('/scripts/user.js');
+    await new Promise(resolve => setTimeout(resolve, debounce_timeout.standard));
+    return localStorage.getItem(`${getCurrentUserHandle()}_userInput`);
+});
 
 /** Waits for the write that a typing pause makes, which is the only one that a killed renderer leaves behind. */
 const waitForStoredDraft = page => expect.poll(async () => (await storedDrafts(page)).length, { timeout: 15_000 }).toBe(1);
@@ -209,14 +220,18 @@ inEngines(() => {
                     await expect(page.locator(COMPOSER)).toHaveValue('');
                 });
 
-                test('fills only an empty box: the text that upstream restored stays', async ({ page }) => {
+                test('fills only an empty box: the text that upstream restored stays, and the chat has its own draft the next time', async ({ page }) => {
                     const chatId = await startOnChat(page, { upstream: true });
                     await page.locator(COMPOSER).fill(DRAFT);
                     await waitForStoredDraft(page);
 
                     await reopenChat(page, chatId, { upstreamText: UPSTREAM_TEXT });
-
                     await expect(page.locator(COMPOSER)).toHaveValue(UPSTREAM_TEXT);
+
+                    // Another tab sent its message, which empties the text that upstream keeps for the account.
+                    await reopenChat(page, chatId, { upstreamText: '' });
+                    await expect(page.locator(COMPOSER)).toHaveValue(DRAFT);
+                    expect(await readUpstreamText(page)).toBe('');
                 });
 
                 test('is left alone when Restore User Input is off: the page keeps nothing of the box', async ({ page }) => {
