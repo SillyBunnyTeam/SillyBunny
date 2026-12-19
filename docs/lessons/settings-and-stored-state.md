@@ -1,6 +1,6 @@
 # Settings, stored keys and boot-time state
 
-**Read this when you change:** `src/endpoints/groups.js` (`migrateGroupChatsMetadataFormat()`), `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/sillybunny-chat-mode-memory.js`, `public/scripts/sillybunny-splash-preferences.js`, `public/script.js` (`rememberBootSurface()`), `public/scripts/power-user.js`, `public/scripts/personas.js` (`normalizePersonaAppendixSelections()`), `public/scripts/sillybunny-conversation/personas.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js`.
+**Read this when you change:** `src/endpoints/groups.js` (`migrateGroupChatsMetadataFormat()`), `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/sillybunny-chat-mode-memory.js`, `public/scripts/sillybunny-splash-preferences.js`, `public/script.js` (`rememberBootSurface()`), `public/scripts/power-user.js`, `public/scripts/sillybunny-roleplay-drafts.js`, `public/scripts/sillybunny-roleplay-draft-store.js`, `public/scripts/personas.js` (`normalizePersonaAppendixSelections()`), `public/scripts/sillybunny-conversation/personas.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js`.
 
 ## Version of a migration marker
 
@@ -49,3 +49,9 @@
 - **Rule:** A stored shape has one conversion. A reader that may write calls the shared normaliser (`normalizePersonaAppendixSelections()` for `activeAppendices`, which keeps a plain list as the `__default__` scope). A reader that must not write converts the same shapes without writing.
 - **Why:** The first reader to run drops what the second would have migrated, and the user's selection is gone.
 - **Guard:** partial: `tests/unit/editors/persona-appendix-selections.test.js` (a plain list survives the start-up of roleplay mode and is read by Conversation Mode), `tests/unit/editors/persona-management-ui.test.js` (the picker shows a plain list without writing); nothing finds a new reader with its own shape check
+
+## A draft that waits for the chat to open again
+
+- **Rule:** `clearChat()` cancels an open edit through `closeMessageEditor()` and emits `MESSAGE_UPDATED`, as the Cancel button does. A listener that drops a stored edit draft on that event waits one task and drops it only when messages are still on screen (`settleEditAfterUpdate()` in `sillybunny-roleplay-drafts.js`).
+- **Why:** A chat switch or a reopen of the same chat would drop the draft that the chat is about to restore.
+- **Guard:** `tests/e2e/chat/roleplay-drafts.e2e.js` (a reopen of the open chat keeps the restored edit; Save and Cancel drop it)

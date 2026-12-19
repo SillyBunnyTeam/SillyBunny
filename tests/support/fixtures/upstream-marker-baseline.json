@@ -474,7 +474,6 @@
             "d2fde1197987": "if (shouldRestoreTextGenStatusOnStartup({ mainApi: main_api, serverUrl",
             "bde5bf3b4ef9": "clearActiveBootApiPrefetch?.();",
             "ad683ce971c9": "- this_del_mes = -1;",
-            "7ad60b9cbfca": "notifyCardScriptStripped(mesBlock.closest('.mes'), this_edit_mes_id);",
             "992bcd7de8b8": "messageElement.addClass('sb-message-editing');",
             "8155ddef9821": "thisMesDiv.addClass('sb-message-edit-restored');",
             "dfe44640e1a6": "const editedMessage = div.closest('.mes');",

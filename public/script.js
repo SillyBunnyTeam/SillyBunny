@@ -378,6 +378,7 @@ import { compressRequest, setRequestCompressionConfig } from './scripts/request-
 import { canJumpToSwipeForMessage, canOpenSwipePickerForMessage, initSwipePicker } from './scripts/swipe-picker.js';
 import { bindIOSFastTapSendButton, isIOSWebKitPlatform, keepTextareaFocusOnPress } from './scripts/mobile-send-button.js';
 import { DELETE_CHOICE, confirmMessageDeletion, confirmVerb } from './scripts/sillybunny-delete-confirm.js';
+import { createDeferredModule } from './scripts/deferred-module.js'; // SillyBunny: loads the Roleplay drafts module on first use.
 // SillyBunny: a temporary chat is never written; the narrow write seams in this file ask this flag. The module has no imports, so it adds no cycle.
 import { getStoredChatName, isTemporaryChat, isTemporaryChatWith, reassertReservedChatName } from './scripts/sillybunny-temporary-chat-state.js';
 // SillyBunny: starting, saving and leaving a temporary chat; its functions run only after script.js has loaded.
@@ -14356,9 +14357,12 @@ function messageEditAuto(div) {
 
 /**
  * Create the message edit UI.
+ * SillyBunny: with `draftText`, the editor opens on unsaved text and takes no focus.
  * @param {number} editMessageId The ID of the message to edit
+ * @param {object} [options] Options
+ * @param {string|null} [options.draftText] Unsaved text to put in the editor, in place of the message text.
  */
-export async function messageEdit(editMessageId) {
+export async function messageEdit(editMessageId, { draftText = null } = {}) {
     const editMessage = chat[editMessageId];
     if (!editMessage) {
         console.warn(`Message with id ${editMessageId} not found in chat array.`);
@@ -14399,7 +14403,8 @@ export async function messageEdit(editMessageId) {
 
     const text = trimSpaces(editMessage.mes || '');
     const $editTextArea = $(editTextArea);
-    $editTextArea.val(text);
+    // SillyBunny: a restored unsaved edit shows its own text; the dismiss check below still compares with the message text.
+    $editTextArea.val(draftText ?? text);
 
     const cssAutofit = CSS.supports('field-sizing', 'content');
     if (!cssAutofit) {
@@ -14417,10 +14422,13 @@ export async function messageEdit(editMessageId) {
         chatScrollElement.scrollTop = chatScrollPosition;
     }
 
-    editTextArea.focus({ preventScroll: true });
+    // SillyBunny: a restored unsaved edit opens without the focus, so the on-screen keyboard of a phone stays closed.
+    if (draftText === null) {
+        editTextArea.focus({ preventScroll: true });
 
-    // Sets the cursor at the end of the text
-    editTextArea.setSelectionRange(text.length, text.length);
+        // Sets the cursor at the end of the text
+        editTextArea.setSelectionRange(text.length, text.length);
+    }
 
     // SillyBunny: frame inline message edits above mobile keyboards instead of pinning pre-keyboard scrollTop, and wire Android Back dismissal.
     beginInlineMessageEdit({
@@ -18635,6 +18643,31 @@ jQuery(async function () {
             }
         });
     }
+
+    // SillyBunny: unsent composer text and an unsaved message edit survive a reload of the tab. The module loads on the first input in either box, or when a draft is stored, so a start without a draft does not fetch it.
+    const loadRoleplayDrafts = createDeferredModule(new URL('./scripts/sillybunny-roleplay-drafts.js', import.meta.url));
+    const wakeRoleplayDrafts = () => loadRoleplayDrafts()
+        .then((drafts) => {
+            drafts.startRoleplayDrafts();
+            document.removeEventListener('input', onDraftInput);
+            eventSource.removeListener(event_types.CHAT_CHANGED, onDraftChat);
+        })
+        .catch(error => console.error('Could not load the Roleplay drafts.', error));
+    const onDraftInput = (e) => {
+        if (e.target instanceof HTMLTextAreaElement && (e.target.id === 'send_textarea' || e.target.classList.contains('edit_textarea'))) {
+            wakeRoleplayDrafts();
+        }
+    };
+    const onDraftChat = () => {
+        try {
+            if (sessionStorage.getItem('sb_roleplay_drafts')) wakeRoleplayDrafts();
+        } catch {
+            // The storage is blocked: there is nothing stored to restore.
+        }
+    };
+    document.addEventListener('input', onDraftInput);
+    eventSource.on(event_types.CHAT_CHANGED, onDraftChat);
+    onDraftChat();
 
     // SillyBunny: upstream's scroll handler and the mobile scroll listeners share the scroll flags, so one owner binds them in a fixed order.
     chatScroll.attach();
