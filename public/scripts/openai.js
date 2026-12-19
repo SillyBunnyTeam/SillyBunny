@@ -126,14 +126,14 @@ import {
     applySamplingParameterPolicy,
     createSamplingRequestContext,
     createSamplingTargetKey,
+    getChatLegacyExclusions,
     getTargetSamplingPolicy,
     normalizeStoredSamplingPolicies,
     normalizeTransmissionState,
-    parseLegacySamplingExclusions,
     resolveEffectiveParameterDecision,
     setTargetParameterState,
 } from './sampling-parameter-policy.js';
-import { applyClaudeModelParameterConstraints, applyKimiK3ModelParameterConstraints, isKimiK3Model } from './openai-model-capabilities.js';
+import { applyClaude45SamplerExclusion, applyClaudeModelParameterConstraints, applyKimiK3ModelParameterConstraints, isKimiK3Model } from './openai-model-capabilities.js';
 import { TOOL_CALL_RECURSE_LIMIT_DEFAULT, normalizeToolCallRecurseLimit } from './tool-call-recurse-limit.js';
 import { LINKAPI_ENDPOINT, getLinkApiRequestFormat } from './linkapi-utils.js';
 // SillyBunny: the KoboldCpp Chat Completion state and model list live in the KoboldCpp module to keep this file close to upstream.
@@ -3506,7 +3506,8 @@ function getReasoningEffort(settings = null, model = null) {
                 // GPT-5.1 and newer, GPT-6 Sol, GPT-6 Luna, and GPT-6.1 Terra accept 'none' as a real value that pins thinking off;
                 // omitting the field instead lets the model pick its own default depth.
                 // Everywhere else 'none' stays unsent, since endpoints that do not list it reject it.
-                return [chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES, chat_completion_sources.AZURE_OPENAI, chat_completion_sources.CUSTOM].includes(settings.chat_completion_source) && /^(?:gpt-5\.(?:[1-9]|\d{2,})|gpt-6-(?:sol|luna)|gpt-6\.1-terra)/.test(model)
+                // SillyBunny: OpenRouter documents 'none' as "disables reasoning", and it names the same OpenAI models with an 'openai/' prefix.
+                return [chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES, chat_completion_sources.AZURE_OPENAI, chat_completion_sources.CUSTOM, chat_completion_sources.OPENROUTER].includes(settings.chat_completion_source) && /^(?:gpt-5\.(?:[1-9]|\d{2,})|gpt-6-(?:sol|luna)|gpt-6\.1-terra)/.test(settings.chat_completion_source === chat_completion_sources.OPENROUTER ? String(model ?? '').replace(/^openai\//, '') : model)
                     ? reasoning_effort_types.none
                     : undefined;
             case reasoning_effort_types.min:
@@ -4013,6 +4014,11 @@ export async function createGenerationParameters(settings, model, type, messages
             delete generate_data.presence_penalty;
             delete generate_data.logit_bias;
             delete generate_data.stop;
+            // SillyBunny: OpenAI accepts temperature and top_p on GPT-5.x only at reasoning effort none. An unset or 'auto' effort keeps them.
+            if (![undefined, 'auto', 'none'].includes(generate_data.reasoning_effort)) {
+                delete generate_data.temperature;
+                delete generate_data.top_p;
+            }
         } else {
             delete generate_data.temperature;
             delete generate_data.top_p;
@@ -4034,7 +4040,7 @@ export async function createGenerationParameters(settings, model, type, messages
         }
     }
 
-    // SillyBunny: Claude Fable and Sonnet 5 reject sampling parameters, including through provider-prefixed proxy model ids.
+    // SillyBunny: Claude Fable, Claude 5 and Opus 4.7 and 4.8 reject sampling parameters, including through provider-prefixed proxy model ids.
     applyClaudeModelParameterConstraints(generate_data, {
         preserveReasoning: [chat_completion_sources.CLAUDE, chat_completion_sources.LINKAPI].includes(settings.chat_completion_source),
     });
@@ -4067,10 +4073,8 @@ export async function createGenerationParameters(settings, model, type, messages
         frequency_penalty: settings.freq_pen_openai,
     };
 
-    // SillyBunny: KoboldCpp keeps its own exclude list.
-    const legacyExclusions = parseLegacySamplingExclusions(settings.chat_completion_source === chat_completion_sources.KOBOLDCPP
-        ? settings.koboldcpp_exclude_body
-        : settings.custom_exclude_body);
+    // SillyBunny: KoboldCpp keeps its own exclude list, and Custom exclusions never leak to other sources.
+    const legacyExclusions = getChatLegacyExclusions(settings.chat_completion_source, settings);
 
     const samplingContext = createSamplingRequestContext({
         backend: 'chat',
@@ -4082,7 +4086,13 @@ export async function createGenerationParameters(settings, model, type, messages
         legacyExclusions,
     });
 
-    applySamplingParameterPolicy(generate_data, samplingContext);
+    const { decisions } = applySamplingParameterPolicy(generate_data, samplingContext);
+
+    // SillyBunny: the Claude source gets the Sonnet 4.5 and Haiku 4.5 rule from its server handler. Every other route needs it here,
+    // because the server pattern misses prefixed and dotted ids. It runs after the policy so that it sees which samplers the user omitted or sent.
+    if (settings.chat_completion_source !== chat_completion_sources.CLAUDE) {
+        applyClaude45SamplerExclusion(generate_data, { decisions });
+    }
 
     return { generate_data, stream, canMultiSwipe };
 }
@@ -10491,15 +10501,16 @@ export function getSamplingParameterViewModel(parameterId) {
     const customProfileId = selected_custom_endpoint_preset?.secretId || undefined;
     const targetKey = createSamplingTargetKey({ source, model, customProfileId });
     const policy = getTargetSamplingPolicy(oai_settings.model_sampling_policies, targetKey);
-    const decision = resolveEffectiveParameterDecision(parameterId, {
+    // SillyBunny: the badge shows the exclusions that request assembly applies.
+    const decision = resolveEffectiveParameterDecision(parameterId, createSamplingRequestContext({
         backend: 'chat',
         source,
         model,
         customProfileId,
         policy,
-        legacyExclusions: new Set(),
+        legacyExclusions: getChatLegacyExclusions(source, oai_settings),
         activeValues: {},
-    });
+    }));
     return {
         ...decision,
         targetKey: targetKey || null,

@@ -34,6 +34,13 @@ export const POLICY_SCHEMA_VERSION = 1;
 export const UNSELECTED_MODEL_SENTINEL = '__unselected__';
 
 /**
+ * Profile segment of the target key for a Custom endpoint that has no saved
+ * endpoint profile. All unsaved Custom endpoints share one bucket per model.
+ * @type {string}
+ */
+export const UNSAVED_CUSTOM_PROFILE_SENTINEL = '__unsaved__';
+
+/**
  * Segments rejected from any wire path to prevent prototype pollution.
  * @type {ReadonlySet<string>}
  */
@@ -223,7 +230,7 @@ const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
     {
         id: 'ollama-text-no-typical-p',
         description:
-            'The Ollama text-generation route rejects options.typical_p.',
+            'Ollama deprecates options.typical_p: a request may carry it, but Ollama can ignore it.',
         match: {
             backend: 'text',
             adapter: 'ollama',
@@ -302,8 +309,10 @@ export function normalizeModelId(model) {
 /**
  * Create a canonical target key for a resolved route/model tuple.
  *
- * Returns `null` when the identity is unstable — that is, when there is
- * neither a stable source nor a custom profile ID.
+ * Returns `null` when the identity is unstable: there is neither a stable
+ * source nor a custom profile ID, or a profile ID uses the reserved
+ * unsaved-Custom sentinel. A Custom source without a profile ID gets the
+ * sentinel as its profile segment.
  *
  * @param {SamplingTargetIdentity} [identity]
  * @returns {string|null}
@@ -319,8 +328,7 @@ export function createSamplingTargetKey(identity = {}) {
     const hasProfile = rawProfile.length > 0;
     const sourceIsCustom = rawSource.toLowerCase() === 'custom';
 
-    // Custom routes require a profile ID in the key.
-    if (sourceIsCustom && !hasProfile) {
+    if (rawProfile === UNSAVED_CUSTOM_PROFILE_SENTINEL) {
         return null;
     }
 
@@ -331,6 +339,10 @@ export function createSamplingTargetKey(identity = {}) {
     const modelPart = normalizedModel.length > 0
         ? normalizedModel
         : UNSELECTED_MODEL_SENTINEL;
+
+    if (sourceIsCustom && !hasProfile) {
+        return `custom:${UNSAVED_CUSTOM_PROFILE_SENTINEL}:${modelPart}`;
+    }
 
     if (hasProfile && (sourceIsCustom || !hasSource)) {
         return `custom:${rawProfile}:${modelPart}`;
@@ -621,9 +633,9 @@ function isForbiddenByCapability(parameterId, requestContext) {
  * Resolve the effective transmission decision for a single parameter.
  *
  * Precedence:
- *   1. built-in capability forbid
- *   2. explicit omit
- *   3. explicit include
+ *   1. explicit omit
+ *   2. explicit include (the user's Send wins over every built-in rule)
+ *   3. built-in capability forbid
  *   4. legacy exclusion
  *   5. inherit (provider default)
  *
@@ -638,17 +650,6 @@ export function resolveEffectiveParameterDecision(parameterId, requestContext) {
             ? ctx.policy.parameters[parameterId]
             : undefined,
     );
-
-    const capability = isForbiddenByCapability(parameterId, ctx);
-    if (capability.forbidden) {
-        return {
-            parameter: parameterId,
-            storedState,
-            action: 'omit',
-            reason: 'capability-forbidden',
-            capabilityRuleId: capability.ruleId,
-        };
-    }
 
     if (storedState === 'omit') {
         return {
@@ -665,6 +666,17 @@ export function resolveEffectiveParameterDecision(parameterId, requestContext) {
             storedState,
             action: 'include',
             reason: 'explicit-include',
+        };
+    }
+
+    const capability = isForbiddenByCapability(parameterId, ctx);
+    if (capability.forbidden) {
+        return {
+            parameter: parameterId,
+            storedState,
+            action: 'omit',
+            reason: 'capability-forbidden',
+            capabilityRuleId: capability.ruleId,
         };
     }
 
@@ -1058,4 +1070,24 @@ export function parseLegacySamplingExclusions(rawValue) {
     }
 
     return result;
+}
+
+/**
+ * Parse the legacy exclusion list that applies to a Chat Completion source.
+ * Custom and KoboldCpp each have their own list, and every other source has
+ * none, so a list saved for one source never changes a request to another.
+ *
+ * @param {string} source Chat Completion source
+ * @param {{ custom_exclude_body?: unknown, koboldcpp_exclude_body?: unknown }} settings Chat Completion settings
+ * @returns {Set<CanonicalParameterId>}
+ */
+export function getChatLegacyExclusions(source, settings) {
+    switch (source) {
+        case 'custom':
+            return parseLegacySamplingExclusions(settings?.custom_exclude_body);
+        case 'koboldcpp':
+            return parseLegacySamplingExclusions(settings?.koboldcpp_exclude_body);
+        default:
+            return new Set();
+    }
 }

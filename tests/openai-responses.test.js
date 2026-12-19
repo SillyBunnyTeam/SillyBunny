@@ -507,6 +507,35 @@ describe('OpenAI Responses integration', () => {
         }
     });
 
+    test('sendOpenAIResponsesRequest omits the reasoning object when reasoning_effort is auto', async () => {
+        const manager = new SecretManager(userDirectories);
+        manager.writeSecret(SECRET_KEYS.OPENAI, 'responses-auto-test-key');
+        const providerFetch = createProviderFetchSpy((_url, options) => {
+            return Promise.resolve(jsonResponse(upstream.handleResponses(JSON.parse(options.body))));
+        });
+
+        try {
+            const response = await fetch('http://127.0.0.1:3010/api/backends/chat-completions/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    chat_completion_source: CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES,
+                    model: 'gpt-5.4',
+                    messages: [{ role: 'user', content: 'Hello' }],
+                    stream: false,
+                    max_tokens: 32,
+                    reasoning_effort: 'auto',
+                }),
+            });
+
+            expect(response.status).toBe(200);
+            const body = JSON.parse(providerFetch.mock.calls.at(-1)[1].body);
+            expect(Object.hasOwn(body, 'reasoning')).toBe(false);
+        } finally {
+            resetNodeFetchMock();
+        }
+    });
+
     test.each(['gpt-6-astra', 'openai/gpt-6-astra', 'gpt-6-astra-snapshot', 'gpt-6.1-sol', 'openai/gpt-6.1-terra'])('uses the GPT-5 token-count estimate for %s', async (model) => {
         const { getTokenizerModel } = await import('../src/endpoints/tokenizers.js');
         expect(getTokenizerModel(model)).toBe(getTokenizerModel('gpt-5.6-sol'));

@@ -2140,6 +2140,85 @@ describe('Chat Completion provider contract matrix', () => {
                 });
                 expect(customReq.jsonBody.thinking).toEqual({ type: 'enabled' });
             });
+
+            test('direct server routes omit a literal auto reasoning_effort on the wire', async () => {
+                for (const [source, extra] of [
+                    [CHAT_COMPLETION_SOURCES.OPENROUTER, {}],
+                    [CHAT_COMPLETION_SOURCES.LINKAPI, { model: 'gpt-4o-mini' }],
+                    [CHAT_COMPLETION_SOURCES.FIREWORKS, {}],
+                    [CHAT_COMPLETION_SOURCES.AIMLAPI, {}],
+                    [CHAT_COMPLETION_SOURCES.ELECTRONHUB, {}],
+                    [CHAT_COMPLETION_SOURCES.CHUTES, {}],
+                    [CHAT_COMPLETION_SOURCES.PERPLEXITY, {}],
+                    [CHAT_COMPLETION_SOURCES.POLLINATIONS, {}],
+                    [CHAT_COMPLETION_SOURCES.NANOGPT, {}],
+                    [CHAT_COMPLETION_SOURCES.CUSTOM, { custom_reasoning_param_name: 'reasoning_effort', custom_reasoning_param_format: 'openai' }],
+                    [CHAT_COMPLETION_SOURCES.AZURE_OPENAI, { model: 'gpt-5' }],
+                    [CHAT_COMPLETION_SOURCES.OPENAI, { model: 'gpt-5' }],
+                    [CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES, { model: 'gpt-5.4' }],
+                ]) {
+                    const req = await captureUpstreamRequest(source, {
+                        reasoning_effort: 'auto',
+                        ...extra,
+                    });
+                    expect(req.jsonBody).not.toHaveProperty('reasoning_effort');
+                    expect(req.jsonBody.reasoning).toEqual(
+                        source === CHAT_COMPLETION_SOURCES.OPENROUTER ? { exclude: true } : undefined,
+                    );
+                }
+            });
+
+            test('AIMLAPI, ElectronHub and Chutes send the length limit from max_completion_tokens when max_tokens is missing', async () => {
+                for (const source of [CHAT_COMPLETION_SOURCES.AIMLAPI, CHAT_COMPLETION_SOURCES.ELECTRONHUB, CHAT_COMPLETION_SOURCES.CHUTES]) {
+                    const onlyCompletion = await captureUpstreamRequest(source, { max_tokens: undefined, max_completion_tokens: 321 });
+                    expect(onlyCompletion.jsonBody.max_tokens).toBe(321);
+
+                    const both = await captureUpstreamRequest(source, { max_tokens: 100, max_completion_tokens: 321 });
+                    expect(both.jsonBody.max_tokens).toBe(100);
+                }
+            });
+
+            test('Custom keeps sampler keys that the user wrote in custom_include_body', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                    model: 'claude-opus-4-7',
+                    custom_include_body: 'temperature: 0.4\ntop_p: 0.6\nfrequency_penalty: 0.1\nlogprobs: true',
+                });
+
+                expect(req.jsonBody).toMatchObject({ temperature: 0.4, top_p: 0.6, frequency_penalty: 0.1, logprobs: true });
+            });
+
+            test('gpt-5 and o3 named models keep stop strings and logit_bias on Custom and NanoGPT', async () => {
+                for (const model of ['gpt-5', 'o3']) {
+                    const custom = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                        model,
+                        stop: ['STOP'],
+                        logit_bias: { 42: -100 },
+                    });
+                    expect(custom.jsonBody.stop).toEqual(['STOP']);
+                    expect(custom.jsonBody.logit_bias).toEqual({ 42: -100 });
+                    expect(custom.jsonBody.max_tokens).toBe(64);
+                }
+
+                const nanoGpt = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.NANOGPT, { model: 'gpt-5', stop: ['STOP'] });
+                expect(nanoGpt.jsonBody.stop).toEqual(['STOP']);
+            });
+
+            test('Claude Opus 4.7 keeps its reasoning effort on OpenRouter and Custom', async () => {
+                const openRouter = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENROUTER, {
+                    model: 'anthropic/claude-opus-4.7',
+                    reasoning_effort: 'high',
+                    include_reasoning: false,
+                });
+                expect(openRouter.jsonBody.reasoning).toEqual({ exclude: true, effort: 'high' });
+
+                const custom = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                    model: 'claude-opus-4-7',
+                    reasoning_effort: 'high',
+                    custom_reasoning_param_name: 'thinking_effort',
+                    custom_reasoning_param_format: 'openai',
+                });
+                expect(custom.jsonBody.thinking_effort).toBe('high');
+            });
         });
     });
 });
