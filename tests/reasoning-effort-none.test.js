@@ -93,8 +93,9 @@ describe('reasoning effort \'none\'', () => {
 
     test('the client resolves \'none\' to a literal only for OpenAI-style sources on GPT-5.1+ models', async () => {
         // GPT-5.1 and newer accept 'none' as a value that pins thinking off. Omitting the field
-        // there lets the model pick its own default depth, which defeats picking None. Every
-        // other source keeps omitting it, because endpoints that do not list the value reject it.
+        // there lets the model pick its own default depth, which defeats picking None. OpenRouter
+        // documents 'none' for the same models. Every other source keeps omitting it, because
+        // endpoints that do not list the value reject it.
         const results = [];
         for (const source of ['openai', 'openai_responses', 'azure_openai', 'custom', 'fireworks', 'openrouter']) {
             for (const model of ['gpt-5', 'gpt-5.1', 'gpt-5.6', 'gpt-5.10', 'other-model']) {
@@ -106,7 +107,7 @@ describe('reasoning effort \'none\'', () => {
             }
         }
         expect(results.filter(result => result.effort === 'none')).toEqual(
-            ['openai', 'openai_responses', 'azure_openai', 'custom'].flatMap(source =>
+            ['openai', 'openai_responses', 'azure_openai', 'custom', 'openrouter'].flatMap(source =>
                 ['gpt-5.1', 'gpt-5.6', 'gpt-5.10'].map(model => ({ source, model, effort: 'none' })),
             ),
         );

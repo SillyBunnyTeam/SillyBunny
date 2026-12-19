@@ -507,7 +507,7 @@ describe('OpenAI Responses integration', () => {
         }
     });
 
-    test('F4: sendOpenAIResponsesRequest omits reasoning object when reasoning_effort is auto', async () => {
+    test('sendOpenAIResponsesRequest omits the reasoning object when reasoning_effort is auto', async () => {
         const manager = new SecretManager(userDirectories);
         manager.writeSecret(SECRET_KEYS.OPENAI, 'responses-auto-test-key');
         const providerFetch = createProviderFetchSpy((_url, options) => {

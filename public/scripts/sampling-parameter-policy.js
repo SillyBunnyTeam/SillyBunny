@@ -17,21 +17,6 @@
  * @module sampling-parameter-policy
  */
 
-import {
-    isClaudeModel,
-    isClaudeNoSamplingModel,
-    isGeminiModel,
-    isGeminiNoSamplingModel,
-    isGpt5NoPenaltiesModel,
-    isGpt5NoSamplingModel,
-    isGpt6AlwaysNoSamplingModel,
-    isGpt6ConditionalSamplingModel,
-    isGrokModel,
-    isKimiK25Model,
-    isKimiK3Model,
-    isOpenAiOSeriesModel,
-} from './openai-model-capabilities.js';
-
 // ---------------------------------------------------------------------------
 // Constants and types
 // ---------------------------------------------------------------------------
@@ -47,6 +32,13 @@ export const POLICY_SCHEMA_VERSION = 1;
  * @type {string}
  */
 export const UNSELECTED_MODEL_SENTINEL = '__unselected__';
+
+/**
+ * Profile segment of the target key for a Custom endpoint that has no saved
+ * endpoint profile. All unsaved Custom endpoints share one bucket per model.
+ * @type {string}
+ */
+export const UNSAVED_CUSTOM_PROFILE_SENTINEL = '__unsaved__';
 
 /**
  * Segments rejected from any wire path to prevent prototype pollution.
@@ -103,7 +95,6 @@ const FORBIDDEN_PATH_SEGMENTS = new Set([
  * @property {string} model
  * @property {string} [customProfileId]
  * @property {string} [adapter]
- * @property {string} [reasoningEffort]
  * @property {string} [targetKey]
  * @property {Readonly<Object<string, unknown>>} activeValues
  * @property {Readonly<TargetPolicy>} policy
@@ -194,9 +185,7 @@ export const SAMPLING_PARAMETER_DESCRIPTORS = deepFreeze({
  * @typedef {Object} CapabilityMatch
  * @property {SamplingBackend} [backend]
  * @property {string} [adapter]
- * @property {string} [source]
  * @property {string} [modelFamily]
- * @property {boolean} [whenReasoningNotNone]
  */
 
 /**
@@ -209,8 +198,8 @@ export const SAMPLING_PARAMETER_DESCRIPTORS = deepFreeze({
 
 /**
  * Built-in capability rules. Matching is source-agnostic for model-family
- * rules so that proxied Grok / o-series / Claude / Gemini / GPT / Kimi routes
- * are protected. Only source/adapter/backend-specific rules are scoped.
+ * rules so that proxied Grok / o-series routes are protected. Only
+ * adapter/backend-specific rules are scoped to a single route.
  *
  * @type {ReadonlyArray<CapabilityRule>}
  */
@@ -237,143 +226,6 @@ const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
             'presence_penalty',
             'frequency_penalty',
         ],
-    },
-    {
-        id: 'claude-no-penalties',
-        description:
-            'Anthropic Claude models do not support presence or frequency penalties.',
-        match: {
-            backend: 'chat',
-            modelFamily: 'claude',
-        },
-        forbidden: ['presence_penalty', 'frequency_penalty'],
-    },
-    {
-        id: 'claude-no-sampling',
-        description:
-            'Claude Opus 4.7/4.8, Fable, and Claude 5 models reject sampling parameters.',
-        match: {
-            backend: 'chat',
-            modelFamily: 'claude-no-sampling',
-        },
-        forbidden: [
-            'temperature',
-            'top_p',
-            'presence_penalty',
-            'frequency_penalty',
-        ],
-    },
-    {
-        id: 'gemini-no-penalties',
-        description:
-            'Google Gemini models reject presence and frequency penalties.',
-        match: {
-            backend: 'chat',
-            modelFamily: 'gemini',
-        },
-        forbidden: ['presence_penalty', 'frequency_penalty'],
-    },
-    {
-        id: 'gemini-no-sampling',
-        description:
-            'Gemini 3.6–3.9, 3.5-flash-lite, 4.x, and Nano Banana models reject sampling parameters.',
-        match: {
-            backend: 'chat',
-            modelFamily: 'gemini-no-sampling',
-        },
-        forbidden: [
-            'temperature',
-            'top_p',
-            'presence_penalty',
-            'frequency_penalty',
-        ],
-    },
-    {
-        id: 'gpt-5-no-penalties',
-        description:
-            'GPT-5 models (except gpt-5-chat-latest) reject presence and frequency penalties.',
-        match: {
-            backend: 'chat',
-            modelFamily: 'gpt-5-no-penalties',
-        },
-        forbidden: ['presence_penalty', 'frequency_penalty'],
-    },
-    {
-        id: 'gpt-5-no-sampling',
-        description:
-            'Base GPT-5 and GPT-5 chat-latest point models reject temperature and top_p.',
-        match: {
-            backend: 'chat',
-            modelFamily: 'gpt-5-no-sampling',
-        },
-        forbidden: ['temperature', 'top_p'],
-    },
-    {
-        id: 'gpt-6-always-no-sampling',
-        description:
-            'GPT-6 Astra and GPT-6.1 Sol reject sampling and penalty parameters.',
-        match: {
-            backend: 'chat',
-            modelFamily: 'gpt-6-always-no-sampling',
-        },
-        forbidden: [
-            'temperature',
-            'top_p',
-            'presence_penalty',
-            'frequency_penalty',
-        ],
-    },
-    {
-        id: 'gpt-6-reasoning-no-sampling',
-        description:
-            'GPT-6 Sol, Luna, and 6.1 Terra reject temperature and top_p unless reasoning effort is none.',
-        match: {
-            backend: 'chat',
-            modelFamily: 'gpt-6-conditional-sampling',
-            whenReasoningNotNone: true,
-        },
-        forbidden: ['temperature', 'top_p'],
-    },
-    {
-        id: 'kimi-k3-no-sampling',
-        description:
-            'Kimi K3 models reject sampling and penalty parameters.',
-        match: {
-            backend: 'chat',
-            modelFamily: 'kimi-k3',
-        },
-        forbidden: [
-            'temperature',
-            'top_p',
-            'presence_penalty',
-            'frequency_penalty',
-        ],
-    },
-    {
-        id: 'moonshot-kimi-k25-no-sampling',
-        description:
-            'Moonshot Kimi K2.5 rejects sampling and penalty parameters.',
-        match: {
-            backend: 'chat',
-            source: 'moonshot',
-            modelFamily: 'kimi-k2.5',
-        },
-        forbidden: [
-            'temperature',
-            'top_p',
-            'presence_penalty',
-            'frequency_penalty',
-        ],
-    },
-    {
-        id: 'zai-no-penalties',
-        description:
-            'Z.AI endpoints reject presence and frequency penalties.',
-        match: {
-            backend: 'chat',
-            source: 'zai',
-        },
-        forbidden: ['presence_penalty', 'frequency_penalty'],
     },
     {
         id: 'ollama-text-no-typical-p',
@@ -457,8 +309,10 @@ export function normalizeModelId(model) {
 /**
  * Create a canonical target key for a resolved route/model tuple.
  *
- * Returns `null` when the identity is unstable — that is, when there is
- * neither a stable source nor a custom profile ID.
+ * Returns `null` when the identity is unstable: there is neither a stable
+ * source nor a custom profile ID, or a profile ID uses the reserved
+ * unsaved-Custom sentinel. A Custom source without a profile ID gets the
+ * sentinel as its profile segment.
  *
  * @param {SamplingTargetIdentity} [identity]
  * @returns {string|null}
@@ -474,8 +328,7 @@ export function createSamplingTargetKey(identity = {}) {
     const hasProfile = rawProfile.length > 0;
     const sourceIsCustom = rawSource.toLowerCase() === 'custom';
 
-    // Custom routes require a profile ID in the key.
-    if (sourceIsCustom && !hasProfile) {
+    if (rawProfile === UNSAVED_CUSTOM_PROFILE_SENTINEL) {
         return null;
     }
 
@@ -486,6 +339,10 @@ export function createSamplingTargetKey(identity = {}) {
     const modelPart = normalizedModel.length > 0
         ? normalizedModel
         : UNSELECTED_MODEL_SENTINEL;
+
+    if (sourceIsCustom && !hasProfile) {
+        return `custom:${UNSAVED_CUSTOM_PROFILE_SENTINEL}:${modelPart}`;
+    }
 
     if (hasProfile && (sourceIsCustom || !hasSource)) {
         return `custom:${rawProfile}:${modelPart}`;
@@ -695,29 +552,9 @@ function matchModelFamily(family, model) {
     }
     switch (family) {
         case 'grok':
-            return isGrokModel(model);
+            return /(?:^|[/:_-])grok(?:$|[/:_-])/i.test(model);
         case 'openai-o-series':
-            return isOpenAiOSeriesModel(model);
-        case 'claude':
-            return isClaudeModel(model);
-        case 'claude-no-sampling':
-            return isClaudeNoSamplingModel(model);
-        case 'gemini':
-            return isGeminiModel(model);
-        case 'gemini-no-sampling':
-            return isGeminiNoSamplingModel(model);
-        case 'gpt-5-no-penalties':
-            return isGpt5NoPenaltiesModel(model);
-        case 'gpt-5-no-sampling':
-            return isGpt5NoSamplingModel(model);
-        case 'gpt-6-always-no-sampling':
-            return isGpt6AlwaysNoSamplingModel(model);
-        case 'gpt-6-conditional-sampling':
-            return isGpt6ConditionalSamplingModel(model);
-        case 'kimi-k3':
-            return isKimiK3Model(model);
-        case 'kimi-k2.5':
-            return isKimiK25Model(model);
+            return /(?:^|[/:_-])o[134](?:-mini|-preview)?(?:$|[/:_-])/i.test(model);
         default:
             return false;
     }
@@ -744,26 +581,8 @@ function matchCapabilityRule(rule, requestContext) {
         }
     }
 
-    if (match.source) {
-        const ctxSource = typeof requestContext.source === 'string'
-            ? requestContext.source.trim().toLowerCase()
-            : '';
-        if (ctxSource !== String(match.source).trim().toLowerCase()) {
-            return false;
-        }
-    }
-
     if (match.modelFamily) {
         if (!matchModelFamily(match.modelFamily, requestContext.model || '')) {
-            return false;
-        }
-    }
-
-    if (match.whenReasoningNotNone) {
-        const effort = typeof requestContext.reasoningEffort === 'string'
-            ? requestContext.reasoningEffort.trim().toLowerCase()
-            : '';
-        if (effort === 'none') {
             return false;
         }
     }
@@ -814,9 +633,9 @@ function isForbiddenByCapability(parameterId, requestContext) {
  * Resolve the effective transmission decision for a single parameter.
  *
  * Precedence:
- *   1. built-in capability forbid
- *   2. explicit omit
- *   3. explicit include
+ *   1. explicit omit
+ *   2. explicit include (the user's Send wins over every built-in rule)
+ *   3. built-in capability forbid
  *   4. legacy exclusion
  *   5. inherit (provider default)
  *
@@ -831,17 +650,6 @@ export function resolveEffectiveParameterDecision(parameterId, requestContext) {
             ? ctx.policy.parameters[parameterId]
             : undefined,
     );
-
-    const capability = isForbiddenByCapability(parameterId, ctx);
-    if (capability.forbidden) {
-        return {
-            parameter: parameterId,
-            storedState,
-            action: 'omit',
-            reason: 'capability-forbidden',
-            capabilityRuleId: capability.ruleId,
-        };
-    }
 
     if (storedState === 'omit') {
         return {
@@ -858,6 +666,17 @@ export function resolveEffectiveParameterDecision(parameterId, requestContext) {
             storedState,
             action: 'include',
             reason: 'explicit-include',
+        };
+    }
+
+    const capability = isForbiddenByCapability(parameterId, ctx);
+    if (capability.forbidden) {
+        return {
+            parameter: parameterId,
+            storedState,
+            action: 'omit',
+            reason: 'capability-forbidden',
+            capabilityRuleId: capability.ruleId,
         };
     }
 
@@ -1005,7 +824,6 @@ export function deleteOwnPath(object, path) {
  * @property {string} [model]
  * @property {string} [customProfileId]
  * @property {string} [adapter]
- * @property {string} [reasoningEffort]
  * @property {Object<string, unknown>} [activeValues]
  * @property {TargetPolicy} [policy]
  * @property {Iterable<string>|ReadonlySet<string>} [legacyExclusions]
@@ -1061,17 +879,12 @@ export function createSamplingRequestContext(input) {
         customProfileId: safeInput.customProfileId,
     }) || '';
 
-    const reasoningEffort = typeof safeInput.reasoningEffort === 'string' && safeInput.reasoningEffort.trim()
-        ? safeInput.reasoningEffort.trim().toLowerCase()
-        : undefined;
-
     return Object.freeze({
         backend: safeInput.backend,
         source: safeInput.source || '',
         model: normalizeModelId(safeInput.model),
         customProfileId: safeInput.customProfileId || undefined,
         adapter: safeInput.adapter || undefined,
-        reasoningEffort,
         targetKey,
         activeValues: Object.freeze(activeValues),
         policy,
@@ -1257,4 +1070,24 @@ export function parseLegacySamplingExclusions(rawValue) {
     }
 
     return result;
+}
+
+/**
+ * Parse the legacy exclusion list that applies to a Chat Completion source.
+ * Custom and KoboldCpp each have their own list, and every other source has
+ * none, so a list saved for one source never changes a request to another.
+ *
+ * @param {string} source Chat Completion source
+ * @param {{ custom_exclude_body?: unknown, koboldcpp_exclude_body?: unknown }} settings Chat Completion settings
+ * @returns {Set<CanonicalParameterId>}
+ */
+export function getChatLegacyExclusions(source, settings) {
+    switch (source) {
+        case 'custom':
+            return parseLegacySamplingExclusions(settings?.custom_exclude_body);
+        case 'koboldcpp':
+            return parseLegacySamplingExclusions(settings?.koboldcpp_exclude_body);
+        default:
+            return new Set();
+    }
 }

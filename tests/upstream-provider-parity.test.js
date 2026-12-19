@@ -233,7 +233,7 @@ describe('upstream provider request integration', () => {
 
     for (const source of ['openai', 'azure_openai', 'openrouter']) {
         test(`preserves earlier GPT sampling behavior for ${source}`, async () => {
-            const runtime = configureRuntime({ chat_completion_source: source });
+            const runtime = configureRuntime({ chat_completion_source: source, reasoning_effort: 'none' });
             const { generate_data: gpt4 } = await runtime.build('gpt-4o', 'normal', []);
             const { generate_data: gpt5 } = await runtime.build('gpt-5.6-sol', 'normal', []);
 

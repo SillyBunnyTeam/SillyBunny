@@ -276,6 +276,17 @@ describe('Gemini Interactions API integration', () => {
         expect(outgoing.generation_config.thinking_level).toBe('high');
     });
 
+    test.each(['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.1-pro', 'gemini-4-argon'])('sends no thinking level for %s when the reasoning effort is missing', async (model) => {
+        const fetchSpy = createProviderFetchSpy(() => {
+            throw new Error('Unexpected provider call');
+        });
+        const response = await generate({ model });
+        expect(response.status).toBe(200);
+
+        const outgoing = JSON.parse(fetchSpy.mock.calls[0][1].body);
+        expect(outgoing.generation_config).not.toHaveProperty('thinking_level');
+    });
+
     test('omits deprecated sampling parameters for newer Gemini models', async () => {
         const fetchSpy = createProviderFetchSpy(() => {
             throw new Error('Unexpected provider call');

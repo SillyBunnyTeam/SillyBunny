@@ -7,6 +7,7 @@
   "claude_disable_top_p": false,
   "custom_prompt_post_processing": "",
   "enable_web_search": false,
+  "frequency_penalty": 0,
   "group_names": [],
   "include_reasoning": false,
   "log_prompts": false,
@@ -64,6 +65,7 @@
     }
   ],
   "model": "claude-sonnet-4-5-20250929",
+  "presence_penalty": 0,
   "reasoning_effort": "none",
   "request_image_aspect_ratio": "1:1",
   "request_image_resolution": "1K",
@@ -73,6 +75,7 @@
     "###"
   ],
   "stream": false,
+  "temperature": 0.8,
   "top_k": 40,
   "top_p": 0.95,
   "type": "normal",

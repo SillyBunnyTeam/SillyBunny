@@ -2056,7 +2056,7 @@ describe('Chat Completion provider contract matrix', () => {
                 expect(customReq.jsonBody.thinking).toEqual({ type: 'enabled' });
             });
 
-            test('F4: direct server routes omit literal auto reasoning_effort everywhere on the wire', async () => {
+            test('direct server routes omit a literal auto reasoning_effort on the wire', async () => {
                 for (const [source, extra] of [
                     [CHAT_COMPLETION_SOURCES.OPENROUTER, {}],
                     [CHAT_COMPLETION_SOURCES.LINKAPI, { model: 'gpt-4o-mini' }],
@@ -2083,159 +2083,56 @@ describe('Chat Completion provider contract matrix', () => {
                 }
             });
 
-            test('direct server /generate enforces shared sampling and non-thinking Claude/Gemini exclusions across proxies and aggregators', async () => {
-                const customClaude5 = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
-                    model: 'claude-opus-5-5',
-                    temperature: 0.8,
-                    top_p: 0.9,
-                    top_k: 40,
-                    frequency_penalty: 0.2,
-                    presence_penalty: 0.3,
-                    reasoning_effort: 'auto',
-                    custom_reasoning_param_name: 'thinking_effort',
-                    custom_reasoning_param_format: 'openai',
-                });
-                for (const key of ['temperature', 'top_p', 'top_k', 'frequency_penalty', 'presence_penalty', 'reasoning_effort', 'custom_reasoning_param_name', 'thinking_effort']) {
-                    expect(customClaude5.jsonBody).not.toHaveProperty(key);
-                }
+            test('AIMLAPI, ElectronHub and Chutes send the length limit from max_completion_tokens when max_tokens is missing', async () => {
+                for (const source of [CHAT_COMPLETION_SOURCES.AIMLAPI, CHAT_COMPLETION_SOURCES.ELECTRONHUB, CHAT_COMPLETION_SOURCES.CHUTES]) {
+                    const onlyCompletion = await captureUpstreamRequest(source, { max_tokens: undefined, max_completion_tokens: 321 });
+                    expect(onlyCompletion.jsonBody.max_tokens).toBe(321);
 
-                const customClaude46 = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
-                    model: 'claude-sonnet-4-6',
-                    temperature: 0.8,
-                    top_p: 0.95,
-                    frequency_penalty: 0.2,
-                    presence_penalty: 0.3,
-                });
-                expect(customClaude46.jsonBody).not.toHaveProperty('temperature');
-                expect(customClaude46.jsonBody).not.toHaveProperty('frequency_penalty');
-                expect(customClaude46.jsonBody).not.toHaveProperty('presence_penalty');
-                expect(customClaude46.jsonBody.top_p).toBe(0.95);
-
-                const customClaude35 = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
-                    model: 'anthropic/claude-3.5-sonnet',
-                    temperature: 0.7,
-                    frequency_penalty: 0.2,
-                    presence_penalty: 0.3,
-                    reasoning_effort: 'high',
-                    custom_reasoning_param_name: 'thinking_effort',
-                    custom_reasoning_param_format: 'openai',
-                });
-                expect(customClaude35.jsonBody.temperature).toBe(0.7);
-                for (const key of ['frequency_penalty', 'presence_penalty', 'reasoning_effort', 'custom_reasoning_param_name', 'thinking_effort']) {
-                    expect(customClaude35.jsonBody).not.toHaveProperty(key);
-                }
-
-                const customGemini36 = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
-                    model: 'gemini-3.6-flash',
-                    temperature: 0.8,
-                    top_p: 0.9,
-                    top_k: 40,
-                    frequency_penalty: 0.2,
-                    presence_penalty: 0.3,
-                });
-                for (const key of ['temperature', 'top_p', 'top_k', 'frequency_penalty', 'presence_penalty']) {
-                    expect(customGemini36.jsonBody).not.toHaveProperty(key);
-                }
-
-                const openaiProxyClaude = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI, {
-                    reverse_proxy: `${upstream.url}/v1`,
-                    proxy_password: 'proxy-password',
-                    model: 'claude-sonnet-4-6',
-                    temperature: 0.8,
-                    top_p: 0.95,
-                    frequency_penalty: 0.2,
-                    presence_penalty: 0.3,
-                });
-                expect(openaiProxyClaude.jsonBody).not.toHaveProperty('temperature');
-                expect(openaiProxyClaude.jsonBody).not.toHaveProperty('frequency_penalty');
-                expect(openaiProxyClaude.jsonBody).not.toHaveProperty('presence_penalty');
-                expect(openaiProxyClaude.jsonBody.top_p).toBe(0.95);
-
-                const linkApiSpClaude46 = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.LINKAPI, {
-                    model: '[SP]claude-sonnet-4-6',
-                    temperature: 0.8,
-                    top_p: 0.95,
-                    frequency_penalty: 0.2,
-                    presence_penalty: 0.3,
-                });
-                expect(linkApiSpClaude46.jsonBody).not.toHaveProperty('temperature');
-                expect(linkApiSpClaude46.jsonBody).not.toHaveProperty('frequency_penalty');
-                expect(linkApiSpClaude46.jsonBody).not.toHaveProperty('presence_penalty');
-                expect(linkApiSpClaude46.jsonBody.top_p).toBe(0.95);
-
-                const openRouterClaude46 = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENROUTER, {
-                    model: 'anthropic/claude-sonnet-4-6',
-                    temperature: 0.8,
-                    top_p: 0.95,
-                    frequency_penalty: 0.2,
-                    presence_penalty: 0.3,
-                    reasoning_effort: 'high',
-                    include_reasoning: false,
-                });
-                expect(openRouterClaude46.jsonBody).not.toHaveProperty('frequency_penalty');
-                expect(openRouterClaude46.jsonBody).not.toHaveProperty('presence_penalty');
-                expect(openRouterClaude46.jsonBody.reasoning).toEqual({ exclude: true, effort: 'high' });
-
-                const openRouterClaude35 = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENROUTER, {
-                    model: 'anthropic/claude-3.5-sonnet',
-                    temperature: 0.7,
-                    frequency_penalty: 0.2,
-                    presence_penalty: 0.3,
-                    reasoning_effort: 'high',
-                    include_reasoning: false,
-                });
-                expect(openRouterClaude35.jsonBody).not.toHaveProperty('frequency_penalty');
-                expect(openRouterClaude35.jsonBody).not.toHaveProperty('presence_penalty');
-                expect(openRouterClaude35.jsonBody.reasoning).toEqual({ exclude: true });
-
-                for (const aggSource of [CHAT_COMPLETION_SOURCES.AIMLAPI, CHAT_COMPLETION_SOURCES.ELECTRONHUB, CHAT_COMPLETION_SOURCES.CHUTES]) {
-                    const claudeReq = await captureUpstreamRequest(aggSource, {
-                        model: 'claude-sonnet-5',
-                        temperature: 0.8,
-                        top_p: 0.9,
-                        top_k: 40,
-                        frequency_penalty: 0.2,
-                        presence_penalty: 0.3,
-                        reasoning_effort: 'auto',
-                    });
-                    for (const key of ['temperature', 'top_p', 'top_k', 'frequency_penalty', 'presence_penalty', 'reasoning_effort']) {
-                        expect(claudeReq.jsonBody).not.toHaveProperty(key);
-                    }
-
-                    const geminiReq = await captureUpstreamRequest(aggSource, {
-                        model: 'gemini-3.6-flash',
-                        temperature: 0.8,
-                        top_p: 0.9,
-                        top_k: 40,
-                        frequency_penalty: 0.2,
-                        presence_penalty: 0.3,
-                    });
-                    for (const key of ['temperature', 'top_p', 'top_k', 'frequency_penalty', 'presence_penalty']) {
-                        expect(geminiReq.jsonBody).not.toHaveProperty(key);
-                    }
+                    const both = await captureUpstreamRequest(source, { max_tokens: 100, max_completion_tokens: 321 });
+                    expect(both.jsonBody.max_tokens).toBe(100);
                 }
             });
 
-            test('Must Not Change neighbors: gpt-4o neutral sliders, custom_include_body custom fields, and gpt-6.1-terra none/openrouter', async () => {
-                const gpt4oReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENAI, {
-                    model: 'gpt-4o',
-                    temperature: 1,
-                    top_p: 1,
-                    frequency_penalty: 0,
-                    presence_penalty: 0,
-                });
-                expect(gpt4oReq.jsonBody).toMatchObject({
-                    temperature: 1,
-                    top_p: 1,
-                    frequency_penalty: 0,
-                    presence_penalty: 0,
+            test('Custom keeps sampler keys that the user wrote in custom_include_body', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                    model: 'claude-opus-4-7',
+                    custom_include_body: 'temperature: 0.4\ntop_p: 0.6\nfrequency_penalty: 0.1\nlogprobs: true',
                 });
 
-                const customIncludeReq = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
-                    model: 'claude-sonnet-4-6',
-                    custom_include_body: 'custom_vendor_flag: true',
+                expect(req.jsonBody).toMatchObject({ temperature: 0.4, top_p: 0.6, frequency_penalty: 0.1, logprobs: true });
+            });
+
+            test('gpt-5 and o3 named models keep stop strings and logit_bias on Custom and NanoGPT', async () => {
+                for (const model of ['gpt-5', 'o3']) {
+                    const custom = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                        model,
+                        stop: ['STOP'],
+                        logit_bias: { 42: -100 },
+                    });
+                    expect(custom.jsonBody.stop).toEqual(['STOP']);
+                    expect(custom.jsonBody.logit_bias).toEqual({ 42: -100 });
+                    expect(custom.jsonBody.max_tokens).toBe(64);
+                }
+
+                const nanoGpt = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.NANOGPT, { model: 'gpt-5', stop: ['STOP'] });
+                expect(nanoGpt.jsonBody.stop).toEqual(['STOP']);
+            });
+
+            test('Claude Opus 4.7 keeps its reasoning effort on OpenRouter and Custom', async () => {
+                const openRouter = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENROUTER, {
+                    model: 'anthropic/claude-opus-4.7',
+                    reasoning_effort: 'high',
+                    include_reasoning: false,
                 });
-                expect(customIncludeReq.jsonBody.custom_vendor_flag).toBe(true);
+                expect(openRouter.jsonBody.reasoning).toEqual({ exclude: true, effort: 'high' });
+
+                const custom = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                    model: 'claude-opus-4-7',
+                    reasoning_effort: 'high',
+                    custom_reasoning_param_name: 'thinking_effort',
+                    custom_reasoning_param_format: 'openai',
+                });
+                expect(custom.jsonBody.thinking_effort).toBe('high');
             });
         });
     });
