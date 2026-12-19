@@ -1527,8 +1527,11 @@ function isTransientBackupPathError(error) {
  * @returns {AsyncGenerator<{ absolutePath: string, entryName: string, size: number, directory?: boolean, mtime?: Date, mode?: number }>} Entries to archive
  */
 async function* walkBackupFiles(resolvedRoot) {
-    // SillyBunny: two files can clean to one ZIP name (`chats/foo\..\bar.json` and `chats/bar.json`), and the restore would let the second overwrite the first without a message.
+    // SillyBunny: two files can clean to one ZIP name (`chats/a\..\bar.json` and `chats/bar.json`), and the restore lets the later entry overwrite the earlier one without a message.
+    // A file whose path is already its ZIP name claims the name during the walk. A renamed file waits until the walk ends and takes only a name that is still free, so the sort order cannot give the name to the renamed file.
     const emittedNames = new Set();
+    /** @type {Array<{ absolutePath: string, entryName: string, archiveName: string, size: number }>} */
+    const renamedFiles = [];
     /**
      * @param {string} entryName Path of the file on disk, relative to the root
      * @param {string} archiveName Cleaned name that the ZIP gets
@@ -1619,6 +1622,10 @@ async function* walkBackupFiles(resolvedRoot) {
                 if (stat.isSymbolicLink() || !stat.isFile()) {
                     continue;
                 }
+                if (archiveName !== entryName) {
+                    renamedFiles.push({ absolutePath, entryName, archiveName, size: stat.size });
+                    continue;
+                }
                 if (!claimArchiveName(entryName, archiveName)) {
                     continue;
                 }
@@ -1628,6 +1635,11 @@ async function* walkBackupFiles(resolvedRoot) {
     }
 
     yield* walk(resolvedRoot, '');
+    for (const file of renamedFiles) {
+        if (claimArchiveName(file.entryName, file.archiveName)) {
+            yield { absolutePath: file.absolutePath, entryName: file.archiveName, size: file.size };
+        }
+    }
 }
 
 /**

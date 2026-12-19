@@ -3758,15 +3758,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/users.js` [`archiver` import removed; `createBackupArchive()`; `zip-native-deflate.js` import] |
+| File | `src/users.js` [`archiver` import removed; `createBackupArchive()`; `walkBackupFiles()`; `zip-native-deflate.js` import] |
 | Area | Full account data backup export (`POST /api/users/backup`, `createBackupArchive()`). |
 | Divergence reason | Upstream imports `archiver` (81 transitive packages) at startup, which adds cold-boot latency and memory even when no backup is exported. SillyBunny streams backups with lazy `fflate` (STORE for compressed media) and falls back to lazy `archiver` only past ZIP64 limits. |
 | Target seam | `src/zip-native-deflate.js` (`NativeDeflateZipEntry`, `crc32()`, `BACKUP_DEFLATE_LEVEL`, `getZipEntryName()`, `getZipUnixAttributes()`); the streaming helpers stay in `src/users.js`. |
-| Adapter shape | No top-level `import archiver`. `createBackupArchive()` streams files through lazy `import('fflate')`: `Zip`, `NativeDeflateZipEntry` for compressible files (native zlib, level 1), `ZipPassThrough` STORE for compressed media, clamped DOS mtimes, 64 KiB backpressured reads, symlink and secret exclusions, `ENOENT`/`ENOTDIR` tolerance for vanished files and subdirectories, and mid-stream ZIP32 entry and offset bounds. It falls back to lazy `import('archiver')` with `forceZip64: true` past ZIP32 limits. The folder resolves with `realpath()`; files open with `O_NOFOLLOW`. Entries carry Unix modes and `getZipEntryName()` names (resolving `.` and `..`); a repeated name is skipped; non-empty folders and symlinks have no entries. The ZIP64 path listens for read-stream errors. |
+| Adapter shape | No top-level `import archiver`. `createBackupArchive()` streams files through lazy `import('fflate')`: `Zip`, `NativeDeflateZipEntry` for compressible files (native zlib, level 1), `ZipPassThrough` STORE for compressed media, clamped DOS mtimes, 64 KiB backpressured reads, secret exclusions, `ENOENT`/`ENOTDIR` tolerance for vanished paths, and mid-stream ZIP32 entry and offset bounds. It falls back to lazy `import('archiver')` with `forceZip64: true` past ZIP32 limits. The folder resolves with `realpath()`; files open with `O_NOFOLLOW`. Entries carry Unix modes and `getZipEntryName()` names (resolving `.` and `..`); a renamed file that repeats a name is skipped; non-empty folders and symlinks have no entries. The ZIP64 path listens for read-stream errors. |
 | Protecting tests | `tests/unit/server/prebuilt-lib-and-backup-zip.test.js`; `tests/unit/server/zip-native-deflate.test.js`; `tests/unit/data/users-backup-restore-names.test.js`; `tests/unit/server/users-private-routes.test.js`; `tests/unit/server/users-folder-guards.test.js`; `tests/unit/data/users-backup-zip-failures.test.js`. |
-| Validation | 2026-12-09: root and `tests/` lint, server typecheck, backup ZIP Jest suites on Windows and Linux, and live Node/Bun backup checks. |
+| Validation | 2026-12-19: root and `tests/` lint, backup ZIP Jest suites on Windows, `tests/unit/data/users-backup-restore-names.test.js` on Linux. |
 | Rollback path | Restore the top-level `archiver` import and the previous `createBackupArchive()` body, and remove the backup ZIP tests from `tests/unit/server/prebuilt-lib-and-backup-zip.test.js`. The backup stays standard ZIP/ZIP64; no user data changes. |
-| Last reviewed | 2026-12-09, phase 5 fix s3. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Server and data compatibility integrator. |
 
 ### `Dockerfile` and `docker/docker-entrypoint.sh` - cached layer install, prebuilt dist assets, and direct init

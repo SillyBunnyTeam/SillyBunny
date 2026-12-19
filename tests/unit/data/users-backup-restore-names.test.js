@@ -150,4 +150,28 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
             warn.mockRestore();
         }
     });
+
+    test.each([
+        ['streaming path', undefined],
+        ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],
+    ])('keeps the file whose own path is the ZIP name when a file that cleans to that name sorts first: %s', async (_label, options) => {
+        const sourceRoot = harness.userRoot(SOURCE_HANDLE);
+        fs.mkdirSync(path.join(sourceRoot, 'chats'), { recursive: true });
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'bar.json'), '{"odd":"real-file"}');
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'a\\..\\bar.json'), '{"odd":"same-folder"}');
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'baz.json'), '{"odd":"real-other"}');
+        fs.writeFileSync(path.join(sourceRoot, 'a\\..\\chats\\baz.json'), '{"odd":"other-folder"}');
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
+
+        try {
+            const zipBuffer = await backupSourceFolder(options);
+
+            expect(await listEntryNames(zipBuffer)).toEqual(['chats/bar.json', 'chats/baz.json']);
+            const unzipped = unzipSync(new Uint8Array(zipBuffer));
+            expect(JSON.parse(Buffer.from(unzipped['chats/bar.json']).toString('utf8'))).toEqual({ odd: 'real-file' });
+            expect(JSON.parse(Buffer.from(unzipped['chats/baz.json']).toString('utf8'))).toEqual({ odd: 'real-other' });
+        } finally {
+            warn.mockRestore();
+        }
+    });
 });
