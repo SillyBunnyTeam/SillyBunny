@@ -131,8 +131,9 @@
 }
 
 /* A slide animates the width of the list. Firefox restyles every descendant of a size container in each frame in which the
-   container changes width, also when no rule queries it, so a long list drops frames in the slide. Blink does not. The container
-   query rules on the sidebar only tighten gaps and hide a badge, so they stop for the slide and apply again when it ends. */
+   container changes width, also when no rule queries it, so a long list drops frames in the slide. Blink does not. The sidebar is
+   therefore no container in a slide, and each of its container rules has a twin on the marks of `data-sliding`, which keep the rows
+   in their form at the split width. A new rule on this container needs such a twin, or its rows change form for the slide. */
 .sb-list-editor[data-sliding] > .sb-list-editor__sidebar {
     container-type: normal;
 }

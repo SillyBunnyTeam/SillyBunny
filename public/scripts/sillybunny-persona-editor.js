@@ -28,7 +28,7 @@ import { mountPersonaDetail, personaDraftKey } from './sillybunny-persona-detail
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-persona-editor.css?v=202ac83cb7', id: 'deferred-persona-editor-css' },
+    { href: 'css/sillybunny-persona-editor.css?v=1c6e4c0ade', id: 'deferred-persona-editor-css' },
     { href: 'css/sillybunny-persona-detail.css?v=b098693f06', id: 'deferred-persona-detail-css' },
 ];
 /** Every sheet that the Persona editor loads, in the order it loads them. */

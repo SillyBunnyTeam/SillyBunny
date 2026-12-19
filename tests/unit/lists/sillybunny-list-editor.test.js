@@ -606,18 +606,30 @@ describe('createListEditor', () => {
             return { marks, attach: value => { editor = value; } };
         }
 
-        test('is on while the open slide and the close slide animate, and off after each ends', async () => {
+        // The root is 1,000 px wide, so the split width is 300 px in both slides.
+        test('names the limits of the split width while the open slide and the close slide animate, and is off after each ends', async () => {
             mockPrefersReducedMotion.mockReturnValue(false);
             const { marks, attach } = recordSlides();
             const editor = createListEditor(makeConfig());
             attach(editor);
             await editor.selectItem({ id: 1 });
-            expect(marks).toEqual(['true', 'true']);
+            expect(marks).toEqual(['max-400 under-440', 'max-400 under-440']);
             expect(editor.root.dataset.sliding).toBeUndefined();
             marks.length = 0;
             await editor.deselectItem();
-            expect(marks).toEqual(['true', 'true']);
+            expect(marks).toEqual(['max-400 under-440', 'max-400 under-440']);
             expect(editor.root.dataset.sliding).toBeUndefined();
+            editor.destroy();
+        });
+
+        test('names every limit of a split width below 300 px, the width from which the rows hide their icons', async () => {
+            mockPrefersReducedMotion.mockReturnValue(false);
+            const { marks, attach } = recordSlides();
+            const editor = createListEditor(makeConfig());
+            attach(editor);
+            editor.root.clientWidth = 900;
+            await editor.selectItem({ id: 1 });
+            expect(marks).toEqual(['under-300 max-400 under-440', 'under-300 max-400 under-440']);
             editor.destroy();
         });
 
@@ -626,7 +638,7 @@ describe('createListEditor', () => {
             mockPrefersReducedMotion.mockReturnValue(false);
             const editor = createListEditor(makeConfig());
             await editor.selectItem({ id: 1 });
-            expect(editor.root.dataset.sliding).toBe('true');
+            expect(editor.root.dataset.sliding).toBe('max-400 under-440');
             editor.cancelNavigation();
             expect(editor.root.dataset.sliding).toBeUndefined();
             editor.destroy();
