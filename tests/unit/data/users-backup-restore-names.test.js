@@ -154,6 +154,25 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
     test.each([
         ['streaming path', undefined],
         ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],
+    ])('keeps the empty folder when a renamed file cleans to its path: %s', async (_label, options) => {
+        const sourceRoot = harness.userRoot(SOURCE_HANDLE);
+        fs.mkdirSync(sourceRoot, { recursive: true });
+        fs.mkdirSync(path.join(sourceRoot, 'chats', 'foo'), { recursive: true });
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'foo\\..\\foo'), 'file that conflicts with the empty folder');
+        fs.writeFileSync(path.join(sourceRoot, 'settings.json'), '{"theme":"bunny"}');
+
+        const zipBuffer = await backupSourceFolder(options);
+
+        const reply = await readReply(await admin.upload('/api/users/import-sillytavern/zip', 'backup.zip', zipBuffer));
+
+        expect(reply.status).toBe(200);
+        expect(await listEntryNames(zipBuffer)).toEqual(['chats/foo/', 'settings.json']);
+        expect(fs.statSync(path.join(targetRoot, 'chats', 'foo')).isDirectory()).toBe(true);
+    });
+
+    test.each([
+        ['streaming path', undefined],
+        ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],
     ])('keeps the file whose own path is the ZIP name when a file that cleans to that name sorts first: %s', async (_label, options) => {
         const sourceRoot = harness.userRoot(SOURCE_HANDLE);
         fs.mkdirSync(path.join(sourceRoot, 'chats'), { recursive: true });

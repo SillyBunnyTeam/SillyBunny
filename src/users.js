@@ -1527,22 +1527,23 @@ function isTransientBackupPathError(error) {
  * @returns {AsyncGenerator<{ absolutePath: string, entryName: string, size: number, directory?: boolean, mtime?: Date, mode?: number }>} Entries to archive
  */
 async function* walkBackupFiles(resolvedRoot) {
-    // SillyBunny: two files can clean to one ZIP name (`chats/a\..\bar.json` and `chats/bar.json`), and the restore lets the later entry overwrite the earlier one without a message.
-    // A file whose path is already its ZIP name claims the name during the walk. A renamed file waits until the walk ends, and its lstat runs at its turn: it takes only a name that is still free, and a renamed file that is gone or became a link by then takes none.
+    // SillyBunny: files and empty folders can clean to the same import path, and restoring both can fail when a file replaces a folder.
+    // A file or empty folder whose path is already its ZIP name claims the path during the walk. A renamed file waits until the walk ends, and its lstat runs at its turn: it takes only a path that is still free, and a renamed file that is gone or became a link by then takes none.
     const emittedNames = new Set();
     /** @type {Array<{ absolutePath: string, entryName: string, archiveName: string }>} */
     const renamedFiles = [];
     /**
      * @param {string} entryName Path of the file on disk, relative to the root
      * @param {string} archiveName Cleaned name that the ZIP gets
-     * @returns {boolean} False when an earlier entry already has the name
+     * @returns {boolean} False when an earlier entry already claims the import path
      */
     const claimArchiveName = (entryName, archiveName) => {
-        if (emittedNames.has(archiveName)) {
-            console.warn(`Backup skipped "${entryName}": another file already has the name "${archiveName}" inside the ZIP.`);
+        const archivePath = archiveName.endsWith('/') ? archiveName.slice(0, -1) : archiveName;
+        if (emittedNames.has(archivePath)) {
+            console.warn(`Backup skipped "${entryName}": another entry already has the path "${archiveName}" inside the ZIP.`);
             return false;
         }
-        emittedNames.add(archiveName);
+        emittedNames.add(archivePath);
         return true;
     };
     /**
@@ -1597,7 +1598,7 @@ async function* walkBackupFiles(resolvedRoot) {
 
         if (dirents.length === 0 && relativePrefix && dirStat) {
             const directoryName = getBackupEntryName(`${relativePrefix}/`);
-            if (directoryName) {
+            if (directoryName && claimArchiveName(relativePrefix, directoryName)) {
                 yield { absolutePath: currentDir, entryName: directoryName, size: 0, directory: true, mtime: dirStat.mtime, mode: dirStat.mode };
             }
             return;
