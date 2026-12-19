@@ -17,19 +17,23 @@
 
 import { characters, chat, chatElement, getCurrentChatId, messageEdit, showMoreMessages, this_chid } from '../script.js';
 import { eventSource, event_types } from './events.js';
+import { getCommitChatKey, getMessageIdentity, hashCommitText } from './generation-commit-plan.js';
 import { selected_group } from './group-chats.js';
 import { createDraftStore } from './sillybunny-roleplay-draft-store.js';
 import { power_user } from './power-user.js';
 import { isTemporaryChat } from './sillybunny-temporary-chat-state.js';
 import { getCurrentUserHandle } from './user.js';
-import { trimSpaces } from './utils.js';
+import { delay, trimSpaces } from './utils.js';
 
 const COMPOSER_ID = 'send_textarea';
 const COMPOSER = 'composer';
 const EDIT = 'edit';
 
-/** How many pages of older messages a restore may render to reach the message of an edit. */
+/** How many pages of older messages a restore may load to reach the message of an edit. */
 const MAX_OLDER_PAGES = 100;
+
+/** How long a restore waits for another load of older messages that is under way. */
+const LOAD_WAIT_MS = 50;
 
 const store = createDraftStore({ account: getCurrentUserHandle });
 
@@ -38,31 +42,13 @@ let owner = '';
 
 let started = false;
 
-/** Counts the restores, so that one that waits for older messages stops when another chat opens. */
+/** Counts the restores, so that one that waits for older messages stops when a chat opens. */
 let restoreRun = 0;
 
-/** True while an edit is being restored: its draft stays until the editor is open, whatever else is updated meanwhile. */
-let restoring = false;
-
-/** @returns {string} The chat on screen, as a key that no other chat has. */
+/** @returns {string} The key of the chat on screen. A chat that is made later can have the key of one that was deleted. */
 function getChatKey() {
-    if (isTemporaryChat()) {
-        return '';
-    }
-    const chatId = getCurrentChatId();
-    if (!chatId) {
-        return '';
-    }
-    return selected_group ? `g:${selected_group}:${chatId}` : `c:${characters[this_chid]?.avatar}:${chatId}`;
-}
-
-/** The fingerprint of the text that an edit started from. It tells an unchanged message from one that changed underneath. */
-function fingerprint(text) {
-    let hash = 0x811c9dc5;
-    for (let index = 0; index < text.length; index++) {
-        hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
-    }
-    return `${text.length}.${(hash >>> 0).toString(36)}`;
+    const chatId = isTemporaryChat() ? '' : getCurrentChatId();
+    return chatId ? getCommitChatKey({ avatar: characters[this_chid]?.avatar, group: selected_group }, chatId) : '';
 }
 
 function getComposer() {
@@ -90,22 +76,35 @@ function saveComposer() {
 /** Saves the open edit, or removes the draft when the edit holds what the message holds. */
 function saveEdit() {
     const open = getOpenEdit();
-    if (!owner || !open) {
+    const message = open && chat[open.id];
+    if (!owner || !message) {
         return;
     }
-    const original = trimSpaces(chat[open.id]?.mes ?? '');
-    if (!chat[open.id] || open.box.value === original) {
+    const original = trimSpaces(message.mes ?? '');
+    if (open.box.value === original) {
         store.remove(EDIT, owner);
         return;
     }
-    store.set(EDIT, owner, { text: open.box.value, mes: open.id, base: fingerprint(original) });
+    store.set(EDIT, owner, { text: open.box.value, mes: open.id, identity: getMessageIdentity(message), base: hashCommitText(original) });
 }
 
-/** For the delete of a message: an edit that is still open is saved again with its new message id, and one that is gone leaves no draft. */
+/**
+ * The id of a message changes when an earlier one is deleted, also by another tab, and two messages can have the same text.
+ * @returns {number} The id of the message that an edit started from, -1 when it is gone or has another text.
+ */
+function findEditedMessage({ mes, identity, base }) {
+    const isEdited = message => getMessageIdentity(message) === identity && hashCommitText(trimSpaces(message?.mes ?? '')) === base;
+    return isEdited(chat[mes]) ? mes : chat.findIndex(isEdited);
+}
+
+/** For the delete of a message: an edit that is still open is saved again with its new message id, and one whose message is gone leaves no draft. */
 function settleEditAfterDelete() {
     if (getOpenEdit()) {
         saveEdit();
-    } else if (owner && !restoring) {
+        return;
+    }
+    const draft = owner && store.get(EDIT, owner);
+    if (draft && findEditedMessage(draft) === -1) {
         store.remove(EDIT, owner);
     }
 }
@@ -115,14 +114,14 @@ function settleEditAfterDelete() {
  * cancels an open edit the same way, and that edit is the one to restore. The clear removes the messages in the same task,
  * so the draft goes only when messages are still on screen after the task.
  */
-function settleEditAfterUpdate() {
+function settleEditAfterUpdate(id) {
     if (getOpenEdit()) {
         saveEdit();
         return;
     }
     const key = owner;
     setTimeout(() => {
-        if (key && key === owner && !restoring && !getOpenEdit() && chatElement[0]?.querySelector('.mes')) {
+        if (key && key === owner && store.get(EDIT, key)?.mes === Number(id) && !getOpenEdit() && chatElement[0]?.querySelector('.mes')) {
             store.remove(EDIT, key);
         }
     }, 0);
@@ -139,42 +138,36 @@ function restoreComposer(key) {
     box.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/** Renders older messages until the message is on screen. @returns {Promise<boolean>} */
-async function renderMessage(id) {
-    const isRendered = () => Boolean(chatElement[0]?.querySelector(`.mes[mesid="${id}"]`));
-    for (let page = 0; page < MAX_OLDER_PAGES && !isRendered(); page++) {
-        const first = Number(chatElement[0]?.querySelector('.mes')?.getAttribute('mesid'));
-        await showMoreMessages();
-        if (!(Number(chatElement[0]?.querySelector('.mes')?.getAttribute('mesid')) < first)) {
-            break;
-        }
-    }
-    return isRendered();
-}
+const getOldestMessageOnScreen = () => Number(chatElement[0]?.querySelector('.mes')?.getAttribute('mesid'));
 
+/**
+ * Opens the unsaved edit of a chat again, after a load of the older messages that its message is among. The chat can be
+ * cleared or replaced during each load, and the user can open another edit. The restore then ends and leaves the draft in
+ * the store for the next time that the chat opens.
+ */
 async function restoreEdit(key, run) {
-    const draft = store.get(EDIT, key);
-    if (!draft || getOpenEdit()) {
+    const draft = key && !getOpenEdit() && store.get(EDIT, key);
+    if (!draft) {
         return;
     }
-    const original = trimSpaces(chat[draft.mes ?? -1]?.mes ?? '');
-    if (!chat[draft.mes ?? -1] || fingerprint(original) !== draft.base || draft.text === original) {
+    if (findEditedMessage(draft) === -1) {
         store.remove(EDIT, key);
         return;
     }
-    restoring = true;
-    try {
-        if (!await renderMessage(draft.mes)) {
-            store.remove(EDIT, key);
+    for (let page = 0; page < MAX_OLDER_PAGES; page++) {
+        const id = findEditedMessage(draft);
+        const oldest = getOldestMessageOnScreen();
+        if (run !== restoreRun || key !== getChatKey() || id === -1 || Number.isNaN(oldest) || getOpenEdit()) {
             return;
         }
-        if (run !== restoreRun || key !== getChatKey() || getOpenEdit()) {
+        if (chatElement[0]?.querySelector(`.mes[mesid="${id}"]`)) {
+            await messageEdit(id, { draftText: draft.text });
             return;
         }
-        await messageEdit(draft.mes, { draftText: draft.text });
-    } finally {
-        if (run === restoreRun) {
-            restoring = false;
+        await showMoreMessages();
+        // The call returns at once while another load is under way.
+        if (getOldestMessageOnScreen() === oldest) {
+            await delay(LOAD_WAIT_MS);
         }
     }
 }
@@ -183,7 +176,6 @@ function onChatChanged() {
     const previous = owner;
     owner = getChatKey();
     const run = ++restoreRun;
-    restoring = false;
     if (!owner) {
         return;
     }
