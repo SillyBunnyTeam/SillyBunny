@@ -4609,6 +4609,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-19, `fix/sampling-parameter-exclusion-seam`. |
 | Owner | Server and API compatibility integrator. |
 
+### `src/util.js` - Exclude Body Parameters as a plain list
+
+| Field | Value |
+| --- | --- |
+| File | `src/util.js` [`excludeKeysByYaml()`: string branch; import of `splitExclusionKeyList`] |
+| Area | Custom and KoboldCpp Exclude Body Parameters as a comma list or one key per line. |
+| Divergence reason | YAML reads a comma list or one key per line as one string, so upstream removes nothing for such a list, while the browser already reads both forms. SillyBunny splits that string with the browser's function, so both sides remove the same keys. |
+| Target seam | `public/scripts/sampling-parameter-policy.js` (`splitExclusionKeyList()`, which `parseLegacySamplingExclusions()` also uses). |
+| Adapter shape | One marked import of `splitExclusionKeyList`. In the string branch of `excludeKeysByYaml()`, after the existing `delete obj[parsedObject]`, a marked loop deletes each key that `splitExclusionKeyList(yamlString)` returns. YAML lists, mappings and a single key keep their old branches. |
+| Protecting tests | `tests/util-pure.test.js` (comma, line and Windows line-end lists, quoted single key); `tests/provider-contract-chat-completions.test.js` (Custom Exclude Body Parameters as a YAML, comma and line list); `tests/sampling-parameter-policy.test.js` (the browser parser). |
+| Validation | 2026-12-19: root and `tests/` lint; focused and full Jest; `check:frontend-budgets`, `check:server-types`; Chromium e2e `request-errors`, `golden-prompts`, `sillybunny-backend-settings`, `koboldcpp-chat-controls`; boots on Bun and Node.js. |
+| Rollback path | Remove the import and the loop in `excludeKeysByYaml()`, and move the split back into `parseLegacySamplingExclusions()`. Comma and line lists then remove nothing on the server again. No saved data changes. |
+| Last reviewed | 2026-12-19, `fix/claude-proxy-params`. |
+| Owner | Server and API compatibility integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
