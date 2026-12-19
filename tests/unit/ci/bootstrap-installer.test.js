@@ -130,7 +130,7 @@ const corsCases = [
 
 /**
  * Data roots of an old config and the line that the migration adds to `.git/info/exclude`. `line` is null when it adds
- * nothing. A data root with a folder of its own at the root of the new install gets an anchored directory pattern.
+ * nothing. Each line is anchored at the root of the new install and matches only a directory.
  * @type {{name: string, value: string, line: string|null}[]}
  */
 const excludeCases = [

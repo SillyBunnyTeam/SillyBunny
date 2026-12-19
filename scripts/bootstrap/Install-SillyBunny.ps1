@@ -354,7 +354,7 @@ function Install-SillyBunny {
         $latin1 = [System.Text.Encoding]::GetEncoding(28591)
         $lines = @([regex]::Matches($latin1.GetString([System.IO.File]::ReadAllBytes($ConfigPath)), '[^\n]*\n|[^\n]+') | ForEach-Object { $_.Value })
 
-        # State: 0 before cors, 1 inside cors, 2 after the origin key, 3 after the "null" entry.
+        # State: 0 before cors, 1 inside cors, 2 after the origin key, 3 after the "null" entry, 4 after the list.
         $state = 0
         $childIndent = $null
         $originIndex = -1
