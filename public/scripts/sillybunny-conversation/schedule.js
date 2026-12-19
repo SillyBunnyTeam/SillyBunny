@@ -1,4 +1,4 @@
-import { SCHEDULE_GENERATION_RESPONSE_TOKENS, SCHEDULE_STATUSES } from './constants.js';
+import { SCHEDULE_GENERATION_MIN_RESPONSE_TOKENS, SCHEDULE_GENERATION_RESPONSE_TOKENS, SCHEDULE_STATUSES } from './constants.js';
 import {
     getConversationGroupIdForAvatar,
     getConversationPersonaId,
@@ -163,7 +163,7 @@ export function setStatusOverride(avatar, status) {
     conversationData.patchCharacter(avatar, { statusOverride: status });
 }
 
-async function generateCharacterSchedule(character, { groupId = getConversationGroupIdForAvatar(character?.avatar), personaId = getConversationPersonaId() } = {}) {
+export async function generateCharacterSchedule(character, { groupId = getConversationGroupIdForAvatar(character?.avatar), personaId = getConversationPersonaId() } = {}) {
     if (!character) {
         return null;
     }
@@ -197,7 +197,8 @@ async function generateCharacterSchedule(character, { groupId = getConversationG
     const response = await generateConversationRaw({
         prompt: promptParts.join('\n\n'),
         systemPrompt,
-        responseLength: SCHEDULE_GENERATION_RESPONSE_TOKENS,
+        responseLengthCeiling: SCHEDULE_GENERATION_RESPONSE_TOKENS,
+        responseLengthFloor: SCHEDULE_GENERATION_MIN_RESPONSE_TOKENS,
         trimNames: false,
         cacheScope: 'conversation-mode-schedule',
     }, settings);

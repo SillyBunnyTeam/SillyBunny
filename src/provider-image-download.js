@@ -14,10 +14,12 @@ export class ProviderImageDownloadError extends Error {
     /**
      * @param {string} message Message for the client
      * @param {unknown} [cause] The error that caused this one, for the server log
+     * @param {number} [status] HTTP status of the host's answer, when the host answered with an error
      */
-    constructor(message, cause) {
+    constructor(message, cause, status) {
         super(message, { cause });
         this.name = 'ProviderImageDownloadError';
+        this.status = status;
     }
 }
 
@@ -94,7 +96,7 @@ export async function downloadProviderImage(imageUrl, { maxBytes = MAX_PROVIDER_
 
             if (!response.ok) {
                 discardResponseBody(response);
-                throw new ProviderImageDownloadError(`image download failed (HTTP ${response.status})`);
+                throw new ProviderImageDownloadError(`image download failed (HTTP ${response.status})`, undefined, response.status);
             }
 
             return await readResponseBufferBounded(response, maxBytes);

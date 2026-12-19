@@ -134,9 +134,14 @@ class RealFrontendSmokeTest {
             saveInPicker("a chat", 2)
         }
         step("backup download") {
-            HostWeb.eval(view, "\$('#select_chat_cross').trigger('click'); \$('#account_button').trigger('click'); 1")
-            HostWeb.waitFor("the account panel", 20_000) { HostWeb.text(view, "String(\$('.userBackupButton').length)") != "0" }
-            HostWeb.eval(view, "\$('.userBackupButton').first().trigger('click'); 1")
+            HostWeb.eval(
+                view,
+                "\$('#select_chat_cross').trigger('click'); window.SillyBunnyShell.openTab('right', 'data-security');" +
+                    " document.querySelector('button[data-sb-settings-tab=\"data-security\"]').click(); 1",
+            )
+            val backupButton = "\$('[data-sb-panel=\"data-security\"] [data-sb-category=\"export\"] #user_backup_button')"
+            HostWeb.waitFor("the Download Backup row", 20_000) { HostWeb.text(view, "String($backupButton.length)") != "0" }
+            HostWeb.eval(view, "$backupButton.trigger('click'); 1")
             saveInPicker("a backup", 3)
         }
         step("file-input import") {

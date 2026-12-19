@@ -267,6 +267,8 @@ async function createUser(form, callback) {
  * @returns {Promise<void>}
  */
 async function backupUserData(handle, callback) {
+    // SillyBunny: every failure shows one toast, whatever the server answered or whenever the download broke off.
+    let reported = false;
     try {
         toastr.info('Please wait for the download to start.', 'Backup Requested');
         const response = await fetch('/api/users/backup', {
@@ -276,8 +278,12 @@ async function backupUserData(handle, callback) {
         });
 
         if (!response.ok) {
-            const data = await response.json();
-            toastr.error(data.error || 'Unknown error', 'Failed to backup user data');
+            // SillyBunny: a body that is not JSON does not throw here, and the server's message, when there is one, is the one toast.
+            const data = await response.json().catch(() => ({}));
+            if (data.error) {
+                toastr.error(data.error, 'Failed to backup user data');
+                reported = true;
+            }
             throw new Error('Failed to backup user data');
         }
 
@@ -299,6 +305,10 @@ async function backupUserData(handle, callback) {
         callback();
     } catch (error) {
         console.error('Error backing up user data:', error);
+        // SillyBunny: a failure without a server message, a broken download included, shows the general message.
+        if (!reported) {
+            toastr.error('Backup export failed. Please try again.');
+        }
     }
 }
 

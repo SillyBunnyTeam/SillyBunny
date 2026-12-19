@@ -23,8 +23,15 @@ import { mountAgentGroups } from './groups-page.js';
 import { mountAgentDetail } from './agent-editor.js';
 import { agentDestructiveActionCopy } from './agent-labels.js';
 
+const ONLY_ON_KEY = 'ica--agent-list-only-on';
 // SillyBunny: the rows are shared entity rows. Their sheet is a panel sheet, which the idle activation skips and which only a panel that needs it loads.
 const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
+
+const AGENT_EDITOR_STYLESHEETS = [
+    'css/sillybunny-persona-detail.css?v=b098693f06',
+    'css/sillybunny-prompt-editor.css?v=7701a9fbf6',
+    'scripts/extensions/in-chat-agents/ui/agent-editor.css',
+];
 
 let adapter = null;
 const mounts = new WeakMap();
@@ -190,7 +197,8 @@ export function mountAgentsPanel(column) {
     const requests = new Set();
     let tokenizer = '';
     let activeTokenKeys = new Set();
-    const filters = { categories: [], onlyOn: accountStorage.getItem('ica--agent-list-only-on') === 'true' };
+    const filters = { categories: [], onlyOn: accountStorage.getItem(ONLY_ON_KEY) === 'true' };
+    const filtersActive = () => filters.onlyOn || filters.categories.length > 0;
     const list = element('div', 'ica-agents-list');
     const body = element('div', 'ica-agents-body');
     const searchField = element('div', 'ica-agents-search');
@@ -222,13 +230,13 @@ export function mountAgentsPanel(column) {
         closePicker({ animate: false, restoreFocus: false });
         if (!isActionMenuOpen(trigger)) closeActionMenu({ animate: false, restoreFocus: false });
     };
-    const showMenu = (trigger, sections, title) => {
+    const showMenu = (trigger, sections, title, how = {}) => {
         if (isPickerOpen(trigger)) {
             closePicker({ animate: false, restoreFocus: true });
             return;
         }
         preparePopup(trigger);
-        openActionMenu({ trigger, sections, title });
+        openActionMenu({ trigger, sections, title, ...how });
     };
     const header = createListHeader({
         title: t`Agents`, actions: [
@@ -284,7 +292,7 @@ export function mountAgentsPanel(column) {
                 {
                     label: t`Only Agents That Are On`, kind: 'check', checked: filters.onlyOn, onSelect: () => {
                         filters.onlyOn = !filters.onlyOn;
-                        accountStorage.setItem('ica--agent-list-only-on', String(filters.onlyOn));
+                        accountStorage.setItem(ONLY_ON_KEY, String(filters.onlyOn));
                         refresh();
                     },
                 },
@@ -310,7 +318,22 @@ export function mountAgentsPanel(column) {
     filterButton.append(filterIcon);
     filterButton.addEventListener('click', () => showMenu(filterButton, filterSections(), t`Filter Agents`));
     searchField.append(searchEntry.element, filterButton);
-    const search = createListSearch({ field: searchField, input, trigger: header.button('search'), scope: list, scroller: body, onChange: refreshSoon, closeEmptyOnBlur: true });
+    const search = createListSearch({
+        field: searchField, input, trigger: header.button('search'), scope: list, scroller: body, onChange: refreshSoon, closeEmptyOnBlur: true,
+        filters: {
+            active: filtersActive,
+            reset() {
+                filters.onlyOn = false;
+                filters.categories = [];
+                accountStorage.setItem(ONLY_ON_KEY, 'false');
+                // The search ends on a press outside it, in the capture phase of the click. A redraw now would put the header's switch back
+                // to its saved state after the click has toggled it, and the click would be lost.
+                refreshSoon();
+            },
+        },
+    });
+    // The only-on filter is saved, so it can be on when the list is built: the bar opens to show it.
+    if (filtersActive()) search.open({ focus: false, animate: false });
 
     function openTemplates(companionTemplates) {
         preparePopup(null);
@@ -436,9 +459,10 @@ export function mountAgentsPanel(column) {
         });
     }
 
-    function openRowMenu(row, trigger) {
+    function openRowMenu(row, trigger, how = {}) {
         const current = rowEntry(row);
-        const sections = ['organise', 'run', 'manage', 'destructive'].map(section => ({
+        const select = selection.menuItem(row);
+        const sections = [...(select ? [{ items: [select] }] : []), ...['organise', 'run', 'manage', 'destructive'].map(section => ({
             items: [
                 ...getAgentRowMenuItems(current.entry, { model, rowKey: current.key }).filter(item => item.section === section && !item.id.startsWith('move-')).map(item => ({
                     label: menuLabel(item), icon: `fa-solid fa-${ROW_MENU_GLYPHS[item.id]}`, danger: item.danger, onSelect: () => run(async () => {
@@ -448,8 +472,8 @@ export function mountAgentsPanel(column) {
                 })),
                 ...(section === 'organise' ? moveItems(current) : []),
             ],
-        }));
-        showMenu(trigger, sections, current.entry.agent.name);
+        }))];
+        showMenu(trigger, sections, current.entry.agent.name, how);
     }
 
     function makeRow(value) {
@@ -522,9 +546,7 @@ export function mountAgentsPanel(column) {
         const entries = adapter.getEntries();
         const categories = Object.fromEntries(Object.entries(adapter.categories).map(([key, value]) => [key, { ...value, label: translate(value.label) }]));
         model = buildAgentListModel({ entries, categories, enabledKeys: state.enabledKeys, search: input.value, filters });
-        const filtersActive = filters.onlyOn || filters.categories.length > 0;
-        filterButton.setAttribute('aria-pressed', String(filtersActive));
-        header.setPressed('search', filtersActive);
+        filterButton.setAttribute('aria-pressed', String(filtersActive()));
         tokenizer = getTokenizerModel();
         activeTokenKeys = new Set(entries.map(entry => `${tokenizer}:${entry.agent.prompt || ''}`));
         for (const key of counts.keys()) {
@@ -675,6 +697,7 @@ export function mountAgentsPanel(column) {
         getKey: row => getAgentSelectionKey(row.dataset.sbListKey), getAllKeys: () => getAgentSelectionKeys(model),
         header: selectionHeader, actionBar, title: count => t`${count} selected`, selectAllLabel: t`Select All`,
         canEnter: () => !bulkBusy && !shell.isOpen, iconOnlyAtNarrow: true,
+        openRowMenu: (row, how) => openRowMenu(row, how.trigger, how),
         actions: [
             { id: 'on', label: t`Turn On`, icon: 'fa-solid fa-toggle-on', onActivate: () => run(() => bulkAction('on')) },
             { id: 'off', label: t`Turn Off`, icon: 'fa-solid fa-toggle-off', onActivate: () => run(() => bulkAction('off')) },
@@ -742,8 +765,8 @@ export function mountAgentsPanel(column) {
         restoreState(state) {
             if (!state) return;
             search.setQuery(state.query ?? '', { notify: false });
-            if (input.value) search.open();
             Object.assign(filters, state.filters);
+            if (input.value || filtersActive()) search.open({ focus: false, animate: false });
             refresh();
             body.scrollTop = state.scrollTop ?? 0;
             const row = [...body.querySelectorAll('[data-sb-list-key]')].find(row => row.dataset.sbListKey === state.focusKey);
@@ -766,11 +789,7 @@ export function mountAgentsPanel(column) {
             // The sheets share selectors of equal specificity, so they must sit in this order; a sheet that another
             // surface already loaded earlier is moved after its predecessor.
             let previous = null;
-            for (const href of [
-                'css/sillybunny-persona-detail.css?v=a72691a113',
-                'css/sillybunny-prompt-editor.css?v=57580647b2',
-                'scripts/extensions/in-chat-agents/ui/agent-editor.css',
-            ]) {
+            for (const href of AGENT_EDITOR_STYLESHEETS) {
                 let link = document.querySelector(`link[href="${href}"]`);
                 if (!link) {
                     link = document.createElement('link');
@@ -782,6 +801,9 @@ export function mountAgentsPanel(column) {
                 }
                 previous = link;
             }
+            // The editor is shown only once its rules apply: a textarea that opens before them has the height of an unstyled one.
+            await Promise.all(AGENT_EDITOR_STYLESHEETS.map(href => globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(href)
+                .catch(error => console.warn('Failed to load an agent editor stylesheet:', error))));
             if (destroyed) return;
             shell.root.hidden = false;
             refresh();

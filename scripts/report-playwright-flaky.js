@@ -60,7 +60,8 @@ export function collectOutcomes(report) {
             }
         }
         for (const child of suite.suites ?? []) {
-            visit(child, [...titles, child.title]);
+            // A describe without a title, such as the one that tags a whole file, adds no segment to a name.
+            visit(child, child.title ? [...titles, child.title] : titles);
         }
     };
     // The title of a top-level suite is the spec file, which the location of each test already names.

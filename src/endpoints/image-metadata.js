@@ -4,6 +4,7 @@
  */
 
 import * as fs from 'node:fs/promises';
+import { existsSync } from 'node:fs'; // SillyBunny: the background queue checks that its user root is still there
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { imageSize } from 'image-size';
@@ -11,6 +12,7 @@ import writeFileAtomic from 'write-file-atomic';
 import express from 'express';
 import { getConfigValue, isPathUnderParent, uuidv4 } from '../util.js';
 import { createFileStamp, isFileStampCurrent } from '../file-stamp.js'; // SillyBunny: the metadata index cache validates against a file stamp
+import { lockFileAsync } from '../file-lock.js'; // SillyBunny: writers of the metadata index take its lock
 
 export const METADATA_FILE = 'image-metadata.json';
 // SillyBunny: cap intermediate bitmap size before average color sampling to avoid holding 4K RGBA buffers.
@@ -362,6 +364,35 @@ export async function writeMetadataIndex(userDataRoot, metadata) {
     metadataIndexCache.delete(indexPath);
 }
 
+const METADATA_LOCK_STALE_MS = 30_000;
+const METADATA_LOCK_UPDATE_MS = 10_000;
+
+/**
+ * SillyBunny: runs a read, change and write of the metadata index under its lock. Two requests that each read the
+ * file, changed their part and wrote it would otherwise lose the change of the one that wrote first. The lock covers
+ * the whole read and write, in this process and in another process on the same data folder.
+ * @template T
+ * @param {string} userDataRoot - Path to the user data directory root
+ * @param {() => Promise<T>} callback - Reads, changes and writes the index
+ * @returns {Promise<T>}
+ */
+async function withMetadataIndexLock(userDataRoot, callback) {
+    const lockPath = path.join(userDataRoot, `${METADATA_FILE}.lock`);
+    // SillyBunny: no `directory`, so a write that was queued while its user was purged fails with ENOENT instead of making the user root again.
+    const release = await lockFileAsync({
+        filePath: path.join(userDataRoot, METADATA_FILE),
+        lockPath,
+        queueKey: path.resolve(lockPath),
+        stale: METADATA_LOCK_STALE_MS,
+        update: METADATA_LOCK_UPDATE_MS,
+    });
+    try {
+        return await callback();
+    } finally {
+        await release();
+    }
+}
+
 /**
  * Tells whether cached metadata is still current for a file.
  * @param {ImageMetadata|undefined} cached Cached metadata entry
@@ -428,28 +459,30 @@ export async function getOrGenerateMetadataBatch(userDataRoot, relativePaths, ty
     }
 
     // SillyBunny: decoding can take a while, so merge into a fresh read of the index right before
-    // writing. Folder changes saved meanwhile are kept instead of being overwritten by a stale copy,
-    // and files deleted or renamed while decoding are not resurrected.
+    // writing, under the lock of the index. Folder changes saved meanwhile are kept instead of being
+    // overwritten by a stale copy, and files deleted or renamed while decoding are not resurrected.
     if (generated.size > 0) {
-        const latestIndex = await readMetadataIndex(userDataRoot);
-        let hasLiveUpdates = false;
-        for (const [posixPath, metadata] of generated) {
-            const fullPath = path.join(userDataRoot, posixPath);
-            try {
-                await fs.access(fullPath);
-            } catch {
-                continue;
+        await withMetadataIndexLock(userDataRoot, async () => {
+            const latestIndex = await readMetadataIndex(userDataRoot);
+            let hasLiveUpdates = false;
+            for (const [posixPath, metadata] of generated) {
+                const fullPath = path.join(userDataRoot, posixPath);
+                try {
+                    await fs.access(fullPath);
+                } catch {
+                    continue;
+                }
+                const latestFolderIds = latestIndex.images[posixPath]?.folderIds;
+                if (Array.isArray(latestFolderIds)) {
+                    metadata.folderIds = [...latestFolderIds];
+                }
+                latestIndex.images[posixPath] = metadata;
+                hasLiveUpdates = true;
             }
-            const latestFolderIds = latestIndex.images[posixPath]?.folderIds;
-            if (Array.isArray(latestFolderIds)) {
-                metadata.folderIds = [...latestFolderIds];
+            if (hasLiveUpdates) {
+                await writeMetadataIndex(userDataRoot, latestIndex);
             }
-            latestIndex.images[posixPath] = metadata;
-            hasLiveUpdates = true;
-        }
-        if (hasLiveUpdates) {
-            await writeMetadataIndex(userDataRoot, latestIndex);
-        }
+        });
     }
 
     return { results, generatedCount: generated.size };
@@ -491,24 +524,26 @@ export async function ensureAddedTimestamps(userDataRoot, relativePaths) {
     }
 
     // Merge into a fresh read, so folder changes saved while the files were read are kept.
-    const latestIndex = await readMetadataIndex(userDataRoot);
-    let changed = 0;
-    for (const [posixPath, addedTimestamp] of timestamps) {
-        const entry = latestIndex.images[posixPath];
-        if (typeof entry?.addedTimestamp === 'number') {
-            continue;
+    return withMetadataIndexLock(userDataRoot, async () => {
+        const latestIndex = await readMetadataIndex(userDataRoot);
+        let changed = 0;
+        for (const [posixPath, addedTimestamp] of timestamps) {
+            const entry = latestIndex.images[posixPath];
+            if (typeof entry?.addedTimestamp === 'number') {
+                continue;
+            }
+            if (entry) {
+                entry.addedTimestamp = addedTimestamp;
+            } else {
+                latestIndex.images[posixPath] = { folderIds: [], addedTimestamp };
+            }
+            changed++;
         }
-        if (entry) {
-            entry.addedTimestamp = addedTimestamp;
-        } else {
-            latestIndex.images[posixPath] = { folderIds: [], addedTimestamp };
+        if (changed > 0) {
+            await writeMetadataIndex(userDataRoot, latestIndex);
         }
-        changed++;
-    }
-    if (changed > 0) {
-        await writeMetadataIndex(userDataRoot, latestIndex);
-    }
-    return changed;
+        return changed;
+    });
 }
 
 /** @type {Map<string, {pending: Map<string, ThumbnailType>, running: Promise<void>|null}>} */
@@ -546,6 +581,11 @@ export function queueMetadataGeneration(userDataRoot, relativePaths, type) {
                         try {
                             await getOrGenerateMetadataBatch(userDataRoot, paths, pathType);
                         } catch (error) {
+                            // SillyBunny: the user was purged while the images were decoded, so there is nothing left to write.
+                            if (!existsSync(userDataRoot)) {
+                                activeQueue.pending.clear();
+                                break;
+                            }
                             console.warn('[ImageMetadata] Background metadata generation failed:', error.message);
                         }
                     }
@@ -616,23 +656,27 @@ const ANIMATION_SCAN_CONCURRENCY = 32;
  * @param {string} relativePath - The relative path to remove
  */
 export async function removeMetadata(userDataRoot, relativePath) {
-    const posixPath = relativePath.replaceAll(path.sep, path.posix.sep);
-    const index = await readMetadataIndex(userDataRoot);
-    if (index.images[posixPath]) {
-        delete index.images[posixPath];
+    // SillyBunny: the read, change and write of the index run under its lock.
+    return withMetadataIndexLock(userDataRoot, async () => {
+        const posixPath = relativePath.replaceAll(path.sep, path.posix.sep);
+        const index = await readMetadataIndex(userDataRoot);
+        if (index.images[posixPath]) {
+            delete index.images[posixPath];
 
-        // Clear any folder thumbnailFile references that point to the deleted file
-        const deletedFileName = path.posix.basename(posixPath);
-        if (Array.isArray(index.folders)) {
-            for (const folder of index.folders) {
-                if (folder.thumbnailFile === deletedFileName) {
-                    folder.thumbnailFile = '';
+            // Clear any folder thumbnailFile references that point to the deleted file
+            const deletedFileName = path.posix.basename(posixPath);
+            if (Array.isArray(index.folders)) {
+                for (const folder of index.folders) {
+                    if (folder.thumbnailFile === deletedFileName) {
+                        folder.thumbnailFile = '';
+                    }
                 }
             }
-        }
 
-        await writeMetadataIndex(userDataRoot, index);
-    }
+            await writeMetadataIndex(userDataRoot, index);
+        }
+    // SillyBunny: the index lock is released when this callback returns.
+    });
 }
 
 /**
@@ -643,32 +687,36 @@ export async function removeMetadata(userDataRoot, relativePath) {
  * @returns {Promise<ImageMetadata|null>} The updated metadata
  */
 export async function renameMetadata(userDataRoot, oldRelativePath, newRelativePath) {
-    const posixOldPath = oldRelativePath.replaceAll(path.sep, path.posix.sep);
-    const posixNewPath = newRelativePath.replaceAll(path.sep, path.posix.sep);
-    const index = await readMetadataIndex(userDataRoot);
-    const data = index.images[posixOldPath];
+    // SillyBunny: the read, change and write of the index run under its lock.
+    return withMetadataIndexLock(userDataRoot, async () => {
+        const posixOldPath = oldRelativePath.replaceAll(path.sep, path.posix.sep);
+        const posixNewPath = newRelativePath.replaceAll(path.sep, path.posix.sep);
+        const index = await readMetadataIndex(userDataRoot);
+        const data = index.images[posixOldPath];
 
-    if (!data) {
-        throw new Error(`Image '${oldRelativePath}' not found in metadata.`);
-    }
+        if (!data) {
+            throw new Error(`Image '${oldRelativePath}' not found in metadata.`);
+        }
 
-    delete index.images[posixOldPath];
-    index.images[posixNewPath] = data;
+        delete index.images[posixOldPath];
+        index.images[posixNewPath] = data;
 
-    // Update any folder thumbnailFile references that point to the old filename
-    const oldFileName = path.posix.basename(posixOldPath);
-    const newFileName = path.posix.basename(posixNewPath);
-    if (oldFileName !== newFileName && Array.isArray(index.folders)) {
-        for (const folder of index.folders) {
-            if (folder.thumbnailFile === oldFileName) {
-                folder.thumbnailFile = newFileName;
+        // Update any folder thumbnailFile references that point to the old filename
+        const oldFileName = path.posix.basename(posixOldPath);
+        const newFileName = path.posix.basename(posixNewPath);
+        if (oldFileName !== newFileName && Array.isArray(index.folders)) {
+            for (const folder of index.folders) {
+                if (folder.thumbnailFile === oldFileName) {
+                    folder.thumbnailFile = newFileName;
+                }
             }
         }
-    }
 
-    await writeMetadataIndex(userDataRoot, index);
+        await writeMetadataIndex(userDataRoot, index);
 
-    return data;
+        return data;
+    // SillyBunny: the index lock is released when this callback returns.
+    });
 }
 
 /**
@@ -678,33 +726,37 @@ export async function renameMetadata(userDataRoot, oldRelativePath, newRelativeP
  * @returns {Promise<string[]>} Array of removed paths
  */
 export async function cleanupOrphanedMetadata(userDataRoot) {
-    const index = await readMetadataIndex(userDataRoot);
-    const orphanedPaths = [];
+    // SillyBunny: the read, change and write of the index run under its lock.
+    return withMetadataIndexLock(userDataRoot, async () => {
+        const index = await readMetadataIndex(userDataRoot);
+        const orphanedPaths = [];
 
-    for (const relativePath of Object.keys(index.images)) {
-        const fullPath = path.resolve(userDataRoot, relativePath);
+        for (const relativePath of Object.keys(index.images)) {
+            const fullPath = path.resolve(userDataRoot, relativePath);
 
-        if (!isPathUnderParent(userDataRoot, fullPath)) {
-            orphanedPaths.push(relativePath);
-            delete index.images[relativePath];
-            continue;
+            if (!isPathUnderParent(userDataRoot, fullPath)) {
+                orphanedPaths.push(relativePath);
+                delete index.images[relativePath];
+                continue;
+            }
+
+            try {
+                await fs.access(fullPath);
+            } catch {
+                // File doesn't exist, mark for removal
+                orphanedPaths.push(relativePath);
+                delete index.images[relativePath];
+            }
         }
 
-        try {
-            await fs.access(fullPath);
-        } catch {
-            // File doesn't exist, mark for removal
-            orphanedPaths.push(relativePath);
-            delete index.images[relativePath];
+        if (orphanedPaths.length > 0) {
+            await writeMetadataIndex(userDataRoot, index);
+            console.log(`[ImageMetadata] Cleaned up ${orphanedPaths.length} orphaned metadata entries`);
         }
-    }
 
-    if (orphanedPaths.length > 0) {
-        await writeMetadataIndex(userDataRoot, index);
-        console.log(`[ImageMetadata] Cleaned up ${orphanedPaths.length} orphaned metadata entries`);
-    }
-
-    return orphanedPaths;
+        return orphanedPaths;
+    // SillyBunny: the index lock is released when this callback returns.
+    });
 }
 
 /**
@@ -714,12 +766,15 @@ export async function cleanupOrphanedMetadata(userDataRoot) {
  * @returns {Promise<{id: string, name: string, thumbnailFile: string}>}
  */
 export async function createFolder(userDataRoot, name) {
-    const index = await readMetadataIndex(userDataRoot);
-    const id = uuidv4();
-    const folder = { id, name, thumbnailFile: '' };
-    index.folders.push(folder);
-    await writeMetadataIndex(userDataRoot, index);
-    return folder;
+    // SillyBunny: the read, change and write of the index run under its lock.
+    return withMetadataIndexLock(userDataRoot, async () => {
+        const index = await readMetadataIndex(userDataRoot);
+        const id = uuidv4();
+        const folder = { id, name, thumbnailFile: '' };
+        index.folders.push(folder);
+        await writeMetadataIndex(userDataRoot, index);
+        return folder;
+    });
 }
 
 /**
@@ -730,14 +785,18 @@ export async function createFolder(userDataRoot, name) {
  * @returns {Promise<void>}
  */
 export async function setFolderThumbnailsBatch(userDataRoot, updates) {
-    const index = await readMetadataIndex(userDataRoot);
-    for (const { id, thumbnailFile } of updates) {
-        const folder = index.folders.find(f => f.id === id);
-        if (folder) {
-            folder.thumbnailFile = thumbnailFile;
+    // SillyBunny: the read, change and write of the index run under its lock.
+    return withMetadataIndexLock(userDataRoot, async () => {
+        const index = await readMetadataIndex(userDataRoot);
+        for (const { id, thumbnailFile } of updates) {
+            const folder = index.folders.find(f => f.id === id);
+            if (folder) {
+                folder.thumbnailFile = thumbnailFile;
+            }
         }
-    }
-    await writeMetadataIndex(userDataRoot, index);
+        await writeMetadataIndex(userDataRoot, index);
+    // SillyBunny: the index lock is released when this callback returns.
+    });
 }
 
 /**
@@ -748,13 +807,17 @@ export async function setFolderThumbnailsBatch(userDataRoot, updates) {
  * @returns {Promise<{id: string, name: string, thumbnailFile: string}>}
  */
 export async function updateFolder(userDataRoot, folderId, updates) {
-    const index = await readMetadataIndex(userDataRoot);
-    const folder = index.folders.find(f => f.id === folderId);
-    if (!folder) throw new Error(`Folder '${folderId}' not found.`);
-    if (updates.name !== undefined) folder.name = updates.name;
-    if (updates.thumbnailFile !== undefined) folder.thumbnailFile = updates.thumbnailFile;
-    await writeMetadataIndex(userDataRoot, index);
-    return folder;
+    // SillyBunny: the read, change and write of the index run under its lock.
+    return withMetadataIndexLock(userDataRoot, async () => {
+        const index = await readMetadataIndex(userDataRoot);
+        const folder = index.folders.find(f => f.id === folderId);
+        if (!folder) throw new Error(`Folder '${folderId}' not found.`);
+        if (updates.name !== undefined) folder.name = updates.name;
+        if (updates.thumbnailFile !== undefined) folder.thumbnailFile = updates.thumbnailFile;
+        await writeMetadataIndex(userDataRoot, index);
+        return folder;
+    // SillyBunny: the index lock is released when this callback returns.
+    });
 }
 
 /**
@@ -764,18 +827,22 @@ export async function updateFolder(userDataRoot, folderId, updates) {
  * @returns {Promise<void>}
  */
 export async function deleteFolder(userDataRoot, folderId) {
-    const index = await readMetadataIndex(userDataRoot);
-    const idx = index.folders.findIndex(f => f.id === folderId);
-    if (idx === -1) throw new Error(`Folder '${folderId}' not found.`);
-    index.folders.splice(idx, 1);
-    // Remove folderId from all images
-    for (const meta of Object.values(index.images)) {
-        if (Array.isArray(meta.folderIds)) {
-            const fi = meta.folderIds.indexOf(folderId);
-            if (fi !== -1) meta.folderIds.splice(fi, 1);
+    // SillyBunny: the read, change and write of the index run under its lock.
+    return withMetadataIndexLock(userDataRoot, async () => {
+        const index = await readMetadataIndex(userDataRoot);
+        const idx = index.folders.findIndex(f => f.id === folderId);
+        if (idx === -1) throw new Error(`Folder '${folderId}' not found.`);
+        index.folders.splice(idx, 1);
+        // Remove folderId from all images
+        for (const meta of Object.values(index.images)) {
+            if (Array.isArray(meta.folderIds)) {
+                const fi = meta.folderIds.indexOf(folderId);
+                if (fi !== -1) meta.folderIds.splice(fi, 1);
+            }
         }
-    }
-    await writeMetadataIndex(userDataRoot, index);
+        await writeMetadataIndex(userDataRoot, index);
+    // SillyBunny: the index lock is released when this callback returns.
+    });
 }
 
 /**
@@ -786,45 +853,49 @@ export async function deleteFolder(userDataRoot, folderId) {
  * @returns {Promise<void>}
  */
 export async function assignImagesToFolder(userDataRoot, folderId, relativePaths) {
-    const index = await readMetadataIndex(userDataRoot);
-    if (!index.folders.some(f => f.id === folderId)) {
-        throw new Error(`Folder '${folderId}' not found.`);
-    }
-    for (const rp of relativePaths) {
-        // SillyBunny: skip non-string path entries before normalizing or indexing metadata.
-        if (typeof rp !== 'string') {
-            continue;
+    // SillyBunny: the read, change and write of the index run under its lock.
+    return withMetadataIndexLock(userDataRoot, async () => {
+        const index = await readMetadataIndex(userDataRoot);
+        if (!index.folders.some(f => f.id === folderId)) {
+            throw new Error(`Folder '${folderId}' not found.`);
         }
-        const posixPath = rp.replaceAll(path.sep, path.posix.sep);
+        for (const rp of relativePaths) {
+            // SillyBunny: skip non-string path entries before normalizing or indexing metadata.
+            if (typeof rp !== 'string') {
+                continue;
+            }
+            const posixPath = rp.replaceAll(path.sep, path.posix.sep);
 
-        // Validate: must be a backgrounds/ path, and no path-traversal segments
-        const normalized = path.posix.normalize(posixPath);
-        if (!normalized.startsWith('backgrounds/') || normalized.split('/').some(seg => seg === '..')) {
-            throw new Error(`Invalid background path: '${posixPath}'`);
-        }
+            // Validate: must be a backgrounds/ path, and no path-traversal segments
+            const normalized = path.posix.normalize(posixPath);
+            if (!normalized.startsWith('backgrounds/') || normalized.split('/').some(seg => seg === '..')) {
+                throw new Error(`Invalid background path: '${posixPath}'`);
+            }
 
-        // Validate: skip silently on missing files
-        const absPath = path.join(userDataRoot, normalized);
-        try {
-            await fs.access(absPath);
-        } catch {
-            console.warn(`[ImageMetadata] Skipping missing background file: '${posixPath}'`);
-            continue;
-        }
+            // Validate: skip silently on missing files
+            const absPath = path.join(userDataRoot, normalized);
+            try {
+                await fs.access(absPath);
+            } catch {
+                console.warn(`[ImageMetadata] Skipping missing background file: '${posixPath}'`);
+                continue;
+            }
 
-        // SillyBunny: check own properties before reading or updating index.images so prototype keys cannot resolve.
-        let meta = Object.hasOwn(index.images, normalized) ? index.images[normalized] : null;
-        if (!meta) {
-            // Create a stub entry so folderIds can be stored even before full metadata generation
-            meta = { folderIds: [] };
-            index.images[normalized] = meta;
+            // SillyBunny: check own properties before reading or updating index.images so prototype keys cannot resolve.
+            let meta = Object.hasOwn(index.images, normalized) ? index.images[normalized] : null;
+            if (!meta) {
+                // Create a stub entry so folderIds can be stored even before full metadata generation
+                meta = { folderIds: [] };
+                index.images[normalized] = meta;
+            }
+            if (!Array.isArray(meta.folderIds)) meta.folderIds = [];
+            if (!meta.folderIds.includes(folderId)) {
+                meta.folderIds.push(folderId);
+            }
         }
-        if (!Array.isArray(meta.folderIds)) meta.folderIds = [];
-        if (!meta.folderIds.includes(folderId)) {
-            meta.folderIds.push(folderId);
-        }
-    }
-    await writeMetadataIndex(userDataRoot, index);
+        await writeMetadataIndex(userDataRoot, index);
+    // SillyBunny: the index lock is released when this callback returns.
+    });
 }
 
 /**
@@ -835,18 +906,21 @@ export async function assignImagesToFolder(userDataRoot, folderId, relativePaths
  * @returns {Promise<void>}
  */
 export async function unassignImagesFromFolder(userDataRoot, folderId, relativePaths) {
-    const index = await readMetadataIndex(userDataRoot);
-    for (const rp of relativePaths) {
-        // SillyBunny: skip non-string paths and check own properties so prototype keys like __proto__ or constructor are ignored.
-        if (typeof rp !== 'string') continue;
-        const posixPath = rp.replaceAll(path.sep, path.posix.sep);
-        if (!Object.hasOwn(index.images, posixPath)) continue;
-        const meta = index.images[posixPath];
-        if (!meta || !Array.isArray(meta.folderIds)) continue;
-        const fi = meta.folderIds.indexOf(folderId);
-        if (fi !== -1) meta.folderIds.splice(fi, 1);
-    }
-    await writeMetadataIndex(userDataRoot, index);
+    // SillyBunny: the read, change and write of the index run under its lock.
+    return withMetadataIndexLock(userDataRoot, async () => {
+        const index = await readMetadataIndex(userDataRoot);
+        for (const rp of relativePaths) {
+            // SillyBunny: skip non-string paths and check own properties so prototype keys like __proto__ or constructor are ignored.
+            if (typeof rp !== 'string') continue;
+            const posixPath = rp.replaceAll(path.sep, path.posix.sep);
+            if (!Object.hasOwn(index.images, posixPath)) continue;
+            const meta = index.images[posixPath];
+            if (!meta || !Array.isArray(meta.folderIds)) continue;
+            const fi = meta.folderIds.indexOf(folderId);
+            if (fi !== -1) meta.folderIds.splice(fi, 1);
+        }
+        await writeMetadataIndex(userDataRoot, index);
+    });
 }
 
 export const router = express.Router();

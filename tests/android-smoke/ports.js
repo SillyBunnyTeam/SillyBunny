@@ -10,6 +10,14 @@ export const PORT_MAX = 60999;
  */
 export const DEVICE_PORT_MAX = 49151;
 
+/**
+ * The first port of the guest kernel's ephemeral range (`ip_local_port_range`, 32768-60999 by default in Linux). The
+ * kernel gives each outgoing connection of the guest a local port from that range, and adbd binds `adb reverse` on
+ * every address of the guest, so a reverse to a port in the range fails with "Address already in use" whenever a
+ * connection of the guest holds that port.
+ */
+export const DEVICE_EPHEMERAL_MIN = 32768;
+
 /** The operator's live SillyBunny server; fixtures never bind, probe or forward it. */
 export const RESERVED_PORTS = Object.freeze([4444]);
 

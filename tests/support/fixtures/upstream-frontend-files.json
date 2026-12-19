@@ -1,0 +1,26 @@
+{
+    "upstream": {
+        "repository": "SillyTavern/SillyTavern",
+        "branch": "release",
+        "commit": "82b64a45c34facbc98ff4b9f33c067d3ccab6a17"
+    },
+    "files": [
+        "AddSwipeNoReload.e2e.js",
+        "DeleteToolCalls.e2e.js",
+        "MacroEngine.e2e.js",
+        "MacroEnvBuilder.e2e.js",
+        "MacroLexer.e2e.js",
+        "MacroParser.e2e.js",
+        "MacroRegistry.e2e.js",
+        "MacroSlashCommands.e2e.js",
+        "MacroStoryString.e2e.js",
+        "MacrosParser.e2e.js",
+        "MessageFormatter.e2e.js",
+        "MessageStyleBlocks.e2e.js",
+        "QuickReplyOverwriteCancel.e2e.js",
+        "ReasoningHiddenBlocks.e2e.js",
+        "WorldInfoRenameChatLore.e2e.js",
+        "WorldInfoRenamePersonaLore.e2e.js",
+        "frontent-test-utils.js"
+    ]
+}

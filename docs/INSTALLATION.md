@@ -95,7 +95,7 @@ The setup wizard asks for the install folder, the runtime and whether to start S
 
 After the install, you can change the branch or update SillyBunny in the app. See [Updating](#updating) and [The Staging Branch](#the-staging-branch).
 
-You only need the options below when you run the installer from the command line. The wizard does not run when you give an option, or when the installer runs through a pipe. On Windows, only `-Dir`, `-MigrateFrom` and `-NoStart` turn the wizard off.
+You only need the options below when you run the installer from the command line. The wizard does not run when you give an option. On Linux, macOS and Termux, it also does not run when the installer runs through a pipe.
 
 | Linux, macOS, Termux | Windows | What it does |
 |----------------------|---------|--------------|

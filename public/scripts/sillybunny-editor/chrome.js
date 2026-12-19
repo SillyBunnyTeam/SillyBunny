@@ -552,6 +552,9 @@ export function showDraftRecoveryToast(draft, actions, owner = null) {
         closeButton: true,
         escapeHtml: false,
         onHidden: () => {
+            // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
+            // The chrome runs the global one and does not import popup.js, which every editor test would then load.
+            toastr.options.onHidden?.();
             if (recoveryToast !== toast) return;
             recoveryToast = null;
             recoveryToastOwner = null;

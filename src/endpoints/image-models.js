@@ -3,6 +3,7 @@ import fetch from 'node-fetch';
 
 import { readSecret, SECRET_KEYS } from './secrets.js';
 import { getGoogleApiConfig } from './google.js';
+import { getRelayedStatus } from '../util.js';
 import { getGoogleImageModels, getOpenAIImageModels, getXAIImageModels } from '../../public/scripts/image-model-catalogs.js';
 
 class ModelCatalogError extends Error {
@@ -46,7 +47,7 @@ function sendCatalog(response, models) {
 
 function sendError(response, error) {
     // Do not log provider responses or auth exceptions, which may contain credentials.
-    return response.status(error instanceof ModelCatalogError ? error.status : 502).json({
+    return response.status(getRelayedStatus(response, error instanceof ModelCatalogError ? error.status : 502)).json({
         error: error instanceof ModelCatalogError ? error.message : 'The model catalog response is invalid.',
         code: error instanceof ModelCatalogError ? error.code : 'MODEL_DISCOVERY_FAILED',
     });

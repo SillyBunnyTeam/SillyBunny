@@ -620,8 +620,14 @@ function isScannedExtension(file) {
     return stylesheetExtensions.has(extension) || htmlExtensions.has(extension) || scriptExtensions.has(extension);
 }
 
+// Git exports GIT_DIR and GIT_WORK_TREE to the hooks and `--exec` commands that it starts, and a child `git` follows them
+// instead of its working directory. Without these variables the script reads the repository that is named by `repoRoot`.
+function gitEnvironment() {
+    return Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_')));
+}
+
 function git(repoRoot, args, input) {
-    return execFileSync('git', args, { cwd: repoRoot, maxBuffer, input, stdio: ['pipe', 'pipe', 'pipe'] });
+    return execFileSync('git', args, { cwd: repoRoot, env: gitEnvironment(), maxBuffer, input, stdio: ['pipe', 'pipe', 'pipe'] });
 }
 
 function resolveCommit(repoRoot, ref) {
@@ -642,7 +648,7 @@ export function readFilesAtRef(repoRoot, ref) {
     const files = [];
     if (entries.length === 0) return files;
 
-    const result = spawnSync('git', ['cat-file', '--batch'], { cwd: repoRoot, input: `${entries.map(entry => entry.oid).join('\n')}\n`, maxBuffer });
+    const result = spawnSync('git', ['cat-file', '--batch'], { cwd: repoRoot, env: gitEnvironment(), input: `${entries.map(entry => entry.oid).join('\n')}\n`, maxBuffer });
     if (result.status !== 0) throw new Error(`git cat-file failed: ${String(result.stderr ?? '').trim()}`);
     const output = result.stdout;
     let position = 0;

@@ -381,7 +381,8 @@ router.post('/generate-image', async (request, response) => {
                     n: 1,
                 },
                 r2: false,
-                nsfw: request.body.nfsw,
+                // SillyBunny: the client sends `nsfw`; upstream reads the misspelled `nfsw`, so the flag never reached Horde.
+                nsfw: request.body.nsfw,
                 models: [request.body.model],
             },
             { token: api_key_horde });

@@ -289,11 +289,21 @@ export function coverSurface(covered, page) {
     if (running.length) {
         void Promise.allSettled(running.map(animation => animation.finished)).then(place);
     }
+    // WebKit settles `finished` of a CSS animation some time after `animationend`, and by then the owner of the
+    // surface has already removed the attribute that drives the animation. The page must not keep the rectangle
+    // of the first frame in that gap. An animation that ends on a descendant says nothing about the surface.
+    const placeWhenOwnAnimationEnds = event => {
+        if (event.target === covered) place();
+    };
+    covered.addEventListener('animationend', placeWhenOwnAnimationEnds);
+    covered.addEventListener('animationcancel', placeWhenOwnAnimationEnds);
     covered.setAttribute(COVERED_ATTRIBUTE, '');
     window.addEventListener('resize', place, { passive: true });
     const stopFollowing = () => {
         released = true;
         window.removeEventListener('resize', place);
+        covered.removeEventListener('animationend', placeWhenOwnAnimationEnds);
+        covered.removeEventListener('animationcancel', placeWhenOwnAnimationEnds);
     };
     return {
         release() {

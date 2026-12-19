@@ -25,8 +25,12 @@ const POSITION_CLASSES = [
     'toast-bottom-center',
     'toast-bottom-right',
 ];
-/** The composer stack: the chat bar and the message box. Home and other pages hide it with `display: none`. */
-const COMPOSER_ID = 'form_sheld';
+/**
+ * The composers: the chat bar and the message box of the Roleplay style, and the form of the Conversation style (the
+ * `form` of `CHROME_IDS`, which this module does not import so that the bar stays free of the mode). Home and the other
+ * style hide theirs with `display: none`, so at most one has a box.
+ */
+const COMPOSER_IDS = ['form_sheld', 'sb_conversation_form'];
 
 export const BOTTOM_INSET_PROPERTY = '--sb-toast-bottom-inset';
 export const STACK_OFFSET_PROPERTY = '--sb-toast-stack-offset';
@@ -142,13 +146,21 @@ export function composerCovered(composer, {
 const DOCK_TOLERANCE = 4;
 
 /**
- * Whether the composer rests on the bottom of the window. One that floats above it (MovingUI moved it) is not a bar.
+ * Whether the composer rests on the bottom of the window, or on the top of the software keyboard. The Android app keeps
+ * the layout viewport at its full height and moves the composer up by the height of the keyboard, so a composer above the
+ * keyboard rests on the keyboard and is still the bar that a toast sits above. One that floats above both (MovingUI moved
+ * it) is not a bar.
  * @param {{ bottom: number, height: number }|null|undefined} box The composer's box in the layout viewport.
  * @param {number} layoutHeight
+ * @param {number} [keyboard] How much of the bottom of the layout viewport the keyboard covers, in px.
  * @returns {boolean}
  */
-export function composerDocked(box, layoutHeight) {
-    return Boolean(box) && box.height > 0 && layoutHeight > 0 && Math.abs(box.bottom - layoutHeight) <= DOCK_TOLERANCE;
+export function composerDocked(box, layoutHeight, keyboard = 0) {
+    if (!box || !(box.height > 0) || !(layoutHeight > 0)) {
+        return false;
+    }
+    const restsOn = edge => Math.abs(box.bottom - edge) <= DOCK_TOLERANCE;
+    return restsOn(layoutHeight) || (keyboard > 0 && restsOn(layoutHeight - keyboard));
 }
 
 /**
@@ -464,15 +476,21 @@ function layoutWidth() {
  * @typedef {{ inset: number, shift: number, start: number, end: number, source: 'edge'|'keyboard'|'composer'|'sheet'|'dialog', note: { inset: number, shift: number, start: number, end: number, source: string } }} Placement
  */
 
+/** The composer that is on screen, or null when the page has none. */
+function findComposer() {
+    return COMPOSER_IDS.map(id => document.getElementById(id)).find(element => element?.getBoundingClientRect().height > 0) ?? null;
+}
+
 /** The bars of the window, from the lowest: the composer while it is docked and nothing covers it, and the sheets above it. */
 function readBars() {
-    const composer = document.getElementById(COMPOSER_ID);
+    const composer = findComposer();
     const height = layoutHeight();
     const bars = [];
     let edge = height;
     if (composer) {
         const box = composer.getBoundingClientRect();
-        if (composerDocked(box, height) && !composerCovered(composer)) {
+        // Only the host keyboard height: it is the case where the composer is lifted to rest on the keyboard.
+        if (composerDocked(box, height, keyboardInset(null, height)) && !composerCovered(composer)) {
             bars.push({ kind: 'composer', top: box.top, bottom: box.bottom, left: box.left, right: box.right });
             edge = box.top;
         }
@@ -915,7 +933,7 @@ export function observeToastPlacement() {
     const host = getTopmostDialog();
     const surface = host ? dialogSurfaceOf(host) : null;
     const targets = [
-        document.getElementById(COMPOSER_ID),
+        ...COMPOSER_IDS.map(id => document.getElementById(id)),
         overlay,
         surface,
         surface ? host : null,

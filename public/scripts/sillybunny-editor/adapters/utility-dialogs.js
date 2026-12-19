@@ -4,6 +4,7 @@ import { createToggleRow } from '../toggle-row.js';
 import { createProfileRow, createSelectRow } from '../select-row.js';
 import { TOOLTIP_SELECTOR, getActionLabel, getTooltipText } from '../tooltip-text.js';
 import { focusAutoTarget } from '../touch-focus.js';
+import { bindListFocus } from '../list-focus.js';
 
 function asElement(source) {
     const root = source?.jquery ? source.get(0) : source;
@@ -239,6 +240,8 @@ export function iconPickerOptions(source) {
             icon.click();
         });
     }
+    // About 1,200 cells: one Tab stop, and arrow keys across the grid, as the emoji chooser's grid is.
+    const iconFocus = bindListFocus(root.querySelector('.faPicker'), { rowSelector: '[data-result]', isSkipped: cell => cell.classList.contains('hidden') });
     return {
         tier: 'dialog', title: t`Choose Icon`,
         onOpening(popup) {
@@ -247,7 +250,10 @@ export function iconPickerOptions(source) {
             popup.okButton.classList.add('is-plain');
             focusAutoTarget(input);
         },
-        onClose() { releaseRowIds(root); },
+        onClose() {
+            iconFocus.destroy();
+            releaseRowIds(root);
+        },
     };
 }
 

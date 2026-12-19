@@ -35,7 +35,7 @@ import { mountWorldInfoEntry, worldInfoDraftKey } from './sillybunny-world-info-
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-world-info-editor.css?v=7ab852086e', id: 'deferred-world-info-editor-css' },
+    { href: 'css/sillybunny-world-info-editor.css?v=17360192c5', id: 'deferred-world-info-editor-css' },
 ];
 const WI_VIRTUAL_THRESHOLD = 100;
 const WI_VIRTUAL_OVERSCAN = 12;
@@ -140,12 +140,15 @@ function customSort() {
     return transport('world_info_sort_order')?.selectedOptions?.[0]?.dataset.rule === 'custom';
 }
 
+function viewFiltered(worldInfo) {
+    return [...worldInfo.querySelectorAll('.world_info_view_filter.is-active')].some(control => control.dataset.filter !== 'all');
+}
+
 /** True while the sort is not Priority (the saved choice stands in for a search's temporary sort) or a view filter other than All is on. */
 function viewAltered(worldInfo) {
     const sort = transport('world_info_sort_order');
     const sortValue = sort?.selectedOptions?.[0]?.dataset.rule === 'search' ? accountStorage.getItem(SORT_ORDER_KEY) || '0' : sort?.value ?? '0';
-    const filtered = [...worldInfo.querySelectorAll('.world_info_view_filter.is-active')].some(control => control.dataset.filter !== 'all');
-    return sortValue !== '0' || filtered;
+    return sortValue !== '0' || viewFiltered(worldInfo);
 }
 
 function showStatus(host, options) {
@@ -386,12 +389,18 @@ export function mountWorldInfoEditor(container) {
         scroller: listBody,
         debounce: 300,
         closeEmptyOnBlur: true,
+        // The view filter is saved, so it can be on when the editor is built: the bar opens to show it.
+        filters: {
+            active: () => viewFiltered(worldInfo),
+            reset: () => { if (viewFiltered(worldInfo)) worldInfo.querySelector('.world_info_view_filter[data-filter="all"]')?.click(); },
+        },
         onChange: query => {
             heldOrder = null;
             if (transport('world_info_search')) transport('world_info_search').value = query;
             worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, query);
         },
     });
+    if (viewFiltered(worldInfo)) searchControl.open({ focus: false, animate: false });
     const pagination = createListPagination({
         pageSizes: [10, 25, 50, 100, 500, 1000],
         readPageSize: () => accountStorage.getItem('WI_PerPage'),
@@ -454,9 +463,9 @@ export function mountWorldInfoEditor(container) {
         });
     }
 
-    function menu(trigger, title, sections) {
+    function menu(trigger, title, sections, how = {}) {
         openActionMenu({
-            trigger, title, sections: sections.map(section => Array.isArray(section) ? { items: section } : section),
+            trigger, title, sections: sections.map(section => Array.isArray(section) ? { items: section } : section), ...how,
             onClose: () => { if (menuTrigger === trigger) menuTrigger = null; },
         });
         menuTrigger = isActionMenuOpen(trigger) ? trigger : null;
@@ -732,9 +741,11 @@ export function mountWorldInfoEditor(container) {
         return [actions, moves, [menuItem(t`Delete`, 'trash', () => deleteEntry(uid), true)]];
     }
 
-    function openEntryMenu(trigger, uid) {
+    function openEntryMenu(trigger, uid, how = {}) {
         const entry = state.data.entries[uid];
-        menu(trigger, entryTitle(entry, t`Untitled entry`), entryMenuSections(trigger, uid));
+        const row = trigger.closest('.sb-wi-row');
+        const select = row ? selection.menuItem(row) : null;
+        menu(trigger, entryTitle(entry, t`Untitled entry`), [...(select ? [[select]] : []), ...entryMenuSections(trigger, uid)], how);
     }
 
     function makeEntryRow(entry) {
@@ -935,7 +946,6 @@ export function mountWorldInfoEditor(container) {
         for (const control of [newEntryButton, searchButton, filterButton]) control.disabled = !state.data;
         const altered = viewAltered(worldInfo);
         filterButton.setAttribute('aria-pressed', String(altered));
-        listHeader.setPressed('search', altered);
         listHeader.setSubtitleHidden(!state.data);
         let total = 0;
         let active = 0;
@@ -979,33 +989,36 @@ export function mountWorldInfoEditor(container) {
                 dragging = true;
                 dragReordered = false;
             },
-            update: () => run(async () => {
+            update: () => {
+                // The sortable calls stop() right after this and before run() starts its body, and stop() must know of the drop.
                 dragReordered = true;
-                if (dragBook !== state) return;
-                const domIds = [...entryBox.children].map(row => row.dataset.uid);
-                const pageSlice = pagination.slice(entries);
-                const ids = pageSlice.length > WI_VIRTUAL_THRESHOLD
-                    ? [
-                        ...pageSlice.slice(0, virtualStart).map(entry => String(entry.uid)),
-                        ...domIds,
-                        ...pageSlice.slice(virtualEnd).map(entry => String(entry.uid)),
-                    ]
-                    : domIds;
-                const previousOrder = heldOrder;
-                if (heldOrder) {
-                    const pageIds = new Set(pageSlice.map(entry => String(entry.uid)));
-                    let next = 0;
-                    heldOrder = heldOrder.map(uid => pageIds.has(String(uid)) ? ids[next++] : uid);
-                }
-                const submittedOrder = heldOrder;
-                const { name, data } = state;
-                const saving = reorder(deps, name, data, ids);
-                const result = await saving;
-                if (state.data !== data) return;
-                if (!result.ok && heldOrder === submittedOrder) heldOrder = previousOrder;
-                if (selectedUid() !== null) rebase(selectedUid(), 'displayIndex');
-                await finishListMutation(data, result);
-            }),
+                run(async () => {
+                    if (dragBook !== state) return;
+                    const domIds = [...entryBox.children].map(row => row.dataset.uid);
+                    const pageSlice = pagination.slice(entries);
+                    const ids = pageSlice.length > WI_VIRTUAL_THRESHOLD
+                        ? [
+                            ...pageSlice.slice(0, virtualStart).map(entry => String(entry.uid)),
+                            ...domIds,
+                            ...pageSlice.slice(virtualEnd).map(entry => String(entry.uid)),
+                        ]
+                        : domIds;
+                    const previousOrder = heldOrder;
+                    if (heldOrder) {
+                        const pageIds = new Set(pageSlice.map(entry => String(entry.uid)));
+                        let next = 0;
+                        heldOrder = heldOrder.map(uid => pageIds.has(String(uid)) ? ids[next++] : uid);
+                    }
+                    const submittedOrder = heldOrder;
+                    const { name, data } = state;
+                    const saving = reorder(deps, name, data, ids);
+                    const result = await saving;
+                    if (state.data !== data) return;
+                    if (!result.ok && heldOrder === submittedOrder) heldOrder = previousOrder;
+                    if (selectedUid() !== null) rebase(selectedUid(), 'displayIndex');
+                    await finishListMutation(data, result);
+                });
+            },
             stop: () => {
                 dragging = false;
                 // A drop that changed the order renders from the saved book, which windows the page again. Windowing here
@@ -1063,6 +1076,7 @@ export function mountWorldInfoEditor(container) {
         rowSelector: '.sb-wi-row', getKey: row => row.dataset.uid, keySourceSelector: '.sb-wi-grip',
         getAllKeys: () => pagination.slice(entries).map(entry => String(entry.uid)),
         canEnter: () => Boolean(state.name && Object.keys(state.data?.entries ?? {}).length),
+        openRowMenu: (row, how) => { if (state.data?.entries[row.dataset.uid]) openEntryMenu(how.trigger, row.dataset.uid, how); },
         title: selectionTitle, selectAllLabel: t`Select All`, iconOnlyAtNarrow: true,
         actions: [
             { id: 'enable', label: t`Enable`, icon: 'fa-solid fa-toggle-on', onActivate: () => run(() => bulkAction(uids => setEntryEnabled(uids, true))) },
@@ -1314,8 +1328,8 @@ export function mountWorldInfoEditor(container) {
         async restoreState(snapshot, isCurrent = () => true) {
             if (!snapshot || destroyed || !isCurrent() || snapshot.name !== state.name) return false;
             searchControl.setQuery(snapshot.query, { notify: false });
-            searchField.hidden = !snapshot.searchOpen;
-            searchButton.setAttribute('aria-expanded', String(snapshot.searchOpen));
+            if (snapshot.searchOpen || viewFiltered(worldInfo)) searchControl.open({ focus: false, animate: false });
+            else searchControl.close({ focus: false, animate: false });
             if (transport('world_info_search')) transport('world_info_search').value = snapshot.query;
             worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, snapshot.query, true);
             heldOrder = null;

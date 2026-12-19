@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // SillyBunny: the tests share one booted page per worker, which gets back its boot state before each test. testSetup does not load the app again.
-import { test, expect, testSetup } from './shared-page.js';
+import { test, expect, testSetup } from '../support/helpers/shared-page.js';
 import { serverDirectory } from '../../src/server-directory.js';
 
 test.describe('MacroStoryString', () => {

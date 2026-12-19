@@ -188,8 +188,8 @@ const REVIEW_CHECKLIST = Object.freeze([
     'A stated deviation whose "Review when" condition has come true goes to the maintainers, with the new reference text, the rule, and what the code does.',
     'A value that now differs from the reference without a stated deviation is corrected where the rule says "as libadwaita"; otherwise it goes to the maintainers.',
     'A new widget or HIG page is written into the documents as a pattern.',
-    'Both documents change together, keep the deviation form, and name no feature of the application (`tests/unit/design-documents-generality.test.js`).',
-    'A changed value is carried into the parity rules (`tests/helpers/parity/`) and the stylesheets, or recorded as work.',
+    'Both documents change together, keep the deviation form, and name no feature of the application (`tests/unit/ci/design-documents-generality.test.js`).',
+    'A changed value is carried into the parity rules (`tests/support/helpers/parity/`) and the stylesheets, or recorded as work.',
     'The reference version line of both documents names the new libadwaita release, HIG commit and GNOME Shell release.',
 ]);
 

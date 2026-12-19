@@ -121,7 +121,7 @@ The service worker caches the files under `public/css/`, `public/lib/`, `public/
 
 - After you change a stylesheet, run `npm run stamp:css`. It writes the key into every reference to the sheet, in HTML, CSS `@import` lines and JavaScript.
 - `npm run stamp:css -- --check` changes nothing and lists each stale, missing or unneeded key.
-- `tests/unit/stylesheet-cache-keys.test.js` fails when a key is stale.
+- `tests/unit/server/stylesheet-cache-keys.test.js` fails when a key is stale.
 - Do not write or merge a key by hand. On a merge conflict in a keyed line, take one side, then run `npm run stamp:css`.
 
 ### Composed Stylesheets

@@ -6,7 +6,7 @@ import { LAYOUT_MOBILE_QUERY } from './breakpoints.js';
 import { bindHeaderLayout } from './dialog.js';
 import { returnFocusTo } from './page-chain.js';
 import { bindSheetGestures, createSheetHandle } from './sheet-gestures.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, shouldSkipAutoFocus } from './touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, isTextEntryElement, shouldSkipAutoFocus } from './touch-focus.js';
 
 const SIDE_PANEL_STYLESHEET = {
     href: 'css/sillybunny-side-panel.css?v=fdf8816ea2',
@@ -374,9 +374,11 @@ let previouslyActivatedControl = null;
 let activationHistoryBound = false;
 let shortcutBound = false;
 let panelsHiddenByShortcut = [];
+/** For a floating panel: the control that opened it and the trigger of the menu that held that control, read when it took the focus. */
+const floatingOpeners = new WeakMap();
 
-// Menus that close when an item is chosen. #options is the composer Options menu, which has no ARIA role.
-const MENU_SELECTOR = '[role="menu"], .sb-action-menu, #options';
+// Menus that close when an item is chosen. #options and #extensionsMenu are the composer menus, which have no ARIA role.
+const MENU_SELECTOR = '[role="menu"], .sb-action-menu, #options, #extensionsMenu';
 const ACTIVATABLE_SELECTOR = 'button, a, [role="button"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
 
 // A menu item that opens a panel closes its menu, so the item is hidden when the panel closes. The
@@ -402,6 +404,54 @@ export function bindActivationHistory() {
 export function getMenuTriggerFor(opener) {
     if (!opener || opener !== activatedControl || !opener.closest(MENU_SELECTOR)) return null;
     return previouslyActivatedControl instanceof HTMLElement ? previouslyActivatedControl : null;
+}
+
+/**
+ * Gives the focus back after Escape closed a floating panel that held it. The focus goes to a control of the record that was made
+ * when the panel took the focus, if that control is still shown. Otherwise the control that was activated last outside the panel
+ * stands in, and the send box is the fallback when that control is gone too.
+ * @param {Element} panel
+ */
+function returnFocusAfterFloatingClose(panel) {
+    // The record made when the panel took the focus: the control that opened it, or the trigger of the menu that held that control.
+    const record = floatingOpeners.get(panel);
+    const recorded = [record?.opener, record?.menuTrigger].find(control => control instanceof HTMLElement && control.isConnected && control.getClientRects().length > 0);
+    const opener = recorded ?? [activatedControl, previouslyActivatedControl].find(control => control instanceof HTMLElement && !panel.contains(control)) ?? null;
+    // The panel fades out while it still holds the focus, and `returnFocusTo()` leaves a focus that is not lost alone.
+    if (document.activeElement instanceof HTMLElement && panel.contains(document.activeElement)) document.activeElement.blur();
+    returnFocusTo(opener, { fallback: document.getElementById('send_textarea'), container: opener?.parentElement ?? null });
+}
+
+/**
+ * The control that a floating panel (a moving-UI window) takes the focus on: the first shown control of its body, `prefer` first
+ * (the selector that `focusFloatingPanel()` was given for this panel), and Close when the body has none. A text field comes last,
+ * because Escape closes a panel and a field takes that key first.
+ * @param {HTMLElement} panel
+ * @returns {HTMLElement|null}
+ */
+export function floatingPanelTarget(panel) {
+    const usable = element => element instanceof HTMLElement && element.getClientRects().length > 0 && !element.closest('[hidden], [inert]') && !shouldSkipAutoFocus(element);
+    const controls = [...panel.querySelectorAll(PANEL_FOCUSABLE_SELECTOR)].filter(usable);
+    const body = controls.filter(control => !control.closest('.panelControlBar, .dragClose'));
+    const prefer = floatingOpeners.get(panel)?.prefer;
+    return (prefer ? body.find(control => control.matches(prefer)) : null) ?? body.find(control => !isTextEntryElement(control)) ?? body[0] ?? controls[0] ?? null;
+}
+
+/**
+ * Moves the focus into a floating panel that the user has just opened, as `openSidePanel()` does for a side panel, and records
+ * the control that opened it for `returnFocusAfterFloatingClose()`. A panel that opens on its own, such as one that a saved
+ * setting opens at load, is not given the focus: do not call this for it.
+ * @param {Element|null} panel
+ * @param {{ prefer?: string }} [options] A selector for the control that the user is expected to use first.
+ */
+function focusFloatingPanel(panel, { prefer = '' } = {}) {
+    if (!(panel instanceof HTMLElement)) return;
+    floatingOpeners.set(panel, { opener: activatedControl, menuTrigger: getMenuTriggerFor(activatedControl), prefer });
+    // The keyboard layer gives the controls their Tab stop after the panel is added, and an element that has just been shown has no box yet.
+    requestAnimationFrame(() => {
+        if (!panel.isConnected || panel.contains(document.activeElement)) return;
+        floatingPanelTarget(panel)?.focus({ preventScroll: true });
+    });
 }
 
 function requireFiniteNumber(value, name, { allowZero = true } = {}) {
@@ -1158,13 +1208,17 @@ function isVisibleSurface(element) {
     return element.getClientRects().length > 0 && style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0;
 }
 
+// The settings page is a region and has no `aria-modal`, but it covers the whole window, so a shown one ranks as a modal surface.
+function findShownModalSurface() {
+    return [...document.querySelectorAll('[aria-modal="true"], #sb-settings-page')].find(isVisibleSurface);
+}
+
 function hasHigherPriorityEscapeSurface(event) {
     if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) {
         return true;
     }
 
-    const openModal = [...document.querySelectorAll('[aria-modal="true"]')].find(isVisibleSurface);
-    if (openModal) return true;
+    if (findShownModalSurface()) return true;
 
     const activeElement = document.activeElement;
     if (activeElement instanceof HTMLElement && (activeElement.matches('input, textarea, select') || activeElement.isContentEditable)) {
@@ -1187,8 +1241,24 @@ function closeTopmostSidePanelOnEscape(event) {
     return true;
 }
 
-function hasModalSurface() {
-    return Boolean(document.querySelector('dialog[open]')) || [...document.querySelectorAll('[aria-modal="true"]')].some(isVisibleSurface);
+/**
+ * The floating windows that upstream's Escape closer (`RossAscends-mods.js`) closes by key: the moving divs, and any other
+ * `.draggable` that is in view (the zoomed avatar, the Quick Reply popout, the summary and group member popouts).
+ */
+const ESCAPE_FLOATING_SELECTOR = '#movingDivs > div, .draggable';
+
+/**
+ * Whether a surface is shown that Escape closes before anything else: a floating window or an open side panel. These take no
+ * focus when they open, so a key handler that finds the focus elsewhere (on a control inside a message) must leave Escape to
+ * the closers instead of moving the focus up and taking the key.
+ * @returns {boolean}
+ */
+export function hasEscapeSurface() {
+    return openEntries().length > 0 || [...document.querySelectorAll(ESCAPE_FLOATING_SELECTOR)].some(isVisibleSurface);
+}
+
+export function hasModalSurface() {
+    return Boolean(document.querySelector('dialog[open]')) || Boolean(findShownModalSurface());
 }
 
 // F9 hides the open panels and brings the same ones back, in the order they were opened. With nothing open and nothing
@@ -1384,5 +1454,8 @@ globalThis.SillyBunnySidePanels = {
     resetSidePanelSides,
     isSidePanelElement,
     closeTopmostSidePanelOnEscape,
+    hasEscapeSurface,
+    returnFocusAfterFloatingClose,
+    focusFloatingPanel,
     refreshSidePanelLayout,
 };

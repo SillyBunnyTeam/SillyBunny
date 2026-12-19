@@ -210,9 +210,11 @@ function getSortOrder() {
  *
  * @param {Array<Object>} items - An array of objects representing the items to display in the gallery.
  * @param {string} url - The URL to use when a file is dropped onto the gallery for uploading.
+ * @param {{ onThumbnailsShown?: () => void }} [options] - `onThumbnailsShown` runs once, when the first thumbnail is in the page, or at once for a gallery with no picture.
  * @returns {Promise<void>} - Promise representing the completion of the gallery initialization.
  */
-async function initGallery(items, url) {
+// SillyBunny: `onThumbnailsShown` lets the caller act when the thumbnails exist, which the library does not report to the caller.
+async function initGallery(items, url, { onThumbnailsShown } = {}) {
     // Exposed defaults for future tweaking
     const thumbnailHeight = 150;
     const paginationVisiblePages = 5;
@@ -248,6 +250,34 @@ async function initGallery(items, url) {
             $thumbnail.attr('title', String(item.src).split('/').pop());
         },
     });
+
+    // SillyBunny: the library builds its thumbnails after `nanogallery2()` returns, and a focus step that runs before they exist lands on another control.
+    if (onThumbnailsShown) {
+        if (items.length === 0) {
+            onThumbnailsShown();
+        } else {
+            const observer = new MutationObserver(() => {
+                if (!gallery[0].querySelector('.nGY2GThumbnail')) return;
+                observer.disconnect();
+                onThumbnailsShown();
+            });
+            observer.observe(gallery[0], { childList: true, subtree: true });
+        }
+    }
+
+    // SillyBunny: nanogallery2 opens a thumbnail on a Hammer `tap`, which it reads from the press and release of the mouse, so the single
+    // `click` that the keyboard layer sends for Enter does nothing. Enter and Space send the whole mouse click instead.
+    gallery[0].addEventListener('keydown', (event) => {
+        const thumbnail = event.target instanceof Element ? event.target.closest('.nGY2GThumbnail') : null;
+        if (!thumbnail || (event.key !== 'Enter' && event.key !== ' ') || event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const box = thumbnail.getBoundingClientRect();
+        const init = { bubbles: true, cancelable: true, view: window, button: 0, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+        thumbnail.dispatchEvent(new MouseEvent('mousedown', { ...init, buttons: 1 }));
+        thumbnail.dispatchEvent(new MouseEvent('mouseup', init));
+        thumbnail.dispatchEvent(new MouseEvent('click', init));
+    }, true);
 
     const dragDropHandler = new DragAndDropHandler(`#dragGallery.${nonce}`, async (files) => {
         if (!Array.isArray(files) || files.length === 0) {
@@ -304,9 +334,10 @@ async function initGallery(items, url) {
  * - Displaying the gallery in a popup.
  * - Cleaning up resources when the gallery popup is closed.
  *
+ * SillyBunny: `focus` is true only when the user opens the gallery, which then takes the focus; a slash command, a sort or a refresh leaves the focus where it is.
  * @returns {Promise<void>} - Promise representing the completion of the gallery display process.
  */
-async function showCharGallery(deleteModeState = false) {
+async function showCharGallery(deleteModeState = false, { focus = false } = {}) {
     // Load necessary files if it's the first time calling the function
     if (firstTime) {
         await loadFileToDocument(
@@ -333,7 +364,11 @@ async function showCharGallery(deleteModeState = false) {
         $('#dragGallery').closest('#gallery').remove();
         await makeMovable(url);
         await delay(100);
-        await initGallery(items, url);
+        // SillyBunny: opening the gallery by the user's own action moves the focus into it, as a side panel does; a slash command, a sort or a refresh does not.
+        const panel = document.getElementById('gallery');
+        await initGallery(items, url, {
+            onThumbnailsShown: focus ? () => globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(panel, { prefer: '.nGY2GThumbnail' }) : undefined,
+        });
     } catch (err) {
         console.error(err);
     }
@@ -696,6 +731,9 @@ function makeDragImg(id, url) {
         loadMovingUIState();
         dragElement(elmntName);
 
+        // SillyBunny: opening a picture moves the focus into it, as opening the gallery does.
+        globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(appendedElement);
+
         // Prevent dragging the image
         $(`#${uniqueId} img`).on('dragstart', (e) => {
             console.log('saw drag on avatar!');
@@ -815,7 +853,8 @@ function addGalleryWandButton() {
     showGalleryButton.appendChild(showGalleryIcon);
     showGalleryButton.appendChild(showGalleryText);
     showGalleryButton.addEventListener('click', () => {
-        showCharGallery();
+        // SillyBunny: the user's own click, so the gallery takes the focus.
+        showCharGallery(false, { focus: true });
     });
     showGalleryContainer.appendChild(showGalleryButton);
 }
@@ -841,7 +880,8 @@ export async function init() {
     });
     eventSource.on(event_types.CHARACTER_MANAGEMENT_DROPDOWN, (selectedOptionId) => {
         if (selectedOptionId === 'show_char_gallery') {
-            showCharGallery();
+            // SillyBunny: the user's own choice in the character menu, so the gallery takes the focus.
+            showCharGallery(false, { focus: true });
         }
     });
 

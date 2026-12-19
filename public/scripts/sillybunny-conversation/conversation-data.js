@@ -30,8 +30,8 @@ import { getReminderState } from './reminders.js';
 import { summarizeChat } from './conversation-summary.js';
 
 const CHAT_STATE_FIELDS = Object.freeze(['readThrough', 'lastActivity', 'followupCount', 'lastAutoMessageAt', 'sessionMarkers']);
-const SUMMARY_FIELDS = Object.freeze(['messageCount', 'lastMessageAt', 'preview', 'unread', 'lastMessageRole', 'hasUserMessage']);
-const EMPTY_SUMMARY = Object.freeze({ messageCount: 0, lastMessageAt: 0, preview: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
+const SUMMARY_FIELDS = Object.freeze(['messageCount', 'lastMessageAt', 'preview', 'previewKind', 'unread', 'lastMessageRole', 'hasUserMessage']);
+const EMPTY_SUMMARY = Object.freeze({ messageCount: 0, lastMessageAt: 0, preview: '', previewKind: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
 
 export const FREQUENT_DELAY_MS = 400;
 export const FREQUENT_MAX_WAIT_MS = 3000;
@@ -183,6 +183,20 @@ export function createConversationData(adapter) {
     let retryTimer = null;
     let openKey = '';
     let useCounter = 0;
+    /** Counts the reads of the list and the changes that this page learns of, so that two of them can be put in order. */
+    let knowledgeClock = 0;
+    /**
+     * When this page last learned that a conversation exists or that it is gone: the clock value of the change, or of the
+     * list that told it. A list that was asked for earlier than that is older than what the page knows about the conversation.
+     * @type {Map<string, number>}
+     */
+    const existenceChangedAt = new Map();
+    /**
+     * When this page last learned that a chat exists or that it is gone, by the key of its address: the clock value of
+     * the change, or of the answer that told it.
+     * @type {Map<string, number>}
+     */
+    const chatExistenceChangedAt = new Map();
 
     // ------------------------------------------------------------------------------------------------------------
     // Events
@@ -322,11 +336,12 @@ export function createConversationData(adapter) {
 
     function recomputeAggregates(view) {
         const chats = view.chats ?? [];
-        const latest = chats.reduce((best, entry) => ((entry.lastMessageAt ?? 0) > (best.lastMessageAt ?? 0) ? entry : best), { lastMessageAt: 0, preview: '', lastMessageRole: '' });
+        const latest = chats.reduce((best, entry) => ((entry.lastMessageAt ?? 0) > (best.lastMessageAt ?? 0) ? entry : best), { lastMessageAt: 0, preview: '', previewKind: '', lastMessageRole: '' });
         view.messageCount = chats.reduce((sum, entry) => sum + (entry.messageCount ?? 0), 0);
         view.unread = chats.reduce((sum, entry) => sum + (entry.unread ?? 0), 0);
         view.lastMessageAt = latest.lastMessageAt ?? 0;
         view.preview = latest.preview ?? '';
+        view.previewKind = latest.previewKind ?? '';
         view.lastMessageRole = latest.lastMessageRole ?? '';
         view.hasUserMessage = chats.some(entry => entry.hasUserMessage);
     }
@@ -341,20 +356,33 @@ export function createConversationData(adapter) {
     /**
      * Takes a conversation as the server sends it into the cache, keeping the view object that readers hold. The list
      * carries the summary of every chat; the other routes answer without one, and the chat then keeps the summary it had.
+     * `knownAt` is the clock value of the request. A chat that this page learned of or lost after that is left as the
+     * page has it, and so is the active chat when the page or the answer names such a chat as active.
      */
-    function ingestConversation(conversation, { withSummaries = false } = {}) {
+    function ingestConversation(conversation, { withSummaries = false, knownAt = ++knowledgeClock } = {}) {
         const existing = views.get(conversation.id);
-        const chats = (conversation.chats ?? []).map((entry) => {
-            const previous = existing?.chats?.find(item => item.id === entry.id);
-            return { ...entry, ...pickSummary(withSummaries ? entry : previous) };
-        });
-        const next = { ...conversation, chats, reminders: conversation.reminders ?? [], settings: conversation.settings ?? {} };
+        const chatKey = chatId => keyOf({ conversationId: conversation.id, chatId });
+        const isNewerThanAnswer = chatId => (chatExistenceChangedAt.get(chatKey(chatId)) ?? 0) > knownAt;
+        const chats = (conversation.chats ?? [])
+            .filter(entry => !isNewerThanAnswer(entry.id) || existing?.chats?.some(item => item.id === entry.id))
+            .map((entry) => {
+                const previous = existing?.chats?.find(item => item.id === entry.id);
+                return { ...entry, ...pickSummary(withSummaries ? entry : previous) };
+            });
+        chats.push(...(existing?.chats ?? []).filter(old => isNewerThanAnswer(old.id) && !chats.some(entry => entry.id === old.id)));
+        const activeChatId = existing && [existing.activeChatId, conversation.activeChatId].some(isNewerThanAnswer) ? existing.activeChatId : conversation.activeChatId;
+        const next = { ...conversation, activeChatId, chats, reminders: conversation.reminders ?? [], settings: conversation.settings ?? {} };
         for (const gone of (existing?.chats ?? []).filter(old => !chats.some(entry => entry.id === old.id))) {
+            chatExistenceChangedAt.set(chatKey(gone.id), knownAt);
             announceRemoval({ conversationId: conversation.id, chatId: gone.id });
+        }
+        for (const added of chats.filter(entry => !existing?.chats?.some(old => old.id === entry.id))) {
+            chatExistenceChangedAt.set(chatKey(added.id), knownAt);
         }
         const view = existing ? replaceContents(existing, next) : next;
         if (!existing) {
             views.set(view.id, view);
+            existenceChangedAt.set(view.id, knownAt);
         }
         for (const entry of view.chats) {
             refreshEntrySummary(view, entry);
@@ -371,20 +399,30 @@ export function createConversationData(adapter) {
         return view;
     }
 
-    function ingestList(conversations) {
+    /**
+     * Takes the list as the server answered it. Answers can arrive in another order than the requests were made, so the
+     * list says nothing about a conversation that this page made or removed after it asked: that conversation is left
+     * as it is, neither dropped for being missing nor brought back for being there.
+     * @param {number} askedAt The value of `knowledgeClock` when the list was asked for.
+     */
+    function ingestList(conversations, askedAt) {
+        const isNewerThanList = id => (existenceChangedAt.get(id) ?? 0) > askedAt;
         const seen = new Set();
         for (const conversation of conversations) {
             seen.add(conversation.id);
-            ingestConversation(conversation, { withSummaries: true });
+            if (!isNewerThanList(conversation.id)) {
+                ingestConversation(conversation, { withSummaries: true, knownAt: askedAt });
+            }
         }
         for (const id of [...views.keys()]) {
-            if (!seen.has(id)) {
-                dropConversation(id);
+            if (!seen.has(id) && !isNewerThanList(id)) {
+                dropConversation(id, askedAt);
             }
         }
     }
 
-    function dropConversation(id) {
+    function dropConversation(id, knownAt = ++knowledgeClock) {
+        existenceChangedAt.set(id, knownAt);
         const view = views.get(id);
         announceRemoval({ conversationId: id });
         for (const chat of view?.chats ?? []) {
@@ -1362,6 +1400,7 @@ export function createConversationData(adapter) {
         }
         const chatId = `chat_${adapter.now()}_${adapter.random()}`;
         const address = { conversationId, chatId };
+        chatExistenceChangedAt.set(keyOf(address), ++knowledgeClock);
         const entry = {
             id: chatId,
             name,
@@ -1643,11 +1682,12 @@ export function createConversationData(adapter) {
     }
 
     async function load() {
+        const askedAt = ++knowledgeClock;
         const [listAnswer, charactersAnswer] = await Promise.all([request('/list', {}), request('/characters/get', {})]);
         if (listAnswer.status !== 200) {
             throw failureOf(listAnswer);
         }
-        ingestList(listAnswer.json.conversations ?? []);
+        ingestList(listAnswer.json.conversations ?? [], askedAt);
         if (charactersAnswer.status === 200) {
             characterState = { version: charactersAnswer.json.version ?? 1, characters: { ...(charactersAnswer.json.characters ?? {}) } };
             // Keep in-flight and queued character edits over the server snapshot so refresh does not revert them.

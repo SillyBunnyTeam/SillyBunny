@@ -8,6 +8,13 @@
 const PROPERTY = '--sb-dialog-aside';
 
 /**
+ * Dispatched on the surface in the task that writes or removes the width. A layout inside the window that follows the
+ * width of the window in a frame of its own, such as a sidebar, can listen and follow at once, so that the code that
+ * widens the window reads the content at its new width.
+ */
+export const DIALOG_ASIDE_EVENT = 'sb-dialog-aside';
+
+/**
  * @param {HTMLElement} surface The `.sb-dialog` element.
  * @returns {number} The extra width in CSS pixels, 0 when none is set.
  */
@@ -23,7 +30,8 @@ export function readDialogAside(surface) {
 export function writeDialogAside(surface, pixels) {
     if (pixels > 0) {
         surface.style.setProperty(PROPERTY, `${pixels}px`);
-        return;
+    } else {
+        surface.style.removeProperty(PROPERTY);
     }
-    surface.style.removeProperty(PROPERTY);
+    surface.dispatchEvent(new Event(DIALOG_ASIDE_EVENT));
 }

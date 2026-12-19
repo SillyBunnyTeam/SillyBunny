@@ -29,8 +29,10 @@ import { mountPersonaDetail, personaDraftKey } from './sillybunny-persona-detail
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-persona-editor.css?v=202ac83cb7', id: 'deferred-persona-editor-css' },
-    { href: 'css/sillybunny-persona-detail.css?v=a72691a113', id: 'deferred-persona-detail-css' },
+    { href: 'css/sillybunny-persona-detail.css?v=b098693f06', id: 'deferred-persona-detail-css' },
 ];
+/** Every sheet that the Persona editor loads, in the order it loads them. */
+const PERSONA_EDITOR_STYLESHEETS = Object.freeze([LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ...STYLESHEETS]);
 const DEFAULT_BATCH_SIZE = 50;
 const mountedEditors = new WeakMap();
 const itemKey = item => item.kind === 'persona' ? entityKey('persona', item.avatarId) : item.kind;
@@ -107,7 +109,7 @@ function menuItem(label, glyph, action, danger = false, disabled = false) {
  * @param {{ href: string, id: string }[]} [stylesheets]
  * @returns {Promise<void>}
  */
-export async function loadPersonaEditorStyles(stylesheets = [LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ...STYLESHEETS]) {
+export async function loadPersonaEditorStyles(stylesheets = PERSONA_EDITOR_STYLESHEETS) {
     const loader = globalThis.SillyBunnyAssets?.loadStylesheetAsync;
     if (!loader) return;
     await Promise.all(stylesheets.map(async ({ href, id }) => {
@@ -235,9 +237,9 @@ export function mountPersonaEditor(container) {
         return shell?.selectedItem?.kind === 'persona' ? shell.selectedItem.avatarId : null;
     }
 
-    function menu(trigger, title, sections) {
+    function menu(trigger, title, sections, how = {}) {
         openActionMenu({
-            trigger, title, sections: sections.map(section => Array.isArray(section) ? { items: section } : section),
+            trigger, title, sections: sections.map(section => Array.isArray(section) ? { items: section } : section), ...how,
             onClose: () => { if (menuTrigger === trigger) menuTrigger = null; },
         });
         menuTrigger = isActionMenuOpen(trigger) ? trigger : null;
@@ -275,11 +277,9 @@ export function mountPersonaEditor(container) {
         }]);
     }
 
-    /** The Search toggle and the sort button show that the list is not in its default order. */
+    /** The sort button shows that the list is not in its default order. */
     function syncSortState() {
-        const altered = power_user.persona_sort_order !== 'asc';
-        sortButton.setAttribute('aria-pressed', String(altered));
-        searchButton.setAttribute('aria-pressed', String(altered));
+        sortButton.setAttribute('aria-pressed', String(power_user.persona_sort_order !== 'asc'));
     }
 
     async function duplicatePersona(avatarId) {
@@ -362,14 +362,17 @@ export function mountPersonaEditor(container) {
         selection.exit();
     }
 
-    function openPersonaMenu(trigger, avatarId) {
+    function openPersonaMenu(trigger, avatarId, how = {}) {
         const record = getPersonaRecord(avatarId);
         if (!record) return;
+        const row = trigger.closest('.sb-persona-row');
+        const select = row ? selection.menuItem(row) : null;
         menu(trigger, record.name, [
+            ...(select ? [[select]] : []),
             [menuItem(t`Use This Persona`, 'circle-check', () => usePersona(avatarId), false, getPersonaEditorStates(avatarId).inUse)],
             [menuItem(t`Duplicate`, 'copy', () => duplicatePersona(avatarId))],
             [menuItem(t`Delete`, 'trash', () => deletePersona(avatarId), true)],
-        ]);
+        ], how);
     }
 
     function badges(avatarId) {
@@ -609,6 +612,7 @@ export function mountPersonaEditor(container) {
         rowSelector: '.sb-persona-row', getKey: row => row.dataset.avatarId,
         getAllKeys: () => entries, range: true, iconOnlyAtNarrow: true,
         canEnter: () => !bulkBusy && allIds.length > 0,
+        openRowMenu: (row, how) => openPersonaMenu(how.trigger, row.dataset.avatarId, how),
         actions: [
             { id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder', onActivate: keys => moveSelectedToFolder(selectionBar.querySelector('[data-action-id="folder"]'), existingSelected(keys)) },
             { id: 'duplicate', label: t`Duplicate`, icon: 'fa-solid fa-copy', onActivate: () => run(() => bulkAction(duplicateSelected)) },

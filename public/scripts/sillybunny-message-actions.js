@@ -10,6 +10,7 @@
 import { eventSource, event_types } from './events.js';
 import { translate } from './i18n.js';
 import { closeActionMenu, getActionMenuTrigger, isActionMenuOpen, openActionMenu } from './sillybunny-action-menu.js';
+import { bindTranscriptFocus } from './sillybunny-editor/list-focus.js';
 import { animateIn, MOTION_FAST, MOTION_EASE_OUT_QUAD, stopMotion } from './sillybunny-motion.js';
 
 /** The set of actions in a row follows the pointer, never the width (DESIGN.md, Chat Transcript). */
@@ -51,6 +52,8 @@ const ROW_SECTIONS = [
     ['mes_delete'],
 ];
 const OTHER_SECTION = 4;
+/** The section of Copy and Screenshot. */
+const AVATAR_SECTION = 1;
 /** The expanded row ends with Copy, Edit, and the menu button after a divider. */
 const TRAILING_SECTION = ROW_SECTIONS.length;
 const TRAILING_CLASSES = ['mes_copy', 'mes_edit', 'extraMesButtonsHint'];
@@ -209,6 +212,21 @@ function buildRowSections(mes) {
     return sections.map(items => ({ items }));
 }
 
+/**
+ * View Avatar goes with Copy and Screenshot, the items that take something out of the message to look at or keep. The avatar is
+ * not a Tab stop (a long chat would hold one per message), so this item is the keyboard route to the zoomed picture that a
+ * click on the avatar opens; it presses that avatar, so both routes run the same handler.
+ */
+function addAvatarItem(mes, sections) {
+    const avatar = mes.querySelector(':scope .avatar');
+    const items = sections[AVATAR_SECTION]?.items;
+    if (!items || !(avatar instanceof HTMLElement) || !avatar.querySelector('img[src]') || avatar.getClientRects().length === 0) {
+        return;
+    }
+    const label = translate('View Avatar');
+    items.push({ label, icon: 'fa-solid fa-image-portrait', title: label, danger: false, disabled: false, onSelect: () => avatar.click() });
+}
+
 function buildEditSections(mes) {
     const extra = mes.querySelector(':scope .mes_edit_buttons > .sb-mes-edit-extra');
     if (!extra) {
@@ -232,9 +250,19 @@ function openMessageMenu(trigger, { point = null, keyboard = false } = {}) {
     const editing = trigger.classList.contains('sb-mes-edit-more') || Boolean(mes.querySelector('#curEditTextarea'));
     hideTooltip();
     mes.classList.add('sb-message-actions-open');
+    // The row's buttons are not Tab stops of a message, so the menu that a key opens lists every action, Edit and the swipes included.
+    const sections = editing ? buildEditSections(mes) : buildRowSections(mes);
+    if (!editing) {
+        addAvatarItem(mes, sections);
+    }
+    if (keyboard && !editing) {
+        sections.unshift(...buildKeyboardOnlySections(mes));
+    }
     openActionMenu({
         trigger,
-        sections: editing ? buildEditSections(mes) : buildRowSections(mes),
+        // From the message, focus goes back to the message; from its own button it goes back to the button.
+        returnFocusTo: keyboard && document.activeElement === mes ? mes : null,
+        sections,
         subtitle: getMessageSubtitle(mes),
         point,
         keyboard,
@@ -244,6 +272,26 @@ function openMessageMenu(trigger, { point = null, keyboard = false } = {}) {
             requestAnimationFrame(collapseRevealIfLeft);
         },
     });
+}
+
+/** What the row shows as buttons and the menu leaves out: Edit, and the two swipe arrows of a message that has swipes. */
+function buildKeyboardOnlySections(mes) {
+    const items = [];
+    const edit = mes.querySelector(':scope .ch_name > .mes_buttons > .mes_edit');
+    if (edit && probeAvailable(mes, [edit]).length > 0) {
+        items.push(toMenuItem(edit));
+    }
+    const swipes = [
+        ['.swipe_left', translate('Previous Swipe'), 'fa-solid fa-chevron-left'],
+        ['.swipe_right', translate('Next Swipe'), 'fa-solid fa-chevron-right'],
+    ];
+    for (const [selector, label, icon] of swipes) {
+        const arrow = mes.querySelector(selector);
+        if (arrow instanceof HTMLElement && getComputedStyle(arrow).display !== 'none' && getComputedStyle(arrow).visibility !== 'hidden') {
+            items.push({ label, icon, title: label, danger: false, disabled: false, onSelect: event => forwardActivation(arrow, event) });
+        }
+    }
+    return items.length ? [{ items }] : [];
 }
 
 function getMenuTrigger(mes) {
@@ -809,6 +857,35 @@ function handleMenuKey(event) {
     keyContextMenuUntil = performance.now() + KEY_CONTEXTMENU_WINDOW_MS;
 }
 
+/**
+ * F6 and Shift+F6 cycle the panes of the chat (`pane-focus.js`, loaded on the first press, which keeps the key from a window that
+ * is modal). The key is taken in every case, so that the browser does not move focus to its address bar. A key with another
+ * modifier is the browser's, and a menu that is open keeps it.
+ */
+let paneFocus = null;
+
+function handlePaneKey(event) {
+    if (event.key !== 'F6' || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) {
+        return;
+    }
+    event.preventDefault();
+    if (event.repeat || isActionMenuOpen()) {
+        return;
+    }
+    // Once the module is loaded the focus moves in the key event itself. A promise would run it later, after a dialog that opened or
+    // closed in between, or after the next key.
+    if (paneFocus) {
+        paneFocus.cyclePanes({ backwards: event.shiftKey });
+        return;
+    }
+    import('./sillybunny-editor/pane-focus.js')
+        .then((module) => {
+            paneFocus = module;
+            module.cyclePanes({ backwards: event.shiftKey });
+        })
+        .catch(error => console.warn('The pane keys could not load.', error));
+}
+
 function handleLayoutChange() {
     hideTooltip();
     setReveal(null);
@@ -865,6 +942,7 @@ export function initializeMessageActions() {
     window.addEventListener('click', handleClickCapture, true);
     window.addEventListener('keydown', handleMenuKey, true);
     document.addEventListener('keydown', handleRevealKeydown);
+    document.addEventListener('keydown', handlePaneKey);
     document.addEventListener('pointerover', handlePointerOver, { passive: true });
     document.documentElement.addEventListener('pointerleave', handlePointerLeaveDocument);
     document.addEventListener('focusin', event => prepareTrigger(event.target));
@@ -872,6 +950,23 @@ export function initializeMessageActions() {
     document.addEventListener('contextmenu', handleContextMenu);
     window.addEventListener('resize', () => scheduleLayoutForAll(), { passive: true });
     observeChat(chat);
+    bindTranscriptFocus(chat, {
+        itemSelector: '.mes',
+        isEditing: mes => mes.contains(document.getElementById('curEditTextarea')),
+        editControl: (mes) => {
+            const edit = mes.querySelector(':scope .ch_name > .mes_buttons > .mes_edit');
+            return edit && probeAvailable(mes, [edit]).length > 0 ? edit : null;
+        },
+        reasoning: mes => mes.querySelector(':scope details.mes_reasoning_details'),
+        nameOf: mes => mes.querySelector('.ch_name .name_text'),
+        textOf: mes => mes.querySelector('.mes_text'),
+        position: mes => Number(mes.getAttribute('mesid')) + 1,
+        total: () => window.SillyTavern?.getContext?.().chat?.length ?? 0,
+        composer: () => document.getElementById('send_textarea'),
+        label: translate('Chat Transcript'),
+        role: 'feed',
+        edgeButtons: () => ({ older: document.getElementById('show_more_messages'), newer: document.getElementById('show_newer_messages') }),
+    });
 
     const closeImmediately = () => closeActionMenu({ animate: false });
     // Dry runs (prompt/token previews) and auxiliary jobs also emit GENERATION_STARTED.

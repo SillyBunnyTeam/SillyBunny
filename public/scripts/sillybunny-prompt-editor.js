@@ -3,7 +3,7 @@ import { createPromptEditorModel, PROMPT_EDITOR_UTILITY_FIELDS as UTILITY_FIELDS
 import { promptManager } from './openai.js';
 import { openActionMenu, openPopover, closeActionMenu } from './sillybunny-action-menu.js';
 import { play, MOTION_FAST } from './sillybunny-motion.js';
-import { Popup } from './popup.js';
+import { Popup, fixToastrForDialogs } from './popup.js';
 import { confirmDestructiveAction, confirmVerb } from './sillybunny-delete-confirm.js';
 import { getTokenCountAsync, getTokenizerModel } from './tokenizers.js';
 import { t, translate } from './i18n.js';
@@ -544,8 +544,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         }
     }
 
-    function menu(trigger, title, sections) {
-        openActionMenu({ trigger, title, sections: sections.filter(items => items.length).map(items => ({ items: items.filter(Boolean) })) });
+    function menu(trigger, title, sections, how = {}) {
+        openActionMenu({ trigger, title, sections: sections.filter(items => items.length).map(items => ({ items: items.filter(Boolean) })), ...how });
         markPromptMenus();
     }
 
@@ -568,6 +568,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             escapeHtml: false,
             onHidden: () => {
                 if (activeToast === shown) activeToast = null;
+                // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
+                fixToastrForDialogs();
             },
         });
         activeToast = shown;
@@ -676,16 +678,18 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         input.addEventListener('blur', () => finish(true));
     }
 
-    function promptMenu(trigger, prompt, available) {
+    function promptMenu(trigger, prompt, available, how = {}) {
         const livePrompt = promptFor(prompt.identifier) ?? prompt;
         const id = livePrompt.identifier;
         const permission = model.permissions(livePrompt);
+        const row = trigger.closest('.sb-prompt-row');
         menu(trigger, livePrompt.name, [
+            [row && selection.menuItem(row)],
             [permission.edit && menuItem(t`Edit`, 'pen', () => openPrompt(promptFor(id) ?? livePrompt)), permission.rename && menuItem(t`Rename`, 'i-cursor', () => rename(promptFor(id) ?? livePrompt)), menuItem(t`Preview`, 'eye', () => openPrompt(promptFor(id) ?? livePrompt, 'preview'))],
             available ? [] : moveItems(id),
             [!livePrompt.marker && menuItem(t`Send to Agents`, 'robot', () => model.sendToAgents(id))],
             [!available && permission.remove && menuItem(t`Remove From List`, 'minus', () => remove(id), true), permission.delete && menuItem(t`Delete`, 'trash', () => deletePrompt(id), true)],
-        ]);
+        ], how);
     }
 
     function describe(prompt) {
@@ -894,9 +898,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         }
         const sortOrder = readSortOrder();
         const sorted = !textCompletion && sortOrder !== DEFAULT_SORT;
-        for (const control of [sortButton, searchButton]) {
-            if (control.getAttribute('aria-pressed') !== String(sorted)) control.setAttribute('aria-pressed', String(sorted));
-        }
+        if (sortButton.getAttribute('aria-pressed') !== String(sorted)) sortButton.setAttribute('aria-pressed', String(sorted));
         listHeader.setTitle(textCompletion ? t`Prompt templates` : t`Prompts`);
         scheduleFit();
         syncSectionVisibility(textCompletion);
@@ -1197,6 +1199,10 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         getKey: row => row.dataset.promptId, getAllKeys: selectionKeys,
         header: selectionHeader, actionBar: selectionActions, title: count => t`${count} selected`, selectAllLabel: t`Select All`,
         canEnter: () => !bulkBusy && !shell.isOpen && !textCompletionView(),
+        openRowMenu: (row, how) => {
+            const prompt = promptFor(row.dataset.promptId);
+            if (prompt) promptMenu(how.trigger, prompt, Boolean(row.closest('.sb-prompt-available')), how);
+        },
         actions: [
             { id: 'on', label: t`Turn On`, icon: 'fa-solid fa-toggle-on', onActivate: () => void bulkAction('on') },
             { id: 'off', label: t`Turn Off`, icon: 'fa-solid fa-toggle-off', onActivate: () => void bulkAction('off') },
@@ -1431,6 +1437,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
                 trigger,
                 title: t`Generation Triggers`,
                 content,
+                arrowKeys: true,
                 initialFocus: () => content.querySelector('input'),
                 onClose: () => releaseRowIds(content),
             });
@@ -1566,12 +1573,10 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             className: 'sb-prompt-properties-dialog',
             initialFocus: () => heading,
         });
-        dialog.header.querySelector('.sb-dialog__title')?.replaceWith(heading);
-        heading.classList.add('sb-dialog__title');
+        dialog.adoptTitle(heading);
         const closeButton = dialog.header.querySelector('.sb-dialog__close');
         closeButton?.setAttribute('aria-label', t`Close Prompt Properties`);
         closeButton?.setAttribute('title', t`Close Prompt Properties`);
-        dialog.root.setAttribute('aria-labelledby', heading.id);
         propertyDialog = dialog;
         dialog.closed.then(() => {
             if (propertyDialog !== dialog) return;
@@ -1958,7 +1963,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     Promise.all([
         loadListEditorStyles(),
         window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-entity-list.css?v=9f07c2a9b6', { id: 'deferred-entity-list-css' }),
-        window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-prompt-editor.css?v=57580647b2', { id: 'deferred-prompt-editor-css' }),
+        window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-prompt-editor.css?v=7701a9fbf6', { id: 'deferred-prompt-editor-css' }),
     ])
         .then(() => { stylesReady = true; synchronize(); })
         .catch(error => toastr.error(error.message));

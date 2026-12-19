@@ -5,6 +5,7 @@ import {
     GEECHAN_DEFAULT_PROMPT,
     MEMORY_SUMMARY_INTERVAL_MESSAGES,
     MEMORY_SUMMARY_MIN_MESSAGES,
+    MEMORY_SUMMARY_MIN_RESPONSE_TOKENS,
     MEMORY_SUMMARY_RECENT_MESSAGES,
     MEMORY_SUMMARY_RESPONSE_TOKENS,
     TRANSCRIPT_MESSAGE_LIMIT,
@@ -416,7 +417,8 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
         const response = await generateConversationRaw({
             prompt,
             systemPrompt: 'You maintain a concise private DM memory summary for realistic ongoing chat continuity.',
-            responseLength: MEMORY_SUMMARY_RESPONSE_TOKENS,
+            responseLengthCeiling: MEMORY_SUMMARY_RESPONSE_TOKENS,
+            responseLengthFloor: MEMORY_SUMMARY_MIN_RESPONSE_TOKENS,
             trimNames: false,
             cacheScope: 'conversation-mode-memory',
         }, settings);

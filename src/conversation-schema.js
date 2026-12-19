@@ -838,6 +838,30 @@ function toPreview(text) {
     return String(text ?? '').replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, PREVIEW_LENGTH);
 }
 
+/**
+ * The kind of attachment that the last message holds, for a message whose text is empty: `image`, `video`, `audio` or
+ * `file`. The first medium names the kind, then a generated picture, then a file. A view that has no text for the message
+ * words the kind itself. Empty when the message has no attachment or has text.
+ * @param {object} record The last message.
+ * @param {string} preview The preview of its text.
+ * @returns {string}
+ */
+function getPreviewKind(record, preview) {
+    if (preview) {
+        return '';
+    }
+    const extra = record.extra;
+    const medium = Array.isArray(extra?.media) ? extra.media.find(item => item?.url) : null;
+    if (medium) {
+        const type = medium.type ?? 'image';
+        return ['image', 'video', 'audio'].includes(type) ? type : 'file';
+    }
+    if (typeof extra?.image_url === 'string' && extra.image_url) {
+        return 'image';
+    }
+    return Array.isArray(extra?.files) && extra.files.some(item => item?.url) ? 'file' : '';
+}
+
 function getLineRole(record) {
     if (isUserLine(record)) {
         return 'user';
@@ -856,7 +880,7 @@ function getLineRole(record) {
  * message; the automatic worker decides from them without reading the chat.
  * @param {object[]} records `[header, ...messages]`.
  * @param {string} readThrough The id of the last message that the user has seen.
- * @returns {{ messageCount: number, lastMessageAt: number, preview: string, unread: number, lastMessageRole: string, hasUserMessage: boolean }}
+ * @returns {{ messageCount: number, lastMessageAt: number, preview: string, previewKind: string, unread: number, lastMessageRole: string, hasUserMessage: boolean }}
  */
 export function summarizeChatRecords(records, readThrough) {
     const messages = records.slice(1);
@@ -866,10 +890,12 @@ export function summarizeChatRecords(records, readThrough) {
         const readIndex = messages.findIndex(record => record.id === readThrough);
         firstUnread = readIndex < 0 ? messages.length : readIndex + 1;
     }
+    const preview = last ? toPreview(last.mes) : '';
     return {
         messageCount: messages.length,
         lastMessageAt: last ? getLineTime(last) : 0,
-        preview: last ? toPreview(last.mes) : '',
+        preview,
+        previewKind: last ? getPreviewKind(last, preview) : '',
         unread: messages.slice(firstUnread).filter(record => !isUserLine(record) && !isSystemLine(record)).length,
         lastMessageRole: last ? getLineRole(last) : '',
         hasUserMessage: messages.some(isUserLine),
