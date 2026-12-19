@@ -484,8 +484,6 @@
             "b90c88c2d31f": "setChatHistoryStatus('');",
             "1586b096688c": "const filteredData = await searchPastChats(searchQuery, selected_group",
             "937c9df72a51": "if (usesListNavigation) {",
-            "550ddcb63a56": "* @param {boolean} [param1.endOfLoad=false] SillyBunny: the call ends ",
-            "9c47c003f01d": "* @param {boolean} [options.resetForm=true] Whether to reset the edito",
             "375176732530": "* @param {number} role Extension prompt role. Defaults to SYSTEM.",
             "fde8d1e8375c": "...(promptName && { name: promptName }),",
             "b276a1e812ee": "chatElement.find('.mes_delete_add_swipe').hide();",
@@ -755,11 +753,6 @@
             "353ee52dd78b": "// Refresh the agent status when settings change (e.g. the user enable",
             "50573f8114c7": "const getAvailableExpressionsList = () => {"
         },
-        "public/scripts/extensions/gallery/index.js": {
-            "8a8e7863418a": "async function showCharGallery(deleteModeState = false, { focus = fals",
-            "884d7b129837": "showCharGallery(false, { focus: true });",
-            "884d7b129837~2": "showCharGallery(false, { focus: true });"
-        },
         "public/scripts/extensions/memory/index.js": {
             "ba8cbd07571a": "function normalizeSummarySource(source) {",
             "eabf7fb91573": "source: summary_sources.main,",
@@ -870,11 +863,7 @@
             "1f79f65b187f": "- return newString;"
         },
         "public/scripts/extensions/regex/index.js": {
-            "fc377bf65717": "if (getCurrentChatId()) {",
-            "151f94ef99a7": "await reloadChatIfOpen();",
-            "151f94ef99a7~2": "await reloadChatIfOpen();",
-            "0becd11c3cf7": "reloadChatIfOpen();",
-            "0becd11c3cf7~2": "reloadChatIfOpen();"
+            "fc377bf65717": "if (getCurrentChatId()) {"
         },
         "public/scripts/extensions/regex/style.css": {
             "1bfd397657af": "- .disable_regex:checked~.regex-toggle-on,",
@@ -1511,8 +1500,6 @@
             "45bdb4a52bfe": "if (signal?.aborted || !isCurrent()) break;"
         },
         "public/scripts/user.js": {
-            "67c5f5803fdb": "const data = await response.json().catch(() => ({}));",
-            "43975f3b6e33": "if (!reported) {",
             "968f007c3f31": "- template.find('.userBackupButton').on('click', function () {"
         },
         "public/scripts/util/AccountStorage.js": {

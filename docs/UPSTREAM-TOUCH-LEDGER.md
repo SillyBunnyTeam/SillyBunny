@@ -59,10 +59,25 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-editor/touch-focus.js` (`avoidsAutoTextFocus`, `isCoarseTouchDevice`, `shouldSkipAutoFocus`, `showModalWithoutTextAutoFocus`, `blurActiveTextEntry`, `focusForTyping`, `focusOnlyTextEntry`, `createFieldFocusWatch`). |
 | Adapter shape | Each focus site imports a guard from `touch-focus.js` and skips automatic text focus when `avoidsAutoTextFocus()` is true (unlocking after a physical key press while no on-screen keyboard is open, reverting on touch). `popup.js` runs `showModalWithoutTextAutoFocus` in `show()` and `closeListener`, and `focusOnlyTextEntry` for `POPUP_TYPE.INPUT`. `initCharacterSearch` calls `focusForTyping`. `focusUiSurface` takes `endOfLoad`, passed from `getChatResult` and `getTemporaryChat` through `select_selected_character` and `select_rm_create`. The delayed autofocus of `getChat` and `getTemporaryChat` reads the lock at load and again when its timer fires, so a physical key pressed during the wait does not pull the focus to the message box. Every hunk carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/unit/mobile/sillybunny-touch-focus.test.js` (guards); `tests/e2e/mobile/mobile-touch-autofocus.e2e.js` (no auto focus on touch); `tests/e2e/mobile/mobile-intent-focus.e2e.js` (tap-to-type focus, focus kept during a chat load); `tests/unit/chat/temporary-chat-navigation.test.js`; `tests/unit/chat/temporary-chat-seams.test.js`; `tests/e2e/lists/character-folders.e2e.js`; `tests/e2e/dialogs/swipe-picker.e2e.js`; `tests/unit/dialogs/sillybunny-dialog.test.js`; `tests/e2e/dialogs/colour-picker-dismissal.e2e.js`; `tests/e2e/chat/roleplay-composer-visibility.e2e.js`. |
-| Validation | 2026-12-11: lint, unit suite, `tests/e2e/mobile/mobile-touch-autofocus.e2e.js` (Chromium, simulated `Tab`), `tests/e2e/mobile/mobile-intent-focus.e2e.js`, `tests/e2e/chat/roleplay-composer-visibility.e2e.js`. Not tested: WebKit, a real on-screen keyboard, a floating or split iPad keyboard (viewport stays full; guard misses it). |
+| Validation | 2026-12-19 (comments only): root lint, `sillybunny-touch-focus` and `temporary-chat-navigation` unit tests, frontend budgets. Not tested: WebKit, a real on-screen keyboard, a split iPad keyboard. |
 | Rollback path | Remove the marked guards and imports in the six files; direct `showModal()`, `autofocus` and `.focus()` calls return. Revert the touch-focus assertions in `tests/unit/chat/temporary-chat-navigation.test.js` and `tests/e2e/lists/character-folders.e2e.js`; delete `tests/e2e/mobile/mobile-touch-autofocus.e2e.js`. Tap-to-type alone: restore `if (newVisibility && !avoidsAutoTextFocus()) searchInput.trigger('focus');` in `initCharacterSearch`; delete the `focusOnlyTextEntry` line in `Popup#show()`. |
-| Last reviewed | 2026-12-11, PR #1142. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | UI shell and mobile integrator. |
+
+### `public/script.js` - the editor of a selected character keeps its fields
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`select_selected_character()` passes `resetForm: false`; `select_rm_create()`: `resetForm` option, its two guards and the early return] |
+| Area | Character editor: opening the editor of a selected character. |
+| Divergence reason | Upstream's `select_selected_character()` runs all of `select_rm_create()`, which writes the empty create defaults into the editor fields. In SillyBunny that left the definitions of a selected character empty (#423). |
+| Target seam | `none: permanent hook` (an option of an upstream function). |
+| Adapter shape | `select_rm_create()` takes `resetForm` (default `true`). With `false` it sets no create menu type, loads no create avatar and writes no create defaults: it hides the create-only controls, moves the focus to the right panel with `focusUiSurface()` and returns. `select_selected_character()` calls it with `resetForm: false`. A `SillyBunny:` line in the JSDoc of each function states the divergence. |
+| Protecting tests | none: no test checks that selecting a character keeps its fields; `tests/e2e/editors/character-editor-rendering.e2e.js` opens the editor through `select_selected_character()` and checks its previews. |
+| Validation | 2026-12-19 (comments only): root lint, `npm run check:frontend-budgets`, the upstream-markers repository check. |
+| Rollback path | Drop the `resetForm` option, its guards and the early return from `select_rm_create()`, call it with `{ switchMenu }` in `select_selected_character()`, and remove the two `SillyBunny:` JSDoc lines. Selected characters then show empty definitions again. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
+| Owner | UI overhaul integrator. |
 
 ### `public/script.js` - the focus step of a surface waits for an inert ancestor
 
@@ -1124,9 +1139,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-settings-content.js` (`SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS`, Data & Security `export` category). |
 | Adapter shape | Two static rows in `index.html` whose buttons reuse the upstream `Download Backup` and `Settings Snapshots` i18n keys; the section order places them in `export` after Import & Restore. The `user.js` ready block binds the two buttons; `openUserProfile()` does not bind the popup's. `backupUserData()` shows one toast for a failure that the server gave no message for, and the server's message when it gave one. `userProfile.html` has no backup or snapshot button, and Account Actions carries `data-require-accounts`, so it hides with Change Password when accounts are off. |
 | Protecting tests | `tests/unit/settings/sillybunny-settings-content.test.js`; `tests/e2e/data/backup-export-failure.e2e.js`; `tests/e2e/settings/startup-on-demand.e2e.js` (Export downloads a backup; Download Backup re-enabled after a failed backup; Export opens Settings Snapshots; Account popup lacks both buttons). |
-| Validation | 2026-10-23: `sillybunny-settings-content.test.js`, `startup-on-demand.e2e.js -g "Data & Security\|Download Backup\|Account popup"`, lint, frontend budgets, browser check at 1440px and 390px. |
+| Validation | 2026-12-19 (comments in `backupUserData()` only): `sillybunny-settings-content.test.js`, root lint, `npm run check:frontend-budgets`, the upstream-markers repository check. |
 | Rollback path | Remove the two rows from `index.html`, their entries in `SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS` and the `export` category, and the two handlers in `user.js`. In `openUserProfile()`, bind both popup buttons again; restore them in `userProfile.html`; drop `data-require-accounts` from Account Actions. In `backupUserData()`, remove `reported` and the `catch` toast. |
-| Last reviewed | 2026-12-10, a failed backup export shows a toast. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### `public/css/backgrounds.css` - background image transparency
@@ -4574,9 +4589,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | None: one local helper in the file. |
 | Adapter shape | `reloadChatIfOpen()` calls `reloadCurrentChat()` only when `getCurrentChatId()` returns a chat. The call sites that already check for an open chat stay as they are. |
 | Protecting tests | `tests/unit/extensions/regex-preset-reload-guard.test.js`. |
-| Validation | 2026-12-09: the guard test, which also fails on a new unguarded call, and root lint. |
-| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()` and delete the helper. No saved data changes. |
-| Last reviewed | 2026-12-09, six unguarded chat reloads. |
+| Validation | 2026-12-19: the guard test, which also fails on a new unguarded call; root lint; `npm run check:frontend-budgets`; the upstream-markers repository check. |
+| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()` and delete the helper and the `SillyBunny:` comments of its calls. No saved data changes. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js`, `src/util.js`, `src/endpoints/backends/chat-completions.js`, `src/endpoints/backends/text-completions.js`, `src/endpoints/anthropic.js`, and `src/endpoints/google.js` - provider request errors
@@ -4739,9 +4754,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `getMenuKeyTarget()` in `public/scripts/sillybunny-editor/sheet-gestures.js` for the arrow keys; the keyboard layer of `keyboard.js` for Enter and Space; `focusFloatingPanel()` in `side-panel.js` for the focus into a floating panel. |
 | Adapter shape | Three selectors in `interactableSelectors` and one in `buttonSelectors`, each under a `// SillyBunny:` marker. In the gallery, Enter and Space on a thumbnail send a whole mouse click, because nanogallery2 reads a Hammer tap and ignores a lone `click`. The two list selectors skip `.ctx-menu`. A chip with a shown remove control and no action of its own is no button. The snapshot header takes `interactable`, because the layer leaves out `.inline-drawer-toggle` with `aria-expanded`. The menu takes the focus when shown, walks its rows with the arrow keys, Home and End, opens and closes a submenu with Right, Left and Escape, and gives the focus back. The Menu key and Shift+F10 on a button open it, through `bindContextMenuKeys()` in `sillybunny-editor.js`. |
 | Protecting tests | `tests/e2e/settings/keyboard-gap-routes.e2e.js` (abort button, a real gallery thumbnail opens its image); `tests/e2e/extensions/quick-reply-context-menu.e2e.js` (the context menu, three engines); `tests/e2e/dialogs/window-content-dialogs.e2e.js` (snapshot header and Make a Snapshot); `tests/e2e/extensions/quick-reply-popout-focus.e2e.js` (the popout takes the focus, three engines); `tests/e2e/dialogs/sillybunny-overlays.e2e.js` (bulk tag chips); `tests/unit/settings/sillybunny-keyboard-enter.test.js`; `tests/unit/settings/sillybunny-entity-tag-accessibility.test.js`. |
-| Validation | 2026-12-11: the specs in Chromium at 1440×900 and 390×844, the menu spec also in WebKit and Firefox; the unit test. |
+| Validation | 2026-12-19 (comments in `gallery/index.js` only): `sillybunny-keyboard-enter` unit test, root lint, `npm run check:frontend-budgets`, the upstream-markers repository check. |
 | Rollback path | Revert each marked hunk of the files in File, and in `tags.js` restore the `.sb-editor-sheet, .sb-character-list` condition. Delete `tests/e2e/extensions/quick-reply-popout-focus.e2e.js` and the added cases of the other specs. |
-| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/quick-reply/src/QuickReply.js` and `public/scripts/extensions/quick-reply/html/qrEditor.html` - leaving the message field with the keyboard
