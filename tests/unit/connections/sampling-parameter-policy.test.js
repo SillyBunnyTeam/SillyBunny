@@ -5,7 +5,6 @@
 
 import {
     POLICY_SCHEMA_VERSION,
-    UNSAVED_CUSTOM_PROFILE_SENTINEL,
     UNSELECTED_MODEL_SENTINEL,
     applySamplingParameterPolicy,
     createSamplingRequestContext,
@@ -90,11 +89,11 @@ describe('createSamplingTargetKey', () => {
     test('custom without a saved profile gets one bucket per model', () => {
         expect(createSamplingTargetKey({ source: 'custom', model: 'x' })).toBe('custom:__unsaved__:x');
         expect(createSamplingTargetKey({ source: 'custom', model: 'x', customProfileId: '   ' })).toBe('custom:__unsaved__:x');
-        expect(createSamplingTargetKey({ source: 'custom', model: '' })).toBe(`custom:${UNSAVED_CUSTOM_PROFILE_SENTINEL}:${UNSELECTED_MODEL_SENTINEL}`);
+        expect(createSamplingTargetKey({ source: 'custom', model: '' })).toBe(`custom:__unsaved__:${UNSELECTED_MODEL_SENTINEL}`);
     });
     test('a saved profile never shares the unsaved bucket', () => {
         expect(createSamplingTargetKey({ source: 'custom', model: 'x', customProfileId: 'p1' })).toBe('custom:p1:x');
-        expect(createSamplingTargetKey({ source: 'custom', model: 'x', customProfileId: UNSAVED_CUSTOM_PROFILE_SENTINEL })).toBeNull();
+        expect(createSamplingTargetKey({ source: 'custom', model: 'x', customProfileId: '__unsaved__' })).toBeNull();
     });
     test('whitespace does not create accidental duplicates', () => {
         const a = createSamplingTargetKey({ source: ' openai ', model: ' gpt-4.1 ' });

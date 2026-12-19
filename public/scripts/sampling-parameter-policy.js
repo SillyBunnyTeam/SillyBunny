@@ -38,7 +38,7 @@ export const UNSELECTED_MODEL_SENTINEL = '__unselected__';
  * endpoint profile. All unsaved Custom endpoints share one bucket per model.
  * @type {string}
  */
-export const UNSAVED_CUSTOM_PROFILE_SENTINEL = '__unsaved__';
+const UNSAVED_CUSTOM_PROFILE_SENTINEL = '__unsaved__';
 
 /**
  * Segments rejected from any wire path to prevent prototype pollution.
