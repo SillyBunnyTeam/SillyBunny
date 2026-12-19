@@ -957,9 +957,12 @@ test('global switch and banner preserve row state and unfiltered header totals',
     await row.getByRole('switch').click();
     await expect.poll(() => saves().length).toBe(1);
     await expect(row.getByRole('switch')).toBeChecked();
-    await expect(root.locator('.sb-list-header__subtitle')).toHaveText(/1 on · \d+ tokens/);
+    // The header total is the sum of the row counts of the agents that are on, so it reads the row's number, never zero before a generation.
+    const rowTokens = (await row.locator('.ica-agent-token').textContent()).trim();
+    expect(Number(rowTokens)).toBeGreaterThan(0);
+    await expect(root.locator('.sb-list-header__subtitle')).toHaveText(`1 on · ${rowTokens} tokens`);
     await searchAgents(root, 'no such QA entry');
-    await expect(root.locator('.sb-list-header__subtitle')).toHaveText(/1 on · \d+ tokens/);
+    await expect(root.locator('.sb-list-header__subtitle')).toHaveText(`1 on · ${rowTokens} tokens`);
     await root.locator('.sb-list-header input[role="switch"]').uncheck();
     await expect(root.locator('.sb-banner')).toBeVisible();
     await expect(root.locator('.sb-banner')).toContainText('Agents are off');
