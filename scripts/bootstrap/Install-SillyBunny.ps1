@@ -342,6 +342,99 @@ function Install-SillyBunny {
         }
     }
 
+    # Rewrites cors.origin from the old default to 2.0's default `[]`. The old defaults list the one
+    # string "null", and the server of 2.0 warns about that value on every start. No YAML parser exists
+    # before the install, so only that exact block list is changed: no comment on its two lines, no other
+    # entry. Any other file stays byte for byte as it is, so the text is read and written as Latin-1,
+    # which maps every byte to one character and back.
+    function Reset-OldDefaultCorsOrigin([string]$ConfigPath) {
+        $latin1 = [System.Text.Encoding]::GetEncoding(28591)
+        $lines = @([regex]::Matches([System.IO.File]::ReadAllText($ConfigPath, $latin1), '[^\n]*\n|[^\n]+') | ForEach-Object { $_.Value })
+
+        # State: 0 before cors, 1 inside cors, 2 after the origin key, 3 after the "null" entry.
+        $state = 0
+        $childIndent = $null
+        $originIndex = -1
+        $originIndent = ''
+        $itemIndex = -1
+        for ($i = 0; $i -lt $lines.Count -and $state -ne 4; $i++) {
+            $text = $lines[$i].TrimEnd("`r", "`n")
+            switch ($state) {
+                0 {
+                    if ($text -cmatch '^cors:[ \t]*$') { $state = 1 }
+                }
+                1 {
+                    if ($text -cmatch '^[ \t]*(#.*)?$') { continue }
+                    if ($text -cnotmatch '^[ \t]') { return }
+                    $null = $text -cmatch '^([ \t]+)'
+                    $indent = $Matches[1]
+                    if ($null -eq $childIndent) { $childIndent = $indent }
+                    if ($text -cmatch '^([ \t]+)origin:[ \t]*$' -and $Matches[1] -ceq $childIndent) {
+                        $originIndex = $i
+                        $originIndent = $indent
+                        $state = 2
+                    }
+                }
+                2 {
+                    if (($text -cmatch '^([ \t]*)-[ \t]+"null"[ \t]*$') -and $Matches[1].Length -ge $originIndent.Length) {
+                        $itemIndex = $i
+                        $state = 3
+                    } else {
+                        return
+                    }
+                }
+                3 {
+                    if ($text -cmatch '^[ \t]*(#.*)?$') { continue }
+                    if (($text -cmatch '^([ \t]*)-([ \t]|$)') -and $Matches[1].Length -ge $originIndent.Length) { return }
+                    $indent = if ($text -cmatch '^([ \t]+)') { $Matches[1] } else { '' }
+                    if ($indent.Length -gt $originIndent.Length) { return }
+                    $state = 4
+                }
+            }
+        }
+        if ($state -ne 3 -and $state -ne 4) { return }
+
+        $eol = if ($lines[$originIndex].EndsWith("`r`n")) { "`r`n" } else { "`n" }
+        $itemEndsLine = $lines[$itemIndex].EndsWith("`n")
+        $rewritten = New-Object 'System.Collections.Generic.List[string]'
+        for ($i = 0; $i -lt $originIndex; $i++) { $rewritten.Add($lines[$i]) }
+        $rewritten.Add("${originIndent}origin: []" + $(if ($itemEndsLine) { $eol } else { '' }))
+        for ($i = $itemIndex + 1; $i -lt $lines.Count; $i++) { $rewritten.Add($lines[$i]) }
+        [System.IO.File]::WriteAllText($ConfigPath, ($rewritten -join ''), $latin1)
+        Write-Step 'Changed cors.origin in config.yaml from the old default ["null"] to [], the default of this version.'
+    }
+
+    # A data root inside the install folder that .gitignore does not cover shows up as an untracked
+    # change. The updater then refuses to run, and the in-app update with Auto-Stash would stash the
+    # data. Excluding the folder in the clone's own .git\info\exclude keeps the tracked .gitignore as it is.
+    function Add-DataRootExclude([string]$Target, [string]$Relative) {
+        $segments = @($Relative -split '[\\/]' | Where-Object { $_ -and $_ -ne '.' })
+        $normalized = $segments -join '/'
+        # The default folder is in .gitignore, but its tracked .gitkeep makes git check-ignore report it as not ignored.
+        if (-not $normalized -or $normalized -eq 'data') { return }
+
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & git -C $Target check-ignore -q -- "$normalized/" 2>$null
+            $ignored = ($LASTEXITCODE -eq 0)
+        } finally {
+            $ErrorActionPreference = $previousPreference
+        }
+        if ($ignored) { return }
+
+        $pattern = '/' + ($normalized -replace '([\[\]\\*?])', '\$1') + '/'
+        $excludeFile = Join-Path $Target '.git\info\exclude'
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $excludeFile) | Out-Null
+        $prefix = ''
+        if (Test-Path -LiteralPath $excludeFile -PathType Leaf) {
+            $bytes = [System.IO.File]::ReadAllBytes($excludeFile)
+            if ($bytes.Length -gt 0 -and $bytes[$bytes.Length - 1] -ne 10) { $prefix = "`n" }
+        }
+        [System.IO.File]::AppendAllText($excludeFile, "$prefix$pattern`n", (New-Object System.Text.UTF8Encoding($false)))
+        Write-Step "Added $pattern to .git\info\exclude so that git and the updater do not count your data folder as a local change."
+    }
+
     function Copy-OldInstall([string]$Source, [string]$Target) {
         $copied = New-Object 'System.Collections.Generic.List[string]'
         Write-Step "Copying your data from $Source. The old folder is left as it is."
@@ -350,6 +443,7 @@ function Install-SillyBunny {
         if (Test-Path -LiteralPath $config -PathType Leaf) {
             Copy-Item -LiteralPath $config -Destination $Target -Force
             $copied.Add('config.yaml')
+            Reset-OldDefaultCorsOrigin (Join-Path $Target 'config.yaml')
         }
 
         $dataRoot = Get-DataRoot $Source
@@ -366,6 +460,7 @@ function Install-SillyBunny {
                 }
                 $copied.Add("$relative\")
             }
+            Add-DataRootExclude $Target $relative
         }
 
         Copy-UntrackedEntries $Source $Target 'plugins' $copied
