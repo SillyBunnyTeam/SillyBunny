@@ -121,6 +121,25 @@ inEngines(() => {
                 await expect(page.locator('.sb-dialog__selection-title')).toHaveText('1 selected');
             });
 
+            test('a cleared anchor clears its click and keyboard ranges without changing other items', async ({ page }) => {
+                await openManage(page);
+                await row(page, 'Atlas').click({ ...pressAt, modifiers: ['ControlOrMeta'] });
+                await page.locator('.sb-dialog__selection-select-all').click();
+                await row(page, 'Codex').click(pressAt);
+                await row(page, 'Dossier').click({ ...pressAt, modifiers: ['Shift'] });
+                const checked = () => rows(page).evaluateAll(nodes => nodes.flatMap((node, index) => node.querySelector('.sb-selection-check:checked') ? [index] : []));
+                expect(await checked()).toEqual([0, 1, 4]);
+
+                await row(page, 'Codex').click(pressAt);
+                await row(page, 'Dossier').click({ ...pressAt, modifiers: ['Shift'] });
+                expect(await checked()).toEqual([0, 1, 2, 3, 4]);
+
+                await row(page, 'Codex').click(pressAt);
+                await row(page, 'Codex').focus();
+                await page.keyboard.press('Shift+ArrowDown');
+                expect(await checked()).toEqual([0, 1, 4]);
+            });
+
             test('the alert says how many of the books characters, personas or the open chat link to, and names none', async ({ page }) => {
                 await page.evaluate(async () => {
                     const { power_user } = await import('./scripts/power-user.js');
