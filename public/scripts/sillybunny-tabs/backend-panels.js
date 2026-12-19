@@ -52,6 +52,16 @@ const SB_EDITOR_UTILITY_PROMPT_IDS = Object.freeze([
     'newexamplechat_prompt_textarea', 'continue_nudge_prompt_textarea', 'send_if_empty_textarea',
 ]);
 
+/**
+ * Whether a control has a box, which is what makes a group of controls count as not empty. `checkVisibility()` is not used:
+ * WebKit answers it from the render tree as it was before the last write, so a group that was just unhidden reads as empty and
+ * is hidden again, on every later update. A read of the boxes lays the page out first, in every engine.
+ * @param {Element} control
+ */
+function hasRenderedBox(control) {
+    return control.getClientRects().length > 0;
+}
+
 function getPresetActionKind(button) {
     if (!(button instanceof HTMLElement)) return null;
     for (const kind of ['import', 'export', 'update', 'rename', 'new', 'restore', 'delete']) {
@@ -464,7 +474,7 @@ export function createBackendPanelsController({
             if (group.hidden) group.hidden = false;
         }
         const empty = groups.filter(group => ![...group.querySelectorAll('input, select, textarea, button, .menu_button')]
-            .some(control => control instanceof HTMLElement && (control.checkVisibility?.() ?? control.getClientRects().length > 0)));
+            .some(control => control instanceof HTMLElement && hasRenderedBox(control)));
         for (const group of empty) group.hidden = true;
     }
 
@@ -607,7 +617,7 @@ export function createBackendPanelsController({
             if (hidesWhenEmpty && !hidden) measured.push(group);
         }
         const emptyGroups = measured.filter(group => ![...group.querySelectorAll('input:not([type="hidden"]), select, textarea, button, .menu_button')]
-            .some(control => control instanceof HTMLElement && (control.checkVisibility?.() ?? control.getClientRects().length > 0)));
+            .some(control => control instanceof HTMLElement && hasRenderedBox(control)));
         for (const group of emptyGroups) group.hidden = true;
         const tab = getShellState('left')?.tabs.get('prompting');
         if (tab) tab.searchIndex = null;

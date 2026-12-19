@@ -4843,10 +4843,11 @@ async function onComfyOpenWorkflowEditorClick() {
     };
     $('#sd_comfy_workflow_editor_name').text(extension_settings.sd.comfy_workflow);
     $('#sd_comfy_workflow_editor_workflow').val(workflow);
+    // SillyBunny: the remove control is a button for the keyboard (`interactable` gives it a Tab stop, Enter and Space) and for assistive technology.
     const addPlaceholderDom = (placeholder) => {
         const el = $(`
             <li class="sd_comfy_workflow_editor_not_found" data-placeholder="${placeholder.find}">
-                <span class="sd_comfy_workflow_editor_custom_remove" title="Remove custom placeholder">⊘</span>
+                <span class="sd_comfy_workflow_editor_custom_remove interactable" role="button" aria-label="Remove Custom Placeholder" title="Remove Custom Placeholder">⊘</span>
                 <span class="sd_comfy_workflow_editor_custom_final">"%${placeholder.find}%"</span><br>
                 <input placeholder="find" title="find" type="text" class="text_pole sd_comfy_workflow_editor_custom_find" value=""><br>
                 <input placeholder="replace" title="replace" type="text" class="text_pole sd_comfy_workflow_editor_custom_replace">
@@ -4874,7 +4875,9 @@ async function onComfyOpenWorkflowEditorClick() {
         });
         el.find('.sd_comfy_workflow_editor_custom_remove').on('click', () => {
             el.remove();
-            extension_settings.sd.comfy_placeholders.splice(extension_settings.sd.comfy_placeholders.indexOf(placeholder));
+            // SillyBunny: `splice(indexOf(...))` with no count removed this placeholder and every later one, and the last one when it was not found.
+            const index = extension_settings.sd.comfy_placeholders.indexOf(placeholder);
+            if (index !== -1) extension_settings.sd.comfy_placeholders.splice(index, 1);
             saveSettingsDebounced();
         });
     };

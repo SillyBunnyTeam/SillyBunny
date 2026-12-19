@@ -1460,7 +1460,7 @@ async function generateStreamCallback(args, value) {
             display.hide({ instant: true });
 
             // Retry with non-streaming
-            // SillyBunny: forward abort signal and stop handler to the non-streaming fallback so stopping still cancels it.
+            // SillyBunny: forward the abort signal to the non-streaming fallback, so an abort ends it as it ends the streaming request.
             let response;
             try {
                 response = await ConnectionManagerRequestService.sendRequest(
@@ -1482,6 +1482,7 @@ async function generateStreamCallback(args, value) {
             finalReasoning = extracted?.reasoning || '';
 
             // Show quick non-streaming display
+            // SillyBunny: this display appears only after the fallback request ends, so its stop handler cannot cancel that request, and complete() removes the stop button at once.
             display.show({
                 label: generatingLabel,
                 icon: ConnectionManagerRequestService.getProfileIcon(effectiveProfileId),

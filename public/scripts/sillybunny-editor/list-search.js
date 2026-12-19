@@ -12,7 +12,7 @@ import { avoidsAutoTextFocus, focusAutoTarget, focusForTyping } from './touch-fo
  * @param {object} options
  * @param {HTMLElement} options.field        Wrapper revealed/hidden by `toggle()`.
  * @param {HTMLInputElement} options.input
- * @param {HTMLElement} [options.trigger]    Header toggle button; gets aria-expanded/aria-controls.
+ * @param {HTMLElement} [options.trigger]    Header toggle button; gets aria-expanded/aria-controls, and aria-pressed when it has the attribute. Both say whether the field is shown, not whether a query, sort or filter changes the list.
  * @param {HTMLElement} [options.scope]      Ctrl/Cmd+F and type-to-search apply while focus is inside it.
  * @param {HTMLElement} [options.scroller]   Scroll position is restored when a search is cleared.
  * @param {HTMLElement} [options.status]     Polite live region for result announcements.
@@ -22,8 +22,11 @@ import { avoidsAutoTextFocus, focusAutoTarget, focusForTyping } from './touch-fo
  * @param {boolean} [options.shortcuts=true] Enables Ctrl/Cmd+F and type-to-search inside `scope`.
  * @param {boolean} [options.escapeClearsFirst=false] Keeps an open search visible for one Escape after clearing its query.
  * @param {string} [options.typeToSearchSelector='[data-sb-list-key]'] Focus target filter for type-to-search.
- * @param {boolean} [options.closeEmptyOnBlur=false] Closes the open field while its query is empty when focus or a pointer press
- *   leaves the field as a whole. Its own controls (a sort or filter button), the header toggle, and a menu or popover opened
+ * @param {{ active: () => boolean, reset: () => void }} [options.filters] The list's filters that sit in the field. They belong to
+ *   the search: closing the field calls `reset()` to return them to their defaults (a sort is not a filter and stays), and while
+ *   `active()` is true the field counts as holding a query, so a press or focus outside it does not close it.
+ * @param {boolean} [options.closeEmptyOnBlur=false] Closes the open field while its query is empty and its filters are at their
+ *   defaults when focus or a pointer press leaves the field as a whole. Its own controls (a sort or filter button), the header toggle, and a menu or popover opened
  *   from those controls (they carry `aria-expanded="true"` while it is open) count as inside; a press outside while such a
  *   menu is open closes the menu only. A close that a pointer press caused waits for the click to finish, so the list does
  *   not move under the pointer.
@@ -46,6 +49,7 @@ export function createListSearch({
     escapeClearsFirst = false,
     typeToSearchSelector = '[data-sb-list-key]',
     closeEmptyOnBlur = false,
+    filters = null,
 }) {
     let query = input.value ?? '';
     let timer = 0;
@@ -62,9 +66,15 @@ export function createListSearch({
     let menuWatch = null;
 
     if (!input.id) input.id = `sb-list-search-${Math.random().toString(36).slice(2, 9)}`;
+    function syncTrigger() {
+        if (!trigger) return;
+        trigger.setAttribute('aria-expanded', String(!field.hidden));
+        if (trigger.hasAttribute('aria-pressed')) trigger.setAttribute('aria-pressed', String(!field.hidden));
+    }
+
     if (trigger) {
         trigger.setAttribute('aria-controls', field.id || (field.id = `${input.id}-field`));
-        trigger.setAttribute('aria-expanded', String(!field.hidden));
+        syncTrigger();
     }
     field.setAttribute('aria-hidden', String(Boolean(field.hidden)));
     field.inert = Boolean(field.hidden);
@@ -88,10 +98,6 @@ export function createListSearch({
         const declared = heightProperty ? parseFloat(getComputedStyle(field).getPropertyValue(heightProperty)) : 0;
         // A height that comes from a token expression does not parse, so the shown field is measured instead.
         return `${declared || field.getBoundingClientRect().height || 40}px`;
-    }
-
-    function syncTrigger() {
-        trigger?.setAttribute('aria-expanded', String(!field.hidden));
     }
 
     // `typing` marks a call that a tap or key press makes to ask for a search. Any other call would open the touch keyboard without a request, so it never focuses there.
@@ -139,6 +145,7 @@ export function createListSearch({
         clearTimeout(timer);
         input.value = '';
         emit('');
+        filters?.reset();
         if (focus) trigger?.focus({ preventScroll: true });
     }
 
@@ -232,7 +239,7 @@ export function createListSearch({
     };
 
     const closeIfEmpty = (nextFocus = null, restoreImmediately = false) => {
-        if (destroyed || input.value || field.hidden || field.dataset.state === 'closing') return;
+        if (destroyed || input.value || filters?.active() || field.hidden || field.dataset.state === 'closing') return;
         const active = document.activeElement;
         // A press on something focusable has moved the focus there already; only focus that is lost with the field goes to the trigger.
         const focusStays = !nextFocus && active && active !== document.body && !field.contains(active);
@@ -274,7 +281,7 @@ export function createListSearch({
     };
     const onFocusOut = event => {
         const nextFocus = event.relatedTarget;
-        if (input.value || pointerInside || menuOpen || field.contains(nextFocus) || (trigger && nextFocus === trigger)) return;
+        if (input.value || filters?.active() || pointerInside || menuOpen || field.contains(nextFocus) || (trigger && nextFocus === trigger)) return;
         // Keep pointer-down coordinates stable until the browser has resolved the click target.
         if (pointerActive) {
             pendingClose = restoreImmediately => closeIfEmpty(nextFocus, restoreImmediately);

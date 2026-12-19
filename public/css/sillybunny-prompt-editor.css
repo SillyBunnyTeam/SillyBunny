@@ -602,6 +602,8 @@ label.sb-prompt-property {
     justify-content: space-between;
 }
 
+/* The first selector outranks `#sb-settings-page .sb-prompt-editor .menu_button`, which sets `box-shadow: none`. */
+#sb-settings-page .sb-prompt-editor button:focus-visible,
 :is(.sb-prompt-editor, .sb-dialog.sb-prompt-properties-dialog) button:focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);

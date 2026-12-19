@@ -48,11 +48,12 @@ if (fs.existsSync(whitelistPath)) {
 
 whitelist = filterValidIpPatterns(whitelist, (entry, message) => `${color.red('Warning')}: Ignoring invalid whitelist entry ${color.yellow(entry)} - ${message}`);
 
+// SillyBunny: upstream names this function addDockerHostsToWhitelist(). Here that name runs it once per process, so a second middleware does not add the same addresses again.
 /**
  * Resolves the IP addresses of Docker hostnames and adds them to the whitelist.
  * @returns {Promise<void>} Promise that resolves when the Docker hostnames are resolved
  */
-async function addDockerHostsToWhitelist() {
+async function resolveDockerHosts() {
     if (!whitelistDockerHosts || !isDocker()) {
         return;
     }
@@ -68,6 +69,15 @@ async function addDockerHostsToWhitelist() {
             console.warn(`Failed to resolve whitelist hostname ${color.red(entry)}: ${e.message}`);
         }
     }
+}
+
+/** @type {Promise<void> | null} */
+let dockerHostsResolved = null;
+
+// SillyBunny: the server and the session login routes each build the middleware, and the shared whitelist must get each address once.
+function addDockerHostsToWhitelist() {
+    dockerHostsResolved ??= resolveDockerHosts();
+    return dockerHostsResolved;
 }
 
 /**

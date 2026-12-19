@@ -190,7 +190,12 @@ function readStandardUpstreamFromConfig(commonDir, currentBranch) {
 
         const key = trimmed.slice(0, eqIndex).trim().toLowerCase();
         let rawValue = trimmed.slice(eqIndex + 1).trim();
-        if (rawValue.includes('#') || rawValue.includes(';') || rawValue.includes('"') || rawValue.includes('\\')) {
+        const isReadKey = (sectionKind === 'branch' && sectionName === currentBranch)
+            || (sectionKind === 'remote' && sectionName && key === 'fetch');
+        // A backslash escapes the next character, or continues the value on the next line. Only a value that
+        // this lookup reads can be wrong because of it, but a continued line would hide the next key.
+        if (rawValue.includes('#') || rawValue.includes(';') || rawValue.includes('"')
+            || rawValue.endsWith('\\') || (isReadKey && rawValue.includes('\\'))) {
             return '';
         }
         rawValue = rawValue.trim();

@@ -23,17 +23,19 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { read as readCardImage } from '../src/character-card-parser.js';
-import { COLOUR_THRESHOLD } from './helpers/capture-plan.js';
-import { holdArtStill, prepareForCapture, stableScreenshot, startClockAtFixedTime } from './helpers/capture-page.js';
-import { resetConversations, seedConversation } from './helpers/conversation-seed.js';
-import { applyHomeTestSettings } from './helpers/getting-started-state.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { waitForChatQuiet } from './helpers/surfaces/chat-steps.js';
-import { openCharacterListView, openPromptList } from './helpers/surfaces/list-steps.js';
-import { closeOverlays, dismissDialogs, showConversationPage } from './helpers/surfaces/menu-steps.js';
-import { openSettingsTab, settle } from './helpers/surfaces/steps.js';
-import { PHONE, DESKTOP } from './helpers/matrix.js';
-import { THEMES } from './helpers/surface-matrix.js';
+import { COLOUR_THRESHOLD } from './support/helpers/capture-plan.js';
+import { holdArtStill, prepareForCapture, stableScreenshot, startClockAtFixedTime } from './support/helpers/capture-page.js';
+import { resetConversations, seedConversation } from './support/helpers/conversation-seed.js';
+import { applyHomeTestSettings } from './support/helpers/getting-started-state.js';
+import { fetchJsonOrSkip } from './support/helpers/route-fetch.js';
+import { waitForChatQuiet } from './support/helpers/surfaces/chat-steps.js';
+import { openCharacterListView, openPromptList } from './support/helpers/surfaces/list-steps.js';
+import { closeOverlays, dismissDialogs, showConversationPage } from './support/helpers/surfaces/menu-steps.js';
+import { settle } from './support/helpers/surfaces/settle.js';
+import { waitUntilReady } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
+import { PHONE, DESKTOP } from './support/helpers/matrix.js';
+import { THEMES } from './support/helpers/surface-matrix.js';
 
 const MAINTAINER_PORT = '4444';
 let serverOrigin = '';
@@ -149,7 +151,7 @@ async function saveConversationThreads(page, { tewi, reisen, conversation, secon
 const AGENT_COUNT = 5;
 const AGENTS_ON = 3;
 const AGENT_ROWS = '.ica-agents-editor [data-saved="true"]';
-const openAgentsPage = page => openSettingsTab(page, { shell: 'left', tab: 'agents' });
+const openAgentsPage = page => openPage(page, 'left:agents');
 
 /** The list draws its rows again after a switch, so a click that comes during that is lost and is made again. */
 async function switchAgentOn(page, row) {
@@ -209,8 +211,8 @@ async function openConversationThread(page, avatar) {
 }
 
 async function openCharacterEditor(page, avatar) {
+    await openPage(page, 'characters:characters');
     await page.evaluate(async (wanted) => {
-        await window.SillyBunnyShell.openTab('characters', 'characters');
         const app = await import('/script.js');
         const index = app.characters.findIndex(character => character.avatar === wanted);
         app.setCharacterId(index);
@@ -255,7 +257,7 @@ const VIEWS = [
         name: 'settings',
         viewports: ['desktop'],
         ready: '[data-sb-panel="interface"]',
-        open: page => openSettingsTab(page, { shell: 'right', tab: 'interface' }),
+        open: page => openPage(page, 'right:interface'),
     },
     {
         name: 'characters',
@@ -342,14 +344,7 @@ async function routeNewUserBoot(page) {
 }
 
 async function waitForApp(page) {
-    await page.waitForFunction(() => {
-        try {
-            return Boolean(window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready'));
-        } catch {
-            return false;
-        }
-    }, null, { timeout: 60_000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await waitUntilReady(page);
     await page.addStyleTag({ content: '*, *::before, *::after { scroll-behavior: auto !important; }' });
 }
 
@@ -443,6 +438,7 @@ async function seedServer(browser, baseURL) {
     await startClockAtFixedTime(context);
     const page = await context.newPage();
     await routeNewUserBoot(page);
+    // eslint-disable-next-line no-restricted-syntax -- A capture script, not a spec: it routes its own answers before the load and waits for the app itself.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitForApp(page);
     const content = readChatScripts();
@@ -475,6 +471,7 @@ async function main() {
                 for (const view of views) {
                     const name = `sillybunny-ui-${view.name}-${viewportName}-${tone}`;
                     try {
+                        // eslint-disable-next-line no-restricted-syntax -- A capture script, not a spec: it routes its own answers before the load and waits for the app itself.
                         await page.goto('/', { waitUntil: 'domcontentloaded' });
                         await waitForApp(page);
                         await chooseTheme(page, tone);

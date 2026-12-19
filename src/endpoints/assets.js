@@ -233,8 +233,7 @@ router.post('/get', async (request, response) => {
             const cacheKey = `assets:${path.resolve(folderPath)}`;
             const cachedOutput = getCachedAssetsListing(cacheKey);
             if (cachedOutput !== null) {
-                // SillyBunny: send JSON explicitly to prevent content-type sniffing.
-                return response.json(cachedOutput);
+                return response.send(cachedOutput);
             }
 
             ensureFoldersExist(request.user.directories);
@@ -311,8 +310,7 @@ router.post('/get', async (request, response) => {
     } catch (err) {
         console.error(err);
     }
-    // SillyBunny: send JSON explicitly to prevent content-type sniffing.
-    return response.json(output);
+    return response.send(output);
 });
 
 /**
@@ -499,8 +497,7 @@ router.post('/character', async (request, response) => {
             const cacheKey = `char:${path.resolve(folderPath)}\0${name}\0${category}`;
             const cachedOutput = getCachedAssetsListing(cacheKey);
             if (cachedOutput !== null) {
-                // SillyBunny: send JSON explicitly to prevent content-type sniffing.
-                return response.json(cachedOutput);
+                return response.send(cachedOutput);
             }
 
             /** @type {Map<string, import('../file-stamp.js').FileStamp | null>} */
@@ -524,7 +521,7 @@ router.post('/character', async (request, response) => {
                 }
                 // SillyBunny: populate bounded file-stamp cache with pre-read stamps for all scanned subdirectories.
                 setCachedAssetsListing(cacheKey, dirStamps, output);
-                return response.json(output);
+                return response.send(output);
             }
 
             // Other assets
@@ -539,7 +536,7 @@ router.post('/character', async (request, response) => {
             // SillyBunny: populate bounded file-stamp cache with the pre-read stamp for the scanned directory.
             setCachedAssetsListing(cacheKey, dirStamps, output);
         }
-        return response.json(output);
+        return response.send(output);
     } catch (err) {
         console.error(err);
         return response.sendStatus(500);

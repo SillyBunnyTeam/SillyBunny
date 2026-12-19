@@ -3,9 +3,9 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileS
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { variantContextOptions } from '../helpers/surface-matrix.js';
-import { backendsOf, surfacesByFamily } from '../helpers/surfaces/index.js';
-import { BACKENDS } from '../helpers/surfaces/schema.js';
+import { variantContextOptions } from '../support/helpers/surface-matrix.js';
+import { backendsOf, surfacesByFamily } from '../support/helpers/surfaces/index.js';
+import { BACKENDS } from '../support/helpers/surfaces/schema.js';
 import {
     buildFixture,
     checkParts,
@@ -13,9 +13,9 @@ import {
     serializeInventory,
     validateAccepted,
     validateInventory,
-} from '../helpers/settings-inventory.js';
-import { ACCEPTED_DIFFERENCES, skipSelectorsFor } from '../helpers/settings-inventory-rules.js';
-import { checkSection, recordSection } from '../helpers/settings-inventory-run.js';
+} from '../support/helpers/settings-inventory.js';
+import { ACCEPTED_DIFFERENCES, skipSelectorsFor } from '../support/helpers/settings-inventory-rules.js';
+import { checkSection, recordSection } from '../support/helpers/settings-inventory-run.js';
 import {
     EXTENSION_DETAIL,
     bootInventoryPage,
@@ -26,7 +26,7 @@ import {
     selectSource,
     settleRequests,
     sourcesOf,
-} from '../helpers/settings-inventory-steps.js';
+} from '../support/helpers/settings-inventory-steps.js';
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- Record mode and check mode run the same walk, and a surface lists its own backends and states. */
 
 // The settings inventory: a fixture of every control of every settings page and a check that each control is still there, can still
@@ -37,7 +37,7 @@ import {
 
 const RECORD = process.env.SB_INVENTORY_RECORD === '1';
 const VIEWPORT = process.env.SB_INVENTORY_VIEWPORT ?? '1440x900';
-const FIXTURE_PATH = process.env.SB_INVENTORY_FIXTURE ?? fileURLToPath(new URL('../fixtures/settings-inventory.json', import.meta.url));
+const FIXTURE_PATH = process.env.SB_INVENTORY_FIXTURE ?? fileURLToPath(new URL('../support/fixtures/settings-inventory.json', import.meta.url));
 const PARTS = process.env.SB_INVENTORY_PARTS;
 const EXTENSIONS_ID = 'settings.customize.extensions';
 const SUBPAGES_TEST = `${EXTENSIONS_ID}:subpages`;

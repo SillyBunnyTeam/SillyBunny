@@ -210,7 +210,6 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
         const release = await lockFileAsync({
             filePath: path.join(userRoot, fileName),
             lockPath,
-            directory: userRoot,
             queueKey: lockKey,
             stale: LOCK_STALE_MS,
             update: LOCK_UPDATE_MS,

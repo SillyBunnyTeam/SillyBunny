@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const SERVER_COUNT_VARIABLE = 'SILLYBUNNY_TEST_SERVERS';
-export const SERVER_RUNTIME_VARIABLE = 'SILLYBUNNY_TEST_SERVER_RUNTIME';
+const SERVER_COUNT_VARIABLE = 'SILLYBUNNY_TEST_SERVERS';
+const SERVER_RUNTIME_VARIABLE = 'SILLYBUNNY_TEST_SERVER_RUNTIME';
 export const SERVER_LOG_VARIABLE = 'SILLYBUNNY_TEST_SERVER_LOG';
-export const COMPRESSION_VARIABLE = 'SILLYBUNNY_TEST_COMPRESSION';
+const COMPRESSION_VARIABLE = 'SILLYBUNNY_TEST_COMPRESSION';
 export const ACCOUNT_ISOLATION_VARIABLE = 'SILLYBUNNY_TEST_ISOLATE_ACCOUNTS';
 // The main process writes the servers here before it starts any worker, and each worker inherits it.
 export const SERVER_LIST_VARIABLE = 'SILLYBUNNY_TEST_SERVER_LIST';
@@ -35,7 +35,7 @@ const SKIPPED_DIRECTORIES = new Set(['node_modules', 'test-results', 'playwright
  * Folders of the tests directory that the default suite does not run: `foundation/` runs under its own config and `audit/`
  * under the audit config. A project replaces the config's `testIgnore` instead of adding to it, so the projects carry these.
  */
-export const SUITE_IGNORED_DIRECTORIES = Object.freeze(['foundation', 'audit']);
+const SUITE_IGNORED_DIRECTORIES = Object.freeze(['foundation', 'audit']);
 export const SUITE_IGNORE = Object.freeze(SUITE_IGNORED_DIRECTORIES.map(name => `**/${name}/**`));
 
 const testsDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -132,7 +132,7 @@ export function getRequestHeaders(env, startsServers) {
  * @param {NodeJS.ProcessEnv} env Environment variables
  * @returns {'bun' | 'node'}
  */
-export function getServerRuntime(env) {
+function getServerRuntime(env) {
     const runtime = env[SERVER_RUNTIME_VARIABLE] || 'bun';
     if (!RUNTIMES.includes(runtime)) {
         throw new Error(`${SERVER_RUNTIME_VARIABLE} must be "bun" or "node", not "${runtime}".`);

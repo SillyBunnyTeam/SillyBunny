@@ -181,7 +181,8 @@ router.post('/recover-step2', async (request, response) => {
         const outcome = await withRateLimitLock(recoverLocks, ip, async () => {
             const rateLimit = await recoverLimiter.get(ip);
 
-            if (rateLimit !== null && rateLimit.consumedPoints > recoverLimiter.points) {
+            // SillyBunny: lock out as soon as consumedPoints reaches points, as the reset limiter does, so the limit is the number of attempts that the config names.
+            if (rateLimit !== null && rateLimit.consumedPoints >= recoverLimiter.points) {
                 throw rateLimit;
             }
 

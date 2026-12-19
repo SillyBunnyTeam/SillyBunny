@@ -11,7 +11,7 @@ import { focusAutoTarget, focusOnlyTextEntry } from '../touch-focus.js';
 
 const DEFERRED_SHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-secrets-manager.css?v=bde499acae', id: 'sillybunny-secrets-manager-css' },
 ]);
 
@@ -257,6 +257,10 @@ export function createSecretKeyManagerAdapter(source, { key, name }) {
             }
         }
         if (copyIdEl instanceof HTMLElement) {
+            // The keyboard layer gives an `interactable` its Tab stop, Enter and Space. The row menu has the same action, but the ID is the control in the row.
+            copyIdEl.classList.add('interactable');
+            copyIdEl.setAttribute('role', 'button');
+            copyIdEl.setAttribute('aria-label', `${getTooltipText(copyIdEl) || t`Copy ID`}: ${copyIdEl.textContent.trim()}`);
             copyIdEl.addEventListener('click', event => event.stopPropagation());
             subtitleNodes.push(copyIdEl);
         }

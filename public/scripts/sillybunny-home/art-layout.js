@@ -43,8 +43,8 @@ const WINDOW_HEIGHT_SHARE = 0.9;
 const WINDOW_EDGE = 32;
 /** A window that gets less than this share of an added width, such as a window the screen already limits, is not widened again. */
 const MIN_WIDENING_GAIN = 0.05;
-/** A widening is at most a probe and a correction. */
-const MAX_WIDENING_ROUNDS = 2;
+/** A widening is at most a probe and two corrections. A sidebar that takes a share of the added width needs more than one. */
+const MAX_WIDENING_ROUNDS = 3;
 /** A transform above the art, such as the open animation of a window, ends within this many frames. */
 const ALIGN_WAIT_FRAMES = 90;
 /** A banner is at most this share of the viewport height, so the content under it keeps the room on a short screen. */
@@ -361,8 +361,10 @@ export function planWidening({ shortfall, gain, probed, room }) {
 /**
  * Widens the window by the width of the panel and its gap, and then by what the content column still lacks, never past
  * the screen. A window that was widened by an earlier layout has no first widening to measure, so the shortfall is
- * added once and measured. The sidebar of such a window may follow the new width a frame later, and the next layout
- * then corrects what is left.
+ * added once and measured. A sidebar that follows the new width in a frame of its own makes the content look wider
+ * than it will be, so such a window listens for `DIALOG_ASIDE_EVENT` and follows in the same task. A correction can
+ * still fall short, because the share of the sidebar changes with the width, so the corrections go on until the content
+ * has its room or the rounds are used.
  * @param {object} input
  * @param {HTMLElement} input.host
  * @param {HTMLElement} input.surface
@@ -402,9 +404,6 @@ function widenForPanel({ host, surface, panelWidth, asideBefore, contentBefore, 
         const content = contentWidthOf(host);
         previous = state;
         state = { aside, content, gain: (content - state.content) / step.extra, probed: step.action === 'probe' };
-        if (step.action === 'correct') {
-            return state.content;
-        }
     }
     return state.content;
 }
@@ -718,12 +717,16 @@ function apply(controller, plan) {
     applyPanel(controller, plan);
 }
 
-/** @param {ArtController} controller */
+/**
+ * @param {ArtController} controller
+ * @returns {boolean} Whether the panel had a place to be measured in.
+ */
 function layout(controller) {
     const plan = measure(controller);
     if (plan) {
         apply(controller, plan);
     }
+    return plan !== null;
 }
 
 function queueAlignment(controller) {
@@ -830,6 +833,15 @@ function scheduleLayout() {
     }
 }
 
+/**
+ * Lays out every panel now, in place of the next frame. A window that has just been filled calls this, so that its first
+ * frame already has the width and the mode that the art gives it.
+ */
+export function layoutArtNow() {
+    cancelAnimationFrame(frame);
+    run();
+}
+
 function start() {
     if (stopScaleWatch) {
         return;
@@ -926,7 +938,11 @@ export function createArtPanel(ids, options) {
                 }
             }
             register(controller);
-            layout(controller);
+            // A window is filled before it is shown, and a page before it is unhidden, so the first read can find no width.
+            // The code that inserted the panel has finished when the microtask runs, which is before the first frame.
+            if (!layout(controller)) {
+                queueMicrotask(() => layout(controller));
+            }
         },
         disconnected() {
             stop(controller);

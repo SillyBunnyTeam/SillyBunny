@@ -362,6 +362,7 @@ if (cliArgs.listen) {
 app.use(setUserDataMiddleware);
 
 // CSRF Protection //
+// SillyBunny: a CSRF token must not be cached by the browser or a proxy, and it follows the cookie of the user.
 function applyCsrfTokenHeaders(res) {
     res.set({
         'Cache-Control': 'no-store, no-cache, must-revalidate, private',

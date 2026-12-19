@@ -23,12 +23,15 @@ import { invalidateThumbnail, generateThumbnail } from './thumbnails.js';
 import { importRisuSprites } from './sprites.js';
 import { getChatInfo } from './chats.js';
 import { ByafParser } from '../byaf.js';
+// SillyBunny: names a backslash as a path separator on Windows only.
+import { hasPathSeparator } from '../path-containment.js';
 import { CharXParser, persistCharXAssets } from '../charx.js';
 import { getSuspiciousEmptyCharacterDefinitionFields } from '../character-save-guard.js';
 // SillyBunny: the simple chat listing reads the date of the last message from the end of each file.
 import { readChatLastMessageDate } from '../chat-last-message-date.js';
 // SillyBunny: a deleted or renamed card changes the conversations that name it.
 import { deleteConversationsOfCharacter, renameCharacterInConversations } from '../conversation-cleanup.js';
+import { ensureMigrated } from '../conversation-migration.js';
 import { CharacterIndex } from '../character-index.js';
 // SillyBunny: serialize character sidecar writes through non-blocking async locks so concurrent routes do not stall the event loop.
 import { createEntityDateAddedAsync, ensureEntityDateAddedAsync, prepareEntityDateAddedMoveAsync, reconcileEntityDateAddedAsync, removeEntityDateAddedAsync } from '../entity-date-added.js';
@@ -90,6 +93,9 @@ export const sanitiseFilenameForWindows = (filename) => {
         ? sanitize(filename, { replacement: sanitizeSafeCharacterReplacements }) || 'character'
         : filename;
 };
+// SillyBunny: a backslash is a plain name character on POSIX, so a card file that exists with one stays listed and usable.
+// A request cannot name a new card with a backslash, because only a file that already exists passes. Windows has no such file.
+const isExistingBackslashCard = (directory, avatar) => path.sep === '/' && fs.existsSync(path.join(directory, avatar));
 // SillyBunny: reject dot stems such as ..png and ...png so avatar names stay direct PNG children of directory.
 /**
  * Resolves a character avatar file name to a direct PNG child inside the characters directory.
@@ -103,7 +109,7 @@ const resolveCharacterAvatarPath = (directory, avatar) => {
         || !avatar
         || avatar.includes('\0')
         || avatar.includes('/')
-        || avatar.includes('\\')
+        || (avatar.includes('\\') && !isExistingBackslashCard(directory, avatar))
         || path.basename(avatar) !== avatar
         || path.extname(avatar).toLowerCase() !== '.png'
     ) {
@@ -120,7 +126,7 @@ const resolveCharacterAvatarPath = (directory, avatar) => {
     const avatarPath = path.resolve(charactersDirectory, avatar);
     return path.dirname(avatarPath) === charactersDirectory ? avatarPath : null;
 };
-// SillyBunny: require character chat and asset folders to resolve as direct children of their parent directory.
+// SillyBunny: require character chat and asset folders to resolve as direct children of their parent directory. A backslash is a plain character of the name off Windows, so a card file that holds one keeps its folder.
 /**
  * Resolves a single folder name to a direct child directory inside a parent directory.
  * @param {string} parentRoot Parent directory path
@@ -132,8 +138,7 @@ const resolveDirectChildDirectory = (parentRoot, childName) => {
         typeof childName !== 'string'
         || !childName
         || childName.includes('\0')
-        || childName.includes('/')
-        || childName.includes('\\')
+        || hasPathSeparator(childName)
         || path.basename(childName) !== childName
         || childName === '.'
         || childName === '..'
@@ -156,8 +161,7 @@ const resolveCharacterChatsPath = (chatsRoot, avatarOrStem) => {
         typeof avatarOrStem !== 'string'
         || !avatarOrStem
         || avatarOrStem.includes('\0')
-        || avatarOrStem.includes('/')
-        || avatarOrStem.includes('\\')
+        || hasPathSeparator(avatarOrStem)
     ) {
         return null;
     }
@@ -1983,6 +1987,8 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
         return response.sendStatus(400);
     }
 
+    // SillyBunny: the migration skips a thread whose card file is gone, so conversations that are still in settings.json move to the store before the card file changes its name.
+    ensureMigrated(request.user);
     const dateAddedRoot = getEntityDateAddedRoot(request.user.directories);
 
     try {

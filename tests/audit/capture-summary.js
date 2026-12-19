@@ -8,8 +8,8 @@
  * `SB_CAPTURE_DIR` is required here, because the default directory belongs to a Playwright run.
  */
 
-import { writeSummary } from '../helpers/capture-files.js';
-import { exitCodeOf, planRun } from '../helpers/capture-plan.js';
+import { writeSummary } from '../support/helpers/capture-files.js';
+import { exitCodeOf, planRun } from '../support/helpers/capture-plan.js';
 
 const dir = process.env.SB_CAPTURE_DIR?.trim();
 if (!dir) {

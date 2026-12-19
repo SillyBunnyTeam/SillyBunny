@@ -3,7 +3,7 @@ import { promises as fsPromises } from 'node:fs';
 import storage from 'node-persist';
 import express from 'express';
 import lodash from 'lodash';
-import sanitize from 'sanitize-filename';
+import sanitize from 'sanitize-filename'; // SillyBunny: refuses handles that are not portable file names
 import { checkForNewContent, CONTENT_TYPES } from './content-manager.js';
 import {
     KEY_PREFIX,
@@ -22,8 +22,14 @@ import { DEFAULT_USER } from '../constants.js';
 import { invalidateUserBearerSessions } from '../middleware/sessionAuth.js';
 // SillyBunny: purge conversation index previews when an admin purges a user's data folder.
 import { conversationIndex } from '../conversation-index.js';
+// SillyBunny: the handle limit leaves room for the settings backup name that the handle is part of.
+import { getSettingsBackupFilePrefix } from './settings.js';
+import { generateTimestamp } from '../util.js';
 
 export const router = express.Router();
+
+// SillyBunny: the handle names the account folder and is part of each settings backup name, the longest file name that the server builds from a handle. A file system holds at most 255 bytes in a name, and a slug is ASCII, so one byte per character.
+const MAX_HANDLE_LENGTH = 255 - `${getSettingsBackupFilePrefix('')}${generateTimestamp()}.json`.length;
 
 /**
  * Slugifies a given text string.
@@ -93,6 +99,7 @@ router.post('/disable', requireAdminMiddleware, async (request, response) => {
 
         user.enabled = false;
         await storage.setItem(toKey(request.body.handle), user);
+        // SillyBunny: cut off the Bearer sessions of the disabled user at once.
         invalidateUserBearerSessions(user.handle);
         return response.sendStatus(204);
     } catch (error) {
@@ -193,7 +200,7 @@ router.post('/create', requireAdminMiddleware, async (request, response) => {
         const handle = slugify(request.body.handle);
 
         // SillyBunny: reject reserved Windows device names and non-portable handles before persisting the account.
-        if (!handle || sanitize(handle) !== handle || !isUserRootInsideDataRoot(handle)) {
+        if (!handle || handle.length > MAX_HANDLE_LENGTH || sanitize(handle) !== handle || !isUserRootInsideDataRoot(handle)) {
             console.warn('Create user failed: Invalid handle');
             return response.status(400).json({ error: 'Invalid handle' });
         }
@@ -218,11 +225,17 @@ router.post('/create', requireAdminMiddleware, async (request, response) => {
 
         await storage.setItem(toKey(handle), newUser);
 
-        // Create user directories
-        console.info('Creating data directories for', newUser.handle);
-        await ensurePublicDirectoriesExist();
-        const directories = getUserDirectories(newUser.handle);
-        await checkForNewContent([directories], [CONTENT_TYPES.SETTINGS]);
+        // SillyBunny: an account whose folder was never made would answer 409 to a second create, so it is removed again.
+        try {
+            // Create user directories
+            console.info('Creating data directories for', newUser.handle);
+            await ensurePublicDirectoriesExist();
+            const directories = getUserDirectories(newUser.handle);
+            await checkForNewContent([directories], [CONTENT_TYPES.SETTINGS]);
+        } catch (error) {
+            await storage.removeItem(toKey(handle));
+            throw error;
+        }
         return response.json({ handle: newUser.handle });
     } catch (error) {
         console.error('User create failed:', error);

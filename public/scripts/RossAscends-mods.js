@@ -1322,7 +1322,10 @@ export function initRossMods() {
             const movingDivs = $('#movingDivs > div').toArray().reverse();
             for (const div of movingDivs) {
                 if ($(div).is(':visible')) {
-                    $(div).find('.floating_panel_close, .dragClose').trigger('click');
+                    // SillyBunny: the group members popout names its own close button, and a panel that held the focus hands it back to its opener.
+                    const holdsFocus = div.contains(document.activeElement);
+                    $(div).find('.floating_panel_close, .dragClose, #groupMemberListPopoutClose').trigger('click');
+                    if (holdsFocus) globalThis.SillyBunnySidePanels?.returnFocusAfterFloatingClose?.(div);
                     return;
                 }
             }
@@ -1343,7 +1346,11 @@ export function initRossMods() {
                 // SillyBunny: hidden draggables such as the chat sidebar come first in the page, and
                 // portraits stay laid out but unseen under the open settings page. Remove the topmost one in view.
                 const draggablesInView = $('.draggable:visible').filter((_, element) => getComputedStyle(element).visibility !== 'hidden');
+                // SillyBunny: a draggable that held the focus hands it back to its opener.
+                const topmost = draggablesInView.last()[0];
+                const holdsFocus = topmost?.contains(document.activeElement);
                 draggablesInView.last().remove();
+                if (holdsFocus) globalThis.SillyBunnySidePanels?.returnFocusAfterFloatingClose?.(topmost);
                 return;
             }
 

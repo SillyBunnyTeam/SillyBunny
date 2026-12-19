@@ -2,19 +2,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { isOverlaySurface, variantContextOptions } from '../helpers/surface-matrix.js';
-import { bootSurfaceApp, openSurface, rebootSurfaceApp } from '../helpers/surfaces/boot.js';
+import { isOverlaySurface, variantContextOptions } from '../support/helpers/surface-matrix.js';
+import { bootSurfaceApp, openSurface, rebootSurfaceApp } from '../support/helpers/surfaces/boot.js';
 import {
     MAX_PAGES, NOISE_PIXELS, captureDirectory, captureMode, captureName, compareRegion, describeBox, maskDifference, pageOverlap, pagesFor, planPages, planRun,
     radiusChange, readComparison, selectThreshold, variantCells,
-} from '../helpers/capture-plan.js';
+} from '../support/helpers/capture-plan.js';
 import {
     capturesPath, diffsPath, readSidecar, startRun, toolsFingerprint, writeFileAtomic, writeFragment, writeSidecar, writeSummaryWhenComplete,
-} from '../helpers/capture-files.js';
+} from '../support/helpers/capture-files.js';
 import {
     compareScreenshots, findScroller, holdArtStill, keepsPointerAndFocus, measureCovered, measureRoots, pasteRegion, prepareForCapture, readScroller,
     resetScrollerTop, scrollScrollerTo, stableScreenshot, startClockAtFixedTime, tagMasks, waitForScrollerStable,
-} from '../helpers/capture-page.js';
+} from '../support/helpers/capture-page.js';
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The mode of the run, the backends and the states of a surface decide what a test does. */
 
 // Saves a screenshot of every registered surface, state and backend at every viewport and variant of the test matrix
@@ -102,7 +102,7 @@ const plannedKeys = plan.plannedKeys;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TOOLS = toolsFingerprint([
     fileURLToPath(import.meta.url),
-    ...['capture-files.js', 'capture-page.js', 'capture-plan.js'].map(name => path.join(here, '..', 'helpers', name)),
+    ...['capture-files.js', 'capture-page.js', 'capture-plan.js'].map(name => path.join(here, '..', 'support', 'helpers', name)),
 ]);
 const RUN_INFO = { set: plan.selection.set, pages: plan.pages.maxPages, tools: TOOLS };
 

@@ -12,7 +12,7 @@ import {
     FEATHERLESS_KEYS,
     OPENAI_KEYS,
 } from '../../constants.js';
-import { abortOnRequestClose, forwardFetchResponse, trimV1, getConfigValue, pollStreamingRequestConnection, summarizeLlmPayloadForLog } from '../../util.js';
+import { abortOnRequestClose, forwardFetchResponse, getRelayedStatus, trimV1, getConfigValue, pollStreamingRequestConnection, summarizeLlmPayloadForLog } from '../../util.js';
 import { getResumableGeneration } from '../../resumable-generations.js';
 import { setAdditionalHeaders } from '../../additional-headers.js';
 import { createHash } from 'node:crypto';
@@ -64,19 +64,29 @@ async function parseOllamaStream(jsonStream, request, response, onDisconnect = n
                 return;
             }
 
-            const chunk = data.toString();
-            partialData += chunk;
-            while (true) {
+            // SillyBunny: one chunk can hold several NDJSON lines or the start of the next one, so frame by newline.
+            const writeFrame = (/** @type {string} */ line) => {
                 let json;
                 try {
-                    json = JSON.parse(partialData);
-                } catch (e) {
-                    break;
+                    json = JSON.parse(line);
+                } catch {
+                    return false;
                 }
                 const text = json.response || '';
                 const thinking = json.thinking || '';
                 const chunk = { choices: [{ text, thinking }] };
                 response.write(`data: ${JSON.stringify(chunk)}\n\n`);
+                return true;
+            };
+
+            const lines = (partialData + data.toString()).split('\n');
+            partialData = lines.pop() ?? '';
+            for (const line of lines) {
+                if (line.trim() && !writeFrame(line)) {
+                    console.warn('Ollama stream line is not valid JSON.');
+                }
+            }
+            if (writeFrame(partialData)) {
                 partialData = '';
             }
         });
@@ -471,6 +481,10 @@ async function handleTextCompletionsGenerate(request, response) {
 
         if (request.body.api_type === TEXTGEN_TYPES.OLLAMA && request.body.stream) {
             const stream = await fetch(url, args);
+            if (!stream.ok) {
+                // SillyBunny: an error answer is not a generation, so relay it as the other stream sources do.
+                return await forwardFetchResponse(stream, response, request);
+            }
             parseOllamaStream(stream, request, response, () => controller.abort());
         } else if (request.body.stream) {
             const completionsStream = await fetch(url, args);
@@ -499,8 +513,9 @@ async function handleTextCompletionsGenerate(request, response) {
                 const text = await completionsReply.text();
                 const errorBody = { error: true, status: completionsReply.status, response: text };
 
+                // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
                 return !response.headersSent
-                    ? response.status(getSafeCompletionErrorStatus(completionsReply.status)).send(errorBody)
+                    ? response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(completionsReply.status))).send(errorBody)
                     : response.end();
             }
         }
@@ -510,8 +525,9 @@ async function handleTextCompletionsGenerate(request, response) {
         let value = { error: true, status: status, response: text };
         console.error('Endpoint error:', error);
 
+        // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
         return !response.headersSent
-            ? response.status(getSafeCompletionErrorStatus(status)).send(value)
+            ? response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(status))).send(value)
             : response.end();
     }
 }

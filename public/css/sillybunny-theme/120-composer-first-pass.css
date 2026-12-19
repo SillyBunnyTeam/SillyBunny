@@ -196,13 +196,16 @@
     color: color-mix(in srgb, var(--SmartThemeBodyColor) 54%, transparent);
 }
 
-/* Focus marks only the entry; the toolbar frame stays put (libadwaita toolbars do not react). */
-#send_form:focus-within {
+/* Focus marks only the entry; the toolbar frame stays put (libadwaita toolbars do not react). The second selector is
+   upstream's own (`style.css`), which draws a 1px outline round the form and outranks `:focus-within`. */
+#send_form:focus-within,
+#send_form:has(#send_textarea:focus-visible) {
     box-shadow: none;
     outline: none;
 }
 
-#send_form:focus-within #send_textarea {
+/* The box rings while it has the focus itself, not when a button beside it has (one ring per stop). */
+#send_form #send_textarea:focus {
     border-color: var(--sb-composer-focus-border);
     box-shadow: var(--sb-composer-focus-ring);
 }

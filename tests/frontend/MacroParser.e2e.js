@@ -1,5 +1,5 @@
 // SillyBunny: the tests share one booted page per worker, which gets back its boot state before each test. testSetup does not load the app again.
-import { test, expect, testSetup } from './shared-page.js';
+import { test, expect, testSetup } from '../support/helpers/shared-page.js';
 
 /** @typedef {import('chevrotain').CstNode} CstNode */
 /** @typedef {import('chevrotain').IRecognitionException} IRecognitionException */

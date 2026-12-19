@@ -1,6 +1,6 @@
 {
     "version": 1,
-    "totalErrors": 536,
+    "totalErrors": 511,
     "files": {
         "plugins.js": {
             "TS2339": 1
@@ -22,7 +22,7 @@
         "src/chat-recovery.js": {
             "TS18046": 4,
             "TS18047": 4,
-            "TS18048": 5,
+            "TS18048": 3,
             "TS2322": 3,
             "TS2339": 5,
             "TS2345": 1,
@@ -56,7 +56,7 @@
             "TS2698": 1
         },
         "src/conversation-store.js": {
-            "TS2322": 4,
+            "TS2322": 3,
             "TS2345": 2,
             "TS2353": 4
         },
@@ -88,7 +88,7 @@
         "src/endpoints/characters.js": {
             "TS2322": 1,
             "TS2339": 6,
-            "TS2345": 4,
+            "TS2345": 1,
             "TS2554": 1
         },
         "src/endpoints/chat-archive.js": {
@@ -124,7 +124,7 @@
             "TS2345": 1
         },
         "src/endpoints/server-admin.js": {
-            "TS2339": 8,
+            "TS2339": 4,
             "TS2345": 1
         },
         "src/endpoints/sillybunny-bundled-themes.js": {
@@ -172,9 +172,6 @@
         "src/image-file-type.js": {
             "TS18048": 1
         },
-        "src/jimp-safe.js": {
-            "TS2339": 11
-        },
         "src/loopback-request.js": {
             "TS2345": 1
         },
@@ -184,7 +181,7 @@
             "TS2339": 11,
             "TS2345": 3,
             "TS2349": 1,
-            "TS2554": 9,
+            "TS2554": 8,
             "TS2769": 1
         },
         "src/middleware/sessionAuth.js": {
@@ -206,7 +203,7 @@
         "src/prebuilt-lib.js": {
             "TS2322": 1,
             "TS2531": 1,
-            "TS2741": 2
+            "TS2741": 1
         },
         "src/prompt-caching.js": {
             "TS2322": 4,
@@ -283,8 +280,6 @@
         "src/transformers-image.js": {
             "TS2345": 1,
             "TS2365": 1,
-            "TS2416": 1,
-            "TS2739": 1,
             "TS2769": 1
         },
         "src/users.js": {

@@ -14,6 +14,7 @@ const TRIGGER_SELECTOR = `${MESSAGE_SELECTOR} [data-sb-conversation-menu]`;
 const OPEN_CLASS = 'has-open-menu';
 const META_COVERED_ATTRIBUTE = 'data-sb-meta-covered';
 const META_CLEARANCE = 6;
+const TOOLBAR_PULL_PROPERTY = '--sb-toolbar-pull';
 
 let initialized = false;
 let coarseQuery = null;
@@ -113,6 +114,8 @@ function openConversationMessageMenu(trigger, { point = null, keyboard = false }
         subtitle: getSubtitle(item),
         point,
         keyboard,
+        // From the message, focus goes back to the message; from its own button it goes back to the button.
+        returnFocusTo: keyboard && document.activeElement === item ? item : null,
         bounds: document.getElementById('sb_conversation_timeline'),
         onClose: () => {
             item.classList.remove(OPEN_CLASS);
@@ -195,6 +198,31 @@ function syncMetaClearance(target) {
     }
     if (item.hasAttribute(META_COVERED_ATTRIBUTE) !== covered) {
         item.toggleAttribute(META_COVERED_ATTRIBUTE, covered);
+    }
+    syncToolbarPull(item, toolbar);
+}
+
+/**
+ * The toolbar of a message that continues a group rests beside its bubble. Where the bubble leaves no room for it between
+ * the bubble and the edge of the row, the toolbar moves back over the top corner of the bubble by the overflow, so it stays
+ * in the row. The overflow is measured with no pull, because the box moves with it. A coarse pointer has no toolbar and
+ * gets no pull. The pull is in physical pixels, so it needs no case for right-to-left text.
+ */
+function syncToolbarPull(item, toolbar) {
+    if (!(toolbar instanceof HTMLElement) || item.dataset.showHeader === 'true' || item.dataset.role === 'system') {
+        return;
+    }
+    item.style.removeProperty(TOOLBAR_PULL_PROPERTY);
+    let pull = 0;
+    if (!isCoarsePointer()) {
+        const bar = toolbar.getBoundingClientRect();
+        const row = item.getBoundingClientRect();
+        if (bar.width > 0) {
+            pull = bar.right > row.right ? row.right - bar.right : Math.max(0, row.left - bar.left);
+        }
+    }
+    if (pull !== 0) {
+        item.style.setProperty(TOOLBAR_PULL_PROPERTY, `${Math.round(pull)}px`);
     }
 }
 

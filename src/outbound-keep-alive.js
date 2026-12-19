@@ -17,6 +17,9 @@ const idleTimeoutWrappedAgents = new WeakSet();
 /** @type {WeakSet<object>} */
 const queueDrainWrappedAgents = new WeakSet();
 
+/** @type {WeakSet<object>} */
+const requestTargetRefreshedAgents = new WeakSet();
+
 /** @type {WeakMap<object, { replacedAgents: WeakMap<object, object>, idleTimeoutMs: number, poolingEnabled: boolean }>} */
 const proxyAgentConfigState = new WeakMap();
 
@@ -219,6 +222,8 @@ export function attachAgentBaseQueueDrain(agent) {
  * Wraps a pooled agent so `idleTimeoutMs` applies only while a socket is idle in `freeSockets`.
  * Injecting `timeout` solely inside `keepSocketAlive()` works around HttpsProxyAgent overwriting `this.options`
  * and prevents SocksProxyAgent or `net.connect()` from turning the idle limit into an active-request timeout.
+ * A reused socket keeps its timer while a request runs on it. The agent's `timeout` listener destroys only sockets in
+ * `freeSockets`, so a slow response on a reused socket is not cut.
  * @param {any} agent Pooled agent instance.
  * @param {number} idleTimeoutMs Positive idle timeout in milliseconds.
  */
@@ -226,13 +231,12 @@ function attachIdleSocketTimeout(agent, idleTimeoutMs) {
     if (idleTimeoutWrappedAgents.has(agent)) {
         return;
     }
-    if (typeof agent.keepSocketAlive !== 'function' || typeof agent.reuseSocket !== 'function') {
+    if (typeof agent.keepSocketAlive !== 'function') {
         return;
     }
     idleTimeoutWrappedAgents.add(agent);
 
     const originalKeepSocketAlive = agent.keepSocketAlive;
-    const originalReuseSocket = agent.reuseSocket;
 
     agent.keepSocketAlive = function keepSocketAliveWithIdleTimeout(socket) {
         const previousOptions = /** @type {any} */ (this.options);
@@ -254,13 +258,32 @@ function attachIdleSocketTimeout(agent, idleTimeoutMs) {
             }
         }
     };
+}
 
-    agent.reuseSocket = function reuseSocketWithIdleClear(socket, req) {
-        originalReuseSocket.call(this, socket, req);
-        // Node.js reuseSocket() refs the socket without clearing the idle timeout set in keepSocketAlive(), so clear it unless the request set its own.
-        if (!req?.timeout && typeof socket?.setTimeout === 'function') {
-            socket.setTimeout(0);
+/**
+ * Makes an `HttpProxyAgent` send the absolute URL on every request, also on a reused pooled socket.
+ * `HttpProxyAgent.addRequest()` turns `req.path` into the absolute URL, but a request that was already ended has queued its
+ * header text with the relative path. Only `HttpProxyAgent.connect()` rewrites that text, and a request that takes a free
+ * pooled socket never reaches `connect()`, so the proxy would get a path where it needs the URL. This does the same rewrite
+ * as `connect()`, with the same `ClientRequest` internals.
+ * @param {any} agent A sub-agent that `ProxyAgent` returned.
+ */
+function attachProxyRequestTargetRefresh(agent) {
+    if (typeof agent?.setRequestProps !== 'function' || typeof agent.addRequest !== 'function' || requestTargetRefreshedAgents.has(agent)) {
+        return;
+    }
+    requestTargetRefreshedAgents.add(agent);
+
+    const originalAddRequest = agent.addRequest;
+    agent.addRequest = function addRequestWithAbsoluteTarget(req, ...args) {
+        const result = originalAddRequest.call(this, req, ...args);
+        if (req?.outputData?.length > 0 && String(req.path).includes('://') && typeof req._implicitHeader === 'function') {
+            req._header = null;
+            req._implicitHeader();
+            const queued = req.outputData[0].data;
+            req.outputData[0].data = req._header + queued.substring(queued.indexOf('\r\n\r\n') + 4);
         }
+        return result;
     };
 }
 
@@ -314,6 +337,7 @@ export function configureProxyAgentKeepAlive(proxyAgent, enableKeepAlive, idleTi
                     attachIdleSocketTimeout(result, configState.idleTimeoutMs);
                 }
                 attachAgentBaseQueueDrain(result);
+                attachProxyRequestTargetRefresh(result);
             }
             return result;
         };

@@ -191,6 +191,7 @@ const default_bias_presets = {
     ],
 };
 
+// SillyBunny: a message that carries media or tool invocations and no text still counts as a prompt payload.
 function hasPromptPayload(chatItem) {
     return hasTextOrArrayPayload(chatItem?.content, [
         chatItem?.media,
@@ -248,6 +249,7 @@ const textCompletionModels = [
 
 let biasCache = undefined;
 export let model_list = [];
+// SillyBunny: the NanoGPT model list tells which models may take a flex or priority tier; the other two keep the reminder and the generation of a preset change.
 let nanoGptModelList = [];
 let hasShownPresetConnectionBindingReminder = false;
 let settingsPresetChangeGeneration = 0;
@@ -3325,6 +3327,7 @@ function openRouterGroupByVendor(array) {
     }, new Map());
 }
 
+// SillyBunny: the Chutes and Electron Hub sort, group and append helpers below read per-source settings that saved presets hold (chutes_sort_models, electronhub_sort_models, electronhub_group_models). Upstream replaces them with sortModelsBy(), groupModelsByVendor() and shared settings: https://github.com/SillyTavern/SillyTavern/pull/5536
 function chutesSortBy(data, property = 'alphabetically') {
     return data.sort((a, b) => {
         if (property === 'context_length') {
@@ -5687,6 +5690,7 @@ function migrateChatCompletionSettings(settings) {
     }
 }
 
+// SillyBunny: the flex and priority tiers of NanoGPT need the billing eligibility of the model, which its list tells.
 export async function getNanoGptServiceTier(settings, modelId) {
     const tier = settings.nanogpt_service_tier;
     if (!tier) return undefined;

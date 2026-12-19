@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { variantContextOptions } from '../helpers/surface-matrix.js';
-import { bootSurfaceApp, openSurface } from '../helpers/surfaces/boot.js';
-import { surfaceById } from '../helpers/surfaces/index.js';
+import { variantContextOptions } from '../support/helpers/surface-matrix.js';
+import { bootSurfaceApp, openSurface } from '../support/helpers/surfaces/boot.js';
+import { surfaceById } from '../support/helpers/surfaces/index.js';
 
 /* eslint-disable playwright/no-conditional-in-test -- A family may name its own scope instead of the surface's root. */
 

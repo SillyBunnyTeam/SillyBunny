@@ -25,6 +25,7 @@ jobs:
   label-by-size:
     name: 🏷️ Label PR by Size
     # This job should run after all others, to prevent possible concurrency issues
+    # SillyBunny: the file labels are part of the labels that this job waits for.
     needs: [label-by-branches, label-by-files, check-merge-blocking-labels, write-auto-comments]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -300,6 +301,7 @@ jobs:
 
   write-auto-comments:
     name: 💬 Post PR Comments Based on Labels
+    # SillyBunny: the comments follow the file labels as well as the branch labels.
     needs: [label-by-branches, label-by-files, check-merge-blocking-labels]
     runs-on: ubuntu-latest
     timeout-minutes: 10

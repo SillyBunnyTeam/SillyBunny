@@ -2,6 +2,7 @@ const HORIZONTAL_WHITESPACE = /[\t \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u
 const WHITESPACE = /\s/;
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 const FENCE_OPENING = /^[ \t]*(`{3,}|~{3,})([\s\S]*)$/;
+const QUOTE_PREFIX = /^[ \t]*(?:>[ \t]*)+/;
 const MARKS_ONLY_LINE = /^[\s*_-]*$/;
 const BULLET_MARKER = /^(\s*)\*\s/;
 const MARK_ESCAPES = new Set(['\\', '*', '_']);
@@ -91,6 +92,10 @@ function fixEmphasisSpacing(line) {
         if (char === '_' && isWordCharacter(before) && isWordCharacter(after)) {
             continue;
         }
+        // Three or more underscores are a blank to fill in, as in "Name: ___ Age: ___", not emphasis.
+        if (char === '_' && index - start >= 3) {
+            continue;
+        }
 
         const canOpen = after !== undefined && !WHITESPACE.test(after);
         const canClose = before !== undefined && !WHITESPACE.test(before);
@@ -173,6 +178,10 @@ function closeUnpairedMarks(line) {
             span++;
             continue;
         }
+        if (line[index] === '\\' && MARK_ESCAPES.has(line[index + 1])) {
+            index += 2;
+            continue;
+        }
         if (line[index] === '*' && index !== bulletIndex) {
             stars++;
         } else if (line[index] === '"') {
@@ -209,7 +218,7 @@ function closesFence(line, fence) {
  * Fixes the spacing of Markdown emphasis and, for display, closes unpaired `*` and `"` marks.
  * The spacing fix pairs whole `*` and `_` runs on one line and only deletes the horizontal whitespace
  * directly inside a pair, so unpaired runs such as list markers stay as they are.
- * Fenced code, inline code and lines made only of `*`, `_`, `-` and whitespace stay unchanged.
+ * Fenced code, also inside a quote, inline code, escaped marks, runs of three or more `_` and lines made only of `*`, `_`, `-` and whitespace stay unchanged.
  * @param {string} text Markdown text.
  * @param {boolean} forDisplay Whether the text is only displayed. Stored text gets the spacing fix only.
  * @returns {string} The fixed text.
@@ -217,17 +226,25 @@ function closesFence(line, fence) {
 export function autoFixMarkdown(text, forDisplay) {
     const lines = text.split('\n');
     let fence = '';
+    let fenceInQuote = false;
 
     for (let index = 0; index < lines.length; index++) {
         const line = lines[index];
         if (fence) {
-            if (closesFence(line, fence)) {
-                fence = '';
+            // A fence in a quote ends with the quote, so a line without the quote prefix is prose again.
+            const quote = fenceInQuote ? QUOTE_PREFIX.exec(line) : null;
+            if (!fenceInQuote || quote) {
+                if (closesFence(quote ? line.slice(quote[0].length) : line, fence)) {
+                    fence = '';
+                }
+                continue;
             }
-            continue;
+            fence = '';
         }
 
-        fence = getFenceOpening(line);
+        const quoteLength = QUOTE_PREFIX.exec(line)?.[0].length ?? 0;
+        fence = getFenceOpening(line.slice(quoteLength));
+        fenceInQuote = quoteLength > 0;
         if (fence || MARKS_ONLY_LINE.test(line)) {
             continue;
         }

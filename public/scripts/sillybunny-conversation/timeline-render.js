@@ -58,6 +58,7 @@ import {
 import { getActiveTypingParticipants, getPrimaryTypingParticipant, withTypingParticipant } from './typing.js';
 import { getConversationWorldInfo } from './world-info.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
+import { bindTranscriptFocus } from '../sillybunny-editor/list-focus.js';
 import { toSafeAttachmentUrl } from './safe-url.js';
 
 export {
@@ -345,13 +346,12 @@ export function clearConversationReplyTarget() {
     renderConversationComposerReplyPreview();
 }
 
-export function consumeConversationReplyTarget(avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+export function getConversationReplyReference(avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const target = getActiveConversationReplyTarget(avatar, { chatId, groupId, personaId });
     if (!target) {
         return null;
     }
 
-    clearConversationReplyTarget();
     const reference = { ...target };
     delete reference.avatar;
     delete reference.chatId;
@@ -588,6 +588,8 @@ function createConversationMessageElement(message, { avatar, groupId, personaId,
         ],
         [
             { action: 'copy-message', icon: 'fa-copy', label: 'Copy Message' },
+            // The avatar zooms where it is a button (`zoom-avatar` above); the menu is its keyboard route that does not add a stop.
+            message.role !== 'user' && messageAvatar && { action: 'view-avatar', icon: 'fa-image-portrait', label: 'View Avatar', secondary: true, menuOnly: true, avatarFile: messageAvatar },
             { action: 'select-message', icon: 'fa-square-check', label: 'Select Message', secondary: true, menuOnly: true },
             { action: 'toggle-message-pin', icon: 'fa-thumbtack', label: isPinned(message) ? 'Unpin Message' : 'Pin Message', secondary: true },
             { action: 'branch-from-message', icon: 'fa-code-branch', label: 'Branch From Here', secondary: true },
@@ -630,6 +632,9 @@ function createConversationMessageElement(message, { avatar, groupId, personaId,
             }
             if (messageAction.menuOnly) {
                 actionButton.dataset.sbMenuOnly = '';
+            }
+            if (messageAction.avatarFile) {
+                actionButton.dataset.avatarFile = messageAction.avatarFile;
             }
             actionBar.appendChild(actionButton);
         }
@@ -780,6 +785,8 @@ function scrollConversationTimelineToBottom(timeline) {
 function anchorConversationTimelineToBottom(timeline, renderConversationKey) {
     cancelConversationTimelineBottomScroll();
     const token = timelineBottomScrollToken;
+    /** @type {number|null} */
+    let anchoredTop = null;
     const timerIds = new Set();
     const frameIds = new Set();
 
@@ -835,8 +842,16 @@ function anchorConversationTimelineToBottom(timeline, renderConversationKey) {
             cleanup();
             return false;
         }
+        // Layout that settles after the render (an image, a font) changes the height of the timeline but leaves scrollTop
+        // where the last pass put it, or keeps the timeline at the bottom. A timeline that has moved since the last pass and
+        // is not at the bottom was scrolled by the reader, and the later passes must not take that place away.
+        const atBottom = timeline.scrollHeight - timeline.clientHeight - timeline.scrollTop <= 1;
+        if (anchoredTop !== null && timeline.scrollTop !== anchoredTop && !atBottom) {
+            return false;
+        }
 
         scrollConversationTimelineToBottom(timeline);
+        anchoredTop = timeline.scrollTop;
         return true;
     };
 
@@ -1056,6 +1071,19 @@ function reconcileConversationMessageNodes(timeline, messages, { avatar, groupId
     existingNodes.forEach(node => node.remove());
     return nodeById;
 }
+
+/** One Tab stop for the timeline, arrow keys between its messages, and the names that a screen reader reads (DESIGN.md, Chat Transcript). */
+const TRANSCRIPT_FOCUS = Object.freeze({
+    itemSelector: '.sb-conversation-message[data-message-id]:not(.sb-conversation-typing-indicator, .sb-conversation-image-pending), .sb-conversation-event',
+    isEditing: item => item.classList.contains('is-editing'),
+    editControl: item => item.querySelector('.sb-conversation-message-actions .sb-conversation-message-edit'),
+    nameOf: item => item.querySelector('.sb-conversation-message-name'),
+    textOf: item => item.querySelector('.sb-conversation-message-text, .sb-conversation-event-text'),
+    position: (item, index) => index + 1,
+    total: () => 0,
+    composer: () => document.getElementById(CHROME_IDS.input),
+    label: 'Messages',
+});
 
 export function renderConversationTimeline() {
     const timeline = document.getElementById(CHROME_IDS.timeline);
@@ -1837,6 +1865,7 @@ export function ensureConversationChrome() {
                 </div>
             </form>
         `;
+        bindTranscriptFocus(stage.querySelector(`#${CHROME_IDS.timeline}`), TRANSCRIPT_FOCUS);
         sheld.insertBefore(stage, chatElement);
     }
 

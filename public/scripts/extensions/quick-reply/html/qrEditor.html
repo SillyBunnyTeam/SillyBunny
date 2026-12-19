@@ -50,10 +50,12 @@
 				</label>
 				<small>Ctrl+Alt+Click (or F9) to set / remove breakpoints</small>
 				<small>Ctrl+<span id="qr--modal-commentKey"></span> to toggle block comments</small>
+				<!-- SillyBunny: how to leave the message field with the keyboard. -->
+				<small id="qr--modal-leaveHint">Press Escape, then Tab, to leave this field.</small>
 			</div>
 			<div id="qr--modal-messageHolder">
 				<pre id="qr--modal-messageSyntax"><code id="qr--modal-messageSyntaxInner" class="hljs language-stscript"></code></pre>
-				<textarea id="qr--modal-message" spellcheck="false"></textarea>
+				<textarea id="qr--modal-message" spellcheck="false" aria-describedby="qr--modal-leaveHint"></textarea>
 			</div>
 		</div>
 	</div>
