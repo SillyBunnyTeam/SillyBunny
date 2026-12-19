@@ -1024,7 +1024,7 @@ export function splitExclusionKeyList(text) {
  * The server applies that list after it builds the provider request, so it would remove those parameters again.
  * The list is read as the server reads it: the items of a YAML list, the keys of a mapping, or a string together
  * with its comma and line parts. A list that names no sent parameter keeps its text. A changed list is sent as
- * a JSON array, which the server reads as YAML.
+ * a JSON array, which the server reads as YAML, or as an empty string if no keys remain.
  * @param {Record<string, any>} payload
  * @param {EffectiveParameterDecision[]} decisions
  * @param {(text: string) => unknown} parseYaml
@@ -1041,21 +1041,19 @@ export function removeSentKeysFromExclusions(payload, decisions, parseYaml) {
         return;
     }
 
-    let parsed;
-    try {
-        parsed = parseYaml(text);
-    } catch {
-        return;
-    }
-
     let keys;
-    if (Array.isArray(parsed)) {
-        keys = parsed.filter(key => typeof key === 'string');
-    } else if (parsed && typeof parsed === 'object') {
-        keys = Object.keys(parsed);
-    } else if (typeof parsed === 'string') {
-        keys = [parsed, ...splitExclusionKeyList(text)];
-    } else {
+    try {
+        const parsed = parseYaml(text);
+        if (Array.isArray(parsed)) {
+            keys = parsed.map(String);
+        } else if (parsed && typeof parsed === 'object') {
+            keys = Object.keys(parsed);
+        } else if (typeof parsed === 'string') {
+            keys = [parsed, ...splitExclusionKeyList(text)];
+        } else {
+            return;
+        }
+    } catch {
         return;
     }
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import yaml from 'yaml';
+import { excludeKeysByYaml } from '../../../src/util.js';
 
 import {
     POLICY_SCHEMA_VERSION,
@@ -426,6 +427,13 @@ describe('Chat Completion request assembly', () => {
     describe('legacy exclusion lists', () => {
         test.each([
             [sources.CUSTOM, '- temperature\n- reasoning_effort', ['reasoning_effort']],
+            [sources.CUSTOM, '[temperature, reasoning_effort]', ['reasoning_effort']],
+            [sources.CUSTOM, '- "temperature"\n- "reasoning_effort"', ['reasoning_effort']],
+            [sources.CUSTOM, 'temperature\r\nreasoning_effort', ['temperature reasoning_effort', 'reasoning_effort']],
+            [sources.CUSTOM, '[[temperature]]', []],
+            [sources.CUSTOM, '[temperature, [reasoning_effort]]', ['reasoning_effort']],
+            [sources.CUSTOM, '[temperature, 123]', ['123']],
+            [sources.CUSTOM, '[[temperature], 123, [reasoning_effort], top_p]', ['123', 'reasoning_effort', 'top_p']],
             [sources.CUSTOM, 'temperature, reasoning_effort', ['temperature, reasoning_effort', 'reasoning_effort']],
             [sources.CUSTOM, 'temperature\nreasoning_effort', ['temperature reasoning_effort', 'reasoning_effort']],
             [sources.CUSTOM, 'temperature: true\nreasoning_effort: null', ['reasoning_effort']],
@@ -447,6 +455,9 @@ describe('Chat Completion request assembly', () => {
             expect(sent.temperature).toBe(0.7);
             expect(sent[field] === '').toBe(remaining.length === 0);
             expect(yaml.parse(sent[field] || '[]')).toEqual(remaining);
+            const body = { temperature: sent.temperature, ...Object.fromEntries(remaining.map(key => [key, true])) };
+            excludeKeysByYaml(body, sent[field]);
+            expect(body).toEqual({ temperature: 0.7 });
         });
 
         test('Send preserves invalid YAML and exclusions for other keys byte for byte', async () => {
