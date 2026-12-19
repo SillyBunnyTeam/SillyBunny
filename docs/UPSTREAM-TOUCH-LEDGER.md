@@ -698,15 +698,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`onError`; error branch of `Generate`]; `public/scripts/openai.js` [failure paths; `tryParseStreamingError` returns a boolean]; `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js` [failure paths]; `src/util.js` [`forwardFetchResponse`: `X-Upstream-Status`]; `src/endpoints/backends/chat-completions.js` [non-streaming error bodies] |
+| File | `public/script.js` [`onError`; error branch of `Generate`]; `public/scripts/openai.js` [failure paths; `getChatCompletionErrorMessage()`; `tryParseStreamingError()`]; `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js` [failure paths; `tryParseStreamingError()`], `public/scripts/horde.js`, `public/scripts/custom-request.js` [failure paths]; `src/util.js` [`forwardFetchResponse`: `X-Upstream-Status`]; `src/endpoints/backends/chat-completions.js` [non-streaming error bodies] |
 | Area | Generation lifecycle: failed provider requests. |
 | Divergence reason | Upstream shows only the HTTP reason phrase, so a bad key, a missing model, a rate limit and an outage look alike. SillyBunny shows the provider's message with a hint for 401/403, 404, 429 and 5xx, and keeps the provider's status in `X-Upstream-Status` when a 401 maps to 400. |
-| Target seam | `public/scripts/sillybunny-request-errors.js` (error toast and hints); `public/scripts/sillybunny-provider-message.js` (finds the provider's sentence; the server imports it too). |
-| Adapter shape | Browser: one import and one `showRequestError(...)` or `createFailedResponseError(...)` call at each failed-response site in the seven browser files; `tryParseStreamingError` returns a boolean. Server: `forwardFetchResponse` sends the provider's status in `X-Upstream-Status` when it maps a 401 to 400; `chat-completions.js` puts the provider's message, at most 300 characters, in non-streaming error bodies. |
-| Protecting tests | `tests/sillybunny-request-errors.test.js`; `tests/sillybunny-request-error-sites.test.js`; `tests/util.test.js`; `tests/nai-settings.test.js`; `tests/sillybunny-conversation-core-generation-regressions.test.js`; `tests/request-errors.e2e.js`. |
-| Validation | 2026-11-04: lint, focused and full unit suites, frontend budgets, `tests/request-errors.e2e.js` 10/10 on a Bun server. |
-| Rollback path | Restore the original failure handling at each site that calls `showRequestError()` or `createFailedResponseError()`. Restore the three `toastr.error` branches in `tryParseStreamingError`. Remove the `X-Upstream-Status` header from `forwardFetchResponse` and the provider message from `chat-completions.js` error bodies. Delete the two seam files with their tests. No saved data changes. |
-| Last reviewed | 2026-11-04, #870 (`feat/home-mascot-overhaul`). |
+| Target seam | `public/scripts/sillybunny-request-errors.js` (error toast and hints); `public/scripts/sillybunny-provider-message.js` (`extractProviderMessage`, `isProviderErrorPayload`; shared with server and `openai.js` / `nai-settings.js`). |
+| Adapter shape | Browser: `showRequestError(...)` or `createFailedResponseError(...)` at each failed-response site; `openai.js` (`getChatCompletionErrorMessage` trims `message`/`detail`/`detail[0].msg`) and `nai-settings.js` gate `tryParseStreamingError` with `isProviderErrorPayload(data)` and return boolean. Server: `forwardFetchResponse` keeps `X-Upstream-Status`; `chat-completions.js` puts the provider message (max 300 chars) in non-streaming error bodies. |
+| Protecting tests | `tests/sillybunny-request-errors.test.js`; `tests/upstream-provider-parity.test.js`; `tests/sillybunny-request-error-sites.test.js`; `tests/util.test.js`; `tests/nai-settings.test.js`; `tests/sillybunny-conversation-core-generation-regressions.test.js`; `tests/request-errors.e2e.js`. |
+| Validation | 2026-12-18: root and `tests/` lint, `check:frontend-budgets`, `check:server-types`, 7 focused unit suites (468/468), `request-errors.e2e.js` (14/14, Node.js). |
+| Rollback path | Restore original failure handling at each site, the inline `tryParseStreamingError` checks and `getChatCompletionErrorMessage` in `openai.js` and `nai-settings.js`, `forwardFetchResponse` headers, and `chat-completions.js` error bodies. Delete both seam modules and their tests. No saved data changes. |
+| Last reviewed | 2026-12-18, `fix/streaming-error-and-proxy-slash`. |
 | Owner | Generation lifecycle owner. |
 
 ### `public/script.js` and `public/scripts/openai.js` - Send and Connect feedback without a connection
@@ -4578,6 +4578,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the marked `#delete_messages_select_to_end` row from `public/index.html`, remove the three marked hunks in `public/scripts/power-user.js`, remove `#delete_messages_select_to_end` from `sillybunny-settings-content.js` and `tests/fixtures/settings-inventory.json`, and revert `selectToEnd` / `selectToEndOnPick` wiring in the selection modules. Existing `settings.json` files ignore the extra boolean key safely. |
 | Last reviewed | 2026-12-13, `feat/delete-select-to-end-toggle`. |
 | Owner | UI and settings integrator. |
+
+### `src/endpoints/backends/chat-completions.js` - reverse-proxy URL trailing-slash normalization
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/backends/chat-completions.js` [`sendClaudeRequest()`, `sendMistralAIRequest()`, `sendDeepSeekRequest()`, `sendXaiRequest()`, `sendAimlapiRequest()`, `sendElectronHubRequest()`, `sendChutesRequest()`, `sendMinimaxRequest()`, `handleChatCompletionsGenerate()`] |
+| Area | Outbound Chat Completions provider and reverse-proxy URL construction. |
+| Divergence reason | Upstream concatenates `apiUrl + '/messages'` or `'/chat/completions'` directly, and `new URL(reverse_proxy).toString()` appends a trailing slash to origin-only URLs, causing double-slash paths like `v1//messages` or `//chat/completions` that proxies reject with 404. |
+| Target seam | none: permanent hook (normalizes base URL before outbound fetch using existing `trimTrailingSlash()` in `src/util.js`). |
+| Adapter shape | Marked `trimTrailingSlash(apiUrl)` calls before appending `'/messages'` in `sendClaudeRequest()`, before appending `'/chat/completions'` in the eight sibling handlers, and once as `normalizedApiUrl` before appending `'/completions'` or `'/chat/completions'` in `handleChatCompletionsGenerate()`. |
+| Protecting tests | `tests/provider-contract-chat-completions.test.js` (Claude `.../v1/` and sibling `.../chat/completions` trailing-slash normalization). |
+| Validation | 2026-12-18: root and `tests/` lint, `check:server-types`, 7 focused unit suites (468/468), `request-errors.e2e.js` (14/14, Node.js). |
+| Rollback path | Remove the marked `trimTrailingSlash(apiUrl)` calls and `normalizedApiUrl` local in `chat-completions.js` to restore direct string concatenation. No saved data changes. |
+| Last reviewed | 2026-12-18, `fix/streaming-error-and-proxy-slash`. |
+| Owner | Provider connections integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

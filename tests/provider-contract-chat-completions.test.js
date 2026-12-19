@@ -40,6 +40,7 @@ const OPENAI_STREAM_CHUNKS = [
 ];
 
 const CLAUDE_STREAM_CHUNKS = [
+    'event: message_start\ndata: {"type":"message_start","message":{"id":"msg-s1","type":"message","role":"assistant","content":[]}}\n\n',
     'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"chunk-1-"}}\n\n',
     'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"chunk-2"}}\n\n',
     'event: message_stop\ndata: {"type":"message_stop"}\n\n',
@@ -887,7 +888,7 @@ describe('Chat Completion provider contract matrix', () => {
                 buildGeneratePayload(row, upstream.url, { stream: true }),
             );
             expect(clientResult.status).toBe(200);
-            expect(clientResult.firstChunk).toContain('chunk-1-');
+            expect(clientResult.firstChunk).toContain(row.streamTransform === 'chat-sse' ? 'chunk-1-' : row.streamChunks[0]);
 
             const generationReq = upstream.requests.find(req => req.pathname === row.expectedPath(true));
             expect(generationReq).toBeDefined();
@@ -1022,6 +1023,90 @@ describe('Chat Completion provider contract matrix', () => {
             expect(response.status).toBe(200);
             expect(upstream.requests).toHaveLength(1);
             expect(upstream.requests[0].jsonBody.cache_prompt).toBe(true);
+        });
+
+        test('Claude reverse_proxy strips trailing slash before appending /messages', async () => {
+            upstream.replyJson(200, {
+                id: 'msg-claude-proxy',
+                type: 'message',
+                role: 'assistant',
+                content: [{ type: 'text', text: 'reply-claude-proxy' }],
+            });
+
+            const response = await app.postJson(GENERATE_ROUTE, {
+                chat_completion_source: CHAT_COMPLETION_SOURCES.CLAUDE,
+                reverse_proxy: `${upstream.url}/v1/`,
+                proxy_password: 'claude-proxy-secret',
+                model: 'claude-sonnet-4-6',
+                messages: [{ role: 'user', content: USER_PROMPT }],
+                max_tokens: 64,
+                stream: false,
+            });
+
+            expect(response.status).toBe(200);
+            expect(upstream.requests).toHaveLength(1);
+            expect(upstream.requests[0].pathname).toBe('/v1/messages');
+        });
+
+        test.each([
+            [CHAT_COMPLETION_SOURCES.OPENAI, 'gpt-4o-mini'],
+            [CHAT_COMPLETION_SOURCES.MISTRALAI, 'mistral-large-latest'],
+            [CHAT_COMPLETION_SOURCES.DEEPSEEK, 'deepseek-chat'],
+            [CHAT_COMPLETION_SOURCES.XAI, 'grok-4'],
+            [CHAT_COMPLETION_SOURCES.MOONSHOT, 'kimi-k2-0711-preview'],
+            [CHAT_COMPLETION_SOURCES.ZAI, 'glm-4.5'],
+        ])('%s reverse_proxy strips trailing slash before appending /chat/completions', async (source, model) => {
+            upstream.replyJson(200, openAiReply(source));
+
+            const response = await app.postJson(GENERATE_ROUTE, {
+                chat_completion_source: source,
+                reverse_proxy: 'https://proxy.example.com/',
+                proxy_password: 'proxy-secret',
+                model,
+                messages: [{ role: 'user', content: USER_PROMPT }],
+                max_tokens: 64,
+                stream: false,
+            });
+
+            expect(response.status).toBe(200);
+            expect(upstream.requests).toHaveLength(1);
+            expect(upstream.requests[0].originalUrl).toBe('https://proxy.example.com/chat/completions');
+            expect(upstream.requests[0].pathname).toBe('/chat/completions');
+        });
+
+        test('Custom endpoint URL and OpenAI text completion reverse_proxy strip trailing slashes', async () => {
+            upstream.replyJson(200, openAiReply('custom-slash'));
+
+            const customResponse = await app.postJson(GENERATE_ROUTE, {
+                chat_completion_source: CHAT_COMPLETION_SOURCES.CUSTOM,
+                custom_url: `${upstream.url}/v1/`,
+                model: 'custom-contract-model',
+                messages: [{ role: 'user', content: USER_PROMPT }],
+                max_tokens: 64,
+                stream: false,
+            });
+
+            expect(customResponse.status).toBe(200);
+            expect(upstream.requests).toHaveLength(1);
+            expect(upstream.requests[0].pathname).toBe('/v1/chat/completions');
+
+            upstream.reset();
+            upstream.replyJson(200, { choices: [{ text: 'completion-reply' }] });
+
+            const textCompletionResponse = await app.postJson(GENERATE_ROUTE, {
+                chat_completion_source: CHAT_COMPLETION_SOURCES.OPENAI,
+                reverse_proxy: 'https://proxy.example.com/',
+                proxy_password: 'proxy-secret',
+                model: 'gpt-3.5-turbo-instruct',
+                messages: [{ role: 'user', content: USER_PROMPT }],
+                max_tokens: 64,
+                stream: false,
+            });
+
+            expect(textCompletionResponse.status).toBe(200);
+            expect(upstream.requests).toHaveLength(1);
+            expect(upstream.requests[0].originalUrl).toBe('https://proxy.example.com/completions');
+            expect(upstream.requests[0].pathname).toBe('/completions');
         });
 
         test.each([

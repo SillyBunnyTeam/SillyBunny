@@ -23,6 +23,7 @@ import { BIAS_CACHE, createNewLogitBiasEntry, displayLogitBias, getLogitBiasList
 import { SECRET_KEYS, secret_state, writeSecret } from './secrets.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
 import { createFailedResponseError, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
+import { isProviderErrorPayload } from './sillybunny-provider-message.js';
 
 const default_preamble = '[ Style: chat, complex, sensory, visceral ]';
 const default_order = [1, 5, 0, 2, 3, 4];
@@ -766,7 +767,8 @@ function tryParseStreamingError(response, decoded) {
             return reported;
         }
 
-        if (data.message || data.error) {
+        // SillyBunny: ignore non-error payloads whose `message` is an object.
+        if (isProviderErrorPayload(data)) {
             showRequestError({ title: 'NovelAI API', status: getFailureStatus(response), statusText: response.statusText, body: data });
             reported = true;
             throw new Error(data);

@@ -3,7 +3,7 @@
  */
 import { describe, expect, jest, test } from '@jest/globals';
 
-import { extractProviderMessage } from '../public/scripts/sillybunny-provider-message.js';
+import { extractProviderMessage, isProviderErrorPayload } from '../public/scripts/sillybunny-provider-message.js';
 await jest.unstable_mockModule('../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, ''),
 }));
@@ -60,6 +60,35 @@ describe('extractProviderMessage', () => {
 
     test('stops at deeply nested bodies', () => {
         expect(extractProviderMessage({ error: { error: { error: { error: { error: { message: 'deep' } } } } } })).toBe('');
+    });
+});
+
+describe('isProviderErrorPayload', () => {
+    test.each([
+        ['Anthropic message_start frame', { type: 'message_start', message: { id: 'msg_01', type: 'message', role: 'assistant', content: [] } }],
+        ['Ollama streaming chunk object', { model: 'llama3', message: { role: 'assistant', content: 'hi' }, done: false }],
+        ['empty detail object', { detail: {} }],
+        ['empty detail array', { detail: [] }],
+        ['whitespace detail string', { detail: '   ' }],
+        ['whitespace message string', { message: '   ' }],
+        ['OpenAI streaming delta', { id: 'cmpl-1', choices: [{ delta: { content: 'hi' } }] }],
+        ['null', null],
+        ['primitive string', 'error'],
+    ])('returns false for %s', (_name, payload) => {
+        expect(isProviderErrorPayload(payload)).toBe(false);
+    });
+
+    test.each([
+        ['Anthropic error event', { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }],
+        ['empty error object', { error: {} }],
+        ['plain string error', { error: 'Provider unavailable' }],
+        ['non-empty message string', { message: 'Model is loading' }],
+        ['non-empty detail string', { detail: 'Not authenticated' }],
+        ['non-empty FastAPI detail array', { detail: [{ msg: 'Field required' }] }],
+        ['non-empty detail object', { detail: { error: { message: 'Quota exceeded' } } }],
+        ['Gemini array error payload', [{ error: { message: 'API key not valid' } }]],
+    ])('returns true for %s', (_name, payload) => {
+        expect(isProviderErrorPayload(payload)).toBe(true);
     });
 });
 
