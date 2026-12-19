@@ -37,9 +37,17 @@ async function started(descriptors) {
     const base = recordCalls(server.adapter());
     let release = null;
     let arrived = null;
+    let releaseChatCreate = null;
+    let chatCreateArrived = null;
     const adapter = {
         ...base,
         async fetchJson(path, body, options) {
+            if (path === '/chat/create' && releaseChatCreate === false) {
+                await new Promise((resolve) => {
+                    releaseChatCreate = resolve;
+                    chatCreateArrived();
+                });
+            }
             const answer = await base.fetchJson(path, body, options);
             if (path === '/list' && release === false) {
                 await new Promise((resolve) => {
@@ -62,6 +70,13 @@ async function started(descriptors) {
                 arrived = resolve;
             });
         },
+        holdNextChatCreate() {
+            releaseChatCreate = false;
+            return new Promise((resolve) => {
+                chatCreateArrived = resolve;
+            });
+        },
+        releaseChatCreate: () => typeof releaseChatCreate === 'function' ? releaseChatCreate() : undefined,
         release: () => release(),
     };
 }
@@ -118,6 +133,61 @@ describe('the answer of a list that was asked for before the page learned of a c
 });
 
 describe('the answer of a list that was asked for before the page made or deleted a chat in a conversation that it knew', () => {
+    test('keeps a locally created chat while its create request has not reached the server', async () => {
+        const list = await started([DIRECT]);
+        const createStarted = list.holdNextChatCreate();
+
+        try {
+            const { address } = data.createChat(DIRECT.id, { name: 'New chat', activate: true });
+            data.commitChat(address, draft => {
+                draft.messages.push(line('sent-4', 'a message to the new chat', { minute: 10, user: true }));
+            });
+            await createStarted;
+
+            const held = list.holdNextList();
+            const lateRefresh = data.refresh();
+            await held;
+            list.release();
+            await lateRefresh;
+
+            expect(data.get(DIRECT.id).chats.map(entry => entry.id)).toContain(address.chatId);
+            expect(data.chat(address)?.messages.map(message => message.id)).toEqual(['sent-4']);
+
+            list.releaseChatCreate();
+            await data.flush();
+            expect(loadStoredChat(server.user, DIRECT.id, address.chatId).slice(1).map(message => message.id)).toEqual(['sent-4']);
+        } finally {
+            list.releaseChatCreate();
+        }
+    });
+
+    test('keeps a locally created chat when its older list answer arrives after the create succeeds', async () => {
+        const list = await started([DIRECT]);
+        const createStarted = list.holdNextChatCreate();
+
+        try {
+            const { address } = data.createChat(DIRECT.id, { name: 'New chat', activate: true });
+            data.commitChat(address, draft => {
+                draft.messages.push(line('sent-5', 'a message to the new chat', { minute: 10, user: true }));
+            });
+            await createStarted;
+
+            const held = list.holdNextList();
+            const lateRefresh = data.refresh();
+            await held;
+            list.releaseChatCreate();
+            await data.flush();
+            list.release();
+            await lateRefresh;
+
+            expect(data.get(DIRECT.id).chats.map(entry => entry.id)).toContain(address.chatId);
+            expect(data.chat(address)?.messages.map(message => message.id)).toEqual(['sent-5']);
+            expect(loadStoredChat(server.user, DIRECT.id, address.chatId).slice(1).map(message => message.id)).toEqual(['sent-5']);
+        } finally {
+            list.releaseChatCreate();
+        }
+    });
+
     test('keeps the chat, its place as the active chat and its message, and announces no removal of it', async () => {
         const list = await started([DIRECT]);
         const held = list.holdNextList();
