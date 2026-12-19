@@ -1,6 +1,6 @@
 # UI hot paths, long lists and containment
 
-**Read this when you change:** `public/scripts/sillybunny-motion.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/browser-fixes.js`, `public/scripts/sillybunny-editor/session.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-editor/lazy-image.js`, `public/scripts/sillybunny-editor/page-motion.js`, `public/scripts/sillybunny-extension-actions.js`, `public/scripts/sillybunny-home/assistant-picker.js`, `public/css/**`, `public/style.css`.
+**Read this when you change:** `public/scripts/sillybunny-motion.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/browser-fixes.js`, `public/scripts/sillybunny-editor/session.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-editor/lazy-image.js`, `public/scripts/sillybunny-editor/page-motion.js`, `public/scripts/sillybunny-extension-actions.js`, `public/scripts/sillybunny-home/assistant-picker.js`, `public/css/**`, `public/style.css`.
 
 ## Layout reads in hot paths
 
@@ -16,9 +16,9 @@
 
 ## A size container whose width animates
 
-- **Rule:** An element that animates its width is no size container (`container-type`) while it does. The list shell marks its root `data-sliding` for a slide, and `sillybunny-editor-shell.css` drops the sidebar's container type for that time.
-- **Why:** Firefox restyles every descendant of a size container in each frame in which its width changes, also when no rule queries it, so a long list drops frames. Blink does not.
-- **Guard:** `tests/e2e/lists/list-editor-slide-work.e2e.js` (container type of the sidebar in the open and the close slide; Chromium, Firefox, WebKit), `tests/unit/lists/sillybunny-list-editor.test.js` (`sliding mark`)
+- **Rule:** An element whose width animates is no size container (`container-type`) while it moves, and each rule that queries it has a twin for that time. In the list shell, `data-sliding` turns the sidebar's container off and the twins on.
+- **Why:** Firefox restyles every descendant of a size container in each frame in which its width changes, queried or not, so a long list drops frames. Without a twin, narrow rows wrap.
+- **Guard:** partial: `tests/unit/lists/list-sidebar-slide-rules.test.js` (a twin for each sidebar rule), `tests/e2e/lists/list-editor-slide-work.e2e.js` (container and row form), `tests/unit/lists/sillybunny-list-editor.test.js` (`sliding mark`); no test finds another container whose width animates.
 
 ## No permanent pollers
 
