@@ -136,6 +136,9 @@ export function createDraftStore({ account, storage = () => globalThis.sessionSt
     }
 
     return {
+        /** @returns {Draft[]} All drafts, in a copy that the caller can go through while it sets and removes them. */
+        list: () => [...load()],
+
         /**
          * @param {string} kind
          * @param {string} chat

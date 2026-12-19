@@ -459,6 +459,77 @@ describe('an unsaved message edit', () => {
     });
 });
 
+describe('a chat that is deleted or renamed', () => {
+    async function leaveDraftsInChatA() {
+        await openChat('Chat A');
+        type('typed in A');
+        await messageEdit(0);
+        type('edited in A', editor());
+        box().value = '';
+        await openChat('Chat B');
+        messageEdit.mockClear();
+    }
+
+    test('leaves no draft for a chat that takes its name', async () => {
+        await leaveDraftsInChatA();
+
+        await emit('CHAT_DELETED', 'Chat A');
+
+        expect(storedDrafts()).toEqual([]);
+    });
+
+    test('leaves no draft when its character is deleted', async () => {
+        await leaveDraftsInChatA();
+
+        await emit('CHARACTER_DELETED', { id: 0, character: { avatar: 'Reisen.png' } });
+
+        expect(storedDrafts()).toEqual([]);
+    });
+
+    test('leaves the drafts of the other chats alone: one of a group, and one of another character', async () => {
+        const entries = ['group:7:Chat A', 'character:Tewi.png:Chat C'].map(chat => ({ kind: 'composer', chat, text: 'kept' }));
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, account: 'user-a', entries }));
+        await reload();
+        await openChat('Chat B');
+
+        await emit('CHAT_DELETED', 'Chat A');
+        await emit('CHARACTER_DELETED', { id: 0, character: { avatar: 'Reisen.png' } });
+        expect(storedDrafts().map(([, chat]) => chat)).toEqual(['Chat A', 'Chat C']);
+
+        await emit('GROUP_CHAT_DELETED', 'Chat A');
+        expect(storedDrafts().map(([, chat]) => chat)).toEqual(['Chat C']);
+    });
+
+    test('takes its drafts to the new name, and the open chat has them back', async () => {
+        await openChat('Chat A');
+        type('typed in A');
+        await reload();
+        await openChat('Chat A');
+        await messageEdit(0);
+        type('edited in A', editor());
+        messageEdit.mockClear();
+
+        // The rename loads the open chat again under its new name, and then sends the event.
+        await openChat('Renamed');
+        await emit('CHAT_RENAMED', { avatarId: 'Reisen.png', groupId: null, oldFileName: 'Chat A.jsonl', newFileName: 'Renamed.jsonl' });
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(box().value).toBe('typed in A');
+        expect(messageEdit.mock.calls).toEqual([[0, { draftText: 'edited in A' }]]);
+        expect(storedDrafts()).toEqual([['composer', 'Renamed', 'typed in A'], ['edit', 'Renamed', 'edited in A']]);
+    });
+
+    test('takes its drafts along when its character is renamed, which gives the character another avatar file', async () => {
+        await leaveDraftsInChatA();
+
+        await emit('CHARACTER_RENAMED', 'Reisen.png', 'Udonge.png');
+
+        await openChat('Chat A', { avatar: 'Udonge.png' });
+        expect(box().value).toBe('typed in A');
+        expect(messageEdit.mock.calls).toEqual([[0, { draftText: 'edited in A' }]]);
+    });
+});
+
 describe('the page', () => {
     test('writes at once when it hides, because a hidden page can be discarded without another event', async () => {
         await openChat('Chat A');

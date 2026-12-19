@@ -56,7 +56,7 @@ let started = false;
 /** Counts the restores, so that one that waits for older messages stops when a chat opens. */
 let restoreRun = 0;
 
-/** @returns {string} The key of the chat on screen. A chat that is made later can have the key of one that was deleted. */
+/** @returns {string} The key of the chat on screen. Another chat can get it after a delete or a rename, so those move the drafts. */
 function getChatKey() {
     const chatId = isTemporaryChat() ? '' : getCurrentChatId();
     return chatId ? getCommitChatKey({ avatar: characters[this_chid]?.avatar, group: selected_group }, chatId) : '';
@@ -228,6 +228,39 @@ function onChatChanged() {
     restoreEdit(owner, ++restoreRun).catch(error => console.error('Could not restore the message edit.', error));
 }
 
+/**
+ * Follows the chats that get another key or are gone.
+ * @param {(chat: string) => string} rename Gives the key that a chat has now, empty when the chat is gone.
+ */
+function rekeyDrafts(rename) {
+    for (const { kind, chat, ...fields } of store.list()) {
+        const key = rename(chat);
+        if (key === chat) {
+            continue;
+        }
+        if (key) {
+            store.set(kind, key, fields);
+        }
+        store.remove(kind, chat);
+    }
+    owner = owner && rename(owner);
+    boxChat = boxChat && rename(boxChat);
+}
+
+const dropDrafts = isGone => rekeyDrafts(chat => (isGone(chat) ? '' : chat));
+
+function onChatRenamed({ avatarId, groupId, oldFileName, newFileName }) {
+    const keyOf = file => getCommitChatKey({ avatar: avatarId, group: groupId }, file.replace(/\.jsonl$/, ''));
+    rekeyDrafts(chat => (chat === keyOf(oldFileName) ? keyOf(newFileName) : chat));
+    // The rename of the open chat opened it again before this event, so its drafts come back here.
+    onChatChanged();
+}
+
+function onCharacterRenamed(oldAvatar, newAvatar) {
+    const [oldKey, newKey] = [oldAvatar, newAvatar].map(avatar => getCommitChatKey({ avatar }, ''));
+    rekeyDrafts(chat => (chat.startsWith(oldKey) ? newKey + chat.slice(oldKey.length) : chat));
+}
+
 function onInput({ target }) {
     if (!(target instanceof HTMLTextAreaElement)) {
         return;
@@ -272,4 +305,10 @@ function listen() {
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
     eventSource.on(event_types.MESSAGE_UPDATED, settleEditAfterUpdate);
     eventSource.on(event_types.MESSAGE_DELETED, settleEditAfterDelete);
+    eventSource.on(event_types.CHAT_RENAMED, onChatRenamed);
+    eventSource.on(event_types.CHARACTER_RENAMED, onCharacterRenamed);
+    // These two events give only the file name, so the drafts of every chat with that name go.
+    eventSource.on(event_types.CHAT_DELETED, file => dropDrafts(chat => chat.startsWith('character:') && chat.endsWith(`:${file}`)));
+    eventSource.on(event_types.GROUP_CHAT_DELETED, file => dropDrafts(chat => chat.startsWith('group:') && chat.endsWith(`:${file}`)));
+    eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => dropDrafts(chat => chat.startsWith(getCommitChatKey({ avatar: character.avatar }, ''))));
 }
