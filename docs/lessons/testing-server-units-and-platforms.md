@@ -46,9 +46,9 @@
 
 ## A temporary repository ignores the user's git configuration
 
-- **Rule:** A test that commits in a temporary repository runs `git` with `isolatedGitEnv()`, which sets `GIT_CONFIG_GLOBAL` to the null device and `GIT_CONFIG_NOSYSTEM`.
-- **Why:** A developer's hooks and signing settings then cannot change the result.
-- **Guard:** the scan in `tests/unit/ci/isolated-git-env.test.js`.
+- **Rule:** A test that commits in a temporary repository runs `git` with `isolatedGitEnv()`, which sets `GIT_CONFIG_GLOBAL` to `/dev/null` and `GIT_CONFIG_NOSYSTEM`. A test that runs on Windows and sets `GIT_CONFIG_GLOBAL` itself gives `/dev/null` or an empty file, not `os.devNull`.
+- **Why:** A developer's hooks and signing settings then cannot change the result. Git for Windows cannot open `os.devNull` (`\\.\nul`) as a config file, so `git init` and `git commit` stop with an error.
+- **Guard:** partial: the scan in `tests/unit/ci/isolated-git-env.test.js`, which does not look for `os.devNull`.
 
 ## CRLF fixtures in a temporary repository
 
