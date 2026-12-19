@@ -18,14 +18,15 @@ import { animateListChange, prefersReducedMotion, stopMotion } from './sillybunn
 import { getFolders, getFolderId, setFolder, setFolderExpanded, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { rememberOpenedEntity } from './sillybunny-auto-load.js';
 import { buildGroupMemberIndex, resolveGroupRowData as resolveSharedGroupRowData } from './sillybunny-character-list-state.js';
+import { substituteNameMacros } from './sillybunny-name-macros.js';
 
 export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
-    { href: 'css/sillybunny-character-list.css?v=a32c503980', id: 'deferred-character-list-css' },
+    { href: 'css/sillybunny-character-list.css?v=fcfbdb1d85', id: 'deferred-character-list-css' },
 ]);
 const DEFAULT_BATCH_SIZE = 50;
 export const CHARACTER_LIST_MAX_MOUNTED_ROWS = 60;
@@ -100,9 +101,10 @@ function run(action) {
     Promise.resolve().then(action).catch(error => globalThis.toastr?.error(error?.message ?? String(error)));
 }
 
-function actionButton(label, glyph, action) {
+function actionButton(label, glyph, action, { menu = false } = {}) {
     const button = node('button', 'ds-entity-row__button');
     button.type = 'button';
+    if (menu) button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-label', label);
     button.title = label;
     button.append(icon(glyph));
@@ -341,7 +343,7 @@ function normalizeEntry(entity, view, dataModules, memberIndex = null) {
         data,
         label,
         auxText: textValue(valueFrom(data, item, 'auxFieldValue', 'characterVersion')),
-        notesText: textValue(valueFrom(data, item, 'creatorNotes', 'description')),
+        notesText: substituteNameMacros(textValue(valueFrom(data, item, 'creatorNotes', 'description')), { char: label, user: textValue(dataModules.script.name1) }),
         avatarFileText: textValue(valueFrom(data, item, 'avatarFileName', 'avatar')),
         showAvatar: Boolean(valueFrom(data, item, 'showCardAvatarUrls')),
         favorite: isFavorite(valueFrom(data, item, 'favorite', 'fav')),
@@ -428,7 +430,7 @@ function createRowEntry(entry, actionHandlers) {
         activation: 'activate',
         suffix: [
             actionButton(t`Edit`, 'pen', () => actionHandlers.edit(rowEntry(row))),
-            actionButton(t`Actions for ${entry.label}`, 'ellipsis-vertical', trigger => actionHandlers.menu(trigger, rowEntry(row))),
+            actionButton(t`Actions for ${entry.label}`, 'ellipsis-vertical', trigger => actionHandlers.menu(trigger, rowEntry(row)), { menu: true }),
         ],
     });
     ({ row } = factory);
@@ -452,7 +454,8 @@ function applySetPosition(row, setSizeText, posInSet) {
 
 function updateRow(row, entry, dependencies, visible, setSizeText) {
     const factory = rowFactories.get(row);
-    if (entry.kind !== 'hidden') applySetPosition(row, setSizeText, entry.posInSet);
+    // A folder row is a button, and a button takes no place in a set.
+    if (entry.kind !== 'hidden' && entry.kind !== 'folder') applySetPosition(row, setSizeText, entry.posInSet);
     if (entry.kind === 'folder') {
         const signature = `${entry.folder?.id ?? ''}\u001f${entry.folder?.name ?? ''}\u001f${entry.folder?.color ?? ''}\u001f${entry.countLabel ?? ''}\u001f${entry.expanded ? 1 : 0}\u001f${entry.temporaryExpansion ? 1 : 0}\u001f${entry.inert ? 1 : 0}`;
         if (rowPresentations.get(row) !== signature) {
@@ -787,7 +790,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         return changed;
     };
 
-    const menu = (trigger, title, sections) => openActionMenu({ trigger, title, sections, onClose: () => trigger.setAttribute('aria-expanded', 'false') });
+    const menu = (trigger, title, sections, how = {}) => openActionMenu({ trigger, title, sections, ...how });
     function refresh() {
         if (suppressedStateRenders || destroyed) return;
         return dataModules.script.printCharacters(false);
@@ -1219,6 +1222,10 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             // order, which leaves out the members of a collapsed folder and follows each folder's own grouping.
             getRangeKeys: () => currentPageRows.filter(entry => entry.kind === 'entity').map(entry => entry.key),
             canEnter: () => !bulkBusy && state.selectableKeys.length > 0,
+            openRowMenu: (row, how) => {
+                const entry = rowEntry(row);
+                if (entry) openRowMenu(how.trigger, entry, how);
+            },
             actions,
             onChange: decorateSelection,
             onExit: () => {
@@ -1282,12 +1289,11 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         menu(trigger, t`Sort`, [{ items: sortItems }, { title: t`View`, items: viewItems }]);
     }
 
-    /** The Search toggle and the sort button show that the list is not in its default order or view. */
+    /** The sort button shows that the list is not in its default order or view. */
     function syncSortState() {
         const sort = dataModules.state.getListSort?.(state.view) ?? {};
         const altered = sort.field !== 'name' || sort.order !== 'asc' || (sort.rule ?? null) !== null || Boolean(power_user.charListGrid);
         sortButton.setAttribute('aria-pressed', String(altered));
-        header?.setPressed('search', altered);
     }
 
     function openListMenu(trigger) {
@@ -1339,7 +1345,9 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         if (action === 'delete' && typeof groups.deleteGroupById === 'function') await groups.deleteGroupById(id);
     }
 
-    function openRowMenu(trigger, entry) {
+    function openRowMenu(trigger, entry, how = {}) {
+        const row = trigger.closest('.character_select, .group_select');
+        const select = row ? selection.menuItem(row) : null;
         const favorite = entry.favorite;
         const favoriteItem = makeMenuItem(t`Favorites`, 'star', () => entry.kind === 'group'
             ? groupAction(entry, 'favorite')
@@ -1351,7 +1359,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 makeMenuItem(t`Convert to Persona`, 'user', () => characterAction(entry, 'persona')),
                 makeMenuItem(t`Delete`, 'trash', () => characterAction(entry, 'delete'), { danger: true }),
             ];
-        menu(trigger, entry.label, [{ items: [favoriteItem] }, { items: actionItems }]);
+        menu(trigger, entry.label, [...(select ? [{ items: [select] }] : []), { items: [favoriteItem] }, { items: actionItems }], how);
     }
 
     function createHeader() {

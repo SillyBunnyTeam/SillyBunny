@@ -15,6 +15,17 @@ export function isPathInside(parentPath, candidatePath, { allowEqual = false } =
 }
 
 /**
+ * Tells whether a file name holds a character that separates path segments on a platform.
+ * A backslash separates segments only on Windows; elsewhere it is an ordinary character of a file name.
+ * @param {string} name File or folder name
+ * @param {NodeJS.Platform} [platform] Platform to judge by
+ * @returns {boolean} True if the name would be read as more than one path segment
+ */
+export function hasPathSeparator(name, platform = process.platform) {
+    return name.includes('/') || (platform === 'win32' && name.includes('\\'));
+}
+
+/**
  * Resolves a path to its canonical spelling (the long name on Windows 8.3 short
  * paths). Native realpath fails with EISDIR on Windows volumes that the Mount
  * Manager does not know (RAM disks, some encrypted and network mounts), where the

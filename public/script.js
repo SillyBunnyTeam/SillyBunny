@@ -44,7 +44,7 @@ import {
 import { shouldRestoreTextGenStatusOnStartup } from './scripts/textgen-startup-status.js';
 import { normalizeCharacterChatName, resolveCharacterChatNameForLoad } from './scripts/character-chat-resolver.js';
 // SillyBunny: avoid programmatic text-field focus on touch devices so navigation does not open the soft keyboard.
-import { avoidsAutoTextFocus, focusForTyping, isCoarseTouchDevice } from './scripts/sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, createFieldFocusWatch, focusForTyping, isCoarseTouchDevice } from './scripts/sillybunny-editor/touch-focus.js';
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 import { getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
@@ -279,7 +279,7 @@ import { markdownExclusionExt } from './scripts/showdown-exclusion.js';
 import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
 // SillyBunny: markdown-it renders chat Markdown unless the user picks Showdown.
 import { MARKDOWN_ENGINES, createMarkdownItConverter, normalizeMarkdownEngine } from './scripts/markdown-engine.js';
-import { NOTE_MODULE_NAME, getAuthorsNoteDepth, getAuthorsNotePosition, getAuthorsNoteRole, initAuthorsNote, setFloatingPrompt, shouldWIAddPrompt } from './scripts/authors-note.js';
+import { initAuthorsNote, setFloatingPrompt, setNotePersonaDescription, shouldWIAddPrompt } from './scripts/authors-note.js';
 import { registerPromptManagerMigration } from './scripts/PromptManager.js';
 import { getRegexedString, hasApplicableRegexScripts, regex_placement } from './scripts/extensions/regex/engine.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from './scripts/extensions/in-chat-agents/regex-scripts.js';
@@ -338,7 +338,7 @@ import { initScrapers } from './scripts/scrapers.js';
 import { initCustomSelectedSamplers, validateDisabledSamplers } from './scripts/samplerSelect.js';
 import { DragAndDropHandler } from './scripts/dragdrop.js';
 import { INTERACTABLE_CONTROL_CLASS, initKeyboard } from './scripts/keyboard.js';
-import { loadStylesheetAsync, initDynamicStyles } from './scripts/dynamic-styles.js';
+import { loadStylesheetAsync, initDynamicStyles } from './scripts/dynamic-styles.js'; // SillyBunny: loadStylesheetAsync loads the stylesheet of a panel that is built on first use
 import { initInputMarkdown } from './scripts/input-md-formatting.js';
 import { AbortReason } from './scripts/util/AbortReason.js';
 import { initSystemPrompts } from './scripts/sysprompt.js';
@@ -632,6 +632,8 @@ let chatSavePromise = null;
 let chatSaveQueue = Promise.resolve();
 const queuedChatIntegrityByFile = new Map();
 let chatGeneration = 0;
+// SillyBunny: tells whether the user focused a field since the current chat load began; the end of the load leaves it there.
+const userFocusedFieldDuringLoad = createFieldFocusWatch(document, () => chatGeneration);
 let chatSaveActivityCount = 0;
 let importFlashTimeout;
 export let isChatSaving = false;
@@ -738,6 +740,8 @@ let pendingChatMessageResizeViewportRefreshFrame = 0;
 let chatMessageResizeDeliveryViewportState = null;
 
 let dialogueResolve = null;
+// SillyBunny: the control that had the focus when the legacy popup opened, which gets it back when the popup closes.
+let dialogueOpener = null;
 let dialogueCloseStop = false;
 /** @type {ChatMetadata} */
 export let chat_metadata = {};
@@ -3033,8 +3037,21 @@ function getRenderedChatMessageWindow() {
     };
 }
 
+// SillyBunny: the transcript is a feed, which owns articles only, so each history window control stands in an article of its own.
+// `display: contents` leaves the control the flex item of #chat that the stylesheet sizes and orders.
+const CHAT_HISTORY_WINDOW_CONTROL_HOST_CLASS = 'sb-history-window-control';
+
+function chatHistoryWindowControlHost(control) {
+    return control?.closest(`.${CHAT_HISTORY_WINDOW_CONTROL_HOST_CLASS}`) ?? control ?? null;
+}
+
+function removeChatHistoryWindowControl(id) {
+    chatHistoryWindowControlHost(document.getElementById(id))?.remove();
+}
+
 function removeChatHistoryWindowControls() {
-    $(CHAT_HISTORY_WINDOW_CONTROL_SELECTOR).remove();
+    removeChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID);
+    removeChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID);
 }
 
 function ensureChatHistoryWindowControl(id, label, appendMethod) {
@@ -3042,11 +3059,15 @@ function ensureChatHistoryWindowControl(id, label, appendMethod) {
         return;
     }
 
-    if (appendMethod === 'prepend') {
-        chatElement.prepend(`<div id="${id}">${label}</div>`);
-    } else {
-        chatElement.append(`<div id="${id}">${label}</div>`);
-    }
+    const host = document.createElement('div');
+    host.className = CHAT_HISTORY_WINDOW_CONTROL_HOST_CLASS;
+    host.setAttribute('role', 'article');
+    host.style.display = 'contents';
+    const control = document.createElement('div');
+    control.id = id;
+    control.textContent = label;
+    host.append(control);
+    chatElement[appendMethod](host);
 }
 
 function syncRenderedChatLastMessageClass() {
@@ -3068,13 +3089,13 @@ function syncChatHistoryWindowControls() {
     if (Number.isInteger(firstMessageId) && firstMessageId > 0) {
         ensureChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID, 'Show more messages', 'prepend');
     } else {
-        $(`#${CHAT_HISTORY_OLDER_BUTTON_ID}`).remove();
+        removeChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID);
     }
 
     if (Number.isInteger(lastMessageId) && lastMessageId < getLastMessageId()) {
         ensureChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID, 'Show newer messages', 'append');
     } else {
-        $(`#${CHAT_HISTORY_NEWER_BUTTON_ID}`).remove();
+        removeChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID);
     }
 }
 
@@ -3252,7 +3273,7 @@ export async function showMoreMessages(messagesToLoad = null) {
         const messages = chat.slice(firstId, messageId);
         const transaction = createChatRenderTransaction(messages, firstId);
         const insertionReference = showMoreButtonElement instanceof HTMLElement
-            ? showMoreButtonElement.nextSibling
+            ? chatHistoryWindowControlHost(showMoreButtonElement).nextSibling
             : chatElement[0]?.firstChild ?? null;
         const anchor = captureVisibleChatMessageAnchor();
         const shouldPreserveScroll = Boolean(anchor);
@@ -3283,7 +3304,7 @@ export async function showMoreMessages(messagesToLoad = null) {
         refreshSwipeButtons();
 
         if (firstId === 0) {
-            showMoreButton.remove();
+            removeChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID);
         } else if (showMoreButtonElement instanceof HTMLElement) {
             showMoreButtonElement.removeAttribute('aria-busy');
         }
@@ -3338,7 +3359,7 @@ export async function showNewerMessages(messagesToLoad = null) {
             showNewerButtonElement.setAttribute('aria-busy', 'true');
         }
 
-        showNewerButton.remove();
+        removeChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID);
 
         const renderedMessageIds = await renderRedisplayChatMessages({ messages, startIndex: firstId, isCurrent: transaction.canRender });
         if (!transaction.isCurrent()) return;
@@ -3795,6 +3816,8 @@ export async function reloadCurrentChatUnsafe() {
     const targetChatId = getCurrentChatId();
     const targetChid = this_chid;
     const targetGroup = selected_group;
+    // SillyBunny: a group names its target by the group id; this_chid follows the member that speaks, and a stopped group turn clears it.
+    const isReloadCharacterChanged = () => !targetGroup && this_chid !== targetChid;
     // SillyBunny: cooperative bounded abort barrier if generation/streaming is active
     const hadActiveGeneration = shouldAbortReloadForActiveGeneration({
         isSendPressed: is_send_press,
@@ -3833,7 +3856,7 @@ export async function reloadCurrentChatUnsafe() {
             // SillyBunny: abort can yield to navigation; never save another chat under this target.
             if (
                 shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-                this_chid !== targetChid ||
+                isReloadCharacterChanged() ||
                 selected_group !== targetGroup
             ) {
                 console.warn('Chat target changed during generation abort. Discarding reload.');
@@ -3901,7 +3924,7 @@ export async function reloadCurrentChatUnsafe() {
     // SillyBunny: validate full target identity after flush and before any fetch or mutation
     if (
         shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-        this_chid !== targetChid ||
+        isReloadCharacterChanged() ||
         selected_group !== targetGroup
     ) {
         console.warn('Chat target changed during flush. Discarding reload.');
@@ -3966,7 +3989,7 @@ export async function reloadCurrentChatUnsafe() {
     // SillyBunny: validate that user is still on the same chat BEFORE mutating globals or clearing DOM
     if (
         shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-        this_chid !== targetChid ||
+        isReloadCharacterChanged() ||
         selected_group !== targetGroup
     ) {
         console.warn('Chat target changed during reload fetch. Discarding reload.');
@@ -6308,12 +6331,8 @@ function addPersonaDescriptionExtensionPrompt() {
     const promptPositions = [persona_description_positions.BOTTOM_AN, persona_description_positions.TOP_AN];
 
     if (promptPositions.includes(power_user.persona_description_position) && shouldWIAddPrompt) {
-        const originalAN = extension_prompts[NOTE_MODULE_NAME].value;
-        const ANWithDesc = power_user.persona_description_position === persona_description_positions.TOP_AN
-            ? `${power_user.persona_description}\n${originalAN}`
-            : `${originalAN}\n${power_user.persona_description}`;
-
-        setExtensionPrompt(NOTE_MODULE_NAME, ANWithDesc, getAuthorsNotePosition(), getAuthorsNoteDepth(), extension_settings.note.allowWIScan, getAuthorsNoteRole());
+        // SillyBunny: the note is composed from its parts, so a build that overlaps this one does not add the description to it twice.
+        setNotePersonaDescription(power_user.persona_description, power_user.persona_description_position === persona_description_positions.TOP_AN);
     }
 
     if (power_user.persona_description_position === persona_description_positions.AT_DEPTH) {
@@ -7393,6 +7412,7 @@ class StreamingProcessor {
                 if (!this.timeToFirstToken) {
                     this.timeToFirstToken = now - this.createdAt.getTime();
                 }
+                // SillyBunny: end the stream when #isCurrent() fails, not only when it is stopped or aborted: a stream whose run, chat, message or swipe has been replaced must not keep writing into the chat.
                 if (!this.#isCurrent()) {
                     this.setFirstSwipe(this.messageId);
                     this.isStopped = true;
@@ -7607,22 +7627,25 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
         let rawMaxContext = max_context;
         let adjustedHordeMaxLength = null;
         const shouldAdjustHordeContext = api === 'koboldhorde' && horde_settings.auto_adjust_context_length;
-        const shouldAdjustHordeResponse = api === 'koboldhorde' && !responseLengthCustomized && horde_settings.auto_adjust_response_length;
+        const shouldAdjustHordeResponse = api === 'koboldhorde' && horde_settings.auto_adjust_response_length;
         if (shouldAdjustHordeContext || shouldAdjustHordeResponse) {
+            // SillyBunny: an explicit length is lowered to the workers' cap as an omitted one is, because Horde refuses a request above it.
+            const hordeResponseLength = shouldAdjustHordeResponse && responseLengthCustomized ? responseLength : amount_gen;
             try {
-                const adjustedParams = await adjustHordeGenerationParams(max_context, amount_gen);
+                const adjustedParams = await adjustHordeGenerationParams(max_context, hordeResponseLength);
                 if (shouldAdjustHordeContext && Number.isFinite(adjustedParams?.maxContextLength)) {
                     rawMaxContext = adjustedParams.maxContextLength;
                 }
                 if (shouldAdjustHordeResponse && Number.isFinite(adjustedParams?.maxLength)) {
-                    adjustedHordeMaxLength = Math.max(Math.min(Number(amount_gen), adjustedParams.maxLength), MIN_LENGTH);
+                    adjustedHordeMaxLength = Math.max(Math.min(Number(hordeResponseLength), adjustedParams.maxLength), MIN_LENGTH);
                 }
             } catch (error) {
                 console.warn('[Horde] Could not read the workers, so the raw request keeps the configured lengths.', error);
             }
         }
         if (responseLengthCustomized) {
-            responseLengthOverride = TempResponseLength.save(api, responseLength);
+            // SillyBunny: save the response length that the Horde workers accept, so the request does not exceed their cap.
+            responseLengthOverride = TempResponseLength.save(api, adjustedHordeMaxLength ?? responseLength);
         }
         /** @type {object|any[]} */
         let generateData = {};
@@ -8221,7 +8244,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             jailbreak,
             charDepthPrompt,
             creatorNotes,
-        } = getCharacterCardFieldsLazy();
+        } = getCharacterCardFieldsLazy(); // SillyBunny: the lazy reader takes the place of upstream's getCharacterCardFields(), so a field that this turn does not read is not macro-substituted.
 
         // Depth prompt (character-specific A/N)
         removeDepthPrompts();
@@ -12658,14 +12681,16 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
         eventSource.emit(event_types.CHAT_LOADED, { detail: { id: this_chid, character: characters[this_chid] } });
 
         // Focus on the textarea if not already focused on a visible text input
+        // SillyBunny: a physical key that the user presses while the timer runs unlocks the touch policy. The timer must not then take the focus from what that key opened, so the policy counts as locked when it was locked at load or is locked now.
+        const touchLockedAtLoad = typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus();
         delay(debounce_timeout.short).then(() => {
             // SillyBunny: delayed chat autofocus must not steal shell navigation, restored list focus, or open the touch keyboard.
-            if ((typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || document.documentElement.dataset.sbSettingsOpen === 'true') return;
+            if (touchLockedAtLoad || (typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || document.documentElement.dataset.sbSettingsOpen === 'true') return;
             if ($(document.activeElement).is('input:visible, textarea:visible')) {
                 return;
             }
-            // SillyBunny: a menu keeps the focus it was opened with; moved to the message box, it would stop answering Escape and the arrow keys. The greeting picture button keeps it too: the viewer gives the focus back to it when it closes, and a load that ends later must not take it away.
-            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt')) return;
+            // SillyBunny: a menu keeps the focus it was opened with; moved to the message box, it would stop answering Escape and the arrow keys. The greeting picture button keeps it too: the viewer gives the focus back to it when it closes, and a load that ends later must not take it away. So does an open dialog: the textarea behind a modal cannot take the focus, and WebKit still drops the focus from the dialog to the document.
+            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt, dialog[open]')) return;
             $('#send_textarea').trigger('click').trigger('focus');
         });
         return true;
@@ -12698,7 +12723,8 @@ async function getTemporaryChat({ switchMenu = true } = {}) {
             chat.push(greeting);
         }
         await printMessages();
-        select_selected_character(this_chid, { switchMenu });
+        // SillyBunny: the end of the load keeps a field that the user focused during it.
+        select_selected_character(this_chid, { switchMenu, endOfLoad: true });
         await eventSource.emit(event_types.CHAT_CHANGED, (getCurrentChatId()));
 
         if (chat.length === 1) {
@@ -12707,14 +12733,16 @@ async function getTemporaryChat({ switchMenu = true } = {}) {
         }
         eventSource.emit(event_types.CHAT_LOADED, { detail: { id: this_chid, character: characters[this_chid] } });
 
+        // SillyBunny: a lock at load holds for the timer, as in getChat().
+        const touchLockedAtLoad = typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus();
         delay(debounce_timeout.short).then(() => {
             // SillyBunny: delayed temporary-chat autofocus must not steal shell navigation or open the touch keyboard.
-            if ((typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || !isTemporaryChat() || document.documentElement.dataset.sbSettingsOpen === 'true') return;
+            if (touchLockedAtLoad || (typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || !isTemporaryChat() || document.documentElement.dataset.sbSettingsOpen === 'true') return;
             if ($(document.activeElement).is('input:visible, textarea:visible')) {
                 return;
             }
             // SillyBunny: a menu keeps the focus it was opened with (see getChat()).
-            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt')) return;
+            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt, dialog[open]')) return;
             $('#send_textarea').trigger('click').trigger('focus');
         });
         return true;
@@ -12743,7 +12771,8 @@ async function getChatResult({ emitCreated = false, switchMenu = true } = {}) {
     }
     await loadItemizedPrompts(getCurrentChatId());
     await printMessages();
-    select_selected_character(this_chid, { switchMenu });
+    // SillyBunny: the end of the load keeps a field that the user focused during it.
+    select_selected_character(this_chid, { switchMenu, endOfLoad: true });
 
     await eventSource.emit(event_types.CHAT_CHANGED, (getCurrentChatId()));
     if (freshChat && emitCreated) await eventSource.emit(event_types.CHAT_CREATED);
@@ -12951,7 +12980,7 @@ export function changeMainAPI(api = null) {
 
     main_api = selectedVal;
     setOnlineStatus('no_connection');
-    setStatusCheckPending(false); // SillyBunny: the change handler has cancelled any check in flight, and a Chat Completion check that was superseded returns without ending its state.
+    stopStatusLoading(); // SillyBunny: the change handler has cancelled any check in flight, and a Chat Completion check that was superseded returns without ending its loading state. The new API starts its own check.
 
     if (main_api == 'koboldhorde') {
         setStatusCheckPending(true); // SillyBunny: the Horde check never calls `startStatusLoading`, but it ends in `resultCheckStatus`.
@@ -15487,8 +15516,13 @@ export function selectRightMenuWithAnimation(selectedMenuId) {
     });
 }
 
-function focusUiSurface(target) {
+// SillyBunny: `endOfLoad` marks the focus move that ends a chat load, which leaves a field alone that the user focused during the load.
+function focusUiSurface(target, { endOfLoad = false } = {}) {
     if (!(target instanceof HTMLElement)) {
+        return;
+    }
+
+    if (endOfLoad && userFocusedFieldDuringLoad()) {
         return;
     }
 
@@ -15498,10 +15532,45 @@ function focusUiSurface(target) {
     }
 
     window.requestAnimationFrame(() => {
+        if (endOfLoad && userFocusedFieldDuringLoad()) {
+            return;
+        }
         if (document.body.contains(target)) {
+            const origin = document.activeElement;
+            target.focus({ preventScroll: true });
+            focusWhenNotInert(target, origin);
+        }
+    });
+}
+
+// SillyBunny: an inert ancestor refuses a focus() (the settings body is inert while its stylesheet loads), so the surface stays
+// unfocused. Ask again when that ancestor is released, unless the focus has gone to a place of the user's choice since.
+function focusWhenNotInert(target, origin) {
+    const held = target.closest('[inert]');
+    if (!held || target.contains(document.activeElement)) {
+        return;
+    }
+
+    const watch = new MutationObserver(() => {
+        if (!target.isConnected) {
+            watch.disconnect();
+            return;
+        }
+
+        const stillHeld = target.closest('[inert]');
+        if (stillHeld) {
+            watch.disconnect();
+            watch.observe(stillHeld, { attributes: true, attributeFilter: ['inert'] });
+            return;
+        }
+
+        watch.disconnect();
+        const active = document.activeElement;
+        if (active === origin || active === document.body || active === null) {
             target.focus({ preventScroll: true });
         }
     });
+    watch.observe(held, { attributes: true, attributeFilter: ['inert'] });
 }
 
 function scheduleUiSurfaceFocus(target, delay = 0) {
@@ -15766,14 +15835,16 @@ export function select_rm_info(type, charId, previousCharId = null) {
 
 /**
  * Selects the right menu for displaying the character editor.
+ * SillyBunny: the editor of a selected character opens without the create defaults (`resetForm: false`), and `endOfLoad` reaches the focus step, so a field that the user focused during a chat load keeps the focus.
  * @param {string} chid Character array index
  * @param {object} [param1] Options for the switch
  * @param {boolean} [param1.switchMenu=true] Whether to switch the menu
+ * @param {boolean} [param1.endOfLoad=false] Whether the call ends a chat load
  */
-export function select_selected_character(chid, { switchMenu = true } = {}) {
+export function select_selected_character(chid, { switchMenu = true, endOfLoad = false } = {}) {
     //character select
     //console.log('select_selected_character() -- starting with input of -- ' + chid + ' (name:' + characters[chid].name + ')');
-    select_rm_create({ switchMenu, resetForm: false });
+    select_rm_create({ switchMenu, resetForm: false, endOfLoad });
     switchMenu && setMenuType('character_edit');
     $('#delete_button').css('display', 'flex');
     $('#export_button').css('display', 'flex');
@@ -15864,11 +15935,13 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
 
 /**
  * Selects the right menu for creating a new character.
+ * SillyBunny: `resetForm: false` keeps the fields of a selected character instead of the create defaults, and `endOfLoad` reaches the focus step, so a field that the user focused during a chat load keeps the focus.
  * @param {object} [options] Options for the switch
  * @param {boolean} [options.switchMenu=true] Whether to switch the menu
  * @param {boolean} [options.resetForm=true] Whether to reset the editor form to create defaults
+ * @param {boolean} [options.endOfLoad=false] Whether the call ends a chat load
  */
-function select_rm_create({ switchMenu = true, resetForm = true } = {}) {
+function select_rm_create({ switchMenu = true, resetForm = true, endOfLoad = false } = {}) {
     resetForm && switchMenu && setMenuType('create');
 
     //console.log('select_rm_Create() -- selected button: '+selected_button);
@@ -15890,7 +15963,7 @@ function select_rm_create({ switchMenu = true, resetForm = true } = {}) {
     $('#char_connections_button').hide();
 
     if (!resetForm) {
-        focusUiSurface(document.getElementById('right-nav-panel'));
+        focusUiSurface(document.getElementById('right-nav-panel'), { endOfLoad });
         return;
     }
 
@@ -16103,6 +16176,14 @@ export async function setCharacterSettingsOverrides() {
     await saveMetadata();
 }
 
+// SillyBunny: the popup's buttons are hidden when it closes, which drops the focus to the page, so the opener gets it back unless the caller moved it.
+function restoreDialogueFocus() {
+    const opener = dialogueOpener;
+    dialogueOpener = null;
+    const active = document.activeElement;
+    if (opener?.isConnected && (!active || active === document.body || document.getElementById('dialogue_popup')?.contains(active))) opener.focus({ preventScroll: true });
+}
+
 /**
  * Displays a blocking popup with a given text and type.
  * @param {JQuery<HTMLElement>|string|Element} text - Text to display in the popup.
@@ -16150,14 +16231,21 @@ export function callPopup(text, type, inputValue = '', { okButton, rows, wide, w
     $dialoguePopupCancel.css('display', '');
     $dialoguePopupOk.text(getOkButtonText());
     // SillyBunny: the legacy OK is the suggested action, and red only for the types that delete (the label falls back to Delete).
-    $dialoguePopupOk.toggleClass('is-destructive', !['text', 'char_not_selected', 'new_chat', 'confirm', 'input'].includes(popup_type));
+    const deletes = !['text', 'char_not_selected', 'new_chat', 'confirm', 'input'].includes(popup_type);
+    $dialoguePopupOk.toggleClass('is-destructive', deletes);
     $dialoguePopupInput.toggle(popup_type === 'input').val(inputValue).attr('rows', rows ?? 1);
     $dialoguePopupText.empty().append(text);
     $shadowPopup.css('display', 'block');
 
+    // SillyBunny: a popup that replaces another one keeps the first opener.
+    if (!$dialoguePopup[0].contains(document.activeElement)) dialogueOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
     // SillyBunny: avoid auto-opening the touch keyboard when legacy popups appear.
     if (popup_type == 'input' && !avoidsAutoTextFocus()) {
         $dialoguePopupInput.trigger('focus');
+    } else {
+        // SillyBunny: the focus goes into the popup, to Cancel when OK deletes (as in a destructive Alert), else to OK.
+        $(deletes ? '#dialogue_popup_cancel' : '#dialogue_popup_ok').get(0)?.focus({ preventScroll: true });
     }
 
     $shadowPopup.transition({
@@ -16709,12 +16797,14 @@ async function openCharacterWorldPopup() {
     const popup = new Popup(template, POPUP_TYPE.TEXT, '', {
         // SillyBunny: adopt both selects before the existing desktop Select2 initialization.
         ...lorebookSelectOptions(template[0], { character: true }),
+        // SillyBunny: the handlers bind in onOpening, so a pick made during the opening animation is saved.
+        onOpening: function () {
+            primarySelect.on('change', handlePrimaryWorldSelect);
+            extrasSelect.on('change', handleExtrasWorldSelect);
+        },
         // SillyBunny: Select2 stays in onOpen. The shared select row hides its container, so starting it late paints nothing.
         onOpen: function (popup) {
             const popupDialog = $(popup.dlg);
-
-            primarySelect.on('change', handlePrimaryWorldSelect);
-            extrasSelect.on('change', handleExtrasWorldSelect);
 
             // Not needed on mobile.
             if (!isMobile()) {
@@ -18650,6 +18740,8 @@ jQuery(async function () {
             $('#shadow_popup').css('display', 'none');
             $('#dialogue_popup').removeClass('large_dialogue_popup');
             $('#dialogue_popup').removeClass('wide_dialogue_popup');
+            // SillyBunny: give the focus back to the opener after the close animation hides the popup.
+            restoreDialogueFocus();
         }, animation_duration);
 
         if (dialogueResolve) {
@@ -18675,6 +18767,8 @@ jQuery(async function () {
             if (dialogueCloseStop) return;
             $('#shadow_popup').css('display', 'none');
             $('#dialogue_popup').removeClass('large_dialogue_popup');
+            // SillyBunny: give the focus back to the opener after the close animation hides the popup.
+            restoreDialogueFocus();
         }, animation_duration);
 
         popup_type = '';
@@ -18908,7 +19002,8 @@ jQuery(async function () {
                 // SillyBunny: deleting the current chat makes the new-chat action destructive.
                 const result = await Popup.show.confirm(t`Start new chat?`, await renderTemplateAsync('newChatConfirm'), {
                     okButton: t`Start`,
-                    onOpen: popup => {
+                    // SillyBunny: bound in onOpening, so a tick during the opening animation turns OK red at once.
+                    onOpening: popup => {
                         const checkbox = popup.dlg.querySelector('#del_chat_checkbox');
                         if (!(checkbox instanceof HTMLInputElement)) return;
                         const syncDestructiveState = () => {

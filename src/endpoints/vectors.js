@@ -151,11 +151,12 @@ async function getBatchVector(source, sourceSettings, texts, isQuery, directorie
             case 'ollama':
                 results.push(...await getOllamaBatchVector(batch, sourceSettings.apiUrl, sourceSettings.model, sourceSettings.keep, directories));
                 break;
+            // SillyBunny: map the batch, not all texts, so each batch adds only its own embeddings.
             case 'webllm':
-                results.push(...texts.map(x => sourceSettings.embeddings[x]));
+                results.push(...batch.map(x => sourceSettings.embeddings[x]));
                 break;
             case 'koboldcpp':
-                results.push(...texts.map(x => sourceSettings.embeddings[x]));
+                results.push(...batch.map(x => sourceSettings.embeddings[x]));
                 break;
             case 'chutes':
                 results.push(...await getOpenAIBatchVector(batch, source, directories, sourceSettings.model));

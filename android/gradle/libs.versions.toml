@@ -52,6 +52,16 @@ robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectr
 robolectric-annotations = { module = "org.robolectric:annotations", version.ref = "robolectric" }
 robolectric-shadowapi = { module = "org.robolectric:shadowapi", version.ref = "robolectric" }
 robolectric-shadows-framework = { module = "org.robolectric:shadows-framework", version.ref = "robolectric" }
+# The Android framework jars that Robolectric loads, one per SDK level that a test names in @Config(sdk = ...) or
+# gets by default (the targetSdk). The versions come from DefaultSdkProvider in robolectric-plugins for the
+# "robolectric" version above: a Robolectric upgrade or a new SDK level in a test changes this list. Without the
+# right jar, the unit tests fail at once with "Path is not a file" and a listing of the jar directory.
+robolectric-android-all-sdk29 = { module = "org.robolectric:android-all-instrumented", version = "10-robolectric-5803371-i7" }
+robolectric-android-all-sdk31 = { module = "org.robolectric:android-all-instrumented", version = "12-robolectric-7732740-i7" }
+robolectric-android-all-sdk34 = { module = "org.robolectric:android-all-instrumented", version = "14-robolectric-10818077-i7" }
+robolectric-android-all-sdk35 = { module = "org.robolectric:android-all-instrumented", version = "15-robolectric-13954326-i7" }
+robolectric-android-all-sdk36 = { module = "org.robolectric:android-all-instrumented", version = "16-robolectric-13921718-i7" }
+robolectric-android-all-sdk37 = { module = "org.robolectric:android-all-instrumented", version = "17-robolectric-15733970-i7" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidx-test" }
 androidx-test-monitor = { module = "androidx.test:monitor", version.ref = "androidx-test-monitor" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test" }
@@ -60,6 +70,16 @@ androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "a
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "androidx-test-uiautomator" }
 androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "androidx-webkit" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "androidx-profileinstaller" }
+
+[bundles]
+robolectric-android-all = [
+    "robolectric-android-all-sdk29",
+    "robolectric-android-all-sdk31",
+    "robolectric-android-all-sdk34",
+    "robolectric-android-all-sdk35",
+    "robolectric-android-all-sdk36",
+    "robolectric-android-all-sdk37",
+]
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

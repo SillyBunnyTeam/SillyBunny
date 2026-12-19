@@ -1094,10 +1094,13 @@ function attachStaticCompressionCapture(request, response) {
         if (!buf || buf.byteLength === 0) {
             return;
         }
-        if (
-            plan.capturedBytes + buf.byteLength > plan.maxCaptureBytes
-            || activeStaticCaptureBytes + buf.byteLength > MAX_IN_FLIGHT_STATIC_CAPTURE_BYTES
-        ) {
+        if (plan.capturedBytes + buf.byteLength > plan.maxCaptureBytes) {
+            // When the cache would accept more than the capture bound, the deferred warm can still store the file.
+            plan.sameEncodingHandled = !plan.captureBoundBelowCache;
+            abortPlan(plan);
+            return;
+        }
+        if (activeStaticCaptureBytes + buf.byteLength > MAX_IN_FLIGHT_STATIC_CAPTURE_BYTES) {
             abortPlan(plan);
             return;
         }
@@ -1193,6 +1196,7 @@ function attachStaticCompressionCapture(request, response) {
  * Express middleware that serves pre-compressed static files from a bounded LRU cache.
  * Cold GET misses capture the compressed response stream when the outer compression middleware
  * produces the same encoding, and otherwise queue bounded background warming after completion.
+ * A captured entry keeps the compression quality of the outer middleware, not the quality options of the cache.
  * @param {string} rootDir Static root directory
  * @param {object} [options]
  * @param {ReturnType<typeof createStaticCompressionCache>} [options.cache]
@@ -1276,7 +1280,8 @@ export function createCompressedStaticMiddleware(rootDir, {
                 const cacheConfig = staticCacheInternals.get(cache);
                 const cacheMinBytes = cacheConfig?.minBytes ?? DEFAULT_COMPRESSION_THRESHOLD_BYTES;
                 const cacheMaxBytes = cacheConfig?.maxBytes ?? (cache.stats?.().maxBytes ?? 0);
-                const maxCaptureBytes = Math.min(fileStat.size - 1, cacheMaxBytes, MAX_IN_FLIGHT_STATIC_CAPTURE_BYTES);
+                const cacheableBytes = Math.min(fileStat.size - 1, cacheMaxBytes);
+                const maxCaptureBytes = Math.min(cacheableBytes, MAX_IN_FLIGHT_STATIC_CAPTURE_BYTES);
                 const cacheKey = buildStaticCompressionCacheKey(targetPath, fileStat.size, fileStat.mtimeMs, encoding);
 
                 if (fileStat.size >= cacheMinBytes && maxCaptureBytes > 0) {
@@ -1301,6 +1306,7 @@ export function createCompressedStaticMiddleware(rootDir, {
                         expectedEncoding: encoding,
                         expectedEtag,
                         maxCaptureBytes,
+                        captureBoundBelowCache: maxCaptureBytes < cacheableBytes,
                         chunks: [],
                         capturedBytes: 0,
                         aborted: false,

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { keepSavesInPage } from '../helpers/saves-in-page.js';
+import { keepSavesInPage } from '../support/helpers/saves-in-page.js';
+import { bootApp } from '../support/app/boot.js';
+import { openPage } from '../support/app/open.js';
 
 const fixture = fs.readFileSync(new URL('./controls.html', import.meta.url), 'utf8');
 const themes = {
@@ -12,7 +14,7 @@ const themes = {
 test.beforeEach(async ({ page, baseURL }) => {
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
-        return url.origin === baseURL ? route.continue() : route.abort();
+        return url.origin === baseURL ? route.fallback() : route.abort();
     });
 });
 
@@ -481,21 +483,60 @@ test('banner: one title and one button, placed by the space, revealed with the t
     await expect(page.locator('#banner-late')).toBeHidden();
 });
 
+test('a spinner that takes the hidden class stops animating, whichever spinner it is', async ({ page }) => {
+    await page.route('**/__foundation', route => route.fulfill({ contentType: 'text/html', body: fixture }));
+    await page.goto('/__foundation');
+    await page.evaluate(() => {
+        const glyph = document.createElement('i');
+        glyph.id = 'glyph-spinner';
+        glyph.className = 'fa-solid fa-spinner fa-spin';
+        document.getElementById('status-pages').append(glyph);
+    });
+    const spinners = [page.locator('#status-loading .sb-spinner'), page.locator('#glyph-spinner')];
+    const running = await Promise.all(spinners.map(spinner => spinner.evaluate(node => getComputedStyle(node).animationName)));
+    expect(running, 'both spinners run while they are shown').not.toContain('none');
+
+    for (const spinner of spinners) {
+        await spinner.evaluate(node => node.classList.add('hidden'));
+        await expect(spinner).toHaveCSS('animation-name', 'none');
+        await spinner.evaluate(node => node.classList.remove('hidden'));
+        await expect(spinner).not.toHaveCSS('animation-name', 'none');
+    }
+});
+
+test('the native select of a select row stays in the row, out of the flow, clipped and unpressable', async ({ page }) => {
+    await page.route('**/__foundation', route => route.fulfill({ contentType: 'text/html', body: fixture }));
+    await page.goto('/__foundation');
+    // The markup of `createSelectRow()`, without its module chain: the rule under test is a stylesheet rule on these two classes.
+    await page.evaluate(() => {
+        const row = document.createElement('div');
+        row.id = 'native-model-row';
+        row.className = 'ds-row ds-select-row';
+        row.innerHTML = '<span class="ds-row-label">Model</span><select id="native-model" class="ds-select-row__native"><option value="a">Alpha</option><option value="b">Beta</option></select><button type="button" class="ds-select-row__trigger">Alpha</button>';
+        document.getElementById('expander-rows').append(row);
+    });
+    const native = page.locator('#native-model');
+
+    await expect(native).toBeAttached();
+    await expect(page.locator('#native-model-row .ds-select-row__trigger')).toBeVisible();
+    // The size is not asserted: a border and the touch floor make the box larger than 1px, and it is clipped and out of the flow.
+    for (const [property, value] of [['position', 'absolute'], ['opacity', '0'], ['clip-path', 'inset(50%)'], ['pointer-events', 'none'], ['content-visibility', 'hidden']]) {
+        await expect(native, property).toHaveCSS(property, value);
+    }
+    const pressTarget = await native.evaluate(select => {
+        const box = select.getBoundingClientRect();
+        return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === select;
+    });
+    expect(pressTarget, 'a press on the select reaches the row, not the select').toBe(false);
+});
+
 test('application shell baseline and reduced motion', async ({ page }, testInfo) => {
-    await keepSavesInPage(page);
+    const kept = await keepSavesInPage(page);
     // Quick Image Gen can start its first settings sync before the page's settings are ready, which is frequent on
     // WebKit. The sync confirmation then times out, and its warnings stay until dismissed and cover #sb-settings-close
-    // on a phone. The toasts are hidden as protectMaintainerServer hides them.
-    await page.addInitScript(() => {
-        document.addEventListener('DOMContentLoaded', () => {
-            const style = document.createElement('style');
-            style.textContent = ':is(#toast-container, #sb-toast-overlay) { display: none !important; }';
-            document.head.append(style);
-        }, { once: true });
-    });
-    await page.goto('/');
-    await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function' && !document.querySelector('#preloader'));
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'presets'));
+    // on a phone. The stubbed writes of bootApp() hide the toasts.
+    await bootApp(page, { writes: 'stubbed', settings: kept.replay });
+    await openPage(page, 'left:prompting');
     const settingsPage = page.locator('#sb-settings-page');
     await expect(settingsPage).toBeVisible();
     await expect(settingsPage).not.toHaveAttribute('hidden');

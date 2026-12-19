@@ -17,7 +17,7 @@ import { DEFAULT_FOLDER_COLOR, confirmFolderDelete, createFolderColorPicker, ope
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-folder-manager.css?v=14718a2f29', id: 'deferred-folder-manager-css' },
 ];
@@ -253,10 +253,12 @@ export function createFolderManager(scope, adapter) {
         return entity.row;
     }
 
-    function folderMenu(trigger, folder) {
+    function folderMenu(trigger, folder, how = {}) {
         const folders = store.getFolders(scope);
         const index = folders.findIndex(candidate => candidate.id === folder.id);
-        const sections = [{ items: [
+        const row = trigger.closest('.sb-folder-manager__folder-row');
+        const select = row ? selection?.menuItem(row) : null;
+        const sections = [...(select ? [{ items: [select] }] : []), { items: [
             { label: t`Rename`, icon: 'fa-solid fa-pen', onSelect: () => entries.get(folder.id)?.input?.focus() },
             { label: t`Colour`, icon: 'fa-solid fa-palette', onSelect: () => colorPicker(entries.get(folder.id), folder, refresh, store) },
         ] }, { items: [
@@ -276,7 +278,7 @@ export function createFolderManager(scope, adapter) {
             },
             focus: () => entries.get(folder.id)?.row ?? null,
         }) }, { items: [{ label: t`Delete`, icon: 'fa-solid fa-trash-can', danger: true, onSelect: () => confirmDelete(folder) }] }];
-        openActionMenu({ trigger, title: folder.name, sections, bounds: frame?.surface ?? null });
+        openActionMenu({ trigger, title: folder.name, sections, bounds: frame?.surface ?? null, ...how });
     }
 
     function folderRow(folder) {
@@ -632,6 +634,10 @@ export function createFolderManager(scope, adapter) {
                 keySourceSelector: '.drag-handle', range: true, iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
                 getAllKeys: () => visibleIds,
                 canEnter: () => !bulkBusy && store.getFolders(scope).length > 0,
+                openRowMenu: (row, how) => {
+                    const folder = store.getFolders(scope).find(candidate => candidate.id === row.dataset.folderId);
+                    if (folder) folderMenu(how.trigger, folder, how);
+                },
                 actions: [
                     { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: keys => deleteSelected(keys) },
                 ],

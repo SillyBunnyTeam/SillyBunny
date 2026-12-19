@@ -8,7 +8,7 @@
 //
 // Without --write it only writes <family>.json, <family>.md and summary.md into <dir> (a relative <dir> is read from tests/,
 // where the spec runs). With --write it replaces the temporary entries of every surface and viewport that the run measured,
-// leaves every other entry alone, and lowers the per-family counts of tests/fixtures/parity-allowlist-counts.json. A count
+// leaves every other entry alone, and lowers the per-family counts of tests/support/fixtures/parity-allowlist-counts.json. A count
 // never rises unless --allow-increase is given. --write refuses a run that lacks measurements (a failed test, a narrowed run)
 // unless --partial is given, and fails when a registered entry matches no outlier of a complete run.
 // --lower needs no browser: it counts the temporary entries of the allow-list file and lowers the ratchet to those counts, for
@@ -17,12 +17,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALLOWLIST_PATH, RATCHET_PATH, readAllowlist, readRatchet, writeAllowlist, writeRatchet } from '../tests/helpers/parity/allowlist.js';
-import { buildFamilyCensus, buildSummary, sortMeasurements } from '../tests/helpers/parity/census.js';
-import { entriesFromRows, mergeEntries, nextRatchet, temporaryCounts, unmatchedRegistered } from '../tests/helpers/parity/compare.js';
-import { PARITY_FAMILIES, PARITY_VIEWPORTS, RULES } from '../tests/helpers/parity/index.js';
-import { SURFACES } from '../tests/helpers/surfaces/index.js';
-import { viewportsFor } from '../tests/helpers/surface-matrix.js';
+import { ALLOWLIST_PATH, RATCHET_PATH, readAllowlist, readRatchet, writeAllowlist, writeRatchet } from '../tests/support/helpers/parity/allowlist.js';
+import { buildFamilyCensus, buildSummary, sortMeasurements } from '../tests/support/helpers/parity/census.js';
+import { entriesFromRows, mergeEntries, nextRatchet, temporaryCounts, unmatchedRegistered } from '../tests/support/helpers/parity/compare.js';
+import { PARITY_FAMILIES, PARITY_VIEWPORTS, RULES } from '../tests/support/helpers/parity/index.js';
+import { SURFACES } from '../tests/support/helpers/surfaces/index.js';
+import { viewportsFor } from '../tests/support/helpers/surface-matrix.js';
 
 const scriptFile = fileURLToPath(import.meta.url);
 const testsDirectory = path.resolve(path.dirname(scriptFile), '../tests');

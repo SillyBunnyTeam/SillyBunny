@@ -41,7 +41,7 @@
         {
             "title": "Upstream origin and sync",
             "parent": "Overview",
-            "purpose": "How SillyBunny follows its upstream project: the sync process in `docs/UPSTREAM-SYNC.md`, the record of changed upstream files in `docs/UPSTREAM-TOUCH-LEDGER.md` and its format test `tests/unit/upstream-touch-ledger-format.test.js`, the `SillyBunny:` comment markers, the version map in `public/scripts/sillybunny-version-map.js`, and the compatibility promises in `docs/PRODUCT.md`.",
+            "purpose": "How SillyBunny follows its upstream project: the sync process in `docs/UPSTREAM-SYNC.md`, the record of changed upstream files in `docs/UPSTREAM-TOUCH-LEDGER.md` and its format test `tests/unit/ci/upstream-touch-ledger-format.test.js`, the `SillyBunny:` comment markers, the version map in `public/scripts/sillybunny-version-map.js`, and the compatibility promises in `docs/PRODUCT.md`.",
             "page_notes": [
                 {
                     "content": "This page may name SillyTavern freely. Explain the sync process (`docs/UPSTREAM-SYNC.md`), the touch ledger and its format test, the `SillyBunny:` marker rule, the version map, and the compatibility promises in the Non-goals section of `docs/PRODUCT.md`."

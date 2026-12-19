@@ -30,6 +30,8 @@ import {
 } from '../../constants.js';
 import {
     forwardFetchResponse,
+    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+    getRelayedStatus,
     abortOnRequestClose,
     getConfigValue,
     pollStreamingRequestConnection,
@@ -553,7 +555,7 @@ async function sendClaudeRequest(request, response) {
                 console.warn(color.red(`Claude API returned error: ${generateResponse.status} ${generateResponse.statusText}\n${generateResponseText}\n${divider}`));
                 // SillyBunny: forward upstream error body/status so the client toast shows the real cause (401→400 per forwardFetchResponse convention)
                 const errorBody = tryParse(generateResponseText) ?? { error: { message: generateResponseText || generateResponse.statusText } };
-                return response.status(generateResponse.status === 401 ? 400 : generateResponse.status).send(errorBody);
+                return response.status(getRelayedStatus(response, generateResponse.status)).send(errorBody);
             }
 
             /** @type {any} */
@@ -2319,7 +2321,8 @@ router.post('/status', async function (request, statusResponse) {
 
                     const defaultMessage = `Azure Models endpoint error: ${apiConfigTest.statusText}`;
                     const message = azureStatusErrorMap[apiConfigTest.status] ?? defaultMessage;
-                    return statusResponse.status(apiConfigTest.status).send({ error: true, message });
+                    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+                    return statusResponse.status(getRelayedStatus(statusResponse, apiConfigTest.status)).send({ error: true, message });
                 }
 
                 // ---- B) POST /chat/completions: verify deployment + read underlying model ID ----
@@ -2404,7 +2407,8 @@ router.post('/status', async function (request, statusResponse) {
                     return statusResponse.send({ data: models });
                 } else {
                     console.warn('Cloudflare Workers AI models endpoint failed:', response.status, response.statusText);
-                    return statusResponse.status(response.status).send({ error: true });
+                    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+                    return statusResponse.status(getRelayedStatus(statusResponse, response.status)).send({ error: true });
                 }
             } catch (error) {
                 console.error('Error fetching Cloudflare Workers AI models:', error);
@@ -2528,9 +2532,8 @@ router.post('/bias', async function (request, response) {
         const model = getTokenizerModel(String(request.query.model || ''));
 
         // no bias for claude
-        // SillyBunny: send bias maps with response.json to enforce an application/json content type.
         if (model == 'claude') {
-            return response.json(result);
+            return response.send(result);
         }
 
         let encodeFunction;
@@ -2540,7 +2543,7 @@ router.post('/bias', async function (request, response) {
             const instance = await tokenizer?.get();
             if (!instance) {
                 console.error('Tokenizer not initialized:', model);
-                return response.json({});
+                return response.send({});
             }
             encodeFunction = (text) => new Uint32Array(instance.encodeIds(text));
         } else if (webTokenizers.includes(model)) {
@@ -2548,7 +2551,7 @@ router.post('/bias', async function (request, response) {
             const instance = await tokenizer?.get();
             if (!instance) {
                 console.warn('Tokenizer not initialized:', model);
-                return response.json({});
+                return response.send({});
             }
             encodeFunction = (text) => new Uint32Array(instance.encode(text));
         } else {
@@ -2556,6 +2559,7 @@ router.post('/bias', async function (request, response) {
             encodeFunction = (tokenizer.encode.bind(tokenizer));
         }
 
+        // SillyBunny: a function expression before the loop replaces upstream's function declaration after the return. ESLint's no-inner-declarations rule, which the root config is to enable, refuses a function declaration inside a block.
         /**
          * Gets tokenids for a given entry
          * @param {string} text Entry text
@@ -2597,10 +2601,10 @@ router.post('/bias', async function (request, response) {
 
         // not needed for cached tokenizers
         //tokenizer.free();
-        return response.json(result);
+        return response.send(result);
     } catch (error) {
         console.error(error);
-        return response.json({});
+        return response.send({});
     }
 });
 
@@ -2740,15 +2744,11 @@ function isExpectedStreamAbort(error) {
  * @param {() => void} onDisconnect Upstream disconnect callback
  */
 function forwardResponsesApiStream(fetchResponse, expressResponse, request, onDisconnect = null) {
-    let statusCode = fetchResponse.status;
+    const statusCode = getRelayedStatus(expressResponse, fetchResponse.status);
     const statusText = fetchResponse.statusText;
 
     if (!fetchResponse.ok) {
-        console.warn(`Responses API streaming request failed with status ${statusCode} ${statusText}`);
-    }
-
-    if (statusCode === 401) {
-        statusCode = 400;
+        console.warn(`Responses API streaming request failed with status ${fetchResponse.status} ${statusText}`);
     }
 
     expressResponse.statusCode = statusCode;
@@ -3023,7 +3023,8 @@ async function sendOpenAIResponsesRequest(request, response) {
             const message = fetchResponse.statusText || 'Unknown error occurred';
             console.error('OpenAI Responses API request error: ', message, responseText);
             if (!response.headersSent) {
-                return response.status(fetchResponse.status).send(errorData ?? { error: true });
+                // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+                return response.status(getRelayedStatus(response, fetchResponse.status)).send(errorData ?? { error: true });
             }
         }
     } catch (error) {
@@ -3289,15 +3290,11 @@ function convertInteractionEventToChatDelta(event) {
  * @param {() => void} onDisconnect Upstream disconnect callback
  */
 function forwardInteractionStream(fetchResponse, expressResponse, request, onDisconnect = null) {
-    let statusCode = fetchResponse.status;
+    const statusCode = getRelayedStatus(expressResponse, fetchResponse.status);
     const statusText = fetchResponse.statusText;
 
     if (!fetchResponse.ok) {
-        console.warn(`Interactions API streaming request failed with status ${statusCode} ${statusText}`);
-    }
-
-    if (statusCode === 401) {
-        statusCode = 400;
+        console.warn(`Interactions API streaming request failed with status ${fetchResponse.status} ${statusText}`);
     }
 
     expressResponse.statusCode = statusCode;
@@ -4274,7 +4271,7 @@ async function handleChatCompletionsGenerate(request, response) {
             if (!response.headersSent) {
                 // SillyBunny: the client has no other way to learn what the provider said, because it only sees this body.
                 const providerMessage = extractProviderMessage(responseText);
-                response.status(getSafeCompletionErrorStatus(fetchResponse.status)).send({ error: { message: providerMessage || message }, quota_error: quota_error });
+                response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(fetchResponse.status))).send({ error: { message: providerMessage || message }, quota_error: quota_error });
             } else if (!response.writableEnded) {
                 response.write(responseText);
             } else {

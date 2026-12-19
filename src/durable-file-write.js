@@ -9,6 +9,9 @@ import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import { sameFileIdentity } from './file-identity.js';
 
 const FILE_WRITE_RECOVERY_SUFFIX = '.sillybunny-write-recovery';
+// The codes of a file system that cannot make a hard link: FAT and exFAT, some network and Android storage.
+// `sillybunny-publish-file.js` names the same codes, but it imports `util.js`, which imports this module.
+const NO_HARD_LINK_CODES = new Set(['EPERM', 'ENOTSUP', 'EXDEV', 'ENOSYS']);
 
 function getFileWriteRecoveryPath(filePath) {
     return `${filePath}${FILE_WRITE_RECOVERY_SUFFIX}`;
@@ -137,7 +140,22 @@ function recoverFileWriteOnceSync(filePath) {
                 if (error?.code === 'EEXIST') {
                     return recoverFileWriteOnceSync(filePath);
                 }
-                throw error;
+                if (!NO_HARD_LINK_CODES.has(error?.code)) {
+                    throw error;
+                }
+                // A copy is not atomic and its bytes are not on disk yet. It refuses a file that appeared since the check,
+                // like the link does. The record stays until the copy is flushed, and a copy that failed is removed,
+                // so a stop leaves no half card and the record can restore it again.
+                try {
+                    fs.copyFileSync(restoreTempPath, filePath, fs.constants.COPYFILE_EXCL);
+                    finishDurableWriteSync(filePath);
+                } catch (copyError) {
+                    if (copyError?.code === 'EEXIST') {
+                        return recoverFileWriteOnceSync(filePath);
+                    }
+                    fs.rmSync(filePath, { force: true });
+                    throw copyError;
+                }
             }
             fsyncDirectorySync(path.dirname(filePath));
             removeFileWriteRecovery(recoveryPath);

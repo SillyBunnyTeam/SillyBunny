@@ -3,6 +3,7 @@ import { debounce_timeout } from '../constants.js';
 import { loadStylesheetAsync } from '../dynamic-styles.js';
 import { t } from '../i18n.js';
 import { isIOSWebKitPlatform, keepTextareaFocusOnPress } from '../mobile-send-button.js';
+import { isVisibleFocusTarget } from '../sillybunny-editor/selection-mode.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, isCoarseTouchDevice } from '../sillybunny-editor/touch-focus.js';
 import { shouldSendOnEnter } from '../RossAscends-mods.js';
 import { debounce, flashHighlight } from '../utils.js';
@@ -100,8 +101,8 @@ import { applyEmojiFont } from './emoji/emoji-font.js';
 import { insertEmojiAtCaret } from './emoji/emoji-insert.js';
 import { hasNativeEmojiPicker, isEmojiShortcut } from './emoji/emoji-shortcut.js';
 
-const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=88226d7a6a';
-const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=1cb7f4452b';
+const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=cfa73467a1';
+const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=568b1bf4d8';
 const EDITOR_SHELL_STYLESHEET_ID = 'deferred-editor-shell-css';
 
 /**
@@ -385,30 +386,6 @@ function isComposerEmojiButtonHidden() {
     return button instanceof HTMLElement && getComputedStyle(button).display === 'none';
 }
 
-/**
- * Opens the emoji chooser for the composer entry. The entry's selection is read first, because the chooser takes the focus.
- * @param {HTMLElement} trigger The Emoji button, or the "+" button when the Emoji button is not drawn.
- * @param {{ fromEntry?: boolean }} [options] `fromEntry`: the shortcut opened it, so a chooser that closes without a pick gives the focus back to the entry and not to the button.
- */
-function isVisibleFocusTarget(element) {
-    if (!(element instanceof HTMLElement) || !element.isConnected || element.hasAttribute('data-sb-menu-only')) {
-        return false;
-    }
-    for (let node = element; node instanceof HTMLElement; node = node.parentElement) {
-        if (node.hidden) {
-            return false;
-        }
-        const style = getComputedStyle(node);
-        if (style.display === 'none' || style.visibility === 'hidden') {
-            return false;
-        }
-    }
-    if (document.body?.getClientRects?.().length > 0 && element.getClientRects().length === 0) {
-        return false;
-    }
-    return true;
-}
-
 function resolveSelectionFocusTarget(target) {
     if (!(target instanceof HTMLElement)) {
         return null;
@@ -435,6 +412,11 @@ function resolveSelectionFocusTarget(target) {
     return null;
 }
 
+/**
+ * Opens the emoji chooser for the composer entry. The entry's selection is read first, because the chooser takes the focus.
+ * @param {HTMLElement} trigger The Emoji button, or the "+" button when the Emoji button is not drawn.
+ * @param {{ fromEntry?: boolean }} [options] `fromEntry`: the shortcut opened it, so a chooser that closes without a pick gives the focus back to the entry and not to the button.
+ */
 async function openComposerEmojiChooser(trigger, { fromEntry = false } = {}) {
     const input = document.getElementById(CHROME_IDS.input);
     if (!(input instanceof HTMLTextAreaElement) || input.disabled) {
@@ -556,7 +538,11 @@ function openConversationMainMenu(trigger) {
  * @param {Event|null} [event]
  */
 /** The actions that write to, or start work in, the conversation that the state selects, which is not the one on screen while the composer is held. */
-const ACTIONS_ON_THE_CONVERSATION_ON_SCREEN = new Set(['new-chat', 'quick-selfie', 'quick-remind', 'quick-summarize', 'force-response']);
+const ACTIONS_ON_THE_CONVERSATION_ON_SCREEN = new Set([
+    'new-chat', 'quick-selfie', 'quick-remind', 'quick-summarize', 'force-response',
+    // A message is looked up in the selected conversation, so the one that the user clicked is not found there.
+    'edit-message', 'toggle-message-pin', 'react-message', 'branch-from-message', 'regenerate-message', 'delete-message', 'generate-selfie-command',
+]);
 
 export async function runConversationAction(action, data = {}, target = null, event = null) {
     if (ACTIONS_ON_THE_CONVERSATION_ON_SCREEN.has(action) && isComposerHeld()) {
@@ -565,6 +551,7 @@ export async function runConversationAction(action, data = {}, target = null, ev
     }
     switch (action) {
         case 'zoom-avatar':
+        case 'view-avatar':
             event?.preventDefault?.();
             event?.stopPropagation?.();
             void showZoomedAvatar(data.avatarFile);

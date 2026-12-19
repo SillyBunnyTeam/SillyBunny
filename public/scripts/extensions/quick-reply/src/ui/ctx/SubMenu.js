@@ -30,6 +30,7 @@ export class SubMenu {
                 menu.classList.add('list-group');
                 menu.classList.add('ctx-menu');
                 menu.classList.add('ctx-sub-menu');
+                menu.setAttribute('role', 'menu'); // SillyBunny: a submenu is a menu.
                 this.itemList.forEach(it => menu.append(it.render()));
                 menu.addEventListener('mouseenter', () => this.cancelHide());
                 menu.addEventListener('mouseleave', event => this.handlePointerLeave(event));
@@ -132,6 +133,7 @@ export class SubMenu {
         if (this.isActive) return;
         this.isActive = true;
         this.parent = parent;
+        parent.setAttribute('aria-expanded', 'true'); // SillyBunny: the row says that its submenu is open.
         this.layer = parent.closest('.ctx-blocker') ?? document.body;
         this.scrollParent = parent.closest('.ctx-menu');
         this.render();
@@ -146,6 +148,7 @@ export class SubMenu {
     }
     hide() {
         this.cancelHide();
+        this.parent?.setAttribute('aria-expanded', 'false'); // SillyBunny: the row says that its submenu is closed.
         if (this.viewportResizeHandler) {
             window.removeEventListener('resize', this.viewportResizeHandler);
             window.visualViewport?.removeEventListener('resize', this.viewportResizeHandler);

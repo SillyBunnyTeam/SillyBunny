@@ -21,10 +21,12 @@ export const SMOKE_TEST_CLASS = 'io.github.sillybunnyteam.sillybunny.smoke.Smoke
 
 /**
  * Guest ports baked into the test APK's fixture URLs. They sit inside the fixture range and below the
- * app's own server ports (PortPolicy.RANGE 49152-65535); `adb reverse` maps each to its fixture's random
- * host port, so one APK serves every run and every device.
+ * guest's ephemeral range (DEVICE_EPHEMERAL_MIN in ports.js), so no outgoing connection of the guest can
+ * hold one when `adb reverse` binds it; that also keeps them below the app's own server ports
+ * (PortPolicy.RANGE 49152-65535). `adb reverse` maps each to its fixture's random host port, so one APK
+ * serves every run and every device.
  */
-export const GUEST_PORTS = Object.freeze({ git: 38411, llm: 38412, update: 38413 });
+export const GUEST_PORTS = Object.freeze({ git: 28411, llm: 28412, update: 28413 });
 
 /** App-relative paths (run-as starts in the app's data directory). */
 export const CHECKOUT_DIR = 'files/SillyBunny';

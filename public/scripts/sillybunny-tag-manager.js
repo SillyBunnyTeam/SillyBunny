@@ -12,7 +12,7 @@ import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-tag-manager.css?v=ecb20f3d9e', id: 'deferred-tag-manager-css' },
 ];
@@ -331,9 +331,14 @@ export function createTagManager(adapter) {
         sortable?.setDisabled(active || Boolean(search.query));
     }
 
-    function openMenu(trigger, sections, title = t`Tag Management`) {
+    function openMenu(trigger, sections, title = t`Tag Management`, how = {}) {
         if (!canClose()) return;
-        openActionMenu({ trigger, title, sections, bounds: frame?.surface ?? null });
+        openActionMenu({ trigger, title, sections, bounds: frame?.surface ?? null, ...how });
+    }
+
+    function openRowMenu(row, how) {
+        const tag = getState().tags.find(candidate => candidate.id === row.id);
+        if (tag) openMenu(how.trigger, rowSections(tag, row), tag.name, how);
     }
 
     function move(tag, direction) {
@@ -365,7 +370,8 @@ export function createTagManager(adapter) {
             onError: error => globalThis.toastr?.error(error.message),
             focus: () => row,
         });
-        return [{ items: [
+        const select = selection?.menuItem(row);
+        return [...(select ? [{ items: [select] }] : []), { items: [
             item(t`Background Color`, 'palette', () => showColor(tag, 'color')),
             item(t`Text Color`, 'font', () => showColor(tag, 'color2')),
         ] }, { items: [
@@ -757,6 +763,7 @@ export function createTagManager(adapter) {
                 range: true, iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
                 getAllKeys: () => visibleIds,
                 canEnter: () => !bulkBusy && canClose() && getState().tags.length > 0,
+                openRowMenu,
                 actions: [
                     { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: keys => deleteSelected(keys) },
                 ],

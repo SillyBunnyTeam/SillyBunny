@@ -726,7 +726,7 @@ async function loadRegexScripts() {
                 return;
             }
             await deleteRegexScript(script.id, scriptType);
-            await reloadCurrentChat();
+            await reloadChatIfOpen();
         });
         scriptHtml.find('.regex_bulk_checkbox').on('change', function () {
             setMoveButtonsVisibility();
@@ -1696,7 +1696,7 @@ async function checkCharEmbeddedRegexScripts() {
 
                     if (result) {
                         allowScopedScripts(character);
-                        await reloadCurrentChat();
+                        await reloadChatIfOpen();
                     }
                 }
             }
@@ -1706,6 +1706,13 @@ async function checkCharEmbeddedRegexScripts() {
     // Clear cache and reload scripts
     RegexProvider.instance.clear();
     await loadRegexScripts();
+}
+
+// SillyBunny: with no chat open a reload only refetches the character list and redraws the neutral screen.
+async function reloadChatIfOpen() {
+    if (getCurrentChatId()) {
+        await reloadCurrentChat();
+    }
 }
 
 /**
@@ -1976,7 +1983,8 @@ export async function init() {
         }
         saveSettingsDebounced();
         await loadRegexScripts();
-        await reloadCurrentChat();
+        // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
+        await reloadChatIfOpen();
     });
 
     $('#bulk_export_regex').on('click', async function () {
@@ -2028,7 +2036,8 @@ export async function init() {
                 saveSettingsDebounced();
 
                 console.debug(`Regex scripts in ${selector} reordered`);
-                await reloadCurrentChat();
+                // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
+                await reloadChatIfOpen();
                 await loadRegexScripts();
             },
         });
@@ -2055,7 +2064,8 @@ export async function init() {
         }
 
         saveSettingsDebounced();
-        reloadCurrentChat();
+        // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
+        reloadChatIfOpen();
     });
 
     $('#regex_preset_toggle').on('input', function () {
@@ -2069,7 +2079,8 @@ export async function init() {
         }
 
         saveSettingsDebounced();
-        reloadCurrentChat();
+        // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
+        reloadChatIfOpen();
     });
 
     await loadRegexScripts();

@@ -13,6 +13,7 @@ import _ from 'lodash';
 // SillyBunny: serialize chat saves and renames through non-blocking async file locks.
 import { withChatFileLockAsync, withChatFileLocksAsync } from '../chat-file-lock.js';
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
+import { hasPathSeparator } from '../path-containment.js';
 import { renameChatFile } from '../chat-rename.js';
 import { resolveConversationChatTarget } from '../conversation-paths.js';
 // SillyBunny: fork-only backup bookkeeping, save comparison and search matching live in their own modules, so the upstream code stays in this file and a sync merges it without a hand port.
@@ -269,6 +270,7 @@ function deleteBackupFunctionEntry(key, { flush = false } = {}) {
  * @returns {typeof backupChat} Backup function
  */
 function getBackupFunction(handle, name) {
+    // SillyBunny: a backup function that is replaced or dropped clears its idle timer, and flushes first when asked, so that no timer outlives it.
     const key = `${handle}\0${name}`;
     const existing = backupFunctions.get(key);
     if (existing) {
@@ -502,6 +504,7 @@ function importKoboldLiteChat(fallbackUserName, fallbackCharacterName, data) {
         character_name: 'unused',
     };
     // Format messages
+    // SillyBunny: a Kobold Lite file with no list of actions imports as an empty chat instead of throwing.
     const formattedMessages = (Array.isArray(data.actions) ? data.actions : []).map(processKoboldMessage);
     // Add prompt if available
     if (data.prompt) {
@@ -572,6 +575,7 @@ function importRisuChat(userName, characterName, jsonData) {
     return chat.map(obj => JSON.stringify(obj)).join('\n');
 }
 
+// SillyBunny: reads a chat file together with its path and descriptor identity and checks both again afterwards, so a save can tell that the file changed while it was read (ESTALE) and stops before it overwrites newer data.
 function readChatFileSnapshot(filePath) {
     let initialPathStats;
     try {
@@ -899,7 +903,8 @@ export function getGroupChatPath(groupChatsDirectory, chatId) {
  * @returns {{ characterName: string, directoryPath: string } | null} Resolved folder details, or null when invalid
  */
 function resolveCharacterChatsDirectory(chatsRoot, avatarUrl) {
-    if (typeof avatarUrl !== 'string' || !avatarUrl || avatarUrl.includes('\0') || avatarUrl.includes('/') || avatarUrl.includes('\\')) {
+    // SillyBunny: a backslash is an ordinary name character off Windows, so a card file that holds one keeps its chats folder, as upstream's validator allows.
+    if (typeof avatarUrl !== 'string' || !avatarUrl || avatarUrl.includes('\0') || hasPathSeparator(avatarUrl)) {
         return null;
     }
 
@@ -2359,6 +2364,7 @@ router.post('/group/delete', async (request, response) => {
 
 router.post('/group/save', async function (request, response) {
     try {
+        // SillyBunny: resolveGroupChatFile() refuses an id that is not a plain file name before the path of the chat is built.
         const groupChat = resolveGroupChatFile(request.user.directories.groupChats, request.body?.id);
         if (!groupChat) {
             return response.sendStatus(400);

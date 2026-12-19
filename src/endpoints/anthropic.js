@@ -2,11 +2,17 @@ import fetch from 'node-fetch';
 import express from 'express';
 
 import { readSecret, SECRET_KEYS } from './secrets.js';
+import { getRelayedStatus } from '../util.js';
 
 export const router = express.Router();
 
 router.post('/caption-image', async (request, response) => {
     try {
+        // SillyBunny: a missing or non-string image is a bad request, not a server error.
+        if (typeof request.body.image !== 'string') {
+            return response.sendStatus(400);
+        }
+
         const mimeType = request.body.image.split(';')[0].split(':')[1];
         const base64Data = request.body.image.split(',')[1];
         const baseUrl = request.body.reverse_proxy ? request.body.reverse_proxy : 'https://api.anthropic.com/v1';
@@ -46,12 +52,14 @@ router.post('/caption-image', async (request, response) => {
         if (!result.ok) {
             const text = await result.text();
             console.warn(`Claude API returned error: ${result.status} ${result.statusText}`, text);
-            return response.status(result.status).send({ error: true });
+            // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+            return response.status(getRelayedStatus(response, result.status)).send({ error: true });
         }
 
         /** @type {any} */
         const generateResponseJson = await result.json();
-        const caption = generateResponseJson.content[0].text;
+        // SillyBunny: an empty or absent `content` array has no caption, so it must not throw.
+        const caption = generateResponseJson?.content?.[0]?.text;
         console.debug('Claude response:', generateResponseJson);
 
         if (!caption) {

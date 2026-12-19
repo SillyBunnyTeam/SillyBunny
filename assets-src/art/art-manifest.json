@@ -1378,7 +1378,7 @@
                     "path": "default/content/default_AssistantReisen.png",
                     "encoding": "png-card",
                     "scale": 4,
-                    "sha256": "74e8804ad0a9117ce03a44d829e5450aa0e4ac36d920985cdb1d090d15a0d2fc"
+                    "sha256": "283abd8869de878593e1687dbdb12310a5bb8fbbb75f089d2244290d9966d0f5"
                 }
             ]
         },
@@ -1407,7 +1407,7 @@
                     "path": "default/content/default_AssistantTewi.png",
                     "encoding": "png-card",
                     "scale": 3,
-                    "sha256": "bdf880f6efc453bb9a1eebfc4e38dd20422ece606381ffbe1b2be9897f1328cc"
+                    "sha256": "e51d4c42da5bae0175a8c0a57b461ea112fdc88a2dc69b4d6fdf5672423f0bb1"
                 }
             ]
         },

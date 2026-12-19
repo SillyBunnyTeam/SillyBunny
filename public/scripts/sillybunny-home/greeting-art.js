@@ -32,6 +32,9 @@ export function createGreetingImage(art, className, doc = document) {
     image.alt = getGreetingArtAlt(art.assistantId);
     image.setAttribute('width', String(art.width));
     image.setAttribute('height', String(art.height));
+    // WebKit takes no height from the size attributes before the file has loaded, and the fit of the chat reads its overflow
+    // before that, so the box carries its ratio itself.
+    image.style.aspectRatio = `${art.width} / ${art.height}`;
     image.decoding = 'async';
     image.draggable = false;
     return image;
@@ -201,7 +204,7 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
         open.className = `${FIGURE_CLASS}Open`;
         open.setAttribute('aria-label', t`Enlarge Picture`);
         open.setAttribute('aria-haspopup', 'dialog');
-        open.addEventListener('click', () => openViewer(art));
+        open.addEventListener('click', event => openViewer(art, { keyboard: event.detail === 0 }));
 
         const image = createGreetingImage(art, `${FIGURE_CLASS}Image`, doc);
         open.append(image);

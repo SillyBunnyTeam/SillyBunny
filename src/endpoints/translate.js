@@ -188,6 +188,8 @@ router.post('/lingva', async (request, response) => {
         if (!result.ok) {
             const error = await result.text();
             console.warn('Lingva error: ', result.statusText, error);
+            // SillyBunny: the body is read, so `json()` below would throw `body used already`.
+            return response.sendStatus(500);
         }
 
         /** @type {any} */

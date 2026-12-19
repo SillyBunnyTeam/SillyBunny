@@ -6,64 +6,64 @@
 
 - **Rule:** Read the visible rectangle with `getVisibleViewportRect()` and `isKeyboardOpen()` from `public/scripts/viewport-coordinator.js`. Listen with `subscribeViewport()`, not with a raw `visualViewport` listener. Read `window.visualViewport` directly only for scale or pan offsets.
 - **Why:** In the Android app the WebView never shrinks `visualViewport` for the keyboard. Only the host inset reaches the coordinator, so code that reads `visualViewport` never sees the keyboard.
-- **Guard:** partial: `tests/viewport-coordinator-visible-rect.test.js` (host inset only; a browser and a host do not add up) and `tests/mobile-keyboard-visible-viewport.e2e.js` (Android host) guard the coordinator. No test finds a new raw `visualViewport` read.
+- **Guard:** `tests/unit/mobile/viewport-and-haptic-source-scans.test.js` (a new file that reads or listens to `visualViewport` fails with its line); `tests/unit/mobile/viewport-coordinator-visible-rect.test.js` and `tests/e2e/mobile/mobile-keyboard-visible-viewport.e2e.js` guard the coordinator itself. A new read in a listed function is not found.
 
 ## Popovers in the visible viewport
 
 - **Rule:** Place a fixed popover with `positionPopover()` in `public/scripts/sillybunny-action-menu.js`. It clips to the visible rectangle only, never also to `innerWidth` or `innerHeight`. An open popover places itself again on `visualViewport` `resize` and `scroll`, once per frame.
 - **Why:** WebKit reports `innerWidth` and `innerHeight` as the visual size while pinch-zoomed, so a second clip collapses a panned viewport to nothing. A pan or a keyboard fires no window resize.
-- **Guard:** `tests/unit/sillybunny-action-menu.test.js` (zoomed and panned viewport; placed again once per frame, also for the host keyboard)
+- **Guard:** `tests/unit/dialogs/sillybunny-action-menu.test.js` (zoomed and panned viewport; placed again once per frame, also for the host keyboard)
 
 ## Sheets above the keyboard
 
 - **Rule:** A bottom sheet fixed to the layout viewport reads `--sb-keyboard-inset`. A shell panel does not: it shrinks through `--sb-shell-viewport-height`. Do not replace `env(keyboard-inset-height)` in `sillybunny-mobile-shell.css` with `--sb-keyboard-inset`.
 - **Why:** The shell height already removes the keyboard, so the inset would count it twice. A sheet without the inset stays under the keyboard in a mobile browser.
-- **Guard:** `tests/mobile-keyboard-visible-viewport.e2e.js` (picker and composer menu sheets, pinch-zoom), `tests/viewport-coordinator-visible-rect.test.js`
+- **Guard:** `tests/e2e/mobile/mobile-keyboard-visible-viewport.e2e.js` (picker and composer menu sheets, pinch-zoom), `tests/unit/mobile/viewport-coordinator-visible-rect.test.js`
 
 ## Shell layers follow the visual viewport offset
 
 - **Rule:** In every mobile browser, `#top-bar` takes its `top` from `--sb-topbar-viewport-top` and `#sheld` adds `--sb-shell-viewport-top` to its `top` and uses `overflow: clip`. `#send_textarea` keeps `overscroll-behavior: contain`.
 - **Why:** Android Firefox pans `visualViewport.offsetTop` while `window.scrollY` stays 0 when the user drags a selection handle, and the top bar and the chat leave the screen.
-- **Guard:** partial: `tests/mobile-firefox-selection-viewport.e2e.js` (pan, small phone, landscape, desktop) simulates `offsetTop` in Chromium; no test drives Gecko.
+- **Guard:** partial: `tests/e2e/mobile/mobile-firefox-selection-viewport.e2e.js` (pan, small phone, landscape, desktop) simulates `offsetTop` in Chromium; no test drives Gecko.
 
 ## Side insets of a sheet
 
 - **Rule:** Pad the sides of a sheet host with `env(safe-area-inset-left, 0px)` and `env(safe-area-inset-right, 0px)`. A script clamp that keeps a floating layer off the edge reads `--sb-safe-area-left` and `--sb-safe-area-right` from `:root`.
 - **Why:** A sheet or layer meets a notch. Script cannot read `env()`, and Playwright cannot fake an inset.
-- **Guard:** partial: `tests/toast-sheet-css.test.js` (`bottom sheets and the safe area`) pins the two sheet rules and the press-tooltip clamp; the clamp in `sillybunny-tabs.js` is a string check.
+- **Guard:** partial: `tests/unit/dialogs/toast-sheet-css.test.js` (`bottom sheets and the safe area`) pins the two sheet rules and the press-tooltip clamp; the clamp in `sillybunny-tabs.js` is a string check.
 
 ## Touch devices and text focus
 
-- **Rule:** On a touch device, use `public/scripts/sillybunny-editor/touch-focus.js` instead of `.focus()` or `[autofocus]`: `focusAutoTarget()` for automatic focus, `focusForTyping()` for a tap that asks to type, and `focusOnlyTextEntry()` for a one-field prompt, in the opening call and never in `requestAnimationFrame`. Use `isCoarseTouchDevice()` for other touch features.
-- **Why:** Programmatic focus opens the soft keyboard on touch, and iOS opens it only for a `focus()` in the task of the tap.
-- **Guard:** partial: `tests/mobile-intent-focus.e2e.js`, `tests/mobile-touch-autofocus.e2e.js` and `tests/unit/sillybunny-touch-focus.test.js`. A floating or split iPad keyboard is not detected, and no test reproduces the iOS keyboard.
+- **Rule:** On a touch device, no navigation focuses a text entry, unless a physical key has unlocked auto-focus. Use `avoidsAutoTextFocus`, `focusAutoTarget`, `showModalWithoutTextAutoFocus` and `blurActiveTextEntry` from `public/scripts/sillybunny-editor/touch-focus.js`, not `.focus()` or `[autofocus]`. A tap that asks to type calls `focusForTyping()`, or `focusOnlyTextEntry()` for a one-field prompt, in its handler. Use `isCoarseTouchDevice()` otherwise.
+- **Why:** A programmatic focus opens the soft keyboard; iOS opens it only for a `focus()` in the tap.
+- **Guard:** partial: `tests/e2e/mobile/mobile-intent-focus.e2e.js`, `tests/e2e/mobile/mobile-touch-autofocus.e2e.js` (simulated `Tab`, three engines, no real soft keyboard) and `tests/unit/mobile/sillybunny-touch-focus.test.js`. A floating or split iPad keyboard keeps the viewport full, so the check misses it.
 
 ## Haptic feedback
 
 - **Rule:** Call `haptic(kind)` from `public/scripts/sillybunny-haptics.js` for every haptic cue. Do not call `navigator.vibrate` or the native host's `triggerHaptic` directly.
 - **Why:** `haptic()` tries the native host first and falls back to a 10 ms vibration after a user activation. A direct call is silent in browsers or is dropped by the app's WebView.
-- **Guard:** partial: `tests/unit/sillybunny-haptics.test.js` guards `haptic()` itself. No test finds a direct `vibrate` call; today none exists outside the bridge.
+- **Guard:** `tests/unit/mobile/viewport-and-haptic-source-scans.test.js` (a direct `vibrate` or host `triggerHaptic` call fails with its line) and `tests/unit/mobile/sillybunny-haptics.test.js` (`haptic()` itself)
 
 ## Default side of a side panel
 
 - **Rule:** A panel that changes what the main view shows (Author's Note, CFG, Recent Chats) defaults to the start side. A panel that only inspects it (Token Probabilities) defaults to the end side. A saved `Move to Other Side` choice (`movingUIState`, keyed by panel id) wins.
 - **Why:** A panel on the wrong side breaks the habit that acting panels sit at the start and reading panels at the end.
-- **Guard:** partial: `tests/side-panel-adapters.e2e.js` checks the side of the four panels it lists; a new panel is not checked.
+- **Guard:** partial: `tests/e2e/mobile/side-panel-adapters.e2e.js` checks the side of the four panels it lists; a new panel is not checked.
 
 ## Content that renders only for a shown view
 
 - **Rule:** When a panel's content is skipped while its view is hidden, pass the render to the `onOpen` option of `registerSidePanel()`. It runs after the panel is shown and before focus.
 - **Why:** The panel opens blank and stays blank until the next event that renders it. Token Probabilities did this when it opened before any chat event.
-- **Guard:** `tests/side-panel-adapters.e2e.js` (`Token Probabilities shows its notice when it opens…`); a new panel is not checked.
+- **Guard:** `tests/e2e/mobile/side-panel-adapters.e2e.js` (`Token Probabilities shows its notice when it opens…`); a new panel is not checked.
 
 ## A pane that is translated out of sight
 
 - **Rule:** On a phone, `syncSettingsPaneInert()` makes the pane that is not showing `inert`; run it before focus moves into the pane that came into view. Any other pane that you slide out of an `overflow: hidden` box needs the same.
 - **Why:** The pane keeps its tab stops, and focus there scrolls the box sideways and crops the sidebar.
-- **Guard:** `tests/sillybunny-settings-pane-focus.e2e.js` (Tab and Shift+Tab never enter the hidden pane; `inert` after a late build). Another pane is not checked.
+- **Guard:** `tests/e2e/settings/sillybunny-settings-pane-focus.e2e.js` (Tab and Shift+Tab never enter the hidden pane; `inert` after a late build). Another pane is not checked.
 
 ## A script that mirrors a CSS media query
 
 - **Rule:** A script that mirrors a stylesheet step imports the constant from `public/scripts/sillybunny-editor/breakpoints.js` (`LAYOUT_MOBILE_QUERY`, `MENU_SHEET_QUERY`, `BOTTOM_BAR_COMPACT_QUERY`). It does not write the pixel value again.
 - **Why:** A copy keeps the old value when the stylesheet moves the step. Script and CSS then lay out different widths between the two values.
-- **Guard:** partial: `tests/unit/sillybunny-breakpoints.test.js` finds `matchMedia('(max-width: …px')` literals only, not a numeric comparison with `innerWidth`.
+- **Guard:** `tests/unit/settings/sillybunny-breakpoints.test.js` (a `matchMedia('(max-width: …px')` literal, and a viewport size compared with a number, fail with the line)

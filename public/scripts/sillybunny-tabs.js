@@ -114,6 +114,7 @@ import { eventSource, event_types } from './events.js';
 import { registerHelpKeys } from './sillybunny-help/help-keys.js';
 import { openHelp, openKeyboardShortcuts } from './sillybunny-home/windows.js';
 import { BOTTOM_BAR_COMPACT_QUERY, LAYOUT_MOBILE_QUERY } from './sillybunny-editor/breakpoints.js';
+import { getTopmostDialog } from './sillybunny-editor/overlay-host.js';
 const sbMobileShellLifecycle = createMobileShellLifecycle();
 const sbPresetApiSyncLifecycle = createPresetApiSyncLifecycle();
 const sbSearchRenderRequests = new WeakMap();
@@ -1032,7 +1033,7 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot6: 'Slot 6 (Desktop)',
 });
 // SillyBunny: the rules that only the settings page needs are one deferred sheet, loaded when the page first opens.
-const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=bceb94af9e', id: 'deferred-settings-css' });
+const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=5be7c2d270', id: 'deferred-settings-css' });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';
 /**
  * Drawers whose open state is written by their own code rather than by the generic persistence
@@ -4057,11 +4058,15 @@ async function handleDeleteChat() {
  */
 function holdChatButton(button, shouldMark) {
     if (!shouldMark || !(button instanceof HTMLElement)) return undefined;
+    // A disabled button gives up the focus, so a dialog that the action opens later takes the page body as its opener.
+    const hadFocus = button.ownerDocument.activeElement === button;
     button.classList.add('is-busy');
     setButtonDisabled(button, true);
     return () => {
         button.classList.remove('is-busy');
         setButtonDisabled(button, false);
+        const active = button.ownerDocument.activeElement;
+        if (hadFocus && button.isConnected && (!active || active === button.ownerDocument.body)) button.focus({ preventScroll: true });
     };
 }
 
@@ -4959,33 +4964,12 @@ function bindCreatorNotesFullscreen() {
     });
 }
 
-function syncCharacterModeToggle() {
-    const toggle = document.getElementById('sb_character_mode_toggle');
-
-    if (!(toggle instanceof HTMLElement)) {
-        return;
-    }
-
-    const activeMode = conversationState.conversationWorkspaceOpen ? 'conversation' : 'roleplay';
-    toggle.dataset.activeMode = activeMode;
-    toggle.querySelectorAll('[data-sb-character-mode]').forEach((button) => {
-        if (!(button instanceof HTMLButtonElement)) {
-            return;
-        }
-
-        const isActive = button.dataset.sbCharacterMode === activeMode;
-        button.classList.toggle('is-active', isActive);
-        button.setAttribute('aria-checked', String(isActive));
-    });
-}
-
 function setCharacterShellMode(mode) {
     const normalizedMode = mode === 'conversation' ? 'conversation' : 'roleplay';
     const isConversationMode = normalizedMode === 'conversation';
     const mobileViewport = isMobileViewport();
 
     if (conversationState.conversationWorkspaceOpen === isConversationMode) {
-        syncCharacterModeToggle();
         if (mobileViewport) {
             closeCharacterPanel();
         }
@@ -5003,8 +4987,6 @@ function setCharacterShellMode(mode) {
         window.dispatchEvent(new CustomEvent('sb:close-conversation-workspace'));
         recordRoleplayIfChatShown();
     }
-
-    syncCharacterModeToggle();
 
     if (mobileViewport) {
         closeCharacterPanel();
@@ -5082,8 +5064,6 @@ function syncCharacterShellTabs(activeTab = null) {
     if (menuType === 'characters' || menuType === 'groups') {
         characterPanelController?.syncCharacterListControls(menuType);
     }
-
-    syncCharacterModeToggle();
 
     panel?.querySelectorAll('[data-sb-character-tab]').forEach(tab => {
         if (!(tab instanceof HTMLElement)) {
@@ -5634,6 +5614,7 @@ function buildUniversalSearchRow() {
     });
 
     if (!sbUniversalSearchState.dismissBound) {
+        // Capture phase: settings tabs, select rows and sheets stop their clicks from bubbling to the document.
         document.addEventListener('click', event => {
             const s = getUniversalSearchState();
             if (!s.expanded || !(s.root instanceof HTMLElement)) return;
@@ -5641,7 +5622,7 @@ function buildUniversalSearchRow() {
             if (target instanceof Element && target.closest('[data-sb-universal-search-trigger="true"]')) return;
             if (target instanceof Node && s.root.contains(target)) return;
             setUniversalSearchOpenState(false);
-        });
+        }, true);
         document.addEventListener('keydown', event => {
             if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
             const s = getUniversalSearchState();
@@ -6968,6 +6949,7 @@ function buildShell(shellKey) {
 
     const storedTabId = migrateTabId(shellKey, migrateLegacyWorldInfoRoute(safeGetItem(shellConfig.storageKey)));
     const nextActiveTab = shellState.tabs.has(storedTabId) ? storedTabId : shellConfig.defaultTabId;
+    // SillyBunny: the settings page is closed here, so this requests no sheet; a shell's sheets load when the page shows it.
     setActiveTab(shellKey, nextActiveTab);
 }
 
@@ -7164,19 +7146,6 @@ function injectCharacterDrawerControls() {
     getCharacterPanel()?.classList.add('sb-character-drawer-root');
     bindCharacterDrawerEscapeHandler();
     bindCreatorNotesFullscreen();
-
-    const modeToggle = document.getElementById('sb_character_mode_toggle');
-    if (modeToggle instanceof HTMLElement && modeToggle.dataset.sbBound !== 'true') {
-        // SillyBunny: the Characters panel has no mode toggle. This binding is a no-op guard so upstream code paths that call
-        // injectCharacterDrawerControls don't error when the element is absent.
-        modeToggle.dataset.sbBound = 'true';
-    }
-
-    if (document.documentElement.dataset.sbCharacterModeStateBound !== 'true') {
-        document.documentElement.dataset.sbCharacterModeStateBound = 'true';
-        window.addEventListener('sb:conversation-workspace-state-changed', syncCharacterModeToggle);
-    }
-    syncCharacterModeToggle();
 
     const charactersTab = document.getElementById('sb_character_tab_characters');
     if (charactersTab instanceof HTMLButtonElement && charactersTab.dataset.sbBound !== 'true') {
@@ -8651,7 +8620,7 @@ function initSettingsPageClose() {
     if (page instanceof HTMLElement && page.dataset.sbBound !== 'true') {
         page.dataset.sbBound = 'true';
         page.addEventListener('keydown', event => {
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
                 closeSettingsPage();
             }
         });
@@ -9098,6 +9067,51 @@ const SB_SETTINGS_SHORTCUTS = Object.freeze([
     { key: 'p', run: () => openShell('characters') },
 ]);
 
+/** The menus that the F10 key opens: a header menu of a window or dialog, and the Main Menu of Home or of the conversation list. */
+const PRIMARY_MENU_HEADER_BUTTON = '.sb-dialog__header [aria-haspopup="menu"]';
+const PRIMARY_MENU_PAGE_BUTTONS = '.sbHomeMenuButton, [data-sb-conversation-action="open-main-menu"]';
+
+/**
+ * The button of the primary menu of the surface on top, or null when that surface has none. A modal on top has its header
+ * menu (the ellipsis button of its shown page) or none, and never lets the page behind it answer. Without a modal the
+ * Main Menu of the page counts only while the page shows it, so a settings page that covers Home keeps its menu shut.
+ * @returns {HTMLElement|null}
+ */
+function findPrimaryMenuButton() {
+    const usable = node => node instanceof HTMLElement && !node.disabled && node.getAttribute('aria-disabled') !== 'true' && node.getClientRects().length > 0;
+    const modal = getTopmostDialog();
+    if (modal) {
+        const shownPage = [...modal.querySelectorAll('.sb-dialog__page:not([hidden]):not(.is-underlay):not(.is-leaving)')].at(-1) ?? modal;
+        return [...shownPage.querySelectorAll(PRIMARY_MENU_HEADER_BUTTON)]
+            .find(button => usable(button) && (button.classList.contains('sb-dialog__menu') || button.querySelector('.fa-ellipsis-vertical'))) ?? null;
+    }
+    return [...document.querySelectorAll(PRIMARY_MENU_PAGE_BUTTONS)].find((button) => {
+        if (!usable(button)) return false;
+        const rect = button.getBoundingClientRect();
+        const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return top instanceof Element && button.contains(top);
+    }) ?? null;
+}
+
+/**
+ * F10 on its own opens the primary menu of the surface on top, as a click on its button does. A key with a modifier is not
+ * this one (Shift+F10 is the context menu key), and the key of an input method that composes belongs to it.
+ * @param {KeyboardEvent} event
+ */
+function openPrimaryMenuByKey(event) {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+        return;
+    }
+    const button = findPrimaryMenuButton();
+    if (!button) {
+        return;
+    }
+    event.preventDefault();
+    if (!event.repeat) {
+        button.click();
+    }
+}
+
 function initSettingsKeyboardShortcuts() {
     if (document.documentElement.dataset.sbSettingsShortcutsBound === 'true') {
         return;
@@ -9106,6 +9120,11 @@ function initSettingsKeyboardShortcuts() {
     document.documentElement.dataset.sbSettingsShortcutsBound = 'true';
 
     document.addEventListener('keydown', event => {
+        if (event.key === 'F10') {
+            openPrimaryMenuByKey(event);
+            return;
+        }
+
         const ctrl = isApplePlatform() ? event.metaKey : event.ctrlKey;
         if (!ctrl || event.altKey) {
             return;

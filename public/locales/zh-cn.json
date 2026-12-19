@@ -3688,7 +3688,7 @@
     "Delete Chat": "删除聊天",
     "Deleting chat…": "正在删除聊天…",
     "Loading chat…": "正在加载聊天…",
-    "Loading Chat": "正在加载聊天…",
+    "Loading Chat": "正在加载聊天",
     "Bulk Delete": "批量删除",
     "Deleting ${0} character(s)…": "正在删除 ${0} 个角色…",
     "OpenAI-style options: low, medium, high, xhigh. Every effort is sent exactly as picked, aside from Minimum which is sent as 'minimal'. None is sent verbatim to GPT-5.1 and newer; other models get no effort level.": "OpenAI 风格选项：low、medium、high、xhigh。每个等级都按所选内容原样发送，只有“极低”会作为 'minimal' 发送。None 会原样发送给 GPT-5.1 及更新的模型；其他模型不会收到等级。",

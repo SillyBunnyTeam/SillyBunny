@@ -137,6 +137,24 @@ async function listFilesWithExtension(directory, extension) {
 }
 
 /**
+ * Adds the stored files that a text names by local URL to a set.
+ * @param {string} text Text of a card, a lorebook or a chat message
+ * @param {string} userImages Absolute path of user/images
+ * @param {Set<string>} named Receives keys of the form `<folder>/<file name>`
+ */
+export function noteNamedExternalMedia(text, userImages, named) {
+    if (!text.includes(LOCAL_URL_PREFIX)) {
+        return;
+    }
+    for (const match of text.matchAll(LOCAL_URL_REGEX)) {
+        const folder = decodeMediaFolder(match[1], userImages);
+        if (folder) {
+            named.add(`${folder}/${match[2].replace(/\.+$/, '')}`);
+        }
+    }
+}
+
+/**
  * Collects the stored files that the text of the user's character cards and lorebooks names by local URL.
  * @param {import('./users.js').UserDirectoryList} directories User directories
  * @returns {Promise<Set<string>>} Keys of the form `<folder>/<file name>`
@@ -144,14 +162,7 @@ async function listFilesWithExtension(directory, extension) {
  */
 async function collectMediaNamedByCardsAndLorebooks(directories) {
     const named = new Set();
-    const noteText = (/** @type {string} */ text) => {
-        for (const match of text.matchAll(LOCAL_URL_REGEX)) {
-            const folder = decodeMediaFolder(match[1], directories.userImages);
-            if (folder) {
-                named.add(`${folder}/${match[2].replace(/\.+$/, '')}`);
-            }
-        }
-    };
+    const noteText = (/** @type {string} */ text) => noteNamedExternalMedia(text, directories.userImages, named);
 
     for (const cardPath of await listFilesWithExtension(directories.characters, '.png')) {
         noteText(readCharacterCardText(await fs.promises.readFile(cardPath)));
@@ -164,13 +175,14 @@ async function collectMediaNamedByCardsAndLorebooks(directories) {
 
 /**
  * Lists the files of the user's image folders that Data Maid must not offer for deletion: each manifest, and each
- * stored file that its manifest lists while a character card or a lorebook still names its local URL. A file that
- * nothing names any more is loose again. When a card or a lorebook cannot be read, every listed file is kept, because
- * that text may be the one that names it.
+ * stored file that its manifest lists while a character card, a lorebook or a chat message still names its local URL.
+ * A file that nothing names any more is loose again. When a card or a lorebook cannot be read, every listed file is
+ * kept, because that text may be the one that names it.
  * @param {import('./users.js').UserDirectoryList} directories User directories
+ * @param {Set<string>} namedByChats Keys of the form `<folder>/<file name>` that chat messages name
  * @returns {Promise<Set<string>>} Absolute file paths
  */
-export async function getKeptExternalMediaPaths(directories) {
+export async function getKeptExternalMediaPaths(directories, namedByChats) {
     /** @type {Set<string>} */
     const kept = new Set();
     /** @type {Map<string, string>} */
@@ -195,7 +207,7 @@ export async function getKeptExternalMediaPaths(directories) {
         console.warn('Data Maid could not read every card and lorebook, so it keeps the external media that imports stored:', error);
     }
     for (const [key, filePath] of listedFiles) {
-        if (!named || named.has(key)) {
+        if (!named || named.has(key) || namedByChats.has(key)) {
             kept.add(filePath);
         }
     }

@@ -19,13 +19,26 @@ if (chatElement) {
     let openingViewer = false;
     const greetingArt = createGreetingArt({
         chatElement,
-        openViewer: (art) => {
+        openViewer: (art, { keyboard = false } = {}) => {
             if (openingViewer) {
                 return;
             }
             openingViewer = true;
             import('./greeting-art-viewer.js')
-                .then(({ openGreetingArtViewer }) => openGreetingArtViewer(art))
+                .then(({ openGreetingArtViewer }) => {
+                    const dialog = openGreetingArtViewer(art);
+                    // The window opens after the module has loaded, which is not the task of the key press, and Firefox then draws no focus ring on the first control. A key press opened it, so the ring is asked for.
+                    if (keyboard) {
+                        requestAnimationFrame(() => {
+                            const focused = document.activeElement;
+                            if (focused instanceof HTMLElement && focused.closest('dialog')) {
+                                focused.blur();
+                                focused.focus({ preventScroll: true, focusVisible: true });
+                            }
+                        });
+                    }
+                    return dialog;
+                })
                 .catch(error => console.error('Could not open the greeting art viewer.', error))
                 .finally(() => { openingViewer = false; });
         },

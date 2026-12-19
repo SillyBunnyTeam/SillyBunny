@@ -4,7 +4,7 @@ const MIRROR_ATTRIBUTES = ['data-source', 'data-source-mode', 'data-tg-type', 'd
 // A notice that a script shows or hides, such as the Vertex AI status line and the NanoGPT and KoboldAI warnings. The markup hides
 // it (`displayNone` or `display: none`) or leaves it empty, and the panel builds when Connections first opens, after the script has
 // usually shown it. Both passes therefore treat a notice the same in either state: never as help text of a row, always a unit of its
-// own. A script-shown node that these classes do not cover shows up as a difference in tests/unit/sillybunny-connections-form-hint.test.js.
+// own. A script-shown node that these classes do not cover shows up as a difference in tests/unit/connections/sillybunny-connections-form-hint.test.js.
 export const NOTICE_NODES = '.neutral_warning, .info-block';
 const FIXED_GATES = '[data-mode], [data-cc-type], #openai_external_category, #pollinations_key_section, #oai_max_context_unlocked_block, .reverse_proxy_warning, .displayNone, [data-for]';
 const SKIP = '.sb-connections-field-title, .sb-connections-source-label, .sb-connections-empty, .sb-connections-legacy, #chat_completion_source, #textgen_type, h4:has(+ #chat_completion_source), h4:has(+ #textgen_type), datalist, br, hr';

@@ -21,6 +21,7 @@ import { color, Cache, getConfigValue, ensureDirectory, normalizeZipEntryPath, r
 import { ENTITY_DATE_ADDED_FILE, importEntityDateAdded } from '../entity-date-added.js';
 import { ENTITY_LAST_CHAT_FILE, importEntityLastChat } from '../entity-last-chat.js';
 import { isPathInside } from '../path-containment.js';
+import { createImportPartialName, movePartialFileIntoPlace, runImportAfterSweepingPartialFiles } from '../import-partial-files.js';
 // SillyBunny: advance the content-mode cache-clear generation when third-party extensions are synced in-process.
 import { bumpRestartCacheGeneration } from '../server-boot-marker.js';
 
@@ -708,6 +709,11 @@ async function detectZipImportBase(zipFilePath) {
 async function importZipContents(zipFilePath, targetRoot) {
     const basePath = await detectZipImportBase(zipFilePath);
 
+    // SillyBunny: an archive that is refused above changes nothing, and an accepted one first clears the partial files of an import that stopped.
+    return await runImportAfterSweepingPartialFiles(targetRoot, IMPORTABLE_TOP_LEVEL_DIRECTORIES, () => writeZipEntries(zipFilePath, targetRoot, basePath));
+}
+
+async function writeZipEntries(zipFilePath, targetRoot, basePath) {
     return await new Promise((resolve, reject) => {
         yauzl.open(zipFilePath, { lazyEntries: true }, (error, zipfile) => {
             if (error) {
@@ -807,10 +813,12 @@ async function importZipContents(zipFilePath, targetRoot) {
                         return;
                     }
 
+                    // SillyBunny: write the entry to a temporary file and rename it over the destination when it is complete, so an entry that fails part way leaves the file it would replace as it was. The temporary name is short, so that it fits where the destination name is near the length limit.
+                    const temporaryPath = path.join(path.dirname(destinationPath), createImportPartialName());
                     // createWriteStream() can throw, and a throw in this yauzl callback reaches no route handler, so Node would end the server.
                     let writeStream;
                     try {
-                        writeStream = fs.createWriteStream(destinationPath);
+                        writeStream = fs.createWriteStream(temporaryPath, { flags: 'wx' });
                     } catch (writeError) {
                         // The stream of a stored ZIP entry emits an error when it is destroyed.
                         readStream.on('error', () => { });
@@ -819,20 +827,14 @@ async function importZipContents(zipFilePath, targetRoot) {
                         return;
                     }
 
-                    let opened = false;
-                    writeStream.once('open', () => {
-                        opened = true;
-                    });
                     pipeline(readStream, writeStream)
+                        .then(() => movePartialFileIntoPlace(temporaryPath, destinationPath))
                         .then(() => {
                             importedFiles++;
                             zipfile.readEntry();
                         })
                         .catch(async pipelineError => {
-                            // Opening the file emptied it, so a file that stopped part of the way is removed.
-                            if (opened) {
-                                await fsPromises.rm(destinationPath, { force: true }).catch(() => { });
-                            }
+                            await fsPromises.rm(temporaryPath, { force: true }).catch(() => { });
                             finalize(pipelineError);
                         });
                 });

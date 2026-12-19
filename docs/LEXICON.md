@@ -14,7 +14,7 @@ Pure refactors, styling and bug fixes that restore documented behaviour need no 
 
 ## How it is built
 
-- **Entries.** There are 99 entries, `A0` to `A98`. An entry's `comment` starts with its id (`A13 Temperature`), and its `uid` is the same number.
+- **Entries.** There are 102 entries, `A0` to `A101`. An entry's `comment` starts with its id (`A13 Temperature`), and its `uid` is the same number.
 - **The overview.** `A0` is the only constant entry. It describes SillyBunny as a whole: what it is, the shell, and the two chat modes. Every other entry triggers on its keys.
 - **Keys.** Keys are specific phrases a user would type ("temperature setting", "reply randomness"), never a common word of their own ("chat", "model", "preset"), which would pull the entry into most prompts. The test keeps a list of words that it rejects as keys.
 - **Help topics.** `extensions.sb_topic` lists the ids of the Help topics an entry covers (`public/scripts/sillybunny-help/topics.js`). Every Help topic needs at least one entry that covers it, and an entry may only name topics that exist.
@@ -38,8 +38,8 @@ Pure refactors, styling and bug fixes that restore documented behaviour need no 
 
 From `tests/`:
 
-- `npm run test:unit -- unit/sillybunny-lexicon-coverage.test.js`: the inventory, Help topic coverage, removed names, the single constant entry, keys, positions, timers, macros and common-word keys.
-- `npm run test:unit -- unit/sillybunny-shipped-managed-content.test.js`: the manifest matches what the build script writes, and every managed item is indexed.
+- `npm run test:unit -- unit/ci/sillybunny-lexicon-coverage.test.js`: the inventory, Help topic coverage, removed names, the single constant entry, keys, positions, timers, macros and common-word keys.
+- `npm run test:unit -- unit/data/sillybunny-shipped-managed-content.test.js`: the manifest matches what the build script writes, and every managed item is indexed.
 - `npm run test:unit -- world-info-scan-target.test.js`: the Lexicon reaches the Conversation scan through a character that links it, and each keyword entry's first key triggers it.
 
 To check the wording with a real model, open Assistant Reisen or Assistant Tewi in both Roleplay and Conversation and ask about the feature you changed. The answer should follow the entry.

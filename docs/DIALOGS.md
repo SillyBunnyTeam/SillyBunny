@@ -98,7 +98,7 @@ The handle has:
 - Elements: `root` (the `<dialog>`), `surface`, `page`, `header`, `headerStart`, `headerEnd`, `titles`,
   `titleNode` and `body`. `menuButton`, `closeButton`, `search` (a `createListSearch` control),
   `searchInput` and `searchToggle` are `null` when absent. `closeButton` is `null` with `responses`.
-- `setTitle(text)`, `setSubtitle(text)` and `setResponseEnabled(id, enabled)`.
+- `setTitle(text)`, `adoptTitle(node)`, `setSubtitle(text)` and `setResponseEnabled(id, enabled)`. `adoptTitle` puts a heading that the caller built, and may have named in `initialFocus`, in the place of the title and keeps its focus: moving a focused node on its own drops the focus to the page. The heading also names the dialog, takes `setTitle` and is `titleNode` from then on.
 - `closed`, a promise of `{ response }`. Dismissal resolves `'cancel'` with responses and `'close'`
   without. A response button resolves its id.
 - `close(response, reason = 'programmatic')` goes through `canClose` and returns a boolean or a
@@ -161,7 +161,7 @@ remove it. Without `title`, a Dialog or Window moves the leading `h2`, `h3` or `
 content into its header (the element itself, so `data-i18n` stays). An Alert keeps it in place.
 
 For third-party extensions the guarantee is functional, not visual
-(`tests/unit/popup-contract.test.js`):
+(`tests/unit/dialogs/popup-contract.test.js`):
 
 - **Guaranteed:** the constructor signature, `POPUP_TYPE`, `POPUP_RESULT`, return values,
   `inputResults` keyed by id, `onOpen`, `onClosing` and `onClose` timing, the public element
@@ -277,6 +277,26 @@ The rules a user sees are in [Dialogs](DESIGN.md#dialogs) (Pages and stacking). 
   from inside a menu, such as a picker, calls `linkChildLayer(surface, owner, onParentClosed)`, so a
   press on it does not close the menu under it.
 
+## The Settings Page
+
+`#sb-settings-page` (markup in `public/index.html`, opened and closed by `sillybunny-tabs.js`) is a page of the
+application. It is not an Alert, a Dialog or a Window, and it does not use the frame. What it looks like is in
+[Shell](DESIGN.md#shell).
+
+- **Role:** a `<div>` with `role="region"`, named by `aria-labelledby="sb-settings-sidebar-title"`, so a screen
+  reader announces the title of the section ("Backend", "Customize" or "Characters"). It has no `role="dialog"` and no
+  `aria-modal`. A dialog check, such as `closest('[role="dialog"]')`, does not match it, and a modal check on
+  `[aria-modal="true"]` does not find it.
+- **Not in the dialog layer:** it is not a `<dialog>`, so `getTopmostDialog()`, the page chain and `framePopup` do not
+  list it, and `fixToastrForDialogs()` does not move the toasts into it. A Dialog, Window or Alert opened from the page
+  is an ordinary frame above it, with `bounds` set to the page.
+- **Above the shell:** it covers the whole window, and while it is open the chat is inert. Code that must rank it above
+  the shell, as `side-panel.js` does for F9 and Escape (`findShownModalSurface()`), names `#sb-settings-page`.
+- **Escape:** the page closes on Escape from inside it, and from the top-bar button that opened it. A dialog or popup
+  above it takes Escape first, and so do a composing or already handled key.
+- **Focus:** when the page opens, focus goes to Close, or on a phone that shows the sidebar to the selected tab. When
+  it closes, focus goes back to the top-bar button that opened it, provided focus was in the page.
+
 ## Selection Mode, Menus and Popovers
 
 Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIGN.md#menus-and-popovers).
@@ -293,22 +313,29 @@ Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIG
   - The handle has `enter`, `exit`, `toggle`, `select`, `clear`, `selectAll`, `decorate` and
     `destroy`, the read-only `isActive`, `selectedKeys` and `count`, and the elements
     `cancelButton`, `selectAllButton` and `selectionTitle`.
-- `openActionMenu({ trigger, sections, title, subtitle, bounds, forcePopover, alignment, onClose })`
+- `openActionMenu({ trigger, sections, title, subtitle, bounds, forcePopover, alignment, onClose, returnFocusTo })`
   opens a popover, or a bottom sheet under `MENU_SHEET_QUERY`. A second call for the same trigger
   closes it, unless `point` is given. Sections are `{ items: [{ label, icon, danger, onSelect }] }`.
   From a dialog, pass `bounds: dialog.surface`, except in a Window that is sized by its content:
   a short list there would squeeze the menu. `point: { x, y }` opens the menu at a pointer
   position, for a context menu, and `keyboard: true` puts focus on the first row.
+  `returnFocusTo` names the element that takes focus when the menu closes, where that is not the
+  trigger: a menu that the Menu key opens on a transcript message returns to the message, and the
+  same menu opened from the message's button returns to the button. Pass it only for a menu that a
+  key opened, so that closing a menu that a tap opened does not show a ring; it is used only while
+  it is connected, and the trigger is the fallback.
   `closeActionMenu({ animate, restoreFocus })` closes it from code.
-- `openPopover({ trigger, content, title, bounds, initialFocus, onClose })` shows an element the same
-  way and returns `{ close, isOpen }`.
+- `openPopover({ trigger, content, title, bounds, initialFocus, onClose, arrowKeys })` shows an element the same
+  way and returns `{ close, isOpen }`. `arrowKeys: true` lets Up, Down, Home and End move between its
+  controls, for a short list of related controls; a field keeps the keys that it uses itself.
 - `trackTrigger: false`, on either function, leaves `aria-expanded` and `aria-controls` of the
   trigger alone, for a trigger whose `aria-expanded` already says something else.
 - For a new bottom sheet, use `createSheetHandle()` and
   `bindSheetSwipeClose({ sheet, backdrop, headerSelector, close })` from
   `sillybunny-editor/sheet-gestures.js`, or `bindSheetGestures` for full control.
   `presentMenuAsSheet({ node, getTrigger, close, getTitle })` presents a popover that a library
-  positions as a sheet under `MENU_SHEET_QUERY`.
+  positions as a sheet under `MENU_SHEET_QUERY`, and moves between its rows with Up, Down, Home and
+  End (`getMenuKeyTarget()`); a row that is a bare element needs a Tab stop in `keyboard.js`.
 - `createListEditor(config)` (`list-shell.js`) builds a [List → Split Editor](DESIGN.md#list--split-editor)
   in `config.container`, which may be a dialog body. Await `loadListEditorStyles()` before revealing
   it. `collapseAt` (default `720`) is the root width under which the panes stack; they also stack in
@@ -336,6 +363,7 @@ Rules, widths and the sheet conditions: [Side Panels](DESIGN.md#side-panels). In
   360px, the latest open panel becomes a sheet and the others close. A landscape phone is wider than
   768px, so it is not in the phone layout.
 - Escape goes through `closeTopmostSidePanelOnEscape(event)`.
+- A floating panel (a moving-UI window such as the gallery, the Quick Reply popout or the member popout) is no side panel. The code that the user's click or key runs to open it calls `globalThis.SillyBunnySidePanels.focusFloatingPanel(panel, { prefer })`, which takes the first shown control of its body that is no text field (`prefer` first), and Close when it has none. A panel that a saved setting opens at load is not given the focus. The call also records the control that opened the panel (or the trigger of its menu) for `returnFocusAfterFloatingClose()`, and a shown floating panel is a pane of F6 (`floatingPanelTarget()`).
 - The chat moves with a transition only when a panel docks, changes side or leaves
   (`data-sb-dock-moving` on `#sheld`, set by `transitionChange()` in `sillybunny-motion.js`). A window
   resize never animates it.
@@ -370,14 +398,14 @@ From `sillybunny-editor/breakpoints.js`. The conditions themselves are design ru
   Commands). With `SILLYBUNNY_TEST_BASE_URL` set it uses that server instead, and it refuses
   `http://127.0.0.1:4444`, the default address of a normal install, outside CI unless
   `SILLYBUNNY_ALLOW_MAINTAINER_SERVER=1`. Never run a spec against a server that holds real data.
-- Call `protectMaintainerServer(page)` from `tests/helpers/maintainer-server.js` before each test. It
-  stubs settings, chat, character, group, preset, secret and agent writes and hides toasts
-  (`showToasts(page)` shows them again). Add your own `page.route` after it for any other write or
-  destructive endpoint, and assert that Cancel never reaches it. The route added last runs first,
-  so end a catch-all handler with `route.fallback()`, not `route.continue()`, to keep the protection
-  under it.
+- Start the app with `bootApp(page, { writes: 'stubbed' })` from `tests/support/app/boot.js`.
+  It stubs settings, chat, character, group, preset, secret and agent writes and hides toasts
+  (`showToasts(page)` shows them again). Add your own `page.route` for any other write or
+  destructive endpoint, and assert that Cancel never reaches it. The stubs are routes of the context, so a
+  route of the page answers before them, whether you add it before or after the boot. End a catch-all
+  handler with `route.fallback()`, not `route.continue()`, to keep the protection under it.
 - In a route handler that reads the real response, use `fetchJsonOrSkip(route)` or
-  `fetchBodyOrSkip(route, readBody)` from `tests/helpers/route-fetch.js`. A plain `route.fetch()`
+  `fetchBodyOrSkip(route, readBody)` from `tests/support/helpers/route-fetch.js`. A plain `route.fetch()`
   throws when the test ends while the request is still in flight.
 - A spec that asserts motion sets `power_user.reduced_motion` to `false` through settings
   interception. With motion on, a closing `dialog.popup` keeps `[open]` with `[closing]` until it is

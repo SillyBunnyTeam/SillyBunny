@@ -13,6 +13,10 @@ import { getFileNameValidationFunction } from '../middleware/validateFileName.js
 
 export const router = express.Router();
 
+// SillyBunny: user data roots whose last added-time write failed, so a failing index logs one warning and does not repeat decode work that cannot be saved.
+/** @type {Set<string>} */
+const failedIndexWriteRoots = new Set();
+
 router.post('/all', async function (request, response) {
     try {
         const files = getImages(request.user.directories.backgrounds, 'name', MEDIA_REQUEST_TYPE.IMAGE | MEDIA_REQUEST_TYPE.VIDEO);
@@ -24,13 +28,21 @@ router.post('/all', async function (request, response) {
         // SillyBunny: the list only needs isAnimated, which a header sniff answers without decoding.
         // Missing or stale metadata (hash, dominant color) is generated after the response is sent.
         // The added time comes from one stat and is written first so the client can sort immediately.
-        // An index write error stays non-fatal so the backgrounds list still loads.
+        // An index write error stays non-fatal so the backgrounds list still loads. The generation queue would decode the
+        // images and fail to save the result, so it waits until a write works again. That write is also the retry.
         const { animated: animatedMap, stalePaths } = await getAnimationFlagsBatch(request.user.directories.root, relativePaths, 'bg');
         if (stalePaths.length > 0) {
-            await ensureAddedTimestamps(request.user.directories.root, stalePaths).catch(error => {
-                console.warn('[Backgrounds] Failed to persist background added timestamps:', error?.message ?? error);
-            });
-            queueMetadataGeneration(request.user.directories.root, stalePaths, 'bg');
+            const root = request.user.directories.root;
+            try {
+                await ensureAddedTimestamps(root, stalePaths);
+                failedIndexWriteRoots.delete(root);
+                queueMetadataGeneration(root, stalePaths, 'bg');
+            } catch (error) {
+                if (!failedIndexWriteRoots.has(root)) {
+                    failedIndexWriteRoots.add(root);
+                    console.warn('[Backgrounds] Failed to persist background added timestamps:', error?.message ?? error);
+                }
+            }
         }
 
         // Build response with metadata for each background file.

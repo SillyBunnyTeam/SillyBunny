@@ -101,6 +101,7 @@ import {
     computeAccentInks,
     computeSurfaceTone,
     getGeneratedCustomCss,
+    getPlaceholderBodyShare,
     getRenamedBundledThemeName,
     getSeedAccentProfiles,
     isAccentPresetPressed,
@@ -233,7 +234,7 @@ const CHAT_STYLE_BODY_CLASSES = Object.freeze({
 const LEGACY_CHAT_STYLE_BODY_CLASSES = Object.freeze([]);
 const NATIVE_CHAT_STYLE_STYLESHEET_ID = 'sillybunny-native-chat-styles';
 // SillyBunny: the ?v= key of this stylesheet comes from `npm run stamp:css`; never edit one by hand.
-const NATIVE_CHAT_STYLE_STYLESHEET_HREF = 'css/sillybunny-chat-styles.css?v=4646072fe9';
+const NATIVE_CHAT_STYLE_STYLESHEET_HREF = 'css/sillybunny-chat-styles.css?v=2a73639217';
 
 function ensureNativeChatStyleStylesheet() {
     if (document.getElementById(NATIVE_CHAT_STYLE_STYLESHEET_ID)) {
@@ -1441,6 +1442,7 @@ function applyThemeColor(type) {
         applyLandingContrastPalette();
     }
     applyAccentContrastPalette();
+    document.documentElement.style.setProperty('--sb-placeholder-body-share', getPlaceholderBodyShare(power_user.main_text_color, power_user.blur_tint_color, power_user.chat_tint_color)); // SillyBunny: the placeholder keeps 4.5:1 on the theme's surfaces; a null removes the property and the stylesheet's default holds.
 }
 
 // SillyBunny: upstream sets colour pickers inline on load and has no palette presets or custom accent pickers, so initial load and preset switches share this helper.
@@ -1731,7 +1733,7 @@ const fontHost = {
     setFonts: fonts => { power_user.sb_fonts = fonts; },
     getChoice: () => power_user.google_font,
     setChoice: name => { power_user.google_font = name; },
-    save: () => saveSettingsDebounced(),
+    save: () => saveSettings(0, { returnResult: true }),
     apply: () => applyGoogleFont(),
     getRequestHeaders: () => getRequestHeaders(),
     uuid: () => uuidv4(),

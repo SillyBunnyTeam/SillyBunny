@@ -23,6 +23,8 @@
         --sb-fixed-surface-base: rgb(from var(--sb-chat-surface-source) r g b / 0.98);
         --sb-composer-surface-base: rgb(from var(--sb-chat-surface-source) r g b / calc(var(--sb-composer-surface-opacity) * 0.96));
         --sb-layer-view: rgb(from var(--sb-layer-view-source) r g b / 1);
+        /* A theme whose body colour is translucent mixes a translucent accent, and 80% of that is under 80%. */
+        --sb-focus-ring: rgb(from var(--sb-accent) r g b / 0.8);
         --sb-chat-view-bg: rgb(from var(--sb-layer-view-source) r g b / calc(min(1, alpha / 0.9) * var(--sb-page-overlay-opacity)));
         --sb-layer-bottombar: rgb(from var(--sb-layer-bottombar-source) r g b / 1);
         --sb-layer-window: rgb(from var(--sb-layer-window-source) r g b / 1);
@@ -93,7 +95,6 @@
     --sb-card-fill: var(--sb-layer-view);
     --sb-shadow-dialog-highlight: 0 0 #0000;
     --sb-muted-fg: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
-    --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 85%, transparent);
     --sb-toggle-raised-bg: #fff;
 }
 

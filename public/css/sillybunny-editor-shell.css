@@ -827,7 +827,8 @@ body.reduced-motion :is(.ds-row--activatable, .ds-row.ds-button-row, .sb-status-
     transition: border-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
 }
 
-.sb-chip-entry:focus-within {
+/* The field draws the ring while its text input has focus. A chip's remove button inside it draws its own. */
+.sb-chip-entry:has(.sb-chip-entry__input:focus) {
     border-color: var(--sb-composer-focus-border);
     box-shadow: var(--sb-composer-focus-ring);
 }
@@ -857,7 +858,10 @@ body.reduced-motion :is(.ds-row--activatable, .ds-row.ds-button-row, .sb-status-
     box-sizing: border-box;
 }
 
-.sb-chip-entry .sb-chip-entry__input:focus {
+/* The field above draws the ring, so the input draws none. The second selector outranks the shell's entry ring
+   (`:is(.sb-shell-root, …) :is(textarea, input…):focus:not([disabled]):not([readonly])`, 0,5,1). */
+.sb-chip-entry .sb-chip-entry__input:focus,
+.sb-chip-entry input[type='text'].sb-chip-entry__input:is(:focus, :focus-visible):not([disabled]):not([readonly]) {
     outline: none;
     box-shadow: none;
 }

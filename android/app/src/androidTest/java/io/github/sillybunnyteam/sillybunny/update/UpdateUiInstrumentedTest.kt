@@ -179,7 +179,7 @@ class UpdateUiInstrumentedTest {
         @Suppress("DEPRECATION")
         val running = context.getSystemService(ActivityManager::class.java).getRunningServices(20)
         assertFalse(running.any { it.service.className.endsWith(".ServerService") })
-        assertEquals(1L, store.consumeReplacement())
+        assertEquals(installed, store.consumeReplacement())
     }
 
     @Test

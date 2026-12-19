@@ -138,6 +138,22 @@ export function isHostMatchingDomain(host, domain) {
 }
 
 /**
+ * Checks that a job URL from a provider's answer is HTTPS without credentials on the provider's own domain.
+ * A request to such a URL carries the API key, so a URL on another host must get no request at all.
+ * @param {unknown} value Candidate URL from the provider's answer
+ * @param {string} domain The provider's domain; its subdomains match too
+ * @returns {boolean} True when the key may be sent to the URL
+ */
+export function isProviderJobUrl(value, domain) {
+    try {
+        const url = new URL(String(value));
+        return url.protocol === 'https:' && !url.username && !url.password && isHostMatchingDomain(url.hostname, domain);
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Ensures an outbound HTTP(S) target URL has an HTTP(S) scheme, no embedded credentials, and passes any caller callback.
  * @param {URL} urlObj Parsed URL
  * @param {((url: URL) => boolean | void | Promise<boolean | void>) | null} validateUrl Optional caller validation callback

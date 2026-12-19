@@ -348,7 +348,11 @@ export function limitTagChips(container, { max = 3, fit = true, allNames } = {})
     }
     if (!fontListenerBound && document.fonts?.addEventListener) {
         fontListenerBound = true;
-        document.fonts.addEventListener('loadingdone', refitStripsAfterFontLoad);
+        // WebKit never fires `loadingdone`, but it fires `loading` and gives `ready` a new promise for each load.
+        const refitWhenReady = () => document.fonts.ready.then(refitStripsAfterFontLoad);
+        document.fonts.addEventListener('loading', refitWhenReady);
+        // A load that began before the first strip was made has no `loading` event left to wait for.
+        if (document.fonts.status === 'loading') refitWhenReady();
     }
     const ref = new WeakRef(container);
     tagStrips.set(container, strip);

@@ -34,8 +34,19 @@ function normalizeKeys(keys) {
     return values.map(normalizeKey).filter(key => key !== null);
 }
 
-function isVisibleFocusTarget(element) {
+/**
+ * Whether a control can take the focus: it is in the page, has boxes and is not hidden by its own style or its ancestors'.
+ * Conversation Mode picks the control that selection mode gives the focus back to with the same check.
+ * @param {unknown} element
+ * @returns {boolean}
+ */
+export function isVisibleFocusTarget(element) {
     if (!(element instanceof HTMLElement) || !element.isConnected || element.hasAttribute('data-sb-menu-only')) {
+        return false;
+    }
+    // The boxes are read first because WebKit answers `getComputedStyle` from the old style while a stylesheet of the head is still
+    // loading, so a control that was shown a moment ago would still read `display: none`. Reading the boxes updates the style.
+    if (document.body?.getClientRects?.().length > 0 && element.getClientRects().length === 0) {
         return false;
     }
     for (let node = element; node instanceof HTMLElement; node = node.parentElement) {
@@ -47,10 +58,19 @@ function isVisibleFocusTarget(element) {
             return false;
         }
     }
-    if (document.body?.getClientRects?.().length > 0 && element.getClientRects().length === 0) {
-        return false;
-    }
     return true;
+}
+
+/**
+ * The control a row's menu opens from: the row's ⋮ button while it is shown, otherwise the row itself (a list that sits beside an open
+ * detail pane hides the button), so that the menu has a visible trigger to anchor to and to give the focus back to.
+ * @param {HTMLElement} row
+ * @param {string} selector
+ * @returns {HTMLElement}
+ */
+function rowMenuTrigger(row, selector) {
+    const button = [...row.querySelectorAll(selector)].find(candidate => candidate instanceof HTMLElement && candidate.getClientRects().length > 0);
+    return button ?? row;
 }
 
 /**
@@ -77,10 +97,18 @@ function isVisibleFocusTarget(element) {
  * @param {(count: number) => string} [options.title]
  * @param {string} [options.selectAllLabel] Defaults to the existing Select All label.
  * @param {() => boolean} [options.canEnter] Whether gestures or enter() may start selection.
+ * @param {string} [options.rowMenuSelector='[aria-haspopup="menu"]'] The ⋮ button of a row, which its menu opens from while it is shown.
+ * @param {(row: HTMLElement, how: { point: { x: number, y: number }|null, keyboard: boolean, trigger: HTMLElement, trackTrigger: boolean }) => void} [options.openRowMenu]
+ * Opens the menu of a row (the one behind its ⋮ button). The secondary click, the Menu key and Shift+F10 on a row call it and never start
+ * selection: selection starts from a long press, from the check box, and from the Select item of that menu (`menuItem()`). `how` is
+ * what the action menu takes for the way it was asked: `trigger` is the row's ⋮ button while it is shown and else the row, and
+ * `trackTrigger` is false for the row, which is no control to mark as expanded.
+ * A list whose rows have no menu leaves it out, and the same three gestures start selection with that row (DESIGN.md, Selection Mode).
  * @param {(keys: string[]) => void|null} [options.onChange=null]
  * @param {() => void|null} [options.onExit=null]
  * @returns {{ enter: (initialKey?: string, trigger?: HTMLElement) => void, exit: () => void, toggle: (key: string) => void,
  * select: (keys: Iterable<string>) => void, clear: () => void, selectAll: () => void,
+ * menuItem: (row: HTMLElement) => { label: string, icon: string, onSelect: () => void }|null,
  * readonly isActive: boolean, readonly selectedKeys: string[], readonly count: number,
  * readonly cancelButton: HTMLElement|null, readonly selectAllButton: HTMLElement|null, readonly selectionTitle: HTMLElement|null,
  * decorate: (options?: { prune?: boolean }) => void, destroy: () => void }}
@@ -102,6 +130,8 @@ export function createSelectionMode({
     title = count => t`${count} selected`,
     selectAllLabel = t`Select All`,
     canEnter = () => true,
+    openRowMenu = null,
+    rowMenuSelector = '[aria-haspopup="menu"]',
     onChange = null,
     onExit = null,
     headerSlots = null,
@@ -121,6 +151,8 @@ export function createSelectionMode({
     let focusReturn = null;
     let longPressTimer = 0;
     let longPressState = null;
+    let lastTouchAt = -Infinity;
+    let lastMenuKeyAt = -Infinity;
     let suppressNextClick = false;
     let headerState = null;
     let parts = null;
@@ -520,6 +552,11 @@ export function createSelectionMode({
 
     function handlePointerDown(event) {
         suppressNextClick = false;
+        // A pointer press after the Menu key means that the next `contextmenu` event is the pointer's, so the key window is over.
+        lastMenuKeyAt = -Infinity;
+        if (event.pointerType === 'touch') {
+            lastTouchAt = Date.now();
+        }
         if (active || event.pointerType !== 'touch' || !canEnter()) {
             return;
         }
@@ -586,16 +623,57 @@ export function createSelectionMode({
         toggleRow(row, event.shiftKey);
     }
 
+    // A touch long press can end with a `contextmenu` event, and a menu key press can be followed by one. Both have been answered already.
+    const TOUCH_CONTEXTMENU_MS = 1500;
+    const KEY_CONTEXTMENU_MS = 400;
+    const TEXT_ENTRY_SELECTOR = 'textarea, select, [contenteditable=""], [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"], [type="color"])';
+
+    function openMenuOf(row, point, keyboard) {
+        const trigger = rowMenuTrigger(row, rowMenuSelector);
+        openRowMenu(row, { point, keyboard, trigger, trackTrigger: trigger !== row });
+    }
+
+    /** Whether this `contextmenu` event comes from the touch press that was already answered. A mouse event never does. */
+    function endsTouchPress(event, now) {
+        // Chromium and Firefox name the device. Where an engine does not, the time since the last touch stands in.
+        if (typeof event.pointerType === 'string' && event.pointerType !== '') {
+            return event.pointerType !== 'mouse' && now - lastTouchAt < TOUCH_CONTEXTMENU_MS;
+        }
+        return now - lastTouchAt < TOUCH_CONTEXTMENU_MS;
+    }
+
     function handleContextMenu(event) {
         const row = rowFrom(event.target);
-        if (!row || (!active && !canEnter())) {
+        // A field in the row keeps its own menu (paste, spelling) until the mode is active, where a row is a toggle.
+        if (!row || (!active && (event.target.matches?.(TEXT_ENTRY_SELECTOR) || (!openRowMenu && !canEnter())))) {
             return;
         }
         event.preventDefault();
         event.stopPropagation();
-        if (!active) {
-            enter(keyFromRow(row), row);
+        const now = Date.now();
+        if (active || endsTouchPress(event, now) || now - lastMenuKeyAt < KEY_CONTEXTMENU_MS) {
+            return;
         }
+        // A list with no menu on its rows starts selection with this row, which is what its secondary click does.
+        if (openRowMenu) openMenuOf(row, { x: event.clientX, y: event.clientY }, false);
+        else enter(keyFromRow(row), row);
+    }
+
+    function handleMenuKey(event) {
+        const isMenuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
+        if (active || !isMenuKey || event.isComposing || event.defaultPrevented
+            || event.ctrlKey || event.altKey || event.metaKey) {
+            return;
+        }
+        const row = rowFrom(event.target);
+        if (!row || event.target.matches?.(TEXT_ENTRY_SELECTOR) || (!openRowMenu && !canEnter())) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        lastMenuKeyAt = Date.now();
+        if (openRowMenu) openMenuOf(row, null, true);
+        else enter(keyFromRow(row), row);
     }
 
     function handleRootKeydown(event) {
@@ -619,6 +697,7 @@ export function createSelectionMode({
 
     list.addEventListener('pointerdown', handlePointerDown);
     list.addEventListener('click', handleClick, true);
+    list.addEventListener('keydown', handleMenuKey, true);
     list.addEventListener('keydown', handleKeydown, true);
     list.addEventListener('contextmenu', handleContextMenu);
     root.addEventListener('keydown', handleRootKeydown, true);
@@ -630,6 +709,10 @@ export function createSelectionMode({
         select,
         clear,
         selectAll,
+        menuItem(row) {
+            if (active || !canEnter()) return null;
+            return { label: t`Select`, icon: 'fa-solid fa-check-double', onSelect: () => enter(keyFromRow(row), row) };
+        },
         get isActive() { return active; },
         get selectedKeys() { return selectedSnapshot(); },
         get count() { return selected.size; },
@@ -642,6 +725,7 @@ export function createSelectionMode({
             stopLongPress();
             list.removeEventListener('pointerdown', handlePointerDown);
             list.removeEventListener('click', handleClick, true);
+            list.removeEventListener('keydown', handleMenuKey, true);
             list.removeEventListener('keydown', handleKeydown, true);
             list.removeEventListener('contextmenu', handleContextMenu);
             root.removeEventListener('keydown', handleRootKeydown, true);

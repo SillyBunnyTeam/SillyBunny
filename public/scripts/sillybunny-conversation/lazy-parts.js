@@ -1,7 +1,7 @@
 /**
  * The parts of Conversation Mode that load after the page has started, and the functions through which the modules of
  * the startup reach them. A page fetches a part only when it needs it, and the startup resource limit of
- * `tests/frontend-performance.e2e.js` counts every module that a start fetches.
+ * `tests/e2e/settings/frontend-performance.e2e.js` counts every module that a start fetches.
  *
  * - The runtime (`runtime.js`): the worker, the asides, the replies that the server wrote and their event stream. A page
  *   needs it when the persona has a conversation, or when the workspace opens.
