@@ -75,7 +75,7 @@ function allCheckouts(wf) {
 
 describe('nightly workflow', () => {
     test('pins every action to a full commit SHA, and every local workflow it calls exists', () => {
-        const references = [source, shardsSource].flatMap(text => [...text.matchAll(/^\s*(?:- )?uses:\s*([^\s#]+)/gm)].map(match => match[1]));
+        const references = [source, shardsSource, readWorkflow('android-unit.yml')].flatMap(text => [...text.matchAll(/^\s*(?:- )?uses:\s*([^\s#]+)/gm)].map(match => match[1]));
         const local = references.filter(reference => reference.startsWith('./'));
         const remote = references.filter(reference => !reference.startsWith('./'));
 
@@ -91,7 +91,7 @@ describe('nightly workflow', () => {
         const direct = testing.filter(([, job]) => job.steps);
         const called = testing.filter(([, job]) => job.uses);
         expect(direct.length + called.length).toBe(testing.length);
-        expect(called.map(([name]) => name).sort()).toEqual(['android', 'e2e-chromium', 'e2e-chromium-coverage']);
+        expect(called.map(([name]) => name).sort()).toEqual(['android', 'android-unit', 'e2e-chromium', 'e2e-chromium-coverage']);
 
         for (const [name, job] of direct) {
             const checkouts = job.steps.map((step, index) => ({ step, index })).filter(({ step }) => isCheckout(step));
@@ -100,7 +100,8 @@ describe('nightly workflow', () => {
 
             // The workflow's own commit: no ref, so a dispatch from a branch runs in that branch's cache scope.
             expect({ name, if: self.if }).toEqual({ name, if: SELF_MODE });
-            expect(self.with).toEqual({ 'persist-credentials': false });
+            // checks runs the unit suite, whose upstream-marker test needs the synced SillyTavern commit in the clone.
+            expect({ name, with: self.with }).toEqual({ name, with: name === 'checks' ? { 'fetch-depth': 0, 'persist-credentials': false } : { 'persist-credentials': false } });
 
             expect({ name, if: staging.if }).toEqual({ name, if: STAGING_MODE });
             expect(staging.with).toEqual({ ref: 'refs/heads/staging', 'fetch-depth': 0, 'persist-credentials': false });
@@ -230,6 +231,13 @@ describe('nightly workflow', () => {
         expect(reportRun).toContain('check_group android \'android / Result\'');
     });
 
+    test('reports the Firefox shards and the Android unit tests as blocking legs', () => {
+        const reportRun = workflow.jobs.report.steps.find(step => step.run?.includes('statuses/')).run;
+        expect(reportRun).toContain('check_group firefox \'E2E firefox \'');
+        expect(reportRun).toContain('check_group \'android unit tests\' \'Android unit tests\'');
+        expect(reportRun).not.toContain('does not affect the result');
+    });
+
     test('keeps launcher flags off the unit-test step in checks', () => {
         // tests/server-supervisor.test.js asserts these are unset, so job-level env would fail every nightly.
         const checks = workflow.jobs.checks;
@@ -245,14 +253,20 @@ describe('nightly workflow', () => {
         expect([...workflow.jobs.report.needs].sort()).toEqual([...waitedFor, 'gate'].sort());
     });
 
-    test('lets only Firefox and the coverage report fail without failing the nightly', () => {
+    test('lets only the coverage report fail without failing the nightly', () => {
         const nonBlocking = Object.entries(workflow.jobs)
             .filter(([, job]) => job['continue-on-error'] !== undefined)
             .map(([name, job]) => [name, job['continue-on-error']]);
-        expect(nonBlocking).toEqual([
-            ['e2e-coverage-report', true],
-            ['e2e-browsers', '${{ matrix.browser == \'firefox\' }}'],
-        ]);
+        expect(nonBlocking).toEqual([['e2e-coverage-report', true]]);
+    });
+
+    test('fails a shard that holds a flaky test, in every leg that runs Playwright for the result', () => {
+        for (const name of ['e2e-smoke', 'e2e-browsers', 'e2e-foundation']) {
+            expect({ name, flaky: workflow.jobs[name].env.SILLYBUNNY_FAIL_ON_FLAKY_TESTS }).toEqual({ name, flaky: '1' });
+        }
+        expect(workflow.jobs['e2e-chromium'].with['fail-on-flaky']).toBe(true);
+        // The coverage run only reports reach and never decides the result.
+        expect(workflow.jobs['e2e-chromium-coverage'].with['fail-on-flaky']).toBeUndefined();
     });
 
     test('runs a missing test harness as a failure instead of skipping the job', () => {
@@ -387,6 +401,11 @@ describe('nightly workflow', () => {
 describe('reusable Chromium shard workflow', () => {
     const job = shardsWorkflow.jobs.shard;
     const runStep = job.steps.find(step => step.name === 'Run Chromium e2e shard');
+
+    test('fails a shard on a flaky test only when the caller asks for it', () => {
+        expect(shardsWorkflow.on.workflow_call.inputs['fail-on-flaky']).toMatchObject({ type: 'boolean', default: false });
+        expect(runStep.env.SILLYBUNNY_FAIL_ON_FLAKY_TESTS).toBe('${{ inputs.fail-on-flaky && \'1\' || \'\' }}');
+    });
 
     test('uses managed servers on the runner instead of a server that runs already', () => {
         expect(shardsSource).not.toContain('SILLYBUNNY_TEST_BASE_URL');
