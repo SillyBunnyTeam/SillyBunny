@@ -286,6 +286,18 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
         },
     );
 
+    test.each(BACKUP_PATHS)('restores the bytes of a file whose name ends in a backslash: %s', async (_label, options) => {
+        writeSourceTree([{ name: 'chats/foo\\', content: 'trailing-backslash' }]);
+
+        const zipBuffer = await backupSourceFolder(options);
+
+        const reply = await readReply(await admin.upload('/api/users/import-sillytavern/zip', 'backup.zip', zipBuffer));
+
+        expect(reply.status).toBe(200);
+        expect(await listEntryNames(zipBuffer)).toEqual(['chats/foo', 'settings.json']);
+        expect(fs.readFileSync(path.join(targetRoot, 'chats', 'foo'), 'utf8')).toBe('trailing-backslash');
+    });
+
     test.each([
         ['streaming path', undefined],
         ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],

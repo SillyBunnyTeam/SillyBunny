@@ -1496,11 +1496,14 @@ async function resolveBackupRoot(rootDir) {
 /**
  * Gives the name that a file or an empty folder has inside the backup ZIP.
  * The ignore rules also apply to the cleaned name, so that a file such as `..\secrets.json` cannot appear under the name of an excluded file.
- * @param {string} relativePosixPath Path below the user root, with forward slashes; an empty folder ends in `/`
+ * @param {string} relativePosixPath Path below the user root, with forward slashes
+ * @param {boolean} [directory=false] Whether the entry is an empty folder, whose name then ends in `/`
  * @returns {string | null} The entry name, or null when the file or folder is left out of the backup
  */
-function getBackupEntryName(relativePosixPath) {
-    const name = getZipEntryName(relativePosixPath);
+function getBackupEntryName(relativePosixPath, directory = false) {
+    const cleaned = getZipEntryName(directory ? `${relativePosixPath}/` : relativePosixPath);
+    // getZipEntryName() reads a trailing backslash as the mark of a folder, so a file whose name ends in one would restore as an empty folder without its bytes.
+    const name = directory || !cleaned.endsWith('/') ? cleaned : cleaned.slice(0, -1);
     if (!name) {
         console.warn(`Backup skipped "${relativePosixPath}": no name is left for it inside a ZIP.`);
         return null;
@@ -1621,7 +1624,7 @@ async function* walkBackupFiles(resolvedRoot) {
         dirents.sort((a, b) => a.name.localeCompare(b.name));
 
         if (dirents.length === 0 && relativePrefix && dirStat) {
-            const directoryName = getBackupEntryName(`${relativePrefix}/`);
+            const directoryName = getBackupEntryName(relativePrefix, true);
             if (directoryName === `${relativePrefix}/`) {
                 if (claimArchivePath(relativePrefix, directoryName)) {
                     yield { absolutePath: currentDir, entryName: directoryName, size: 0, directory: true, mtime: dirStat.mtime, mode: dirStat.mode };
