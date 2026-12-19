@@ -207,7 +207,6 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
         list: managerRoot,
         rowSelector: ROW_SELECTOR,
         getKey: rowKey,
-        range: true,
         rowLabel: row => row.querySelector('.attachmentListItemName')?.textContent?.trim() ?? '',
         headerSlots: {
             header,

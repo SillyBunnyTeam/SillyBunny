@@ -92,7 +92,7 @@
     <!-- SillyBunny: the mobile surface stylesheet cache key tracks its fork-owned responsive rules. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=3d7ec1531e" media="(max-width: 768px)">
     <!-- SillyBunny: keep the Characters shell cache key aligned with its fork-owned stylesheet edits. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=27828bda1a">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=cd61fdcd95">
     <!-- SillyBunny: the rules that only the settings page needs. The link holds their place in the cascade, after the sheets above, and the settings page loads it when it first opens. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-settings.css?v=5be7c2d270" data-sb-media="all">
     <!-- SillyBunny: entity lists and tag filters load after startup; the group editor activates them on open. -->
@@ -289,14 +289,11 @@
                                             <div id="delete_oai_preset" class="margin0 menu_button menu_button_icon" title="Delete the preset" data-i18n="[title]Delete the preset">
                                                 <i class="fa-fw fa-solid fa-trash-can"></i>
                                             </div>
-                                            <!-- SillyBunny: capitalisation by DESIGN.md -->
-                                            <div data-preset-manager-delete-all="openai" class="margin0 menu_button menu_button_icon" title="Delete Presets in Bulk" data-i18n="[title]Delete Presets in Bulk">
-                                                <i class="fa-fw fa-solid fa-trash-arrow-up"></i>
-                                            </div>
                                         </div>
                                     </div>
 
                                     <div class="flex-container flexNoGap">
+                                        <!-- SillyBunny: an accessible name for the select. -->
                                         <select id="settings_preset_openai" class="flex1 text_pole" data-preset-manager-for="openai" aria-label="Chat Completion Preset" data-i18n="[aria-label]Chat Completion Preset">
                                             <option value="gui" data-i18n="Default">Default</option>
                                         </select>
@@ -391,12 +388,9 @@
                                             <div data-preset-manager-restore="textgenerationwebui" class="menu_button menu_button_icon" title="Restore current preset" data-i18n="[title]Restore current preset">
                                                 <i class="fa-fw fa-solid fa-recycle"></i>
                                             </div>
+                                            <!-- SillyBunny: the class order of the other preset buttons of this row. -->
                                             <div data-preset-manager-delete="textgenerationwebui" class="margin0 menu_button menu_button_icon" title="Delete the preset" data-i18n="[title]Delete the preset">
                                                 <i class="fa-fw fa-solid fa-trash-can"></i>
-                                            </div>
-                                            <!-- SillyBunny: capitalisation by DESIGN.md -->
-                                            <div data-preset-manager-delete-all="textgenerationwebui" class="margin0 menu_button menu_button_icon" title="Delete Presets in Bulk" data-i18n="[title]Delete Presets in Bulk">
-                                                <i class="fa-fw fa-solid fa-trash-arrow-up"></i>
                                             </div>
                                         </div>
                                     </div>

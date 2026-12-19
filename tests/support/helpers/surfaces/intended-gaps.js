@@ -24,6 +24,11 @@ const SECONDARY_CLICK_SELECTS = {
     kind: 'secondary-click-acts',
     decision: 'docs/DESIGN.md Selection Mode, Entering: a secondary click on an item also selects it, and the Media page has no row menu; decision-log 2026-12-12 (K-7). The click starts selection, so it opens no menu.',
 };
+const SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW = {
+    check: 'menu',
+    kind: 'secondary-click-acts',
+    decision: 'docs/DESIGN.md Manage Window, Rows: "A row has no ⋮. The secondary click, the Menu key, Shift+F10 or a long press on a row selects it and enters selection mode"; decision-log 2026-12-16 (revisited, fewer HIG deviations). The click selects the row, so it opens no menu.',
+};
 const SECONDARY_CLICK_IN_SELECTION_MODE = {
     check: 'menu',
     kind: 'secondary-click-acts',
@@ -33,6 +38,14 @@ const SECONDARY_CLICK_IN_SELECTION_MODE = {
 /** @type {Readonly<Record<string, ReadonlyArray<{ check: string, kind: string, decision: string }>>>} */
 export const INTENDED = Object.freeze({
     'chat.conversation.details~media': [SECONDARY_CLICK_SELECTS],
+    'dialog.window.manage-lorebooks': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
+    'dialog.window.manage-lorebooks~selection-mode': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
+    'dialog.window.manage-presets': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
+    'dialog.window.manage-presets~selection-mode': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
+    'dialog.window.manage-profiles': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
+    'dialog.window.manage-quick-reply-sets': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
+    'dialog.window.manage-regex-presets': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
+    'dialog.window.manage-regex-presets~selection-mode': [SECONDARY_CLICK_SELECTS_IN_MANAGE_WINDOW],
     'home.welcome.first-run': [FIRST_RUN_ESCAPE],
     'home.welcome.first-run~import-page': [FIRST_RUN_ESCAPE],
     'home.welcome.first-run~persona-named': [FIRST_RUN_ESCAPE],

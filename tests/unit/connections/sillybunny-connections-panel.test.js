@@ -106,7 +106,6 @@ function buildUpstreamDom() {
                 <button id="toggle_profile_favorite" aria-pressed="true"><i class="fa-solid fa-star"></i></button>
                 <button id="manage_profile_folders"><i class="fa-solid fa-folder"></i></button>
                 <button id="delete_connection_profile"><i class="fa-solid fa-trash"></i></button>
-                <button id="delete_all_connection_profiles"><i class="fa-solid fa-dumpster"></i></button>
             </div>
             <div id="openai_api">
                 <h4>Chat Completion Source</h4>
@@ -276,9 +275,9 @@ describe('SillyBunny Connections panel', () => {
         expect(labels).not.toContain('Update');
         expect(labels).toContain('View Details');
         expect(labels).toContain('Manage Folders…');
-        expect(labels).toContain('Delete All…');
+        expect(labels).not.toContain('Delete All…');
         expect(items.find(item => item.label === 'Favorite').checked).toBe(true);
-        expect(items.find(item => item.label === 'Delete All…').danger).toBe(true);
+        expect(items.find(item => item.label === 'Delete…').danger).toBe(true);
 
         const viewSpy = jest.fn();
         document.getElementById('view_connection_profile').addEventListener('click', viewSpy);
@@ -482,6 +481,14 @@ describe('SillyBunny Connections panel', () => {
             const [none] = document.getElementById('connection_profiles').options;
             expect(none.value).toBe('');
             expect(none.textContent).toBe('<None>');
+        });
+
+        test('the picker ends with Manage Profiles, which replaced Delete All', () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            panel.column.querySelector('.ds-profile-row .ds-select-row__trigger').click();
+            const footer = [...document.querySelectorAll('.sb-picker__footer-item')].map(item => item.textContent.trim());
+            expect(footer).toEqual(['Manage Profiles']);
         });
 
         test('the picker search finds None, and a profile name still finds the profile', async () => {

@@ -212,7 +212,7 @@ function presentAdvancedFormatting(formatting) {
 }
 
 const ADOPT_OPTIONS = Object.freeze({ keepWrapper: true, keepLinks: true, manual: true });
-const TEMPLATE_ACTION_ATTRIBUTES = ['import', 'export', 'update', 'rename', 'new', 'restore', 'restore-defaults', 'delete', 'delete-all', 'file'];
+const TEMPLATE_ACTION_ATTRIBUTES = ['import', 'export', 'update', 'rename', 'new', 'restore', 'restore-defaults', 'delete', 'file'];
 const CONTROL_SELECTOR = 'input, select, textarea';
 
 /** The profile rows of the template groups, which sync with their selects because upstream sets some without a change event. */
@@ -289,6 +289,7 @@ function createTemplateRow({ api, section, select, label, subtitle, labelKey, su
         searchLabel: t`Search`,
         emptyText: t`No Results`,
         menuLabel: t`Template Actions`,
+        manage: { id: api, label: api === 'sysprompt' ? t`Manage Presets` : t`Manage Templates` },
         onMenu: trigger => openActionMenu({ trigger, title: label, sections: context.templateMenuSections(holder) }),
     });
     // Template actions replace and write presets themselves, so autosave saves pending edits when a press reaches the row.

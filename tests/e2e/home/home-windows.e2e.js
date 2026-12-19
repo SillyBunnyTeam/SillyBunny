@@ -952,10 +952,10 @@ for (const { name, sheet, options } of VIEWPORTS) {
         });
 
         test.describe('Keyboard Shortcuts', () => {
-            sizeFreeTest('lists General, Editors and Lists, List Navigation, Chat and Formatting, with the Keyboard Shortcuts, Help and pane keys in General', async ({ page }) => {
+            sizeFreeTest('lists General, Editors and Lists, List Navigation, Selection, Chat and Formatting, with the Keyboard Shortcuts, Help and pane keys in General', async ({ page }) => {
                 const host = await openFromMenu(page, 'Keyboard Shortcuts');
 
-                for (const group of ['General', 'Editors and Lists', 'List Navigation', 'Chat', 'Formatting']) {
+                for (const group of ['General', 'Editors and Lists', 'List Navigation', 'Selection', 'Chat', 'Formatting']) {
                     await expect(host.getByRole('group', { name: group })).toBeVisible();
                 }
                 const general = host.getByRole('group', { name: 'General' });
@@ -968,6 +968,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(general.locator('.ds-row', { hasText: 'Keyboard Shortcuts' }).locator('kbd kbd')).toHaveText(['Ctrl', '?']);
                 await expect(general.locator('.ds-row', { hasText: 'Help' }).locator('kbd kbd')).toHaveText(['F1']);
                 await expect(general.locator('.ds-row', { hasText: 'Open Menu' }).locator('kbd kbd')).toHaveText(['F10']);
+                await expect(host.getByRole('group', { name: 'Selection' }).locator('.ds-row')).toHaveCount(10);
                 await expect(host.getByRole('group', { name: 'Chat' }).locator('.ds-row')).toHaveCount(10);
                 await expect(host.getByRole('group', { name: 'Formatting' }).locator('.ds-row')).toHaveCount(5);
             });

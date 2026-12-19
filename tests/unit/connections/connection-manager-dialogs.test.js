@@ -5,7 +5,7 @@ import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importConnectionManagerModule } from '../../support/util/connection-manager-harness.js';
 
 jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: parts => parts.join(''), translate: text => text }));
-const { adaptProfileDeletion, adaptProfileDetails, adaptProfileFolders, createProfileChoices, profileDialogOptions, releaseProfileDialog } = await import('../../../public/scripts/extensions/connection-manager/sillybunny-dialogs.js');
+const { adaptProfileDetails, adaptProfileFolders, createProfileChoices, profileDialogOptions, releaseProfileDialog } = await import('../../../public/scripts/extensions/connection-manager/sillybunny-dialogs.js');
 
 function root(html) {
     const node = document.createElement('div');
@@ -88,17 +88,6 @@ describe('Connection Manager dialog adapters', () => {
         options.onClose();
     });
 
-    test('deletion keeps the selected IDs and destructive styling', () => {
-        const node = root(`<div>Select profiles</div>${choices(7, false)}`);
-        const options = adaptProfileDeletion(node);
-        const okButton = document.createElement('button');
-        options.onOpening({ okButton });
-        expect(okButton.classList.contains('is-destructive')).toBe(true);
-        node.querySelector('[value="id-3"]').click();
-        expect([...node.querySelectorAll('input[name="exclude"]:checked')].map(input => input.value)).toEqual(['id-3']);
-        options.onClose();
-    });
-
     test('folder rows preserve handler ancestry and provide keyboard deletion', () => {
         const node = root('<h3>Manage Profile Folders</h3><div class="folder-item" data-folder-id="folder"><input class="folder-name-input" data-original-name="Original" type="text" value="Original"><span class="folder-profile-count">(2 profiles)</span><i class="folder-delete-btn" title="Delete folder"></i></div><input id="new_profile_folder_name" type="text" placeholder="New folder name"><button id="add_new_folder">Add Folder</button><small>Deletion note</small>');
         const input = node.querySelector('.folder-name-input');
@@ -168,11 +157,6 @@ describe('Connection Manager dialog adapters', () => {
         await settle();
         expect(mocks.dialogs.profileDialogOptions).toHaveBeenCalledWith(expect.any(HTMLElement), { edit: true });
         expect(popupCalls.at(-1).options).toMatchObject({ tier: 'dialog', edit: true });
-
-        document.getElementById('delete_all_connection_profiles').click();
-        await settle();
-        expect(mocks.dialogs.adaptProfileDeletion).toHaveBeenCalledWith(expect.any(HTMLElement));
-        expect(popupCalls.at(-1).options).toMatchObject({ tier: 'dialog', defaultResult: 0 });
 
         document.getElementById('manage_profile_folders').click();
         await settle();

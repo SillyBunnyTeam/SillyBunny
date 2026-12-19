@@ -13,7 +13,7 @@ SillyBunny auto-saves each Roleplay chat as a *chat file* in your data folder. F
 
 As a tip: a clear name helps you find a chat again later, so we suggest renaming the chats that you care about. An exported chat is a file that you can keep as a backup, or import into another install.
 
-If you'd like to delete many old chats at once, open **Menu**, then select **Chat Cleanup**.
+To delete many old chats at once, open **Menu**, then choose **Select Older Than…** or **Keep Newest…**, and then **Delete**.
 
 > **Note:** Be careful, as you can't undo **Delete chat file**. SillyBunny does make automatic backups of your chats, though. If you need an older copy back, open **Menu**, then select **Backups**.
 

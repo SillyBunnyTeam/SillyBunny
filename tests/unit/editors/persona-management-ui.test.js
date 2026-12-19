@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { importTabsModule } from '../../support/util/tabs-harness.js';
-import { createDeferredModule, createLazyController, createLoadGate } from '../../../public/scripts/deferred-module.js';
+import { createDeferredModule, createLazyController, createLoadGate, importOrReport } from '../../../public/scripts/deferred-module.js';
 import { stylesheetHref } from '../../support/util/stylesheet-keys.js';
 
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -299,6 +299,7 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
             mock: {
                 createDeferredModule,
                 createLoadGate,
+                importOrReport,
                 createLazyController(url, create, importModule) {
                     if (!String(url).includes('persona-picker.js')) {
                         return createLazyController(url, create, importModule);
@@ -411,7 +412,7 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
                 getPersonaActiveAppendixIds: jest.fn(() => ['heist']),
                 setPersonaAppendicesActive,
             },
-            { 'scripts/deferred-module.js': { createDeferredModule, createLoadGate, createLazyController } },
+            { 'scripts/deferred-module.js': { createDeferredModule, createLoadGate, createLazyController, importOrReport } },
         ));
 
         document.getElementById('sb-persona-bubble').click();
@@ -443,7 +444,7 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
                 setPersonaAppendicesActive: jest.fn(async () => {}),
             },
             {
-                'scripts/deferred-module.js': { createDeferredModule, createLoadGate, createLazyController },
+                'scripts/deferred-module.js': { createDeferredModule, createLoadGate, createLazyController, importOrReport },
                 'scripts/sillybunny-persona-editor.js': {
                     loadPersonaEditorStyles: jest.fn(async () => {}),
                     mountPersonaEditor: jest.fn(() => ({ ready: Promise.resolve(), onReveal: jest.fn() })),
@@ -473,7 +474,7 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
                 getPersonaActiveAppendixIds: jest.fn(() => []),
                 setPersonaAppendicesActive: jest.fn(async () => {}),
             },
-            { 'scripts/deferred-module.js': { createDeferredModule, createLoadGate, createLazyController } },
+            { 'scripts/deferred-module.js': { createDeferredModule, createLoadGate, createLazyController, importOrReport } },
         ));
         const addSpy = jest.spyOn(document, 'addEventListener');
         const removeSpy = jest.spyOn(document, 'removeEventListener');

@@ -15,6 +15,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', (
 }));
 
 const { createSelectionMode } = await import('../../../public/scripts/sillybunny-editor/selection-mode.js');
+const { bindListFocus } = await import('../../../public/scripts/sillybunny-editor/list-focus.js');
 let cleanups;
 
 beforeEach(() => {
@@ -1072,7 +1073,7 @@ describe('selection mode ranges', () => {
     }
 
     test.each([[0, 2], [2, 0]])('Shift-click selects from anchor %s to target %s inclusively', (anchor, target) => {
-        const { selection, rows } = makeSelection({ range: true });
+        const { selection, rows } = makeSelection();
         selection.enter();
         click(rows[anchor]);
         click(rows[target], true);
@@ -1082,7 +1083,7 @@ describe('selection mode ranges', () => {
     });
 
     test('enter(initialKey) sets an anchor and Shift-click keeps that anchor', () => {
-        const { selection, rows } = makeSelection({ range: true });
+        const { selection, rows } = makeSelection();
         selection.enter('a');
         click(rows[2], true);
         selection.select(['a']);
@@ -1092,7 +1093,7 @@ describe('selection mode ranges', () => {
     });
 
     test('clear removes the anchor so Shift-click acts as an unanchored toggle', () => {
-        const { selection, rows } = makeSelection({ range: true });
+        const { selection, rows } = makeSelection();
         selection.enter('a');
         selection.clear();
         click(rows[2], true);
@@ -1101,7 +1102,7 @@ describe('selection mode ranges', () => {
     });
 
     test('Shift-click ranges over the rows the list shows, not over the order of getAllKeys', () => {
-        const { selection, rows } = makeSelection({ range: true, getAllKeys: () => ['c', 'off-page', 'a', 'b'] });
+        const { selection, rows } = makeSelection({ getAllKeys: () => ['c', 'off-page', 'a', 'b'] });
         selection.enter();
         click(rows[0]);
         click(rows[2], true);
@@ -1111,7 +1112,6 @@ describe('selection mode ranges', () => {
 
     test('getRangeKeys orders the range, including rows that are not mounted', () => {
         const { selection, list, rows } = makeSelection({
-            range: true,
             getRangeKeys: () => ['a', 'b', 'c', 'd', 'e'],
         });
         selection.enter();
@@ -1127,7 +1127,7 @@ describe('selection mode ranges', () => {
     });
 
     test('a key that getRangeKeys does not list is a plain toggle', () => {
-        const { selection, rows } = makeSelection({ range: true, getRangeKeys: () => ['a', 'b'] });
+        const { selection, rows } = makeSelection({ getRangeKeys: () => ['a', 'b'] });
         selection.enter();
         click(rows[0]);
         click(rows[2], true);
@@ -1136,7 +1136,7 @@ describe('selection mode ranges', () => {
     });
 
     test('clear resets the anchor even when the selection is already empty', () => {
-        const { selection, rows } = makeSelection({ range: true });
+        const { selection, rows } = makeSelection();
         selection.enter('a');
         click(rows[0]);
         expect(selection.selectedKeys).toEqual([]);
@@ -1147,7 +1147,7 @@ describe('selection mode ranges', () => {
     });
 
     test('range selection survives full row replacement with the same keys', () => {
-        const { selection, list } = makeSelection({ range: true });
+        const { selection, list } = makeSelection();
         selection.enter('a');
         const replacements = ['a', 'b', 'c'].map(createRow);
         list.replaceChildren(...replacements);
@@ -1159,7 +1159,7 @@ describe('selection mode ranges', () => {
     });
 
     test('Shift-click on the checkbox applies a range without undoing its checked state', () => {
-        const { selection, rows } = makeSelection({ range: true });
+        const { selection, rows } = makeSelection();
         selection.enter('a');
         const check = rows[2].querySelector('.sb-selection-check');
         click(check, true);
@@ -1174,7 +1174,7 @@ describe('selection mode ranges', () => {
 
     test.each(['row', 'checkbox'])('long press suppresses the next %s click without changing the range anchor', target => {
         jest.useFakeTimers();
-        const { selection, rows, list } = makeSelection({ range: true });
+        const { selection, rows, list } = makeSelection();
         const onOpen = jest.fn();
         list.addEventListener('click', onOpen);
         pointer(rows[1], 'pointerdown');
@@ -1190,7 +1190,7 @@ describe('selection mode ranges', () => {
     });
 
     test('ranges follow current DOM order rather than key order', () => {
-        const { selection, rows, list } = makeSelection({ range: true });
+        const { selection, rows, list } = makeSelection();
         list.replaceChildren(rows[0], rows[2], rows[1]);
         selection.enter('a');
         click(rows[2], true);
@@ -1199,7 +1199,7 @@ describe('selection mode ranges', () => {
     });
 
     test.each([[0, 2], [2, 0]])('a deselected anchor %s deselects through target %s', (anchor, target) => {
-        const { selection, rows } = makeSelection({ range: true });
+        const { selection, rows } = makeSelection();
         selection.enter();
         selection.selectAll();
         click(rows[anchor]);
@@ -1209,23 +1209,21 @@ describe('selection mode ranges', () => {
         expect(rows.every(row => !row.firstElementChild.checked)).toBe(true);
     });
 
-    test.each([' ', 'Enter'])('Shift+%j applies the keyboard anchor state in both directions', key => {
-        const { selection, rows } = makeSelection({ range: true });
+    test.each([' ', 'Enter'])('Shift+%j toggles the focused row and takes no range', key => {
+        const { selection, rows } = makeSelection();
         selection.enter();
         rows[2].focus();
         keydown(rows[2], key);
-        rows[0].focus();
         const event = keydown(rows[0], key, { shiftKey: true });
 
         expect(event.defaultPrevented).toBe(true);
-        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'b', 'c']));
-        keydown(rows[0], key);
-        keydown(rows[2], key, { shiftKey: true });
-        expect(selection.selectedKeys).toEqual([]);
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'c']));
+        keydown(rows[0], key, { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['c']);
     });
 
     test('Shift-click without an anchor acts as a plain toggle and becomes the anchor', () => {
-        const { selection, rows } = makeSelection({ range: true });
+        const { selection, rows } = makeSelection();
         selection.enter();
         click(rows[2], true);
         expect(selection.selectedKeys).toEqual(['c']);
@@ -1233,16 +1231,8 @@ describe('selection mode ranges', () => {
         expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'b', 'c']));
     });
 
-    test.each([' ', 'Enter'])('Shift+%j without an anchor acts as a plain toggle', key => {
-        const { selection, rows } = makeSelection({ range: true });
-        selection.enter();
-        keydown(rows[1], key, { shiftKey: true });
-
-        expect(selection.selectedKeys).toEqual(['b']);
-    });
-
     test('a missing anchor falls back to a plain toggle and exiting clears the anchor', () => {
-        const { selection, rows } = makeSelection({ range: true });
+        const { selection, rows } = makeSelection();
         selection.enter('a');
         rows[0].remove();
         click(rows[2], true);
@@ -1253,14 +1243,12 @@ describe('selection mode ranges', () => {
         expect(selection.selectedKeys).toEqual(['b']);
     });
 
-    test.each([' ', 'Enter'])('range remains disabled by default for Shift+%j and Shift-click', key => {
+    test('a range needs no option: every selection mode takes Shift-click ranges', () => {
         const { selection, rows } = makeSelection();
         selection.enter('a');
-        const event = keydown(rows[2], key, { shiftKey: true });
-        expect(event.defaultPrevented).toBe(false);
-        expect(selection.selectedKeys).toEqual(['a']);
         click(rows[2], true);
-        expect(selection.selectedKeys).toEqual(['a', 'c']);
+
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c']);
     });
 });
 
@@ -1319,7 +1307,7 @@ describe('selection mode all filtered keys', () => {
 
 describe('selection mode selectToEnd', () => {
     test('selectToEnd selects from the activated row through the end and clears when re-activating the active start', () => {
-        const { selection, rows, actionBar } = makeSelection({ range: true, selectToEnd: true });
+        const { selection, rows, actionBar } = makeSelection({ selectToEnd: true });
         selection.enter();
 
         rows[1].click();
@@ -1343,7 +1331,7 @@ describe('selection mode selectToEnd', () => {
     });
 
     test('direct checkbox clicks, Shift+click, and Shift+Space stay consistent in selectToEnd mode', () => {
-        const { selection, rows } = makeSelection({ range: true, selectToEnd: true });
+        const { selection, rows } = makeSelection({ selectToEnd: true });
         selection.enter();
 
         rows[0].click();
@@ -1369,7 +1357,6 @@ describe('selection mode selectToEnd', () => {
     test('selectToEnd expands initialKey on enter, falls back for absent keys, and snapshots mode for the active session', () => {
         let enabled = true;
         const { selection, rows, actionBar } = makeSelection({
-            range: true,
             selectToEnd: () => enabled,
             actions: ({ selectToEnd: active }) => [
                 ...(!active ? [{ id: 'tail', label: 'Select to End', icon: 'fa-solid fa-angles-down', onActivate: jest.fn() }] : []),
@@ -1404,7 +1391,6 @@ describe('selection mode selectToEnd', () => {
     test('getRangeKeys keeps Select All, Ctrl+A, tail selection, and decorate prune on one key set for windowed lists', () => {
         let keys = ['a', 'b', 'c', 'd', 'e'];
         const { selection, rows, header, actionBar } = makeSelection({
-            range: true,
             selectToEnd: true,
             getRangeKeys: () => keys,
         });
@@ -1434,5 +1420,711 @@ describe('selection mode selectToEnd', () => {
         keys = ['a', 'b', 'c'];
         selection.decorate({ prune: true });
         expect(selection.selectedKeys).toEqual(['b', 'c']);
+    });
+});
+
+/** A list of rows with the given keys, the first of which holds the Tab stop. */
+function makeListOf(keys, options = {}) {
+    const made = makeSelection(options);
+    made.list.replaceChildren(...keys.map(createRow));
+    made.rows = [...made.list.children];
+    made.rows.forEach((row, index) => row.setAttribute('tabindex', index === 0 ? '0' : '-1'));
+    return made;
+}
+
+function setPlatform(platform) {
+    const original = Object.getOwnPropertyDescriptor(navigator, 'platform');
+    Object.defineProperty(navigator, 'platform', { value: platform, configurable: true });
+    cleanups.push(() => {
+        if (original) Object.defineProperty(navigator, 'platform', original);
+        else delete navigator.platform;
+    });
+}
+
+function clickOn(target, init = {}) {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+    target.dispatchEvent(event);
+    return event;
+}
+
+describe('selection mode modifier clicks', () => {
+    test('Ctrl+click on a row outside the mode enters it with that row, and the row does not open', () => {
+        const { selection, rows, list, onChange } = makeListOf(['a', 'b', 'c']);
+        const open = jest.fn();
+        list.addEventListener('click', open);
+
+        const event = clickOn(rows[1].querySelector('span'), { ctrlKey: true });
+
+        expect(selection.isActive).toBe(true);
+        expect(selection.selectedKeys).toEqual(['b']);
+        expect(event.defaultPrevented).toBe(true);
+        expect(open).not.toHaveBeenCalled();
+        expect(onChange).toHaveBeenLastCalledWith(['b']);
+    });
+
+    test('Command+click enters the mode on an Apple platform, where Ctrl+click is the secondary click', () => {
+        setPlatform('MacIntel');
+        const { selection, rows } = makeListOf(['a', 'b', 'c']);
+
+        clickOn(rows[0], { ctrlKey: true });
+        expect(selection.isActive).toBe(false);
+
+        const event = clickOn(rows[2], { metaKey: true });
+        expect(selection.selectedKeys).toEqual(['c']);
+        expect(event.defaultPrevented).toBe(true);
+    });
+
+    test('Ctrl+click toggles nothing inside the mode on an Apple platform, and Command+click toggles', () => {
+        setPlatform('MacIntel');
+        const { selection, rows } = makeListOf(['a', 'b', 'c']);
+        selection.enter('a');
+
+        clickOn(rows[1], { ctrlKey: true });
+        expect(selection.selectedKeys).toEqual(['a']);
+        clickOn(rows[1], { metaKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'b']);
+    });
+
+    test('Ctrl+click inside the mode on an Apple platform is stopped, so a click that follows a prevented contextmenu opens nothing', () => {
+        setPlatform('MacIntel');
+        const { selection, rows, list } = makeListOf(['a', 'b', 'c']);
+        const open = jest.fn();
+        list.addEventListener('click', open);
+        selection.enter('a');
+
+        const event = clickOn(rows[1].querySelector('span'), { ctrlKey: true });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(open).not.toHaveBeenCalled();
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+
+    test('the Windows or Meta key is no toggle modifier where Ctrl is', () => {
+        const { selection, rows } = makeListOf(['a', 'b']);
+
+        clickOn(rows[0], { metaKey: true });
+
+        expect(selection.isActive).toBe(false);
+    });
+
+    test('Ctrl+click toggles a row inside the mode like a plain click does', () => {
+        const { selection, rows } = makeListOf(['a', 'b', 'c']);
+        selection.enter('a');
+
+        clickOn(rows[2], { ctrlKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'c']);
+        clickOn(rows[2], { ctrlKey: true });
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+
+    test.each([['Ctrl', { ctrlKey: true }], ['Shift', { shiftKey: true }]])('a %s+click on a link keeps the action of the link, in and out of the mode', (_name, init) => {
+        const { selection, rows } = makeListOf(['a', 'b', 'c']);
+        const link = document.createElement('a');
+        link.href = 'https://example.test/';
+        link.textContent = 'Docs';
+        rows[1].append(link);
+
+        const outside = clickOn(link, init);
+        expect(outside.defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+
+        selection.enter('a');
+        const inside = clickOn(link, init);
+        expect(inside.defaultPrevented).toBe(false);
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+
+    test('a modifier click on a control inside the row leaves the row alone', () => {
+        const { selection, rows } = makeListOf(['a', 'b']);
+        const button = document.createElement('button');
+        rows[0].append(button);
+
+        const event = clickOn(button, { ctrlKey: true });
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+    });
+
+    test('a plain click outside the mode starts nothing', () => {
+        const { selection, rows } = makeListOf(['a', 'b']);
+
+        const event = clickOn(rows[0]);
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+    });
+
+    test('entryGestures: false keeps Ctrl+click, Shift+click and the entry keys for the page, and the mode still takes them once it runs', () => {
+        const { selection, rows } = makeListOf(['a', 'b', 'c'], { entryGestures: false });
+        rows[0].focus();
+
+        expect(clickOn(rows[1], { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(clickOn(rows[1], { shiftKey: true }).defaultPrevented).toBe(false);
+        expect(keydown(rows[0], ' ', { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(keydown(rows[0], 'a', { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+
+        selection.enter('a');
+        clickOn(rows[2], { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c']);
+    });
+
+    test('canEnter gates the modifier clicks', () => {
+        const { selection, rows } = makeListOf(['a', 'b'], { canEnter: () => false });
+
+        const event = clickOn(rows[0], { ctrlKey: true });
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+    });
+});
+
+describe('selection mode ranges from outside the mode', () => {
+    const ordered = ['a', 'b', 'c', 'd', 'e'];
+
+    test('Shift+click enters with the range from the focused row to the clicked row', () => {
+        const { selection, rows } = makeListOf(ordered);
+        rows[1].focus();
+
+        const event = clickOn(rows[3], { shiftKey: true });
+
+        expect(selection.selectedKeys).toEqual(['b', 'c', 'd']);
+        expect(event.defaultPrevented).toBe(true);
+    });
+
+    test('enterRange starts from a captured anchor without moving it', () => {
+        const { selection, rows } = makeListOf(ordered);
+
+        selection.enterRange('d', 'a', rows[3]);
+
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c', 'd']);
+        clickOn(rows[2], { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    test('the range runs upward too', () => {
+        const { selection, rows } = makeListOf(ordered);
+        rows[3].focus();
+
+        clickOn(rows[1], { shiftKey: true });
+
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['b', 'c', 'd']));
+    });
+
+    test('with no focused row the anchor is the row that holds the Tab stop', () => {
+        const { selection, rows } = makeListOf(ordered);
+        rows[2].setAttribute('tabindex', '0');
+        rows[0].setAttribute('tabindex', '-1');
+
+        clickOn(rows[4], { shiftKey: true });
+
+        expect(selection.selectedKeys).toEqual(['c', 'd', 'e']);
+    });
+
+    test('with no focused row the anchor is the row containing the list Tab stop', () => {
+        const { selection, rows } = makeListOf(['a', 'b', 'c', 'd', 'e']);
+        rows[0].tabIndex = -1;
+        const grip = document.createElement('button');
+        grip.tabIndex = 0;
+        rows[0].append(grip);
+
+        clickOn(rows[3], { shiftKey: true });
+
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    test.each([['aria-current', row => row.setAttribute('aria-current', 'true')], ['is-selected', row => row.classList.add('is-selected')]])('with no Tab stop the open row (%s) is the anchor', (_name, mark) => {
+        const { selection, rows } = makeListOf(ordered);
+        for (const row of rows) row.removeAttribute('tabindex');
+        mark(rows[1]);
+
+        clickOn(rows[3], { shiftKey: true });
+
+        expect(selection.selectedKeys).toEqual(['b', 'c', 'd']);
+    });
+
+    test('with no anchor at all the clicked row is the whole range', () => {
+        const { selection, rows } = makeListOf(ordered);
+        for (const row of rows) row.removeAttribute('tabindex');
+
+        clickOn(rows[3], { shiftKey: true });
+
+        expect(selection.selectedKeys).toEqual(['d']);
+    });
+
+    test('the anchor is the row that had focus when the press began, because the press moves the focus to the clicked row', () => {
+        const { selection, rows } = makeListOf(ordered);
+        rows[0].focus();
+
+        pointer(rows[3], 'pointerdown', { pointerType: 'mouse', shiftKey: true });
+        rows[3].focus();
+        rows[0].setAttribute('tabindex', '-1');
+        rows[3].setAttribute('tabindex', '0');
+        clickOn(rows[3], { shiftKey: true });
+
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    test('the anchor of a range outside the mode is the row that began it, and the range does not move it', () => {
+        const { selection, rows } = makeListOf(ordered);
+        rows[1].focus();
+        clickOn(rows[2], { shiftKey: true });
+        selection.select(['b']);
+
+        clickOn(rows[4], { shiftKey: true });
+
+        expect(selection.selectedKeys).toEqual(['b', 'c', 'd', 'e']);
+    });
+});
+
+describe('selection mode ranges inside the mode', () => {
+    const ordered = ['a', 'b', 'c', 'd', 'e'];
+
+    test('a range takes the state of the anchor, which is selected, and keeps every other item', () => {
+        const { selection, rows } = makeListOf(ordered);
+        selection.enter('a');
+        clickOn(rows[4]);
+        clickOn(rows[2], { shiftKey: true });
+
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'c', 'd', 'e']));
+    });
+
+    test('a range takes the state of the anchor, which is cleared, and keeps every other item', () => {
+        const { selection, rows } = makeListOf(ordered);
+        selection.enter();
+        selection.selectAll();
+        clickOn(rows[2]);
+        clickOn(rows[4], { shiftKey: true });
+
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'b']));
+    });
+
+    test('a range does not move the anchor: the click before it does', () => {
+        const { selection, rows } = makeListOf(ordered);
+        selection.enter('a');
+        clickOn(rows[3]);
+        clickOn(rows[1], { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'd', 'b', 'c']);
+
+        selection.select(['a', 'd']);
+        clickOn(rows[4], { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'd', 'e']);
+    });
+});
+
+describe('selection mode keys', () => {
+    const ordered = ['a', 'b', 'c', 'd', 'e'];
+
+    function makeFocused(options = {}) {
+        const made = makeListOf(ordered, options);
+        const focus = bindListFocus(made.list, { rowSelector: '[data-sb-list-key]' });
+        cleanups.push(() => focus.destroy());
+        return made;
+    }
+
+    test('Shift+ArrowDown outside the mode enters it and selects from the row where focus started to the row that takes focus', () => {
+        const { selection, rows } = makeFocused();
+        rows[1].focus();
+
+        keydown(rows[1], 'ArrowDown', { shiftKey: true });
+
+        expect(document.activeElement).toBe(rows[2]);
+        expect(selection.isActive).toBe(true);
+        expect(selection.selectedKeys).toEqual(['b', 'c']);
+
+        keydown(rows[2], 'ArrowDown', { shiftKey: true });
+        expect(document.activeElement).toBe(rows[3]);
+        expect(selection.selectedKeys).toEqual(['b', 'c', 'd']);
+    });
+
+    test('Shift+ArrowDown keeps the focus on the rows, so that the next key goes on from there', () => {
+        const { selection, rows } = makeFocused();
+        rows[0].focus();
+
+        keydown(rows[0], 'ArrowDown', { shiftKey: true });
+
+        expect(selection.cancelButton).not.toBeNull();
+        expect(document.activeElement).toBe(rows[1]);
+    });
+
+    test.each([
+        ['Shift+End', 'End', 1, ['b', 'c', 'd', 'e']],
+        ['Shift+Home', 'Home', 3, ['a', 'b', 'c', 'd']],
+        ['Shift+ArrowUp', 'ArrowUp', 3, ['c', 'd']],
+    ])('%s extends from the row where focus started, in the mode', (_name, key, start, expected) => {
+        const { selection, rows } = makeFocused();
+        selection.enter(ordered[start]);
+        rows[start].focus();
+
+        keydown(rows[start], key, { shiftKey: true });
+
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(expected));
+    });
+
+    test('Shift+Arrow inside the mode takes the state of the anchor and does not move it', () => {
+        const { selection, rows } = makeFocused();
+        selection.enter('b');
+        rows[1].focus();
+
+        keydown(rows[1], 'ArrowDown', { shiftKey: true });
+        keydown(rows[2], 'ArrowDown', { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['b', 'c', 'd']);
+
+        clickOn(rows[4], { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['b', 'c', 'd', 'e']);
+    });
+
+    test('Shift+ArrowDown clears a range from its cleared anchor and preserves items outside it', () => {
+        const { selection, rows } = makeFocused();
+        selection.enter();
+        selection.selectAll();
+        clickOn(rows[2]);
+        rows[2].focus();
+
+        keydown(rows[2], 'ArrowDown', { shiftKey: true });
+
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'b', 'e']));
+    });
+
+    test('Shift+ArrowDown on the last row moves nothing and starts nothing', () => {
+        const { selection, rows } = makeFocused();
+        rows[4].focus();
+
+        keydown(rows[4], 'ArrowDown', { shiftKey: true });
+
+        expect(selection.isActive).toBe(false);
+        expect(document.activeElement).toBe(rows[4]);
+    });
+
+    test('Shift+Arrow from a text field in a row belongs to the field', () => {
+        const { selection, rows } = makeFocused();
+        const input = document.createElement('input');
+        rows[1].append(input);
+        input.focus();
+
+        keydown(input, 'ArrowDown', { shiftKey: true });
+        rows[2].focus();
+
+        expect(selection.isActive).toBe(false);
+    });
+
+    test('a focus move that no Shift key began does not extend the selection', () => {
+        const { selection, rows } = makeFocused();
+        selection.enter('a');
+        rows[3].focus();
+
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+
+    test('entryGestures: false leaves Shift+Arrow outside the mode a plain move', () => {
+        const { selection, rows } = makeFocused({ entryGestures: false });
+        rows[1].focus();
+
+        keydown(rows[1], 'ArrowDown', { shiftKey: true });
+
+        expect(document.activeElement).toBe(rows[2]);
+        expect(selection.isActive).toBe(false);
+    });
+
+    test('Ctrl+Space on a row outside the mode enters it with that row and leaves the focus on the row', () => {
+        const { selection, rows } = makeFocused();
+        rows[2].focus();
+
+        const event = keydown(rows[2], ' ', { ctrlKey: true });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(selection.selectedKeys).toEqual(['c']);
+        expect(document.activeElement).toBe(rows[2]);
+    });
+
+    test('Ctrl+Space toggles the row inside the mode', () => {
+        const { selection, rows } = makeFocused();
+        selection.enter('a');
+
+        keydown(rows[2], ' ', { ctrlKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'c']);
+        keydown(rows[2], ' ', { ctrlKey: true });
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+
+    test('Ctrl+Space does nothing on an Apple platform, where it switches the input source', () => {
+        setPlatform('MacIntel');
+        const { selection, rows } = makeFocused();
+
+        const event = keydown(rows[2], ' ', { ctrlKey: true });
+        expect(event.defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+
+        selection.enter('a');
+        keydown(rows[2], ' ', { ctrlKey: true });
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+
+    test('Space toggles in the mode, and Space outside the mode starts nothing', () => {
+        const { selection, rows } = makeFocused();
+
+        expect(keydown(rows[0], ' ').defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+        selection.enter();
+        keydown(rows[1], ' ');
+        expect(selection.selectedKeys).toEqual(['b']);
+    });
+
+    test('Shift+Space and Shift+Return take no range', () => {
+        const { selection, rows } = makeFocused();
+        selection.enter();
+        keydown(rows[0], ' ');
+        keydown(rows[3], ' ', { shiftKey: true });
+        keydown(rows[4], 'Enter', { shiftKey: true });
+
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'd', 'e']));
+    });
+
+    test('Ctrl+A on a row outside the mode enters it with every item, and the focus stays', () => {
+        const { selection, rows } = makeFocused();
+        rows[1].focus();
+
+        const event = keydown(rows[1], 'a', { ctrlKey: true });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(selection.isActive).toBe(true);
+        expect(selection.selectedKeys).toEqual(ordered);
+        expect(document.activeElement).toBe(rows[1]);
+    });
+
+    test('Command+A does the same on an Apple platform', () => {
+        setPlatform('MacIntel');
+        const { selection, rows } = makeFocused();
+
+        keydown(rows[1], 'a', { metaKey: true });
+
+        expect(selection.selectedKeys).toEqual(ordered);
+    });
+
+    test('Ctrl+A in a text field of a row keeps the text of the field, outside the mode as well', () => {
+        const { selection, rows } = makeFocused();
+        const input = document.createElement('input');
+        rows[1].append(input);
+
+        expect(keydown(input, 'a', { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+    });
+
+    test('Shift+Ctrl+A clears the selection and keeps the mode', () => {
+        const { selection, rows } = makeFocused();
+        selection.enter('a');
+        selection.selectAll();
+
+        const event = keydown(rows[1], 'A', { ctrlKey: true, shiftKey: true });
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(selection.isActive).toBe(true);
+        expect(selection.selectedKeys).toEqual([]);
+    });
+
+    test('Shift+Ctrl+A outside the mode leaves the mode as it is and the key to the page', () => {
+        const { selection, rows } = makeFocused();
+
+        const event = keydown(rows[1], 'A', { ctrlKey: true, shiftKey: true });
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+    });
+
+    test('Shift+Ctrl+A in a text field keeps the text of the field', () => {
+        const { selection, rows } = makeFocused();
+        const input = document.createElement('input');
+        rows[1].append(input);
+        selection.enter('a');
+
+        expect(keydown(input, 'A', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+});
+
+describe('selection mode items that cannot be selected', () => {
+    const ordered = ['a', 'b', 'c', 'd', 'e'];
+    const open = new Set(['c']);
+
+    function makeGuarded(options = {}) {
+        return makeListOf(ordered, { isSelectable: key => !open.has(key), ...options });
+    }
+
+    test('an item that cannot be selected gets an insensitive check, and a click on it changes nothing', () => {
+        const { selection, rows } = makeGuarded();
+        selection.enter('a');
+
+        const check = rows[2].querySelector('.sb-selection-check');
+        expect(check.disabled).toBe(true);
+        expect(check.getAttribute('aria-disabled')).toBe('true');
+        expect(rows[0].querySelector('.sb-selection-check').disabled).toBe(false);
+        clickOn(rows[2]);
+        keydown(rows[2], ' ');
+        expect(selection.selectedKeys).toEqual(['a']);
+        expect(rows[2].classList.contains('is-selection-selected')).toBe(false);
+    });
+
+    test('the row stays a row that the keys reach: only its check is insensitive', () => {
+        const { rows, selection } = makeGuarded();
+        selection.enter('a');
+
+        expect(rows[2].getAttribute('aria-disabled')).toBeNull();
+        expect(rows[2].dataset.sbUnselectable).toBe('true');
+    });
+
+    test('the reason is the name that explains the check', () => {
+        const { selection, rows } = makeGuarded({ unselectableReason: key => (key === 'c' ? 'Open chat' : '') });
+        selection.enter('a');
+
+        const check = rows[2].querySelector('.sb-selection-check');
+        expect(check.title).toBe('Open chat');
+        expect(check.getAttribute('aria-description')).toBe('Open chat');
+        expect(rows[1].querySelector('.sb-selection-check').title).toBe('');
+    });
+
+    test('Select All, Ctrl+A and a range pass over it, and the count leaves it out', () => {
+        const { selection, rows } = makeGuarded();
+        selection.enter();
+        selection.selectAll();
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'd', 'e']);
+        expect(selection.count).toBe(4);
+
+        selection.clear();
+        clickOn(rows[0]);
+        clickOn(rows[4], { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'd', 'e']);
+        expect(selection.selectionTitle.textContent).toBe('4 selected');
+    });
+
+    test('the Select All button counts the items it can take, so that it reads as all selected', () => {
+        const { selection } = makeGuarded();
+        selection.enter();
+        selection.selectAll();
+
+        expect(selection.selectAllButton.getAttribute('aria-pressed')).toBe('true');
+        selection.selectAllButton.click();
+        expect(selection.selectedKeys).toEqual([]);
+    });
+
+    test('select() and toggle() take only the items that can be selected', () => {
+        const { selection } = makeGuarded();
+        selection.enter();
+
+        selection.select(['a', 'c']);
+        selection.toggle('c');
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+
+    test('entering with an item that cannot be selected selects nothing', () => {
+        const { selection } = makeGuarded();
+
+        selection.enter('c');
+
+        expect(selection.isActive).toBe(true);
+        expect(selection.selectedKeys).toEqual([]);
+    });
+
+    test('Ctrl+click on such an item outside the mode starts nothing, and Shift+click selects the rest of its range', () => {
+        const { selection, rows } = makeGuarded();
+        rows[0].focus();
+
+        expect(clickOn(rows[2], { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+        clickOn(rows[3], { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'd']);
+    });
+
+    test('decorate drops an item that stopped being selectable', () => {
+        const unselectable = new Set();
+        const { selection } = makeListOf(ordered, { isSelectable: key => !unselectable.has(key) });
+        selection.enter('a');
+        selection.select(['a', 'b']);
+
+        unselectable.add('b');
+        selection.decorate();
+
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+});
+
+describe('selection mode while an action runs', () => {
+    test('setBusy makes the action bar inert, marks the list busy and disables Select All', () => {
+        const { selection, list, actionBar, onActivate } = makeListOf(['a', 'b']);
+        selection.enter('a');
+
+        selection.setBusy(true);
+
+        expect(selection.isBusy).toBe(true);
+        expect(actionBar.inert).toBe(true);
+        expect(list.getAttribute('aria-busy')).toBe('true');
+        expect(selection.selectAllButton.disabled).toBe(true);
+        expect(actionBar.querySelector('.sb-selection-action').disabled).toBe(true);
+        actionBar.querySelector('.sb-selection-action').click();
+        expect(onActivate).not.toHaveBeenCalled();
+
+        selection.setBusy(false);
+        expect(selection.isBusy).toBe(false);
+        expect(actionBar.inert).toBe(false);
+        expect(list.hasAttribute('aria-busy')).toBe(false);
+        expect(selection.selectAllButton.disabled).toBe(false);
+        expect(actionBar.querySelector('.sb-selection-action').disabled).toBe(false);
+    });
+
+    test('the button of the action that runs shows the spinner, and the others none', () => {
+        const actions = [
+            { id: 'export', label: 'Export', icon: 'fa-solid fa-file-export', onActivate: jest.fn() },
+            { id: 'remove', label: 'Remove', icon: 'fa-solid fa-trash', danger: true, onActivate: jest.fn() },
+        ];
+        const { selection, actionBar } = makeListOf(['a', 'b'], { actions });
+        selection.enter('a');
+
+        selection.setBusy(true, 'remove');
+
+        const spinner = actionBar.querySelector('[data-action-id="remove"] .sb-spinner');
+        expect(spinner).not.toBeNull();
+        expect(spinner.classList.contains('sb-spinner--delayed')).toBe(true);
+        expect(actionBar.querySelector('[data-action-id="export"] .sb-spinner')).toBeNull();
+        selection.setBusy(false);
+        expect(actionBar.querySelector('.sb-spinner')).toBeNull();
+    });
+
+    test('the keys of Select All and Deselect All do nothing while busy', () => {
+        const { selection, rows } = makeListOf(['a', 'b', 'c']);
+        selection.enter('a');
+        selection.setBusy(true);
+
+        keydown(rows[0], 'a', { ctrlKey: true });
+        expect(selection.selectedKeys).toEqual(['a']);
+        keydown(rows[0], 'A', { ctrlKey: true, shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+
+    test('Select All gives its enabled state back after a re-render, and a list that is not in the mode takes no busy state', () => {
+        const { selection, actionBar, list } = makeListOf(['a', 'b']);
+
+        selection.setBusy(true);
+        expect(selection.isBusy).toBe(false);
+        expect(list.hasAttribute('aria-busy')).toBe(false);
+
+        selection.enter('a');
+        selection.setBusy(true);
+        selection.decorate();
+        expect(actionBar.inert).toBe(true);
+        selection.exit();
+        expect(selection.isBusy).toBe(false);
+        expect(list.hasAttribute('aria-busy')).toBe(false);
+        expect(actionBar.inert).toBe(false);
+    });
+
+    test('focus that was on the action returns to it when the run ends and the mode stays', () => {
+        const { selection, actionBar } = makeListOf(['a', 'b']);
+        selection.enter('a');
+        const button = actionBar.querySelector('.sb-selection-action');
+        button.focus();
+
+        selection.setBusy(true, 'remove');
+        selection.setBusy(false);
+
+        expect(document.activeElement).toBe(button);
     });
 });

@@ -2,7 +2,7 @@ import { characters, eventSource, event_types, getCurrentChatId, messageFormatti
 import { extension_settings, renderExtensionTemplateAsync } from '../../extensions.js';
 import { selected_group } from '../../group-chats.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from '../../popup.js';
-import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
+import { confirmDestructiveAction, confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb, and the bulk delete states a count.
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
 import { commonEnumProviders, enumIcons } from '../../slash-commands/SlashCommandCommonEnumsProvider.js';
@@ -14,7 +14,7 @@ import { t } from '../../i18n.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 import { getPresetManager } from '../../preset-manager.js';
 // SillyBunny: adopt the import target radios into a shared segmented row, and the script rows into shared entity rows.
-import { adoptRegexScriptList, adoptRegexScriptRow, regexImportOptions } from '../../sillybunny-editor/adapters/utility-dialogs.js';
+import { adoptRegexScriptList, adoptRegexScriptRow, armRegexSelection, regexImportOptions } from '../../sillybunny-editor/adapters/utility-dialogs.js';
 // SillyBunny: present debugger controls with shared rows while retaining the live source elements.
 import { createToggleRow } from '../../sillybunny-editor/toggle-row.js';
 import { createSelectRow } from '../../sillybunny-editor/select-row.js';
@@ -772,6 +772,8 @@ async function loadRegexScripts() {
     $('#regex_preset_toggle').prop('checked', isPresetScriptsAllowed(getCurrentPresetAPI(), getCurrentPresetName()));
 
     setMoveButtonsVisibility();
+    // SillyBunny: Selection Mode learns that every row was replaced.
+    window.dispatchEvent(new CustomEvent('sb:regex-scripts-rendered'));
 }
 
 /**
@@ -1811,6 +1813,8 @@ export async function init() {
 
     const settingsHtml = $(await renderExtensionTemplateAsync('regex', 'dropdown'));
     $('#regex_container').append(settingsHtml);
+    // SillyBunny: Selection Mode on the script lists takes the place of Bulk Edit, which stays in the page, hidden.
+    armRegexSelection(document.querySelector('#regex_container .regex_settings'));
     $('#open_regex_editor').on('click', function () {
         onRegexEditorOpenClick(false, SCRIPT_TYPES.GLOBAL);
     });
@@ -1973,8 +1977,9 @@ export async function init() {
             toastr.warning(t`No regex scripts selected for deletion.`);
             return;
         }
-        // SillyBunny: names the response with a verb (confirmVerb).
-        const confirm = await callGenericPopup(t`Are you sure you want to delete the selected regex scripts?`, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Delete`, { destructive: true }));
+        // SillyBunny: the bulk delete asks once and states the count, never a name (Bulk Management).
+        const text = scripts.length === 1 ? t`Delete this regex script? This cannot be undone.` : t`Delete ${scripts.length} regex scripts? This cannot be undone.`;
+        const confirm = await confirmDestructiveAction({ text, confirmLabel: t`Delete` });
         if (!confirm) {
             return;
         }
@@ -2247,4 +2252,18 @@ export async function init() {
 
     presetManager.setupEventListeners();
     presetManager.registerSlashCommands();
+
+    // SillyBunny: the Manage Regex Presets window deletes presets from outside this file. The select is drawn again, and the preset that took the selection is applied as after the Delete button; a selected preset that survived keeps its unsaved changes.
+    window.addEventListener('sb:regex-presets-changed', async () => {
+        presetManager.renderPresetList();
+        const selectedPresetId = extension_settings.regex_presets.find(p => p.isSelected)?.id;
+        if (selectedPresetId && selectedPresetId !== presetManager.currentPresetId) {
+            await presetManager.applyPreset(selectedPresetId);
+            presetManager.presetSelect.value = selectedPresetId;
+            presetManager.updateStoredState(selectedPresetId);
+        } else if (!selectedPresetId) {
+            presetManager.currentPresetId = null;
+            presetManager.lastKnownState = null;
+        }
+    });
 }

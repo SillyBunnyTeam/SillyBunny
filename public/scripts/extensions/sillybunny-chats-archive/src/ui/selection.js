@@ -200,7 +200,6 @@ export function createArchiveSelection(ctx, state, ui) {
         list: ui.list,
         rowSelector: '[data-sbca-key]',
         getKey: row => row.dataset.sbcaKey,
-        range: true,
         getAllKeys: () => state.matchingRows.map(physicalChatKey),
         headerSlots: slots,
         actionBar: ui.selectionBar,

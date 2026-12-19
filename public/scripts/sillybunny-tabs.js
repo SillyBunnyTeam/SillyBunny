@@ -290,7 +290,6 @@ const chatActionsSearchLoader = createLazyController(new URL('./sillybunny-tabs/
         formatChatTokenEstimate,
         normalizeChatFileName,
         formatChatTimestamp,
-        getChatFilesForContext,
         getCachedChatFilesForContext,
         getChatFilesCacheKey,
         normalizeChatInfo,
@@ -1519,7 +1518,7 @@ const bottomChatBarController = createBottomChatBarController({
     scrollCurrentChatToBottom,
     handleChatManagerClick,
     handleNewChat,
-    handleMassDeleteChats,
+    handleSelectChats,
     handleAutoNameChat,
     handleRenameChat,
     handleDeleteChat,
@@ -4076,10 +4075,12 @@ async function handleAutoNameChat() {
     });
 }
 
-async function handleMassDeleteChats() {
-    return runChatAction('mass-delete', chat => chat.handleMassDeleteChats(), {
-        hold: () => holdChatButton(getBottomChatBarState().massDeleteButton, getChatUiContext().canBrowseChats),
-    });
+/** Opens Chat History in Selection Mode, through the click that opens it from the Chat Actions item. */
+function handleSelectChats() {
+    if (!getChatUiContext().canBrowseChats) {
+        return;
+    }
+    window.jQuery('#option_select_chat').trigger('click', { selectChats: true });
 }
 
 function handleNewChat() {

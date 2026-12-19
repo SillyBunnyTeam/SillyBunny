@@ -15,7 +15,7 @@ import { enumTypes, SlashCommandEnumValue } from '../../slash-commands/SlashComm
 import { SlashCommandClosure } from '../../slash-commands/SlashCommandClosure.js';
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { SlashCommandScope } from '../../slash-commands/SlashCommandScope.js';
-import { cancelDebounce, collapseSpaces, escapeHtml, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js'; // SillyBunny: reuse shared escapeHtml for profile deletion markup.
+import { cancelDebounce, collapseSpaces, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { getSecretLabelById } from '../../secrets.js';
 import { beginDeferUnboundPresetContextCap, chat_completion_sources, endDeferUnboundPresetContextCap, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
@@ -30,7 +30,7 @@ import { registerProfileDirtySource } from './profile-dirty-state.js'; // SillyB
 import { keepValuesOnScriptedLeave, noteScriptedProfileCreated, noteUserSwitch, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
 import { commitProfileReload, offerProfileReloadUndo, prepareProfileReload, watchKeptValues } from './profile-kept-notices.js'; // SillyBunny: Undo in the Reload toast and the Restore notification.
 // SillyBunny: adopt upstream controls into shared dialog rows without changing profile persistence.
-import { adaptProfileDeletion, adaptProfileDetails, adaptProfileFolders, profileDialogOptions, releaseProfileDialog } from './sillybunny-dialogs.js';
+import { adaptProfileDetails, adaptProfileFolders, profileDialogOptions, releaseProfileDialog } from './sillybunny-dialogs.js';
 
 const MODULE_NAME = 'connection-manager';
 const NONE = '<None>';
@@ -460,13 +460,14 @@ function deleteFolder(folderId) {
     return { folder, affectedProfiles };
 }
 
+// SillyBunny: exported so the Manage window moves profiles through the same check as the Edit dialog.
 /**
  * Moves a connection profile to a folder.
  * @param {string} profileId Profile id
  * @param {string|null} folderId Folder id, or null for root
  * @returns {boolean} Whether the profile was moved
  */
-function moveProfileToFolder(profileId, folderId) {
+export function moveProfileToFolder(profileId, folderId) {
     const profile = extension_settings.connectionManager.profiles.find(x => x.id === profileId);
     if (!profile) {
         toastr.error(t`Profile not found`); // SillyBunny: no trailing period, by DESIGN.md
@@ -899,96 +900,6 @@ async function deleteConnectionProfile() {
     await saveSettings();
 
     await eventSource.emit(event_types.CONNECTION_PROFILE_DELETED, profile);
-    return { deleted: true, clearedSelected };
-}
-
-/**
- * Selects multiple connection profiles for deletion.
- * @returns {Promise<ConnectionProfile[]>}
- */
-async function selectConnectionProfilesForDeletion() {
-    const profiles = extension_settings.connectionManager.profiles;
-    if (!Array.isArray(profiles) || profiles.length === 0) {
-        toastr.info(t`No connection profiles to delete`); // SillyBunny: no trailing period, by DESIGN.md
-        return [];
-    }
-
-    // SillyBunny: a one-sentence caption ends without a period.
-    const html = $(
-        `<div class="flex-container flexFlowColumn flexGap10">
-            <div>${t`Select the connection profiles you want to delete`}</div>
-            <div class="flex-container flexFlowColumn flexGap5">
-                ${profiles.map(profile => `
-                    <label class="checkbox_label justifyStart">
-                        <input type="checkbox" value="${escapeHtml(profile.id)}" />
-                        <span>${escapeHtml(profile.name || profile.id)}</span>
-                    </label>
-                `).join('')}
-            </div>
-        </div>`,
-    );
-
-    const result = await new Popup(html, POPUP_TYPE.CONFIRM, '', {
-        okButton: t`Delete Selected`, // SillyBunny: capitalisation by DESIGN.md
-        cancelButton: t`Cancel`,
-        wide: true,
-        // SillyBunny: pick-several rows; destructive response never receives initial focus.
-        ...adaptProfileDeletion(html[0]),
-        defaultResult: POPUP_RESULT.NEGATIVE,
-    }).show();
-
-    if (result !== POPUP_RESULT.AFFIRMATIVE) {
-        return [];
-    }
-
-    const selectedIds = new Set(html.find('input:checked').map((_, el) => String($(el).val())).get());
-    return profiles.filter(profile => selectedIds.has(profile.id));
-}
-
-/**
- * Deletes selected saved connection profiles.
- * @returns {Promise<{ deleted: boolean, clearedSelected: boolean }>}
- */
-async function deleteAllConnectionProfiles() {
-    const profilesToDelete = await selectConnectionProfilesForDeletion();
-    if (profilesToDelete.length === 0) {
-        return { deleted: false, clearedSelected: false };
-    }
-
-    const confirm = await Popup.show.confirm(
-        // SillyBunny: capitalisation by DESIGN.md
-        t`Delete Selected Connection Profiles?`,
-        t`This will permanently delete ${profilesToDelete.length} saved connection profile(s)`,
-        {
-            // SillyBunny: final destructive confirmations focus Cancel and mark the irreversible action, with a verb (confirmVerb).
-            ...confirmVerb(t`Delete`, { destructive: true }),
-        },
-    );
-
-    if (!confirm) {
-        return { deleted: false, clearedSelected: false };
-    }
-
-    const selectedIds = new Set(profilesToDelete.map(profile => profile.id));
-    // SillyBunny: re-filter live profiles after confirmation so profiles removed while the dialog was open are not emitted twice.
-    const existingToDelete = extension_settings.connectionManager.profiles.filter(profile => selectedIds.has(profile.id));
-    if (existingToDelete.length === 0) {
-        return { deleted: false, clearedSelected: false };
-    }
-    const existingIds = new Set(existingToDelete.map(profile => profile.id));
-    // SillyBunny: report whether deletion cleared the active profile so the handler emits LOADED(NONE) only then.
-    const clearedSelected = existingIds.has(extension_settings.connectionManager.selectedProfile);
-    extension_settings.connectionManager.profiles = extension_settings.connectionManager.profiles.filter(profile => !existingIds.has(profile.id));
-    if (clearedSelected) {
-        extension_settings.connectionManager.selectedProfile = null;
-    }
-    await saveSettings();
-
-    for (const profile of existingToDelete) {
-        await eventSource.emit(event_types.CONNECTION_PROFILE_DELETED, profile);
-    }
-
-    toastr.success(t`Deleted ${existingToDelete.length} connection profile(s)`); // SillyBunny: no trailing period, by DESIGN.md
     return { deleted: true, clearedSelected };
 }
 
@@ -1993,17 +1904,12 @@ export async function init() {
         await updateSelectedProfile();
     });
 
-    const deleteAllButton = document.getElementById('delete_all_connection_profiles');
-    deleteAllButton?.addEventListener('click', async () => {
-        // SillyBunny: emit LOADED(NONE) only when confirmed deletion actually cleared the active profile.
-        const { deleted, clearedSelected } = await deleteAllConnectionProfiles();
-        if (!deleted) {
-            return;
-        }
+    // SillyBunny: the Manage window deletes and moves profiles outside this extension's own controls and announces it here, so the drop-down, the details and the buttons redraw, and LOADED(NONE) goes out only when the active profile was cleared.
+    document.addEventListener('sb:connection-profiles-changed', async event => {
         renderConnectionProfiles(profiles);
         await renderDetailsContent(detailsContent);
         toggleProfileSpecificButtons();
-        if (clearedSelected) {
+        if (event.detail?.clearedSelected) {
             await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
         }
     });

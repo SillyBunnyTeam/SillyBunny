@@ -44,7 +44,7 @@ inEngines(() => {
         test(`Connection profile dialogs open at their final size at ${size}`, async ({ page }) => {
             await bootConnectionDialogs(page, viewport, MOTION);
             await installOpeningSampler(page);
-            for (const surface of ['create', 'edit', 'view', 'delete', 'folders']) {
+            for (const surface of ['create', 'edit', 'view', 'folders']) {
                 await expectOpensAtFinalSize(page, surface, () => openConnectionDialog(page, surface));
             }
         });
@@ -52,7 +52,7 @@ inEngines(() => {
         test(`Preset and Lorebook dialogs open at their final size at ${size}`, async ({ page }) => {
             await bootPresetLorebookDialogs(page, viewport, MOTION);
             await installOpeningSampler(page);
-            for (const surface of ['export', 'import', 'delete', 'batch', 'sorting', 'chat', 'persona', 'character']) {
+            for (const surface of ['export', 'import', 'batch', 'sorting', 'chat', 'persona', 'character']) {
                 await expectOpensAtFinalSize(page, surface, () => openPresetLorebookDialog(page, surface));
             }
         });

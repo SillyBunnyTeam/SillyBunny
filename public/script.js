@@ -18992,8 +18992,8 @@ jQuery(async function () {
             if ((selected_group && !is_group_generating) || (this_chid !== undefined && !is_send_press) || fromSlashCommand) {
                 await displayPastChats();
                 if (!fromSlashCommand) {
-                    // SillyBunny: the adapter moves the existing controls into the Window and returns them to the hidden compatibility wrapper on close.
-                    await openChatHistoryDialog();
+                    // SillyBunny: the adapter moves the existing controls into the Window and returns them to the hidden compatibility wrapper on close. The Select Chats button of the bottom bar opens it in Selection Mode.
+                    await openChatHistoryDialog({ select: customData?.selectChats === true });
                 }
             }
         } else if (id == 'option_start_new_chat') {

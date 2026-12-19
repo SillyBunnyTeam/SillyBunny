@@ -867,7 +867,6 @@
         },
         "public/scripts/extensions/regex/style.css": {
             "1bfd397657af": "- .disable_regex:checked~.regex-toggle-on,",
-            "f2a468989a4f": "margin-inline: 5px;",
             "a7fcb70c9c05": "display: grid;"
         },
         "public/scripts/extensions/shared.js": {

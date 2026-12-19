@@ -394,16 +394,6 @@ export const surfaces = [
         sources: [`${SCRIPTS}/preset-manager.js`, `${ADAPTERS}/preset-lorebook-dialogs.js`],
     }),
     form({
-        id: 'preset-delete-all',
-        title: 'Delete presets (list of checks with a destructive response)',
-        ready: [within(DIALOG_FRAME, 'input[type="checkbox"]'), within(DIALOG_FRAME, '.is-destructive')],
-        async open(page) {
-            await choosePresetMenuItem(page, { backend: 'chat-completion', item: 'Delete in Bulk…' });
-            await settleFrame(page, DIALOG_FRAME);
-        },
-        sources: [`${SCRIPTS}/preset-manager.js`, `${SCRIPTS}/sillybunny-tabs.js`, `${ADAPTERS}/preset-lorebook-dialogs.js`],
-    }),
-    form({
         id: 'lorebook-sorting',
         title: 'Apply the sorting of the open lorebook (list of checks and a choice)',
         ready: within(DIALOG_FRAME, '[data-sb-editor-field="sorting"]'),
@@ -554,7 +544,6 @@ export const surfaces = [
     ...[
         ['create', 'Create connection profile (name, folder and a list of checks)', 'create_connection_profile', ['h2:has-text("Creating a Connection Profile")', 'input[type="checkbox"]']],
         ['edit', 'Edit connection profile (name, folder and the settings that the profile includes)', 'edit_connection_profile', ['.ds-pref-group-heading:has-text("Included settings")', 'input[type="checkbox"]']],
-        ['delete-all', 'Delete connection profiles (list of checks with a destructive response)', 'delete_all_connection_profiles', ['.is-destructive']],
         ['folders', 'Profile folders (list of folders and their actions)', 'manage_profile_folders', ['[data-sb-editor-field="profile-folders"]']],
         ['view', 'View connection profile (read-only list of what the profile holds)', 'view_connection_profile', ['[data-sb-editor-field="profile-properties"]']],
     ].map(([id, title, button, fields]) => form({

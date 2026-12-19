@@ -114,7 +114,6 @@ export async function openPresetLorebookDialog(page, surface) {
             reasoning: { name: 'Dialog import reasoning', prefix: '<think>', suffix: '</think>', separator: '\n' },
             srw: { value: 'Dialog prefix', show: true },
         }, 'dialog-import.json'));
-        if (surface === 'delete') document.querySelector('[data-preset-manager-delete-all="openai"]').click();
         if (surface === 'batch') capture((await import('/scripts/world-info.js')).importEmbeddedWorldInfoBatch());
         if (surface === 'sorting') document.getElementById('world_apply_current_sorting').click();
         if (surface === 'chat') {

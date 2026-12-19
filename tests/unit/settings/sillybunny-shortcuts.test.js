@@ -30,8 +30,8 @@ const { isApplePlatform } = await import('../../../public/scripts/sillybunny-pla
 const keysOf = scope => getShortcuts().filter(entry => entry.scope === scope).map(entry => entry.keys.join('+'));
 
 describe('Keyboard shortcut registry', () => {
-    test('sorts every entry into General, Editors and Lists, List Navigation, Chat, Messages or Formatting', () => {
-        expect([...SHORTCUT_SCOPES]).toEqual(['general', 'editors', 'lists', 'chat', 'messages', 'formatting']);
+    test('sorts every entry into General, Editors and Lists, List Navigation, Selection, Chat, Messages or Formatting', () => {
+        expect([...SHORTCUT_SCOPES]).toEqual(['general', 'editors', 'lists', 'selection', 'chat', 'messages', 'formatting']);
         const strays = getShortcuts().filter(entry => !SHORTCUT_SCOPES.includes(entry.scope));
 
         expect(strays).toEqual([]);
@@ -47,6 +47,28 @@ describe('Keyboard shortcut registry', () => {
 
     test('lists the keys that move through a list and that move a row', () => {
         expect(keysOf('lists')).toEqual(['Up', 'Down', 'Home', 'End', 'Page Up', 'Page Down', 'Left', 'Right', 'Alt+Up', 'Alt+Down', 'Alt+Home', 'Alt+End']);
+    });
+
+    test('lists the keys of selection mode: toggle, extend, select all and deselect all', () => {
+        expect(keysOf('selection')).toEqual([
+            'Space', 'Ctrl+Space', 'Shift+Up', 'Shift+Down', 'Shift+Home', 'Shift+End', 'Shift+Page Up', 'Shift+Page Down', 'Mod+A', 'Mod+Shift+A',
+        ]);
+        expect(getShortcuts().filter(entry => entry.scope === 'selection').map(entry => entry.label)).toEqual([
+            'Toggle Selection', 'Toggle Selection', ...Array(6).fill('Extend Selection'), 'Select All', 'Deselect All',
+        ]);
+    });
+
+    test('leaves Ctrl+Space out of the selection keys on an Apple platform, where it switches the input source', () => {
+        const original = Object.getOwnPropertyDescriptor(navigator, 'platform');
+        Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });
+        try {
+            expect(keysOf('selection')).not.toContain('Ctrl+Space');
+            expect(keysOf('selection')).toContain('Space');
+            expect(keysOf('selection')).toHaveLength(9);
+        } finally {
+            if (original) Object.defineProperty(navigator, 'platform', original);
+            else delete navigator.platform;
+        }
     });
 
     test('lists the chat hotkeys and the Markdown hotkeys of the hotkey template', () => {
@@ -117,7 +139,7 @@ describe('Keyboard Shortcuts window', () => {
     test('titles one group per scope', () => {
         const titles = [...fill().querySelectorAll('section')].map(section => section.dataset.title);
 
-        expect(titles).toEqual(['General', 'Editors and Lists', 'List Navigation', 'Chat', 'Messages', 'Formatting']);
+        expect(titles).toEqual(['General', 'Editors and Lists', 'List Navigation', 'Selection', 'Chat', 'Messages', 'Formatting']);
     });
 
     test('preloads and awaits the code face before opening the dialog', async () => {
@@ -171,7 +193,7 @@ describe('Keyboard Shortcuts search', () => {
         expect(shownTitles(body)).toEqual([]);
         expect(list.filter('')).toBe(getShortcuts().length);
         expect(shownLabels(body)).toHaveLength(getShortcuts().length);
-        expect(shownTitles(body)).toHaveLength(6);
+        expect(shownTitles(body)).toHaveLength(7);
     });
 });
 

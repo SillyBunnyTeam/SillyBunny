@@ -1546,6 +1546,15 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
     display: none;
 }
 
+/* A running action shows its spinner in its own button, in place of the icon that a narrow bar carries. */
+.sb-selection-action > .sb-selection-action__spinner {
+    flex: none;
+}
+
+.sb-selection-action:has(> .sb-selection-action__spinner) > .sb-selection-action__icon {
+    display: none;
+}
+
 /* Select to End is the touch route to a range, where a pointer has Shift-click. */
 @media (pointer: fine) {
     .sb-selection-action[data-action-id='select-to-end'] {
@@ -1580,7 +1589,9 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
 }
 
 [data-selection-mode='true'] button.menu_button.sb-selection-action:disabled {
+    min-block-size: 40px;
     margin: 0;
+    padding: 9px 12px;
     border: 0;
     border-radius: var(--sb-radius-control);
     background: transparent;
@@ -1628,7 +1639,13 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
     }
 }
 
-[data-selection-mode='true'] .sb-selection-check:not(:checked):active {
+/* An item that cannot be selected keeps its check, insensitive: its reason names the check. */
+[data-selection-mode='true'] .sb-selection-check:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+[data-selection-mode='true'] .sb-selection-check:not(:checked):not(:disabled):active {
     border-color: transparent;
     background: var(--sb-flat-active-bg);
 }
@@ -1649,6 +1666,11 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
     [data-selection-mode='true'] .sb-selection-check:checked {
         border-color: Highlight;
         background: Highlight;
+    }
+
+    [data-selection-mode='true'] .sb-selection-check:disabled {
+        border-color: GrayText;
+        opacity: 1;
     }
 
     [data-selection-mode='true'] .sb-selection-check:checked::before {

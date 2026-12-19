@@ -12,7 +12,7 @@ import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=55d7949ad7', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-tag-manager.css?v=ecb20f3d9e', id: 'deferred-tag-manager-css' },
 ];
@@ -760,7 +760,7 @@ export function createTagManager(adapter) {
             };
             selection = createSelectionMode({
                 root: frame.surface, list, rowSelector: '.tag_view_item', getKey: row => row.id, keySourceSelector: '.drag-handle',
-                range: true, iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
+                iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
                 getAllKeys: () => visibleIds,
                 canEnter: () => !bulkBusy && canClose() && getState().tags.length > 0,
                 openRowMenu,

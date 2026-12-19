@@ -18,12 +18,12 @@ const APPROVED = {
     'public/scripts/RossAscends-mods.js': ['Regenerate'],
     'public/scripts/bookmarks.js': ['Convert to Group'],
     'public/scripts/extensions/assets/index.js': ['Connect'],
-    'public/scripts/extensions/connection-manager/index.js': ['Delete:destructive', 'Delete:destructive', 'Delete:destructive'],
+    'public/scripts/extensions/connection-manager/index.js': ['Delete:destructive', 'Delete:destructive'],
     'public/scripts/extensions/expressions/index.js': ['Continue', 'Continue', 'Continue:destructive', 'Delete:destructive', 'Regenerate:destructive', 'Remove', 'Remove:destructive'],
     'public/scripts/extensions/gallery/index.js': ['Delete:destructive'],
     'public/scripts/extensions/quick-reply/src/QuickReply.js': ['Remove:destructive'],
     'public/scripts/extensions/quick-reply/src/ui/SettingsUi.js': ['Delete:destructive', 'Overwrite:destructive', 'Overwrite:destructive'],
-    'public/scripts/extensions/regex/index.js': ['Allow:no', 'Allow:no', 'Delete:destructive', 'Delete:destructive', 'Move', 'Move', 'Move'],
+    'public/scripts/extensions/regex/index.js': ['Allow:no', 'Allow:no', 'Delete:destructive', 'Move', 'Move', 'Move'],
     'public/scripts/extensions/translate/index.js': ['Remove:destructive'],
     'public/scripts/extensions/tts/volcengine.js': ['Delete:destructive'],
     'public/scripts/extensions.js': ['Continue:destructive', 'Delete:destructive', 'Delete:destructive', 'Move'],
@@ -31,7 +31,7 @@ const APPROVED = {
     'public/scripts/openai.js': ['Connect', 'Delete:destructive', 'Delete:destructive', 'Overwrite:destructive', 'Remove:no'],
     'public/scripts/personas.js': ['Apply', 'Apply:no', 'Confirm', 'Create', 'Delete:destructive', 'Duplicate', 'Overwrite:destructive', 'Remove'],
     'public/scripts/power-user.js': ['Delete:destructive', 'Import'],
-    'public/scripts/preset-manager.js': ['Delete:destructive', 'Delete:destructive', 'Restore', 'Restore:destructive', 'Restore:destructive', 'Save'],
+    'public/scripts/preset-manager.js': ['Delete:destructive', 'Restore', 'Restore:destructive', 'Restore:destructive', 'Save'],
     'public/scripts/secrets.js': ['Add', 'Authorize'],
     'public/scripts/slash-commands.js': ['Delete:destructive'],
     'public/scripts/sysprompt.js': ['Import:no'],
@@ -125,8 +125,8 @@ describe('approved confirm verbs', () => {
         expect(extractVerbs(file)).toEqual([...expected].sort());
     });
 
-    test('the table covers 72 confirms', () => {
-        expect(Object.values(APPROVED).flat()).toHaveLength(72);
+    test('the table covers 69 confirms', () => {
+        expect(Object.values(APPROVED).flat()).toHaveLength(69);
     });
 
     test('the seven negatives that are not a cancel keep "No"', () => {

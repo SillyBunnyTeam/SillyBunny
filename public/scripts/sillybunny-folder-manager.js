@@ -17,7 +17,7 @@ import { DEFAULT_FOLDER_COLOR, confirmFolderDelete, createFolderColorPicker, ope
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=55d7949ad7', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-folder-manager.css?v=14718a2f29', id: 'deferred-folder-manager-css' },
 ];
@@ -207,7 +207,6 @@ export function createFolderManager(scope, adapter) {
     let members = null;
     let addButton = null;
     let selection = null;
-    let bulkBusy = false;
     let visibleIds = [];
 
     const status = element('div', 'sb-folder-manager__status');
@@ -423,9 +422,8 @@ export function createFolderManager(scope, adapter) {
     async function deleteSelected(keys) {
         const live = new Set(store.getFolders(scope).map(folder => folder.id));
         const ids = keys.filter(id => live.has(id));
-        if (!ids.length || bulkBusy) return;
-        bulkBusy = true;
-        selectionBar.inert = true;
+        if (!ids.length || selection.isBusy) return;
+        selection.setBusy(true);
         try {
             const question = ids.length === 1 ? t`Delete this folder?` : t`Delete ${ids.length} folders?`;
             const text = `${question} ${scopeCopy(scope).deleteBody}`;
@@ -435,8 +433,7 @@ export function createFolderManager(scope, adapter) {
             selection.exit();
             refresh();
         } finally {
-            bulkBusy = false;
-            selectionBar.inert = false;
+            selection.setBusy(false);
         }
     }
 
@@ -615,7 +612,7 @@ export function createFolderManager(scope, adapter) {
                 content,
                 search: { placeholder: t`Search…`, label: t`Search`, collapsed: true, escapeClearsFirst: true, typeToSearchSelector: '.sb-folder-manager__folder-row', debounce: 300, onChange: () => refresh() },
                 menu: trigger => [{ items: [{
-                    label: t`Select`, icon: 'fa-solid fa-check-double', disabled: bulkBusy || !store.getFolders(scope).length,
+                    label: t`Select`, icon: 'fa-solid fa-check-double', disabled: Boolean(selection?.isBusy) || !store.getFolders(scope).length,
                     onSelect: () => selection.enter(null, trigger),
                 }] }],
                 menuLabel: t`Folders`,
@@ -631,9 +628,9 @@ export function createFolderManager(scope, adapter) {
             };
             selection = createSelectionMode({
                 root: frame.surface, list, rowSelector: '.sb-folder-manager__folder-row', getKey: row => row.dataset.folderId,
-                keySourceSelector: '.drag-handle', range: true, iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
+                keySourceSelector: '.drag-handle', iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
                 getAllKeys: () => visibleIds,
-                canEnter: () => !bulkBusy && store.getFolders(scope).length > 0,
+                canEnter: () => store.getFolders(scope).length > 0,
                 openRowMenu: (row, how) => {
                     const folder = store.getFolders(scope).find(candidate => candidate.id === row.dataset.folderId);
                     if (folder) folderMenu(how.trigger, folder, how);

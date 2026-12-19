@@ -371,7 +371,7 @@ describe('bulk actions: selection mode on a page of the details window', () => {
         expect(selectButton().hidden).toBe(false);
     });
 
-    test('keySourceSelector lets a nested button extend a range with Shift+Space', () => {
+    test('keySourceSelector lets a nested button toggle its row with Space, and Shift+Space takes no range', () => {
         ({ frame, list } = buildFrame());
         const cellRow = (key) => {
             const item = document.createElement('div');
@@ -398,7 +398,7 @@ describe('bulk actions: selection mode on a page of the details window', () => {
         const fourthCell = list.children[3].querySelector('.media-cell');
         fourthCell.focus();
         fourthCell.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', shiftKey: true, bubbles: true, cancelable: true }));
-        expect(bulk.selectedKeys.sort()).toEqual(['k1', 'k2', 'k3', 'k4']);
+        expect(bulk.selectedKeys.sort()).toEqual(['k1', 'k4']);
     });
 
     test('takes its button and its bar away when the page is dropped', () => {
