@@ -100,6 +100,16 @@ const corsCases = [
         before: '# café ☕\ncors:\n  origin:\n  - "null"\n  methods: []\n',
         after: '# café ☕\ncors:\n  origin: []\n  methods: []\n',
     },
+    {
+        name: 'the old default after a UTF-8 byte order mark',
+        before: `\uFEFF${configWithCors(['  origin:', '    - "null"'])}`,
+        after: `\uFEFF${configWithCors(['  origin: []'])}`,
+    },
+    {
+        name: 'the old default after a byte order mark, with non-ASCII text in a comment and in a value',
+        before: `\uFEFF# café ☕ 数据\n${configWithCors(['  origin:', '    - "null"'])}note: "José 数据"\n`,
+        after: `\uFEFF# café ☕ 数据\n${configWithCors(['  origin: []'])}note: "José 数据"\n`,
+    },
     { name: 'a custom origin', before: configWithCors(['  origin:', '    - "https://app.example.com"']), after: null },
     { name: 'a wildcard origin', before: configWithCors(['  origin: "*"']), after: null },
     { name: 'an origin that is already empty', before: configWithCors(['  origin: []']), after: null },
@@ -538,14 +548,14 @@ describePosix('install.sh against a fixture repository', () => {
             const oldDir = makeOldInstall(`old-cors-${runs}`, configYaml);
             const target = path.join(workDir, `migrated-cors-${runs}`);
             const result = runInstaller(['--dir', target, '--migrate-from', oldDir, '--no-start'], extraEnv);
-            return { ...result, oldDir, target, config: readFileSync(path.join(target, 'config.yaml'), 'utf8') };
+            return { ...result, oldDir, target, config: readFileSync(path.join(target, 'config.yaml')) };
         }
 
         test.each(corsCases)('$name', ({ before, after }) => {
             const { status, output, config, oldDir } = migrateConfig(before);
             expect(status).toBe(0);
-            expect(config).toBe(after ?? before);
-            expect(readFileSync(path.join(oldDir, 'config.yaml'), 'utf8')).toBe(before);
+            expect(config).toEqual(Buffer.from(after ?? before));
+            expect(readFileSync(path.join(oldDir, 'config.yaml'))).toEqual(Buffer.from(before));
             const lines = output.split('\n').filter(line => line.includes('cors.origin'));
             expect(lines.map(line => CORS_LOG_LINE.test(line))).toEqual(after === null ? [] : [true]);
         });
@@ -839,7 +849,7 @@ describePowerShell('Install-SillyBunny.ps1 -MigrateFrom config fixes', () => {
             output: `${result.stdout}${result.stderr}`,
             target,
             oldDir,
-            config: readFileSync(path.join(target, 'config.yaml'), 'utf8'),
+            config: readFileSync(path.join(target, 'config.yaml')),
             exclude: path.join(target, '.git', 'info', 'exclude'),
         };
     }
@@ -868,8 +878,8 @@ describePowerShell('Install-SillyBunny.ps1 -MigrateFrom config fixes', () => {
         const { status, output, config, oldDir } = migrate(before);
         expect(status).toBe(0);
         // Compared as bytes, so a changed line ending, BOM or encoding of the rest shows.
-        expect(Buffer.from(config, 'utf8').equals(Buffer.from(after ?? before, 'utf8'))).toBe(true);
-        expect(readFileSync(path.join(oldDir, 'config.yaml'), 'utf8')).toBe(before);
+        expect(config).toEqual(Buffer.from(after ?? before));
+        expect(readFileSync(path.join(oldDir, 'config.yaml'))).toEqual(Buffer.from(before));
         const lines = output.split(/\r?\n/).filter(line => line.includes('cors.origin'));
         expect(lines.map(line => CORS_LOG_LINE.test(line))).toEqual(after === null ? [] : [true]);
     });

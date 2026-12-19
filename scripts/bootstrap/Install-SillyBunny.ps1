@@ -345,11 +345,12 @@ function Install-SillyBunny {
     # Rewrites cors.origin from the old default to 2.0's default `[]`. The old defaults list the one
     # string "null", and the server of 2.0 warns about that value on every start. No YAML parser exists
     # before the install, so only that exact block list is changed: no comment on its two lines, no other
-    # entry. Any other file stays byte for byte as it is, so the text is read and written as Latin-1,
-    # which maps every byte to one character and back.
+    # entry. Any other file stays byte for byte as it is, so the bytes are decoded and encoded as Latin-1,
+    # which maps every byte to one character and back. File.ReadAllText does not work here, because it
+    # detects a byte order mark and then decodes the whole file as UTF-8, also when it gets another encoding.
     function Reset-OldDefaultCorsOrigin([string]$ConfigPath) {
         $latin1 = [System.Text.Encoding]::GetEncoding(28591)
-        $lines = @([regex]::Matches([System.IO.File]::ReadAllText($ConfigPath, $latin1), '[^\n]*\n|[^\n]+') | ForEach-Object { $_.Value })
+        $lines = @([regex]::Matches($latin1.GetString([System.IO.File]::ReadAllBytes($ConfigPath)), '[^\n]*\n|[^\n]+') | ForEach-Object { $_.Value })
 
         # State: 0 before cors, 1 inside cors, 2 after the origin key, 3 after the "null" entry.
         $state = 0
