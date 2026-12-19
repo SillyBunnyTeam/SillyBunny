@@ -24,7 +24,7 @@ import { escapeHtmlText } from './render-utils.js';
 import { isComposerHeld } from './screen-target.js';
 import { getSettings } from './settings-store.js';
 import { conversationState, sendQueue } from './state.js';
-import { consumeConversationReplyTarget } from './timeline-render.js';
+import { clearConversationReplyTarget, getConversationReplyReference } from './timeline-render.js';
 import {
     appendConversationChatMessage,
     ensureConversationChatLoaded,
@@ -330,6 +330,7 @@ export async function submitConversationInput() {
         const attachmentContextParts = [];
         const messageIds = [];
         const triggerMessages = [];
+        let replyTarget = null;
 
         if (hasAttachments) {
             const messageInput = {
@@ -355,7 +356,7 @@ export async function submitConversationInput() {
                 return;
             }
 
-            const replyTarget = consumeConversationReplyTarget(avatar, { chatId, groupId, personaId });
+            replyTarget = getConversationReplyReference(avatar, { chatId, groupId, personaId });
             if (replyTarget) {
                 messageInput.extra.conversation_reply_to = replyTarget;
             }
@@ -365,7 +366,7 @@ export async function submitConversationInput() {
                 triggerMessages.push(message);
             }
         } else {
-            const replyTarget = consumeConversationReplyTarget(avatar, { chatId, groupId, personaId });
+            replyTarget = getConversationReplyReference(avatar, { chatId, groupId, personaId });
             let includeReplyTarget = true;
             for (const messageText of splitChatroomMessages(text)) {
                 const message = appendConversationChatMessage(avatar, {
@@ -382,13 +383,16 @@ export async function submitConversationInput() {
             }
         }
 
-        // The store answers null when the conversation is no longer in the cache, such as after the awaits above. The text
-        // and the files are the only copy of the message, so they stay in the box for the user to send again.
+        // The store answers null when the conversation is no longer in the cache, such as after the awaits above. The text,
+        // the files and the reply target are the only copy of the message, so they stay for the user to send again.
         if (!messageIds.length) {
             globalThis.toastr?.error?.('The message could not be sent', '', SAFE_TOAST_OPTIONS);
             return;
         }
 
+        if (replyTarget) {
+            clearConversationReplyTarget();
+        }
         clearSubmittedComposer(input, { avatar, groupId, personaId });
         updateLastUserActivity(avatar, { chatId, groupId, personaId });
         scheduleInterfaceRefresh();
