@@ -5,6 +5,7 @@ import { line, PERSONA, recordCalls, seedConversations, settle, startConversatio
 import { addCharacters } from '../../support/util/conversation-store-sandbox.js';
 
 const {
+    deleteChat: deleteStoredChat,
     deleteConversation: deleteStoredConversation,
     loadChat: loadStoredChat,
 } = await import('../../../src/conversation-store.js');
@@ -113,5 +114,58 @@ describe('the answer of a list that was asked for before the page learned of a c
         expect(removals).toEqual([]);
         expect(data.chat(address)?.messages.map(message => message.id)).toEqual(['main-0', 'sent-2']);
         expect(loadStoredChat(server.user, replacement.id, 'main').slice(1).map(message => message.id)).toEqual(['main-0', 'sent-2']);
+    });
+});
+
+describe('the answer of a list that was asked for before the page made or deleted a chat in a conversation that it knew', () => {
+    test('keeps the chat, its place as the active chat and its message, and announces no removal of it', async () => {
+        const list = await started([DIRECT]);
+        const held = list.holdNextList();
+        const lateRefresh = data.refresh();
+        await held;
+
+        const { address } = data.createChat(DIRECT.id, { name: 'New chat', activate: true });
+        data.commitChat(address, (draft) => {
+            draft.messages.push(line('sent-3', 'a message to the new chat', { minute: 10, user: true }));
+        });
+        await data.flush();
+        list.release();
+        await lateRefresh;
+        await data.flush();
+        await settle();
+
+        expect(data.get(DIRECT.id).chats.map(entry => entry.id)).toEqual(['main', address.chatId]);
+        expect(data.get(DIRECT.id).activeChatId).toBe(address.chatId);
+        expect(removals).not.toContainEqual(address);
+        expect(loadStoredChat(server.user, DIRECT.id, address.chatId).slice(1).map(message => message.id)).toEqual(['sent-3']);
+    });
+
+    test('does not bring back a chat that the page deleted while the list was out, nor make it the active chat again', async () => {
+        const list = await started([{ ...DIRECT, chats: [...DIRECT.chats, { id: 'trip', name: 'Trip', messages: ['to the sea'] }], activeChatId: 'trip' }]);
+        const held = list.holdNextList();
+        const lateRefresh = data.refresh();
+        await held;
+
+        await data.deleteChat({ conversationId: DIRECT.id, chatId: 'trip' });
+        list.release();
+        await lateRefresh;
+        await data.flush();
+        await settle();
+
+        expect(data.get(DIRECT.id).chats.map(entry => entry.id)).toEqual(['main']);
+        expect(data.get(DIRECT.id).activeChatId).toBe('main');
+    });
+
+    test('still takes out a chat that the page made when a list that was asked for after that no longer has it', async () => {
+        await started([DIRECT]);
+        const { address } = data.createChat(DIRECT.id, { name: 'New chat', activate: true });
+        await data.flush();
+        await deleteStoredChat(server.user, DIRECT.id, address.chatId);
+
+        await data.refresh();
+
+        expect(data.get(DIRECT.id).chats.map(entry => entry.id)).toEqual(['main']);
+        expect(data.get(DIRECT.id).activeChatId).toBe('main');
+        expect(removals).toContainEqual(address);
     });
 });
