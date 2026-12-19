@@ -21,7 +21,7 @@ import { color, Cache, getConfigValue, ensureDirectory, normalizeZipEntryPath, r
 import { ENTITY_DATE_ADDED_FILE, importEntityDateAdded } from '../entity-date-added.js';
 import { ENTITY_LAST_CHAT_FILE, importEntityLastChat } from '../entity-last-chat.js';
 import { isPathInside } from '../path-containment.js';
-import { createImportPartialName, runImportAfterSweepingPartialFiles } from '../import-partial-files.js';
+import { createImportPartialName, movePartialFileIntoPlace, runImportAfterSweepingPartialFiles } from '../import-partial-files.js';
 // SillyBunny: advance the content-mode cache-clear generation when third-party extensions are synced in-process.
 import { bumpRestartCacheGeneration } from '../server-boot-marker.js';
 
@@ -828,7 +828,7 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath) {
                     }
 
                     pipeline(readStream, writeStream)
-                        .then(() => fsPromises.rename(temporaryPath, destinationPath))
+                        .then(() => movePartialFileIntoPlace(temporaryPath, destinationPath))
                         .then(() => {
                             importedFiles++;
                             zipfile.readEntry();

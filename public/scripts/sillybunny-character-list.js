@@ -790,7 +790,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         return changed;
     };
 
-    const menu = (trigger, title, sections, how = {}) => openActionMenu({ trigger, title, sections, ...how, onClose: () => trigger.setAttribute('aria-expanded', 'false') });
+    const menu = (trigger, title, sections, how = {}) => openActionMenu({ trigger, title, sections, ...how });
     function refresh() {
         if (suppressedStateRenders || destroyed) return;
         return dataModules.script.printCharacters(false);

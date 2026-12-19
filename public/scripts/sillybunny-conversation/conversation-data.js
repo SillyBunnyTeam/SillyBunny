@@ -191,6 +191,12 @@ export function createConversationData(adapter) {
      * @type {Map<string, number>}
      */
     const existenceChangedAt = new Map();
+    /**
+     * When this page last learned that a chat exists or that it is gone, by the key of its address: the clock value of
+     * the change, or of the answer that told it.
+     * @type {Map<string, number>}
+     */
+    const chatExistenceChangedAt = new Map();
 
     // ------------------------------------------------------------------------------------------------------------
     // Events
@@ -350,16 +356,28 @@ export function createConversationData(adapter) {
     /**
      * Takes a conversation as the server sends it into the cache, keeping the view object that readers hold. The list
      * carries the summary of every chat; the other routes answer without one, and the chat then keeps the summary it had.
+     * `knownAt` is the clock value of the request. A chat that this page learned of or lost after that is left as the
+     * page has it, and so is the active chat when the page or the answer names such a chat as active.
      */
     function ingestConversation(conversation, { withSummaries = false, knownAt = ++knowledgeClock } = {}) {
         const existing = views.get(conversation.id);
-        const chats = (conversation.chats ?? []).map((entry) => {
-            const previous = existing?.chats?.find(item => item.id === entry.id);
-            return { ...entry, ...pickSummary(withSummaries ? entry : previous) };
-        });
-        const next = { ...conversation, chats, reminders: conversation.reminders ?? [], settings: conversation.settings ?? {} };
+        const chatKey = chatId => keyOf({ conversationId: conversation.id, chatId });
+        const isNewerThanAnswer = chatId => (chatExistenceChangedAt.get(chatKey(chatId)) ?? 0) > knownAt;
+        const chats = (conversation.chats ?? [])
+            .filter(entry => !isNewerThanAnswer(entry.id) || existing?.chats?.some(item => item.id === entry.id))
+            .map((entry) => {
+                const previous = existing?.chats?.find(item => item.id === entry.id);
+                return { ...entry, ...pickSummary(withSummaries ? entry : previous) };
+            });
+        chats.push(...(existing?.chats ?? []).filter(old => isNewerThanAnswer(old.id) && !chats.some(entry => entry.id === old.id)));
+        const activeChatId = existing && [existing.activeChatId, conversation.activeChatId].some(isNewerThanAnswer) ? existing.activeChatId : conversation.activeChatId;
+        const next = { ...conversation, activeChatId, chats, reminders: conversation.reminders ?? [], settings: conversation.settings ?? {} };
         for (const gone of (existing?.chats ?? []).filter(old => !chats.some(entry => entry.id === old.id))) {
+            chatExistenceChangedAt.set(chatKey(gone.id), knownAt);
             announceRemoval({ conversationId: conversation.id, chatId: gone.id });
+        }
+        for (const added of chats.filter(entry => !existing?.chats?.some(old => old.id === entry.id))) {
+            chatExistenceChangedAt.set(chatKey(added.id), knownAt);
         }
         const view = existing ? replaceContents(existing, next) : next;
         if (!existing) {
@@ -1382,6 +1400,7 @@ export function createConversationData(adapter) {
         }
         const chatId = `chat_${adapter.now()}_${adapter.random()}`;
         const address = { conversationId, chatId };
+        chatExistenceChangedAt.set(keyOf(address), ++knowledgeClock);
         const entry = {
             id: chatId,
             name,

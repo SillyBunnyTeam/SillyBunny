@@ -51,7 +51,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     memberReplyBusyKeys: new Set(),
     sendQueue: [],
 }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/timeline-render.js', () => ({ consumeConversationReplyTarget: () => null }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/timeline-render.js', () => ({ clearConversationReplyTarget: jest.fn(), getConversationReplyReference: () => null }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-store.js', () => ({
     appendConversationChatMessage: jest.fn(),
     buildConversationMessageReplyReference: jest.fn(),

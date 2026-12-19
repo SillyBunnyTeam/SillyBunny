@@ -474,6 +474,19 @@ describe('shared Characters/Groups list', () => {
         expect(deleteGroupById).toHaveBeenCalledWith('g');
     });
 
+    test('a row menu that opens on the row itself, because the row hides its menu button, leaves no aria-expanded on the row when it closes', async () => {
+        await mount();
+        const row = rows()[0];
+
+        row.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true }));
+        await settle();
+        expect(menu.trigger).toBe(row);
+        expect(menu.trackTrigger).toBe(false);
+        menu.onClose?.();
+
+        expect(row.hasAttribute('aria-expanded')).toBe(false);
+    });
+
     test('legacy bulk transports stay in the DOM but do not own shared selection', async () => {
         await mount();
         const bulk = document.getElementById('bulkEditButton');

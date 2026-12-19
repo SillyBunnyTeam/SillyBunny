@@ -3,6 +3,8 @@ import { promises as fsPromises } from 'node:fs';
 import path from 'node:path';
 
 const PARTIAL_FILE_PATTERN = /^\.import-[0-9a-f]{16}\.partial$/;
+const WINDOWS_RENAME_RETRY_CODES = new Set(['EACCES', 'EBUSY', 'EPERM']);
+const WINDOWS_RENAME_RETRY_DELAYS_MS = [50, 125, 250];
 
 /** Account folders with an import running, counted so that a second import does not sweep the first one's files. */
 const runningImports = new Map();
@@ -14,6 +16,40 @@ const runningImports = new Map();
  */
 export function createImportPartialName() {
     return `.import-${crypto.randomBytes(8).toString('hex')}.partial`;
+}
+
+/**
+ * Renames a finished partial file over the file that it replaces, and throws the error of the last attempt.
+ * Where files have POSIX modes, the new file takes the permission bits of the file that it replaces, because the rename
+ * would otherwise give an owner-only file such as `secrets.json` the default mode of a new file. It takes no setuid,
+ * setgid or sticky bit, so content from an uploaded archive never gains one. A file system that refuses the mode change
+ * (an exFAT drive, some mounted storage) gets the file with the default mode.
+ * On Windows a scanner or the search indexer can hold either file for a moment after it closes, and the rename then
+ * fails with `EPERM`, `EBUSY` or `EACCES`, so it is tried again after each delay of `WINDOWS_RENAME_RETRY_DELAYS_MS`.
+ * @param {string} partialPath
+ * @param {string} destinationPath
+ * @returns {Promise<void>}
+ */
+export async function movePartialFileIntoPlace(partialPath, destinationPath) {
+    if (process.platform !== 'win32') {
+        const replaced = await fsPromises.lstat(destinationPath).catch(() => null);
+        if (replaced?.isFile()) {
+            await fsPromises.chmod(partialPath, replaced.mode & 0o777).catch(() => { });
+        }
+    }
+
+    for (let attempt = 0; ; attempt++) {
+        try {
+            await fsPromises.rename(partialPath, destinationPath);
+            return;
+        } catch (error) {
+            const retryable = process.platform === 'win32' && WINDOWS_RENAME_RETRY_CODES.has(error?.code);
+            if (!retryable || attempt >= WINDOWS_RENAME_RETRY_DELAYS_MS.length) {
+                throw error;
+            }
+            await new Promise(resolve => setTimeout(resolve, WINDOWS_RENAME_RETRY_DELAYS_MS[attempt]));
+        }
+    }
 }
 
 /**

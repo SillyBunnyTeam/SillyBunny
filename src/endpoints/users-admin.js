@@ -22,11 +22,14 @@ import { DEFAULT_USER } from '../constants.js';
 import { invalidateUserBearerSessions } from '../middleware/sessionAuth.js';
 // SillyBunny: purge conversation index previews when an admin purges a user's data folder.
 import { conversationIndex } from '../conversation-index.js';
+// SillyBunny: the handle limit leaves room for the settings backup name that the handle is part of.
+import { getSettingsBackupFilePrefix } from './settings.js';
+import { generateTimestamp } from '../util.js';
 
 export const router = express.Router();
 
-// SillyBunny: the handle names the account folder, and a file system holds at most 255 bytes in a name (a slug is ASCII, so one byte per character).
-const MAX_HANDLE_LENGTH = 255;
+// SillyBunny: the handle names the account folder and is part of each settings backup name, the longest file name that the server builds from a handle. A file system holds at most 255 bytes in a name, and a slug is ASCII, so one byte per character.
+const MAX_HANDLE_LENGTH = 255 - `${getSettingsBackupFilePrefix('')}${generateTimestamp()}.json`.length;
 
 /**
  * Slugifies a given text string.

@@ -106,7 +106,8 @@ function runReport({ jobs, flaky = [] }) {
         execFileSync('bash', ['-c', stub], {
             env: {
                 PATH: process.env.PATH,
-                RUNNER_TEMP: directory,
+                // A bash glob reads a backslash as an escape, so the step's glob under RUNNER_TEMP needs forward slashes on Windows.
+                RUNNER_TEMP: directory.split(path.sep).join('/'),
                 GITHUB_STEP_SUMMARY: summary,
                 GH_REPO: 'SillyBunnyTeam/SillyBunny',
                 SHA: 'a'.repeat(40),

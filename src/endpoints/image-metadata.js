@@ -675,6 +675,7 @@ export async function removeMetadata(userDataRoot, relativePath) {
 
             await writeMetadataIndex(userDataRoot, index);
         }
+    // SillyBunny: the index lock is released when this callback returns.
     });
 }
 
@@ -714,6 +715,7 @@ export async function renameMetadata(userDataRoot, oldRelativePath, newRelativeP
         await writeMetadataIndex(userDataRoot, index);
 
         return data;
+    // SillyBunny: the index lock is released when this callback returns.
     });
 }
 
@@ -753,6 +755,7 @@ export async function cleanupOrphanedMetadata(userDataRoot) {
         }
 
         return orphanedPaths;
+    // SillyBunny: the index lock is released when this callback returns.
     });
 }
 
@@ -792,6 +795,7 @@ export async function setFolderThumbnailsBatch(userDataRoot, updates) {
             }
         }
         await writeMetadataIndex(userDataRoot, index);
+    // SillyBunny: the index lock is released when this callback returns.
     });
 }
 
@@ -812,6 +816,7 @@ export async function updateFolder(userDataRoot, folderId, updates) {
         if (updates.thumbnailFile !== undefined) folder.thumbnailFile = updates.thumbnailFile;
         await writeMetadataIndex(userDataRoot, index);
         return folder;
+    // SillyBunny: the index lock is released when this callback returns.
     });
 }
 
@@ -836,6 +841,7 @@ export async function deleteFolder(userDataRoot, folderId) {
             }
         }
         await writeMetadataIndex(userDataRoot, index);
+    // SillyBunny: the index lock is released when this callback returns.
     });
 }
 
@@ -888,6 +894,7 @@ export async function assignImagesToFolder(userDataRoot, folderId, relativePaths
             }
         }
         await writeMetadataIndex(userDataRoot, index);
+    // SillyBunny: the index lock is released when this callback returns.
     });
 }
 

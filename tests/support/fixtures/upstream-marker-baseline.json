@@ -484,8 +484,6 @@
             "b90c88c2d31f": "setChatHistoryStatus('');",
             "1586b096688c": "const filteredData = await searchPastChats(searchQuery, selected_group",
             "937c9df72a51": "if (usesListNavigation) {",
-            "550ddcb63a56": "* @param {boolean} [param1.endOfLoad=false] SillyBunny: the call ends ",
-            "9c47c003f01d": "* @param {boolean} [options.resetForm=true] Whether to reset the edito",
             "375176732530": "* @param {number} role Extension prompt role. Defaults to SYSTEM.",
             "fde8d1e8375c": "...(promptName && { name: promptName }),",
             "b276a1e812ee": "chatElement.find('.mes_delete_add_swipe').hide();",
@@ -755,11 +753,6 @@
             "353ee52dd78b": "// Refresh the agent status when settings change (e.g. the user enable",
             "50573f8114c7": "const getAvailableExpressionsList = () => {"
         },
-        "public/scripts/extensions/gallery/index.js": {
-            "8a8e7863418a": "async function showCharGallery(deleteModeState = false, { focus = fals",
-            "884d7b129837": "showCharGallery(false, { focus: true });",
-            "884d7b129837~2": "showCharGallery(false, { focus: true });"
-        },
         "public/scripts/extensions/memory/index.js": {
             "ba8cbd07571a": "function normalizeSummarySource(source) {",
             "eabf7fb91573": "source: summary_sources.main,",
@@ -870,11 +863,7 @@
             "1f79f65b187f": "- return newString;"
         },
         "public/scripts/extensions/regex/index.js": {
-            "fc377bf65717": "if (getCurrentChatId()) {",
-            "151f94ef99a7": "await reloadChatIfOpen();",
-            "151f94ef99a7~2": "await reloadChatIfOpen();",
-            "0becd11c3cf7": "reloadChatIfOpen();",
-            "0becd11c3cf7~2": "reloadChatIfOpen();"
+            "fc377bf65717": "if (getCurrentChatId()) {"
         },
         "public/scripts/extensions/regex/style.css": {
             "1bfd397657af": "- .disable_regex:checked~.regex-toggle-on,",
@@ -1511,8 +1500,6 @@
             "45bdb4a52bfe": "if (signal?.aborted || !isCurrent()) break;"
         },
         "public/scripts/user.js": {
-            "67c5f5803fdb": "const data = await response.json().catch(() => ({}));",
-            "43975f3b6e33": "if (!reported) {",
             "968f007c3f31": "- template.find('.userBackupButton').on('click', function () {"
         },
         "public/scripts/util/AccountStorage.js": {
@@ -1797,7 +1784,6 @@
             "1addd9f28afa": "const subFolderPath = path.join(folderPath, folder);"
         },
         "src/endpoints/backends/chat-completions.js": {
-            "f5ee7a00547e": "getRelayedStatus,",
             "d0774321a973": "summarizeLlmPayloadForLog,",
             "40f77d9280dd": "const API_OPENROUTER = 'https://openrouter.ai/api/v1';",
             "fdbd9376a0c4": "- * Cache for cacheable (writing) OpenRouter model IDs.",
@@ -1857,7 +1843,6 @@
             "c07b4442397a": "console.debug('Azure Response Body:', summarizeLlmPayloadForLog(modelR",
             "0bf4904b358e": "apiKey = readSecret(request.user.directories, SECRET_KEYS.SILICONFLOW)",
             "0689728df31a": "statusResponse.send(data);",
-            "d8b359cd62b9": "const getEntryTokens = (text, encode) => {",
             "29e4cf32e637": "case CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS: return await sendGem",
             "7af7369232f6": "// Connection Manager profile requests use secret_id and may target mo",
             "123ff3012fea": "applyCustomReasoningParameters(bodyParams, request.body);",
@@ -1970,13 +1955,6 @@
             "d143ec0965a1": "addedTimestamp = getAddedTimestamp(await fs.stat(filePath));",
             "17d190f0f510": "const index = await readMetadataIndexCached(userDataRoot);",
             "84c58dbab4e3": "// If cached and not modified, use cached unless thumbnail dimensions ",
-            "3bc8a5ad6f43": "});",
-            "3bc8a5ad6f43~2": "});",
-            "3bc8a5ad6f43~3": "});",
-            "3bc8a5ad6f43~4": "});",
-            "3bc8a5ad6f43~5": "});",
-            "3bc8a5ad6f43~6": "});",
-            "3bc8a5ad6f43~7": "});",
             "f25c7cfb8522": "const index = await readMetadataIndexCached(request.user.directories.r",
             "6520f2150711": "const index = await readMetadataIndexCached(userDataRoot);"
         },
@@ -1986,8 +1964,7 @@
         },
         "src/endpoints/minimax.js": {
             "4e51a22c212e": "const normalizedApiHost = typeof apiHost === 'string' ? apiHost.replac",
-            "bdd6ce87a5cf": "const apiUrl = `${resolvedApiHost}/v1/t2a_v2`;",
-            "9951b396c94b": "} else {"
+            "bdd6ce87a5cf": "const apiUrl = `${resolvedApiHost}/v1/t2a_v2`;"
         },
         "src/endpoints/moving-ui.js": {
             "dc0fbcbe893d": "import { tryWriteFileSync } from '../util.js';"
@@ -2051,7 +2028,6 @@
             "5a6f100afb23": "} catch (error) {",
             "1bfa87db5e51": "const getClosestAspectRatio = (width, height) => {",
             "8a15f0aecf77~3": "};",
-            "b869c315ef3f": "if (!isProviderJobUrl(statusData?.response_url, 'queue.fal.run')) {",
             "26c3664d345d": "abortOnRequestClose(request, controller, response);",
             "dcc28d0d8494": "console.debug('Cloudflare Workers AI request:', modelPath, body);",
             "8c86b99c690a": "if (/flux-2/.test(modelPath)) {"
@@ -2101,7 +2077,6 @@
             "431c540b8b4e": "const response = await fetch(targetUrl.toString(), {"
         },
         "src/middleware/whitelist.js": {
-            "3c1fa3ff3894": "async function resolveDockerHosts() {",
             "f085f078dbdf": "return res.status(403).send(renderForbiddenWebpage(forbiddenTemplate, "
         },
         "src/plugin-loader.js": {

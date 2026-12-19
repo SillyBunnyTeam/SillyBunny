@@ -30,6 +30,7 @@ import {
 } from '../../constants.js';
 import {
     forwardFetchResponse,
+    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
     getRelayedStatus,
     abortOnRequestClose,
     getConfigValue,
@@ -2558,6 +2559,7 @@ router.post('/bias', async function (request, response) {
             encodeFunction = (tokenizer.encode.bind(tokenizer));
         }
 
+        // SillyBunny: a function expression before the loop replaces upstream's function declaration after the return. ESLint's no-inner-declarations rule, which the root config is to enable, refuses a function declaration inside a block.
         /**
          * Gets tokenids for a given entry
          * @param {string} text Entry text
