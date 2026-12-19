@@ -18,6 +18,8 @@ import { pollSocketConnection, usesNetstatPolling } from './connection-state-che
 import { isRequestCancellationError, observeRequestCancellation } from './request-cancellation.js';
 import { getResumableGeneration } from './resumable-generations.js';
 import { isBunRuntime } from './runtime.js';
+// SillyBunny: the server splits a plain exclude list as the browser does.
+import { splitExclusionKeyList } from '../public/scripts/sampling-parameter-policy.js';
 // SillyBunny: re-export Node V8 compile cache helpers from the lightweight dependency-free module.
 export { enableNodeCompileCache, flushNodeCompileCache } from './node-compile-cache.js';
 // SillyBunny: durable writes and crash recovery live in their own module. This file re-exports them so that importers keep one import path.
@@ -994,7 +996,12 @@ export function excludeKeysByYaml(obj, yamlString) {
                 delete obj[key];
             });
         } else if (typeof parsedObject === 'string') {
+            // SillyBunny: YAML reads a comma list or one key per line as one string, so the keys also come from the
+            // raw text, split as the browser splits it.
             delete obj[parsedObject];
+            for (const key of splitExclusionKeyList(yamlString)) {
+                delete obj[key];
+            }
         }
     } catch {
         // Do nothing

@@ -34,6 +34,13 @@ export const POLICY_SCHEMA_VERSION = 1;
 export const UNSELECTED_MODEL_SENTINEL = '__unselected__';
 
 /**
+ * Profile segment of the target key for a Custom endpoint that has no saved
+ * endpoint profile. All unsaved Custom endpoints share one bucket per model.
+ * @type {string}
+ */
+const UNSAVED_CUSTOM_PROFILE_SENTINEL = '__unsaved__';
+
+/**
  * Segments rejected from any wire path to prevent prototype pollution.
  * @type {ReadonlySet<string>}
  */
@@ -198,6 +205,15 @@ export const SAMPLING_PARAMETER_DESCRIPTORS = deepFreeze({
  */
 const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
     {
+        id: 'claude-no-penalties',
+        description: 'No Anthropic API defines presence or frequency penalties.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'claude',
+        },
+        forbidden: ['presence_penalty', 'frequency_penalty'],
+    },
+    {
         id: 'grok-no-penalties',
         description:
             'Grok-family models reject presence and frequency penalties on affected APIs.',
@@ -223,7 +239,7 @@ const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
     {
         id: 'ollama-text-no-typical-p',
         description:
-            'The Ollama text-generation route rejects options.typical_p.',
+            'Ollama deprecates options.typical_p: a request may carry it, but Ollama can ignore it.',
         match: {
             backend: 'text',
             adapter: 'ollama',
@@ -302,8 +318,10 @@ export function normalizeModelId(model) {
 /**
  * Create a canonical target key for a resolved route/model tuple.
  *
- * Returns `null` when the identity is unstable — that is, when there is
- * neither a stable source nor a custom profile ID.
+ * Returns `null` when the identity is unstable: there is neither a stable
+ * source nor a custom profile ID, or a profile ID uses the reserved
+ * unsaved-Custom sentinel. A Custom source without a profile ID gets the
+ * sentinel as its profile segment.
  *
  * @param {SamplingTargetIdentity} [identity]
  * @returns {string|null}
@@ -319,8 +337,7 @@ export function createSamplingTargetKey(identity = {}) {
     const hasProfile = rawProfile.length > 0;
     const sourceIsCustom = rawSource.toLowerCase() === 'custom';
 
-    // Custom routes require a profile ID in the key.
-    if (sourceIsCustom && !hasProfile) {
+    if (rawProfile === UNSAVED_CUSTOM_PROFILE_SENTINEL) {
         return null;
     }
 
@@ -331,6 +348,10 @@ export function createSamplingTargetKey(identity = {}) {
     const modelPart = normalizedModel.length > 0
         ? normalizedModel
         : UNSELECTED_MODEL_SENTINEL;
+
+    if (sourceIsCustom && !hasProfile) {
+        return `custom:${UNSAVED_CUSTOM_PROFILE_SENTINEL}:${modelPart}`;
+    }
 
     if (hasProfile && (sourceIsCustom || !hasSource)) {
         return `custom:${rawProfile}:${modelPart}`;
@@ -539,6 +560,8 @@ function matchModelFamily(family, model) {
         return false;
     }
     switch (family) {
+        case 'claude':
+            return /(?:^|[/:~.\]])claude-/i.test(model);
         case 'grok':
             return /(?:^|[/:_-])grok(?:$|[/:_-])/i.test(model);
         case 'openai-o-series':
@@ -621,9 +644,9 @@ function isForbiddenByCapability(parameterId, requestContext) {
  * Resolve the effective transmission decision for a single parameter.
  *
  * Precedence:
- *   1. built-in capability forbid
- *   2. explicit omit
- *   3. explicit include
+ *   1. explicit omit
+ *   2. explicit include (the user's Send wins over every built-in rule)
+ *   3. built-in capability forbid
  *   4. legacy exclusion
  *   5. inherit (provider default)
  *
@@ -638,17 +661,6 @@ export function resolveEffectiveParameterDecision(parameterId, requestContext) {
             ? ctx.policy.parameters[parameterId]
             : undefined,
     );
-
-    const capability = isForbiddenByCapability(parameterId, ctx);
-    if (capability.forbidden) {
-        return {
-            parameter: parameterId,
-            storedState,
-            action: 'omit',
-            reason: 'capability-forbidden',
-            capabilityRuleId: capability.ruleId,
-        };
-    }
 
     if (storedState === 'omit') {
         return {
@@ -665,6 +677,17 @@ export function resolveEffectiveParameterDecision(parameterId, requestContext) {
             storedState,
             action: 'include',
             reason: 'explicit-include',
+        };
+    }
+
+    const capability = isForbiddenByCapability(parameterId, ctx);
+    if (capability.forbidden) {
+        return {
+            parameter: parameterId,
+            storedState,
+            action: 'omit',
+            reason: 'capability-forbidden',
+            capabilityRuleId: capability.ruleId,
         };
     }
 
@@ -983,6 +1006,64 @@ function mapLegacyExclusionToCanonicalId(raw) {
 }
 
 /**
+ * Splits the plain-list form of an exclude list, keys separated by commas or line breaks, into trimmed keys.
+ * The browser and the server read that form of Exclude Body Parameters with this one function.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function splitExclusionKeyList(text) {
+    return String(text)
+        .split(/[,\n]+/)
+        .map(entry => entry.trim())
+        .filter(entry => entry.length > 0);
+}
+
+/**
+ * Removes the parameters that the user chose to send from the exclude list of a Custom or KoboldCpp request.
+ * The server applies that list after it builds the provider request, so it would remove those parameters again.
+ * The list is read as the server reads it: the items of a YAML list, the keys of a mapping, or a string together
+ * with its comma and line parts. A list that names no sent parameter keeps its text. A changed list is sent as
+ * a JSON array, which the server reads as YAML, or as an empty string if no keys remain.
+ * @param {Record<string, any>} payload
+ * @param {EffectiveParameterDecision[]} decisions
+ * @param {(text: string) => unknown} parseYaml
+ */
+export function removeSentKeysFromExclusions(payload, decisions, parseYaml) {
+    const source = payload.chat_completion_source;
+    if (source !== 'custom' && source !== 'koboldcpp') {
+        return;
+    }
+    const field = `${source}_exclude_body`;
+    const text = payload[field];
+    const sent = decisions.filter(decision => decision.reason === 'explicit-include').map(decision => decision.parameter);
+    if (!text || !sent.length) {
+        return;
+    }
+
+    let keys;
+    try {
+        const parsed = parseYaml(text);
+        if (Array.isArray(parsed)) {
+            keys = parsed.map(String);
+        } else if (parsed && typeof parsed === 'object') {
+            keys = Object.keys(parsed);
+        } else if (typeof parsed === 'string') {
+            keys = [parsed, ...splitExclusionKeyList(text)];
+        } else {
+            return;
+        }
+    } catch {
+        return;
+    }
+
+    const remaining = keys.filter(key => !sent.includes(key));
+    if (remaining.length !== keys.length) {
+        payload[field] = remaining.length ? JSON.stringify(remaining) : '';
+    }
+}
+
+/**
  * Parse legacy `custom_exclude_body` input into a fresh Set of canonical IDs.
  * Supports arrays, JSON arrays, YAML-style lists, and comma/newline lists.
  *
@@ -1037,10 +1118,7 @@ export function parseLegacySamplingExclusions(rawValue) {
             if (yamlCompatible && yamlCandidates.length > 0) {
                 candidates = yamlCandidates;
             } else {
-                candidates = trimmed
-                    .split(/[,\n]+/)
-                    .map(entry => entry.trim())
-                    .filter(entry => entry.length > 0);
+                candidates = splitExclusionKeyList(trimmed);
             }
         }
     } else {
@@ -1058,4 +1136,24 @@ export function parseLegacySamplingExclusions(rawValue) {
     }
 
     return result;
+}
+
+/**
+ * Parse the legacy exclusion list that applies to a Chat Completion source.
+ * Custom and KoboldCpp each have their own list, and every other source has
+ * none, so a list saved for one source never changes a request to another.
+ *
+ * @param {string} source Chat Completion source
+ * @param {{ custom_exclude_body?: unknown, koboldcpp_exclude_body?: unknown }} settings Chat Completion settings
+ * @returns {Set<CanonicalParameterId>}
+ */
+export function getChatLegacyExclusions(source, settings) {
+    switch (source) {
+        case 'custom':
+            return parseLegacySamplingExclusions(settings?.custom_exclude_body);
+        case 'koboldcpp':
+            return parseLegacySamplingExclusions(settings?.koboldcpp_exclude_body);
+        default:
+            return new Set();
+    }
 }

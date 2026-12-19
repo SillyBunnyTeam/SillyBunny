@@ -295,8 +295,10 @@ read_data_root() {
     local value=''
 
     if [[ -f "$config" ]]; then
-        value="$(sed -n 's/^dataRoot:[[:space:]]*//p' "$config" | head -n 1)"
-        value="${value%%#*}"
+        # YAML starts a comment only at a # after whitespace. A config.yaml can start with a UTF-8 byte order mark.
+        value="$(sed -n -e "1s/^$(printf '\357\273\277')//" -e 's/^dataRoot:[[:space:]]*//p' "$config" | head -n 1)"
+        value="${value%%[[:space:]]#*}"
+        [[ "$value" != '#'* ]] || value=''
         value="${value%$'\r'}"
         value="$(printf '%s' "$value" | sed -e 's/[[:space:]]*$//' -e "s/^[\"']//" -e "s/[\"']\$//")"
     fi
@@ -377,6 +379,138 @@ copy_untracked_entries() {
     done
 }
 
+# Rewrites `cors.origin` from the old default to 2.0's default `[]`. The old defaults list the one string "null",
+# and the server of 2.0 warns about that value on every start. No YAML parser exists before the install, so only that
+# exact block list is changed: no comment on its two lines, no other entry. Any other file stays byte for byte as it is.
+reset_old_default_cors_origin() {
+    local config="$1"
+    local re_blank='^[[:space:]]*(#.*)?$'
+    local re_cors='^cors:[[:space:]]*$'
+    local re_origin='^([[:space:]]+)origin:[[:space:]]*$'
+    local re_item='^([[:space:]]*)-[[:space:]]+"null"[[:space:]]*$'
+    local re_dash='^([[:space:]]*)-([[:space:]]|$)'
+    local re_indent='^([[:space:]]+)'
+    # State: 0 before cors, 1 inside cors, 2 after the origin key, 3 after the "null" entry.
+    local state=0 lineno=0 child_indent='' origin_line=0 origin_indent='' origin_eol=$'\n' item_line=0 item_has_newline=1
+    local line text indent has_newline
+
+    while :; do
+        has_newline=1
+        if ! IFS= read -r line; then
+            [[ -n "$line" ]] || break
+            has_newline=0
+        fi
+        lineno=$((lineno + 1))
+        text="${line%$'\r'}"
+
+        case "$state" in
+            0)
+                if [[ "$text" =~ $re_cors ]]; then
+                    state=1
+                fi
+                ;;
+            1)
+                if [[ "$text" =~ $re_blank ]]; then
+                    continue
+                fi
+                if [[ "$text" != [[:space:]]* ]]; then
+                    return 0
+                fi
+                [[ "$text" =~ $re_indent ]]
+                indent="${BASH_REMATCH[1]}"
+                if [[ -z "$child_indent" ]]; then
+                    child_indent="$indent"
+                fi
+                if [[ "$text" =~ $re_origin && "${BASH_REMATCH[1]}" == "$child_indent" ]]; then
+                    origin_line="$lineno"
+                    origin_indent="$indent"
+                    if [[ "$line" == *$'\r' ]]; then
+                        origin_eol=$'\r\n'
+                    fi
+                    state=2
+                fi
+                ;;
+            2)
+                if [[ "$text" =~ $re_item ]] && (( ${#BASH_REMATCH[1]} >= ${#origin_indent} )); then
+                    item_line="$lineno"
+                    item_has_newline="$has_newline"
+                    state=3
+                else
+                    return 0
+                fi
+                ;;
+            3)
+                if [[ "$text" =~ $re_blank ]]; then
+                    continue
+                fi
+                if [[ "$text" =~ $re_dash ]] && (( ${#BASH_REMATCH[1]} >= ${#origin_indent} )); then
+                    return 0
+                fi
+                [[ "$text" =~ $re_indent ]] && indent="${BASH_REMATCH[1]}" || indent=''
+                if (( ${#indent} > ${#origin_indent} )); then
+                    return 0
+                fi
+                break
+                ;;
+        esac
+    done < "$config"
+
+    if (( state != 3 )); then
+        return 0
+    fi
+    # A config.yaml that cannot be written keeps the old value, so that the migration can go on. The server still
+    # warns about that value at each start.
+    [[ -w "$config" ]] || return 0
+
+    local rewritten
+    rewritten="$(mktemp "$config.XXXXXX")" || return 0
+    if {
+        head -n "$((origin_line - 1))" "$config" &&
+            printf '%sorigin: []' "$origin_indent" &&
+            if (( item_has_newline )); then printf '%s' "$origin_eol"; fi &&
+            tail -n "+$((item_line + 1))" "$config"
+    } > "$rewritten" && cat "$rewritten" > "$config"; then
+        log 'Changed cors.origin in config.yaml from the old default ["null"] to [], the default of this version.'
+    fi
+    rm -f "$rewritten"
+}
+
+# A data root inside the install folder that .gitignore does not cover shows up as an untracked change. The updater
+# then refuses to run, and the in-app update with Auto-Stash would stash the data. Excluding the folder in the
+# clone's own .git/info/exclude keeps the tracked .gitignore as it is.
+exclude_data_root() {
+    local relative="$1"
+    local segment rest="$relative" normalized=''
+
+    while [[ -n "$rest" ]]; do
+        segment="${rest%%/*}"
+        if [[ "$rest" == */* ]]; then
+            rest="${rest#*/}"
+        else
+            rest=''
+        fi
+        if [[ -n "$segment" && "$segment" != '.' ]]; then
+            normalized="${normalized:+$normalized/}$segment"
+        fi
+    done
+    # The default folder is in .gitignore, but its tracked .gitkeep makes git check-ignore report it as not ignored.
+    [[ -n "$normalized" && "$normalized" != 'data' ]] || return 0
+
+    if git -C "$install_dir" check-ignore -q -- "$normalized/"; then
+        return 0
+    fi
+
+    local exclude_file="$install_dir/.git/info/exclude"
+    local pattern
+    pattern="/$(printf '%s' "$normalized" | sed -e 's/[][\*?]/\\&/g')/"
+    mkdir -p "${exclude_file%/*}"
+    if [[ -s "$exclude_file" && -n "$(tail -c 1 "$exclude_file")" ]]; then
+        printf '\n' >> "$exclude_file"
+    fi
+    printf '%s\n' "$pattern" >> "$exclude_file"
+    log "Added $pattern to .git/info/exclude so that git and the updater do not count your data folder as a local change."
+}
+
 migrate_old_install() {
     local data_root
 
@@ -385,6 +519,7 @@ migrate_old_install() {
     if [[ -f "$migrate_from/config.yaml" ]]; then
         cp -p "$migrate_from/config.yaml" "$install_dir/config.yaml"
         migrated_items+=('config.yaml')
+        reset_old_default_cors_origin "$install_dir/config.yaml"
     fi
 
     data_root="$(read_data_root "$migrate_from")"
@@ -397,6 +532,7 @@ migrate_old_install() {
             cp -Rp "$migrate_from/$data_root/." "$install_dir/$data_root/"
             migrated_items+=("$data_root/")
         fi
+        exclude_data_root "$data_root"
     fi
 
     copy_untracked_entries plugins

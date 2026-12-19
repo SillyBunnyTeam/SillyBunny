@@ -38,12 +38,24 @@ export async function movePartialFileIntoPlace(partialPath, destinationPath) {
         }
     }
 
+    await withWindowsRenameRetry(() => fsPromises.rename(partialPath, destinationPath));
+}
+
+/**
+ * Runs `replace` again after each delay of `WINDOWS_RENAME_RETRY_DELAYS_MS` while it fails on Windows with a code of
+ * `WINDOWS_RENAME_RETRY_CODES`, from a rename or from an error that names no `syscall`. Any other error is thrown at
+ * once. When the delays are used up, the error of the last attempt is thrown.
+ * @param {() => Promise<void>} replace Atomic replacement that can start again if Windows blocks the rename.
+ */
+export async function withWindowsRenameRetry(replace) {
     for (let attempt = 0; ; attempt++) {
         try {
-            await fsPromises.rename(partialPath, destinationPath);
+            await replace();
             return;
         } catch (error) {
-            const retryable = process.platform === 'win32' && WINDOWS_RENAME_RETRY_CODES.has(error?.code);
+            const retryable = process.platform === 'win32'
+                && WINDOWS_RENAME_RETRY_CODES.has(error?.code)
+                && (!error.syscall || error.syscall === 'rename');
             if (!retryable || attempt >= WINDOWS_RENAME_RETRY_DELAYS_MS.length) {
                 throw error;
             }
