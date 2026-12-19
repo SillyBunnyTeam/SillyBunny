@@ -1752,6 +1752,18 @@ describe('selection mode keys', () => {
         expect(selection.selectedKeys).toEqual(['b', 'c', 'd', 'e']);
     });
 
+    test('Shift+ArrowDown clears a range from its cleared anchor and preserves items outside it', () => {
+        const { selection, rows } = makeFocused();
+        selection.enter();
+        selection.selectAll();
+        clickOn(rows[2]);
+        rows[2].focus();
+
+        keydown(rows[2], 'ArrowDown', { shiftKey: true });
+
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'b', 'e']));
+    });
+
     test('Shift+ArrowDown on the last row moves nothing and starts nothing', () => {
         const { selection, rows } = makeFocused();
         rows[4].focus();

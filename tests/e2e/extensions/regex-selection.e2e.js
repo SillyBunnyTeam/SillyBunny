@@ -109,6 +109,27 @@ inEngines(() => {
                 await expect(block(page)).toHaveAttribute('data-selection-mode', 'false');
             });
 
+            test('a cleared anchor clears click and keyboard ranges while other selected scripts stay selected', async ({ page }) => {
+                const scripts = rows(page);
+                const checked = () => scripts.evaluateAll(nodes => nodes.flatMap((node, index) => node.querySelector('.sb-selection-check:checked') ? [index] : []));
+                await page.locator('#regex_select_scripts').click();
+                await expect(block(page)).toHaveAttribute('data-selection-mode', 'true');
+                await page.locator('.sb-selection-select-all').click();
+
+                await nameOf(page, 'Alpha').click();
+                await nameOf(page, 'Gamma').click({ modifiers: ['Shift'] });
+                expect(await checked()).toEqual([3, 4]);
+
+                await nameOf(page, 'Alpha').click();
+                await nameOf(page, 'Gamma').click({ modifiers: ['Shift'] });
+                expect(await checked()).toEqual([0, 1, 2, 3, 4]);
+
+                await nameOf(page, 'Alpha').click();
+                await page.locator('#saved_regex_scripts .drag-handle').first().focus();
+                await page.keyboard.press('Shift+ArrowDown');
+                expect(await checked()).toEqual([2, 3, 4]);
+            });
+
             test('a secondary click on a script starts the mode with it, because the rows have no menu', async ({ page }) => {
                 await nameOf(page, 'Gamma').click({ button: 'right' });
                 await expect(block(page)).toHaveAttribute('data-selection-mode', 'true');
