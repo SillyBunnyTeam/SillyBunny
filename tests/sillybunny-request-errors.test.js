@@ -90,6 +90,19 @@ describe('isProviderErrorPayload', () => {
     ])('returns true for %s', (_name, payload) => {
         expect(isProviderErrorPayload(payload)).toBe(true);
     });
+
+    // Events of a real Claude stream, recorded through an Anthropic-format proxy, as the stream reader receives them.
+    test.each([
+        ['message_start', '{"type":"message_start","message":{"model":"claude-opus-4-6","id":"msg_011Ci9ugSXchrGpSwCbwBZZs","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":3,"cache_creation_input_tokens":12382,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":12382,"ephemeral_1h_input_tokens":0},"output_tokens":1,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}}'],
+        ['content_block_start', '{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""} }'],
+        ['ping', '{"type": "ping"}'],
+        ['content_block_delta', '{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" bland,"}      }'],
+        ['content_block_stop', '{"type":"content_block_stop","index":0     }'],
+        ['message_delta', '{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":3,"cache_creation_input_tokens":12382,"cache_read_input_tokens":0,"output_tokens":30}         }'],
+        ['message_stop', '{"type":"message_stop"      }'],
+    ])('returns false for the recorded %s event', (_name, data) => {
+        expect(isProviderErrorPayload(JSON.parse(data))).toBe(false);
+    });
 });
 
 describe('hintKindFor', () => {

@@ -211,6 +211,26 @@ describe('Chat Completion request assembly', () => {
             expect(linkApi.reasoning_effort).toBe('high');
         });
 
+        // Id forms that gateways send: Vertex `@`, Bedrock `anthropic.` with or without a region, `[T]` and `vendor/`.
+        test.each([
+            [sources.CUSTOM, 'claude-opus-4-8', true],
+            [sources.CUSTOM, 'claude-opus-4-7@20260416', true],
+            [sources.AIMLAPI, 'us.anthropic.claude-opus-4-7-v1:0', true],
+            [sources.CUSTOM, 'claude-opus-5-5', false],
+            [sources.CUSTOM, '[T]claude-opus-5-5', false],
+            [sources.CUSTOM, 'claude-opus-5@20261101', false],
+            [sources.AIMLAPI, 'anthropic/claude-opus-5-5', false],
+            [sources.AIMLAPI, 'anthropic.claude-opus-5-5-v1:0', false],
+            [sources.AIMLAPI, 'claude-fable-5-2', false],
+        ])('%s model %s loses its samplers and penalties, and keeps its reasoning effort: %s', async (source, model, keepsEffort) => {
+            const data = await buildRequest(source, model, { reasoning_effort: 'high', custom_reasoning_param_name: 'reasoning_effort' });
+
+            for (const key of ['temperature', 'top_p', 'top_k', 'frequency_penalty', 'presence_penalty']) {
+                expect(data).not.toHaveProperty(key);
+            }
+            expect(Object.hasOwn(data, 'reasoning_effort')).toBe(keepsEffort);
+        });
+
         test('Sonnet 4.5 and Haiku 4.5 keep one sampler on routes that the server does not handle', async () => {
             for (const [source, model] of [
                 [sources.OPENROUTER, 'anthropic/claude-sonnet-4.5'],
