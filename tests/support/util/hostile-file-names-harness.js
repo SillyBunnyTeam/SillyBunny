@@ -315,7 +315,9 @@ export async function startHarness(environment, routers, { seed } = {}) {
         }
     }
 
-    const outsideTreeSkip = new Set([userRoot, uploadsRoot]);
+    // The conversation index writes _cache/conversations.sqlite under the data root and has no setting that turns it off.
+    // It keeps the file open, and Windows cannot delete an open file, so the restore between inputs must leave _cache alone.
+    const outsideTreeSkip = new Set([userRoot, uploadsRoot, path.join(dataRoot, '_cache')]);
     const userBaseline = hashTree(userRoot);
     const outsideBaseline = hashTree(tempRoot, outsideTreeSkip);
     // These inputs are absolute paths outside the temp folder, so the tree hash cannot see a write to them.

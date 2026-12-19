@@ -32,6 +32,9 @@ export function useRouteTable(routerLoaders, options) {
 
     afterAll(async () => {
         await harness?.close();
+        // Windows cannot delete the temp folder while the conversation index keeps its database file open.
+        const { conversationIndex } = await import('../../../src/conversation-index.js');
+        conversationIndex.close();
         environment?.restore();
         jest.restoreAllMocks();
     });
