@@ -62,8 +62,8 @@
 - **Why:** A source without a branch keeps the maximum of the previous source, or the 32767 of `public/index.html`, and the counter follows it.
 - **Guard:** partial: `tests/openai-static-models.test.js` (Gemini Interactions after MiniMax); no test lists every source.
 
-## Model parameter exclusions belong in the shared capability seam
+## A parameter-removing rule is scoped to its sources and yields to Send
 
-- **Rule:** Define model-family sampling and reasoning exclusions in `public/scripts/openai-model-capabilities.js` and `BUILTIN_SAMPLING_CAPABILITIES` in `public/scripts/sampling-parameter-policy.js`, never only in `public/scripts/openai.js` or one server handler.
-- **Why:** Direct server callers, proxies, `explicit-include`, and the Sampling UI read the shared seam, so source-local or frontend-only guards drift and leak rejected parameters.
-- **Guard:** `tests/sampling-parameter-policy.test.js`, `tests/openai-model-capabilities.test.js`, `tests/provider-contract-chat-completions.test.js`
+- **Rule:** Remove a request parameter only for the sources whose own API rejects it, and before `applySamplingParameterPolicy()`, so the user's Send can restore it. Do not match by model name on every source.
+- **Why:** A rule by model name on every source also hits proxies and local models that accept the parameter, and the user cannot turn it off.
+- **Guard:** partial: `tests/chat-completion-sampling-exclusions.test.js` (Send restores a removed value; gpt-5 named models keep their parameters on Custom), `tests/sampling-parameter-policy.test.js` (Send ranks above a built-in rule); a new removing rule is not found.
