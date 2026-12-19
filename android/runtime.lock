@@ -266,16 +266,16 @@
             "arm64-v8a": {
                 "repository": "ghcr.io/sillybunnyteam/sillybunny-android-runtime",
                 "tag": "node-26.15.1-06a14ab3ed10-arm64-v8a",
-                "digest": null,
-                "sha256": null,
-                "size": null
+                "digest": "sha256:c40c4ece639f780c1b33419f90c49c1f0a0ecbcc702904a8c3b24e210fdeaf5c",
+                "sha256": "2955f89b10653fef8d16840328b9cef7817c2b7b07f0b1b2ab1c54b7b6e16e84",
+                "size": 97513216
             },
             "x86_64": {
                 "repository": "ghcr.io/sillybunnyteam/sillybunny-android-runtime",
                 "tag": "node-26.15.1-06a14ab3ed10-x86_64",
-                "digest": null,
-                "sha256": null,
-                "size": null
+                "digest": "sha256:54e972860a927011a56a973b5c35190caaaf1e6cea4b3bac09742559daa53b7f",
+                "sha256": "a20aa80e5cc1af86ff75c39f2333938b225a29f402e68d781709b13e587c44bc",
+                "size": 99938280
             }
         }
     },
