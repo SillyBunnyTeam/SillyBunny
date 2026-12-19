@@ -52,6 +52,18 @@
 
 ## A draft that waits for the chat to open again
 
-- **Rule:** `clearChat()` cancels an open edit through `closeMessageEditor()` and emits `MESSAGE_UPDATED`, as the Cancel button does. A listener that drops a stored edit draft on that event waits one task and drops it only when messages are still on screen (`settleEditAfterUpdate()` in `sillybunny-roleplay-drafts.js`).
+- **Rule:** `clearChat()` cancels an open edit and emits `MESSAGE_UPDATED`, as the Cancel button does. A listener that drops a stored edit draft on that event waits one task, and drops it only when the event names its message and messages are still on screen (`settleEditAfterUpdate()` in `sillybunny-roleplay-drafts.js`).
 - **Why:** A chat switch or a reopen of the same chat would drop the draft that the chat is about to restore.
-- **Guard:** `tests/e2e/chat/roleplay-drafts.e2e.js` (a reopen of the open chat keeps the restored edit; Save and Cancel drop it)
+- **Guard:** `tests/unit/chat/sillybunny-roleplay-drafts.test.js` (`is dropped by Save and Cancel…`), `tests/e2e/chat/roleplay-drafts.e2e.js` (a reopen of the open chat keeps the restored edit)
+
+## A text that code puts in the composer
+
+- **Rule:** Send an `input` event on `#send_textarea` only for a text that is now the user's own. To put a text back, set the value and call `autoFitSendTextAreaDebounced()`, as `fillBox()` in `sillybunny-roleplay-drafts.js` does.
+- **Why:** On `input`, upstream copies the box into the text that it keeps for all tabs of the account, and the open chat takes the text as its draft.
+- **Guard:** partial: `tests/unit/chat/sillybunny-roleplay-drafts.test.js` (a restore sends no `input`); nothing finds other code that sends one.
+
+## State that is stored under the name of a chat
+
+- **Rule:** A chat has no fixed id: the server changes `chat_metadata.integrity` when it saves a changed chat. State that is stored under the avatar or group and the file name follows `CHAT_RENAMED`, `CHARACTER_RENAMED` and the three delete events (`rekeyDrafts()` in `sillybunny-roleplay-drafts.js`).
+- **Why:** Another chat that takes the name gets the state of the old one.
+- **Guard:** partial: `tests/unit/chat/sillybunny-roleplay-drafts.test.js` (drafts); a delete or rename in another tab sends no event to this one.
