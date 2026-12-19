@@ -456,20 +456,21 @@ reset_old_default_cors_origin() {
     if (( state != 3 )); then
         return 0
     fi
+    # A config.yaml that cannot be written keeps the old value, so that the migration can go on. The server still
+    # warns about that value at each start.
+    [[ -w "$config" ]] || return 0
 
     local rewritten
-    rewritten="$(mktemp "$config.XXXXXX")"
-    {
-        head -n "$((origin_line - 1))" "$config"
-        printf '%sorigin: []' "$origin_indent"
-        if (( item_has_newline )); then
-            printf '%s' "$origin_eol"
-        fi
-        tail -n "+$((item_line + 1))" "$config"
-    } > "$rewritten"
-    cat "$rewritten" > "$config"
+    rewritten="$(mktemp "$config.XXXXXX")" || return 0
+    if {
+        head -n "$((origin_line - 1))" "$config" &&
+            printf '%sorigin: []' "$origin_indent" &&
+            if (( item_has_newline )); then printf '%s' "$origin_eol"; fi &&
+            tail -n "+$((item_line + 1))" "$config"
+    } > "$rewritten" && cat "$rewritten" > "$config"; then
+        log 'Changed cors.origin in config.yaml from the old default ["null"] to [], the default of this version.'
+    fi
     rm -f "$rewritten"
-    log 'Changed cors.origin in config.yaml from the old default ["null"] to [], the default of this version.'
 }
 
 # A data root inside the install folder that .gitignore does not cover shows up as an untracked change. The updater

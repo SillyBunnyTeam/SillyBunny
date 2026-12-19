@@ -401,7 +401,13 @@ function Install-SillyBunny {
         for ($i = 0; $i -lt $originIndex; $i++) { $rewritten.Add($lines[$i]) }
         $rewritten.Add("${originIndent}origin: []" + $(if ($itemEndsLine) { $eol } else { '' }))
         for ($i = $itemIndex + 1; $i -lt $lines.Count; $i++) { $rewritten.Add($lines[$i]) }
-        [System.IO.File]::WriteAllText($ConfigPath, ($rewritten -join ''), $latin1)
+        # A config.yaml that cannot be written, such as a read-only or hidden file, keeps the old value, so
+        # that the migration can go on. The server still warns about that value at each start.
+        try {
+            [System.IO.File]::WriteAllText($ConfigPath, ($rewritten -join ''), $latin1)
+        } catch {
+            return
+        }
         Write-Step 'Changed cors.origin in config.yaml from the old default ["null"] to [], the default of this version.'
     }
 

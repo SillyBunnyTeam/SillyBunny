@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +39,9 @@ function findPowerShell() {
 
 const powerShell = findPowerShell();
 const describePowerShell = powerShell ? describe : describe.skip;
+
+// Root can write to a read-only file, so the read-only config cases run only on Windows or for a user who is not root.
+const describeReadOnlyConfig = process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() !== 0) ? describe : describe.skip;
 
 /** What the fixture repositories ignore, as the real repository ignores the user's files that a migration copies. */
 const FIXTURE_GITIGNORE = [
@@ -543,11 +546,14 @@ describePosix('install.sh against a fixture repository', () => {
     describe('--migrate-from, config.yaml cors.origin', () => {
         let runs = 0;
 
-        function migrateConfig(configYaml, extraEnv = {}) {
+        function migrateConfig(configYaml, { readOnly = false } = {}) {
             runs += 1;
             const oldDir = makeOldInstall(`old-cors-${runs}`, configYaml);
+            if (readOnly) {
+                chmodSync(path.join(oldDir, 'config.yaml'), 0o444);
+            }
             const target = path.join(workDir, `migrated-cors-${runs}`);
-            const result = runInstaller(['--dir', target, '--migrate-from', oldDir, '--no-start'], extraEnv);
+            const result = runInstaller(['--dir', target, '--migrate-from', oldDir, '--no-start']);
             return { ...result, oldDir, target, config: readFileSync(path.join(target, 'config.yaml')) };
         }
 
@@ -558,6 +564,18 @@ describePosix('install.sh against a fixture repository', () => {
             expect(readFileSync(path.join(oldDir, 'config.yaml'))).toEqual(Buffer.from(before));
             const lines = output.split('\n').filter(line => line.includes('cors.origin'));
             expect(lines.map(line => CORS_LOG_LINE.test(line))).toEqual(after === null ? [] : [true]);
+        });
+
+        describeReadOnlyConfig('a read-only config.yaml', () => {
+            test('keeps the old default, and the migration goes on', () => {
+                const { before } = corsCases[0];
+                const { status, output, config, target } = migrateConfig(before, { readOnly: true });
+                expect(status).toBe(0);
+                expect(config).toEqual(Buffer.from(before));
+                expect(existsSync(path.join(target, 'data', 'default-user', 'chats', 'Seraphina', 'chat.jsonl'))).toBe(true);
+                expect(readdirSync(target).filter(name => name.startsWith('config.yaml.'))).toEqual([]);
+                expect(output).not.toContain('cors.origin');
+            });
         });
     });
 
@@ -814,12 +832,15 @@ describePowerShell('Install-SillyBunny.ps1 -MigrateFrom config fixes', () => {
         writeFileSync(filePath, content);
     }
 
-    function migrate(configYaml, { folder = null, extraEnv = {} } = {}) {
+    function migrate(configYaml, { folder = null, extraEnv = {}, readOnlyConfig = false } = {}) {
         runs += 1;
         const oldDir = path.join(workDir, `old-${runs}`);
         const target = path.join(workDir, `new-${runs}`);
         writeFile(path.join(oldDir, 'package.json'), '{\n    "name": "sillybunny"\n}\n');
         writeFileSync(path.join(oldDir, 'config.yaml'), configYaml);
+        if (readOnlyConfig) {
+            chmodSync(path.join(oldDir, 'config.yaml'), 0o444);
+        }
         if (folder) {
             writeFile(path.join(oldDir, folder, 'default-user', 'settings.json'), '{}\n');
         }
@@ -882,6 +903,17 @@ describePowerShell('Install-SillyBunny.ps1 -MigrateFrom config fixes', () => {
         expect(readFileSync(path.join(oldDir, 'config.yaml'))).toEqual(Buffer.from(before));
         const lines = output.split(/\r?\n/).filter(line => line.includes('cors.origin'));
         expect(lines.map(line => CORS_LOG_LINE.test(line))).toEqual(after === null ? [] : [true]);
+    });
+
+    describeReadOnlyConfig('cors.origin: a read-only config.yaml', () => {
+        test('keeps the old default, and the migration goes on', () => {
+            const { before } = corsCases[0];
+            const { status, output, config, target } = migrate(before, { folder: 'data', readOnlyConfig: true });
+            expect(status).toBe(0);
+            expect(config).toEqual(Buffer.from(before));
+            expect(existsSync(path.join(target, 'data', 'default-user', 'settings.json'))).toBe(true);
+            expect(output).not.toContain('cors.origin');
+        });
     });
 
     test.each(excludeCases)('data root: $name', ({ value, line }) => {
