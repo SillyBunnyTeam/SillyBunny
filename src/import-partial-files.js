@@ -20,9 +20,10 @@ export function createImportPartialName() {
 
 /**
  * Renames a finished partial file over the file that it replaces, and throws the error of the last attempt.
- * Where files have POSIX modes, the new file takes the mode of the file that it replaces, because the rename would
- * otherwise give an owner-only file such as `secrets.json` the default mode of a new file. A file system that refuses
- * the mode change (an exFAT drive, some mounted storage) gets the file with the default mode.
+ * Where files have POSIX modes, the new file takes the permission bits of the file that it replaces, because the rename
+ * would otherwise give an owner-only file such as `secrets.json` the default mode of a new file. It takes no setuid,
+ * setgid or sticky bit, so content from an uploaded archive never gains one. A file system that refuses the mode change
+ * (an exFAT drive, some mounted storage) gets the file with the default mode.
  * On Windows a scanner or the search indexer can hold either file for a moment after it closes, and the rename then
  * fails with `EPERM`, `EBUSY` or `EACCES`, so it is tried again after each delay of `WINDOWS_RENAME_RETRY_DELAYS_MS`.
  * @param {string} partialPath
@@ -33,7 +34,7 @@ export async function movePartialFileIntoPlace(partialPath, destinationPath) {
     if (process.platform !== 'win32') {
         const replaced = await fsPromises.lstat(destinationPath).catch(() => null);
         if (replaced?.isFile()) {
-            await fsPromises.chmod(partialPath, replaced.mode & 0o7777).catch(() => { });
+            await fsPromises.chmod(partialPath, replaced.mode & 0o777).catch(() => { });
         }
     }
 

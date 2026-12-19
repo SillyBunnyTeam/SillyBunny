@@ -275,16 +275,17 @@ describe('POST /api/users/import-sillytavern/zip, a rename into place that the f
     });
 
     describeWithFileModes('where files have POSIX modes', () => {
-        test('keeps the owner-only mode of secrets.json when the import replaces it', async () => {
+        test('keeps the owner-only permission bits of secrets.json when the import replaces it, and no setuid bit', async () => {
             fs.mkdirSync(harness.userRoot(OPEN_MEMBER.handle), { recursive: true });
             fs.writeFileSync(memberFile('secrets.json'), '{}');
-            fs.chmodSync(memberFile('secrets.json'), 0o600);
+            fs.chmodSync(memberFile('secrets.json'), 0o4600);
+            expect(fs.statSync(memberFile('secrets.json')).mode & 0o7777).toBe(0o4600);
 
             const reply = await importZip(await createZip({ ...SETTINGS, 'secrets.json': '{"api_key_openai":"from the archive"}' }));
 
             expect(reply.status).toBe(200);
             expect(fs.readFileSync(memberFile('secrets.json'), 'utf8')).toBe('{"api_key_openai":"from the archive"}');
-            expect(fs.statSync(memberFile('secrets.json')).mode & 0o777).toBe(0o600);
+            expect(fs.statSync(memberFile('secrets.json')).mode & 0o7777).toBe(0o600);
         });
 
         test('replaces the file when the file system refuses to change a mode', async () => {
