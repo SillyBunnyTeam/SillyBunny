@@ -1,6 +1,6 @@
 # Testing: server routes, files, processes and platforms
 
-**Read this when you change:** `tests/support/util/isolated-git-env.js`, `tests/support/util/working-directory-guard.js`, `tests/support/util/remove-temp-dir.js`, `tests/support/util/character-router-harness.js`, `tests/support/util/lower-risk-contract-harness.js`, `tests/support/util/module-reload-timeout.js`, `tests/support/util/conversation-store-sandbox.js`, `tests/support/util/mock-server.js`, `tests/support/util/platform-capabilities.js`, `tests/unit/ci/release-asset-attestation.test.js`, `tests/unit/ci/list-sb-class-changes.test.js`, `tests/unit/chat/chat-save-fastpath-differential.test.js`, `tests/unit/data/file-stamp-caches.test.js`, `android/app/src/test/**`, `android/gradle/libs.versions.toml`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
+**Read this when you change:** `tests/support/util/isolated-git-env.js`, `tests/support/util/working-directory-guard.js`, `tests/support/util/remove-temp-dir.js`, `tests/support/util/character-router-harness.js`, `tests/support/util/lower-risk-contract-harness.js`, `tests/support/util/module-reload-timeout.js`, `tests/support/util/conversation-store-sandbox.js`, `tests/support/util/hostile-file-names-harness.js`, `tests/support/util/hostile-file-names-suite.js`, `tests/support/util/mock-server.js`, `tests/support/util/platform-capabilities.js`, `tests/unit/ci/release-asset-attestation.test.js`, `tests/unit/ci/list-sb-class-changes.test.js`, `tests/unit/chat/chat-save-fastpath-differential.test.js`, `tests/unit/data/file-stamp-caches.test.js`, `android/app/src/test/**`, `android/gradle/libs.versions.toml`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
 
 ## A cache test waits out the racy window
 
@@ -68,6 +68,12 @@
 - **Why:** On Windows, `pathname` gives `/D:/…`, which `fs` and the Jest module resolver cannot find.
 - **Guard:** none: the failure shows on Windows only.
 
+## Path separators in a test on Windows
+
+- **Rule:** Join the parts of a relative path with forward slashes (`path.relative(...).split(path.sep).join('/')`) before you compare it with a literal, and give bash a forward-slash path where its script globs it.
+- **Why:** On Windows `path.relative()` returns backslashes, and a backslash in a bash glob escapes the next character, so the comparison or the glob fails on the Windows job only.
+- **Guard:** the Windows unit job (`run-tests-windows` in `.github/workflows/pr-checks.yml`), after the fact; Linux and macOS pass with either form.
+
 ## Teardown of a server that a test starts
 
 - **Rule:** Read every response body to its end, and call `server.closeAllConnections()` before `server.close()` in the `finally` block or the `afterEach` hook, as `tests/unit/server/esm-importmap-and-frontend-build.test.js` does.
@@ -79,6 +85,12 @@
 - **Rule:** Remove a temp folder with `removeTempDir()` (`tests/support/util/remove-temp-dir.js`) when the test started a server, a lock or a background write. A plain `fs.rmSync(directory, { recursive: true, force: true })` does not retry.
 - **Why:** Work that is still closing can write into the folder while it is removed, and the remove fails with `ENOTEMPTY`, `EBUSY` or `EPERM` after every assertion passed.
 - **Guard:** none: most teardowns still call `fs.rmSync()` without `maxRetries`.
+
+## A data root that the conversation routes used
+
+- **Rule:** Call `conversationIndex.close()` before you remove a data root that the conversation routes used (`tests/support/util/user-account-harness.js`). A tree that you hash and restore leaves out only the index's database file and its `-wal` and `-shm` files (`tests/support/util/hostile-file-names-harness.js`).
+- **Why:** The index keeps `_cache/conversations.sqlite` open and has no setting that turns it off, and Windows cannot delete an open file. A wider skip hides a hostile write into `_cache`.
+- **Guard:** the Windows unit job (`run-tests-windows` in `.github/workflows/pr-checks.yml`), after the fact; Linux and macOS delete an open file without an error.
 
 ## Temp folders that a native path must match
 
