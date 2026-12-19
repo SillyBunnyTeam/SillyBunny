@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from '@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import util from 'node:util';
 import archiver from 'archiver';
 import yauzl from 'yauzl';
 
@@ -211,6 +212,80 @@ describe('POST /api/users/import-sillytavern/zip, failures', () => {
 
         expect(reply.status).toBe(400);
         expect(next.status).toBe(200);
+    });
+});
+
+describe('POST /api/users/import-sillytavern/zip, a rename into place that the file system refuses', () => {
+    // On Windows a scanner or the search indexer can hold a file for a moment after it closes, which makes a rename fail.
+    const describeOnWindows = process.platform === 'win32' ? describe : describe.skip;
+    const describeWithFileModes = process.platform === 'win32' ? describe.skip : describe;
+
+    /** The error that this platform's `fs.promises.rename()` rejects with for `code`. */
+    function renameError(code, from, to) {
+        const [errno, [, description]] = [...util.getSystemErrorMap()].find(([, [name]]) => name === code);
+        return Object.assign(new Error(`${code}: ${description}, rename '${from}' -> '${to}'`), { errno, code, syscall: 'rename', path: from, dest: to });
+    }
+
+    /**
+     * Makes the rename of a partial file over `destination` fail with `code`, the first `times` times.
+     * @returns {{ count: number }} How many renames were refused, so that a test can show that its failure happened
+     */
+    function refuseRenameOver(destination, code, times = Infinity) {
+        const rename = fs.promises.rename;
+        const refused = { count: 0 };
+        spies.push(jest.spyOn(fs.promises, 'rename').mockImplementation(async (from, to) => {
+            if (String(to) === destination && refused.count < times) {
+                refused.count++;
+                throw renameError(code, String(from), String(to));
+            }
+            return await rename.call(fs.promises, from, to);
+        }));
+        return refused;
+    }
+
+    function writeExistingChat() {
+        fs.mkdirSync(path.dirname(memberFile(CHAT)), { recursive: true });
+        fs.writeFileSync(memberFile(CHAT), 'existing chat');
+    }
+
+    describeOnWindows('on Windows', () => {
+        test.each(['EPERM', 'EBUSY', 'EACCES'])('replaces the file when the rename into place fails once with %s', async (code) => {
+            writeExistingChat();
+            const refused = refuseRenameOver(memberFile(CHAT), code, 1);
+
+            const reply = await importZip(await createZip({ ...SETTINGS, [CHAT]: 'from the archive' }));
+
+            expect(refused.count).toBe(1);
+            expect(reply).toMatchObject({ status: 200, body: { importedFiles: 2 } });
+            expect(fs.readFileSync(memberFile(CHAT), 'utf8')).toBe('from the archive');
+            expect(fs.readdirSync(path.dirname(memberFile(CHAT)))).toEqual([path.basename(CHAT)]);
+        });
+    });
+
+    test('answers 500, keeps the file as it was and leaves no partial file when the rename into place keeps failing', async () => {
+        writeExistingChat();
+        const refused = refuseRenameOver(memberFile(CHAT), 'EPERM');
+
+        const reply = await importZip(await createZip({ ...SETTINGS, [CHAT]: 'from the archive' }));
+
+        expect(refused.count).toBeGreaterThan(0);
+        expect(reply).toEqual({ status: 500, body: { error: FAILED } });
+        expect(fs.readFileSync(memberFile(CHAT), 'utf8')).toBe('existing chat');
+        expect(fs.readdirSync(path.dirname(memberFile(CHAT)))).toEqual([path.basename(CHAT)]);
+    });
+
+    describeWithFileModes('where files have POSIX modes', () => {
+        test('keeps the owner-only mode of secrets.json when the import replaces it', async () => {
+            fs.mkdirSync(harness.userRoot(OPEN_MEMBER.handle), { recursive: true });
+            fs.writeFileSync(memberFile('secrets.json'), '{}');
+            fs.chmodSync(memberFile('secrets.json'), 0o600);
+
+            const reply = await importZip(await createZip({ ...SETTINGS, 'secrets.json': '{"api_key_openai":"from the archive"}' }));
+
+            expect(reply.status).toBe(200);
+            expect(fs.readFileSync(memberFile('secrets.json'), 'utf8')).toBe('{"api_key_openai":"from the archive"}');
+            expect(fs.statSync(memberFile('secrets.json')).mode & 0o777).toBe(0o600);
+        });
     });
 });
 
