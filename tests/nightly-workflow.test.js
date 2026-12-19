@@ -91,7 +91,7 @@ describe('nightly workflow', () => {
         const direct = testing.filter(([, job]) => job.steps);
         const called = testing.filter(([, job]) => job.uses);
         expect(direct.length + called.length).toBe(testing.length);
-        expect(called.map(([name]) => name).sort()).toEqual(['android', 'e2e-chromium', 'e2e-chromium-coverage']);
+        expect(called.map(([name]) => name).sort()).toEqual(['android', 'android-unit', 'e2e-chromium', 'e2e-chromium-coverage']);
 
         for (const [name, job] of direct) {
             const checkouts = job.steps.map((step, index) => ({ step, index })).filter(({ step }) => isCheckout(step));
@@ -100,7 +100,8 @@ describe('nightly workflow', () => {
 
             // The workflow's own commit: no ref, so a dispatch from a branch runs in that branch's cache scope.
             expect({ name, if: self.if }).toEqual({ name, if: SELF_MODE });
-            expect(self.with).toEqual({ 'persist-credentials': false });
+            // checks runs the unit suite, whose upstream-marker test needs the synced SillyTavern commit in the clone.
+            expect({ name, with: self.with }).toEqual({ name, with: name === 'checks' ? { 'fetch-depth': 0, 'persist-credentials': false } : { 'persist-credentials': false } });
 
             expect({ name, if: staging.if }).toEqual({ name, if: STAGING_MODE });
             expect(staging.with).toEqual({ ref: 'refs/heads/staging', 'fetch-depth': 0, 'persist-credentials': false });
@@ -245,14 +246,11 @@ describe('nightly workflow', () => {
         expect([...workflow.jobs.report.needs].sort()).toEqual([...waitedFor, 'gate'].sort());
     });
 
-    test('lets only Firefox and the coverage report fail without failing the nightly', () => {
+    test('lets only the coverage report fail without failing the nightly', () => {
         const nonBlocking = Object.entries(workflow.jobs)
             .filter(([, job]) => job['continue-on-error'] !== undefined)
             .map(([name, job]) => [name, job['continue-on-error']]);
-        expect(nonBlocking).toEqual([
-            ['e2e-coverage-report', true],
-            ['e2e-browsers', '${{ matrix.browser == \'firefox\' }}'],
-        ]);
+        expect(nonBlocking).toEqual([['e2e-coverage-report', true]]);
     });
 
     test('runs a missing test harness as a failure instead of skipping the job', () => {
