@@ -7,6 +7,7 @@ jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => String.raw({ raw: strings }, ...values),
 }));
 const { createGreetingArt } = await import('../../../public/scripts/sillybunny-home/greeting-art.js');
+const { shouldHoldChatAtTop } = await import('../../../public/scripts/sillybunny-home/greeting-art-opening.js');
 
 const nextTask = () => new Promise(resolve => setTimeout(resolve));
 
@@ -15,6 +16,9 @@ const HOST = '<div class="mes" mesid="0"><div class="mes_block"><div class="ch_n
 /** What the page measures. jsdom has no layout, so the test says how big everything is. */
 const room = { chatWidth: 800, chatHeight: 659, figureWidth: 714 };
 let resizeCallbacks;
+/** @type {Array<{ callback: () => void, targets: Set<Element> }>} */
+let resizeObservers;
+let coarsePointer;
 let pixelRatioListeners;
 let controllers;
 
@@ -25,20 +29,34 @@ function setPixelRatio(value) {
 beforeEach(() => {
     Object.assign(room, { chatWidth: 800, chatHeight: 659, figureWidth: 714 });
     resizeCallbacks = [];
+    resizeObservers = [];
+    coarsePointer = false;
     pixelRatioListeners = [];
     controllers = [];
     setPixelRatio(1);
     globalThis.ResizeObserver = class {
         constructor(callback) {
+            this.callback = callback;
+            this.targets = new Set();
             resizeCallbacks.push(callback);
+            resizeObservers.push(this);
         }
 
-        observe() {}
-        disconnect() {}
+        observe(target) {
+            this.targets.add(target);
+        }
+
+        unobserve(target) {
+            this.targets.delete(target);
+        }
+
+        disconnect() {
+            this.targets.clear();
+        }
     };
     window.matchMedia = query => ({
         media: query,
-        matches: false,
+        matches: query === '(pointer: coarse)' && coarsePointer,
         addEventListener: (type, listener) => pixelRatioListeners.push(listener),
         removeEventListener: (type, listener) => pixelRatioListeners.splice(pixelRatioListeners.indexOf(listener), 1),
     });
@@ -303,5 +321,79 @@ describe('the size of the greeting picture', () => {
         document.dispatchEvent(new CustomEvent('sb:chat-style-updated'));
 
         expect(image().style.width).toBe(`${(400 * 0.7 * 768) / 512}px`);
+    });
+});
+
+describe('the greeting picture of a chat that holds only the greeting, on a touch screen', () => {
+    let textHeight;
+
+    beforeEach(() => {
+        coarsePointer = true;
+        textHeight = 300;
+        // The chat holds the text and the picture, which is 512 px tall for every 768 px of its width.
+        Object.defineProperty(document.getElementById('chat'), 'scrollHeight', {
+            configurable: true,
+            get: () => textHeight + (parseFloat(document.querySelector('#chat .sbGreetingArt img')?.style.width) || 0) * (512 / 768),
+        });
+    });
+
+    /** Calls the observers that watch `target`, as the browser does when the size of the target changes. */
+    const resize = (target) => {
+        for (const observer of resizeObservers) {
+            if (observer.targets.has(target)) observer.callback();
+        }
+    };
+    const widthOf = image => parseFloat(image.style.width);
+
+    test('gives up the height that the chat overflows by', () => {
+        const { image } = setup();
+
+        // At 690 px the picture is 460 px tall, and 300 + 460 overflows the chat of 659 px by 101 px.
+        expect(widthOf(image())).toBeCloseTo(((460 - 101) * 768) / 512, 6);
+    });
+
+    test('is fitted again when the text of the greeting changes height, as it does when a font face loads after the fit', () => {
+        const { chatElement, image } = setup();
+
+        textHeight = 330;
+        resize(chatElement.querySelector('.mes_text'));
+
+        expect(widthOf(image())).toBeCloseTo(((460 - 131) * 768) / 512, 6);
+    });
+
+    test('ends a hold that began while the text overflowed for a moment, once the whole greeting fits again', () => {
+        const { controller, chatElement } = setup();
+        controller.chatOpened('chat A');
+        textHeight = 330;
+        controller.sync();
+        expect(shouldHoldChatAtTop()).toBe(true);
+
+        resize(chatElement.querySelector('.mes_text'));
+
+        expect(shouldHoldChatAtTop()).toBe(false);
+    });
+
+    test('keeps the hold when the greeting overflows even with the picture at the smallest share that the fit allows', () => {
+        const { controller, chatElement } = setup();
+        controller.chatOpened('chat A');
+        textHeight = 600;
+        controller.sync();
+
+        resize(chatElement.querySelector('.mes_text'));
+
+        expect(shouldHoldChatAtTop()).toBe(true);
+    });
+
+    test('watches only the text of the greeting that holds the picture', async () => {
+        const { chatElement } = setup();
+        const watched = () => resizeObservers.flatMap(observer => [...observer.targets]).filter(target => target.classList.contains('mes_text'));
+        const first = chatElement.querySelector('.mes_text');
+        expect(watched()).toEqual([first]);
+
+        chatElement.innerHTML = HOST;
+        await nextTask();
+
+        expect(watched()).toEqual([chatElement.querySelector('.mes_text')]);
+        expect(watched()).not.toContain(first);
     });
 });
