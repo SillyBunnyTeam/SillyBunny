@@ -1415,10 +1415,6 @@ async function runTrackerFixFromButton(messageIndex, button, { inlineMessageInde
     }
 }
 
-function updateAgentTokenCounter() {
-    refreshAgentsPanels();
-}
-
 function renderAgentList() {
     refreshAgentsPanels();
     updateFixTrackersButtonVisibility();
@@ -2322,7 +2318,7 @@ async function reconcileBundledAgentsOnce() {
         if (event.detail?.tabId === 'agents') {
             syncToolAgentRegistrations();
             refreshProfileUi();
-            updateAgentTokenCounter();
+            refreshAgentsPanels();
         }
     });
 
@@ -2381,10 +2377,10 @@ async function reconcileBundledAgentsOnce() {
         eventSource.on(eventName, () => {
             updateFixTrackersButtonVisibility();
             updateCompanionButtonVisibility();
-            updateAgentTokenCounter();
+            refreshAgentsPanels();
         });
     }
     updateFixTrackersButtonVisibility();
     updateCompanionButtonVisibility();
-    updateAgentTokenCounter();
+    refreshAgentsPanels();
 })();
