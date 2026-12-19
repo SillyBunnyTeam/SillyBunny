@@ -26,8 +26,11 @@ const SHELL = '.sb-side-panel[data-sb-side-panel-id="ica-companion-panel"]';
 const BODY = `${SHELL} .sb-side-panel__body`;
 const MAX_SWIPES = 30;
 const PHONES = [{ width: 390, height: 844 }, { width: 360, height: 640 }];
+const LANDSCAPE_PHONE = { width: 844, height: 390 };
+const SHEET = /\bsb-side-panel--sheet\b/;
+const DOCKED = /\bsb-side-panel--(?:left|right)\b/;
 
-async function openShardPanel(page, baseURL, viewport, { bottomBar }) {
+async function openShardPanel(page, baseURL, viewport, { bottomBar, form = SHEET }) {
     await page.addInitScript(visible => localStorage.setItem('sb-bottom-chat-bar-visible', String(visible)), bottomBar);
     const driver = await openEditorAgents(page, baseURL, viewport.width, { writes: 'real' });
     await page.setViewportSize(viewport);
@@ -37,9 +40,9 @@ async function openShardPanel(page, baseURL, viewport, { bottomBar }) {
     const body = page.locator(BODY);
     await expect(body).toBeVisible();
     await expect.poll(() => page.locator(SHELL).evaluate(node => node.getAnimations().length)).toBe(0);
-    await expect(page.locator(SHELL)).toHaveClass(/sb-side-panel--sheet/);
+    await expect(page.locator(SHELL)).toHaveClass(form);
     await expect(page.locator('#sb-bottom-chat-bar')).toBeVisible({ visible: bottomBar });
-    expect(await body.evaluate(node => node.scrollHeight - node.clientHeight), 'the note overflows the sheet').toBeGreaterThan(viewport.height / 2);
+    expect(await body.evaluate(node => node.scrollHeight - node.clientHeight), 'the note overflows the panel').toBeGreaterThan(viewport.height / 2);
     return { driver, body };
 }
 
@@ -122,4 +125,15 @@ inEngines(() => {
             });
         }
     }
+});
+
+test.describe(`${LANDSCAPE_PHONE.width}x${LANDSCAPE_PHONE.height} with the panel docked`, () => {
+    test('scrolls the docked panel to its end with a touch swipe', async ({ page, baseURL }) => {
+        const { body } = await openShardPanel(page, baseURL, LANDSCAPE_PHONE, { bottomBar: true, form: DOCKED });
+        const end = await swipeToEnd(page, body);
+        expect(end.top).toBeGreaterThanOrEqual(end.end - 1);
+        const last = page.locator(`${SHELL} .ica--tpanel-agent`).last();
+        await expect(last).toBeInViewport();
+        await expect.poll(() => last.evaluate((node, shell) => node.getBoundingClientRect().bottom <= document.querySelector(shell).getBoundingClientRect().bottom + 1, SHELL)).toBe(true);
+    });
 });
