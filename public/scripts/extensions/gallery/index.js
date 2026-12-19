@@ -334,6 +334,7 @@ async function initGallery(items, url, { onThumbnailsShown } = {}) {
  * - Displaying the gallery in a popup.
  * - Cleaning up resources when the gallery popup is closed.
  *
+ * SillyBunny: `focus` is true only when the user opens the gallery, which then takes the focus; a slash command, a sort or a refresh leaves the focus where it is.
  * @returns {Promise<void>} - Promise representing the completion of the gallery display process.
  */
 async function showCharGallery(deleteModeState = false, { focus = false } = {}) {
@@ -852,6 +853,7 @@ function addGalleryWandButton() {
     showGalleryButton.appendChild(showGalleryIcon);
     showGalleryButton.appendChild(showGalleryText);
     showGalleryButton.addEventListener('click', () => {
+        // SillyBunny: the user's own click, so the gallery takes the focus.
         showCharGallery(false, { focus: true });
     });
     showGalleryContainer.appendChild(showGalleryButton);
@@ -878,6 +880,7 @@ export async function init() {
     });
     eventSource.on(event_types.CHARACTER_MANAGEMENT_DROPDOWN, (selectedOptionId) => {
         if (selectedOptionId === 'show_char_gallery') {
+            // SillyBunny: the user's own choice in the character menu, so the gallery takes the focus.
             showCharGallery(false, { focus: true });
         }
     });

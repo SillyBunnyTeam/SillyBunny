@@ -278,6 +278,7 @@ async function backupUserData(handle, callback) {
         });
 
         if (!response.ok) {
+            // SillyBunny: a body that is not JSON does not throw here, and the server's message, when there is one, is the one toast.
             const data = await response.json().catch(() => ({}));
             if (data.error) {
                 toastr.error(data.error, 'Failed to backup user data');
@@ -304,6 +305,7 @@ async function backupUserData(handle, callback) {
         callback();
     } catch (error) {
         console.error('Error backing up user data:', error);
+        // SillyBunny: a failure without a server message, a broken download included, shows the general message.
         if (!reported) {
             toastr.error('Backup export failed. Please try again.');
         }

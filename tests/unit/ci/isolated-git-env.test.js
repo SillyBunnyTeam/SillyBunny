@@ -61,7 +61,8 @@ describe('isolatedGitEnv', () => {
         run(fixture, env, 'add', 'a.txt');
         run(fixture, env, 'commit', '-q', '-m', 'fixture');
 
-        expect(run(fixture, env, 'rev-parse', '--show-toplevel')).toBe(fixture);
+        // On Windows git prints forward slashes and the long name of an 8.3 temp folder.
+        expect(realpathSync.native(run(fixture, env, 'rev-parse', '--show-toplevel'))).toBe(realpathSync.native(fixture));
         expect(run(fixture, env, 'log', '--format=%an %s')).toBe('Test Author fixture');
         expect(run(decoy, isolatedGitEnv(), 'rev-parse', 'HEAD')).toBe(before);
     });

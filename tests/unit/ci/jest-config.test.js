@@ -15,8 +15,11 @@ const DATA_FOLDERS = ['chats', 'characters', 'User Avatars', 'backgrounds', 'gro
 
 /** True when a path under the repository root matches one of the patterns, as Jest reads them. */
 function ignoredBy(patterns, relativePath) {
-    const absolute = path.join(repoRoot, relativePath);
-    return patterns.some(pattern => new RegExp(pattern.replaceAll('<rootDir>', repoRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).test(absolute));
+    // On Windows, Jest turns the slashes of each pattern into backslashes. A path with forward slashes, matched against the
+    // patterns as written, gives the same result.
+    const root = repoRoot.split(path.sep).join('/');
+    const absolute = `${root}/${relativePath}`;
+    return patterns.some(pattern => new RegExp(pattern.replaceAll('<rootDir>', root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).test(absolute));
 }
 
 describe('tests/jest.config.json', () => {

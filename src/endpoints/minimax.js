@@ -118,6 +118,7 @@ router.post('/generate-voice', async (request, response) => {
                         errorMessage = errorData.error?.message || errorData.message || errorData.detail || `HTTP ${apiResponse.status}`;
                     }
                 } else {
+                    // SillyBunny: a body that does not parse as a JSON object is reported from the text of the one read, where upstream reads the body a second time.
                     console.error('MiniMax TTS API error (Text):', errorText);
                     if (errorText && errorText.length > 500) {
                         errorMessage = `HTTP ${apiResponse.status}: Response too large (${errorText.length} characters)`;

@@ -100,9 +100,9 @@
 
 ## Focus after `selectItem()` of a list editor
 
-- **Rule:** `createListEditor()` focuses the first enabled button of a newly selected detail, even when `focusTarget` returns null. A caller that keeps focus on the row that was used puts it back after `selectItem()` resolves.
-- **Why:** Otherwise a click on a sidebar row moves focus into the page, as Help's sidebar did.
-- **Guard:** `tests/e2e/home/home-windows.e2e.js`
+- **Rule:** `createListEditor()` focuses what `focusTarget` returns, or the first enabled button where a touch device must not focus it. A null keeps the focus where it was, such as on the clicked row, so a caller that returns null in a collapsed layout places the focus itself.
+- **Why:** A collapsed layout makes the sidebar inert while the detail is open, so the user cannot reach the focused row.
+- **Guard:** partial: `tests/unit/lists/sillybunny-list-editor.test.js` (`focus on select`), `tests/e2e/home/home-windows.e2e.js` (a click in the sidebar keeps focus on its row); neither tests the touch fallback
 
 ## Document click listeners and controls that stop their click
 

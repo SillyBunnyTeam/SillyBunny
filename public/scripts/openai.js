@@ -3327,7 +3327,7 @@ function openRouterGroupByVendor(array) {
     }, new Map());
 }
 
-// SillyBunny: the Chutes and Electron Hub sort, group and append helpers below are kept as they were before SillyTavern #5536 replaced them with sortModelsBy() and groupModelsByVendor(); this file has not taken that change.
+// SillyBunny: the Chutes and Electron Hub sort, group and append helpers below read per-source settings that saved presets hold (chutes_sort_models, electronhub_sort_models, electronhub_group_models). Upstream replaces them with sortModelsBy(), groupModelsByVendor() and shared settings: https://github.com/SillyTavern/SillyTavern/pull/5536
 function chutesSortBy(data, property = 'alphabetically') {
     return data.sort((a, b) => {
         if (property === 'context_length') {

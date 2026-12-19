@@ -230,10 +230,10 @@ describe('the top bar and the mode', () => {
     const modeImportsOf = file => [...readCode(file).matchAll(STATIC_IMPORT)]
         .map(([, specifier]) => resolveRelative(file, specifier))
         .filter(target => target && (target === entry || target.startsWith(conversationDirectory)))
-        .map(target => path.relative(publicScripts, target));
+        .map(target => path.relative(publicScripts, target).split(path.sep).join('/'));
 
     test('the bar imports the constants and the state of the mode and nothing else', () => {
-        const imports = Object.fromEntries(BAR_FILES.map(file => [path.relative(publicScripts, file), modeImportsOf(file).sort()]).filter(([, imported]) => imported.length));
+        const imports = Object.fromEntries(BAR_FILES.map(file => [path.relative(publicScripts, file).split(path.sep).join('/'), modeImportsOf(file).sort()]).filter(([, imported]) => imported.length));
 
         expect(imports).toEqual({
             'sillybunny-tabs.js': ['sillybunny-conversation/constants.js', 'sillybunny-conversation/state.js'],
@@ -242,7 +242,7 @@ describe('the top bar and the mode', () => {
     });
 
     test('those two modules import nothing of the mode in turn', () => {
-        const closure = [...findStaticClosure(path.join(publicScripts, 'sillybunny-tabs.js')).keys()].map(file => path.relative(publicScripts, file));
+        const closure = [...findStaticClosure(path.join(publicScripts, 'sillybunny-tabs.js')).keys()].map(file => path.relative(publicScripts, file).split(path.sep).join('/'));
 
         expect(closure.sort()).toEqual(['sillybunny-conversation/constants.js', 'sillybunny-conversation/state.js', 'sillybunny-tabs.js']);
     });
