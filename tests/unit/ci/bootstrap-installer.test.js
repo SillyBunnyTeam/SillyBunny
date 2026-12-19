@@ -656,6 +656,15 @@ describePosix('install.sh against a fixture repository', () => {
             expect(patternsOf(exclude)).toEqual(['/mydata/']);
         });
 
+        test('a line that is already there is not added twice, also before the folder exists', () => {
+            const template = path.join(workDir, 'git-template-later');
+            writeFile(path.join(template, 'info', 'exclude'), '/later-data/\n');
+            const { status, target, exclude } = migrateDataRoot('./later-data', { createFolder: false, extraEnv: { GIT_TEMPLATE_DIR: template } });
+            expect(status).toBe(0);
+            expect(existsSync(path.join(target, 'later-data'))).toBe(false);
+            expect(patternsOf(exclude)).toEqual(['/later-data/']);
+        });
+
         test('an exclude file that ends without a newline keeps its last line apart from the new one', () => {
             const template = path.join(workDir, 'git-template-no-newline');
             writeFile(path.join(template, 'info', 'exclude'), '/mine');
@@ -975,5 +984,14 @@ describePowerShell('Install-SillyBunny.ps1 -MigrateFrom config fixes', () => {
         const { status, exclude } = migrate('dataRoot: ./mydata\n', { extraEnv: { GIT_TEMPLATE_DIR: template } });
         expect(status).toBe(0);
         expect(patternsOf(exclude)).toEqual(['/mydata/']);
+    });
+
+    test('data root: a line that is already there is not added twice, also before the folder exists', () => {
+        const template = path.join(workDir, 'git-template-later');
+        writeFile(path.join(template, 'info', 'exclude'), '/later-data/\n');
+        const { status, target, exclude } = migrate('dataRoot: ./later-data\n', { extraEnv: { GIT_TEMPLATE_DIR: template } });
+        expect(status).toBe(0);
+        expect(existsSync(path.join(target, 'later-data'))).toBe(false);
+        expect(patternsOf(exclude)).toEqual(['/later-data/']);
     });
 });
