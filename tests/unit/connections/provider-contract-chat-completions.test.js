@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import yaml from 'yaml';
+import { removeSentKeysFromExclusions } from '../../../public/scripts/sampling-parameter-policy.js';
 
 import {
     CHAT_COMPLETION_SOURCES,
@@ -2225,6 +2227,27 @@ describe('Chat Completion provider contract matrix', () => {
                 expect(req.jsonBody).not.toHaveProperty('presence_penalty');
                 expect(req.jsonBody).not.toHaveProperty('reasoning_effort');
                 expect(req.jsonBody.model).toBe('claude-opus-4-6');
+            });
+
+            test.each([
+                [CHAT_COMPLETION_SOURCES.CUSTOM, '- temperature\n- reasoning_effort'],
+                [CHAT_COMPLETION_SOURCES.CUSTOM, 'temperature, reasoning_effort'],
+                [CHAT_COMPLETION_SOURCES.CUSTOM, 'temperature\nreasoning_effort'],
+                [CHAT_COMPLETION_SOURCES.CUSTOM, 'temperature: null\nreasoning_effort: true'],
+                [CHAT_COMPLETION_SOURCES.KOBOLDCPP, '- temperature\n- reasoning_effort'],
+            ])('%s sends temperature but still excludes reasoning_effort for %j', async (source, list) => {
+                const payload = {
+                    chat_completion_source: source,
+                    temperature: 0.4,
+                    reasoning_effort: 'high',
+                    custom_reasoning_param_name: 'reasoning_effort',
+                    custom_reasoning_param_format: 'openai',
+                    [`${source}_exclude_body`]: list,
+                };
+                removeSentKeysFromExclusions(payload, [{ parameter: 'temperature', reason: 'explicit-include' }], yaml.parse);
+                const req = await captureUpstreamRequest(source, payload);
+                expect(req.jsonBody.temperature).toBe(0.4);
+                expect(req.jsonBody).not.toHaveProperty('reasoning_effort');
             });
 
             test('gpt-5 and o3 named models keep stop strings and logit_bias on Custom and NanoGPT', async () => {

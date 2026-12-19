@@ -3,7 +3,8 @@
 * By CncAnon (@CncAnon1)
 * https://github.com/CncAnon1/TavernAITurbo
 */
-import { Fuse, DOMPurify } from '../lib.js';
+// SillyBunny: the server reads Exclude Body Parameters as YAML.
+import { Fuse, DOMPurify, yaml } from '../lib.js';
 
 import {
     abortStatusCheck,
@@ -130,6 +131,8 @@ import {
     getTargetSamplingPolicy,
     normalizeStoredSamplingPolicies,
     normalizeTransmissionState,
+    // SillyBunny: Send takes priority over server exclusions.
+    removeSentKeysFromExclusions,
     resolveEffectiveParameterDecision,
     setTargetParameterState,
 } from './sampling-parameter-policy.js';
@@ -4090,6 +4093,8 @@ export async function createGenerationParameters(settings, model, type, messages
     });
 
     const { decisions } = applySamplingParameterPolicy(generate_data, samplingContext);
+    // SillyBunny: the server must not remove parameters that the user chose to send.
+    removeSentKeysFromExclusions(generate_data, decisions, yaml.parse);
 
     // SillyBunny: the Claude source gets the Sonnet 4.5 and Haiku 4.5 rule from its server handler. Every other route needs it here,
     // because the server pattern misses prefixed and dotted ids. It runs after the policy so that it sees which samplers the user omitted or sent.

@@ -1020,6 +1020,48 @@ export function splitExclusionKeyList(text) {
 }
 
 /**
+ * The server applies the forwarded exclusions after it builds the provider request.
+ * @param {Record<string, any>} payload
+ * @param {EffectiveParameterDecision[]} decisions
+ * @param {(text: string) => unknown} parseYaml
+ */
+export function removeSentKeysFromExclusions(payload, decisions, parseYaml) {
+    const source = payload.chat_completion_source;
+    if (source !== 'custom' && source !== 'koboldcpp') {
+        return;
+    }
+    const field = `${source}_exclude_body`;
+    const text = payload[field];
+    const sent = decisions.filter(decision => decision.reason === 'explicit-include').map(decision => decision.parameter);
+    if (!text || !sent.length) {
+        return;
+    }
+
+    let parsed;
+    try {
+        parsed = parseYaml(text);
+    } catch {
+        return;
+    }
+
+    let keys;
+    if (Array.isArray(parsed)) {
+        keys = parsed.filter(key => typeof key === 'string');
+    } else if (parsed && typeof parsed === 'object') {
+        keys = Object.keys(parsed);
+    } else if (typeof parsed === 'string') {
+        keys = [parsed, ...splitExclusionKeyList(text)];
+    } else {
+        return;
+    }
+
+    const remaining = keys.filter(key => !sent.includes(key));
+    if (remaining.length !== keys.length) {
+        payload[field] = remaining.length ? JSON.stringify(remaining) : '';
+    }
+}
+
+/**
  * Parse legacy `custom_exclude_body` input into a fresh Set of canonical IDs.
  * Supports arrays, JSON arrays, YAML-style lists, and comma/newline lists.
  *

@@ -359,6 +359,25 @@ describe('upstream provider request integration', () => {
         expect(overrides.custom_include_headers).toBe('X-Character: {{char}}');
     });
 
+    test('a Custom profile forwards the generated exclusions without overriding Send', async () => {
+        const runtime = configureRuntime({
+            model_sampling_policies: {
+                version: samplingParameterPolicy.POLICY_SCHEMA_VERSION,
+                targets: { 'custom:__unsaved__:custom-model': { parameters: { temperature: 'include' } } },
+            },
+        });
+        const overrides = {
+            messages: [{ role: 'user', content: 'Hello' }],
+            model: 'custom-model',
+            chat_completion_source: 'custom',
+            custom_exclude_body: '- temperature\n- {{char}}',
+        };
+        const result = await runtime.service.presetToGeneratePayload({}, {}, overrides);
+        expect(result.temperature).toBe(1);
+        expect(result.custom_exclude_body).toBe('["Character"]');
+        expect(overrides.custom_exclude_body).toBe('- temperature\n- {{char}}');
+    });
+
     test('routes Pollinations profile endpoints without modifying the active provider settings', async () => {
         const runtime = configureRuntime({ pollinations_endpoint: 'authenticated', custom_url: 'https://custom.example/v1' });
         const result = await runtime.service.presetToGeneratePayload({}, {}, {
