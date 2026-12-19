@@ -34,6 +34,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 ## Active Entries
 
+### `src/endpoints/image-metadata.js` - atomic index replacement on Windows
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/image-metadata.js` [`writeMetadataIndex()`] |
+| Area | Background image metadata and folder assignments. |
+| Divergence reason | On Windows, a rename cannot replace a file that another handle holds open. The index's readers take no lock, and a scanner can also hold the file. The background queue has already removed the batch, so a failed replacement loses its hashes until another listing. |
+| Target seam | `withWindowsRenameRetry()` in `src/import-partial-files.js`. |
+| Adapter shape | Wrap only `writeFileAtomic()` inside the index lock. Each retry uses the same serialised index without decoding images again. Propagate the last error. |
+| Protecting tests | `tests/unit/data/image-metadata-windows-retry.test.js` (a rename refused once and every time; on Windows, a real reader that holds the index); `tests/unit/data/import-partial-files.test.js` (`withWindowsRenameRetry()`: Windows only, rename errors and errors without a `syscall`, four attempts). |
+| Validation | 2026-12-19: `image-metadata-windows-retry`, `import-partial-files` and `users-backup-zip-failures` unit tests on Windows and Linux; Windows-only cases run in CI's Windows unit job; a router stress run on Bun and Node.js. |
+| Rollback path | Restore the direct atomic write and remove the retry import. Keep the index lock and the ZIP import retries. No data migration is needed. |
+| Last reviewed | 2026-12-19, PR #1182. |
+| Owner | Chat and media integrator. |
+
 ### `public/script.js`, `public/scripts/reasoning.js`, and `public/index.html` - mobile inline message edit framing and Android Back dismissal
 
 | Field | Value |
