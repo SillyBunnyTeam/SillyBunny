@@ -286,7 +286,7 @@ function Install-SillyBunny {
             # path then changes.
             $line = Get-Content -LiteralPath $config -Encoding UTF8 | Where-Object { $_ -match '^dataRoot:' } | Select-Object -First 1
             if ($line) {
-                $value = ($line -replace '^dataRoot:\s*', '' -replace '\s+#.*$', '').Trim().Trim('"', "'")
+                $value = ($line -replace '^dataRoot:\s*', '' -replace '(^|\s+)#.*$', '').Trim().Trim('"', "'")
             }
         }
         if (-not $value) { $value = './data' }

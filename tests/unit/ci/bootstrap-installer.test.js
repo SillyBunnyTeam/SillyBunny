@@ -147,10 +147,11 @@ const excludeCases = [
 
 /**
  * dataRoot values that the installers must read as the server's YAML parser does. `folder` holds the data in the old
- * install, and `line` is the line that the migration adds to `.git/info/exclude`.
- * @type {{name: string, config: string, folder: string, line: string}[]}
+ * install, and `line` is the line that the migration adds to `.git/info/exclude`, or null when it adds nothing.
+ * @type {{name: string, config: string, folder: string, line: string|null}[]}
  */
 const dataRootParseCases = [
+    { name: 'a value that is only a comment, which YAML reads as empty', config: 'dataRoot: # nothing\n', folder: 'data', line: null },
     { name: 'a # inside the folder name', config: 'dataRoot: ./my#data\n', folder: 'my#data', line: '/my#data/' },
     { name: 'a folder name that starts with #', config: 'dataRoot: ./#data\n', folder: '#data', line: '/#data/' },
     { name: 'a comment after the folder name', config: 'dataRoot: ./mydata # the user keeps this\n', folder: 'mydata', line: '/mydata/' },
@@ -615,7 +616,7 @@ describePosix('install.sh against a fixture repository', () => {
             expect(git(target, 'status', '--porcelain')).toBe('');
         });
 
-        test.each(dataRootParseCases)('$name: the data is copied and excluded', ({ config, folder, line }) => {
+        test.each(dataRootParseCases)('$name: the data is copied and the tree stays clean', ({ config, folder, line }) => {
             runs += 1;
             const oldDir = makeOldInstall(`old-parse-${runs}`, config);
             writeFile(path.join(oldDir, folder, 'default-user', 'settings.json'), '{}\n');
@@ -623,7 +624,7 @@ describePosix('install.sh against a fixture repository', () => {
             const { status } = runInstaller(['--dir', target, '--migrate-from', oldDir, '--no-start']);
             expect(status).toBe(0);
             expect(existsSync(path.join(target, folder, 'default-user', 'settings.json'))).toBe(true);
-            expect(patternsOf(path.join(target, '.git', 'info', 'exclude'))).toEqual([line]);
+            expect(patternsOf(path.join(target, '.git', 'info', 'exclude'))).toEqual(line === null ? [] : [line]);
             expect(git(target, 'status', '--porcelain')).toBe('');
         });
 
@@ -957,11 +958,11 @@ describePowerShell('Install-SillyBunny.ps1 -MigrateFrom config fixes', () => {
         expect(git(target, 'status', '--porcelain')).toBe('');
     });
 
-    test.each(dataRootParseCases)('data root: $name: the data is copied and excluded', ({ config, folder, line }) => {
+    test.each(dataRootParseCases)('data root: $name: the data is copied and the tree stays clean', ({ config, folder, line }) => {
         const { status, target, exclude } = migrate(config, { folder });
         expect(status).toBe(0);
         expect(existsSync(path.join(target, folder, 'default-user', 'settings.json'))).toBe(true);
-        expect(patternsOf(exclude)).toEqual([line]);
+        expect(patternsOf(exclude)).toEqual(line === null ? [] : [line]);
         expect(git(target, 'status', '--porcelain')).toBe('');
     });
 
