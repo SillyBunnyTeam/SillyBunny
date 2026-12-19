@@ -1,6 +1,6 @@
 # Runtimes, launchers and Bun differences
 
-**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js`, `src/endpoints/server-admin.js`, `src/server-admin-updater.js`, `src/server-admin-auto-stash.js`, `tests/support/util/runtime-parity-harness.js`, `package.json` (`engines`).
+**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js`, `src/endpoints/server-admin.js`, `src/server-admin-updater.js`, `src/server-admin-auto-stash.js`, `src/import-partial-files.js`, `tests/support/util/runtime-parity-harness.js`, `package.json` (`engines`).
 
 ## Launcher twins
 
@@ -85,6 +85,12 @@
 - **Rule:** Publish a new file with `publishNewFile()` (`src/sillybunny-publish-file.js`), or fall back to a copy when `fs.linkSync` fails with `EPERM`, `ENOTSUP`, `EXDEV` or `ENOSYS`, as `HARDLINK_FALLBACK_ERROR_CODES` does in `src/chat-io-fastpath.js`.
 - **Why:** exFAT and some Android storage refuse hard links, and a bare `linkSync` then throws and the write fails.
 - **Guard:** partial: `tests/unit/data/sillybunny-publish-file.test.js` (the helper); `tests/unit/data/util-durable-write.test.js` (the recovery link of `src/durable-file-write.js`); no test finds a new bare `fs.linkSync`.
+
+## A rename over an existing file on Windows
+
+- **Rule:** Move a finished temporary file over an existing one as `movePartialFileIntoPlace()` in `src/import-partial-files.js` does: retry `EPERM`, `EBUSY` and `EACCES` on Windows after short waits, and copy only the old file's permission bits where POSIX modes exist.
+- **Why:** A scanner or the indexer holds a just-closed file for a moment, so a bare `rename()` fails and an import stops part way, and the new file loses the old mode.
+- **Guard:** partial: `tests/unit/data/users-backup-zip-failures.test.js` (the ZIP import: a rename refused once and every time, the kept permission bits); no test finds a new bare `rename()` over an existing file.
 
 ## Canonical paths on Windows volumes
 

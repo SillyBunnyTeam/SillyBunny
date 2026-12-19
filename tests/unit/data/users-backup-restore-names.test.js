@@ -150,4 +150,67 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
             warn.mockRestore();
         }
     });
+
+    test.each([
+        ['streaming path', undefined],
+        ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],
+    ])('keeps the file whose own path is the ZIP name when a file that cleans to that name sorts first: %s', async (_label, options) => {
+        const sourceRoot = harness.userRoot(SOURCE_HANDLE);
+        fs.mkdirSync(path.join(sourceRoot, 'chats'), { recursive: true });
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'bar.json'), '{"odd":"real-file"}');
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'a\\..\\bar.json'), '{"odd":"same-folder"}');
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'baz.json'), '{"odd":"real-other"}');
+        fs.writeFileSync(path.join(sourceRoot, 'a\\..\\chats\\baz.json'), '{"odd":"other-folder"}');
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
+
+        try {
+            const zipBuffer = await backupSourceFolder(options);
+
+            expect(await listEntryNames(zipBuffer)).toEqual(['chats/bar.json', 'chats/baz.json']);
+            const unzipped = unzipSync(new Uint8Array(zipBuffer));
+            expect(JSON.parse(Buffer.from(unzipped['chats/bar.json']).toString('utf8'))).toEqual({ odd: 'real-file' });
+            expect(JSON.parse(Buffer.from(unzipped['chats/baz.json']).toString('utf8'))).toEqual({ odd: 'real-other' });
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    // The ZIP64 fallback walks the folder a second time, and that walk never sees the first file, so only the streaming path shows the turn.
+    test.each([
+        ['is removed', (file) => fs.rmSync(file)],
+        ['is replaced by a link', (file, sourceRoot) => {
+            fs.rmSync(file);
+            fs.symlinkSync(path.join(sourceRoot, 'settings.json'), file);
+        }],
+    ])('gives the ZIP name to the next file that cleans to it when the first such file %s before its turn', async (_label, change) => {
+        const sourceRoot = harness.userRoot(SOURCE_HANDLE);
+        fs.mkdirSync(path.join(sourceRoot, 'chats'), { recursive: true });
+        const first = path.join(sourceRoot, 'chats', 'a\\..\\baz.json');
+        fs.writeFileSync(first, '{"odd":"first"}');
+        fs.writeFileSync(path.join(sourceRoot, 'chats', 'b\\..\\baz.json'), '{"odd":"second"}');
+        fs.writeFileSync(path.join(sourceRoot, 'settings.json'), '{"theme":"bunny"}');
+        // The walk reaches settings.json after it listed chats/, so the change lands between that listing and the turn of the two odd files.
+        const lstat = fs.promises.lstat;
+        let changed = false;
+        const lstatSpy = jest.spyOn(fs.promises, 'lstat').mockImplementation(async (target, ...rest) => {
+            if (!changed && path.basename(String(target)) === 'settings.json') {
+                changed = true;
+                change(first, sourceRoot);
+            }
+            return await lstat.call(fs.promises, target, ...rest);
+        });
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
+
+        try {
+            const zipBuffer = await backupSourceFolder();
+
+            expect(changed).toBe(true);
+            expect(await listEntryNames(zipBuffer)).toEqual(['chats/baz.json', 'settings.json']);
+            const unzipped = unzipSync(new Uint8Array(zipBuffer));
+            expect(JSON.parse(Buffer.from(unzipped['chats/baz.json']).toString('utf8'))).toEqual({ odd: 'second' });
+        } finally {
+            lstatSpy.mockRestore();
+            warn.mockRestore();
+        }
+    });
 });

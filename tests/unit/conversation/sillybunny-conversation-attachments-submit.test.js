@@ -72,8 +72,22 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     conversationState,
     sendQueue,
 }));
+// The composer keeps the reply target in its state with the address of its chat. A message stores it without the address.
+function replyReference(target) {
+    const reference = { ...target };
+    for (const key of ['avatar', 'chatId', 'groupId', 'personaId']) {
+        delete reference[key];
+    }
+    return reference;
+}
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/timeline-render.js', () => ({
-    consumeConversationReplyTarget: () => null,
+    clearConversationReplyTarget: () => {
+        conversationState.conversationReplyTarget = null;
+    },
+    getConversationReplyReference: () => {
+        const target = conversationState.conversationReplyTarget;
+        return target ? replyReference(target) : null;
+    },
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-store.js', () => ({
     appendConversationChatMessage,
@@ -155,6 +169,7 @@ beforeEach(() => {
     composerHeld = false;
     conversationRecord = { id: 'conv_1', activeChatId: 'main' };
     conversationState.conversationUploadActive = false;
+    conversationState.conversationReplyTarget = null;
     sendQueue.length = 0;
 
     jest.clearAllMocks();
@@ -300,6 +315,40 @@ describe('submitConversationInput concurrency and draft safety', () => {
             expect(input.value).toBe('Hello with a file');
             expect(fileInput.files).toHaveLength(1);
             expectDraftKept();
+        });
+
+        describe('that replies to a message', () => {
+            const REFERENCE = { messageId: 'nova-1', name: 'Nova', role: 'character', text: 'How was the trip?', attachmentSummary: '', createdAt: 1 };
+
+            beforeEach(() => {
+                conversationState.conversationReplyTarget = { ...REFERENCE, avatar: 'Nova.png', chatId: 'main', groupId: '', personaId: 'persona.png' };
+            });
+
+            test('keeps the reply, so that the message sent again is still a reply, and a message that is taken ends the reply', async () => {
+                appendConversationChatMessage.mockReturnValueOnce(null);
+                input.value = 'It was fine';
+
+                await submitConversationInput();
+                await submitConversationInput();
+
+                expect(appendConversationChatMessage).toHaveBeenCalledTimes(2);
+                expect(appendConversationChatMessage.mock.calls[1][1].extra.conversation_reply_to).toEqual(REFERENCE);
+                expect(conversationState.conversationReplyTarget).toBeNull();
+            });
+
+            test('keeps the reply when the message with its files is not taken', async () => {
+                holdFiles([{ name: 'notes.txt', type: 'text/plain', size: 12 }]);
+                populateFileAttachment.mockImplementationOnce(async (messageInput) => {
+                    messageInput.extra.files = [{ url: '/user/files/notes.txt', name: 'notes.txt' }];
+                });
+                appendConversationChatMessage.mockReturnValueOnce(null);
+                input.value = 'The notes of the trip';
+
+                await submitConversationInput();
+
+                expect(appendConversationChatMessage.mock.calls[0][1].extra.conversation_reply_to).toEqual(REFERENCE);
+                expect(conversationState.conversationReplyTarget).toMatchObject(REFERENCE);
+            });
         });
     });
 

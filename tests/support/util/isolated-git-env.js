@@ -1,5 +1,3 @@
-import { devNull } from 'node:os';
-
 /**
  * Environment for a `git` that a test starts in a temporary repository.
  *
@@ -21,7 +19,8 @@ export function isolatedGitEnv(extra = {}) {
     }
     return Object.assign(env, {
         GIT_CONFIG_NOSYSTEM: '1',
-        GIT_CONFIG_GLOBAL: devNull,
+        // Git for Windows maps /dev/null to NUL, but it cannot open the os.devNull path (\\.\nul) as a config file.
+        GIT_CONFIG_GLOBAL: '/dev/null',
         GIT_TERMINAL_PROMPT: '0',
         GIT_AUTHOR_NAME: 'Test Author',
         GIT_AUTHOR_EMAIL: 'test@example.invalid',

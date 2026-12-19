@@ -346,13 +346,12 @@ export function clearConversationReplyTarget() {
     renderConversationComposerReplyPreview();
 }
 
-export function consumeConversationReplyTarget(avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+export function getConversationReplyReference(avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const target = getActiveConversationReplyTarget(avatar, { chatId, groupId, personaId });
     if (!target) {
         return null;
     }
 
-    clearConversationReplyTarget();
     const reference = { ...target };
     delete reference.avatar;
     delete reference.chatId;

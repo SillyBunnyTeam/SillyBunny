@@ -766,7 +766,7 @@ export function mountAgentsPanel(column) {
             if (!state) return;
             search.setQuery(state.query ?? '', { notify: false });
             Object.assign(filters, state.filters);
-            if (input.value || filtersActive()) search.open();
+            if (input.value || filtersActive()) search.open({ focus: false, animate: false });
             refresh();
             body.scrollTop = state.scrollTop ?? 0;
             const row = [...body.querySelectorAll('[data-sb-list-key]')].find(row => row.dataset.sbListKey === state.focusKey);

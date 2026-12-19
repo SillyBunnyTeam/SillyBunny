@@ -1,15 +1,16 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest tests, not Playwright. */
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, test, expect } from '@jest/globals';
 
-const root = new URL('../../../public/scripts/', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../../../public/scripts/', import.meta.url));
 const LIST_SEARCH = 'sillybunny-editor/list-search.js';
 
 function scriptFiles() {
     return readdirSync(root, { recursive: true, withFileTypes: true })
         .filter(entry => entry.isFile() && entry.name.endsWith('.js'))
-        .map(entry => relative(root, join(entry.parentPath, entry.name)))
+        .map(entry => relative(root, join(entry.parentPath, entry.name)).split(sep).join('/'))
         .filter(file => !file.startsWith('third-party/'));
 }
 

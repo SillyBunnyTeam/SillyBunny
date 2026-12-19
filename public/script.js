@@ -8244,7 +8244,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             jailbreak,
             charDepthPrompt,
             creatorNotes,
-        } = getCharacterCardFieldsLazy(); // SillyBunny: the lazy reader of the card fields is always defined, so it is called without a type check.
+        } = getCharacterCardFieldsLazy(); // SillyBunny: the lazy reader takes the place of upstream's getCharacterCardFields(), so a field that this turn does not read is not macro-substituted.
 
         // Depth prompt (character-specific A/N)
         removeDepthPrompts();
@@ -15835,10 +15835,11 @@ export function select_rm_info(type, charId, previousCharId = null) {
 
 /**
  * Selects the right menu for displaying the character editor.
+ * SillyBunny: the editor of a selected character opens without the create defaults (`resetForm: false`), and `endOfLoad` reaches the focus step, so a field that the user focused during a chat load keeps the focus.
  * @param {string} chid Character array index
  * @param {object} [param1] Options for the switch
  * @param {boolean} [param1.switchMenu=true] Whether to switch the menu
- * @param {boolean} [param1.endOfLoad=false] SillyBunny: the call ends a chat load, so a field the user focused during the load keeps the focus.
+ * @param {boolean} [param1.endOfLoad=false] Whether the call ends a chat load
  */
 export function select_selected_character(chid, { switchMenu = true, endOfLoad = false } = {}) {
     //character select
@@ -15934,10 +15935,11 @@ export function select_selected_character(chid, { switchMenu = true, endOfLoad =
 
 /**
  * Selects the right menu for creating a new character.
+ * SillyBunny: `resetForm: false` keeps the fields of a selected character instead of the create defaults, and `endOfLoad` reaches the focus step, so a field that the user focused during a chat load keeps the focus.
  * @param {object} [options] Options for the switch
  * @param {boolean} [options.switchMenu=true] Whether to switch the menu
  * @param {boolean} [options.resetForm=true] Whether to reset the editor form to create defaults
- * @param {boolean} [options.endOfLoad=false] SillyBunny: the call ends a chat load, so a field the user focused during the load keeps the focus.
+ * @param {boolean} [options.endOfLoad=false] Whether the call ends a chat load
  */
 function select_rm_create({ switchMenu = true, resetForm = true, endOfLoad = false } = {}) {
     resetForm && switchMenu && setMenuType('create');

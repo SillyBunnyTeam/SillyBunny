@@ -61,7 +61,7 @@ describe('the shared focus ring is Accent at 80% or stronger', () => {
         // `css/sillybunny-theme.css` is made from the parts in `css/sillybunny-theme/`, so a part is the theme sheet.
         const declaring = [...new Set(appSheets()
             .filter(file => /--sb-focus-ring(?:-color)?\s*:/.test(readFileSync(file, 'utf8')))
-            .map(file => path.relative(publicDirectory, file).replace(/^css\/sillybunny-theme\/[^/]+$/, 'css/sillybunny-theme.css')))];
+            .map(file => path.relative(publicDirectory, file).split(path.sep).join('/').replace(/^css\/sillybunny-theme\/[^/]+$/, 'css/sillybunny-theme.css')))];
 
         expect(declaring).toEqual(['css/login.css', 'css/sillybunny-theme.css']);
     });

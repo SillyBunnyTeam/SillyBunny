@@ -117,8 +117,10 @@ describe.each(NO_HARD_LINK_CODES)('recovering a missing card on storage whose ha
         expect(copied).toBeGreaterThan(-1);
         expect(dropped).toBeGreaterThan(copied);
         const betweenCopyAndDrop = events.slice(copied, dropped);
-        expect(betweenCopyAndDrop).toContain(`flush file of ${Buffer.byteLength(ORIGINAL_CONTENT)} bytes`);
-        expect(betweenCopyAndDrop.at(-1)).toBe('flush directory');
+        const cardFlush = `flush file of ${Buffer.byteLength(ORIGINAL_CONTENT)} bytes`;
+        expect(betweenCopyAndDrop).toContain(cardFlush);
+        // No directory flush runs on Windows, so there the flush of the card is the last step before the record goes.
+        expect(betweenCopyAndDrop.at(-1)).toBe(process.platform === 'win32' ? cardFlush : 'flush directory');
     });
 
     test('leaves no half card and keeps the record when the copy stops in the middle', () => {

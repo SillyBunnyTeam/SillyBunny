@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
+import { MEMORY_SUMMARY_MIN_RESPONSE_TOKENS, MEMORY_SUMMARY_RESPONSE_TOKENS } from '../../../public/scripts/sillybunny-conversation/constants.js';
+
 const PRESET_RESPONSE_LENGTH = 512;
 const PRESET_CONTEXT_LENGTH = 32768;
 const HORDE_MIN_LENGTH = 16;
@@ -183,6 +185,17 @@ describe('Conversation Mode request that names a ceiling for its response length
         const { capToPresetResponseLength } = await loadProfileLength('openai');
 
         await expect(capToPresetResponseLength(8000, undefined, 2048)).resolves.toBe(expected);
+    });
+
+    test.each([
+        [300, 2048],
+        [8192, 8192],
+        [64000, 32000],
+    ])('with the floor and the ceiling of the memory summary, a preset of %i tokens gives %i', async (presetLength, expected) => {
+        oaiSettings.openai_max_tokens = presetLength;
+        const { capToPresetResponseLength } = await loadProfileLength('openai');
+
+        await expect(capToPresetResponseLength(MEMORY_SUMMARY_RESPONSE_TOKENS, undefined, MEMORY_SUMMARY_MIN_RESPONSE_TOKENS)).resolves.toBe(expected);
     });
 
     test('never lets a floor lift a request above its ceiling', async () => {
