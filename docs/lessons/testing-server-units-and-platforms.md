@@ -50,10 +50,10 @@
 - **Why:** A developer's hooks and signing settings then cannot change the result. Git for Windows cannot open `os.devNull` (`\\.\nul`) as a config file, so `git init` and `git commit` stop with an error.
 - **Guard:** partial: the scan in `tests/unit/ci/isolated-git-env.test.js`, which does not look for `os.devNull`.
 
-## CRLF fixtures in a temporary repository
+## Line ends in a temporary repository
 
-- **Rule:** Start `git` for a temporary repository that commits CRLF fixtures with `isolatedGitEnv()`, or pass `-c core.autocrlf=false` (`tests/unit/ci/list-sb-class-changes.test.js`).
-- **Why:** Git for Windows defaults to `core.autocrlf=true`, which strips `\r` from committed blobs when the repository has no `.gitattributes`.
+- **Rule:** Start `git` for a temporary repository that commits CRLF fixtures with `isolatedGitEnv()`, or pass `-c core.autocrlf=false` (`tests/unit/ci/list-sb-class-changes.test.js`). When the code under test runs `git` in the repository with the machine's configuration, set `core.autocrlf=false` in the repository itself (`tests/unit/server/server-admin-status-restore.test.js`).
+- **Why:** Git for Windows defaults to `core.autocrlf=true`, which strips `\r` from committed blobs and writes CRLF on a checkout or restore when the repository has no `.gitattributes`.
 - **Guard:** `tests/unit/ci/isolated-git-env.test.js` (a machine setting of `core.autocrlf=true` does not reach the helper's `git`). The failure of a call without it shows on Windows only.
 
 ## A test file leaves the working directory unchanged
