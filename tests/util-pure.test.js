@@ -558,6 +558,22 @@ describe('excludeKeysByYaml', () => {
         expect(obj).toEqual({ b: 2 });
     });
 
+    test('should delete a single quoted key', () => {
+        const obj = { a: 1, b: 2 };
+        excludeKeysByYaml(obj, '"a"');
+        expect(obj).toEqual({ b: 2 });
+    });
+
+    test.each([
+        ['separated by commas', 'a, c'],
+        ['one per line', 'a\nc'],
+        ['one per line with Windows line ends', 'a\r\nc\r\n'],
+    ])('should delete keys %s, as the browser reads them', (_name, list) => {
+        const obj = { a: 1, b: 2, c: 3 };
+        excludeKeysByYaml(obj, list);
+        expect(obj).toEqual({ b: 2 });
+    });
+
     test('should do nothing for empty/falsy yamlString', () => {
         const obj = { a: 1 };
         excludeKeysByYaml(obj, '');

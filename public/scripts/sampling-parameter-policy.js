@@ -995,6 +995,20 @@ function mapLegacyExclusionToCanonicalId(raw) {
 }
 
 /**
+ * Splits the plain-list form of an exclude list, keys separated by commas or line breaks, into trimmed keys.
+ * The browser and the server read that form of Exclude Body Parameters with this one function.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function splitExclusionKeyList(text) {
+    return String(text)
+        .split(/[,\n]+/)
+        .map(entry => entry.trim())
+        .filter(entry => entry.length > 0);
+}
+
+/**
  * Parse legacy `custom_exclude_body` input into a fresh Set of canonical IDs.
  * Supports arrays, JSON arrays, YAML-style lists, and comma/newline lists.
  *
@@ -1049,10 +1063,7 @@ export function parseLegacySamplingExclusions(rawValue) {
             if (yamlCompatible && yamlCandidates.length > 0) {
                 candidates = yamlCandidates;
             } else {
-                candidates = trimmed
-                    .split(/[,\n]+/)
-                    .map(entry => entry.trim())
-                    .filter(entry => entry.length > 0);
+                candidates = splitExclusionKeyList(trimmed);
             }
         }
     } else {

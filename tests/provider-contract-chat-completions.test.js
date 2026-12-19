@@ -2187,6 +2187,24 @@ describe('Chat Completion provider contract matrix', () => {
                 expect(req.jsonBody).toMatchObject({ temperature: 0.4, top_p: 0.6, frequency_penalty: 0.1, logprobs: true });
             });
 
+            test.each([
+                ['a YAML list', '- presence_penalty\n- reasoning_effort'],
+                ['a comma list', 'presence_penalty, reasoning_effort'],
+                ['one key per line', 'presence_penalty\nreasoning_effort'],
+            ])('Custom Exclude Body Parameters as %s drop the listed keys', async (_name, list) => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                    model: 'claude-opus-4-6',
+                    reasoning_effort: 'high',
+                    custom_reasoning_param_name: 'reasoning_effort',
+                    custom_reasoning_param_format: 'openai',
+                    custom_include_body: 'presence_penalty: 0.4',
+                    custom_exclude_body: list,
+                });
+                expect(req.jsonBody).not.toHaveProperty('presence_penalty');
+                expect(req.jsonBody).not.toHaveProperty('reasoning_effort');
+                expect(req.jsonBody.model).toBe('claude-opus-4-6');
+            });
+
             test('gpt-5 and o3 named models keep stop strings and logit_bias on Custom and NanoGPT', async () => {
                 for (const model of ['gpt-5', 'o3']) {
                     const custom = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
