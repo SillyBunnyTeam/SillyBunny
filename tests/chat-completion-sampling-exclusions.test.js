@@ -50,21 +50,25 @@ async function buildRequest(source, model, overrides = {}) {
 }
 
 /**
- * Stores Send for parameters on the target that a request to this source and model uses.
+ * Stores a transmission state for parameters on the target that a request to this source and model uses.
  * @param {string} source Chat Completion source
  * @param {string} model Model id
  * @param {string[]} parameters Canonical parameter ids
+ * @param {'include'|'omit'} [state] Transmission state
  * @param {string} [customProfileId] Saved endpoint profile id
  */
-function sendParameters(source, model, parameters, customProfileId) {
+function setParameters(source, model, parameters, state = 'include', customProfileId = undefined) {
     const targetKey = createSamplingTargetKey({ source, model, customProfileId });
     openai.oai_settings.model_sampling_policies = {
         version: POLICY_SCHEMA_VERSION,
         targets: {
-            [targetKey]: { parameters: Object.fromEntries(parameters.map(id => [id, 'include'])) },
+            [targetKey]: { parameters: Object.fromEntries(parameters.map(id => [id, state])) },
         },
     };
 }
+
+const sendParameters = (source, model, parameters, customProfileId) => setParameters(source, model, parameters, 'include', customProfileId);
+const omitParameters = (source, model, parameters) => setParameters(source, model, parameters, 'omit');
 
 describe('Chat Completion request assembly', () => {
     beforeEach(async () => {
@@ -224,12 +228,26 @@ describe('Chat Completion request assembly', () => {
             }
         });
 
-        test('Sonnet 4.5 stays untouched on the Claude handler routes and for other Claude models', async () => {
+        test('Sonnet 4.5 and Haiku 4.5 keep one sampler on the LinkAPI Anthropic route, whatever the id form', async () => {
+            for (const model of ['anthropic/claude-sonnet-4.5', 'claude-haiku-4.5', 'claude-sonnet-4-5']) {
+                const topPSet = await buildRequest(sources.LINKAPI, model);
+                expect(topPSet).not.toHaveProperty('temperature');
+                expect(topPSet.top_p).toBe(0.9);
+
+                // The server drops the flagged sampler, so the browser must keep the other one.
+                const withoutTopP = await buildRequest(sources.LINKAPI, model, { claude_disable_top_p: true, top_p_openai: 0.95 });
+                expect(withoutTopP).toHaveProperty('temperature', 0.7);
+                expect(withoutTopP.claude_disable_top_p).toBe(true);
+
+                const withoutTemperature = await buildRequest(sources.LINKAPI, model, { claude_disable_temperature: true });
+                expect(withoutTemperature).toHaveProperty('top_p', 0.9);
+                expect(withoutTemperature.claude_disable_temperature).toBe(true);
+            }
+        });
+
+        test('Sonnet 4.5 stays untouched on the native Claude source and for other Claude models', async () => {
             const native = await buildRequest(sources.CLAUDE, 'claude-sonnet-4-5');
             expect(native).toMatchObject({ temperature: 0.7, top_p: 0.9 });
-
-            const linkApiAnthropic = await buildRequest(sources.LINKAPI, 'claude-sonnet-4-5');
-            expect(linkApiAnthropic).toMatchObject({ temperature: 0.7, top_p: 0.9 });
 
             for (const model of ['anthropic/claude-opus-4.5', 'anthropic/claude-sonnet-4.6', 'anthropic/claude-3.5-sonnet']) {
                 const data = await buildRequest(sources.OPENROUTER, model);
@@ -242,6 +260,58 @@ describe('Chat Completion request assembly', () => {
                 const data = await buildRequest(sources.OPENROUTER, model);
                 expect(data).toMatchObject({ frequency_penalty: 0.2, presence_penalty: 0.3 });
             }
+        });
+    });
+
+    describe('Sonnet 4.5 and Haiku 4.5 follow the user\'s Omit and Send', () => {
+        const model = 'anthropic/claude-sonnet-4.5';
+
+        test.each([sources.OPENROUTER, sources.CUSTOM])('%s keeps the other sampler when one is omitted by the policy', async (source) => {
+            omitParameters(source, model, ['top_p']);
+            const topPOmitted = await buildRequest(source, model, { top_p_openai: 0.95 });
+            expect(topPOmitted.temperature).toBe(0.7);
+            expect(topPOmitted).not.toHaveProperty('top_p');
+
+            omitParameters(source, model, ['temperature']);
+            const temperatureOmitted = await buildRequest(source, model, { top_p_openai: 1 });
+            expect(temperatureOmitted.top_p).toBe(1);
+            expect(temperatureOmitted).not.toHaveProperty('temperature');
+        });
+
+        test('Custom keeps the other sampler when one is in its exclude list', async () => {
+            const topPExcluded = await buildRequest(sources.CUSTOM, model, { custom_exclude_body: '- top_p', top_p_openai: 0.95 });
+            expect(topPExcluded.temperature).toBe(0.7);
+            expect(topPExcluded).not.toHaveProperty('top_p');
+
+            const temperatureExcluded = await buildRequest(sources.CUSTOM, model, { custom_exclude_body: '- temperature', top_p_openai: 1 });
+            expect(temperatureExcluded.top_p).toBe(1);
+            expect(temperatureExcluded).not.toHaveProperty('temperature');
+        });
+
+        test('Send on one sampler keeps that one, and Send on both keeps both', async () => {
+            sendParameters(sources.OPENROUTER, model, ['temperature']);
+            const temperatureSent = await buildRequest(sources.OPENROUTER, model, { top_p_openai: 0.9 });
+            expect(temperatureSent.temperature).toBe(0.7);
+            expect(temperatureSent).not.toHaveProperty('top_p');
+
+            sendParameters(sources.OPENROUTER, model, ['top_p']);
+            const topPSent = await buildRequest(sources.OPENROUTER, model, { top_p_openai: 1 });
+            expect(topPSent.top_p).toBe(1);
+            expect(topPSent).not.toHaveProperty('temperature');
+
+            sendParameters(sources.OPENROUTER, model, ['temperature', 'top_p']);
+            const bothSent = await buildRequest(sources.OPENROUTER, model, { top_p_openai: 1 });
+            expect(bothSent).toMatchObject({ temperature: 0.7, top_p: 1 });
+        });
+
+        test('the default rule applies when the user chose nothing', async () => {
+            const topPSet = await buildRequest(sources.OPENROUTER, model, { top_p_openai: 0.9 });
+            expect(topPSet).not.toHaveProperty('temperature');
+            expect(topPSet.top_p).toBe(0.9);
+
+            const topPDefault = await buildRequest(sources.OPENROUTER, model, { top_p_openai: 1 });
+            expect(topPDefault.temperature).toBe(0.7);
+            expect(topPDefault).not.toHaveProperty('top_p');
         });
     });
 
@@ -354,7 +424,7 @@ describe('Chat Completion request assembly', () => {
             [sources.CUSTOM, 'gpt-5.2'],
             [sources.OPENROUTER, 'openai/gpt-5.2'],
         ])('%s model %s keeps temperature and top_p only when reasoning effort is none or unset', async (source, model) => {
-            for (const effort of ['none', 'auto']) {
+            for (const effort of ['none', 'auto', undefined]) {
                 const data = await buildRequest(source, model, { reasoning_effort: effort });
                 expect(data).toMatchObject({ temperature: 0.7, top_p: 0.9 });
             }
@@ -390,11 +460,22 @@ describe('Chat Completion request assembly', () => {
             }
         });
 
-        test('auto reaches the request for sources whose server gives it a meaning', async () => {
+        test('OpenRouter with the website model builds a request and sends no effort', async () => {
+            const settings = { ...openai.oai_settings, chat_completion_source: sources.OPENROUTER, openrouter_model: 'OR_Website', reasoning_effort: 'none' };
+            Object.assign(openai.oai_settings, settings);
+            expect(openai.getChatCompletionModel(settings)).toBeNull();
+
+            const data = await buildRequest(sources.OPENROUTER, null, { openrouter_model: 'OR_Website', reasoning_effort: 'none' });
+
+            expect(data.reasoning_effort).toBeUndefined();
+            expect(() => openai.getCurrentReasoningEffort()).not.toThrow();
+            expect(openai.getCurrentReasoningEffort()).toBe('');
+        });
+
+        test('auto reaches the request for the sources whose server handler reads it', async () => {
             for (const [source, model] of [
                 [sources.CLAUDE, 'claude-fable-5'],
                 [sources.MAKERSUITE, 'gemini-2.5-flash'],
-                [sources.OPENAI, 'gpt-5'],
             ]) {
                 const data = await buildRequest(source, model, { reasoning_effort: 'auto' });
                 expect(data.reasoning_effort).toBe('auto');

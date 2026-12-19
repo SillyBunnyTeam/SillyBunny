@@ -11,9 +11,9 @@
  */
 export function applyClaudeModelParameterConstraints(generateData, { preserveReasoning = false } = {}) {
     const model = String(generateData?.model ?? '').trim().toLowerCase();
-    const hasRestrictedSampling = /(?:^|[/:~\]])claude-(?:fable|opus-5|sonnet-5|haiku-5)(?:[-./:]|$)/.test(model);
+    const hasRestrictedSampling = /(?:^|[/:~.\]])claude-(?:fable|opus-5|sonnet-5|haiku-5)(?:[-./:@]|$)/.test(model);
     // Anthropic returns 400 for a non-default sampler on these models, and SillyBunny's default top_p of 1 is not their default.
-    const hasFixedSampling = /(?:^|[/:~\]])claude-opus-4[-.][78](?:[-./:]|$)/.test(model);
+    const hasFixedSampling = /(?:^|[/:~.\]])claude-opus-4[-.][78](?:[-./:@]|$)/.test(model);
 
     if (!hasRestrictedSampling && !hasFixedSampling) {
         return generateData;
@@ -35,16 +35,24 @@ export function applyClaudeModelParameterConstraints(generateData, { preserveRea
 /**
  * Keeps one of `temperature` and `top_p` for Claude Sonnet 4.5 and Haiku 4.5.
  * AWS Bedrock returns 400 when a request sets both, and proxies such as
- * OpenRouter forward both. The rule is the one that the native Claude handler on
- * the server applies: `top_p` below 1 wins, otherwise `temperature` does.
+ * OpenRouter forward both. Run it after the sampling policy, with the policy's
+ * decisions. A sampler that the policy already removed leaves the other one
+ * alone. When the user sends exactly one sampler, that one stays. When the user
+ * sends both, both stay. Otherwise the rule of the native Claude handler on the
+ * server applies: `top_p` below 1 wins, otherwise `temperature` does.
+ * A `claude_disable_temperature` or `claude_disable_top_p` flag counts as a
+ * sampler that is already gone, because the server removes it and the other
+ * sampler must stay.
  *
  * @param {Record<string, any>} generateData Chat Completion request data
+ * @param {object} [options] Options
+ * @param {ReadonlyArray<{ parameter: string, reason: string }>} [options.decisions] Decisions of the sampling policy
  * @returns {Record<string, any>} The request data
  */
-export function applyClaude45SamplerExclusion(generateData) {
+export function applyClaude45SamplerExclusion(generateData, { decisions = [] } = {}) {
     const model = String(generateData?.model ?? '').trim().toLowerCase();
 
-    if (!/(?:^|[/:~\]])claude-(?:sonnet|haiku)-4[-.]5(?:[-./:]|$)/.test(model)) {
+    if (!/(?:^|[/:~.\]])claude-(?:sonnet|haiku)-4[-.]5(?:[-./:@]|$)/.test(model)) {
         return generateData;
     }
 
@@ -52,7 +60,23 @@ export function applyClaude45SamplerExclusion(generateData) {
         return generateData;
     }
 
-    if (generateData.top_p < 1) {
+    if (generateData.claude_disable_temperature || generateData.claude_disable_top_p) {
+        return generateData;
+    }
+
+    const isSent = parameter => decisions.some(decision => decision.parameter === parameter && decision.reason === 'explicit-include');
+    const temperatureSent = isSent('temperature');
+    const topPSent = isSent('top_p');
+
+    if (temperatureSent && topPSent) {
+        return generateData;
+    }
+
+    if (topPSent) {
+        delete generateData.temperature;
+    } else if (temperatureSent) {
+        delete generateData.top_p;
+    } else if (generateData.top_p < 1) {
         delete generateData.temperature;
     } else {
         delete generateData.top_p;

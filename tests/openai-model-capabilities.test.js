@@ -137,6 +137,49 @@ describe('OpenAI-compatible Claude model capabilities', () => {
         }
     });
 
+    test('the 4.5 exclusion keeps the sampler that the user sent, and both when both are sent', () => {
+        const model = 'anthropic/claude-sonnet-4.5';
+        const sent = parameters => parameters.map(parameter => ({ parameter, reason: 'explicit-include' }));
+
+        const temperatureSent = { model, temperature: 0.8, top_p: 0.9 };
+        applyClaude45SamplerExclusion(temperatureSent, { decisions: sent(['temperature']) });
+        expect(temperatureSent).toEqual({ model, temperature: 0.8 });
+
+        const topPSent = { model, temperature: 0.8, top_p: 1 };
+        applyClaude45SamplerExclusion(topPSent, { decisions: sent(['top_p']) });
+        expect(topPSent).toEqual({ model, top_p: 1 });
+
+        const bothSent = { model, temperature: 0.8, top_p: 1 };
+        applyClaude45SamplerExclusion(bothSent, { decisions: sent(['temperature', 'top_p']) });
+        expect(bothSent).toEqual({ model, temperature: 0.8, top_p: 1 });
+    });
+
+    test('the 4.5 exclusion does nothing when a claude_disable flag is set', () => {
+        for (const flag of ['claude_disable_temperature', 'claude_disable_top_p']) {
+            const payload = { model: 'claude-haiku-4.5', temperature: 0.8, top_p: 0.9, [flag]: true };
+            applyClaude45SamplerExclusion(payload);
+            expect(payload).toEqual({ model: 'claude-haiku-4.5', temperature: 0.8, top_p: 0.9, [flag]: true });
+        }
+    });
+
+    test('Bedrock and Vertex id forms match the Claude rules', () => {
+        for (const model of ['anthropic.claude-sonnet-4-5-20250929-v1:0', 'us.anthropic.claude-haiku-4-5-20251001-v1:0', 'claude-sonnet-4-5@20250929']) {
+            const payload = { model, temperature: 0.8, top_p: 0.9 };
+            applyClaude45SamplerExclusion(payload);
+            expect(payload).toEqual({ model, top_p: 0.9 });
+        }
+        for (const model of ['anthropic.claude-opus-4-7-v1:0', 'us.anthropic.claude-opus-4-8', 'claude-opus-4-7@20260101']) {
+            const payload = { model, temperature: 0.8, top_p: 0.9, reasoning_effort: 'high' };
+            applyClaudeModelParameterConstraints(payload);
+            expect(payload).toEqual({ model, reasoning_effort: 'high' });
+        }
+        for (const model of ['anthropic.claude-sonnet-5-v1:0', 'claude-fable-5@20260101']) {
+            const payload = { model, temperature: 0.8, top_p: 0.9, reasoning_effort: 'high' };
+            applyClaudeModelParameterConstraints(payload);
+            expect(payload).toEqual({ model });
+        }
+    });
+
     test('leaves a single sampler and other models alone for the 4.5 exclusion', () => {
         for (const payload of [
             { model: 'claude-sonnet-4-5', temperature: 0.8 },

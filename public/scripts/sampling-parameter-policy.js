@@ -230,7 +230,7 @@ const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
     {
         id: 'ollama-text-no-typical-p',
         description:
-            'The Ollama text-generation route rejects options.typical_p.',
+            'Ollama deprecates options.typical_p: a request may carry it, but Ollama can ignore it.',
         match: {
             backend: 'text',
             adapter: 'ollama',

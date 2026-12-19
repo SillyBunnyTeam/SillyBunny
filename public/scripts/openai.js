@@ -3499,7 +3499,7 @@ function getReasoningEffort(settings = null, model = null) {
                 // omitting the field instead lets the model pick its own default depth.
                 // Everywhere else 'none' stays unsent, since endpoints that do not list it reject it.
                 // SillyBunny: OpenRouter documents 'none' as "disables reasoning", and it names the same OpenAI models with an 'openai/' prefix.
-                return [chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES, chat_completion_sources.AZURE_OPENAI, chat_completion_sources.CUSTOM, chat_completion_sources.OPENROUTER].includes(settings.chat_completion_source) && /^(?:gpt-5\.(?:[1-9]|\d{2,})|gpt-6-(?:sol|luna)|gpt-6\.1-terra)/.test(settings.chat_completion_source === chat_completion_sources.OPENROUTER ? model.replace(/^openai\//, '') : model)
+                return [chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES, chat_completion_sources.AZURE_OPENAI, chat_completion_sources.CUSTOM, chat_completion_sources.OPENROUTER].includes(settings.chat_completion_source) && /^(?:gpt-5\.(?:[1-9]|\d{2,})|gpt-6-(?:sol|luna)|gpt-6\.1-terra)/.test(settings.chat_completion_source === chat_completion_sources.OPENROUTER ? String(model ?? '').replace(/^openai\//, '') : model)
                     ? reasoning_effort_types.none
                     : undefined;
             case reasoning_effort_types.min:
@@ -4006,7 +4006,7 @@ export async function createGenerationParameters(settings, model, type, messages
             delete generate_data.presence_penalty;
             delete generate_data.logit_bias;
             delete generate_data.stop;
-            // SillyBunny: GPT-5.x accepts temperature and top_p only when reasoning effort is none, and upstream also keeps them at any set effort.
+            // SillyBunny: OpenAI accepts temperature and top_p on GPT-5.x only at reasoning effort none. An unset or 'auto' effort keeps them.
             if (![undefined, 'auto', 'none'].includes(generate_data.reasoning_effort)) {
                 delete generate_data.temperature;
                 delete generate_data.top_p;
@@ -4032,16 +4032,10 @@ export async function createGenerationParameters(settings, model, type, messages
         }
     }
 
-    // SillyBunny: Claude Fable and Sonnet 5 reject sampling parameters, including through provider-prefixed proxy model ids.
+    // SillyBunny: Claude Fable, Claude 5 and Opus 4.7 and 4.8 reject sampling parameters, including through provider-prefixed proxy model ids.
     applyClaudeModelParameterConstraints(generate_data, {
         preserveReasoning: [chat_completion_sources.CLAUDE, chat_completion_sources.LINKAPI].includes(settings.chat_completion_source),
     });
-    // SillyBunny: the Claude handler on the server applies the Sonnet 4.5 and Haiku 4.5 rule itself; every other route needs it here.
-    const isClaudeHandlerRoute = settings.chat_completion_source === chat_completion_sources.CLAUDE
-        || (settings.chat_completion_source === chat_completion_sources.LINKAPI && getLinkApiRequestFormat(model) === 'anthropic');
-    if (!isClaudeHandlerRoute) {
-        applyClaude45SamplerExclusion(generate_data);
-    }
     if (isKimiK3Request) {
         applyKimiK3ModelParameterConstraints(generate_data);
     }
@@ -4084,7 +4078,13 @@ export async function createGenerationParameters(settings, model, type, messages
         legacyExclusions,
     });
 
-    applySamplingParameterPolicy(generate_data, samplingContext);
+    const { decisions } = applySamplingParameterPolicy(generate_data, samplingContext);
+
+    // SillyBunny: the Claude source gets the Sonnet 4.5 and Haiku 4.5 rule from its server handler. Every other route needs it here,
+    // because the server pattern misses prefixed and dotted ids. It runs after the policy so that it sees which samplers the user omitted or sent.
+    if (settings.chat_completion_source !== chat_completion_sources.CLAUDE) {
+        applyClaude45SamplerExclusion(generate_data, { decisions });
+    }
 
     return { generate_data, stream, canMultiSwipe };
 }
