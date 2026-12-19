@@ -5037,11 +5037,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | The Author's Note prompt that World Info entries and the persona description are added to. |
 | Divergence reason | Upstream adds to the note by reading its prompt back and writing a longer one. A dry run of the top bar overlaps a real generation, and the second build reads what the first wrote, so the entries went into the prompt twice. |
 | Target seam | `none: permanent hook` (the parts live in `authors-note.js`, and the other two files only hand theirs over). |
-| Adapter shape | `setFloatingPrompt()` stores the note as the base and clears the other parts. The World Info scan calls `setNoteWorldInfo(top, bottom)`, and the persona step calls `setNotePersonaDescription(text, top)`. Each rewrites the whole prompt from the parts. Nothing reads the prompt back. |
+| Adapter shape | `setFloatingPrompt()` stores the note as the base and clears the other parts. The World Info scan calls `setNoteWorldInfo(top, bottom)`, and the persona step calls `setNotePersonaDescription(text, top)`. Each rewrites the whole prompt from the parts. Nothing reads the prompt back. A `SillyBunny:` comment above `noteParts` states the divergence. |
 | Protecting tests | `tests/unit/editors/authors-note-chat-metadata.test.js` (overlapping builds, persona once); `tests/unit/editors/authors-note-persona-prompt.test.js`; `tests/unit/editors/world-info-scan-target.test.js`; `tests/e2e/chat/golden-prompts.e2e.js` (World Info positions, 24 runs). |
-| Validation | 2026-12-16: the two new unit tests fail without the change and pass with it; golden World Info positions 24 of 24, before 22 of 24. |
-| Rollback path | Restore the read-and-write of the note prompt in `checkWorldInfo()` and `addPersonaDescriptionExtensionPrompt()`, and drop the parts. A dry run can then add entries twice again. No stored data changes. |
-| Last reviewed | 2026-12-16, staging merge round 2. |
+| Validation | 2026-12-19 (comment only): `authors-note-chat-metadata`, `authors-note-persona-prompt` and `world-info-scan-target` unit tests; root lint; `npm run check:frontend-budgets`. |
+| Rollback path | Restore the read-and-write of the note prompt in `checkWorldInfo()` and `addPersonaDescriptionExtensionPrompt()`, and drop the parts and their `SillyBunny:` comment. A dry run can then add entries twice again. No stored data changes. |
+| Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Prompt assembly integrator. |
 
 ## Review Checklist
