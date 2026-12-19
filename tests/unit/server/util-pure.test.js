@@ -558,6 +558,7 @@ describe('excludeKeysByYaml', () => {
         expect(obj).toEqual({ b: 2 });
     });
 
+    // SillyBunny: the server also reads a quoted key and a plain list, keys split by commas or line breaks, as the browser does.
     test('should delete a single quoted key', () => {
         const obj = { a: 1, b: 2 };
         excludeKeysByYaml(obj, '"a"');
