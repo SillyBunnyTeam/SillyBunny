@@ -42,6 +42,9 @@ export async function movePartialFileIntoPlace(partialPath, destinationPath) {
 }
 
 /**
+ * Runs `replace` again after each delay of `WINDOWS_RENAME_RETRY_DELAYS_MS` while it fails on Windows with a code of
+ * `WINDOWS_RENAME_RETRY_CODES`, from a rename or from an error that names no `syscall`. Any other error is thrown at
+ * once. When the delays are used up, the error of the last attempt is thrown.
  * @param {() => Promise<void>} replace Atomic replacement that can start again if Windows blocks the rename.
  */
 export async function withWindowsRenameRetry(replace) {
