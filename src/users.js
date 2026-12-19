@@ -1496,11 +1496,14 @@ async function resolveBackupRoot(rootDir) {
 /**
  * Gives the name that a file or an empty folder has inside the backup ZIP.
  * The ignore rules also apply to the cleaned name, so that a file such as `..\secrets.json` cannot appear under the name of an excluded file.
- * @param {string} relativePosixPath Path below the user root, with forward slashes; an empty folder ends in `/`
+ * @param {string} relativePosixPath Path below the user root, with forward slashes
+ * @param {boolean} [directory=false] Whether the entry is an empty folder, whose name then ends in `/`
  * @returns {string | null} The entry name, or null when the file or folder is left out of the backup
  */
-function getBackupEntryName(relativePosixPath) {
-    const name = getZipEntryName(relativePosixPath);
+function getBackupEntryName(relativePosixPath, directory = false) {
+    const cleaned = getZipEntryName(directory ? `${relativePosixPath}/` : relativePosixPath);
+    // getZipEntryName() reads a trailing backslash as the mark of a folder, so a file whose name ends in one would restore as an empty folder without its bytes.
+    const name = directory || !cleaned.endsWith('/') ? cleaned : cleaned.slice(0, -1);
     if (!name) {
         console.warn(`Backup skipped "${relativePosixPath}": no name is left for it inside a ZIP.`);
         return null;
@@ -1527,29 +1530,53 @@ function isTransientBackupPathError(error) {
  * @returns {AsyncGenerator<{ absolutePath: string, entryName: string, size: number, directory?: boolean, mtime?: Date, mode?: number }>} Entries to archive
  */
 async function* walkBackupFiles(resolvedRoot) {
-    // SillyBunny: two files can clean to one ZIP name (`chats/a\..\bar.json` and `chats/bar.json`), and the restore lets the later entry overwrite the earlier one without a message.
-    // A file whose path is already its ZIP name claims the name during the walk. A renamed file waits until the walk ends, and its lstat runs at its turn: it takes only a name that is still free, and a renamed file that is gone or became a link by then takes none.
-    const emittedNames = new Set();
+    // SillyBunny: names on disk can clean to ZIP paths that clash, such as one path twice or a path below a file. The restore then fails or loses an entry, so each ZIP path goes to one entry.
+    // An entry whose path on disk is already its ZIP name claims the path during the walk, so it wins over every renamed entry. A renamed entry waits until the walk ends, and renamed files claim before renamed empty folders because a folder has no bytes to lose. A waiting entry gets a new lstat at its turn, and an entry that is gone, became a link or changed its kind by then takes no path.
+    const claimedFiles = new Set();
+    /** ZIP paths that must stay folders, which are the empty folder entries and every folder above a claimed path. */
+    const claimedFolders = new Set();
     /** @type {Array<{ absolutePath: string, entryName: string, archiveName: string }>} */
     const renamedFiles = [];
+    /** @type {Array<{ absolutePath: string, entryName: string, archiveName: string }>} */
+    const renamedFolders = [];
     /**
-     * @param {string} entryName Path of the file on disk, relative to the root
-     * @param {string} archiveName Cleaned name that the ZIP gets
-     * @returns {boolean} False when an earlier entry already has the name
+     * Gives a ZIP path to one entry and logs a warning for an entry that cannot have its path.
+     * @param {string} entryName Path of the file or folder on disk, relative to the root
+     * @param {string} archiveName Cleaned name that the ZIP gets; the name of a folder ends in `/`
+     * @returns {boolean} False when a file or a folder already has the path, or when a file has the place of a folder above it
      */
-    const claimArchiveName = (entryName, archiveName) => {
-        if (emittedNames.has(archiveName)) {
-            console.warn(`Backup skipped "${entryName}": another file already has the name "${archiveName}" inside the ZIP.`);
+    const claimArchivePath = (entryName, archiveName) => {
+        const directory = archiveName.endsWith('/');
+        const archivePath = directory ? archiveName.slice(0, -1) : archiveName;
+        const foldersAbove = [];
+        for (let end = archivePath.indexOf('/'); end !== -1; end = archivePath.indexOf('/', end + 1)) {
+            foldersAbove.push(archivePath.slice(0, end));
+        }
+        const fileAbove = foldersAbove.find(folder => claimedFiles.has(folder));
+        let clash = '';
+        if (claimedFiles.has(archivePath)) {
+            clash = `another file already has the path "${archivePath}" inside the ZIP`;
+        } else if (claimedFolders.has(archivePath)) {
+            clash = `the path "${archivePath}" inside the ZIP is already a folder`;
+        } else if (fileAbove) {
+            clash = `the path "${archivePath}" inside the ZIP would be below the file "${fileAbove}"`;
+        }
+        if (clash) {
+            console.warn(`Backup skipped "${entryName}": ${clash}.`);
             return false;
         }
-        emittedNames.add(archiveName);
+        (directory ? claimedFolders : claimedFiles).add(archivePath);
+        for (const folder of foldersAbove) {
+            claimedFolders.add(folder);
+        }
         return true;
     };
     /**
-     * @param {string} absolutePath File found by the walk
-     * @returns {Promise<fs.Stats | null>} Its lstat, or null when it vanished, is a symlink or is not a regular file
+     * @param {string} absolutePath File or empty folder found by the walk
+     * @param {boolean} directory Whether the entry is an empty folder
+     * @returns {Promise<fs.Stats | null>} Its lstat, or null when it vanished, is a symlink, or is no longer a regular file (a folder when `directory` is true)
      */
-    const statRegularFile = async (absolutePath) => {
+    const lstatEntry = async (absolutePath, directory) => {
         let stat;
         try {
             stat = await fs.promises.lstat(absolutePath);
@@ -1559,7 +1586,8 @@ async function* walkBackupFiles(resolvedRoot) {
             }
             throw error;
         }
-        return stat.isSymbolicLink() || !stat.isFile() ? null : stat;
+        const sameKind = directory ? stat.isDirectory() : stat.isFile();
+        return stat.isSymbolicLink() || !sameKind ? null : stat;
     };
 
     /**
@@ -1596,9 +1624,13 @@ async function* walkBackupFiles(resolvedRoot) {
         dirents.sort((a, b) => a.name.localeCompare(b.name));
 
         if (dirents.length === 0 && relativePrefix && dirStat) {
-            const directoryName = getBackupEntryName(`${relativePrefix}/`);
-            if (directoryName) {
-                yield { absolutePath: currentDir, entryName: directoryName, size: 0, directory: true, mtime: dirStat.mtime, mode: dirStat.mode };
+            const directoryName = getBackupEntryName(relativePrefix, true);
+            if (directoryName === `${relativePrefix}/`) {
+                if (claimArchivePath(relativePrefix, directoryName)) {
+                    yield { absolutePath: currentDir, entryName: directoryName, size: 0, directory: true, mtime: dirStat.mtime, mode: dirStat.mode };
+                }
+            } else if (directoryName) {
+                renamedFolders.push({ absolutePath: currentDir, entryName: relativePrefix, archiveName: directoryName });
             }
             return;
         }
@@ -1630,8 +1662,8 @@ async function* walkBackupFiles(resolvedRoot) {
                     continue;
                 }
 
-                const stat = await statRegularFile(absolutePath);
-                if (!stat || !claimArchiveName(entryName, archiveName)) {
+                const stat = await lstatEntry(absolutePath, false);
+                if (!stat || !claimArchivePath(entryName, archiveName)) {
                     continue;
                 }
                 yield { absolutePath, entryName: archiveName, size: stat.size };
@@ -1641,9 +1673,15 @@ async function* walkBackupFiles(resolvedRoot) {
 
     yield* walk(resolvedRoot, '');
     for (const file of renamedFiles) {
-        const stat = await statRegularFile(file.absolutePath);
-        if (stat && claimArchiveName(file.entryName, file.archiveName)) {
+        const stat = await lstatEntry(file.absolutePath, false);
+        if (stat && claimArchivePath(file.entryName, file.archiveName)) {
             yield { absolutePath: file.absolutePath, entryName: file.archiveName, size: stat.size };
+        }
+    }
+    for (const folder of renamedFolders) {
+        const stat = await lstatEntry(folder.absolutePath, true);
+        if (stat && claimArchivePath(folder.entryName, folder.archiveName)) {
+            yield { absolutePath: folder.absolutePath, entryName: folder.archiveName, size: 0, directory: true, mtime: stat.mtime, mode: stat.mode };
         }
     }
 }

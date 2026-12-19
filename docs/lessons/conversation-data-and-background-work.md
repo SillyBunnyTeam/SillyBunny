@@ -14,10 +14,10 @@
 - **Why:** An old answer undoes a newer edit, and an edit that goes back to the old value is dropped as a no-op.
 - **Guard:** `tests/unit/conversation/sillybunny-conversation-data.test.js` (`metadata: edits that are made while an earlier patch is out`), `tests/unit/conversation/sillybunny-conversation-folders-data.test.js` (`changes that are made while an earlier request is out`).
 
-## A list that answers after the page learned more
+## An answer that is older than what the page knows
 
-- **Rule:** Give every read of the list the clock value of its request (`ingestList(conversations, askedAt)`), and every chat that the page adds the clock value of that change (`createChat()`). A list drops or adds no conversation or chat that this page made or removed after it asked.
-- **Why:** Answers arrive in another order than the requests. A late list drops a new conversation or chat and cancels its queued reply.
+- **Rule:** Stamp each list read with the clock value of its request (`ingestList(conversations, askedAt)`), and each new chat when `createChat()` adds it and when its create succeeds. Every answer keeps a chat whose create is out (`session.created`), and drops or adds nothing that this page made or removed after it asked.
+- **Why:** Answers arrive out of request order. A late answer drops a new conversation or chat and cancels its queued reply.
 - **Guard:** `tests/unit/conversation/conversation-data-late-list.test.js`, `tests/e2e/conversation/conversation-character-reactions.e2e.js` (an older answer of the list).
 
 ## Retry of a patch
