@@ -64,6 +64,6 @@
 
 ## A parameter-removing rule is scoped to its sources and yields to Send
 
-- **Rule:** Remove a request parameter only for the sources whose own API rejects it, and before `applySamplingParameterPolicy()`, so the user's Send can restore it. Do not match by model name on every source.
-- **Why:** A rule by model name on every source also hits proxies and local models that accept the parameter, and the user cannot turn it off.
-- **Guard:** partial: `tests/chat-completion-sampling-exclusions.test.js` (Send restores a removed value; gpt-5 named models keep their parameters on Custom), `tests/sampling-parameter-policy.test.js` (Send ranks above a built-in rule); a new removing rule is not found.
+- **Rule:** A browser rule that removes a request parameter runs before `applySamplingParameterPolicy()`, or reads its decisions, so Send can restore it. Scope it to sources whose API rejects the parameter, unless proxies forward it unchanged.
+- **Why:** A rule that ignores Send or the source also hits proxies and local models that accept the parameter.
+- **Guard:** partial: `tests/chat-completion-sampling-exclusions.test.js` (Send restores a removed value; the 4.5 rule reads Send and Omit). Send cannot change the server's base rules (GPT-6 dispatch guard, Kimi K3, LinkAPI Grok, native Claude and Gemini no-sampling).
