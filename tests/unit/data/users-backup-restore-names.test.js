@@ -32,6 +32,72 @@ const ODD_FILES = {
     '.\\secrets.json': '{"api_key":"must-exclude-dot-secret"}',
 };
 
+const BACKUP_PATHS = [
+    ['streaming path', undefined],
+    ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],
+];
+
+// Each tree pairs a file with an entry whose cleaned path clashes with it inside the ZIP, once in each sort order on
+// disk, because the walk reaches the two entries in that order. The file and its bytes must survive in both orders.
+const CLASH_TREES = [
+    {
+        clash: 'a renamed empty folder sorts before a file with its path',
+        entries: [{ name: 'chats/x\\..\\y' }, { name: 'chats/y', content: 'real-file' }],
+        skipped: 'chats/x\\..\\y',
+        wanted: 'chats/y',
+        restored: { 'chats/y': 'real-file' },
+    },
+    {
+        clash: 'a renamed empty folder sorts after a file with its path',
+        entries: [{ name: 'chats/a', content: 'real-file' }, { name: 'chats/b\\..\\a' }],
+        skipped: 'chats/b\\..\\a',
+        wanted: 'chats/a',
+        restored: { 'chats/a': 'real-file' },
+    },
+    {
+        clash: 'a renamed file sorts after a folder with files at its path',
+        entries: [{ name: 'chats/foo/a.json', content: 'nested' }, { name: 'chats/foo\\..\\foo', content: 'renamed' }],
+        skipped: 'chats/foo\\..\\foo',
+        wanted: 'chats/foo',
+        restored: { 'chats/foo/a.json': 'nested' },
+    },
+    {
+        clash: 'a renamed file sorts before a folder with files at its path',
+        entries: [{ name: 'chats/a\\..\\foo', content: 'renamed' }, { name: 'chats/foo/a.json', content: 'nested' }],
+        skipped: 'chats/a\\..\\foo',
+        wanted: 'chats/foo',
+        restored: { 'chats/foo/a.json': 'nested' },
+    },
+    {
+        clash: 'a renamed file whose path is below a file sorts after that file',
+        entries: [{ name: 'chats/foo', content: 'real-file' }, { name: 'chats/foo\\bar.json', content: 'renamed' }],
+        skipped: 'chats/foo\\bar.json',
+        wanted: 'chats/foo/bar.json',
+        restored: { 'chats/foo': 'real-file' },
+    },
+    {
+        clash: 'a renamed file whose path is below a file sorts before that file',
+        entries: [{ name: 'chats/a\\..\\foo\\bar.json', content: 'renamed' }, { name: 'chats/foo', content: 'real-file' }],
+        skipped: 'chats/a\\..\\foo\\bar.json',
+        wanted: 'chats/foo/bar.json',
+        restored: { 'chats/foo': 'real-file' },
+    },
+    {
+        clash: 'a renamed file sorts before a renamed empty folder with the same path',
+        entries: [{ name: 'chats/b\\..\\z', content: 'renamed-file' }, { name: 'chats/c\\..\\z' }],
+        skipped: 'chats/c\\..\\z',
+        wanted: 'chats/z',
+        restored: { 'chats/z': 'renamed-file' },
+    },
+    {
+        clash: 'a renamed file sorts after a renamed empty folder with the same path',
+        entries: [{ name: 'chats/a\\..\\z' }, { name: 'chats/b\\..\\z', content: 'renamed-file' }],
+        skipped: 'chats/a\\..\\z',
+        wanted: 'chats/z',
+        restored: { 'chats/z': 'renamed-file' },
+    },
+];
+
 let harness;
 let targetRoot;
 let admin;
@@ -42,6 +108,25 @@ function writeSourceFolder() {
         const filePath = path.join(sourceRoot, ...name.split('/'));
         fs.mkdirSync(path.dirname(filePath), { recursive: true });
         fs.writeFileSync(filePath, content);
+    }
+}
+
+/**
+ * Writes `settings.json` and the given entries into the source account.
+ * @param {{ name: string, content?: string }[]} entries Files, and empty folders where `content` is missing
+ */
+function writeSourceTree(entries) {
+    const sourceRoot = harness.userRoot(SOURCE_HANDLE);
+    fs.mkdirSync(sourceRoot, { recursive: true });
+    fs.writeFileSync(path.join(sourceRoot, 'settings.json'), '{"theme":"bunny"}');
+    for (const { name, content } of entries) {
+        const target = path.join(sourceRoot, ...name.split('/'));
+        if (content === undefined) {
+            fs.mkdirSync(target, { recursive: true });
+        } else {
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, content);
+        }
     }
 }
 
@@ -160,15 +245,46 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
         fs.mkdirSync(path.join(sourceRoot, 'chats', 'foo'), { recursive: true });
         fs.writeFileSync(path.join(sourceRoot, 'chats', 'foo\\..\\foo'), 'file that conflicts with the empty folder');
         fs.writeFileSync(path.join(sourceRoot, 'settings.json'), '{"theme":"bunny"}');
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
 
-        const zipBuffer = await backupSourceFolder(options);
+        try {
+            const zipBuffer = await backupSourceFolder(options);
 
-        const reply = await readReply(await admin.upload('/api/users/import-sillytavern/zip', 'backup.zip', zipBuffer));
+            const reply = await readReply(await admin.upload('/api/users/import-sillytavern/zip', 'backup.zip', zipBuffer));
 
-        expect(reply.status).toBe(200);
-        expect(await listEntryNames(zipBuffer)).toEqual(['chats/foo/', 'settings.json']);
-        expect(fs.statSync(path.join(targetRoot, 'chats', 'foo')).isDirectory()).toBe(true);
+            expect(reply.status).toBe(200);
+            expect(await listEntryNames(zipBuffer)).toEqual(['chats/foo/', 'settings.json']);
+            expect(fs.statSync(path.join(targetRoot, 'chats', 'foo')).isDirectory()).toBe(true);
+            const warnings = warn.mock.calls.map(call => String(call[0]));
+            expect(warnings.some(text => text.includes('"chats/foo\\..\\foo"') && text.includes('"chats/foo"'))).toBe(true);
+        } finally {
+            warn.mockRestore();
+        }
     });
+
+    test.each(CLASH_TREES.flatMap(tree => BACKUP_PATHS.map(([pathLabel, options]) => ({ ...tree, pathLabel, options }))))(
+        'keeps the file and its bytes when $clash, and names the skipped entry: $pathLabel',
+        async ({ entries, skipped, wanted, restored, options }) => {
+            writeSourceTree(entries);
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
+
+            try {
+                const zipBuffer = await backupSourceFolder(options);
+
+                const reply = await readReply(await admin.upload('/api/users/import-sillytavern/zip', 'backup.zip', zipBuffer));
+
+                expect(reply.status).toBe(200);
+                expect(await listEntryNames(zipBuffer)).toEqual([...Object.keys(restored), 'settings.json'].sort());
+                for (const [name, content] of Object.entries(restored)) {
+                    expect(fs.readFileSync(path.join(targetRoot, ...name.split('/')), 'utf8')).toBe(content);
+                }
+                const warnings = warn.mock.calls.map(call => String(call[0]));
+                expect(warnings.some(text => text.includes(`"${skipped}"`) && text.includes(`"${wanted}"`))).toBe(true);
+            } finally {
+                warn.mockRestore();
+            }
+        },
+    );
 
     test.each([
         ['streaming path', undefined],
