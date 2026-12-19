@@ -295,8 +295,10 @@ read_data_root() {
     local value=''
 
     if [[ -f "$config" ]]; then
-        value="$(sed -n 's/^dataRoot:[[:space:]]*//p' "$config" | head -n 1)"
-        value="${value%%#*}"
+        # YAML starts a comment only at a # after whitespace. A config.yaml can start with a UTF-8 byte order mark.
+        value="$(sed -n -e "1s/^$(printf '\357\273\277')//" -e 's/^dataRoot:[[:space:]]*//p' "$config" | head -n 1)"
+        value="${value%%[[:space:]]#*}"
+        [[ "$value" != '#'* ]] || value=''
         value="${value%$'\r'}"
         value="$(printf '%s' "$value" | sed -e 's/[[:space:]]*$//' -e "s/^[\"']//" -e "s/[\"']\$//")"
     fi

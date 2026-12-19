@@ -145,6 +145,19 @@ const excludeCases = [
     { name: 'a folder inside the default folder', value: './data/accounts', line: null },
 ];
 
+/**
+ * dataRoot values that the installers must read as the server's YAML parser does. `folder` holds the data in the old
+ * install, and `line` is the line that the migration adds to `.git/info/exclude`.
+ * @type {{name: string, config: string, folder: string, line: string}[]}
+ */
+const dataRootParseCases = [
+    { name: 'a # inside the folder name', config: 'dataRoot: ./my#data\n', folder: 'my#data', line: '/my#data/' },
+    { name: 'a folder name that starts with #', config: 'dataRoot: ./#data\n', folder: '#data', line: '/#data/' },
+    { name: 'a comment after the folder name', config: 'dataRoot: ./mydata # the user keeps this\n', folder: 'mydata', line: '/mydata/' },
+    { name: 'a byte order mark before dataRoot on the first line', config: '\uFEFFdataRoot: ./mydata\n', folder: 'mydata', line: '/mydata/' },
+    { name: 'a non-ASCII folder name, written as UTF-8', config: 'dataRoot: ./données\n', folder: 'données', line: '/données/' },
+];
+
 /** The one line that the installer prints when it changes `cors.origin`. */
 const CORS_LOG_LINE = /^\[SillyBunny\] .*cors\.origin.*\["null"\].*\[\]/;
 
@@ -602,6 +615,18 @@ describePosix('install.sh against a fixture repository', () => {
             expect(git(target, 'status', '--porcelain')).toBe('');
         });
 
+        test.each(dataRootParseCases)('$name: the data is copied and excluded', ({ config, folder, line }) => {
+            runs += 1;
+            const oldDir = makeOldInstall(`old-parse-${runs}`, config);
+            writeFile(path.join(oldDir, folder, 'default-user', 'settings.json'), '{}\n');
+            const target = path.join(workDir, `migrated-parse-${runs}`);
+            const { status } = runInstaller(['--dir', target, '--migrate-from', oldDir, '--no-start']);
+            expect(status).toBe(0);
+            expect(existsSync(path.join(target, folder, 'default-user', 'settings.json'))).toBe(true);
+            expect(patternsOf(path.join(target, '.git', 'info', 'exclude'))).toEqual([line]);
+            expect(git(target, 'status', '--porcelain')).toBe('');
+        });
+
         test('self-update and Auto-Stash both see a clean tree', () => {
             const { target } = migrateDataRoot('./mydata');
             expect(git(target, 'status', '--porcelain', '--untracked-files=normal')).toBe('');
@@ -920,6 +945,14 @@ describePowerShell('Install-SillyBunny.ps1 -MigrateFrom config fixes', () => {
         const { status, target, exclude } = migrate(`dataRoot: ${value}\n`);
         expect(status).toBe(0);
         expect(patternsOf(exclude)).toEqual(line === null ? [] : [line]);
+        expect(git(target, 'status', '--porcelain')).toBe('');
+    });
+
+    test.each(dataRootParseCases)('data root: $name: the data is copied and excluded', ({ config, folder, line }) => {
+        const { status, target, exclude } = migrate(config, { folder });
+        expect(status).toBe(0);
+        expect(existsSync(path.join(target, folder, 'default-user', 'settings.json'))).toBe(true);
+        expect(patternsOf(exclude)).toEqual([line]);
         expect(git(target, 'status', '--porcelain')).toBe('');
     });
 

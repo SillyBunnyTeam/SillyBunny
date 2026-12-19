@@ -282,7 +282,9 @@ function Install-SillyBunny {
         $config = Join-Path $Path 'config.yaml'
         $value = ''
         if (Test-Path -LiteralPath $config -PathType Leaf) {
-            $line = Get-Content -LiteralPath $config | Where-Object { $_ -match '^dataRoot:' } | Select-Object -First 1
+            # Windows PowerShell 5.1 reads a file that has no byte order mark in the ANSI code page. A non-ASCII
+            # path then changes.
+            $line = Get-Content -LiteralPath $config -Encoding UTF8 | Where-Object { $_ -match '^dataRoot:' } | Select-Object -First 1
             if ($line) {
                 $value = ($line -replace '^dataRoot:\s*', '' -replace '\s+#.*$', '').Trim().Trim('"', "'")
             }
