@@ -75,7 +75,7 @@ function allCheckouts(wf) {
 
 describe('nightly workflow', () => {
     test('pins every action to a full commit SHA, and every local workflow it calls exists', () => {
-        const references = [source, shardsSource].flatMap(text => [...text.matchAll(/^\s*(?:- )?uses:\s*([^\s#]+)/gm)].map(match => match[1]));
+        const references = [source, shardsSource, readWorkflow('android-unit.yml')].flatMap(text => [...text.matchAll(/^\s*(?:- )?uses:\s*([^\s#]+)/gm)].map(match => match[1]));
         const local = references.filter(reference => reference.startsWith('./'));
         const remote = references.filter(reference => !reference.startsWith('./'));
 
@@ -231,6 +231,13 @@ describe('nightly workflow', () => {
         expect(reportRun).toContain('check_group android \'android / Result\'');
     });
 
+    test('reports the Firefox shards and the Android unit tests as blocking legs', () => {
+        const reportRun = workflow.jobs.report.steps.find(step => step.run?.includes('statuses/')).run;
+        expect(reportRun).toContain('check_group firefox \'E2E firefox \'');
+        expect(reportRun).toContain('check_group \'android unit tests\' \'Android unit tests\'');
+        expect(reportRun).not.toContain('does not affect the result');
+    });
+
     test('keeps launcher flags off the unit-test step in checks', () => {
         // tests/server-supervisor.test.js asserts these are unset, so job-level env would fail every nightly.
         const checks = workflow.jobs.checks;
@@ -251,6 +258,15 @@ describe('nightly workflow', () => {
             .filter(([, job]) => job['continue-on-error'] !== undefined)
             .map(([name, job]) => [name, job['continue-on-error']]);
         expect(nonBlocking).toEqual([['e2e-coverage-report', true]]);
+    });
+
+    test('fails a shard that holds a flaky test, in every leg that runs Playwright for the result', () => {
+        for (const name of ['e2e-smoke', 'e2e-browsers', 'e2e-foundation']) {
+            expect({ name, flaky: workflow.jobs[name].env.SILLYBUNNY_FAIL_ON_FLAKY_TESTS }).toEqual({ name, flaky: '1' });
+        }
+        expect(workflow.jobs['e2e-chromium'].with['fail-on-flaky']).toBe(true);
+        // The coverage run only reports reach and never decides the result.
+        expect(workflow.jobs['e2e-chromium-coverage'].with['fail-on-flaky']).toBeUndefined();
     });
 
     test('runs a missing test harness as a failure instead of skipping the job', () => {
@@ -385,6 +401,11 @@ describe('nightly workflow', () => {
 describe('reusable Chromium shard workflow', () => {
     const job = shardsWorkflow.jobs.shard;
     const runStep = job.steps.find(step => step.name === 'Run Chromium e2e shard');
+
+    test('fails a shard on a flaky test only when the caller asks for it', () => {
+        expect(shardsWorkflow.on.workflow_call.inputs['fail-on-flaky']).toMatchObject({ type: 'boolean', default: false });
+        expect(runStep.env.SILLYBUNNY_FAIL_ON_FLAKY_TESTS).toBe('${{ inputs.fail-on-flaky && \'1\' || \'\' }}');
+    });
 
     test('uses managed servers on the runner instead of a server that runs already', () => {
         expect(shardsSource).not.toContain('SILLYBUNNY_TEST_BASE_URL');
