@@ -359,22 +359,25 @@ describe('upstream provider request integration', () => {
         expect(overrides.custom_include_headers).toBe('X-Character: {{char}}');
     });
 
-    test('a Custom profile forwards the generated exclusions without overriding Send', async () => {
+    test.each([
+        ['custom', 'custom:__unsaved__:custom-model'],
+        ['koboldcpp', 'koboldcpp:custom-model'],
+    ])('a %s profile forwards the generated exclusions without overriding Send', async (source, target) => {
         const runtime = configureRuntime({
             model_sampling_policies: {
                 version: samplingParameterPolicy.POLICY_SCHEMA_VERSION,
-                targets: { 'custom:__unsaved__:custom-model': { parameters: { temperature: 'include' } } },
+                targets: { [target]: { parameters: { temperature: 'include' } } },
             },
         });
         const overrides = {
             messages: [{ role: 'user', content: 'Hello' }],
             model: 'custom-model',
-            chat_completion_source: 'custom',
+            chat_completion_source: source,
             custom_exclude_body: '- temperature\n- {{char}}',
         };
         const result = await runtime.service.presetToGeneratePayload({}, {}, overrides);
         expect(result.temperature).toBe(1);
-        expect(result.custom_exclude_body).toBe('["Character"]');
+        expect(result[`${source}_exclude_body`]).toBe('["Character"]');
         expect(overrides.custom_exclude_body).toBe('- temperature\n- {{char}}');
     });
 
