@@ -10,6 +10,7 @@ import { ADMIN, DISABLED_MEMBER, MEMBER, OPEN_MEMBER, readReply, startAccountSer
 const harness = await startAccountServer({ config: { 'rateLimiting.accountsLoginMaxAttempts': 0 } });
 const { conversationIndex } = await import('../../../src/conversation-index.js');
 const { createConversation, listConversations } = await import('../../../src/conversation-store.js');
+const { triggerAutoSave } = await import('../../../src/endpoints/settings.js');
 
 // Creating an account copies its default content, which can pass the default Jest timeout on a busy machine.
 jest.setTimeout(30000);
@@ -228,25 +229,36 @@ describe('POST /api/users/create', () => {
         expect(await harness.account(MEMBER.handle)).toEqual(before);
     });
 
-    // A handle names a folder in the data root, and a file system holds at most 255 bytes in a name. The limit applies to the slug that is stored.
+    // A handle names a folder in the data root and is part of each settings backup name, `settings_<handle>_<YYYYMMDD-HHMMSS>.json`,
+    // which is 30 characters longer. A file system holds at most 255 bytes in a name, so the limit is 225. It applies to the slug that is stored.
     test.each([
-        ['letters at the limit', 'a'.repeat(255), 'a'.repeat(255)],
-        ['upper case and punctuation that slugify removes, at the limit', `${'A'.repeat(255)}!!!`, 'a'.repeat(255)],
-        ['accents that slugify folds to one letter each, at the limit', 'é'.repeat(255), 'e'.repeat(255)],
+        ['letters at the limit', 'a'.repeat(225), 'a'.repeat(225)],
+        ['upper case and punctuation that slugify removes, at the limit', `${'A'.repeat(225)}!!!`, 'a'.repeat(225)],
+        ['accents that slugify folds to one letter each, at the limit', 'é'.repeat(225), 'e'.repeat(225)],
         ['letters, digits and dashes', 'room-101-b', 'room-101-b'],
-    ])('accepts a handle of %s', async (_title, input, slug) => {
+    ])('accepts a handle of %s, and backs up the settings of the account', async (_title, input, slug) => {
         const reply = await readReply(await admin.post('/api/users/create', { handle: input, name: 'Long Handle' }));
+        // The autosave is throttled, and fake timers keep its ten-minute window from holding the test process open.
+        jest.useFakeTimers();
+        try {
+            triggerAutoSave(slug);
+        } finally {
+            jest.useRealTimers();
+        }
 
         expect(reply).toEqual({ status: 200, body: { handle: slug } });
         expect(await harness.account(slug)).toMatchObject({ handle: slug });
-        expect(fs.existsSync(path.join(harness.userRoot(slug), 'settings.json'))).toBe(true);
+        const settings = fs.readFileSync(path.join(harness.userRoot(slug), 'settings.json'), 'utf8');
+        const backups = harness.users.getUserDirectories(slug).backups;
+        expect(fs.readdirSync(backups).map(name => fs.readFileSync(path.join(backups, name), 'utf8'))).toEqual([settings]);
     });
 
     test.each([
-        ['one letter over the limit', 'a'.repeat(256)],
+        ['one letter over the limit', 'a'.repeat(226)],
+        ['255 letters, which fit a folder name but not a settings backup name', 'a'.repeat(255)],
         ['300 letters', 'a'.repeat(300)],
-        ['a short text whose slug is over the limit (each ae is two letters)', 'æ'.repeat(128)],
-        ['punctuation that slugify keeps as hyphens between letters, over the limit', `${'a-'.repeat(127)}ab`],
+        ['a short text whose slug is over the limit (each ae is two letters)', 'æ'.repeat(113)],
+        ['punctuation that slugify keeps as hyphens between letters, over the limit', `${'a-'.repeat(112)}ab`],
     ])('answers 400 to a handle of %s and stores no account', async (_title, input) => {
         const before = (await harness.users.getAllUserHandles()).sort();
 
