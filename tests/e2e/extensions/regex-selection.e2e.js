@@ -266,8 +266,8 @@ inEngines(() => {
             const chosenName = page => page.locator('#regex_presets').evaluate(select => select.selectedOptions[0]?.textContent.trim());
             const savedPresets = page => page.evaluate(async () => (await import('./scripts/extensions.js')).extension_settings.regex_presets.map(({ id, isSelected }) => ({ id, isSelected })));
 
-            async function openManage(page) {
-                await page.evaluate(async () => {
+            async function openManage(page, { preload = true } = {}) {
+                if (preload) await page.evaluate(async () => {
                     await import('./scripts/sillybunny-manage/manage-window.js');
                     await import('./scripts/sillybunny-manage/adapters/regex-presets.js');
                     await import('./scripts/sillybunny-manage/run-action.js');
@@ -286,6 +286,12 @@ inEngines(() => {
                 await windowRows(page).filter({ hasText: 'Fancy' }).click({ modifiers: ['ControlOrMeta'], position: { x: 200, y: 10 } });
                 await expect(page.locator('.sb-manage-window__selection-bar [data-action-id]')).toHaveCount(1);
                 await expect(page.locator('[data-action-id="delete"]')).toBeVisible();
+            });
+
+            test('the first Shift+click selects the range from the active regex preset on a cold page', async ({ page }) => {
+                await openManage(page, { preload: false });
+                await windowRows(page).filter({ hasText: 'Gritty' }).click({ modifiers: ['Shift'], position: { x: 200, y: 10 } });
+                await expect(page.locator('.sb-dialog__selection-title')).toHaveText('3 selected');
             });
 
             test('Delete asks once with the count, and the select and the settings lose the presets', async ({ page }) => {

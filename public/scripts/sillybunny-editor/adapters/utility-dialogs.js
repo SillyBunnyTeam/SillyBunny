@@ -391,12 +391,43 @@ export function armRegexSelection(container) {
     bulkEdit.after(button);
 
     let loading = null;
+    let selection = null;
+    let pressAnchorRow = null;
+    const rowSelector = '.regex-script-label';
+    const rows = () => [...container.querySelectorAll(rowSelector)];
+    const rowFrom = target => target instanceof Element ? target.closest(rowSelector) : null;
+    const outsideAnchorRow = () => {
+        const focused = rowFrom(document.activeElement);
+        return focused
+            ?? rows().find(row => row.getAttribute('tabindex') === '0' || row.querySelector('[tabindex="0"]'))
+            ?? rows().find(row => row.getAttribute('aria-current') === 'true' || row.classList.contains('is-selected'));
+    };
     /** The mode, built once; a module that failed to load is reported and tried again at the next press. */
     const load = () => {
         loading ??= importOrReport(import('../../extensions/regex/sillybunny-selection.js'), 'the regex script selection')
-            .then(module => module?.createRegexSelection({ container, trigger: button }) ?? (loading = null));
+            .then(module => {
+                selection = module?.createRegexSelection({ container, trigger: button }) ?? null;
+                return selection ?? (loading = null);
+            });
         return loading;
     };
+    container.addEventListener('pointerdown', event => {
+        pressAnchorRow = event.shiftKey ? outsideAnchorRow() : null;
+    }, true);
+    container.addEventListener('click', event => {
+        if (selection || !event.shiftKey || event.altKey || event.button !== 0 || !(event.target instanceof Element)
+            || event.target.closest('a[href]')) {
+            pressAnchorRow = null;
+            return;
+        }
+        const row = rowFrom(event.target);
+        if (!row) return;
+        const anchor = pressAnchorRow ?? outsideAnchorRow();
+        pressAnchorRow = null;
+        event.preventDefault();
+        event.stopPropagation();
+        void load().then(mode => mode?.enterRange(row, anchor));
+    }, true);
     button.addEventListener('click', async () => (await load())?.enter(button));
     if (typeof IntersectionObserver === 'function') {
         const visibility = new IntersectionObserver(entries => {

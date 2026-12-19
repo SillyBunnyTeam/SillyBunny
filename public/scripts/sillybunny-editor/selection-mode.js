@@ -119,7 +119,7 @@ function rowMenuTrigger(row, selector) {
  * A list whose rows have no menu leaves it out, and the same three gestures start selection with that row (DESIGN.md, Selection Mode).
  * @param {(keys: string[]) => void|null} [options.onChange=null]
  * @param {() => void|null} [options.onExit=null]
- * @returns {{ enter: (initialKey?: string, trigger?: HTMLElement) => void, exit: () => void, toggle: (key: string) => void,
+ * @returns {{ enter: (initialKey?: string, trigger?: HTMLElement) => void, enterRange: (key: string, anchor?: string|null, trigger?: HTMLElement) => void, exit: () => void, toggle: (key: string) => void,
  * select: (keys: Iterable<string>) => void, clear: () => void, selectAll: () => void,
  * setBusy: (busy: boolean, actionId?: string|null) => void,
  * menuItem: (row: HTMLElement) => { label: string, icon: string, onSelect: () => void }|null,
@@ -459,6 +459,14 @@ export function createSelectionMode({
         start({ initialKey, trigger });
     }
 
+    function enterRange(key, anchor = null, trigger = null) {
+        const target = normalizeKey(key);
+        const origin = normalizeKey(anchor);
+        if (active || !canEnter() || !canSelect(target)) return;
+        const keys = origin === null ? [target] : keysBetween(origin, target) ?? [target];
+        start({ keys, anchor: origin !== null && keys.includes(origin) ? origin : target, trigger });
+    }
+
     function exit({ restoreFocus = true, notify = true } = {}) {
         if (!active) {
             return;
@@ -693,7 +701,7 @@ export function createSelectionMode({
     function outsideAnchorKey() {
         const focused = rowFrom(document.activeElement);
         const anchorRow = focused
-            ?? rows().find(row => row.getAttribute('tabindex') === '0')
+            ?? rows().find(row => row.getAttribute('tabindex') === '0' || row.querySelector('[tabindex="0"]'))
             ?? rows().find(row => row.getAttribute('aria-current') === 'true' || row.classList.contains('is-selected'));
         return anchorRow ? keyFromRow(anchorRow) : null;
     }
@@ -983,6 +991,7 @@ export function createSelectionMode({
 
     return {
         enter,
+        enterRange,
         exit,
         toggle,
         select,

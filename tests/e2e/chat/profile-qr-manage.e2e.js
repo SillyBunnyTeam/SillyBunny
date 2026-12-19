@@ -95,9 +95,9 @@ async function preload(page, adapter) {
     }, adapter);
 }
 
-async function openProfiles(page) {
+async function openProfiles(page, { preloadModules = true } = {}) {
     await openPage(page, 'left:connections');
-    await preload(page, 'connection-profiles');
+    if (preloadModules) await preload(page, 'connection-profiles');
     await page.locator('.sb-connections-panel .ds-profile-row .ds-select-row__trigger').click();
     const items = page.locator('.sb-picker__footer-item:visible');
     await expect(items.last()).toHaveText('Manage Profiles');
@@ -105,14 +105,14 @@ async function openProfiles(page) {
     await expect(rows(page).first()).toBeVisible();
 }
 
-async function openSets(page) {
+async function openSets(page, { preloadModules = true } = {}) {
     await openPage(page, 'right:extensions');
     const section = page.locator('#qr_container');
     if (!await section.isVisible()) {
         await page.locator('[data-sb-subpage-row="qr_container"]').click();
         await section.waitFor({ state: 'visible' });
     }
-    await preload(page, 'quick-reply-sets');
+    if (preloadModules) await preload(page, 'quick-reply-sets');
     await page.locator('[data-sb-editor-field="qr-set"] .ds-select-row__trigger').click();
     const items = page.locator('.sb-picker__footer-item:visible');
     await expect(items.last()).toHaveText('Manage Quick Reply Sets');
@@ -139,6 +139,20 @@ inEngines(() => {
                 await page.locator('.sb-connections-panel .ds-profile-row .ds-select-row__menu').click();
                 await expect(page.getByRole('menuitem', { name: 'Delete…' })).toBeVisible();
                 await expect(page.getByRole('menuitem', { name: /Delete All/ })).toHaveCount(0);
+            });
+
+            test('the first Shift+click selects a range from the active profile on a cold page', async ({ page }) => {
+                await boot(page);
+                await openProfiles(page, { preloadModules: false });
+                await row(page, 'Ephemera').click({ ...pressAt, modifiers: ['Shift'] });
+                await expect(page.locator('.sb-dialog__selection-title')).toHaveText('3 selected');
+            });
+
+            test('the first Shift+click selects a range in Quick Reply Sets on a cold page', async ({ page }) => {
+                await boot(page);
+                await openSets(page, { preloadModules: false });
+                await row(page, 'Delta Set').click({ ...pressAt, modifiers: ['Shift'] });
+                await expect(page.locator('.sb-dialog__selection-title')).toHaveText('4 selected');
             });
 
             test('Ctrl+click and Shift+click take three of five, Cancel changes nothing, and Delete removes them and redraws the drop-down', async ({ page }) => {

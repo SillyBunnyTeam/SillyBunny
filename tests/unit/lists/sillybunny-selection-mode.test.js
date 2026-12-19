@@ -1592,6 +1592,16 @@ describe('selection mode ranges from outside the mode', () => {
         expect(event.defaultPrevented).toBe(true);
     });
 
+    test('enterRange starts from a captured anchor without moving it', () => {
+        const { selection, rows } = makeListOf(ordered);
+
+        selection.enterRange('d', 'a', rows[3]);
+
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c', 'd']);
+        clickOn(rows[2], { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c', 'd']);
+    });
+
     test('the range runs upward too', () => {
         const { selection, rows } = makeListOf(ordered);
         rows[3].focus();
@@ -1609,6 +1619,18 @@ describe('selection mode ranges from outside the mode', () => {
         clickOn(rows[4], { shiftKey: true });
 
         expect(selection.selectedKeys).toEqual(['c', 'd', 'e']);
+    });
+
+    test('with no focused row the anchor is the row containing the list Tab stop', () => {
+        const { selection, rows } = makeListOf(['a', 'b', 'c', 'd', 'e']);
+        rows[0].tabIndex = -1;
+        const grip = document.createElement('button');
+        grip.tabIndex = 0;
+        rows[0].append(grip);
+
+        clickOn(rows[3], { shiftKey: true });
+
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c', 'd']);
     });
 
     test.each([['aria-current', row => row.setAttribute('aria-current', 'true')], ['is-selected', row => row.classList.add('is-selected')]])('with no Tab stop the open row (%s) is the anchor', (_name, mark) => {

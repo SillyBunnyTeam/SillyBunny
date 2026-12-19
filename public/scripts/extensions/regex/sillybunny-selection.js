@@ -35,7 +35,7 @@ function canMoveToScoped() {
  * @param {object} options
  * @param {HTMLElement} options.container The extension's `.regex_settings` block, which holds the three lists and the hidden Bulk Edit controls.
  * @param {HTMLElement} options.trigger The Select button, which takes the focus back when a finished action ends the mode.
- * @returns {{ enter: (source?: HTMLElement) => void, destroy: () => void }}
+ * @returns {{ enter: (source?: HTMLElement) => void, enterRange: (row: HTMLElement, anchor?: HTMLElement|null) => void, destroy: () => void }}
  */
 export function createRegexSelection({ container, trigger }) {
     const content = container.querySelector('.inline-drawer-content') ?? container;
@@ -133,6 +133,7 @@ export function createRegexSelection({ container, trigger }) {
 
     return {
         enter: source => selection.enter(null, source),
+        enterRange: (row, anchor = null) => selection.enterRange(row.id, anchor?.id ?? null, row),
         destroy() {
             window.removeEventListener(RENDERED_EVENT, onRendered);
             selection.destroy();

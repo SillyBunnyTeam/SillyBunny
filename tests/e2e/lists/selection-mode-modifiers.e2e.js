@@ -179,6 +179,15 @@ inEngines(() => {
             await expectModifierSelection(page, { root: editor, rows, opened: editor.locator('.sb-wi-entry') });
             await expect(editor).toHaveAttribute('data-selection-mode', 'false');
         });
+
+        test('the first Shift+click in World Info takes a range from the list Tab stop', async ({ page }) => {
+            const { editor, rows } = await openBook(page);
+
+            await rows.nth(3).click({ modifiers: ['Shift'], ...PRESS_AT });
+
+            await expect(editor).toHaveAttribute('data-selection-mode', 'true');
+            expect(await checkedPositions(rows)).toEqual([0, 1, 2, 3]);
+        });
     });
 
     test.describe('on a phone', () => {

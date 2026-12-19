@@ -106,6 +106,18 @@ async function chooseFromMenu(page, frame, name) {
     await page.getByRole('menuitem', { name, exact: true }).click();
 }
 
+inEngines(() => {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        test(`Chat History at ${viewport.width}px: first Shift+click skips the open chat`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await prepareChat(page);
+            const frame = await openHistory(page, viewport.width);
+            await rowsOf(frame).nth(3).click({ modifiers: ['Shift'] });
+            await expect(selectionTitle(frame)).toHaveText('3 selected');
+        });
+    }
+});
+
 /** The files of a downloaded ZIP, each with its text, read by the library that the page ships. */
 async function readZip(page, download) {
     const bytes = [...readFileSync(await download.path())];

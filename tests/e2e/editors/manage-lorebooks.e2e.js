@@ -61,11 +61,11 @@ const alert = page => page.locator('dialog.popup.sb-popup-destructive-confirm:vi
 /** A press away from the controls at the ends of a row. */
 const pressAt = { position: { x: 200, y: 10 } };
 
-async function openManage(page) {
+async function openManage(page, { preload = true } = {}) {
     await openPage(page, 'characters:world-info');
     // The window and its adapter load on first use, one module after another. Twelve pages that start cold on one server take
     // longer than an expectation waits for that chain, and the loading is not what these tests check, so it is done first.
-    await page.evaluate(async () => {
+    if (preload) await page.evaluate(async () => {
         await import('./scripts/sillybunny-manage/manage-window.js');
         await import('./scripts/sillybunny-manage/adapters/lorebooks.js');
         await import('./scripts/sillybunny-manage/run-action.js');
@@ -90,6 +90,12 @@ inEngines(() => {
                 await expect(page.locator('.sb-dialog-host[open] .sb-dialog__title')).toHaveText('Worlds/Lorebooks');
                 await expect(rows(page)).toHaveText(NAMES);
                 await expect(page.locator('.sb-picker:visible, .sb-picker-sheet:visible')).toHaveCount(0);
+            });
+
+            test('the first Shift+click takes the range from the current book on a cold page', async ({ page }) => {
+                await openManage(page, { preload: false });
+                await row(page, 'Dossier').click({ ...pressAt, modifiers: ['Shift'] });
+                await expect(page.locator('.sb-dialog__selection-title')).toHaveText('4 selected');
             });
 
             test('Ctrl+click and Shift+click take three of five, Cancel sends no request, and Delete sends one for each', async ({ page }) => {

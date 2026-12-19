@@ -66,11 +66,11 @@ const presetRow = (page, heading) => page.locator('[data-sb-panel="prompting"] [
     has: page.locator('.ds-row-label', { hasText: heading ?? /^Preset$/ }),
 });
 
-async function openManage(page, rowLocator, footerLabel) {
+async function openManage(page, rowLocator, footerLabel, { preload = true } = {}) {
     await openPage(page, 'left:prompting');
     // The window and its adapter load on first use, one module after another. Cold pages on one server take longer than an
     // expectation waits for that chain, and the loading is not what these tests check, so it is done first.
-    await page.evaluate(async () => {
+    if (preload) await page.evaluate(async () => {
         await import('./scripts/sillybunny-manage/manage-window.js');
         await import('./scripts/sillybunny-manage/adapters/presets.js');
         await import('./scripts/sillybunny-manage/run-action.js');
@@ -103,6 +103,13 @@ inEngines(() => {
                 await row(page, 'Atlas').click({ ...pressAt, modifiers: ['ControlOrMeta'] });
                 await expect(page.locator('.sb-manage-window__selection-bar [data-action-id]')).toHaveCount(1);
                 await expect(page.locator('[data-action-id="delete"]')).toBeVisible();
+            });
+
+            test('the first Shift+click selects the range from the active preset on a cold page', async ({ page }) => {
+                await boot(page, 'openai');
+                await openManage(page, presetRow(page), 'Manage Presets', { preload: false });
+                await row(page, 'Dossier').click({ ...pressAt, modifiers: ['Shift'] });
+                await expect(page.locator('.sb-dialog__selection-title')).toHaveText('5 selected');
             });
 
             test('Ctrl+click and Shift+click take three of six, Cancel sends no request, and Delete sends one for each', async ({ page }) => {
