@@ -34,6 +34,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 ## Active Entries
 
+### `src/endpoints/image-metadata.js` - atomic index replacement on Windows
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/image-metadata.js` [`writeMetadataIndex()`] |
+| Area | Background image metadata and folder assignments. |
+| Divergence reason | A scanner can briefly block a rename on Windows. The background queue has already removed the batch, so a failed replacement loses its hashes until another listing. |
+| Target seam | `withWindowsRenameRetry()` in `src/import-partial-files.js`. |
+| Adapter shape | Wrap only `writeFileAtomic()` inside the index lock. Each retry uses the same serialised index without decoding images again. Propagate the last error. |
+| Protecting tests | `tests/unit/data/image-metadata-windows-retry.test.js` (temporary and persistent rename failures); `tests/unit/data/image-metadata-concurrent-writes.test.js` (folder and hash merges). |
+| Validation | 2026-12-19: metadata and ZIP import unit tests on Linux with simulated Windows rename failures for metadata. |
+| Rollback path | Restore the direct atomic write and remove the retry import. Keep the index lock and the ZIP import retries. No data migration is needed. |
+| Last reviewed | 2026-12-19, metadata retry regression tests. |
+| Owner | Chat and media integrator. |
+
 ### `public/script.js`, `public/scripts/reasoning.js`, and `public/index.html` - mobile inline message edit framing and Android Back dismissal
 
 | Field | Value |

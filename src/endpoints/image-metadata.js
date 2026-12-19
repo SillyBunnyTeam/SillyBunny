@@ -13,6 +13,7 @@ import express from 'express';
 import { getConfigValue, isPathUnderParent, uuidv4 } from '../util.js';
 import { createFileStamp, isFileStampCurrent } from '../file-stamp.js'; // SillyBunny: the metadata index cache validates against a file stamp
 import { lockFileAsync } from '../file-lock.js'; // SillyBunny: writers of the metadata index take its lock
+import { withWindowsRenameRetry } from '../import-partial-files.js'; // SillyBunny: a scanner can briefly block index replacement
 
 export const METADATA_FILE = 'image-metadata.json';
 // SillyBunny: cap intermediate bitmap size before average color sampling to avoid holding 4K RGBA buffers.
@@ -360,7 +361,8 @@ export async function writeMetadataIndex(userDataRoot, metadata) {
     const indexPath = path.join(userDataRoot, METADATA_FILE);
     const jsonString = JSON.stringify(metadata, null, 4);
     metadataIndexCache.delete(indexPath);
-    await writeFileAtomic(indexPath, jsonString, 'utf8');
+    // SillyBunny: retry under the index lock so a blocked rename does not discard the generated batch.
+    await withWindowsRenameRetry(() => writeFileAtomic(indexPath, jsonString, 'utf8'));
     metadataIndexCache.delete(indexPath);
 }
 

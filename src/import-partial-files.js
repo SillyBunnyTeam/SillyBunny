@@ -38,12 +38,21 @@ export async function movePartialFileIntoPlace(partialPath, destinationPath) {
         }
     }
 
+    await withWindowsRenameRetry(() => fsPromises.rename(partialPath, destinationPath));
+}
+
+/**
+ * @param {() => Promise<void>} replace Atomic replacement that can start again if Windows blocks the rename.
+ */
+export async function withWindowsRenameRetry(replace) {
     for (let attempt = 0; ; attempt++) {
         try {
-            await fsPromises.rename(partialPath, destinationPath);
+            await replace();
             return;
         } catch (error) {
-            const retryable = process.platform === 'win32' && WINDOWS_RENAME_RETRY_CODES.has(error?.code);
+            const retryable = process.platform === 'win32'
+                && WINDOWS_RENAME_RETRY_CODES.has(error?.code)
+                && (!error.syscall || error.syscall === 'rename');
             if (!retryable || attempt >= WINDOWS_RENAME_RETRY_DELAYS_MS.length) {
                 throw error;
             }
