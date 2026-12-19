@@ -46,7 +46,7 @@ function getBuiltInExtensionEntries() {
         if (!directory.isDirectory() || !existsSync(manifestFile)) continue;
         const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
         if (manifest.js && manifest.bundled_opt_in !== true) {
-            entries.push(path.relative(publicRoot, path.join(extensionsRoot, directory.name, manifest.js)));
+            entries.push(path.relative(publicRoot, path.join(extensionsRoot, directory.name, manifest.js)).split(path.sep).join('/'));
         }
     }
     return entries.sort();
