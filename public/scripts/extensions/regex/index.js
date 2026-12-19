@@ -1988,6 +1988,7 @@ export async function init() {
         }
         saveSettingsDebounced();
         await loadRegexScripts();
+        // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
         await reloadChatIfOpen();
     });
 
@@ -2040,6 +2041,7 @@ export async function init() {
                 saveSettingsDebounced();
 
                 console.debug(`Regex scripts in ${selector} reordered`);
+                // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
                 await reloadChatIfOpen();
                 await loadRegexScripts();
             },
@@ -2067,6 +2069,7 @@ export async function init() {
         }
 
         saveSettingsDebounced();
+        // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
         reloadChatIfOpen();
     });
 
@@ -2081,6 +2084,7 @@ export async function init() {
         }
 
         saveSettingsDebounced();
+        // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
         reloadChatIfOpen();
     });
 

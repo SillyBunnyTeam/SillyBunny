@@ -29,6 +29,7 @@ const MODULE_NAME = '2_floating_prompt'; // <= Deliberate, for sorting lower tha
 
 export var shouldWIAddPrompt = false;
 
+// SillyBunny: upstream's World Info scan and persona step add their text to the note prompt that the last build wrote, so two overlapping builds add it twice. Here the note is composed from stored parts instead.
 /**
  * What the Author's Note prompt is made of in the build that ran last. A World Info scan and the persona description add to the
  * note, and each build starts from `setFloatingPrompt()`. Two builds can overlap (the dry run of the top bar and a real

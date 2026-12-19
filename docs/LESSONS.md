@@ -111,7 +111,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (8): golden prompts, cache markers, token estimates, macros, parser errors
 - [Provider connections and requests](lessons/provider-connections.md) (10): status checks, provider errors, reasoning effort, keep-alive, proxy idle timeout, context maximum
 - [Generation events, response length and streaming](lessons/generation-and-streaming.md) (8): dry runs, response length, streamed blocks, auto-continue, busy token, scroll flags and listener order
-- [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (15): launchers, Bun and Node.js differences, Windows files, stash pop
+- [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (16): launchers, Bun and Node.js differences, Windows files, stash pop
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (10): workflow copies, required checks, pins, typecheck ratchet, markers on upstream files
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (8): module URLs, stylesheet keys, service worker cache key, static cache, boot scans
@@ -141,7 +141,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
-- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (19): route harnesses, git, servers, Windows, Android
+- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (21): route harnesses, git, servers, Windows paths, the conversation index, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (17): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests

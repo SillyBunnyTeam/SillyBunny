@@ -81,6 +81,9 @@ describe('server status and the generated install files', () => {
             fs.rmSync(path.join(repository, entry), { recursive: true, force: true });
         }
         git('init', '--quiet', '--initial-branch=main');
+        // The route restores files with the machine's git configuration, where Git for Windows sets core.autocrlf=true and
+        // would give the restored files CRLF line ends.
+        git('config', 'core.autocrlf', 'false');
         fs.writeFileSync(path.join(repository, 'package.json'), '{"name":"fixture"}\n');
         fs.writeFileSync(path.join(repository, 'package-lock.json'), '{"lockfileVersion":3}\n');
         fs.writeFileSync(path.join(repository, 'other.txt'), 'original\n');
