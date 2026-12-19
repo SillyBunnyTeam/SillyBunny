@@ -109,7 +109,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (8): migration markers, retired keys, boot-time state, saved arrays, lorebook card records, one normaliser per stored value
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (8): seeding, managed versions, theme revisions, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (8): golden prompts, cache markers, token estimates, macros, parser errors
-- [Provider connections and requests](lessons/provider-connections.md) (10): status checks, provider errors, reasoning effort, keep-alive, proxy idle timeout, context maximum
+- [Provider connections and requests](lessons/provider-connections.md) (11): status checks, provider errors, reasoning effort, parameter exclusions, keep-alive, proxy idle timeout, context maximum
 - [Generation events, response length and streaming](lessons/generation-and-streaming.md) (8): dry runs, response length, streamed blocks, auto-continue, busy token, scroll flags and listener order
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (16): launchers, Bun and Node.js differences, Windows files, stash pop
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
