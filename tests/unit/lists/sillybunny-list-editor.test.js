@@ -194,6 +194,7 @@ function makeConfig(overrides = {}) {
 beforeEach(() => {
     jest.clearAllMocks();
     mockPlay.mockImplementation((_n, _f, opts) => { opts?.onEnd?.(); return { cancel: jest.fn() }; });
+    mockPrefersReducedMotion.mockReturnValue(true);
     localStorageMock.clear();
     Object.keys(localStorageStore).forEach(k => delete localStorageStore[k]);
     windowListeners.clear();
@@ -627,7 +628,6 @@ describe('createListEditor', () => {
             expect(editor.root.dataset.sliding).toBe('true');
             editor.cancelNavigation();
             expect(editor.root.dataset.sliding).toBeUndefined();
-            mockPrefersReducedMotion.mockReturnValue(true);
             editor.destroy();
         });
 
