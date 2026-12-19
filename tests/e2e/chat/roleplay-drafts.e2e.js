@@ -10,8 +10,8 @@ import { fetchBodyOrSkip } from '../../support/helpers/route-fetch.js';
  * tab gives it back: the text of the composer, and the text of an inline message edit. Each test starts a new chat, types, reloads
  * the page the way a discarded tab or a server restart ends, and opens the same chat again.
  *
- * The chat has to exist on the server for a reload to open it again, so the saves of the sample character's chats reach the
- * server, and the chats that a test made are deleted when it ends. The saves of any other character stay in the page.
+ * The chat has to exist on the server for a reload to open it again, so the saves, renames and deletes of the sample character's
+ * chats reach the server, and the chats that a test made are deleted when it ends. The writes of any other character stay in the page.
  * The engines run it because the draft is written on `pagehide`, which each of them fires in its own order.
  */
 
@@ -27,19 +27,22 @@ const SIZES = [
     { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
 ];
 
-/** The chat files that the saves of this worker's test reached the server with. A worker runs one test at a time. */
+/** The chat files that the writes of this worker's test made on the server. A worker runs one test at a time. */
 const savedChats = new Set();
 
-async function routeChatSaves(page) {
-    await page.route(/\/api\/chats\/save$/, async (route) => {
+async function routeChatWrites(page) {
+    await page.route(/\/api\/chats\/(?:save|rename|delete)$/, async (route) => {
         const request = route.request();
         const buffer = request.postDataBuffer();
         const body = JSON.parse((request.headers()['content-encoding'] === 'gzip' ? gunzipSync(buffer) : buffer).toString());
         if (body.avatar_url !== AVATAR) {
             return route.fulfill({ json: {} });
         }
-        savedChats.add(String(body.file_name).replace(/\.jsonl$/, ''));
-        // `fetch()` sends the save to the server, where `fallback()` would hand it to the stub of `bootApp()`.
+        const written = body.file_name ?? body.renamed_file;
+        if (written) {
+            savedChats.add(String(written).replace(/\.jsonl$/, ''));
+        }
+        // `fetch()` sends the write to the server, where `fallback()` would hand it to the stub of `bootApp()`.
         const saved = await fetchBodyOrSkip(route, response => response.body());
         if (!saved) return undefined;
         return route.fulfill({ response: saved.response, body: saved.body });
@@ -84,7 +87,7 @@ const currentChatId = page => page.evaluate(() => window.SillyTavern.getContext(
  * browser (see `reopenChat()`). `upstream: true` leaves the key alone, for the test of the two together.
  */
 async function startOnChat(page, { upstream = false, ...bootOptions } = {}) {
-    await routeChatSaves(page);
+    await routeChatWrites(page);
     if (!upstream) {
         await page.addInitScript(() => {
             const setItem = Storage.prototype.setItem;
@@ -315,6 +318,158 @@ inEngines(() => {
             });
         });
     }
+
+    test.describe('Roleplay drafts, the chat that a text belongs to', () => {
+        test.afterEach(({ page }) => deleteSavedChats(page));
+
+        const startNewChat = page => page.evaluate(async () => (await import('/script.js')).doNewChat());
+        const openChat = (page, name) => page.evaluate(async file => (await import('/script.js')).openCharacterChat(file), name);
+
+        test('a typed text that went through Home to another chat and was sent there is not back in its first chat', async ({ page }) => {
+            await page.route('**/api/backends/**', route => route.fulfill({ status: 500, json: { error: true } }));
+            const chatId = await startOnChat(page);
+            await page.evaluate(async () => (await import('/script.js')).setOnlineStatus('Valid'));
+            await page.locator(COMPOSER).fill(DRAFT);
+            await waitForStoredDraft(page);
+
+            await page.evaluate(() => window.SillyTavern.getContext().closeCurrentChat());
+            await openCharacter(page, 'other');
+            await expect(page.locator(COMPOSER)).toHaveValue(DRAFT);
+            await page.locator(COMPOSER).press('Enter');
+            await expect.poll(() => page.evaluate(text => window.SillyTavern.getContext().chat.some(message => message.is_user && message.mes === text), DRAFT)).toBe(true);
+            // No other chat opens until the failed reply has ended.
+            await expect.poll(() => page.evaluate(async () => (await import('/script.js')).isGenerating())).toBe(false);
+
+            await openCharacter(page);
+            expect(await currentChatId(page)).toBe(chatId);
+            await expect(page.locator(COMPOSER)).toHaveValue('');
+        });
+
+        test('a restored text that nobody typed in stays with its chat when a new chat starts', async ({ page }) => {
+            const chatId = await startOnChat(page);
+            await page.locator(COMPOSER).fill(DRAFT);
+            await waitForStoredDraft(page);
+            await reopenChat(page, chatId);
+            await expect(page.locator(COMPOSER)).toHaveValue(DRAFT);
+
+            // Start New Chat on Home opens the last chat of the character first, and then the new one.
+            await startNewChat(page);
+            await expect(page.locator(COMPOSER)).toHaveValue('');
+
+            await openChat(page, chatId);
+            await expect(page.locator(COMPOSER)).toHaveValue(DRAFT);
+        });
+
+        test('a renamed chat has its unsaved edit open again, and a chat that takes the name of a deleted chat has none', async ({ page }) => {
+            const chatId = await startOnChat(page);
+            await startEdit(page);
+            await page.locator(EDIT).fill(EDITED);
+            await waitForStoredDraft(page);
+
+            const renamed = `${chatId} renamed`;
+            await page.evaluate(async ([from, to]) => (await import('/script.js')).renameChat(from, to), [chatId, renamed]);
+            expect(await currentChatId(page)).toBe(renamed);
+            await expect(page.locator(EDIT)).toHaveValue(EDITED);
+
+            await startNewChat(page);
+            const newChatId = await currentChatId(page);
+            await page.evaluate(async ([deleted, from]) => {
+                const script = await import('/script.js');
+                await script.deleteCharacterChatByName(String(window.SillyTavern.getContext().characterId), deleted);
+                await script.renameChat(from, deleted);
+            }, [renamed, newChatId]);
+
+            expect(await currentChatId(page)).toBe(renamed);
+            await expect(page.locator(EDIT)).toHaveCount(0);
+            expect(await storedDrafts(page)).toEqual([]);
+        });
+
+        test('an unsaved edit of an older message is open again when the chat opens twice in a row', async ({ page }) => {
+            const chatId = await startOnChat(page, { settings: (settings) => { settings.power_user = { ...settings.power_user, chat_truncation: 5 }; } });
+            await page.evaluate(async () => {
+                const script = await import('/script.js');
+                const { chat, name1 } = window.SillyTavern.getContext();
+                for (let index = 1; index <= 30; index++) {
+                    chat.push({ name: name1, is_user: true, is_system: false, send_date: new Date(index).toISOString(), mes: `Message ${index}`, extra: {} });
+                }
+                await script.saveChatConditional();
+                await script.messageEdit(0);
+            });
+            await page.locator(EDIT).fill(EDITED);
+            await waitForStoredDraft(page);
+
+            await reloadApp(page);
+            await dismissOpenDialogIfPresent(page, { waitMs: 0 });
+            await page.evaluate(async (name) => {
+                const script = await import('/script.js');
+                const context = window.SillyTavern.getContext();
+                await context.selectCharacterById(context.characters.findIndex(character => /Seraphina/.test(character?.name ?? '')), { switchMenu: false });
+                await script.openCharacterChat(name);
+                await script.openCharacterChat(name);
+            }, chatId);
+
+            await expect(page.locator(`#chat .mes[mesid="0"] ${EDIT}`)).toHaveValue(EDITED);
+        });
+
+        test('an unsaved edit opens on its own message after another tab deleted an earlier one', async ({ page }) => {
+            const chatId = await startOnChat(page);
+            await page.evaluate(async () => {
+                const script = await import('/script.js');
+                const { chat, name1, name2 } = window.SillyTavern.getContext();
+                const fields = { is_system: false, mes: '*nods*', extra: {} };
+                chat.push({ ...fields, name: name1, is_user: true, send_date: new Date(1).toISOString() });
+                chat.push({ ...fields, name: name2, is_user: false, send_date: new Date(2).toISOString() });
+                await script.saveChatConditional();
+                await script.reloadCurrentChat();
+                await script.messageEdit(1);
+            });
+            await page.locator(EDIT).fill(EDITED);
+            await waitForStoredDraft(page);
+
+            const { request } = page.context();
+            const { token } = await (await request.get('/csrf-token')).json();
+            const post = (path, data) => request.post(path, { headers: { 'X-CSRF-Token': token }, data: { file_name: chatId, avatar_url: AVATAR, ...data } });
+            const [header, , ...messages] = await (await post('/api/chats/get', {})).json();
+            expect((await post('/api/chats/save', { chat: [header, ...messages], force: true, allowShrink: true })).ok()).toBe(true);
+
+            await reopenChat(page, chatId);
+
+            await expect(page.locator(`#chat .mes[mesid="0"] ${EDIT}`)).toHaveValue(EDITED);
+            expect(await page.evaluate(() => window.SillyTavern.getContext().chat[0].is_user)).toBe(true);
+        });
+
+        test('a temporary chat keeps nothing', async ({ page }) => {
+            await startOnChat(page);
+            await page.evaluate(async () => {
+                const { startTemporaryChat } = await import('/scripts/sillybunny-temporary-chat.js');
+                await startTemporaryChat(window.SillyTavern.getContext().characters.findIndex(character => /Seraphina/.test(character?.name ?? '')));
+            });
+            await page.locator(COMPOSER).fill(DRAFT);
+
+            await page.evaluate(async () => {
+                (await import('/scripts/sillybunny-roleplay-drafts.js')).startRoleplayDrafts();
+                window.dispatchEvent(new Event('pagehide'));
+            });
+
+            expect(await storedDrafts(page)).toEqual([]);
+        });
+
+        test('a start with no draft does not load the module, also when upstream puts its own text in the box', async ({ page }) => {
+            await startOnChat(page, { upstream: true });
+            await page.evaluate(async (text) => {
+                const { getCurrentUserHandle } = await import('/scripts/user.js');
+                localStorage.setItem(`${getCurrentUserHandle()}_userInput`, text);
+            }, UPSTREAM_TEXT);
+            const requested = [];
+            page.on('request', request => requested.push(new URL(request.url()).pathname));
+
+            await reloadApp(page);
+
+            await expect(page.locator(COMPOSER)).toHaveValue(UPSTREAM_TEXT);
+            expect(requested).toContain('/script.js');
+            expect(requested).not.toContain('/scripts/sillybunny-roleplay-drafts.js');
+        });
+    });
 
     // A desktop chat load focuses the composer by itself, so only a phone shows whether a restore takes the focus.
     test.describe('Roleplay drafts, phone: the focus', () => {
