@@ -205,6 +205,15 @@ export const SAMPLING_PARAMETER_DESCRIPTORS = deepFreeze({
  */
 const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
     {
+        id: 'claude-no-penalties',
+        description: 'No Anthropic API defines presence or frequency penalties.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'claude',
+        },
+        forbidden: ['presence_penalty', 'frequency_penalty'],
+    },
+    {
         id: 'grok-no-penalties',
         description:
             'Grok-family models reject presence and frequency penalties on affected APIs.',
@@ -551,6 +560,8 @@ function matchModelFamily(family, model) {
         return false;
     }
     switch (family) {
+        case 'claude':
+            return /(?:^|[/:~.\]])claude-/i.test(model);
         case 'grok':
             return /(?:^|[/:_-])grok(?:$|[/:_-])/i.test(model);
         case 'openai-o-series':

@@ -275,8 +275,43 @@ describe('Chat Completion request assembly', () => {
             }
         });
 
-        test('proxies keep the penalties of Claude and Gemini models that accept them', async () => {
-            for (const model of ['anthropic/claude-sonnet-4.6', 'google/gemini-2.5-flash']) {
+        test.each([
+            [sources.OPENROUTER, 'anthropic/claude-sonnet-4.6'],
+            [sources.CUSTOM, 'claude-opus-4-6'],
+            [sources.AIMLAPI, 'us.anthropic.claude-opus-4-6-v1:0'],
+            [sources.CLAUDE, 'claude-sonnet-4-5'],
+            [sources.CUSTOM, 'vendor:claude-sonnet-4.6'],
+            [sources.CUSTOM, '~claude-sonnet-4.6'],
+            [sources.LINKAPI, '[SP]claude-sonnet-4-6'],
+        ])('%s omits both penalties for %s unless sent individually', async (source, model) => {
+            const data = await buildRequest(source, model);
+            expect(data).not.toHaveProperty('frequency_penalty');
+            expect(data).not.toHaveProperty('presence_penalty');
+
+            sendParameters(source, model, ['frequency_penalty']);
+            const frequency = await buildRequest(source, model);
+            expect(frequency.frequency_penalty).toBe(0.2);
+            expect(frequency).not.toHaveProperty('presence_penalty');
+
+            sendParameters(source, model, ['presence_penalty']);
+            const presence = await buildRequest(source, model);
+            expect(presence.presence_penalty).toBe(0.3);
+            expect(presence).not.toHaveProperty('frequency_penalty');
+        });
+
+        test('the Sampling panel shows the Claude restriction until Send', () => {
+            Object.assign(openai.oai_settings, { chat_completion_source: sources.CUSTOM, custom_model: 'claude-opus-4-6' });
+            for (const key of ['frequency_penalty', 'presence_penalty']) {
+                expect(openai.getSamplingParameterViewModel(key)).toMatchObject({
+                    action: 'omit', reason: 'capability-forbidden', capabilityRuleId: 'claude-no-penalties',
+                });
+                openai.setSamplingParameterTransmissionState(key, 'include');
+                expect(openai.getSamplingParameterViewModel(key)).toMatchObject({ action: 'include', reason: 'explicit-include' });
+            }
+        });
+
+        test('proxies keep penalties for Gemini, GPT and non-Claude ids', async () => {
+            for (const model of ['google/gemini-2.5-flash', 'openai/gpt-4o', 'claudette', 'not-claude-x']) {
                 const data = await buildRequest(sources.OPENROUTER, model);
                 expect(data).toMatchObject({ frequency_penalty: 0.2, presence_penalty: 0.3 });
             }
