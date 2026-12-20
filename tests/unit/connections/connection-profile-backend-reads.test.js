@@ -8,7 +8,11 @@ import { getInputOptionsFromSelect } from '../../../public/scripts/sillybunny-mo
 import { importConnectionManagerModule } from '../../support/util/connection-manager-harness.js';
 import { loadDeclarations, readClientModule } from '../../support/util/load-declarations.js';
 
-const indexHtml = readFileSync(new URL('../../../public/index.html', import.meta.url), 'utf8');
+/**
+ * The whole page, parsed once. V8's compilation cache keeps each module instance that a test imports, and the instance
+ * keeps what its mocks reach, so a page that a test parses for itself would stay in memory too.
+ */
+const indexPage = new DOMParser().parseFromString(readFileSync(new URL('../../../public/index.html', import.meta.url), 'utf8'), 'text/html');
 
 /** Chat Completion sources that show the form of another source (`$('[data-source]').each()` in `public/scripts/openai.js`). */
 const SHOWS_FORM_OF = { openai_responses: 'openai', gemini_interactions: 'makersuite' };
@@ -26,10 +30,9 @@ const NO_MODEL_CONTROL = new Set(['kobold', 'textgenerationwebui:huggingface']);
 const FIXED_HOST_TYPES = new Set(['togetherai', 'infermaticai', 'dreamgen', 'openrouter', 'mancer', 'featherless']);
 
 /** Runs the real declarations of the slash command module, the enums and the table of `/model` in a vm context. */
-function loadModelReadContext({ fuse = class { search() { return []; } } } = {}) {
+function loadModelReadContext({ fuse = class { search() { return []; } }, page = indexPage } = {}) {
     const live = { main_api: 'openai', oai_settings: {}, textgenerationwebui_settings: {} };
     const triggered = [];
-    const page = new DOMParser().parseFromString(indexHtml, 'text/html');
     const context = vm.createContext({
         console,
         document: page,
@@ -143,9 +146,8 @@ describe('the model of a connection profile is read for every backend', () => {
 
     describe('the mark of unsaved changes follows the model that the backend reads', () => {
         test.each(readBackends.map(backend => [backend.key, backend]))('%s: no mark after the model is applied, a mark after it changes', async (_key, backend) => {
-            const { context: readContext, live: readLive } = loadModelReadContext();
-            setLiveBackend(readLive, backend);
-            const { control } = vm.runInContext('getModelOptions(true)', readContext);
+            setLiveBackend(live, backend);
+            const { control } = vm.runInContext('getModelOptions(true)', context);
             setControlValue(control, 'model-a');
 
             const mode = backend.mainApi === 'openai' ? 'cc' : 'tc';
@@ -153,7 +155,7 @@ describe('the model of a connection profile is read for every backend', () => {
             const { mocks } = await importConnectionManagerModule({
                 main_api: backend.mainApi,
                 extension_settings: { connectionManager: { selectedProfile: 'p1', profiles: [saved], folders: [], favorites: [] } },
-                commands: { model: (args, value) => vm.runInContext('modelCallback', readContext)(args, value) },
+                commands: { model: (args, value) => vm.runInContext('modelCallback', context)(args, value) },
             });
             const [source] = mocks.dirtyState.registerProfileDirtySource.mock.calls[0];
 
@@ -186,9 +188,19 @@ const FuseThatAlwaysGuesses = class {
 };
 
 describe('/model for Azure OpenAI, Gemini Interactions and KoboldCpp', () => {
+    // Copied before any test runs, because the tests of the shared page change its controls.
+    const controls = [...indexPage.querySelectorAll(MODEL_BACKENDS.map(backend => `#${backend.id}`).join(','))].map(control => control.cloneNode(true));
+
+    /** Loads a context whose page holds a fresh copy of these controls and nothing else. */
+    function loadControlsContext(options) {
+        const page = document.implementation.createHTMLDocument('');
+        page.body.append(...controls.map(control => control.cloneNode(true)));
+        return loadModelReadContext({ ...options, page });
+    }
+
     /** Makes the backend live and gives its control the options and the value that the page would show. */
     function prepare(backend, { fuse } = {}) {
-        const { context, live, page, triggered } = loadModelReadContext({ fuse });
+        const { context, live, page, triggered } = loadControlsContext({ fuse });
         setLiveBackend(live, backend);
         const control = page.getElementById(backend.id);
         if (control instanceof window.HTMLSelectElement) {
@@ -273,7 +285,7 @@ describe('/model for Azure OpenAI, Gemini Interactions and KoboldCpp', () => {
     describe('a connection profile', () => {
         /** @returns {Promise<{ source: any, commandLog: any[], readContext: any, control: any }>} */
         async function openProfile(backend, saved) {
-            const { context: readContext, live, page } = loadModelReadContext();
+            const { context: readContext, live, page } = loadControlsContext();
             setLiveBackend(live, backend);
             const control = page.getElementById(backend.id);
             setControlValue(control, 'model-a');
