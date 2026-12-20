@@ -88,8 +88,8 @@
 
 ## Storage timers in a temporary data root
 
-- **Rule:** Await `closeUserStorage(instance)` from `tests/support/util/sillybunny-user-storage.js` before replacing a node-persist instance, resetting its module registry or removing its data root. For `seedAccounts()`, use `closeSeededAccounts()`.
-- **Why:** Each `storage.init()` replaces the default instance without stopping its timers, so an expiry scan can reject in another test after the folder is gone.
+- **Rule:** Give a store that a test makes with `storage.init()` or `storage.create()` `expiredInterval: 0`, as `initUserStorage()` in `src/users.js` does, unless the test checks the expiry timer. Await `closeUserStorage(instance)` from `tests/support/util/sillybunny-user-storage.js` before you replace a store, reset its module registry or remove its data root. For `seedAccounts()`, use `closeSeededAccounts()`.
+- **Why:** `storage.init()` keeps the replaced store's timers. An expiry scan of a removed folder rejects in the test that runs then.
 - **Guard:** partial: `tests/unit/server/sillybunny-user-storage.test.js` checks both timers and pending writes, not that each fixture calls the helper.
 
 ## A data root that the conversation routes used
