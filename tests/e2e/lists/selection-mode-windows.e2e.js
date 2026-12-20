@@ -9,6 +9,7 @@ import { openQuietChatForSmoke } from '../../support/helpers/chat-scroll-regress
  * Selection Mode in a window, where its header takes the place of the search (DESIGN.md, Selection Mode: Scope, Running an action and
  * Items that cannot be selected). The Manage window of the lorebooks and Chat History stand for the windows: their search stays in
  * force while the mode is on, a running action locks the mode, and a modifier click on an item that cannot be selected opens nothing.
+ * The Folders window keeps the rows that its search hides in the page, so a range must pass over them.
  */
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
@@ -124,6 +125,40 @@ inEngines(() => {
             });
         });
     }
+});
+
+/* ---------- Folders ---------- */
+
+inEngines(() => {
+    test.describe('the Folders window', () => {
+        test.use({ viewport: VIEWPORTS[0] });
+
+        test('a range under a search takes no folder that the search hides, and Delete leaves that folder alone', async ({ page }) => {
+            const folders = ['Forest', 'Castle', 'Forest Path'].map((name, index) => ({ id: `qa-folder-${index}`, name, color: '', color2: '', expanded: true }));
+            await bootApp(page, { writes: 'stubbed', settings: (settings) => {
+                settings.power_user.sb_folders = { version: 1, migratedFromTags: true, characters: { folders, members: {} }, groups: { folders: [], members: {} } };
+            } });
+            await openPage(page, 'characters:characters');
+            await page.evaluate(async () => {
+                const { openFolderManager } = await import('./scripts/sillybunny-folder-manager.js');
+                void openFolderManager('characters');
+            });
+            const frame = page.locator('.sb-dialog-host[open]:has(> .sb-folder-manager)');
+            const rows = frame.locator('.sb-folder-manager__folder-row:not([hidden])');
+            await expect(rows).toHaveCount(3);
+            await searchFor(frame, 'forest');
+            await expect(rows).toHaveCount(2);
+
+            await rows.first().locator('.sb-folder-manager__dot').click({ modifiers: ['ControlOrMeta'] });
+            await rows.last().locator('.sb-folder-manager__dot').click({ modifiers: ['Shift'] });
+            await expect(titleOf(frame)).toHaveText('2 selected');
+            await frame.locator('[data-action-id="delete"]').click();
+            await alertOf(page).getByRole('button', { name: 'Delete', exact: true }).click();
+
+            await expect(titleOf(frame)).toHaveCount(0);
+            expect(await page.evaluate(async () => (await import('./scripts/sillybunny-folders.js')).getFolders('characters').map(folder => folder.name))).toEqual(['Castle']);
+        });
+    });
 });
 
 /* ---------- Chat History ---------- */
