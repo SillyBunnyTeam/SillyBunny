@@ -12,7 +12,7 @@ import { getCurrentPresetAPI, getCurrentPresetName, getScriptsByType, saveScript
 
 /** Sent when the three lists were drawn again, which replaces every row. */
 const RENDERED_EVENT = 'sb:regex-scripts-rendered';
-/** Sent when one list was saved; `detail.type` names it. */
+/** Sent when one list was saved; `detail.type` names it and `detail.scripts` is what was saved. */
 const SAVED_EVENT = 'sb:regex-scripts-saved';
 const ROW_SELECTOR = '.regex-script-label';
 const BULK_CHECKBOX = '.regex_bulk_checkbox';
@@ -41,10 +41,11 @@ const FAILURES = Object.freeze({
     delete: (failed, total) => t`${failed} of ${total} regex scripts could not be deleted`,
 });
 
-/** Names the character and the preset whose scripts the lists hold now. */
-function listOwners() {
+/** Names the character or the preset that the scripts of a list belong to now. The global list belongs to neither. */
+function ownerOf(type) {
     const { characters, characterId } = globalThis.SillyTavern?.getContext?.() ?? {};
-    return JSON.stringify([characters?.[characterId]?.avatar, getCurrentPresetAPI(), getCurrentPresetName()]);
+    if (type === SCRIPT_TYPES.SCOPED) return characters?.[characterId]?.avatar;
+    return type === SCRIPT_TYPES.PRESET ? JSON.stringify([getCurrentPresetAPI(), getCurrentPresetName()]) : null;
 }
 
 /**
@@ -52,11 +53,10 @@ function listOwners() {
  * what was never saved.
  */
 function followSaves() {
-    const owners = listOwners();
-    const copyOf = type => structuredClone(getScriptsByType(type));
-    const before = new Map(LISTS.map(({ type }) => [type, copyOf(type)]));
+    const owners = new Map(LISTS.map(({ type }) => [type, ownerOf(type)]));
+    const before = new Map(LISTS.map(({ type }) => [type, structuredClone(getScriptsByType(type))]));
     const saved = new Map(before);
-    const noteSave = ({ detail }) => saved.set(detail.type, copyOf(detail.type));
+    const noteSave = ({ detail }) => saved.set(detail.type, structuredClone(detail.scripts));
     window.addEventListener(SAVED_EVENT, noteSave);
 
     // A save that fails again has still put the list back in the page, which is all that this needs.
@@ -81,7 +81,7 @@ function followSaves() {
          * @param {boolean} isDelete A script in no list is gone on purpose. After a move, the list that should take it did not save it, so it goes back to its own.
          */
         async takeBack(isDelete) {
-            const isOpen = type => type === SCRIPT_TYPES.GLOBAL || listOwners() === owners;
+            const isOpen = type => ownerOf(type) === owners.get(type);
             if (isOpen(SCRIPT_TYPES.PRESET)) {
                 // The preset's file still has the saved list, so only the copy in the settings changes: a write of the file would report the failure a second time.
                 const preset = getScriptsByType(SCRIPT_TYPES.PRESET);
@@ -171,8 +171,10 @@ export function createRegexSelection({ container, trigger, redraw }) {
             window.removeEventListener(RENDERED_EVENT, noteRedraw);
             selection.setBusy(false);
         }
-        if (failed.length) selection.select(failed);
-        if (failed.length || !redrawn) return;
+        // The lists of a character or preset that was opened meanwhile do not have them.
+        const left = failed.filter(id => rows().some(row => row.id === id));
+        if (left.length) selection.select(left);
+        if (left.length || !redrawn) return;
         selection.exit();
         if (document.activeElement === document.body || document.activeElement === container) trigger.focus({ preventScroll: true });
     }

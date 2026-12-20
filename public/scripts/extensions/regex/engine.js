@@ -334,7 +334,7 @@ export async function saveScriptsByType(scripts, scriptType) {
             break;
     }
     // SillyBunny: an action of Selection Mode goes back to the lists that were saved when a later save fails.
-    window.dispatchEvent(new CustomEvent('sb:regex-scripts-saved', { detail: { type: scriptType } }));
+    window.dispatchEvent(new CustomEvent('sb:regex-scripts-saved', { detail: { type: scriptType, scripts } }));
 }
 
 /**

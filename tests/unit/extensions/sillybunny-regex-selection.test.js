@@ -29,7 +29,7 @@ const scriptLists = new Map();
 const getScriptsByType = type => scriptLists.get(type) ?? [];
 const saveScriptsByType = jest.fn(async (scripts, type) => {
     scriptLists.set(type, scripts);
-    window.dispatchEvent(new CustomEvent('sb:regex-scripts-saved', { detail: { type } }));
+    window.dispatchEvent(new CustomEvent('sb:regex-scripts-saved', { detail: { type, scripts } }));
 });
 await jest.unstable_mockModule('../../../public/scripts/extensions/regex/engine.js', () => ({
     SCRIPT_TYPES, getScriptsByType, saveScriptsByType, getCurrentPresetAPI: () => 'openai', getCurrentPresetName: () => 'Default',
@@ -395,20 +395,45 @@ describe('an action that fails partway', () => {
         expect(checkedIds()).toEqual(['p1', 'p2']);
     });
 
-    test('a failure after another character was opened leaves the scripts of that character alone', async () => {
+    const openAnotherCharacter = () => {
+        context.characterId = 1;
+        scriptLists.set(SCRIPT_TYPES.SCOPED, [{ id: 'b1', disabled: false }]);
+    };
+
+    test('a failure after another character was opened counts what the first one still has, leaves the other alone and ends the mode', async () => {
         await armWith({ scoped: [['s1'], ['s2']] });
         await run('delete_regex', async () => {
+            const scripts = getScriptsByType(SCRIPT_TYPES.SCOPED);
             take('s1');
-            context.characterId = 1;
-            scriptLists.set(SCRIPT_TYPES.SCOPED, [{ id: 'b1', disabled: false }]);
+            openAnotherCharacter();
+            window.dispatchEvent(new CustomEvent('sb:regex-scripts-saved', { detail: { type: SCRIPT_TYPES.SCOPED, scripts } }));
             throw failure;
         });
         select('s1', 's2');
         press('delete');
         await settle();
+        expect(toasts()).toEqual(['1 of 2 regex scripts could not be deleted']);
         expect(namesIn('scoped')).toEqual(['b1']);
         expect(saveScriptsByType.mock.calls.map(([, type]) => type)).toEqual([SCRIPT_TYPES.GLOBAL]);
-        expect(toasts()).toEqual(['2 of 2 regex scripts could not be deleted']);
+        expect(document.querySelector('.regex_settings').dataset.selectionMode).toBe('false');
+    });
+
+    test('a move from the preset returns the script to it, although another character was opened', async () => {
+        await armWith({ preset: [['p1'], ['p2']], scoped: [['s1']] });
+        await run('regex_move_to_scoped', async () => {
+            take('p1');
+            await saveScriptsByType(getScriptsByType(SCRIPT_TYPES.PRESET), SCRIPT_TYPES.PRESET);
+            openAnotherCharacter();
+            throw failure;
+        });
+        select('p1');
+        press('move');
+        openActionMenu.mock.calls.at(-1)[0].sections[0].items.find(item => item.label === 'Move to scoped scripts').onSelect();
+        await settle();
+        expect(toasts()).toEqual(['1 of 1 regex scripts could not be moved']);
+        expect(namesIn('preset')).toEqual(['p1', 'p2']);
+        expect(namesIn('scoped')).toEqual(['b1']);
+        expect(checkedIds()).toEqual(['p1']);
     });
 
     test('a failure after every script was done ends the mode and reports no script', async () => {
