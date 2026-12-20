@@ -96,16 +96,6 @@ function historyMarkup() {
     search.placeholder = 'Search...';
     const close = document.createElement('button');
     close.id = 'select_chat_cross';
-    const datedLabel = document.createElement('label');
-    datedLabel.title = 'Dated only';
-    const datedText = document.createElement('span');
-    datedText.dataset.i18n = 'Dated only';
-    datedText.textContent = 'Dated only';
-    const dated = document.createElement('input');
-    dated.id = 'chat_cleanup_only_dated';
-    dated.type = 'checkbox';
-    dated.checked = true;
-    datedLabel.append(datedText, dated);
     const list = document.createElement('div');
     list.id = 'select_chat_div';
     const header = document.createElement('div');
@@ -130,37 +120,14 @@ function historyMarkup() {
         button.id = id;
         labelGroup.append(button);
     }
-    const cleanupGroup = document.createElement('div');
-    cleanupGroup.className = 'chat_cleanup_group';
-    cleanupGroup.setAttribute('aria-label', 'Chat Cleanup Tools');
-    for (const [id, value] of [['chat_cleanup_age', '90'], ['chat_cleanup_keep', '25']]) {
-        const input = document.createElement('input');
-        input.id = id;
-        input.type = 'number';
-        input.min = '0';
-        input.max = '9999';
-        input.step = '1';
-        input.value = value;
-        cleanupGroup.append(input);
-    }
-    const unit = document.createElement('select');
-    unit.id = 'chat_cleanup_unit';
-    unit.setAttribute('aria-label', 'Cleanup age unit');
-    unit.append(new Option('days', 'days'));
-    cleanupGroup.append(unit, datedLabel);
-    for (const id of ['chat_cleanup_preview', 'chat_cleanup_run']) {
-        const button = document.createElement('button');
-        button.id = id;
-        cleanupGroup.append(button);
-    }
-    management.append(labelGroup, cleanupGroup);
+    management.append(labelGroup);
     const status = document.createElement('div');
     status.id = 'chat_cleanup_status';
     status.setAttribute('aria-live', 'polite');
     popup.append(header, management, status, list);
     legacyHost.append(popup);
     document.body.append(legacyHost);
-    return { legacyHost, popup, heading, search, close, datedLabel, dated, list, management, labelGroup, cleanupGroup, status, newChat, importButton, backupsButton };
+    return { legacyHost, popup, heading, search, close, list, management, labelGroup, status, newChat, importButton, backupsButton };
 }
 
 /** What the lazy module hands back: the controller of the selection, with the parts that Chat History calls. */
@@ -269,8 +236,6 @@ test('Chat History moves the source nodes, proxies frame search and restores its
     expect(source.close.hidden).toBe(false);
     expect(source.management.hidden).toBe(false);
     expect(source.labelGroup.parentElement).toBe(source.management);
-    expect(source.cleanupGroup.parentElement).toBe(source.management);
-    expect(source.datedLabel.contains(source.dated)).toBe(true);
     expect(selectionStub.destroy).toHaveBeenCalledTimes(1);
 });
 

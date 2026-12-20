@@ -7867,32 +7867,6 @@
                             <span data-i18n="Cancel">Cancel</span>
                         </button>
                     </div>
-                    <div class="chat_management_group chat_cleanup_group" aria-label="Chat Cleanup Tools">
-                        <label class="chat_cleanup_field" for="chat_cleanup_age">
-                            <span data-i18n="Older Than">Older Than</span>
-                            <input type="number" id="chat_cleanup_age" class="text_pole" min="0" max="9999" step="1" value="90" inputmode="numeric">
-                        </label>
-                        <select id="chat_cleanup_unit" class="text_pole" aria-label="Cleanup Age Unit" data-i18n="[aria-label]Cleanup Age Unit">
-                            <option value="days" data-i18n="days">days</option>
-                            <option value="weeks" data-i18n="weeks">weeks</option>
-                            <option value="months" data-i18n="months">months</option>
-                        </select>
-                        <label class="chat_cleanup_field" for="chat_cleanup_keep">
-                            <!-- SillyBunny: capitalisation by DESIGN.md -->
-                            <span data-i18n="Keep Newest">Keep Newest</span>
-                            <input type="number" id="chat_cleanup_keep" class="text_pole" min="0" max="9999" step="1" value="25" inputmode="numeric">
-                        </label>
-                        <label class="checkbox_label chat_cleanup_checkbox" for="chat_cleanup_only_dated" title="Only Clean Timestamp-Named Chats" data-i18n="[title]Only Clean Timestamp-Named Chats">
-                            <input type="checkbox" id="chat_cleanup_only_dated" checked>
-                            <span data-i18n="Dated only">Dated only</span>
-                        </label>
-                        <button type="button" id="chat_cleanup_preview" class="menu_button menu_button_icon" title="Preview chats that match the cleanup settings" data-i18n="[title]Preview chats that match the cleanup settings">
-                            <span data-i18n="Preview">Preview</span>
-                        </button>
-                        <button type="button" id="chat_cleanup_run" class="menu_button menu_button_icon" title="Delete chats that match the cleanup settings" data-i18n="[title]Delete chats that match the cleanup settings">
-                            <span data-i18n="Clean">Clean</span>
-                        </button>
-                    </div>
                 </div>
                 <div id="chat_cleanup_status" class="chat_cleanup_status" aria-live="polite"></div>
                 <div id="select_chat_div"></div>

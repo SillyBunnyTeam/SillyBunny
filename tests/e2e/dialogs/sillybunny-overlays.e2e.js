@@ -254,7 +254,6 @@ inEngines(() => {
                 for (const name of ['Select', 'Select Older Than…', 'Keep Newest…', 'Import Chat', 'Backups', 'Label Current', 'Label Dated', 'Help']) {
                     await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
                 }
-                await expect(page.getByRole('menuitem', { name: 'Chat Cleanup Tools' })).toHaveCount(0);
                 await page.keyboard.press('Escape');
 
                 const lastRow = frame.locator('#select_chat_div .select_chat_block_wrapper').last();

@@ -13,7 +13,7 @@ const SKIPPED = /(^|\/)(lib|third-party|quick-image-gen|locales|node_modules)(\/
 
 /** Each upstream file's `confirmVerb` labels, sorted; `:destructive` is the red style, `:no` a "No" negative. */
 const APPROVED = {
-    'public/script.js': ['Delete:destructive', 'Delete:destructive', 'Duplicate', 'Duplicate', 'Rename', 'Save:destructive'],
+    'public/script.js': ['Delete:destructive', 'Duplicate', 'Duplicate', 'Rename', 'Save:destructive'],
     'public/scripts/BulkEditOverlay.js': ['Delete:destructive'],
     'public/scripts/RossAscends-mods.js': ['Regenerate'],
     'public/scripts/bookmarks.js': ['Convert to Group'],
@@ -125,8 +125,8 @@ describe('approved confirm verbs', () => {
         expect(extractVerbs(file)).toEqual([...expected].sort());
     });
 
-    test('the table covers 69 confirms', () => {
-        expect(Object.values(APPROVED).flat()).toHaveLength(69);
+    test('the table covers 68 confirms', () => {
+        expect(Object.values(APPROVED).flat()).toHaveLength(68);
     });
 
     test('the seven negatives that are not a cancel keep "No"', () => {

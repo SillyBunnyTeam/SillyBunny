@@ -89,7 +89,6 @@ Pattern: [Selection Mode](DESIGN.md#selection-mode).
 - **Rules:** The header menu also has "Select Older Than…" and "Keep Newest…". The first opens a popover with the "Older Than" spin row in days, with shortcuts for 7, 30, 90 and 180 days, and selects the chats past that age. The second opens a popover with a spin row for how many chats to keep, and selects all the others; the open chat counts among those it keeps. Both go by the date of the last message and skip the open chat and a chat whose date cannot be read.
 - **Actions:** Delete and Export. Export gives a ZIP of the chats' JSONL files.
 - **Cannot be selected:** The open chat.
-- **Chat Cleanup:** The separate Chat Cleanup page leaves every menu. Its code stays for upstream compatibility.
 
 ### Regex Scripts
 
