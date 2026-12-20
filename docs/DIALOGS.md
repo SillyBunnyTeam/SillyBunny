@@ -340,11 +340,11 @@ Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIG
     Call `decorate()` after the answer of `isSelectable` changes, which drops a selected item that
     is no longer selectable.
   - `setBusy(true, actionId?)` marks a running action and locks the mode for the user: the action bar
-    is `inert`, its buttons, Cancel and Select All are disabled, and Escape, Ctrl+A, Shift+Ctrl+A, and
-    the clicks and keys of the rows do nothing. The list has `aria-busy`, and the button named by
-    `actionId` shows the spinner after its delay. `setBusy(false)` ends it and gives the focus back to
-    the header or bar button that had it; `exit()` from code ends it too. `isBusy` is what a window
-    that holds the list reads in its `canClose` to refuse closing.
+    is `inert`, its buttons, Cancel and Select All are disabled, Escape, Ctrl+A and Shift+Ctrl+A do
+    nothing, and no click or key selects, clears or opens a row. The list has `aria-busy`, and the
+    button named by `actionId` shows the spinner after its delay. `setBusy(false)` ends it and gives
+    the focus back to the header or bar button that had it; `exit()` from code ends it too. `isBusy`
+    is what a window that holds the list reads in its `canClose` to refuse closing.
   - The handle has `enter`, `enterRange` (a range from a row that the caller remembered), `exit`,
     `toggle`, `select`, `clear`, `selectAll`, `setBusy`, `menuItem` (the Select item of a row's menu),
     `decorate` and `destroy`, the read-only `isActive`, `isBusy`, `selectedKeys` and `count`, and the
