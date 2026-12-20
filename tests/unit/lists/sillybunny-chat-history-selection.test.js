@@ -71,9 +71,9 @@ function setUp({ chats = chatsOf([['alpha', 1], ['beta', 10], ['gamma', 40], ['d
     const api = {
         listChats: jest.fn(async () => chats),
         openChatName: jest.fn(() => open),
-        ownerName: jest.fn(() => 'Seraphina'),
+        openOwner: jest.fn(async () => ({ groupId: null, avatar: 'seraphina.png', name: 'Seraphina' })),
         deleteChat: deleteChat ?? jest.fn(async () => true),
-        exportChat: exportChat ?? jest.fn(async name => `{"chat":"${name}"}\n`),
+        exportChat: exportChat ?? jest.fn(async (owner, name) => `{"chat":"${name}"}\n`),
         chatsChanged: jest.fn(async () => {}),
         saveFile: jest.fn(),
         loadJsZip: jest.fn(async () => class FakeZip {
@@ -312,7 +312,7 @@ describe('Delete', () => {
         selection.select(['chat:gamma', 'chat:alpha']);
         action(frame, 'delete').click();
         await new Promise(resolve => setTimeout(resolve, 0));
-        expect(api.deleteChat.mock.calls.map(call => call[0])).toEqual(['gamma', 'alpha']);
+        expect(api.deleteChat.mock.calls.map(call => call[1])).toEqual(['gamma', 'alpha']);
         expect(api.chatsChanged).toHaveBeenCalledTimes(1);
         expect(selection.isActive).toBe(false);
         expect(selection.isBusy).toBe(false);
@@ -338,7 +338,7 @@ describe('Delete', () => {
         const toastr = { error: jest.fn() };
         globalThis.toastr = toastr;
         try {
-            const { api, frame, selection } = setUp({ deleteChat: jest.fn(async name => name !== 'beta') });
+            const { api, frame, selection } = setUp({ deleteChat: jest.fn(async (owner, name) => name !== 'beta') });
             confirmDestructiveAction.mockResolvedValue(true);
             selection.enter(null);
             selection.select(['chat:alpha', 'chat:beta', 'chat:gamma']);
@@ -359,7 +359,7 @@ describe('Delete', () => {
         globalThis.toastr = { error: jest.fn() };
         jest.spyOn(console, 'error').mockImplementation(() => {});
         try {
-            const { api, frame, selection } = setUp({ deleteChat: jest.fn(async name => { if (name === 'alpha') throw new Error('offline'); return true; }) });
+            const { api, frame, selection } = setUp({ deleteChat: jest.fn(async (owner, name) => { if (name === 'alpha') throw new Error('offline'); return true; }) });
             confirmDestructiveAction.mockResolvedValue(true);
             selection.enter(null);
             selection.select(['chat:alpha', 'chat:beta']);
@@ -380,7 +380,7 @@ describe('Export', () => {
         selection.select(['chat:alpha', 'chat:beta']);
         action(frame, 'export').click();
         await new Promise(resolve => setTimeout(resolve, 0));
-        expect(api.exportChat.mock.calls.map(call => call[0])).toEqual(['alpha', 'beta']);
+        expect(api.exportChat.mock.calls.map(call => call[1])).toEqual(['alpha', 'beta']);
         expect(api.saveFile).toHaveBeenCalledTimes(1);
         const [blob, fileName] = api.saveFile.mock.lastCall;
         expect(blob).toBeInstanceOf(Blob);
@@ -409,7 +409,7 @@ describe('Export', () => {
     test('a chat that cannot be read stays selected, the rest are saved and one toast says how many failed', async () => {
         globalThis.toastr = { error: jest.fn() };
         try {
-            const { api, frame, selection } = setUp({ exportChat: jest.fn(async name => { if (name === 'beta') throw new Error('gone'); return 'x\n'; }) });
+            const { api, frame, selection } = setUp({ exportChat: jest.fn(async (owner, name) => { if (name === 'beta') throw new Error('gone'); return 'x\n'; }) });
             selection.enter(null);
             selection.select(['chat:alpha', 'chat:beta']);
             action(frame, 'export').click();

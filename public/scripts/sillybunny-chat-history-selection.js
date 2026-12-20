@@ -1,7 +1,7 @@
 /**
  * Selection Mode of Chat History: choose chat files by clicking, by a rule (Select Older Than…, Keep Newest…) or all at once,
- * then export them as one ZIP of JSONL files or delete them. Chat History (`sillybunny-chat-dialogs.js`) loads this module
- * the first time it opens, so that nothing of it is fetched at start-up.
+ * then export them as one ZIP of JSONL files or delete them. It loads the first time Chat History opens, so that nothing of it
+ * is fetched at start-up.
  */
 
 import { t } from './i18n.js';
@@ -24,52 +24,66 @@ const keyOf = name => `${KEY_PREFIX}${name}`;
 const nameOf = key => key.slice(KEY_PREFIX.length);
 
 /**
+ * The group or the character whose chats an action works on. The user can open another one while a run goes on, so a run keeps
+ * the owner that it started with.
+ * @typedef {{ groupId: string|null, avatar: string|null, name: string }} ChatOwner `name` names the ZIP.
+ */
+
+/**
  * What this module needs from the app, which a test replaces.
  * @typedef {object} ChatHistoryApi
- * @property {() => Promise<{ name: string, lastMessage: number }[]>} listChats Every chat of the character or group, with the time of its last message in milliseconds, or 0 when it has none that can be read.
+ * @property {() => Promise<ChatOwner>} openOwner The owner that is open now.
+ * @property {(owner: ChatOwner) => Promise<{ name: string, lastMessage: number }[]>} listChats Every chat of the owner, with the time of its last message in milliseconds, or 0 when it has none that can be read.
  * @property {() => string} openChatName The chat that is open, which no action may touch.
- * @property {() => string|Promise<string>} ownerName The character or group, which names the ZIP.
- * @property {(name: string) => Promise<boolean>} deleteChat
- * @property {(name: string) => Promise<string>} exportChat The JSONL text of a chat.
+ * @property {(owner: ChatOwner, name: string) => Promise<boolean>} deleteChat
+ * @property {(owner: ChatOwner, name: string) => Promise<string>} exportChat The JSONL text of a chat.
  * @property {() => Promise<void>} chatsChanged Redraws the list after chats went.
  * @property {(blob: Blob, fileName: string) => void} saveFile
  * @property {() => Promise<new () => object>} loadJsZip
  * @property {() => number} now
  */
 
+const isSameOwner = (one, other) => one.groupId === other.groupId && one.avatar === other.avatar;
+
 /** @returns {ChatHistoryApi} */
 function createChatApi() {
     const loadChatModules = () => Promise.all([import('../script.js'), import('./group-chats.js'), import('./utils.js')]);
+    const characterIdOf = (script, owner) => script.characters.findIndex(character => character.avatar === owner.avatar);
     return {
-        async listChats() {
+        async openOwner() {
+            const [script, groupChats] = await loadChatModules();
+            const groupId = groupChats.selected_group ?? null;
+            return {
+                groupId,
+                avatar: groupId ? null : script.characters[script.this_chid]?.avatar ?? null,
+                name: script.getCurrentChatDetails().characterName,
+            };
+        },
+        async listChats(owner) {
             const [script, groupChats, utils] = await loadChatModules();
-            const infos = script.selected_group
-                ? await groupChats.getGroupPastChats(script.selected_group)
-                : await script.getPastCharacterChats();
+            const infos = owner.groupId
+                ? await groupChats.getGroupPastChats(owner.groupId)
+                : await script.getPastCharacterChats(characterIdOf(script, owner));
             return infos.map(info => ({
                 name: String(info.file_id ?? String(info.file_name ?? '').replace(/\.jsonl$/i, '')),
                 lastMessage: utils.timestampToMoment(info.last_mes).valueOf() || 0,
             }));
         },
         openChatName: () => globalThis.SillyTavern?.getContext?.().getCurrentChatId?.() ?? '',
-        async ownerName() {
-            const [script] = await loadChatModules();
-            return script.getCurrentChatDetails().characterName;
-        },
-        async deleteChat(name) {
+        async deleteChat(owner, name) {
             const [script, groupChats] = await loadChatModules();
-            return script.selected_group
-                ? groupChats.deleteGroupChatByName(script.selected_group, name)
-                : script.deleteCharacterChatByName(script.this_chid, name);
+            return owner.groupId
+                ? groupChats.deleteGroupChatByName(owner.groupId, name, { toastFailure: false })
+                : script.deleteCharacterChatByName(characterIdOf(script, owner), name);
         },
-        async exportChat(name) {
+        async exportChat(owner, name) {
             const script = await import('../script.js');
             const response = await fetch('/api/chats/export', {
                 method: 'POST',
                 headers: script.getRequestHeaders(),
                 body: JSON.stringify({
-                    is_group: Boolean(script.selected_group),
-                    avatar_url: script.characters[script.this_chid]?.avatar,
+                    is_group: Boolean(owner.groupId),
+                    avatar_url: owner.avatar ?? undefined,
                     file: `${name}.jsonl`,
                     exportfilename: `${name}.jsonl`,
                     format: 'jsonl',
@@ -154,13 +168,18 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
 
     async function deleteSelected() {
         await run('delete', async (names, begin) => {
+            const owner = await api.openOwner();
             const text = names.length === 1 ? t`Delete this chat? This cannot be undone.` : t`Delete ${names.length} chats? This cannot be undone.`;
             if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete` })) return null;
             begin();
             const failed = [];
-            for (const name of names) {
+            for (const [index, name] of names.entries()) {
+                if (!isSameOwner(owner, await api.openOwner())) {
+                    failed.push(...names.slice(index));
+                    break;
+                }
                 try {
-                    if (!await api.deleteChat(name)) failed.push(name);
+                    if (name === api.openChatName() || !await api.deleteChat(owner, name)) failed.push(name);
                 } catch (error) {
                     console.error('[SillyBunny] A chat could not be deleted.', error);
                     failed.push(name);
@@ -179,6 +198,7 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
     async function exportSelected() {
         await run('export', async (names, begin) => {
             begin();
+            const owner = await api.openOwner();
             // The archive helpers load when an export starts, so that opening Chat History fetches one module only.
             const archive = await importOrReport(import('./sillybunny-conversation/details/bulk-archive.js'), 'the archive of chats');
             if (!archive) return names;
@@ -188,13 +208,13 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
             const encoder = new TextEncoder();
             const { entries, failed } = await fetchArchiveEntries(
                 fileNames.map((fileName, index) => ({ name: fileName, source: names[index] })),
-                async name => encoder.encode(await api.exportChat(name)),
+                async name => encoder.encode(await api.exportChat(owner, name)),
             );
             let failedNames = failed.map(item => nameOfFile.get(item.name));
             if (entries.length) {
                 try {
                     const blob = await createArchive(await api.loadJsZip(), entries);
-                    api.saveFile(blob, `${sanitiseFileName(`${await api.ownerName()} Chats`, 'Chats')}.zip`);
+                    api.saveFile(blob, `${sanitiseFileName(`${owner.name} Chats`, 'Chats')}.zip`);
                 } catch (error) {
                     console.error('[SillyBunny] The archive of chats could not be made.', error);
                     failedNames = names;
@@ -232,11 +252,12 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
 
     /** Selects what the rule picks and returns whether it picked any, entering the mode when it is not active. */
     async function applyRule(pick, trigger) {
-        const picked = pick(await api.listChats(), api.openChatName());
-        if (!picked.length) return false;
+        const chats = await api.listChats(await api.openOwner());
+        const keys = pick(chats, api.openChatName()).map(chat => keyOf(chat.name));
+        if (!keys.length) return false;
         if (!selection.isActive) selection.enter(null, trigger);
         if (!selection.isActive) return false;
-        selection.select(picked.map(chat => keyOf(chat.name)));
+        selection.select(keys);
         return true;
     }
 

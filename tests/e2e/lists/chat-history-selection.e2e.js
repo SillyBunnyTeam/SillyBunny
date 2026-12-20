@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from '../../support/helpers/chat-scroll-regression-helpers.js';
+import { TOAST_MESSAGE_SELECTOR } from '../../support/helpers/toasts.js';
 import { inEngines } from '../../support/engines.js';
 
 // Selection Mode of Chat History: the Select Chats button of the bottom bar, the Select item of the menus, Select Older Than…
@@ -28,7 +29,7 @@ function chatFixtures(currentChatId) {
     ];
 }
 
-async function prepareChat(page, { failDelete = [] } = {}) {
+async function prepareChat(page, { failDelete = [], onDelete = null } = {}) {
     await openQuietChatForSmoke(page, { writes: 'stubbed' });
     await page.evaluate(() => window.toastr?.remove());
     const context = await page.evaluate(() => {
@@ -54,10 +55,11 @@ async function prepareChat(page, { failDelete = [] } = {}) {
         exportRequests.push(payload);
         return route.fulfill({ json: { message: 'QA export complete', result: `JSONL of ${payload.file}` } });
     });
-    await page.route('**/api/chats/delete', route => {
+    await page.route('**/api/chats/delete', async (route) => {
         const payload = route.request().postDataJSON();
         const name = payload.chatfile.replace(/\.jsonl$/i, '');
         deleteRequests.push(payload);
+        await onDelete?.(deleteRequests);
         if (failDelete.includes(name)) return route.fulfill({ status: 500, json: {} });
         const index = fixtures.findIndex(chat => chat.file_name === name);
         if (index >= 0) fixtures.splice(index, 1);
@@ -321,4 +323,129 @@ inEngines(() => {
             });
         });
     }
+});
+
+const GROUP_CHATS = ['Group Chat Open', 'Group Chat One', 'Group Chat Two', 'Group Chat Three'];
+
+/** Opens a group with four chats, each 40 days older than the one before; the first is the open one. */
+async function openGroup(page, { failDelete = [] } = {}) {
+    await openQuietChatForSmoke(page, { writes: 'stubbed' });
+    let chats = [...GROUP_CHATS];
+    const requests = { deleted: [], exported: [] };
+    const lastMessage = name => Date.now() - (GROUP_CHATS.indexOf(name) + 1) * 40 * DAY;
+    const group = await page.evaluate((chatNames) => {
+        const { characters, characterId } = window.SillyTavern.getContext();
+        return { id: 'qa-group', name: 'QA Group', members: [characters[characterId].avatar], disabled_members: [], avatar_url: '', allow_self_responses: false, activation_strategy: 0, generation_mode: 0, chat_metadata: {}, fav: false, chat_id: chatNames[0], chats: chatNames };
+    }, GROUP_CHATS);
+    await page.route('**/api/groups/all', route => route.fulfill({ json: [{ ...group, chats: [...chats] }] }));
+    await page.route('**/api/chats/group/info', (route) => {
+        const { id } = route.request().postDataJSON();
+        return chats.includes(id)
+            ? route.fulfill({ json: { file_id: id, file_name: `${id}.jsonl`, last_mes: lastMessage(id), chat_items: 1, mes: 'Hello', file_size: '1 KB' } })
+            : route.fulfill({ status: 404, json: {} });
+    });
+    await page.route('**/api/chats/group/get', route => route.fulfill({ json: [{ chat_metadata: {} }, { name: 'QA', is_user: false, is_system: false, send_date: '2026-10-23', mes: 'Hello' }] }));
+    await page.route('**/api/chats/search', route => route.fulfill({ json: chats.map(name => ({ file_name: name, last_mes: lastMessage(name), message_count: 1, file_size: '1 KB', preview_message: 'Hello' })) }));
+    await page.route('**/api/chats/group/delete', (route) => {
+        const { id } = route.request().postDataJSON();
+        requests.deleted.push(id);
+        if (failDelete.includes(id)) return route.fulfill({ status: 500, json: {} });
+        chats = chats.filter(name => name !== id);
+        return route.fulfill({ json: {} });
+    });
+    await page.route('**/api/chats/export', (route) => {
+        const { is_group, file } = route.request().postDataJSON();
+        requests.exported.push({ is_group, file });
+        return route.fulfill({ json: { message: 'QA export complete', result: `JSONL of ${file}` } });
+    });
+    await page.evaluate(async (entry) => {
+        const { groups, openGroupById } = await import('/scripts/group-chats.js');
+        groups.push(entry);
+        await openGroupById(entry.id, { switchMenu: false });
+    }, group);
+    await page.evaluate(() => window.toastr?.remove());
+    return requests;
+}
+
+const openChatState = page => page.evaluate(() => {
+    const context = window.SillyTavern.getContext();
+    return { groupId: context.groupId, chat: context.getCurrentChatId() };
+});
+
+inEngines(() => {
+    test.describe('Chat History selection on one width', () => {
+        test.use({ viewport: { width: 1440, height: 844 } });
+
+        test('a delete run leaves the chats of a character that was opened meanwhile alone', async ({ page }) => {
+            let openOther;
+            const { deleteRequests } = await prepareChat(page, {
+                onDelete: async (requests) => { if (requests.length === 1) await openOther(); },
+            });
+            const avatars = await page.evaluate(() => {
+                const { characters, characterId } = window.SillyTavern.getContext();
+                return { from: characters[characterId].avatar, to: characters.find((_, index) => index !== Number(characterId)).avatar };
+            });
+            openOther = () => page.evaluate(async (avatar) => {
+                const context = window.SillyTavern.getContext();
+                await context.selectCharacterById(context.characters.findIndex(character => character.avatar === avatar), { switchMenu: false });
+            }, avatars.to);
+            const frame = await openSelecting(page, 1440);
+            for (const number of [1, 2, 3]) await rowOf(frame, nameOf(number)).click();
+            await actionBar(frame).getByRole('button', { name: 'Delete', exact: true }).click();
+            await alertOf(page).getByRole('button', { name: 'Delete', exact: true }).click();
+
+            await expect(page.locator(TOAST_MESSAGE_SELECTOR, { hasText: '2 of 3 chats could not be deleted' })).toHaveCount(1);
+            expect(deleteRequests.map(({ chatfile, avatar_url }) => [chatfile, avatar_url])).toEqual([[`${nameOf(1)}.jsonl`, avatars.from]]);
+        });
+
+        test('a chat of the run that was opened meanwhile is not deleted', async ({ page }) => {
+            let openQueued;
+            const { deleteRequests } = await prepareChat(page, {
+                onDelete: async (requests) => { if (requests.length === 1) await openQueued(); },
+            });
+            openQueued = () => page.evaluate(async name => (await import('/script.js')).openCharacterChat(name), nameOf(3));
+            const frame = await openSelecting(page, 1440);
+            for (const number of [1, 2, 3]) await rowOf(frame, nameOf(number)).click();
+            await actionBar(frame).getByRole('button', { name: 'Delete', exact: true }).click();
+            await alertOf(page).getByRole('button', { name: 'Delete', exact: true }).click();
+
+            await expect(page.locator(TOAST_MESSAGE_SELECTOR, { hasText: '1 of 3 chats could not be deleted' })).toHaveCount(1);
+            expect(deleteRequests.map(({ chatfile }) => chatfile)).toEqual([`${nameOf(1)}.jsonl`, `${nameOf(2)}.jsonl`]);
+            expect((await openChatState(page)).chat).toBe(nameOf(3));
+        });
+
+        test('in a group, Export and Keep Newest… take the chats of the group, and the open chat cannot be selected', async ({ page }) => {
+            const { exported } = await openGroup(page);
+            const frame = await openSelecting(page, 1440);
+            await frame.getByRole('button', { name: 'Select All', exact: true }).click();
+            await expect(selectionTitle(frame)).toHaveText('3 selected');
+            await expect(rowOf(frame, 'Group Chat Open').locator('.sb-selection-check')).toBeDisabled();
+            const [download] = await Promise.all([page.waitForEvent('download'), actionBar(frame).getByRole('button', { name: 'Export', exact: true }).click()]);
+            expect(download.suggestedFilename().replaceAll('_', ' ')).toBe('QA Group Chats.zip');
+            expect(exported.sort((a, b) => a.file.localeCompare(b.file))).toEqual(GROUP_CHATS.slice(1).sort().map(name => ({ is_group: true, file: `${name}.jsonl` })));
+
+            await chooseFromMenu(page, frame, 'Keep Newest…');
+            const rule = page.locator('.sb-chat-history-rule');
+            await rule.getByRole('spinbutton', { name: 'Keep Newest' }).fill('2');
+            await rule.getByRole('button', { name: 'Select', exact: true }).click();
+            await expect(selectionTitle(frame)).toHaveText('2 selected');
+            await expect(rowOf(frame, 'Group Chat One').locator('.sb-selection-check')).not.toBeChecked();
+        });
+
+        test('in a group, Delete takes the chats of the group, keeps the open chat open and reports a refused one once', async ({ page }) => {
+            const { deleted } = await openGroup(page, { failDelete: ['Group Chat Two'] });
+            const frame = await openSelecting(page, 1440);
+            await frame.getByRole('button', { name: 'Select All', exact: true }).click();
+            await actionBar(frame).getByRole('button', { name: 'Delete', exact: true }).click();
+            await expect(alertOf(page)).toContainText('Delete 3 chats? This cannot be undone.');
+            await alertOf(page).getByRole('button', { name: 'Delete', exact: true }).click();
+
+            await expect(page.locator(TOAST_MESSAGE_SELECTOR)).toHaveText(['1 of 3 chats could not be deleted']);
+            expect(deleted).toEqual(GROUP_CHATS.slice(1));
+            await expect(rowsOf(frame)).toHaveCount(2);
+            await expect(selectionTitle(frame)).toHaveText('1 selected');
+            await expect(rowOf(frame, 'Group Chat Two').locator('.sb-selection-check')).toBeChecked();
+            expect(await openChatState(page)).toEqual({ groupId: 'qa-group', chat: 'Group Chat Open' });
+        });
+    });
 });
