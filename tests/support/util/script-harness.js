@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { TextDecoder, TextEncoder } from 'node:util';
 import v8 from 'node:v8';
+import yaml from 'yaml';
 
 import { EventEmitter } from '../../../public/lib/eventemitter.js';
 import { event_types } from '../../../public/scripts/events.js';
@@ -369,6 +370,7 @@ export async function importScriptModule(options = {}) {
             set: () => {},
             uniq: arr => [...new Set(arr)],
         },
+        yaml,
         Fuse: class FakeFuse {
             constructor(list = []) { this.list = list; }
             search() { return []; }

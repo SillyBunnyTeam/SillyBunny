@@ -2,6 +2,7 @@
 import { jest } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 import v8 from 'node:v8';
+import yaml from 'yaml';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
 
@@ -324,6 +325,7 @@ export async function importOpenAiModule({
     };
 
     await jest.unstable_mockModule(pub('lib.js'), () => ({
+        yaml,
         Fuse: class Fuse { search() { return []; } },
         DOMPurify: domPurify ?? { sanitize: value => value },
         Popper: { createPopper: jest.fn(() => ({ update: jest.fn(), destroy: jest.fn() })) },

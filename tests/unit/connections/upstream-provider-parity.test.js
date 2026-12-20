@@ -233,7 +233,7 @@ describe('upstream provider request integration', () => {
 
     for (const source of ['openai', 'azure_openai', 'openrouter']) {
         test(`preserves earlier GPT sampling behavior for ${source}`, async () => {
-            const runtime = configureRuntime({ chat_completion_source: source });
+            const runtime = configureRuntime({ chat_completion_source: source, reasoning_effort: 'none' });
             const { generate_data: gpt4 } = await runtime.build('gpt-4o', 'normal', []);
             const { generate_data: gpt5 } = await runtime.build('gpt-5.6-sol', 'normal', []);
 
@@ -359,6 +359,28 @@ describe('upstream provider request integration', () => {
         expect(overrides.custom_include_headers).toBe('X-Character: {{char}}');
     });
 
+    test.each([
+        ['custom', 'custom:__unsaved__:custom-model'],
+        ['koboldcpp', 'koboldcpp:custom-model'],
+    ])('a %s profile forwards the generated exclusions without overriding Send', async (source, target) => {
+        const runtime = configureRuntime({
+            model_sampling_policies: {
+                version: samplingParameterPolicy.POLICY_SCHEMA_VERSION,
+                targets: { [target]: { parameters: { temperature: 'include' } } },
+            },
+        });
+        const overrides = {
+            messages: [{ role: 'user', content: 'Hello' }],
+            model: 'custom-model',
+            chat_completion_source: source,
+            custom_exclude_body: '- temperature\n- {{char}}',
+        };
+        const result = await runtime.service.presetToGeneratePayload({}, {}, overrides);
+        expect(result.temperature).toBe(1);
+        expect(result[`${source}_exclude_body`]).toBe('["Character"]');
+        expect(overrides.custom_exclude_body).toBe('- temperature\n- {{char}}');
+    });
+
     test('routes Pollinations profile endpoints without modifying the active provider settings', async () => {
         const runtime = configureRuntime({ pollinations_endpoint: 'authenticated', custom_url: 'https://custom.example/v1' });
         const result = await runtime.service.presetToGeneratePayload({}, {}, {
@@ -465,5 +487,50 @@ describe('upstream provider request integration', () => {
         expect(runtime.error({ detail: { error: { type: 'rate_limit' } } }, ok)).toBe('rate_limit');
         expect(runtime.error({ error: {} }, ok)).toBe('Unknown error');
         expect(runtime.error({ error: {} }, { ok: false, statusText: 'Bad Gateway' })).toBe('Bad Gateway');
+        expect(runtime.error({ error: {}, message: '   ' }, { ok: false, statusText: 'Bad Gateway' })).toBe('Bad Gateway');
+        expect(runtime.error({ message: 'Model is loading' }, ok)).toBe('Model is loading');
+        expect(runtime.error({ detail: 'Not authenticated' }, ok)).toBe('Not authenticated');
+        expect(runtime.error({ detail: [{ msg: 'Field required' }] }, ok)).toBe('Field required');
+        expect(runtime.error({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, ok)).toBe('Overloaded');
+    });
+
+    test('tryParseStreamingError ignores non-error stream frames and catches real provider errors', () => {
+        configureRuntime();
+        const ok = { ok: true, statusText: 'OK' };
+
+        for (const nonErrorFrame of [
+            { type: 'message_start', message: { id: 'msg_01', type: 'message', role: 'assistant', content: [] } },
+            // The message_start event of a real Claude stream, recorded through an Anthropic-format proxy.
+            JSON.parse('{"type":"message_start","message":{"model":"claude-opus-4-6","id":"msg_011Ci9ugSXchrGpSwCbwBZZs","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":3,"cache_creation_input_tokens":12382,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":12382,"ephemeral_1h_input_tokens":0},"output_tokens":1,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}}'),
+            { model: 'llama3', message: { role: 'assistant', content: 'hi' }, done: false },
+            { detail: {} },
+            { detail: [] },
+            { detail: '   ' },
+            { message: '   ' },
+        ]) {
+            mocks.requestErrors.showRequestError.mockClear();
+            expect(openai.tryParseStreamingError(ok, JSON.stringify(nonErrorFrame))).toBe(false);
+            expect(mocks.requestErrors.showRequestError).not.toHaveBeenCalled();
+        }
+
+        const geminiArrayError = [{ error: { message: 'API key not valid' } }];
+        mocks.requestErrors.showRequestError.mockClear();
+        expect(openai.tryParseStreamingError(ok, JSON.stringify(geminiArrayError))).toBe(true);
+        expect(mocks.requestErrors.showRequestError).toHaveBeenCalledTimes(1);
+        expect(mocks.requestErrors.showRequestError).toHaveBeenCalledWith(expect.objectContaining({
+            body: geminiArrayError,
+        }));
+
+        const anthropicError = { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } };
+        mocks.requestErrors.showRequestError.mockClear();
+        expect(openai.tryParseStreamingError(ok, JSON.stringify(anthropicError))).toBe(true);
+        expect(mocks.requestErrors.showRequestError).toHaveBeenCalledTimes(1);
+        expect(mocks.requestErrors.showRequestError.mock.calls[0][0].statusText).toBe('Overloaded');
+
+        const gatewayMessage = { message: 'Model is loading' };
+        mocks.requestErrors.showRequestError.mockClear();
+        expect(openai.tryParseStreamingError(ok, JSON.stringify(gatewayMessage))).toBe(true);
+        expect(mocks.requestErrors.showRequestError).toHaveBeenCalledTimes(1);
+        expect(mocks.requestErrors.showRequestError.mock.calls[0][0].statusText).toBe('Model is loading');
     });
 });

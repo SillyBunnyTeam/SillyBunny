@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createImportPartialName, runImportAfterSweepingPartialFiles } from '../../../src/import-partial-files.js';
+import { createImportPartialName, runImportAfterSweepingPartialFiles, withWindowsRenameRetry } from '../../../src/import-partial-files.js';
 
 const STALE = '.import-0123456789abcdef.partial';
 
@@ -63,5 +63,67 @@ describe('partial files of a ZIP import', () => {
         await runImportAfterSweepingPartialFiles(root, ['characters', 'missing'], async () => undefined);
 
         expect(fs.existsSync(path.join(root, 'notes', STALE))).toBe(true);
+    });
+});
+
+describe('withWindowsRenameRetry()', () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+
+    afterEach(() => {
+        Object.defineProperty(process, 'platform', platform);
+    });
+
+    function refusal(code, syscall) {
+        const error = Object.assign(new Error(`${code}: refused`), { code });
+        if (syscall) {
+            error.syscall = syscall;
+        }
+        return error;
+    }
+
+    async function replaceWhileRefused(platformName, refusals) {
+        Object.defineProperty(process, 'platform', { value: platformName });
+        let calls = 0;
+        const outcome = await withWindowsRenameRetry(async () => {
+            calls++;
+            if (calls <= refusals.length) {
+                throw refusals[calls - 1];
+            }
+        }).then(() => 'replaced', error => error);
+        return { calls, outcome };
+    }
+
+    test('gives up at once on Windows when the refused call is not a rename', async () => {
+        const error = refusal('EPERM', 'open');
+
+        const { calls, outcome } = await replaceWhileRefused('win32', [error]);
+
+        expect(calls).toBe(1);
+        expect(outcome).toBe(error);
+    });
+
+    test('gives up at once on another platform', async () => {
+        const error = refusal('EPERM', 'rename');
+
+        const { calls, outcome } = await replaceWhileRefused('linux', [error]);
+
+        expect(calls).toBe(1);
+        expect(outcome).toBe(error);
+    });
+
+    test('tries a refused rename on Windows four times, then throws the error of the last attempt', async () => {
+        const errors = Array.from({ length: 4 }, () => refusal('EBUSY', 'rename'));
+
+        const { calls, outcome } = await replaceWhileRefused('win32', errors);
+
+        expect(calls).toBe(4);
+        expect(outcome).toBe(errors[3]);
+    });
+
+    test('retries a refusal on Windows whose error names no system call', async () => {
+        const { calls, outcome } = await replaceWhileRefused('win32', [refusal('EPERM')]);
+
+        expect(calls).toBe(2);
+        expect(outcome).toBe('replaced');
     });
 });

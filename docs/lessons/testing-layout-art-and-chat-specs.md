@@ -1,6 +1,6 @@
 # Testing: layout, art, Home and chat specs
 
-**Read this when you change:** `tests/e2e/home/home-layout.e2e.js`, `tests/e2e/chat/composer-bar-fold.e2e.js`, `tests/e2e/mobile/action-menu-viewport.e2e.js`, `tests/e2e/chat/chat-scroll-regressions.e2e.js`, `tests/e2e/mobile/side-panel-adapters.e2e.js`, `tests/e2e/dialogs/avatar-viewer.e2e.js`, `tests/e2e/extensions/chat-style-expressions.e2e.js`, `tests/support/helpers/theme-message-contrast.js`, `tests/e2e/art/art-*.e2e.js`, `tests/e2e/art/home-hero-art.e2e.js`, `tests/e2e/home/managed-updates.e2e.js`, `tests/support/helpers/logo.js`, `tests/support/helpers/settled-read.js`.
+**Read this when you change:** `tests/e2e/home/home-layout.e2e.js`, `tests/e2e/chat/composer-bar-fold.e2e.js`, `tests/e2e/mobile/action-menu-viewport.e2e.js`, `tests/e2e/chat/chat-scroll-regressions.e2e.js`, `tests/e2e/chat/roleplay-drafts.e2e.js`, `tests/e2e/mobile/side-panel-adapters.e2e.js`, `tests/e2e/dialogs/avatar-viewer.e2e.js`, `tests/e2e/extensions/chat-style-expressions.e2e.js`, `tests/support/helpers/theme-message-contrast.js`, `tests/e2e/art/art-*.e2e.js`, `tests/e2e/art/home-hero-art.e2e.js`, `tests/e2e/home/managed-updates.e2e.js`, `tests/support/helpers/logo.js`, `tests/support/helpers/settled-read.js`.
 
 ## A helper for a fit decision measures what the code measures
 
@@ -97,3 +97,9 @@
 - **Rule:** Before a spec reads a Home card menu, wait for the render it follows and for the status answers the app took in (`homeRendered()`, `statusTaken()` in `tests/e2e/home/managed-updates.e2e.js`). Hold a slow answer with `world.holdStatus()`, not a delay.
 - **Why:** An open menu holds the replacement of the cards back, so a read before it shows the old labels, and the menu keeps them.
 - **Guard:** partial: `tests/e2e/home/managed-updates.e2e.js`; another Home spec can still read a card menu without the wait.
+
+## A reload test of the composer text
+
+- **Rule:** A spec that reloads the page and reads `#send_textarea` stops the page from writing the `*_userInput` key of `localStorage` and sets `autocomplete="off"` on the box before the reload (`startOnChat()` and `reopenChat()` in `roleplay-drafts.e2e.js`).
+- **Why:** Upstream's "Restore User Input" and the browser's own restore can refill the box with text that the test emptied or sent. The test then fails or passes for a cause that it does not test.
+- **Guard:** none: a spec that skips it passes on most runs.

@@ -75,7 +75,7 @@ import {
     applySessionRoutingKey,
     isOpenRouterGeminiModel,
 } from '../../prompt-caching.js';
-import { applyReasoningEffortNormalization, toWireReasoningEffort } from '../../reasoning-effort.js';
+import { applyReasoningEffortNormalization, toOptionalWireReasoningEffort, toWireReasoningEffort } from '../../reasoning-effort.js';
 import { isBunRuntime } from '../../runtime.js';
 import {
     capFirstGenerateContentBody,
@@ -197,11 +197,7 @@ function hasCustomReasoningParamConfig(requestBody) {
 }
 
 function resolveCustomOpenAiReasoningEffort(requestBody) {
-    if (!requestBody.reasoning_effort) {
-        return undefined;
-    }
-
-    return toWireReasoningEffort(requestBody.reasoning_effort);
+    return toOptionalWireReasoningEffort(requestBody.reasoning_effort);
 }
 
 function shouldEnableCustomReasoning(requestBody) {
@@ -437,14 +433,8 @@ async function sendClaudeRequest(request, response) {
             betaHeaders,
         });
 
-        if (isLimitedSampling) {
-            if (requestBody.top_p < 1) {
-                delete requestBody.temperature;
-            } else {
-                delete requestBody.top_p;
-            }
-        }
-
+        // SillyBunny: apply the claude_disable_* flags first, and let the limited-sampling rule act only when
+        // both samplers remain. Otherwise one disabled sampler makes the rule drop the other, and no sampler is sent.
         if (request.body.claude_disable_temperature) {
             delete requestBody.temperature;
         }
@@ -457,6 +447,12 @@ async function sendClaudeRequest(request, response) {
             delete requestBody.temperature;
             delete requestBody.top_p;
             delete requestBody.top_k;
+        } else if (isLimitedSampling && requestBody.temperature !== undefined && requestBody.top_p !== undefined) {
+            if (requestBody.top_p < 1) {
+                delete requestBody.temperature;
+            } else {
+                delete requestBody.top_p;
+            }
         }
 
         const reasoningEffort = request.body.reasoning_effort;
@@ -529,7 +525,8 @@ async function sendClaudeRequest(request, response) {
 
         logVerboseGenerationRequest('Claude', request, requestBody);
 
-        const requestUrl = apiUrl + '/messages';
+        // SillyBunny: strip trailing slash on base URL before appending /messages so reverse proxies do not receive //messages.
+        const requestUrl = trimTrailingSlash(apiUrl) + '/messages';
         const requestOptions = {
             method: 'POST',
             signal: controller.signal,
@@ -629,7 +626,8 @@ async function sendMakerSuiteRequest(request, response) {
     const stream = Boolean(request.body.stream);
     const enableWebSearch = Boolean(request.body.enable_web_search);
     const requestImages = Boolean(request.body.request_images);
-    const reasoningEffort = String(request.body.reasoning_effort);
+    // SillyBunny: a missing effort means 'auto'. String(undefined) would give the level 'undefined'.
+    const reasoningEffort = String(request.body.reasoning_effort || 'auto');
     const includeReasoning = Boolean(request.body.include_reasoning);
     const aspectRatio = String(request.body.request_image_aspect_ratio);
     const imageSize = String(request.body.request_image_resolution);
@@ -1129,7 +1127,8 @@ async function sendMistralAIRequest(request, response) {
 
         logVerboseGenerationRequest('MistralAI', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
         } else {
@@ -1346,7 +1345,8 @@ async function sendDeepSeekRequest(request, response) {
 
         logVerboseGenerationRequest('DeepSeek', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1459,7 +1459,8 @@ async function sendXaiRequest(request, response) {
 
         logVerboseGenerationRequest('xAI', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1518,8 +1519,10 @@ async function sendAimlapiRequest(request, response) {
             bodyParams['stop'] = request.body.stop;
         }
 
-        if (request.body.reasoning_effort) {
-            bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+        // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
+            bodyParams['reasoning_effort'] = wireEffort;
         }
 
         if (request.body.json_schema) {
@@ -1538,7 +1541,7 @@ async function sendAimlapiRequest(request, response) {
             'messages': request.body.messages,
             'model': request.body.model,
             'temperature': request.body.temperature,
-            'max_tokens': request.body.max_tokens,
+            'max_tokens': request.body.max_tokens ?? request.body.max_completion_tokens, // SillyBunny: a profile override can set only max_completion_tokens.
             'stream': request.body.stream,
             'presence_penalty': request.body.presence_penalty,
             'frequency_penalty': request.body.frequency_penalty,
@@ -1561,7 +1564,8 @@ async function sendAimlapiRequest(request, response) {
 
         logVerboseGenerationRequest('AI/ML API', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1615,8 +1619,10 @@ async function sendElectronHubRequest(request, response) {
             bodyParams['tool_choice'] = request.body.tool_choice;
         }
 
-        if (request.body.reasoning_effort) {
-            bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+        // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
+            bodyParams['reasoning_effort'] = wireEffort;
         }
 
         if (request.body.json_schema) {
@@ -1643,7 +1649,7 @@ async function sendElectronHubRequest(request, response) {
             'messages': request.body.messages,
             'model': request.body.model,
             'temperature': request.body.temperature,
-            'max_tokens': request.body.max_tokens,
+            'max_tokens': request.body.max_tokens ?? request.body.max_completion_tokens, // SillyBunny: a profile override can set only max_completion_tokens.
             'stream': request.body.stream,
             'presence_penalty': request.body.presence_penalty,
             'frequency_penalty': request.body.frequency_penalty,
@@ -1666,7 +1672,8 @@ async function sendElectronHubRequest(request, response) {
 
         logVerboseGenerationRequest('Electron Hub', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1733,11 +1740,17 @@ async function sendChutesRequest(request, response) {
             };
         }
 
+        // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
+            bodyParams['reasoning_effort'] = wireEffort;
+        }
+
         const requestBody = {
             'messages': request.body.messages,
             'model': request.body.model,
             'temperature': request.body.temperature,
-            'max_tokens': request.body.max_tokens,
+            'max_tokens': request.body.max_tokens ?? request.body.max_completion_tokens, // SillyBunny: a profile override can set only max_completion_tokens.
             'stream': request.body.stream,
             'presence_penalty': request.body.presence_penalty,
             'frequency_penalty': request.body.frequency_penalty,
@@ -1747,7 +1760,6 @@ async function sendChutesRequest(request, response) {
             'top_k': request.body.top_k > 0 ? request.body.top_k : undefined,
             'seed': request.body.seed,
             'stop': request.body.stop,
-            'reasoning_effort': request.body.reasoning_effort,
             'logit_bias': request.body.logit_bias,
             ...bodyParams,
         };
@@ -1764,7 +1776,8 @@ async function sendChutesRequest(request, response) {
 
         logVerboseGenerationRequest('Chutes', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1841,7 +1854,8 @@ async function sendMinimaxRequest(request, response) {
 
         logVerboseGenerationRequest('MiniMax', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             return forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1935,9 +1949,13 @@ async function sendAzureOpenAIRequest(request, response) {
     }
 
     // Do not send reasoning effort to models which do not support it
-    apiRequestBody['reasoning_effort'] = OPENAI_REASONING_EFFORT_MODELS.includes(request.body.model)
-        ? toWireReasoningEffort(request.body.reasoning_effort)
-        : undefined;
+    // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+    const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+    if (wireEffort !== undefined && OPENAI_REASONING_EFFORT_MODELS.includes(request.body.model)) {
+        apiRequestBody['reasoning_effort'] = wireEffort;
+    } else {
+        delete apiRequestBody['reasoning_effort'];
+    }
 
     const controller = new AbortController();
     abortOnRequestClose(request, controller, response);
@@ -2968,9 +2986,11 @@ async function sendOpenAIResponsesRequest(request, response) {
             userHandle: request.user?.profile?.handle,
         });
 
-        if (request.body.reasoning_effort) {
+        // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
             requestBody.reasoning = {
-                effort: toWireReasoningEffort(request.body.reasoning_effort),
+                effort: wireEffort,
             };
         }
 
@@ -3469,7 +3489,8 @@ async function sendGeminiInteractionsRequest(request, response) {
         }
 
         // Thinking level substitutes for the generateContent thinkingBudget on this API.
-        const thinkingBudget = calculateGoogleBudgetTokens(generationConfig.max_output_tokens, request.body.reasoning_effort, model);
+        // SillyBunny: a missing effort means 'auto', as in generateContent.
+        const thinkingBudget = calculateGoogleBudgetTokens(generationConfig.max_output_tokens, request.body.reasoning_effort || 'auto', model);
         if (thinkingBudget === 0) {
             generationConfig.thinking_level = 'minimal';
         } else if (typeof thinkingBudget === 'string' && thinkingBudget.length > 0) {
@@ -3768,8 +3789,10 @@ async function handleChatCompletionsGenerate(request, response) {
                 bodyParams['route'] = 'fallback';
             }
 
-            if (request.body.reasoning_effort) {
-                bodyParams['reasoning']['effort'] = request.body.reasoning_effort;
+            // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (wireEffort !== undefined) {
+                bodyParams['reasoning']['effort'] = wireEffort;
             }
 
             if (request.body.verbosity) {
@@ -3829,8 +3852,10 @@ async function handleChatCompletionsGenerate(request, response) {
             apiUrl = API_PERPLEXITY;
             apiKey = readSecret(request.user.directories, SECRET_KEYS.PERPLEXITY);
             headers = {};
+            // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
             bodyParams = {
-                reasoning_effort: request.body.reasoning_effort,
+                ...(wireEffort !== undefined ? { reasoning_effort: wireEffort } : {}),
             };
             request.body.messages = postProcessPrompt(request.body.messages, PROMPT_PROCESSING_TYPE.STRICT, getPromptNames(request));
             if (request.body.json_schema) {
@@ -3862,8 +3887,10 @@ async function handleChatCompletionsGenerate(request, response) {
             apiKey = readSecret(request.user.directories, SECRET_KEYS.FIREWORKS);
             headers = {};
             bodyParams = {};
-            if (request.body.reasoning_effort) {
-                bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+            // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (wireEffort !== undefined) {
+                bodyParams['reasoning_effort'] = wireEffort;
             }
             if (request.body.json_schema) {
                 bodyParams['response_format'] = {
@@ -3959,7 +3986,11 @@ async function handleChatCompletionsGenerate(request, response) {
                 seed: request.body.seed ?? Math.floor(Math.random() * 99999999),
             };
             if (!isAnonymous) {
-                bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+                // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+                const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+                if (wireEffort !== undefined) {
+                    bodyParams['reasoning_effort'] = wireEffort;
+                }
                 if (request.body.json_schema) {
                     bodyParams['response_format'] = {
                         type: 'json_schema',
@@ -4050,8 +4081,10 @@ async function handleChatCompletionsGenerate(request, response) {
             apiKey = readSecret(request.user.directories, SECRET_KEYS.LINKAPI, request.body.secret_id);
             headers = {};
             bodyParams = {};
-            if (request.body.reasoning_effort && request.body.reasoning_effort !== 'none') {
-                bodyParams['reasoning_effort'] = toWireReasoningEffort(request.body.reasoning_effort);
+            // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (wireEffort !== undefined && wireEffort !== 'none') {
+                bodyParams['reasoning_effort'] = wireEffort;
             }
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.KOBOLDCPP) {
             // SillyBunny: KoboldCpp's own Chat Completions API. Its key, when one is saved, is in the headers.
@@ -4079,11 +4112,13 @@ async function handleChatCompletionsGenerate(request, response) {
         // A few of OpenAIs reasoning models support reasoning effort
         const shouldUseDefaultOpenAiReasoningEffort = request.body.chat_completion_source !== CHAT_COMPLETION_SOURCES.CUSTOM
             || !hasCustomReasoningParamConfig(request.body);
-        if (request.body.reasoning_effort
+        // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+        const defaultWireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (defaultWireEffort !== undefined
             && shouldUseDefaultOpenAiReasoningEffort
             && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)
             && OPENAI_REASONING_EFFORT_MODELS.includes(request.body.model)) {
-            bodyParams['reasoning_effort'] = toWireReasoningEffort(request.body.reasoning_effort);
+            bodyParams['reasoning_effort'] = defaultWireEffort;
         }
 
         if (request.body.verbosity && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)) {
@@ -4106,9 +4141,11 @@ async function handleChatCompletionsGenerate(request, response) {
         }
 
         const textPrompt = isTextCompletion ? convertTextCompletionPrompt(request.body.messages) : '';
+        // SillyBunny: strip trailing slash on base URL (e.g. reverse_proxy or custom_url) before appending the endpoint path.
+        const normalizedApiUrl = trimTrailingSlash(apiUrl);
         const endpointUrl = isTextCompletion && request.body.chat_completion_source !== CHAT_COMPLETION_SOURCES.OPENROUTER ?
-            `${apiUrl}/completions` :
-            `${apiUrl}/chat/completions`;
+            `${normalizedApiUrl}/completions` :
+            `${normalizedApiUrl}/chat/completions`;
 
         const controller = new AbortController();
         // SillyBunny: KoboldCpp also gets an abort by key, because a proxy can keep KoboldCpp's side of a dropped connection open.

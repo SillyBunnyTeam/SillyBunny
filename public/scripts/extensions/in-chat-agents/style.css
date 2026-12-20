@@ -1535,6 +1535,11 @@ body.reduced-motion :is(.ica--tpanel, .ica--companion-card) .fa-spin {
     }
 }
 
+/* The list is no size container in a slide, so this twin applies the rule there. */
+.ica-agents-editor:where([data-sliding~='max-400']):not([data-open='true'][data-collapsed='false']:has(.ica-agent-detail)) .ica-agent-row > .ds-entity-row__badge {
+    display: none;
+}
+
 /* Manual "Apply to..." target picker popup */
 .ica--run-target-picker {
     display: flex;

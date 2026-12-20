@@ -132,6 +132,16 @@ describe('Google model request compatibility', () => {
         expect(capturedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'medium' });
     });
 
+    test.each([undefined, '', 'auto'])('treats a missing or empty reasoning effort (%p) as auto', async (reasoningEffort) => {
+        const gemini3 = await makeRequest('gemini-3.1-pro', { reasoning_effort: reasoningEffort, include_reasoning: true });
+        expect(gemini3.status).toBe(200);
+        expect(capturedBody.generationConfig.thinkingConfig).toEqual({ includeThoughts: true });
+
+        const gemini25 = await makeRequest('gemini-2.5-flash', { reasoning_effort: reasoningEffort });
+        expect(gemini25.status).toBe(200);
+        expect(capturedBody.generationConfig.thinkingConfig).toEqual({ thinkingBudget: -1 });
+    });
+
     test('sends the highest documented thinking level when Gemini 4 is asked for max', async () => {
         const response = await makeRequest('gemini-4-argon', { reasoning_effort: 'max' });
 

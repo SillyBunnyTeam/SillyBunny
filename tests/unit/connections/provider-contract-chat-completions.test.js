@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import yaml from 'yaml';
+import { removeSentKeysFromExclusions } from '../../../public/scripts/sampling-parameter-policy.js';
 
 import {
     CHAT_COMPLETION_SOURCES,
@@ -40,6 +42,7 @@ const OPENAI_STREAM_CHUNKS = [
 ];
 
 const CLAUDE_STREAM_CHUNKS = [
+    'event: message_start\ndata: {"type":"message_start","message":{"id":"msg-s1","type":"message","role":"assistant","content":[]}}\n\n',
     'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"chunk-1-"}}\n\n',
     'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"chunk-2"}}\n\n',
     'event: message_stop\ndata: {"type":"message_stop"}\n\n',
@@ -880,7 +883,7 @@ describe('Chat Completion provider contract matrix', () => {
                 buildGeneratePayload(row, upstream.url, { stream: true }),
             );
             expect(clientResult.status).toBe(200);
-            expect(clientResult.firstChunk).toContain('chunk-1-');
+            expect(clientResult.firstChunk).toContain(row.streamTransform === 'chat-sse' ? 'chunk-1-' : row.streamChunks[0]);
 
             const generationReq = upstream.requests.find(req => req.pathname === row.expectedPath(true));
             expect(generationReq).toBeDefined();
@@ -1044,6 +1047,90 @@ describe('Chat Completion provider contract matrix', () => {
             expect(response.status).toBe(200);
             expect(upstream.requests).toHaveLength(1);
             expect(upstream.requests[0].jsonBody.cache_prompt).toBe(true);
+        });
+
+        test('Claude reverse_proxy strips trailing slash before appending /messages', async () => {
+            upstream.replyJson(200, {
+                id: 'msg-claude-proxy',
+                type: 'message',
+                role: 'assistant',
+                content: [{ type: 'text', text: 'reply-claude-proxy' }],
+            });
+
+            const response = await app.postJson(GENERATE_ROUTE, {
+                chat_completion_source: CHAT_COMPLETION_SOURCES.CLAUDE,
+                reverse_proxy: `${upstream.url}/v1/`,
+                proxy_password: 'claude-proxy-secret',
+                model: 'claude-sonnet-4-6',
+                messages: [{ role: 'user', content: USER_PROMPT }],
+                max_tokens: 64,
+                stream: false,
+            });
+
+            expect(response.status).toBe(200);
+            expect(upstream.requests).toHaveLength(1);
+            expect(upstream.requests[0].pathname).toBe('/v1/messages');
+        });
+
+        test.each([
+            [CHAT_COMPLETION_SOURCES.OPENAI, 'gpt-4o-mini'],
+            [CHAT_COMPLETION_SOURCES.MISTRALAI, 'mistral-large-latest'],
+            [CHAT_COMPLETION_SOURCES.DEEPSEEK, 'deepseek-chat'],
+            [CHAT_COMPLETION_SOURCES.XAI, 'grok-4'],
+            [CHAT_COMPLETION_SOURCES.MOONSHOT, 'kimi-k2-0711-preview'],
+            [CHAT_COMPLETION_SOURCES.ZAI, 'glm-4.5'],
+        ])('%s reverse_proxy strips trailing slash before appending /chat/completions', async (source, model) => {
+            upstream.replyJson(200, openAiReply(source));
+
+            const response = await app.postJson(GENERATE_ROUTE, {
+                chat_completion_source: source,
+                reverse_proxy: 'https://proxy.example.com/',
+                proxy_password: 'proxy-secret',
+                model,
+                messages: [{ role: 'user', content: USER_PROMPT }],
+                max_tokens: 64,
+                stream: false,
+            });
+
+            expect(response.status).toBe(200);
+            expect(upstream.requests).toHaveLength(1);
+            expect(upstream.requests[0].originalUrl).toBe('https://proxy.example.com/chat/completions');
+            expect(upstream.requests[0].pathname).toBe('/chat/completions');
+        });
+
+        test('Custom endpoint URL and OpenAI text completion reverse_proxy strip trailing slashes', async () => {
+            upstream.replyJson(200, openAiReply('custom-slash'));
+
+            const customResponse = await app.postJson(GENERATE_ROUTE, {
+                chat_completion_source: CHAT_COMPLETION_SOURCES.CUSTOM,
+                custom_url: `${upstream.url}/v1/`,
+                model: 'custom-contract-model',
+                messages: [{ role: 'user', content: USER_PROMPT }],
+                max_tokens: 64,
+                stream: false,
+            });
+
+            expect(customResponse.status).toBe(200);
+            expect(upstream.requests).toHaveLength(1);
+            expect(upstream.requests[0].pathname).toBe('/v1/chat/completions');
+
+            upstream.reset();
+            upstream.replyJson(200, { choices: [{ text: 'completion-reply' }] });
+
+            const textCompletionResponse = await app.postJson(GENERATE_ROUTE, {
+                chat_completion_source: CHAT_COMPLETION_SOURCES.OPENAI,
+                reverse_proxy: 'https://proxy.example.com/',
+                proxy_password: 'proxy-secret',
+                model: 'gpt-3.5-turbo-instruct',
+                messages: [{ role: 'user', content: USER_PROMPT }],
+                max_tokens: 64,
+                stream: false,
+            });
+
+            expect(textCompletionResponse.status).toBe(200);
+            expect(upstream.requests).toHaveLength(1);
+            expect(upstream.requests[0].originalUrl).toBe('https://proxy.example.com/completions');
+            expect(upstream.requests[0].pathname).toBe('/completions');
         });
 
         test.each([
@@ -2076,6 +2163,124 @@ describe('Chat Completion provider contract matrix', () => {
                     include_reasoning: true,
                 });
                 expect(customReq.jsonBody.thinking).toEqual({ type: 'enabled' });
+            });
+
+            test('direct server routes omit a literal auto reasoning_effort on the wire', async () => {
+                for (const [source, extra] of [
+                    [CHAT_COMPLETION_SOURCES.OPENROUTER, {}],
+                    [CHAT_COMPLETION_SOURCES.LINKAPI, { model: 'gpt-4o-mini' }],
+                    [CHAT_COMPLETION_SOURCES.FIREWORKS, {}],
+                    [CHAT_COMPLETION_SOURCES.AIMLAPI, {}],
+                    [CHAT_COMPLETION_SOURCES.ELECTRONHUB, {}],
+                    [CHAT_COMPLETION_SOURCES.CHUTES, {}],
+                    [CHAT_COMPLETION_SOURCES.PERPLEXITY, {}],
+                    [CHAT_COMPLETION_SOURCES.POLLINATIONS, {}],
+                    [CHAT_COMPLETION_SOURCES.NANOGPT, {}],
+                    [CHAT_COMPLETION_SOURCES.CUSTOM, { custom_reasoning_param_name: 'reasoning_effort', custom_reasoning_param_format: 'openai' }],
+                    [CHAT_COMPLETION_SOURCES.AZURE_OPENAI, { model: 'gpt-5' }],
+                    [CHAT_COMPLETION_SOURCES.OPENAI, { model: 'gpt-5' }],
+                    [CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES, { model: 'gpt-5.4' }],
+                ]) {
+                    const req = await captureUpstreamRequest(source, {
+                        reasoning_effort: 'auto',
+                        ...extra,
+                    });
+                    expect(req.jsonBody).not.toHaveProperty('reasoning_effort');
+                    expect(req.jsonBody.reasoning).toEqual(
+                        source === CHAT_COMPLETION_SOURCES.OPENROUTER ? { exclude: true } : undefined,
+                    );
+                }
+            });
+
+            test('AIMLAPI, ElectronHub and Chutes send the length limit from max_completion_tokens when max_tokens is missing', async () => {
+                for (const source of [CHAT_COMPLETION_SOURCES.AIMLAPI, CHAT_COMPLETION_SOURCES.ELECTRONHUB, CHAT_COMPLETION_SOURCES.CHUTES]) {
+                    const onlyCompletion = await captureUpstreamRequest(source, { max_tokens: undefined, max_completion_tokens: 321 });
+                    expect(onlyCompletion.jsonBody.max_tokens).toBe(321);
+
+                    const both = await captureUpstreamRequest(source, { max_tokens: 100, max_completion_tokens: 321 });
+                    expect(both.jsonBody.max_tokens).toBe(100);
+                }
+            });
+
+            test('Custom keeps sampler keys that the user wrote in custom_include_body', async () => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                    model: 'claude-opus-4-7',
+                    custom_include_body: 'temperature: 0.4\ntop_p: 0.6\nfrequency_penalty: 0.1\nlogprobs: true',
+                });
+
+                expect(req.jsonBody).toMatchObject({ temperature: 0.4, top_p: 0.6, frequency_penalty: 0.1, logprobs: true });
+            });
+
+            test.each([
+                ['a YAML list', '- presence_penalty\n- reasoning_effort'],
+                ['a comma list', 'presence_penalty, reasoning_effort'],
+                ['one key per line', 'presence_penalty\nreasoning_effort'],
+            ])('Custom Exclude Body Parameters as %s drop the listed keys', async (_name, list) => {
+                const req = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                    model: 'claude-opus-4-6',
+                    reasoning_effort: 'high',
+                    custom_reasoning_param_name: 'reasoning_effort',
+                    custom_reasoning_param_format: 'openai',
+                    custom_include_body: 'presence_penalty: 0.4',
+                    custom_exclude_body: list,
+                });
+                expect(req.jsonBody).not.toHaveProperty('presence_penalty');
+                expect(req.jsonBody).not.toHaveProperty('reasoning_effort');
+                expect(req.jsonBody.model).toBe('claude-opus-4-6');
+            });
+
+            test.each([
+                [CHAT_COMPLETION_SOURCES.CUSTOM, '- temperature\n- reasoning_effort'],
+                [CHAT_COMPLETION_SOURCES.CUSTOM, 'temperature, reasoning_effort'],
+                [CHAT_COMPLETION_SOURCES.CUSTOM, 'temperature\nreasoning_effort'],
+                [CHAT_COMPLETION_SOURCES.CUSTOM, 'temperature: null\nreasoning_effort: true'],
+                [CHAT_COMPLETION_SOURCES.KOBOLDCPP, '- temperature\n- reasoning_effort'],
+            ])('%s sends temperature but still excludes reasoning_effort for %j', async (source, list) => {
+                const payload = {
+                    chat_completion_source: source,
+                    temperature: 0.4,
+                    reasoning_effort: 'high',
+                    custom_reasoning_param_name: 'reasoning_effort',
+                    custom_reasoning_param_format: 'openai',
+                    [`${source}_exclude_body`]: list,
+                };
+                removeSentKeysFromExclusions(payload, [{ parameter: 'temperature', reason: 'explicit-include' }], yaml.parse);
+                const req = await captureUpstreamRequest(source, payload);
+                expect(req.jsonBody.temperature).toBe(0.4);
+                expect(req.jsonBody).not.toHaveProperty('reasoning_effort');
+            });
+
+            test('gpt-5 and o3 named models keep stop strings and logit_bias on Custom and NanoGPT', async () => {
+                for (const model of ['gpt-5', 'o3']) {
+                    const custom = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                        model,
+                        stop: ['STOP'],
+                        logit_bias: { 42: -100 },
+                    });
+                    expect(custom.jsonBody.stop).toEqual(['STOP']);
+                    expect(custom.jsonBody.logit_bias).toEqual({ 42: -100 });
+                    expect(custom.jsonBody.max_tokens).toBe(64);
+                }
+
+                const nanoGpt = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.NANOGPT, { model: 'gpt-5', stop: ['STOP'] });
+                expect(nanoGpt.jsonBody.stop).toEqual(['STOP']);
+            });
+
+            test('Claude Opus 4.7 keeps its reasoning effort on OpenRouter and Custom', async () => {
+                const openRouter = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.OPENROUTER, {
+                    model: 'anthropic/claude-opus-4.7',
+                    reasoning_effort: 'high',
+                    include_reasoning: false,
+                });
+                expect(openRouter.jsonBody.reasoning).toEqual({ exclude: true, effort: 'high' });
+
+                const custom = await captureUpstreamRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
+                    model: 'claude-opus-4-7',
+                    reasoning_effort: 'high',
+                    custom_reasoning_param_name: 'thinking_effort',
+                    custom_reasoning_param_format: 'openai',
+                });
+                expect(custom.jsonBody.thinking_effort).toBe('high');
             });
         });
     });

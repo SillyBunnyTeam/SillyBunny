@@ -34,6 +34,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 ## Active Entries
 
+### `src/endpoints/image-metadata.js` - atomic index replacement on Windows
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/image-metadata.js` [`writeMetadataIndex()`] |
+| Area | Background image metadata and folder assignments. |
+| Divergence reason | On Windows, a rename cannot replace a file that another handle holds open. The index's readers take no lock, and a scanner can also hold the file. The background queue has already removed the batch, so a failed replacement loses its hashes until another listing. |
+| Target seam | `withWindowsRenameRetry()` in `src/import-partial-files.js`. |
+| Adapter shape | Wrap only `writeFileAtomic()` inside the index lock. Each retry uses the same serialised index without decoding images again. Propagate the last error. |
+| Protecting tests | `tests/unit/data/image-metadata-windows-retry.test.js` (a rename refused once and every time; on Windows, a real reader that holds the index); `tests/unit/data/import-partial-files.test.js` (`withWindowsRenameRetry()`: Windows only, rename errors and errors without a `syscall`, four attempts). |
+| Validation | 2026-12-19: `image-metadata-windows-retry`, `import-partial-files` and `users-backup-zip-failures` unit tests on Windows and Linux; Windows-only cases run in CI's Windows unit job; a router stress run on Bun and Node.js. |
+| Rollback path | Restore the direct atomic write and remove the retry import. Keep the index lock and the ZIP import retries. No data migration is needed. |
+| Last reviewed | 2026-12-19, PR #1182. |
+| Owner | Chat and media integrator. |
+
 ### `public/script.js`, `public/scripts/reasoning.js`, and `public/index.html` - mobile inline message edit framing and Android Back dismissal
 
 | Field | Value |
@@ -3777,11 +3792,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Full account data backup export (`POST /api/users/backup`, `createBackupArchive()`). |
 | Divergence reason | Upstream imports `archiver` (81 transitive packages) at startup, which adds cold-boot latency and memory even when no backup is exported. SillyBunny streams backups with lazy `fflate` (STORE for compressed media) and falls back to lazy `archiver` only past ZIP64 limits. |
 | Target seam | `src/zip-native-deflate.js` (`NativeDeflateZipEntry`, `crc32()`, `BACKUP_DEFLATE_LEVEL`, `getZipEntryName()`, `getZipUnixAttributes()`); the streaming helpers stay in `src/users.js`. |
-| Adapter shape | No top-level `import archiver`. `createBackupArchive()` streams files through lazy `import('fflate')`: `Zip`, `NativeDeflateZipEntry` for compressible files (native zlib, level 1), `ZipPassThrough` STORE for compressed media, clamped DOS mtimes, 64 KiB backpressured reads, secret exclusions, `ENOENT`/`ENOTDIR` tolerance for vanished paths, and mid-stream ZIP32 entry and offset bounds. It falls back to lazy `import('archiver')` with `forceZip64: true` past ZIP32 limits. The folder resolves with `realpath()`; files open with `O_NOFOLLOW`. Entries carry Unix modes and `getZipEntryName()` names (resolving `.` and `..`); a renamed file that repeats a name is skipped; non-empty folders and symlinks have no entries. The ZIP64 path listens for read-stream errors. |
+| Adapter shape | No top-level `archiver` import. `createBackupArchive()` streams files through lazy `fflate`: native-zlib deflate for compressible files, STORE for compressed media, clamped DOS mtimes, Unix modes, backpressured reads, secret exclusions, vanished-path tolerance, and mid-stream ZIP32 entry and offset bounds. Past ZIP32 limits it falls back to lazy `archiver` with `forceZip64: true`, which listens for read-stream errors. The root resolves with `realpath()`; files open with `O_NOFOLLOW`. `getZipEntryName()` cleans names. Entries whose disk path is their ZIP name claim it first, then renamed files, then renamed empty folders; a clashing entry is skipped with a warning. Non-empty folders and symlinks get no entries. |
 | Protecting tests | `tests/unit/server/prebuilt-lib-and-backup-zip.test.js`; `tests/unit/server/zip-native-deflate.test.js`; `tests/unit/data/users-backup-restore-names.test.js`; `tests/unit/server/users-private-routes.test.js`; `tests/unit/server/users-folder-guards.test.js`; `tests/unit/data/users-backup-zip-failures.test.js`. |
-| Validation | 2026-12-19: root and `tests/` lint; backup ZIP Jest suites on Windows and Linux; live export and import through the routes on Bun and Node.js scratch servers. |
-| Rollback path | Restore the top-level `archiver` import and the previous `createBackupArchive()` body, and remove the backup ZIP tests from `tests/unit/server/prebuilt-lib-and-backup-zip.test.js`. The backup stays standard ZIP/ZIP64; no user data changes. |
-| Last reviewed | 2026-12-19, PR #1170 review fixes. |
+| Validation | 2026-12-19: Linux (WSL, Node.js) backup suites with source mutations; Windows suites; Bun export and import round trip; Node.js boot; root and `tests/` lint; server typecheck. |
+| Rollback path | Restore the top-level `archiver` import and upstream's `createBackupArchive()` body, delete `walkBackupFiles()` and its helpers, and remove the backup ZIP cases from `tests/unit/server/prebuilt-lib-and-backup-zip.test.js` and the other protecting tests. The backup stays standard ZIP/ZIP64; no user data changes. |
+| Last reviewed | 2026-12-19, PR #1176 review fixes. |
 | Owner | Server and data compatibility integrator. |
 
 ### `Dockerfile` and `docker/docker-entrypoint.sh` - cached layer install, prebuilt dist assets, and direct init
@@ -4030,13 +4045,13 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/openai.js` [`getReasoningEffort()`]; `public/scripts/tool-calling.js` [`ToolManager.isToolCallingSupported()`]; `src/endpoints/backends/chat-completions.js` [GPT-6 dispatch guard in `handleChatCompletionsGenerate()`; `claude-fable-5-2` pattern in `sendClaudeRequest()`, identical to upstream's]; `public/index.html`, `public/scripts/extensions/caption/settings.html`, `public/scripts/tokenizers.js`, `src/constants.js`, `src/endpoints/tokenizers.js` [picker rows, labels, context, vision, verbosity, the `/gpt-6(?:\.\d+)?-/` tests in the two tokenizer files, `OPENAI_VERBOSITY_MODELS` and `OPENAI_REASONING_EFFORT_MODELS` entries, identical to upstream's `staging` branch] |
 | Area | Reasoning effort, sampling parameters and Chat Completions tool calling for `gpt-6.1-sol` and `gpt-6.1-terra`. |
-| Divergence reason | SillyBunny sends effort None as `'none'` and Min as `'minimal'`, where upstream sends Min as `'none'`, so upstream's Terra condition moves to the `none` case. Its server guard, which upstream lacks, applies the GPT-6.1 sampling and tool rules to profile overrides. The default `claude_model` stays `claude-opus-5`. |
+| Divergence reason | SillyBunny sends effort None as `'none'` and Min as `'minimal'`, where upstream sends Min as `'none'`, so upstream's Terra condition moves to the `none` case. OpenRouter gets `'none'` too. Its server guard, which upstream lacks, applies the GPT-6.1 sampling and tool rules to profile overrides. The default `claude_model` stays `claude-opus-5`. |
 | Target seam | `getReasoningEffort()` in `public/scripts/openai.js`; the marked dispatch guard in `src/endpoints/backends/chat-completions.js`; `requestUsesReasoning()` in `public/scripts/generation-request-controls.js` (SillyBunny-owned). |
-| Adapter shape | `getReasoningEffort()` lists `gpt-6\.1-terra` in its `none` case. `isToolCallingSupported()` tests `/^gpt-(?:6-astra\|6\.1-(?:sol\|terra))/` for Responses-only tools. The dispatch guard matches `gpt-(?:6-astra\|6\.1-(?:sol\|terra))`, always moves `max_tokens` to `max_completion_tokens`, keeps Terra's sampling parameters only at effort `'none'`, strips Sol's sampling, penalties, logit bias and stop sequences, and removes tools for `openai` and `azure_openai`. `requestUsesReasoning()` always reasons for `gpt-6\.1-sol`, and for `gpt-6\.1-terra` unless effort is none. |
+| Adapter shape | `getReasoningEffort()` lists `gpt-6\.1-terra` in its `none` case, and the case also covers OpenRouter ids without their `openai/` prefix. `isToolCallingSupported()` tests `/^gpt-(?:6-astra\|6\.1-(?:sol\|terra))/` for Responses-only tools. The dispatch guard matches `gpt-(?:6-astra\|6\.1-(?:sol\|terra))`, always moves `max_tokens` to `max_completion_tokens`, keeps Terra's sampling parameters only at effort `'none'`, strips Sol's sampling, penalties, logit bias and stop sequences, and removes tools for `openai` and `azure_openai`. `requestUsesReasoning()` always reasons for `gpt-6\.1-sol`, and for `gpt-6\.1-terra` unless effort is none. |
 | Protecting tests | `tests/unit/chat/reasoning-effort-none.test.js`; `tests/unit/connections/upstream-provider-parity.test.js`; `tests/unit/connections/openai-responses.test.js` (Azure OpenAI and OpenRouter GPT-6.1 requests); `tests/unit/chat/story-mode-request-controls.test.js`; `tests/unit/connections/openai-static-models.test.js`; `tests/unit/connections/claude-sonnet5.test.js`. |
-| Validation | 2026-11-28: `npx eslint` on the changed files; `npm run test:unit` in `tests/` for the six suites and `tokenizer-cache-priming.test.js`. |
+| Validation | 2026-12-19: root and `tests/` lint, `npm run test:unit`, `tests/unit/chat/reasoning-effort-none.test.js`, `tests/unit/connections/upstream-provider-parity.test.js`. |
 | Rollback path | Remove `gpt-6\.1-terra` from the `none` case, the 6.1 alternatives from `isToolCallingSupported()`, the dispatch guard and `requestUsesReasoning()`, and the 6.1 test cases. Restore the other upstream-origin lines with the picker rows. Saved presets and chats are unaffected. At the sync that carries ST #6213, keep the lines that differ. |
-| Last reviewed | 2026-11-28, review of the early port of ST #6213 (`57f7b22d2`, `e725a86d6`). |
+| Last reviewed | 2026-12-19, `fix/sampling-parameter-exclusion-seam`. |
 | Owner | Server and API compatibility integrator. |
 
 ### `src/endpoints/characters.js` - preserve avatar when replacing from JSON or YAML
@@ -4598,15 +4613,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`onError`; error branch of `Generate`]; `public/scripts/openai.js` [failure paths; `tryParseStreamingError` returns a boolean]; `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js` [failure paths]; `src/util.js` [`getRelayedStatus()`; `forwardFetchResponse`: `X-Upstream-Status`]; `src/endpoints/backends/chat-completions.js` [non-streaming error bodies; `getRelayedStatus()` on every non-streamed error status, in `sendClaudeRequest()`, `forwardResponsesApiStream()`, `forwardInteractionStream()`]; `src/endpoints/backends/text-completions.js`, `src/endpoints/anthropic.js`, `src/endpoints/google.js` [`getRelayedStatus()` on the error status] |
+| File | `public/script.js` [`onError`; error branch of `Generate`]; `public/scripts/openai.js` [failure paths; `getChatCompletionErrorMessage()`; `tryParseStreamingError()` returns a boolean]; `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js` [failure paths; `tryParseStreamingError()`]; `public/scripts/horde.js`, `public/scripts/custom-request.js` [failure paths]; `src/util.js` [`getRelayedStatus()`; `forwardFetchResponse`: `X-Upstream-Status`]; `src/endpoints/backends/chat-completions.js` [non-streaming error bodies; `getRelayedStatus()` on every non-streamed error status, in `sendClaudeRequest()`, `forwardResponsesApiStream()`, `forwardInteractionStream()`]; `src/endpoints/backends/text-completions.js`, `src/endpoints/anthropic.js`, `src/endpoints/google.js` [`getRelayedStatus()` on the error status] |
 | Area | Generation lifecycle: failed provider requests. |
 | Divergence reason | Upstream shows only the HTTP reason phrase, so a bad key, a missing model, a rate limit and an outage look alike. SillyBunny shows the provider's message with a hint for 401/403, 404, 429 and 5xx, and keeps the provider's status in `X-Upstream-Status` when a 401 maps to 400. |
-| Target seam | `public/scripts/sillybunny-request-errors.js` (error toast and hints); `public/scripts/sillybunny-provider-message.js` (finds the provider's sentence; the server imports it too). |
-| Adapter shape | Browser: one import and one `showRequestError(...)` or `createFailedResponseError(...)` call at each failed-response site in the seven browser files; `tryParseStreamingError` returns a boolean. Server: `getRelayedStatus()` in `src/util.js` maps a provider 401 to 400 and sends the provider's status in `X-Upstream-Status`; `forwardFetchResponse` and every route that sends a provider's error status call it (`chat-completions.js`, `text-completions.js`, `anthropic.js`, `google.js`); `chat-completions.js` puts the provider's message, at most 300 characters, in non-streaming error bodies. |
+| Target seam | `public/scripts/sillybunny-request-errors.js` (error toast and hints); `public/scripts/sillybunny-provider-message.js` (`extractProviderMessage`, `isProviderErrorPayload`; shared with the server, `openai.js` and `nai-settings.js`). |
+| Adapter shape | Browser: one import and one `showRequestError(...)` or `createFailedResponseError(...)` call at each failed-response site in the seven browser files; `openai.js` (`getChatCompletionErrorMessage()` trims `message`, `detail` or `detail[0].msg`) and `nai-settings.js` gate `tryParseStreamingError()` with `isProviderErrorPayload(data)`, and it returns a boolean. Server: `getRelayedStatus()` in `src/util.js` maps a provider 401 to 400 and sends the provider's status in `X-Upstream-Status`; `forwardFetchResponse` and every route that sends a provider's error status call it (`chat-completions.js`, `text-completions.js`, `anthropic.js`, `google.js`); `chat-completions.js` puts the provider's message, at most 300 characters, in non-streaming error bodies. |
 | Protecting tests | `tests/unit/connections/sillybunny-request-errors.test.js`; `tests/unit/connections/sillybunny-request-error-sites.test.js`; `tests/unit/server/util.test.js`; `tests/unit/connections/nai-settings.test.js`; `tests/unit/conversation/sillybunny-conversation-core-generation-regressions.test.js`; `tests/e2e/connections/request-errors.e2e.js`; `tests/unit/connections/provider-contract-chat-completions.test.js`; `tests/unit/connections/provider-contract-text-completions.test.js`; `tests/unit/connections/provider-contract-anthropic.test.js`; `tests/unit/connections/lower-risk-speech-contract.test.js`. |
-| Validation | 2026-12-19: root lint; `provider-contract-chat-completions` unit suite; the upstream-markers repository check. |
-| Rollback path | Restore the original failure handling at each site that calls `showRequestError()` or `createFailedResponseError()`. Restore the three `toastr.error` branches in `tryParseStreamingError`. Remove `getRelayedStatus()` and its calls, so that the provider's status passes unchanged, and the provider message from the `chat-completions.js` error bodies. Delete the two seam files. No saved data changes. |
-| Last reviewed | 2026-12-19, PR #1170 review fixes. |
+| Validation | 2026-12-19: root and `tests/` lint; `check:frontend-budgets`, `check:server-types`; focused and full Jest with the upstream-markers check; Chromium e2e `request-errors`; boots on Bun and Node.js. |
+| Rollback path | Restore the original failure handling at each `showRequestError()` or `createFailedResponseError()` site, and the inline `tryParseStreamingError` checks and `getChatCompletionErrorMessage()` in `openai.js` and `nai-settings.js`. Remove `getRelayedStatus()` and its calls, and the provider message from `chat-completions.js` error bodies. Delete the two seam files. No saved data changes. |
+| Last reviewed | 2026-12-19, `fix/claude-proxy-params` merge of `staging`. |
 | Owner | Generation lifecycle owner. |
 
 ### `public/scripts/openai.js` - Chutes and Electron Hub model sort and group helpers
@@ -5058,6 +5073,66 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Restore the read-and-write of the note prompt in `checkWorldInfo()` and `addPersonaDescriptionExtensionPrompt()`, and drop the parts and their `SillyBunny:` comment. A dry run can then add entries twice again. No stored data changes. |
 | Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Prompt assembly integrator. |
+
+### `src/endpoints/backends/chat-completions.js` - reverse-proxy URL trailing-slash normalization
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/backends/chat-completions.js` [`sendClaudeRequest()`, `sendMistralAIRequest()`, `sendDeepSeekRequest()`, `sendXaiRequest()`, `sendAimlapiRequest()`, `sendElectronHubRequest()`, `sendChutesRequest()`, `sendMinimaxRequest()`, `handleChatCompletionsGenerate()`] |
+| Area | Outbound Chat Completions provider and reverse-proxy URL construction. |
+| Divergence reason | Upstream concatenates `apiUrl + '/messages'` or `'/chat/completions'` directly, and `new URL(reverse_proxy).toString()` appends a trailing slash to origin-only URLs, causing double-slash paths like `v1//messages` or `//chat/completions` that proxies reject with 404. |
+| Target seam | none: permanent hook (normalizes base URL before outbound fetch using existing `trimTrailingSlash()` in `src/util.js`). |
+| Adapter shape | Marked `trimTrailingSlash(apiUrl)` calls before appending `'/messages'` in `sendClaudeRequest()`, before appending `'/chat/completions'` in the eight sibling handlers, and once as `normalizedApiUrl` before appending `'/completions'` or `'/chat/completions'` in `handleChatCompletionsGenerate()`. |
+| Protecting tests | `tests/unit/connections/provider-contract-chat-completions.test.js` (Claude `.../v1/` and sibling `.../chat/completions` trailing-slash normalization). |
+| Validation | 2026-12-18: root and `tests/` lint, `check:server-types`, 7 focused unit suites (468/468), `request-errors.e2e.js` (14/14, Node.js). |
+| Rollback path | Remove the marked `trimTrailingSlash(apiUrl)` calls and `normalizedApiUrl` local in `chat-completions.js` to restore direct string concatenation. No saved data changes. |
+| Last reviewed | 2026-12-18, `fix/streaming-error-and-proxy-slash`. |
+| Owner | Provider connections integrator. |
+
+### `public/scripts/openai.js` and `src/endpoints/backends/chat-completions.js` - Send over model rules, Custom exclusion scope and wire reasoning effort
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [YAML and policy imports; `getReasoningEffort()` `none` case; `createGenerationParameters()`: GPT-5.x block, Sonnet and Haiku 4.5 call, legacy and forwarded exclusions; `getSamplingParameterViewModel()`]; `src/endpoints/backends/chat-completions.js` [`sendClaudeRequest()` disable order; `sendMakerSuiteRequest()` and `sendGeminiInteractionsRequest()` missing effort; AIMLAPI, ElectronHub and Chutes builders; Azure OpenAI, OpenAI Responses, OpenRouter, Perplexity, Fireworks, Pollinations and LinkAPI effort lines; default OpenAI effort block] |
+| Area | Chat Completion sampler rules, Sampling badges, forwarded exclusions and wire `reasoning_effort`. |
+| Divergence reason | Send must override model rules and source-specific Custom and KoboldCpp exclusions. Proxies can reject Claude penalties, Opus 4.7 samplers and simultaneous Sonnet 4.5 samplers. Providers must not receive literal `'auto'` or `'min'`. Builders must retain length limits and Gemini must not receive `'undefined'`. |
+| Target seam | `public/scripts/sampling-parameter-policy.js` (`resolveEffectiveParameterDecision`, `getChatLegacyExclusions`, `createSamplingTargetKey`, `removeSentKeysFromExclusions`); `public/scripts/openai-model-capabilities.js` (`applyClaude45SamplerExclusion`); `src/reasoning-effort.js` (`toOptionalWireReasoningEffort`). |
+| Adapter shape | `openai.js` keeps upstream model blocks. GPT-5.x drops `temperature` and `top_p` at a set effort except `none` or `auto`. Both request and badge read `getChatLegacyExclusions()`. Pass policy decisions and `yaml.parse` to `removeSentKeysFromExclusions()`, then apply `applyClaude45SamplerExclusion()` except on Claude. In `chat-completions.js`, effort lines use `toOptionalWireReasoningEffort()`, `claude_disable_*` precedes limited sampling, three builders read `max_tokens ?? max_completion_tokens`, and missing Gemini effort means `'auto'`. Send cannot change server rules: GPT-6 dispatch guard, Kimi K3, LinkAPI Grok, Claude no-sampling and limited-sampling, Gemini no-sampling. |
+| Protecting tests | `tests/unit/connections/chat-completion-sampling-exclusions.test.js` (Claude penalties, Send, exclusion scope); `tests/unit/connections/upstream-provider-parity.test.js` (profile forwarding); `tests/unit/connections/sampling-parameter-policy.test.js`; `tests/unit/connections/openai-model-capabilities.test.js`; `tests/unit/connections/provider-contract-chat-completions.test.js` (wire exclusions); `tests/unit/connections/claude-sonnet5.test.js`; `tests/unit/connections/google-model-request.test.js`; `tests/unit/connections/gemini-interactions.test.js`; `tests/unit/chat/reasoning-effort-none.test.js`. |
+| Validation | 2026-12-19: root and `tests/` lint, `npm run test:unit`, `check:frontend-budgets`, `check:server-types`, `e2e-related --run --since 221f56788`, Claude golden prompt. |
+| Rollback path | Remove the YAML and exclusion imports and calls, the GPT-5.x effort check, the `applyClaude45SamplerExclusion()` call, the OpenRouter `none` case and the `toOptionalWireReasoningEffort()` lines in `chat-completions.js`. Restore the base `max_tokens`, effort and Claude lines. |
+| Last reviewed | 2026-12-19, `fix/send-wins-claude-penalties`. |
+| Owner | Chat Completion and server API compatibility integrator. |
+
+### `src/util.js` - Exclude Body Parameters as a plain list
+
+| Field | Value |
+| --- | --- |
+| File | `src/util.js` [`excludeKeysByYaml()`: string branch; import of `splitExclusionKeyList`] |
+| Area | Custom and KoboldCpp Exclude Body Parameters as a comma list or one key per line. |
+| Divergence reason | YAML reads a comma list or one key per line as one string, so upstream removes nothing for such a list, while the browser already reads both forms. SillyBunny splits that string with the browser's function, so both sides remove the same keys. |
+| Target seam | `public/scripts/sampling-parameter-policy.js` (`splitExclusionKeyList()`, which `parseLegacySamplingExclusions()` also uses). |
+| Adapter shape | One marked import of `splitExclusionKeyList`. In the string branch of `excludeKeysByYaml()`, after the existing `delete obj[parsedObject]`, a marked loop deletes each key that `splitExclusionKeyList(yamlString)` returns. YAML lists, mappings and a single key keep their old branches. |
+| Protecting tests | `tests/unit/server/util-pure.test.js` (comma, line and Windows line-end lists, quoted single key); `tests/unit/connections/provider-contract-chat-completions.test.js` (Custom Exclude Body Parameters as a YAML, comma and line list); `tests/unit/connections/sampling-parameter-policy.test.js` (the browser parser). |
+| Validation | 2026-12-19: root and `tests/` lint; focused and full Jest; `check:frontend-budgets`, `check:server-types`; Chromium e2e `request-errors`, `golden-prompts`, `sillybunny-backend-settings`, `koboldcpp-chat-controls`; boots on Bun and Node.js. |
+| Rollback path | Remove the import and the loop in `excludeKeysByYaml()`, and move the split back into `parseLegacySamplingExclusions()`. Comma and line lists then remove nothing on the server again. No saved data changes. |
+| Last reviewed | 2026-12-19, `fix/claude-proxy-params`. |
+| Owner | Server and API compatibility integrator. |
+
+### `public/script.js` - Roleplay composer and message edit drafts kept in `sessionStorage`
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`messageEdit` (`draftText` option); `createDeferredModule` in the import of `deferred-module.js`; the `wakeRoleplayDrafts` block in the `jQuery(async function ()` ready handler] |
+| Area | Roleplay composer text and unsaved inline message edits across a reload of the tab. |
+| Divergence reason | Upstream keeps one composer text for the account in `localStorage`, shared by all tabs, and no edit. SillyBunny also keeps a text for each chat and the unsaved edit in `sessionStorage`, and leaves upstream's text alone. A restored edit opens without focus, so the phone keyboard stays closed. |
+| Target seam | `public/scripts/sillybunny-roleplay-drafts.js` (`startRoleplayDrafts`); `public/scripts/sillybunny-roleplay-draft-store.js` (`createDraftStore`). |
+| Adapter shape | `messageEdit(id, { draftText })` shows `draftText` in place of the message text and skips the focus and caret lines when it is set. The ready handler holds an `input` listener and a `CHAT_CHANGED` listener that load the module through `createDeferredModule` when `sb_roleplay_drafts` exists, or on the first input in `#send_textarea` or `.edit_textarea` while a chat is open. `startRoleplayDrafts(input)` takes that input. |
+| Protecting tests | `tests/unit/chat/sillybunny-roleplay-draft-store.test.js` (account, caps, throttle, no write when unchanged); `tests/unit/chat/sillybunny-roleplay-drafts.test.js` (which chat a text belongs to, no `input` at a restore, the message of an edit, deleted and renamed chats, a page that hides); `tests/e2e/chat/roleplay-drafts.e2e.js` (restore after a reload, upstream's text kept, gone after send, save, cancel and a changed message, desktop and phone; no load at a start without a draft). |
+| Validation | 2026-12-20: lint, the draft, marker and start-up graph suites, `npm run check:frontend-budgets`; in Chromium, `roleplay-drafts.e2e.js` and the composer, message edit and Conversation draft specs. |
+| Rollback path | Remove `createDeferredModule` from the import and the `wakeRoleplayDrafts` block, restore `messageEdit` to one parameter with its unconditional focus, and delete the two modules and their tests. Put the block `7ad60b9cbfca` (`notifyCardScriptStripped` in `messageEditAuto`) back into `upstream-marker-baseline.json`. The stored key ends with the tab. |
+| Last reviewed | 2026-12-20, PR #1180 review fixes. |
+| Owner | Chat composer integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
