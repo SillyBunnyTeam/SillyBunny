@@ -181,3 +181,18 @@ describe('when the user opens something else during a delete', () => {
         expect(exportRequests().map(({ is_group, avatar_url }) => [is_group, avatar_url])).toEqual([[false, 'ann.png'], [false, 'ann.png'], [false, 'ann.png']]);
     });
 });
+
+describe('a rule whose chats cannot be read', () => {
+    test.each([
+        ['the request fails', () => app.getPastCharacterChats.mockRejectedValue(new TypeError('Failed to fetch'))],
+        ['the answer is empty, although the list shows chats', () => app.getPastCharacterChats.mockResolvedValue([])],
+    ])('says so when %s, and selects nothing', async (_, arrange) => {
+        const { rule, selection } = await openChatHistory();
+        arrange();
+        const content = await rule('Select Older Than…', 7);
+        expect(globalThis.toastr.error.mock.calls).toEqual([['Could not load chat data. Try reloading the page.']]);
+        expect(content.querySelector('[role="status"]').textContent).toBe('');
+        expect(content.querySelector('.sb-chat-history-rule__submit').disabled).toBe(false);
+        expect(selection.isActive).toBe(false);
+    });
+});

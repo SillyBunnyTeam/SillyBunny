@@ -253,6 +253,8 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
     /** Selects what the rule picks and returns whether it picked any, entering the mode when it is not active. */
     async function applyRule(pick, trigger) {
         const chats = await api.listChats(await api.openOwner());
+        // The list shows at least one chat, so no chat at all is a read that failed.
+        if (!chats.length) throw new Error('The chats could not be read.');
         const keys = pick(chats, api.openChatName()).map(chat => keyOf(chat.name));
         if (!keys.length) return false;
         if (!selection.isActive) selection.enter(null, trigger);
@@ -293,6 +295,9 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
             try {
                 if (await applyRule(pick(spin.getValue()), trigger)) closeActionMenu({ restoreFocus: false });
                 else status.textContent = t`No Results Found`;
+            } catch (error) {
+                console.error('[SillyBunny] A rule could not read the chats.', error);
+                toastError(t`Could not load chat data. Try reloading the page.`);
             } finally {
                 submit.disabled = false;
             }
