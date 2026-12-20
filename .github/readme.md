@@ -295,13 +295,11 @@ Understand our general work ethic: we implement features on a case-by-case basis
 
 - **Found a bug, or have a feature request?** Tell us in the [issue tracker](https://github.com/SillyBunnyTeam/SillyBunny/issues).
 - **Have a question?** Ask it in our [Discussions](https://github.com/SillyBunnyTeam/SillyBunny/discussions).
-- **Want to talk to us or the SillyBunny community?** Join our Discord: TODO(copy)
+- **Want to talk to us or the SillyBunny community?** Join our Discord: [discord.gg/dXr2KtFrpC](https://discord.gg/dXr2KtFrpC)
 - **Does the problem also happen in SillyTavern?** Then it is best to report it directly upstream to the [SillyTavern project](https://github.com/SillyTavern/SillyTavern/issues).
 - **Found a security problem?** Please report it in private. [docs/SECURITY.md](/docs/SECURITY.md) explains how.
 
 For more ways to get help, see our support guide: [docs/SUPPORT.md](/docs/SUPPORT.md).
-
-<!-- TODO(copy): the Discord invite link is not ready yet. -->
 
 ---
 

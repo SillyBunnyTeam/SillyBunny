@@ -79,9 +79,7 @@ Do not report a security problem in a public issue. Report it in private, as [SE
 ## Community
 
 - **GitHub Discussions** — Ask a question in the [Q&A](https://github.com/SillyBunnyTeam/SillyBunny/discussions/categories/q-a) category of our [Discussions](https://github.com/SillyBunnyTeam/SillyBunny/discussions). The other categories are open for ideas, showing your work, and general talk.
-- **Discord** — Join our Discord to talk to us and to other SillyBunny users! TODO(copy)
-
-<!-- TODO(copy): the Discord invite link is not ready yet. -->
+- **Discord** — Join [our Discord](https://discord.gg/dXr2KtFrpC) to talk to us and to other SillyBunny users!
 
 ---
 
