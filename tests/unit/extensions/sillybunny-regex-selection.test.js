@@ -505,6 +505,46 @@ describe('armRegexSelection', () => {
         expect(document.querySelector('.sb-selection-title').textContent).toBe('0 selected');
     });
 
+    describe('before the mode has loaded', () => {
+        const click = (target, init) => {
+            const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+            target.dispatchEvent(event);
+            return event;
+        };
+
+        beforeEach(() => {
+            globalThis.IntersectionObserver = class { observe() {} disconnect() {} };
+        });
+
+        afterEach(() => {
+            delete globalThis.IntersectionObserver;
+        });
+
+        test('Ctrl+click on a script starts the mode with it and opens no editor', async () => {
+            const { container } = buildPage();
+            armRegexSelection(container, redraw);
+            const edit = jest.fn();
+            row('g2').querySelector('.edit_existing_regex').addEventListener('click', edit);
+            click(row('g2').querySelector('.regex_script_name'), { ctrlKey: true });
+            for (let turn = 0; turn < 5; turn++) await settle();
+            expect(edit).not.toHaveBeenCalled();
+            expect(container.dataset.selectionMode).toBe('true');
+            expect(checkedIds()).toEqual(['g2']);
+        });
+
+        test('a modifier click on a control of the row stays with the control', async () => {
+            const { container } = buildPage();
+            armRegexSelection(container, redraw);
+            const events = [
+                click(row('g1').querySelector('.regex-script-switch'), { shiftKey: true }),
+                click(row('g1').querySelector('.regex-script-menu'), { ctrlKey: true }),
+            ];
+            for (let turn = 0; turn < 5; turn++) await settle();
+            expect(events.map(event => event.defaultPrevented)).toEqual([false, false]);
+            expect(container.dataset.selectionMode).toBeUndefined();
+        });
+    });
+
     test('does nothing for a page that has no Bulk Edit label', () => {
         document.body.innerHTML = '<div class="regex_settings"></div>';
         expect(armRegexSelection(document.querySelector('.regex_settings'))).toBeNull();

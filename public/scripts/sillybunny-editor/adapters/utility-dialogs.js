@@ -1,11 +1,12 @@
 import { t } from '../../i18n.js';
-import { createButtonRow, createEntryRow, createPrefGroup, createSpinRow, createTextAreaField, moveCaption, releaseRowIds } from '../rows.js';
+import { createButtonRow, createEntryRow, createPrefGroup, createSpinRow, createTextAreaField, moveCaption, OWN_CONTROL_SELECTOR, releaseRowIds } from '../rows.js';
 import { createToggleRow } from '../toggle-row.js';
 import { createProfileRow, createSelectRow } from '../select-row.js';
 import { TOOLTIP_SELECTOR, getActionLabel, getTooltipText } from '../tooltip-text.js';
 import { focusAutoTarget } from '../touch-focus.js';
 import { bindListFocus } from '../list-focus.js';
 import { importOrReport } from '../../deferred-module.js';
+import { isApplePlatform } from '../../sillybunny-platform.js';
 
 function asElement(source) {
     const root = source?.jquery ? source.get(0) : source;
@@ -370,7 +371,8 @@ export function adoptRegexScriptRow(row) {
 /**
  * Gives the regex script lists Selection Mode in place of upstream's Bulk Edit. A Select button takes the place of the Bulk Edit
  * button, which stays in the page, hidden, with its checkboxes and bulk buttons: the actions press those. The mode loads when the
- * extension is first shown, so that a secondary click or a long press on a script works the first time, and when Select is pressed.
+ * extension is first shown or Select is pressed. Until it has loaded, a modifier click on a script is held for it, because the script
+ * would open its editor; a secondary click and a long press work from then on.
  * @param {HTMLElement} container The extension's `.regex_settings` block.
  * @param {() => Promise<void>} redraw Draws the script lists again.
  * @returns {{ button: HTMLElement }|null} Null when the block has no Bulk Edit button to replace.
@@ -416,15 +418,14 @@ export function armRegexSelection(container, redraw) {
         pressAnchorRow = event.shiftKey ? outsideAnchorRow() : null;
     }, true);
     container.addEventListener('click', event => {
-        if (selection || !event.shiftKey || event.altKey || event.button !== 0 || !(event.target instanceof Element)
-            || event.target.closest('a[href]')) {
-            pressAnchorRow = null;
-            return;
-        }
-        const row = rowFrom(event.target);
-        if (!row) return;
-        const anchor = pressAnchorRow ?? outsideAnchorRow();
+        const anchor = event.shiftKey ? pressAnchorRow ?? outsideAnchorRow() : null;
         pressAnchorRow = null;
+        const isSecondaryClick = isApplePlatform() && event.ctrlKey && !event.metaKey;
+        const isModified = event.shiftKey || (isApplePlatform() ? event.metaKey : event.ctrlKey);
+        if (selection || !isModified || isSecondaryClick || event.altKey || event.button !== 0) return;
+        const row = rowFrom(event.target);
+        const control = event.target instanceof Element ? event.target.closest(OWN_CONTROL_SELECTOR) : null;
+        if (!row || row.contains(control)) return;
         event.preventDefault();
         event.stopPropagation();
         void load().then(mode => mode?.enterRange(row, anchor));
