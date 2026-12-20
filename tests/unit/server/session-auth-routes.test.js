@@ -7,6 +7,7 @@ import path from 'node:path';
 
 import {
     closeApps,
+    closeSeededAccounts,
     createTempDirectory,
     removeTempDirectory,
     resetServerModules,
@@ -122,6 +123,7 @@ beforeEach(() => {
 
 afterEach(async () => {
     await closeApps();
+    await closeSeededAccounts();
     jest.restoreAllMocks();
 });
 

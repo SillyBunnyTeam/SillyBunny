@@ -1,6 +1,6 @@
 # Testing: server routes, files, processes and platforms
 
-**Read this when you change:** `tests/support/util/isolated-git-env.js`, `tests/support/util/working-directory-guard.js`, `tests/support/util/remove-temp-dir.js`, `tests/support/util/character-router-harness.js`, `tests/support/util/lower-risk-contract-harness.js`, `tests/support/util/module-reload-timeout.js`, `tests/support/util/conversation-store-sandbox.js`, `tests/support/util/hostile-file-names-harness.js`, `tests/support/util/hostile-file-names-suite.js`, `tests/support/util/mock-server.js`, `tests/support/util/platform-capabilities.js`, `tests/unit/ci/release-asset-attestation.test.js`, `tests/unit/ci/list-sb-class-changes.test.js`, `tests/unit/chat/chat-save-fastpath-differential.test.js`, `tests/unit/data/file-stamp-caches.test.js`, `android/app/src/test/**`, `android/gradle/libs.versions.toml`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
+**Read this when you change:** `tests/support/util/isolated-git-env.js`, `tests/support/util/working-directory-guard.js`, `tests/support/util/remove-temp-dir.js`, `tests/support/util/character-router-harness.js`, `tests/support/util/lower-risk-contract-harness.js`, `tests/support/util/module-reload-timeout.js`, `tests/support/util/conversation-store-sandbox.js`, `tests/support/util/hostile-file-names-harness.js`, `tests/support/util/hostile-file-names-suite.js`, `tests/support/util/mock-server.js`, `tests/support/util/platform-capabilities.js`, `tests/support/util/sillybunny-user-storage.js`, `tests/support/util/middleware-harness.js`, `tests/support/util/user-account-harness.js`, `tests/unit/ci/release-asset-attestation.test.js`, `tests/unit/ci/list-sb-class-changes.test.js`, `tests/unit/chat/chat-save-fastpath-differential.test.js`, `tests/unit/data/file-stamp-caches.test.js`, `android/app/src/test/**`, `android/gradle/libs.versions.toml`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
 
 ## A cache test waits out the racy window
 
@@ -85,6 +85,12 @@
 - **Rule:** Remove a temp folder with `removeTempDir()` (`tests/support/util/remove-temp-dir.js`) when the test started a server, a lock or a background write. A plain `fs.rmSync(directory, { recursive: true, force: true })` does not retry.
 - **Why:** Work that is still closing can write into the folder while it is removed, and the remove fails with `ENOTEMPTY`, `EBUSY` or `EPERM` after every assertion passed.
 - **Guard:** none: most teardowns still call `fs.rmSync()` without `maxRetries`.
+
+## Storage timers in a temporary data root
+
+- **Rule:** Give a store that a test makes with `storage.init()` or `storage.create()` `expiredInterval: 0`, as `initUserStorage()` in `src/users.js` does, unless the test checks the expiry timer. Await `closeUserStorage(instance)` from `tests/support/util/sillybunny-user-storage.js` before you replace a store, reset its module registry or remove its data root. For `seedAccounts()`, use `closeSeededAccounts()`.
+- **Why:** `storage.init()` keeps the replaced store's timers. An expiry scan of a removed folder rejects in the test that runs then.
+- **Guard:** partial: `tests/unit/server/sillybunny-user-storage.test.js` checks the helper and `seedAccounts()`, not that each fixture calls them or that a store that a test makes has `expiredInterval: 0`.
 
 ## A data root that the conversation routes used
 
