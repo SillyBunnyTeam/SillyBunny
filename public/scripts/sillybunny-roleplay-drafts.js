@@ -83,7 +83,12 @@ function getOpenEdit() {
 const keepsComposer = () => power_user.restore_user_input !== false;
 
 function getUpstreamComposerText() {
-    return localStorage.getItem(`${getCurrentUserHandle()}_userInput`);
+    try {
+        return localStorage.getItem(`${getCurrentUserHandle()}_userInput`);
+    } catch {
+        // The storage is blocked, so upstream could not keep a text either.
+        return null;
+    }
 }
 
 /**

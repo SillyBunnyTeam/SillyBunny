@@ -229,6 +229,27 @@ describe('a text that the user did not type in the open chat', () => {
 
         expect(box().value).toBe('put there by code');
     });
+
+    test('stays, and the chat still opens, when the text that upstream keeps cannot be read', async () => {
+        await openChat('Chat A');
+        type('mine');
+        await reload();
+        box().value = 'put back by the browser';
+        const storage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+        // Firefox throws on any use of the storage while the site may not keep data.
+        Object.defineProperty(window, 'localStorage', { configurable: true, get: () => { throw new DOMException('The operation is insecure.', 'SecurityError'); } });
+        try {
+            await openChat('Chat A');
+        } finally {
+            if (storage) {
+                Object.defineProperty(window, 'localStorage', storage);
+            } else {
+                delete window.localStorage;
+            }
+        }
+
+        expect(box().value).toBe('put back by the browser');
+    });
 });
 
 describe('a restored text', () => {
