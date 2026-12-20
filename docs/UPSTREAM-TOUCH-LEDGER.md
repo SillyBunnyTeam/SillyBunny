@@ -5119,6 +5119,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-19, `fix/claude-proxy-params`. |
 | Owner | Server and API compatibility integrator. |
 
+### `public/script.js` - Roleplay composer and message edit drafts kept in `sessionStorage`
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`messageEdit` (`draftText` option); `createDeferredModule` in the import of `deferred-module.js`; the `wakeRoleplayDrafts` block in the `jQuery(async function ()` ready handler] |
+| Area | Roleplay composer text and unsaved inline message edits across a reload of the tab. |
+| Divergence reason | Upstream keeps one composer text for the account in `localStorage`, shared by all tabs, and no edit. SillyBunny also keeps a text for each chat and the unsaved edit in `sessionStorage`, and leaves upstream's text alone. A restored edit opens without focus, so the phone keyboard stays closed. |
+| Target seam | `public/scripts/sillybunny-roleplay-drafts.js` (`startRoleplayDrafts`); `public/scripts/sillybunny-roleplay-draft-store.js` (`createDraftStore`). |
+| Adapter shape | `messageEdit(id, { draftText })` shows `draftText` in place of the message text and skips the focus and caret lines when it is set. The ready handler holds an `input` listener and a `CHAT_CHANGED` listener that load the module through `createDeferredModule` when `sb_roleplay_drafts` exists, or on the first input in `#send_textarea` or `.edit_textarea` while a chat is open. `startRoleplayDrafts(input)` takes that input. |
+| Protecting tests | `tests/unit/chat/sillybunny-roleplay-draft-store.test.js` (account, caps, throttle, no write when unchanged); `tests/unit/chat/sillybunny-roleplay-drafts.test.js` (which chat a text belongs to, no `input` at a restore, the message of an edit, deleted and renamed chats, a page that hides); `tests/e2e/chat/roleplay-drafts.e2e.js` (restore after a reload, upstream's text kept, gone after send, save, cancel and a changed message, desktop and phone; no load at a start without a draft). |
+| Validation | 2026-12-20: lint, the draft, marker and start-up graph suites, `npm run check:frontend-budgets`; in Chromium, `roleplay-drafts.e2e.js` and the composer, message edit and Conversation draft specs. |
+| Rollback path | Remove `createDeferredModule` from the import and the `wakeRoleplayDrafts` block, restore `messageEdit` to one parameter with its unconditional focus, and delete the two modules and their tests. Put the block `7ad60b9cbfca` (`notifyCardScriptStripped` in `messageEditAuto`) back into `upstream-marker-baseline.json`. The stored key ends with the tab. |
+| Last reviewed | 2026-12-20, PR #1180 review fixes. |
+| Owner | Chat composer integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
