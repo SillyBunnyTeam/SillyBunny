@@ -92,8 +92,12 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
     function layout() {
         if (!current) return;
         const { figure, image, art } = current;
-        // The keyboard shrinks the chat, and the picture keeps the size that it had without it.
-        if (fitsToRoom() && keyboardIsOpen() && image.style.width) return;
+        // The keyboard shrinks the chat, and the picture keeps the size that it had without it. The text can change height in
+        // the meantime, so the room counts as not measured, and the picture is fitted again when the keyboard closes.
+        if (fitsToRoom() && keyboardIsOpen() && image.style.width) {
+            room.height = 0;
+            return;
+        }
 
         // The text column has its own right padding, and it differs between chat styles and screen sizes.
         const text = figure.parentElement?.querySelector(':scope > .mes_text');

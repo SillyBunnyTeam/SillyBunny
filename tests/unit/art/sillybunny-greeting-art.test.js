@@ -8,6 +8,7 @@ jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
 }));
 const { createGreetingArt } = await import('../../../public/scripts/sillybunny-home/greeting-art.js');
 const { shouldHoldChatAtTop } = await import('../../../public/scripts/sillybunny-home/greeting-art-opening.js');
+const { setHostKeyboardInset } = await import('../../../public/scripts/viewport-coordinator.js');
 
 const nextTask = () => new Promise(resolve => setTimeout(resolve));
 
@@ -345,6 +346,8 @@ describe('the greeting picture of a chat that holds only the greeting, on a touc
     };
     const widthOf = image => parseFloat(image.style.width);
 
+    afterEach(() => setHostKeyboardInset(0));
+
     test('gives up the height that the chat overflows by', () => {
         const { image } = setup();
 
@@ -358,6 +361,22 @@ describe('the greeting picture of a chat that holds only the greeting, on a touc
         textHeight = 330;
         resize(chatElement.querySelector('.mes_text'));
 
+        expect(widthOf(image())).toBeCloseTo(((460 - 131) * 768) / 512, 6);
+    });
+
+    test('is fitted after the on-screen keyboard closes when the text changed height while it was open', () => {
+        const { chatElement, image } = setup();
+        const before = image().style.width;
+
+        setHostKeyboardInset(300);
+        room.chatHeight = 359;
+        textHeight = 330;
+        resize(chatElement.querySelector('.mes_text'));
+        expect(image().style.width).toBe(before);
+
+        setHostKeyboardInset(0);
+        room.chatHeight = 659;
+        resize(chatElement);
         expect(widthOf(image())).toBeCloseTo(((460 - 131) * 768) / 512, 6);
     });
 
