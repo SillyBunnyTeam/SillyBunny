@@ -310,6 +310,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
 
     function moveFocusIn() {
         if (!open || closing) return;
+        if (node.contains(document.activeElement)) return;
         const trigger = getTrigger();
         const row = trigger && matchesFocusVisible(trigger)
             ? [...node.querySelectorAll(FOCUSABLE_SELECTOR)].find(candidate => isRendered(candidate))

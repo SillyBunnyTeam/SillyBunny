@@ -360,6 +360,7 @@ describe('listener registration order through script.js', () => {
             ['chat', 'touchend', { passive: true }],
             ['chat', 'touchcancel', { passive: true }],
             ['chat', 'wheel', { passive: true }],
+            ['chat', 'pointerdown', { passive: true, capture: true }],
             ['chat', 'pointerup', { passive: true, capture: true }],
             ['top-bar', 'wheel', { passive: false, capture: true }],
             ['form_sheld', 'wheel', { passive: false, capture: true }],

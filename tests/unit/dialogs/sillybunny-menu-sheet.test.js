@@ -362,6 +362,35 @@ describe('focus and Escape', () => {
         expect(document.activeElement).toBe(parts.wrapper.firstElementChild);
     });
 
+    test('a menu opened from the keyboard leaves the focus on the row that a key reached before its first frame', async () => {
+        const parts = makeMenu();
+        parts.trigger.matches = selector => selector === ':focus-visible';
+        const frames = [];
+        window.requestAnimationFrame = callback => frames.push(callback);
+        present(parts);
+        parts.trigger.focus();
+        await show(parts.node);
+        parts.wrapper.lastElementChild.focus();
+
+        frames.splice(0).forEach(callback => callback(0));
+
+        expect(document.activeElement).toBe(parts.wrapper.lastElementChild);
+    });
+
+    test('a menu opened with a pointer leaves the focus on a row that took it before its first frame', async () => {
+        const parts = makeMenu();
+        const frames = [];
+        window.requestAnimationFrame = callback => frames.push(callback);
+        present(parts);
+        parts.trigger.focus();
+        await show(parts.node);
+        parts.wrapper.lastElementChild.focus();
+
+        frames.splice(0).forEach(callback => callback(0));
+
+        expect(document.activeElement).toBe(parts.wrapper.lastElementChild);
+    });
+
     test('focus that moved to another surface is left there when the menu hides', async () => {
         const parts = makeMenu();
         const other = document.createElement('button');

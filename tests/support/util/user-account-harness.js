@@ -13,6 +13,7 @@ import { DEFAULT_USER, UPLOADS_DIRECTORY } from '../../../src/constants.js';
 import multerMonkeyPatch from '../../../src/middleware/multerMonkeyPatch.js';
 import { createUploadStorage } from '../../../src/middleware/uploadStorage.js';
 import { keyToEnv, setConfigFilePath } from '../../../src/util.js';
+import { closeUserStorage } from './sillybunny-user-storage.js';
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const CLIENT_ADDRESS_HEADER = 'x-test-client-address';
@@ -245,7 +246,7 @@ export async function startAccountServer({ config = {} } = {}) {
         async close() {
             server.closeAllConnections();
             await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-            storage.stopWriteQueueInterval();
+            await closeUserStorage(storage.defaultInstance);
             conversationIndex.close();
             jest.restoreAllMocks();
             process.chdir(originalWorkingDirectory);

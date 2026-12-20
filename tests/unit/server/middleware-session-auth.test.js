@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from '@jest/globals';
 
-import { createTempDirectory, removeTempDirectory, resetServerModules, seedAccounts } from '../../support/util/middleware-harness.js';
+import { closeSeededAccounts, createTempDirectory, removeTempDirectory, resetServerModules, seedAccounts } from '../../support/util/middleware-harness.js';
 import { MODULE_RELOAD_TIMEOUT_MS } from '../../support/util/module-reload-timeout.js';
 
 jest.setTimeout(MODULE_RELOAD_TIMEOUT_MS);
@@ -155,7 +155,8 @@ describe('session auth', () => {
                 await seedAccounts(accountsRoot);
             });
 
-            afterAll(() => {
+            afterAll(async () => {
+                await closeSeededAccounts();
                 removeTempDirectory(accountsRoot);
             });
 
