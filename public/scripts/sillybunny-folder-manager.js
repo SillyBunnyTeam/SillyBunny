@@ -629,7 +629,7 @@ export function createFolderManager(scope, adapter) {
             selection = createSelectionMode({
                 root: frame.surface, list, rowSelector: '.sb-folder-manager__folder-row', getKey: row => row.dataset.folderId,
                 keySourceSelector: '.drag-handle', iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
-                getAllKeys: () => visibleIds,
+                getRangeKeys: () => visibleIds,
                 canEnter: () => store.getFolders(scope).length > 0,
                 openRowMenu: (row, how) => {
                     const folder = store.getFolders(scope).find(candidate => candidate.id === row.dataset.folderId);

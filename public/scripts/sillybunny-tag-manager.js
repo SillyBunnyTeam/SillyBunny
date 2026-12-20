@@ -761,7 +761,7 @@ export function createTagManager(adapter) {
             selection = createSelectionMode({
                 root: frame.surface, list, rowSelector: '.tag_view_item', getKey: row => row.id, keySourceSelector: '.drag-handle',
                 iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
-                getAllKeys: () => visibleIds,
+                getRangeKeys: () => visibleIds,
                 canEnter: () => !bulkBusy && canClose() && getState().tags.length > 0,
                 openRowMenu,
                 actions: [

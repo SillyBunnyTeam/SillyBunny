@@ -406,6 +406,29 @@ describe('Folder Manager selection mode', () => {
         expect(manager.root.dataset.selectionMode).toBe('false');
     });
 
+    test('a Shift range under a search takes no folder that the search hides', async () => {
+        jest.useFakeTimers();
+        const [first, hidden, last] = ['Forest', 'Castle', 'Forest Path'].map(name => folders.createFolder('groups', name));
+        mount();
+        manager.root.querySelector('.sb-dialog__search-toggle').click();
+        const search = manager.root.querySelector('.sb-dialog__search-input');
+        search.value = 'forest';
+        search.dispatchEvent(new Event('input'));
+        jest.advanceTimersByTime(300);
+        const rowOf = folder => manager.root.querySelector(`[data-folder-id="${folder.id}"]`);
+        const press = (folder, init) => rowOf(folder).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
+        expect([first, hidden, last].map(folder => rowOf(folder).hidden)).toEqual([false, true, false]);
+
+        press(first, { ctrlKey: true });
+        press(last, { shiftKey: true });
+        expect(manager.root.querySelector('.sb-dialog__selection-title').textContent).toBe('2 selected');
+        deleteButton().click();
+        await settle();
+
+        expect(folders.getFolders('groups').map(folder => folder.id)).toEqual([hidden.id]);
+        jest.useRealTimers();
+    });
+
     test('Delete asks about this folder when one is selected, with the body of the scope under the question', async () => {
         folders.createFolder('groups', 'First');
         mount();

@@ -329,8 +329,10 @@ Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIG
     `false` and starts the mode only from its own items; inside the mode the modifiers still work.
     `entryShiftClick: false` leaves out Shift+click alone, for a list whose items give it a meaning of
     their own: in Backgrounds it sets the background for every chat.
-  - `getAllKeys` gives Select All the keys of every filtered page, and `getRangeKeys` gives a range
-    the rows that a windowed list has not mounted.
+  - `getRangeKeys` gives the keys of every row that the list shows, in display order. A list passes it
+    when the page does not hold exactly those rows: a windowed list or one with Show More has not
+    mounted some, and a search can hide rows that stay in the page. Select All takes the same keys,
+    unless `getAllKeys` gives it those of every filtered page.
   - `isSelectable(key)` marks an item that actions must not touch (the open chat, a built-in
     preset). It keeps its row and its place in the key order. Its check is insensitive
     (`disabled`, `aria-disabled`) and `data-sb-unselectable="true"` is set on the row. A click, a
