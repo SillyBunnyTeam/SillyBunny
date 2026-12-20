@@ -2113,13 +2113,26 @@ describe('selection mode items that cannot be selected', () => {
         expect(selection.selectedKeys).toEqual([]);
     });
 
-    test('Ctrl+click on such an item outside the mode starts nothing, and Shift+click selects the rest of its range', () => {
+    test('a modifier click or Ctrl+Space on such an item outside the mode starts nothing and does not open the item', () => {
+        const { selection, rows, list } = makeGuarded();
+        const opened = jest.fn();
+        list.addEventListener('click', opened);
+        list.addEventListener('keydown', opened);
+        rows[2].focus();
+
+        for (const init of [{ ctrlKey: true }, { shiftKey: true }]) expect(clickOn(rows[2], init).defaultPrevented).toBe(true);
+        expect(keydown(rows[2], ' ', { ctrlKey: true }).defaultPrevented).toBe(true);
+
+        expect(opened).not.toHaveBeenCalled();
+        expect(selection.isActive).toBe(false);
+    });
+
+    test('Shift+click across such an item outside the mode selects the rest of its range', () => {
         const { selection, rows } = makeGuarded();
         rows[0].focus();
 
-        expect(clickOn(rows[2], { ctrlKey: true }).defaultPrevented).toBe(false);
-        expect(selection.isActive).toBe(false);
         clickOn(rows[3], { shiftKey: true });
+
         expect(selection.selectedKeys).toEqual(['a', 'b', 'd']);
     });
 

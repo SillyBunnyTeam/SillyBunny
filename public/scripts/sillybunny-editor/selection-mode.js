@@ -769,11 +769,12 @@ export function createSelectionMode({
         const anchor = range ? pressAnchorKey ?? outsideAnchorKey() : key;
         pressAnchorKey = null;
         const keys = range && anchor !== null ? keysBetween(anchor, key) ?? [key] : [key];
+        // The click is taken even when none of its items can be selected, because the row would open from it.
+        event.preventDefault();
+        event.stopPropagation();
         if (!keys.some(canSelect)) {
             return;
         }
-        event.preventDefault();
-        event.stopPropagation();
         start({ keys, anchor: range && keys.includes(anchor) ? anchor : key, trigger: row });
     }
 
@@ -861,12 +862,9 @@ export function createSelectionMode({
         }
         const key = keyFromRow(row);
         if (event.key === ' ' && event.ctrlKey && !event.shiftKey && !isApplePlatform()) {
-            if (!canSelect(key)) {
-                return;
-            }
             event.preventDefault();
             event.stopPropagation();
-            start({ keys: [key], anchor: key, trigger: row, keepFocus: true });
+            if (canSelect(key)) start({ keys: [key], anchor: key, trigger: row, keepFocus: true });
         } else if (EXTEND_KEYS.includes(event.key) && event.shiftKey && !event.ctrlKey) {
             pendingExtend = { startKey: key, outside: true };
             setTimeout(() => { pendingExtend = null; }, 0);
