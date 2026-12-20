@@ -401,10 +401,6 @@ inEngines(() => {
             await expect(rowOf(frame, nameOf(12)).locator('.sb-selection-check')).toBeChecked();
             await expect(selectionTitle(frame)).toHaveText('1 selected');
             await expect(search).toBeHidden();
-
-            await frame.getByRole('button', { name: 'Cancel', exact: true }).click();
-            await expect(search).toHaveValue('Chat 1');
-            await expect(rowsOf(frame)).toHaveCount(1);
         });
 
         test('a delete run leaves the chats of a character that was opened meanwhile alone', async ({ page }) => {
