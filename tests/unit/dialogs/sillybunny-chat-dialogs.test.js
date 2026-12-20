@@ -182,6 +182,7 @@ function appendChatRow(list, name) {
     wrapper.className = 'select_chat_block_wrapper';
     const block = document.createElement('div');
     block.className = 'select_chat_block';
+    block.setAttribute('file_name', name);
     for (const [className, text] of [['select_chat_block_filename', name], ['select_chat_info', ''], ['select_chat_block_mes', 'Hello']]) {
         const node = document.createElement('span');
         node.className = className;
@@ -426,6 +427,14 @@ describe('the selection of Chat History', () => {
         await flush();
         expect(block.dataset.sbListKey).toBe('chat:chat one');
         expect(selectionStub.sync).toHaveBeenCalled();
+    });
+
+    test('the key of a row holds the exact file name, which the open chat is compared with', async () => {
+        const source = historyMarkup();
+        await openChatHistoryDialog();
+        const block = appendChatRow(source.list, ' spaced ');
+        await flush();
+        expect(block.dataset.sbListKey).toBe('chat: spaced ');
     });
 
     test('canEnter refuses while the list has no chat or the backups show', async () => {

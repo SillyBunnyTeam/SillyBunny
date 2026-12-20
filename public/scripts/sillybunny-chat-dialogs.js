@@ -218,7 +218,7 @@ export async function openChatHistoryDialog({ select = false } = {}) {
         // The row holds its own menu button, so it is a list item and not a button: a button's children are not reachable.
         wrapper.setAttribute('role', 'listitem');
         chatRow.tabIndex = 0;
-        chatRow.dataset.sbListKey = `chat:${filename.textContent.trim()}`;
+        chatRow.dataset.sbListKey = `chat:${chatRow.getAttribute('file_name')}`;
         if (chatRow.hasAttribute('highlight')) chatRow.setAttribute('aria-current', 'true');
         const content = document.createElement('span');
         content.className = 'ds-entity-row__text sb-chat-history-row-content';
