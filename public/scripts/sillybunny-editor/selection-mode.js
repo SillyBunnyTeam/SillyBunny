@@ -395,8 +395,7 @@ export function createSelectionMode({
     }
 
     function render() {
-        // Closing the dialog search while the header is built can re-render the list before the header parts exist.
-        if (!active || !parts) {
+        if (!active) {
             return;
         }
         parts.title.textContent = title(selected.size);

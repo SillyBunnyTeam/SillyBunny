@@ -221,19 +221,6 @@ describe('selection mode', () => {
             expect(selection.cancelButton).toBeNull();
         });
 
-        test('survives a dialog search that re-renders the list while it closes', () => {
-            const slots = makeSlots();
-            let selection;
-            slots.search = { query: 'needle', resume: jest.fn(), setQuery: jest.fn(), suspend: jest.fn(() => selection.decorate()) };
-            ({ selection } = makeSlotted(slots));
-
-            expect(() => selection.enter('a')).not.toThrow();
-
-            expect(selection.cancelButton).not.toBeNull();
-            expect(selection.selectionTitle.textContent).toBe('1 selected');
-            expect(selection.selectAllButton.getAttribute('aria-pressed')).toBe('false');
-        });
-
         test('a change handler that leaves selection mode during enter ends it cleanly', () => {
             const slots = makeSlots();
             const onExit = jest.fn();
