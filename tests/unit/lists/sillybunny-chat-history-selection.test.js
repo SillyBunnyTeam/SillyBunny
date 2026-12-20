@@ -65,9 +65,10 @@ function addRow(list, name) {
     return row;
 }
 
-function setUp({ chats = chatsOf([['alpha', 1], ['beta', 10], ['gamma', 40], ['delta', 100], ['open', 200]]), open = 'open', canEnter = () => true, deleteChat, exportChat } = {}) {
+function setUp({ chats = chatsOf([['alpha', 1], ['beta', 10], ['gamma', 40], ['delta', 100], ['open', 200]]), shown = chats, search = null, open = 'open', canEnter = () => true, deleteChat, exportChat } = {}) {
     const { frame, list, menuButton } = createFrame();
-    for (const chat of chats) addRow(list, chat.name);
+    frame.search = search;
+    for (const chat of shown) addRow(list, chat.name);
     const api = {
         listChats: jest.fn(async () => chats),
         openChatName: jest.fn(() => open),
@@ -223,6 +224,22 @@ describe('Select Older Than…', () => {
         expect(selection.isActive).toBe(false);
         expect(closeActionMenu).not.toHaveBeenCalled();
         expect(content.querySelector('[role="status"]').textContent).toBe('No Results Found');
+    });
+
+    test('a rule takes only the chats that the list shows while a search hides others', async () => {
+        const chats = chatsOf([['alpha', 1], ['beta', 60], ['gamma', 90], ['open', 200]]);
+        const { history, menuButton, selection } = setUp({ chats, shown: chats.slice(0, 2) });
+        await runRule(history, 'Select Older Than…', menuButton, 30);
+        expect(keysOf(selection)).toEqual(['chat:beta']);
+    });
+
+    test('a rule that matches only hidden chats says so, changes nothing and keeps the popover', async () => {
+        const chats = chatsOf([['alpha', 1], ['beta', 60], ['open', 200]]);
+        const { history, menuButton, selection } = setUp({ chats, shown: chats.slice(0, 1) });
+        const content = await runRule(history, 'Select Older Than…', menuButton, 30);
+        expect(content.querySelector('[role="status"]').textContent).toBe('No Results Found');
+        expect(closeActionMenu).not.toHaveBeenCalled();
+        expect(selection.isActive).toBe(false);
     });
 
     test('inside the mode the rule replaces the selection', async () => {

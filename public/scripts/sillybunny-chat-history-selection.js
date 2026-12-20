@@ -256,7 +256,9 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
         const chats = await api.listChats(await api.openOwner());
         // The list shows at least one chat, so no chat at all is a read that failed.
         if (!chats.length) throw new Error('The chats could not be read.');
-        const keys = pick(chats, api.openChatName()).map(chat => keyOf(chat.name));
+        // A search can hide some of them. Entering the mode closes the popover, so a rule that takes no chat has to know it before.
+        const shown = new Set([...list.querySelectorAll('.sb-chat-history-row')].map(row => row.dataset.sbListKey));
+        const keys = pick(chats, api.openChatName()).map(chat => keyOf(chat.name)).filter(key => shown.has(key));
         if (!keys.length) return false;
         if (!selection.isActive) selection.enter(null, trigger);
         if (!selection.isActive) return false;
