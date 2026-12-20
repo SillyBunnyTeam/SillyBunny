@@ -503,7 +503,7 @@ export function createSelectionMode({
             slots.header.classList.remove('is-selection-mode');
             slots.search?.resume();
             // A list that was drawn again during the mode can have dropped the query.
-            if (searchQuery) slots.search?.setQuery(searchQuery);
+            if (searchQuery && !slots.search.query) slots.search.setQuery(searchQuery);
             const focusTarget = isVisibleFocusTarget(focus) ? focus : isVisibleFocusTarget(focusReturn) ? focusReturn : list;
             headerState = null;
             if (restoreFocus && focusTarget instanceof HTMLElement && focusTarget.isConnected) {

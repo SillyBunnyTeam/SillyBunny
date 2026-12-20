@@ -116,7 +116,7 @@ describe('selection mode', () => {
         selection.exit();
         expect([searchToggle.hidden, menuButton.hidden, closeButton.hidden]).toEqual([false, false, false]);
         expect(search.resume).toHaveBeenCalledTimes(1);
-        expect(search.setQuery).toHaveBeenCalledWith('term');
+        expect(search.setQuery).not.toHaveBeenCalled();
         expect(dialogHeader.classList.contains('is-selection-mode')).toBe(false);
         expect(document.activeElement).toBe(originalFocus);
         expect(list).toBeTruthy();
@@ -276,7 +276,7 @@ describe('selection mode', () => {
 
         describe('a search in the header', () => {
             /** A window whose list draws only the rows that match its search, and takes the rows that went out of the selection. */
-            function makeSearched(keys) {
+            function makeSearched(keys, { debounce = 0 } = {}) {
                 const slots = makeSlots();
                 const field = document.createElement('label');
                 const input = document.createElement('input');
@@ -290,7 +290,7 @@ describe('selection mode', () => {
                 root.append(field, list, actionBar);
                 document.body.append(root);
                 let selection = null;
-                const search = createListSearch({ field, input, onChange: query => {
+                const search = createListSearch({ field, input, debounce, onChange: query => {
                     list.replaceChildren(...rows.filter(row => row.dataset.sbListKey.includes(query)));
                     selection?.decorate({ prune: true });
                 } });
@@ -349,6 +349,22 @@ describe('selection mode', () => {
 
                 expect([field.hidden, search.query]).toEqual([false, 'ap']);
                 expect(shown()).toEqual(['apple']);
+            });
+
+            test('keeps the text that came into force after the mode had started', () => {
+                jest.useFakeTimers();
+                const { selection, search, input, shown } = makeSearched(['apple', 'apricot', 'bear'], { debounce: 300 });
+                search.open();
+                search.setQuery('ap');
+                input.value = 'apr';
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+
+                selection.enter();
+                jest.advanceTimersByTime(300);
+                selection.exit();
+
+                expect([input.value, search.query]).toEqual(['apr', 'apr']);
+                expect(shown()).toEqual(['apricot']);
             });
 
             test('that was closed stays closed when the mode ends', () => {
