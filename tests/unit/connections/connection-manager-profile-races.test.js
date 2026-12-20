@@ -219,6 +219,28 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
         expect(loaded).toEqual(['<None>']);
     });
 
+    test('lends moveProfileToFolder() to the Manage window, with the checks of the Edit dialog', async () => {
+        const { connectionManager, state, mocks } = await importConnectionManagerModule({
+            extension_settings: {
+                disabledExtensions: [],
+                connectionManager: {
+                    selectedProfile: null,
+                    profiles: [makeProfile('p1', 'Alpha')],
+                    folders: [{ id: 'f1', name: 'North', sortOrder: 1 }],
+                    favorites: [],
+                },
+            },
+        });
+        const folderOf = () => state.extension_settings.connectionManager.profiles[0].folderId;
+        expect(connectionManager.moveProfileToFolder('p1', 'f1')).toBe(true);
+        expect(folderOf()).toBe('f1');
+        expect(connectionManager.moveProfileToFolder('p1', 'gone')).toBe(false);
+        expect(folderOf()).toBe('f1');
+        expect(mocks.toastr.error).toHaveBeenCalledTimes(1);
+        expect(connectionManager.moveProfileToFolder('p1', null)).toBe(true);
+        expect(folderOf()).toBeNull();
+    });
+
     test('/profile-genstream fallback forwards abort signal and onStop handler', async () => {
         const displayShows = [];
         const displayMarkStopped = jest.fn();

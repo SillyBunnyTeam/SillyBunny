@@ -285,6 +285,15 @@ describe('SillyBunny Connections panel', () => {
         expect(viewSpy).toHaveBeenCalledTimes(1);
     });
 
+    test('the profile menu offers no Delete All, also where a page still has its button', () => {
+        const { panel } = mountPanel('openai');
+        activePanel = panel;
+        document.getElementById('delete_connection_profile').insertAdjacentHTML('afterend', '<button id="delete_all_connection_profiles"></button>');
+        panel.column.querySelector('[data-sb-editor-field="connection-profile"] .ds-select-row__menu').click();
+        const items = openActionMenuMock.mock.calls[0][0].sections.flatMap(section => section.items);
+        expect(items.filter(item => item.danger).map(item => item.label)).toEqual(['Delete…']);
+    });
+
     describe('unsaved-changes mark on the profile row', () => {
         const setDirty = (dirty, animate = true) => { for (const listener of [...dirtySubscribers]) listener({ dirty, animate }); };
         const markOf = panel => panel.column.querySelector('.ds-select-row__trigger > .sb-editor-dirty');

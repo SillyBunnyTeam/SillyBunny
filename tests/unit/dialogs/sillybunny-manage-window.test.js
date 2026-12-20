@@ -174,6 +174,14 @@ describe('the Manage window', () => {
         await expect(again).resolves.toBeUndefined();
     });
 
+    test('a second call brings the open window forward: its search button takes the focus', async () => {
+        void openWindow(createFakeAdapter());
+        await settle();
+        row('beta').focus();
+        void openManageWindow('fake');
+        expect(document.activeElement).toBe(host().querySelector('.sb-dialog__search-toggle'));
+    });
+
     test('opens nothing for an id that has no adapter', async () => {
         adapters = {};
         await openManageWindow('missing');
