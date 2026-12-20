@@ -22,6 +22,7 @@ await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({
 }));
 await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: s => s.join('') }));
 await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({
+    isCustomConnectionTransition: jest.fn(() => false),
     chat_completion_sources: { CUSTOM: 'custom' },
     custom_endpoint_presets: [],
     oai_settings: {},
@@ -165,6 +166,17 @@ describe('connection manager profile save behaviour', () => {
             commands: {
                 'secret-id': secretCommandSpy,
             },
+            // The first Update completes the profile, so the second one records #6101's atomic snapshot, whose key is the live Custom key.
+            openai: {
+                captureCurrentCustomConnection: jest.fn(() => ({
+                    version: 1,
+                    settings: { custom_url: 'https://custom.example/v1', custom_model: 'custom-model', custom_include_headers: '', custom_include_body: '', custom_exclude_body: '', custom_prompt_post_processing: '' },
+                    provider: null,
+                    models: { mode: 'discover', suggestions: [] },
+                    auth: { mode: 'bearer', required: false },
+                    credential: { mode: 'legacy-custom', id: 'fallback-active-secret' },
+                })),
+            },
             commandValues: {
                 api: 'custom',
                 'custom-endpoint-profile': 'My Endpoint',
@@ -289,6 +301,8 @@ describe('connection manager profile save behaviour', () => {
                     favorites: [],
                 },
             },
+            // Update records the Custom YAML only while Custom (or KoboldCpp) is the live source, which /api reports here.
+            oai_settings: { chat_completion_source: 'custom' },
             commandValues: {
                 api: 'custom',
                 'custom-include-body': '',
@@ -449,17 +463,18 @@ describe('connection manager profile save behaviour', () => {
             },
         });
 
+        // #6101: each apply first reads the live API ('api:'), so a failed apply can switch back to it.
         const select = document.getElementById('connection_profiles');
         select.value = 'p-ok';
         select.dispatchEvent(new Event('change'));
         await settle();
-        expect(order).toEqual(['begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:big-200k', 'end:ok']);
+        expect(order).toEqual(['api:', 'begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:big-200k', 'end:ok']);
 
         order.length = 0;
         select.value = 'p-fail';
         select.dispatchEvent(new Event('change'));
         await settle();
-        expect(order).toEqual(['begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:missing', 'end:fallback']);
+        expect(order).toEqual(['api:', 'begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:missing', 'end:fallback']);
     });
 
     test('releases unbound preset deferral synchronously on abort before a superseding profile runs', async () => {

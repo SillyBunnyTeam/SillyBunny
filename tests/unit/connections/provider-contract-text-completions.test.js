@@ -14,10 +14,19 @@ ensureDefaultConfigLoaded();
 const actualNodeFetchModule = await import('node-fetch');
 // Every Text Completion backend accepts api_server, so fail closed on any non-loopback URL.
 const strictLoopbackFetch = createLoopbackFetch(actualNodeFetchModule.default, () => null, { allowRedirect: false });
+// resolveApiServer() sends the hosted backends to their official hosts whatever api_server says, and Mancer
+// only to its own domain. Only these hosts are routed to the fake upstream; every other host still fails closed.
+const OFFICIAL_HOSTS = new Set(['api.together.xyz', 'api.totalgpt.ai', 'dreamgen.com', 'openrouter.ai', 'api.featherless.ai', 'neuro.mancer.tech']);
+let officialHostUpstreamPort = null;
+const officialHostFetch = createLoopbackFetch(actualNodeFetchModule.default, () => officialHostUpstreamPort);
+const contractFetch = (url, options) => {
+    const hostname = new URL(String(url?.url ?? url)).hostname;
+    return OFFICIAL_HOSTS.has(hostname) ? officialHostFetch(url, options) : strictLoopbackFetch(url, options);
+};
 
 await jest.unstable_mockModule('node-fetch', () => ({
     ...actualNodeFetchModule,
-    default: strictLoopbackFetch,
+    default: contractFetch,
 }));
 
 const { SECRET_KEYS } = await import('../../../src/endpoints/secrets.js');
@@ -89,6 +98,7 @@ const TEXTGEN_CONTRACTS = [
     {
         type: TEXTGEN_TYPES.MANCER,
         model: 'mancer-model',
+        apiServer: 'https://neuro.mancer.tech',
         expectedPath: '/oai/v1/completions',
         statusPath: '/oai/v1/models',
         assertHeaders: (req) => {
@@ -230,8 +240,8 @@ const TEXTGEN_CONTRACTS = [
     {
         type: TEXTGEN_TYPES.OPENROUTER,
         model: 'meta-llama/llama-3.1-8b-instruct',
-        expectedPath: '/v1/chat/completions',
-        statusPath: '/v1/models',
+        expectedPath: '/api/v1/chat/completions',
+        statusPath: '/api/v1/models',
         extraBody: {
             provider: ['DeepInfra'],
             quantizations: ['fp8'],
@@ -300,7 +310,7 @@ const TEXTGEN_CONTRACTS = [
 function buildPayload(row, upstreamUrl, overrides = {}) {
     return {
         api_type: row.type,
-        api_server: upstreamUrl,
+        api_server: row.apiServer ?? upstreamUrl,
         model: row.model,
         prompt: PROMPT_TEXT,
         max_tokens: 64,
@@ -378,6 +388,7 @@ describe('Text Completion provider contract matrix', () => {
 
     beforeAll(async () => {
         upstream = await startFakeUpstream();
+        officialHostUpstreamPort = Number(new URL(upstream.url).port);
         app = await startBackendApp({
             '/api/backends/text-completions': textCompletionsRouter,
         });
@@ -540,7 +551,7 @@ describe('Text Completion provider contract matrix', () => {
 
             const response = await app.postJson(STATUS_ROUTE, {
                 api_type: row.type,
-                api_server: upstream.url,
+                api_server: row.apiServer ?? upstream.url,
             });
 
             expect(response.status).toBe(200);

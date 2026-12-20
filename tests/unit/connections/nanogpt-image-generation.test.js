@@ -14,6 +14,10 @@ jest.unstable_mockModule('../../../src/endpoints/secrets.js', () => ({
 jest.unstable_mockModule('../../../src/private-request-filter.js', () => ({
     getUntrustedRequestAgent: jest.fn(() => mockUntrustedAgent),
 }));
+// The real module reads config.yaml at import, and these tests set no config path.
+jest.unstable_mockModule('../../../src/nanogpt-host.js', () => ({
+    NANOGPT_HOST: 'https://nano-gpt.com',
+}));
 
 describe('NanoGPT generation', () => {
     /** @type {import('node:http').Server} */

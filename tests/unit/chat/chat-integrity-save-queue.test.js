@@ -239,8 +239,8 @@ describe('public/script.js chat integrity, save queue, and navigation', () => {
         });
 
         const first = runtime.script.saveChatConditional();
-        for (let i = 0; i < 30 && !releaseFirst; i++) {
-            await Promise.resolve();
+        for (let i = 0; i < 100 && !releaseFirst; i++) {
+            await new Promise(resolve => setTimeout(resolve, 5));
         }
         runtime.script.chat[0].mes = 'updated while slow save runs';
         const second = runtime.script.saveChatConditional();
@@ -250,6 +250,86 @@ describe('public/script.js chat integrity, save queue, and navigation', () => {
 
         expect(runtime.saveBodies()).toHaveLength(2);
         expect(runtime.saveBodies()[1].chat[1].mes).toBe('updated while slow save runs');
+    });
+
+    test('a hung save does not block the next save after the hard timeout', async () => {
+        let saveCount = 0;
+        const firstSignal = { current: null };
+        const runtime = await createIntegrityScriptRuntime({
+            fetchImpl: jest.fn(async (url, init) => {
+                if (String(url) === '/api/chats/save') {
+                    saveCount++;
+                    if (saveCount === 1) {
+                        firstSignal.current = init.signal;
+                        // A request that never settles, not even on abort.
+                        return await new Promise(() => {});
+                    }
+                    return { ok: true, status: 200, json: async () => ({ integrity: `int-${saveCount}` }), text: async () => '' };
+                }
+                return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+            }),
+        });
+        jest.useFakeTimers();
+
+        try {
+            const timedOutSave = runtime.script.saveChatConditional();
+            await jest.advanceTimersByTimeAsync(100);
+            expect(runtime.saveBodies()).toHaveLength(1);
+
+            runtime.script.chat[0].mes = 'written after the hung save';
+            const nextSave = runtime.script.saveChat();
+            await jest.advanceTimersByTimeAsync(1_000);
+            expect(runtime.saveBodies()).toHaveLength(1);
+
+            await jest.advanceTimersByTimeAsync(60_000);
+            await expect(timedOutSave).resolves.toBe(false);
+            expect(firstSignal.current.aborted).toBe(true);
+            await expect(nextSave).resolves.toBe(true);
+            expect(runtime.saveBodies()).toHaveLength(2);
+            expect(runtime.saveBodies()[1].chat[1].mes).toBe('written after the hung save');
+            expect(runtime.script.isChatSaving).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test('a late response of an abandoned save does not overwrite the integrity of a newer save', async () => {
+        let saveCount = 0;
+        let releaseFirst = null;
+        const runtime = await createIntegrityScriptRuntime({
+            fetchImpl: jest.fn(async (url) => {
+                if (String(url) === '/api/chats/save') {
+                    saveCount++;
+                    if (saveCount === 1) {
+                        // The response arrives only after the queue abandoned the save, and ignores the abort.
+                        await new Promise(resolve => { releaseFirst = resolve; });
+                        return { ok: true, status: 200, json: async () => ({ integrity: 'stale-integrity' }), text: async () => '' };
+                    }
+                    return { ok: true, status: 200, json: async () => ({ integrity: `fresh-${saveCount}` }), text: async () => '' };
+                }
+                return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+            }),
+        });
+        jest.useFakeTimers();
+
+        try {
+            const abandoned = runtime.script.saveChat();
+            await jest.advanceTimersByTimeAsync(100);
+            const newer = runtime.script.saveChat();
+            await jest.advanceTimersByTimeAsync(60_000);
+            await expect(newer).resolves.toBe(true);
+            expect(runtime.script.chat_metadata.integrity).toBe('fresh-2');
+
+            releaseFirst();
+            await expect(abandoned).resolves.toBe(false);
+            expect(runtime.script.chat_metadata.integrity).toBe('fresh-2');
+
+            await expect(runtime.script.saveChat()).resolves.toBe(true);
+            const bodies = runtime.saveBodies();
+            expect(bodies.map(body => body.chat[0].chat_metadata.integrity)).toEqual(['initial-integrity', 'initial-integrity', 'fresh-2']);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     test('navigation flushes pending saves and awaits in-flight solo and group queues instead of refusing', async () => {

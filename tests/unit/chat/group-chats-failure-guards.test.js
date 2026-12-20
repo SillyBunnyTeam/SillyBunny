@@ -284,16 +284,16 @@ describe('group-chats.js fixes', () => {
             { id: 'g-race-2', name: 'Race 2', chat_id: 'race-2', chats: ['race-2'], members: ['bob.png'] },
         );
 
-        await expect(groupChats.getGroupChat('g-many', false, { switchMenu: false })).resolves.toBe(true);
+        await expect(groupChats.openGroupById('g-many', { switchMenu: false })).resolves.toBe(true);
         expect(maxInFlight).toBeGreaterThan(1);
         expect(maxInFlight).toBeLessThanOrEqual(4);
 
         let resolveRace1;
         getResolvers.set('race-1', new Promise(resolve => { resolveRace1 = resolve; }));
 
-        const firstLoad = groupChats.getGroupChat('g-race-1', false, { switchMenu: false });
+        const firstLoad = groupChats.openGroupById('g-race-1', { switchMenu: false });
         await new Promise(resolve => setTimeout(resolve, 25));
-        const secondLoad = groupChats.getGroupChat('g-race-2', false, { switchMenu: false });
+        const secondLoad = groupChats.openGroupById('g-race-2', { switchMenu: false });
         await expect(secondLoad).resolves.toBe(true);
         expect(state.chat[0]?.mes).toBe('msg-race-2');
         expect(state.chat_metadata.integrity).toBe('int-race-2');
@@ -529,6 +529,7 @@ describe('group-chats.js fixes', () => {
                     : { ok: false, status: 500, statusText: 'Server Error' };
             }
             if (url === '/api/chats/group/save') return { ok: false, status: 500, statusText: 'Save Error' };
+            if (url === '/api/chats/group/get') return { ok: true, status: 200, json: async () => [{ chat_metadata: { tainted: true } }, { name: 'Alice', mes: 'hi' }] };
             return { ok: true, status: 200, json: async () => ({ ok: true }) };
         });
 
@@ -540,6 +541,8 @@ describe('group-chats.js fixes', () => {
             chats: ['chat-a', 'chat-b'],
             members: ['alice.png'],
         });
+        // Upstream's openGroupChat() (#6330) opens nothing for a group that is not selected, so the follow-up open below needs the group open.
+        await expect(groupChats.openGroupById('g-rb', { switchMenu: false })).resolves.toBe(true);
         state.chat_metadata.customFlag = 'keep-me';
 
         await expect(groupChats.deleteGroupChatByName('g-rb', 'chat-b')).resolves.toBe(false);

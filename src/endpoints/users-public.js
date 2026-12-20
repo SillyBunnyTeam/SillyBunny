@@ -5,8 +5,9 @@ import express from 'express';
 import { RateLimiterMemory, RateLimiterRes } from 'rate-limiter-flexible';
 import { getIpAddress, retryAfter } from '../express-common.js';
 import { color, Cache, getConfigValue } from '../util.js';
-import { KEY_PREFIX, getUserAvatar, toKey, getPasswordHash, getPasswordSalt, getAccountVersion, timingSafeEqualStrings, withRateLimitLock } from '../users.js';
+import { KEY_PREFIX, getUserAvatar, toKey, getPasswordHash, getPasswordSalt, timingSafeEqualStrings, withRateLimitLock } from '../users.js';
 import { invalidateUserBearerSessions } from '../middleware/sessionAuth.js';
+import { setSessionUser } from '../users.js';
 
 const DISCREET_LOGIN = getConfigValue('enableDiscreetLogin', false, 'boolean');
 const PREFER_REAL_IP_HEADER = getConfigValue('rateLimiting.preferRealIpHeader', false, 'boolean');
@@ -104,9 +105,9 @@ router.post('/login', async (request, response) => {
             return response.sendStatus(500);
         }
 
+        // SillyBunny: clear all failed attempts so invalid logins after a success start a fresh count.
         await loginLimiter.delete(ip);
-        request.session.handle = user.handle;
-        request.session.version = getAccountVersion(user);
+        setSessionUser(request.session, user);
         console.info('Login successful:', user.handle, 'from', ip, 'at', new Date().toLocaleString());
         return response.json({ handle: user.handle });
     } catch (error) {
@@ -155,7 +156,7 @@ router.post('/recover-step1', async (request, response) => {
         console.log();
         console.log(color.blue(`${user.name}, your password recovery code is: `) + color.magenta(mfaCode));
         console.log();
-        MFA_CACHE.set(user.handle, mfaCode);
+        MFA_CACHE.set(user.handle, { code: mfaCode, attemptsLeft: RECOVER_POINTS > 0 ? RECOVER_POINTS : Infinity });
         return response.sendStatus(204);
     } catch (error) {
         if (error instanceof RateLimiterRes) {
@@ -211,9 +212,13 @@ router.post('/recover-step2', async (request, response) => {
                 return fail(403, { error: 'User is disabled' });
             }
 
-            const mfaCode = MFA_CACHE.get(user.handle);
-
-            if (!mfaCode || !timingSafeEqualStrings(request.body.code, mfaCode)) {
+            /** @type {{code: string, attemptsLeft: number}|undefined} */
+            const recovery = MFA_CACHE.get(user.handle);
+            if (!recovery || !timingSafeEqualStrings(request.body.code, recovery.code)) {
+                if (recovery && --recovery.attemptsLeft <= 0) {
+                    MFA_CACHE.remove(user.handle);
+                    console.warn('Recover step 2 failed: Too many incorrect codes for', user.handle, '- the recovery code was discarded');
+                }
                 console.warn('Recover step 2 failed: Incorrect code');
                 return fail(403, { error: 'Incorrect code' });
             }
@@ -221,6 +226,7 @@ router.post('/recover-step2', async (request, response) => {
             // SillyBunny: consume the recovery code synchronously before any await so concurrent cross-IP requests cannot reuse it.
             MFA_CACHE.remove(user.handle);
 
+            user.sessionEpoch = (Number(user.sessionEpoch) || 0) + 1;
             if (request.body.newPassword) {
                 const salt = getPasswordSalt();
                 user.password = getPasswordHash(request.body.newPassword, salt);
@@ -236,7 +242,7 @@ router.post('/recover-step2', async (request, response) => {
             invalidateUserBearerSessions(user.handle);
 
             if (request.session && request.session.handle === user.handle) {
-                request.session.version = getAccountVersion(user);
+                setSessionUser(request.session, user);
             }
 
             await recoverLimiter.delete(ip);

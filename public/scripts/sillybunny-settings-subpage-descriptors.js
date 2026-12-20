@@ -984,7 +984,7 @@ export const SB_PANEL_STYLESHEETS = Object.freeze({
         { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     ],
     'characters:world-info': [
-        { href: 'css/world-info.css?v=69b32ea50b', id: 'deferred-world-info-css' },
+        { href: 'css/world-info.css?v=640a6e097b', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
         { href: 'css/sillybunny-editor-shell.css?v=02c594acd6', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },

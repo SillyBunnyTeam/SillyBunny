@@ -293,6 +293,11 @@ function presentCustomCss(container) {
     if (copy.label) moveCaption(field.row.querySelector('.ds-row-label'), copy.label, { keepSource: true });
     const indicator = container.querySelector('#custom_css_save_state');
     const wand = container.querySelector('#custom_css_ai_wand');
+    const enabledInput = container.querySelector('#customCSSEnabled');
+    if (enabledInput instanceof HTMLInputElement) enabledInput.hidden = false;
+    const enabledRow = enabledInput instanceof HTMLInputElement
+        ? createSwitchRow({ label: t`Apply Custom CSS`, field: 'custom-css-enabled', input: enabledInput })
+        : null;
     const actions = [indicator, wand].filter(Boolean);
     if (actions.length) field.expand.before(...actions);
     // The field's own Expand button replaces the upstream Expand icon and the toolbar line.
@@ -349,7 +354,7 @@ function presentCustomCss(container) {
                 tier: 'window',
                 size: 'fill',
                 className: 'sb-custom-css-window',
-                content: body => body.append(field.row),
+                content: body => body.append(...[enabledRow?.row, field.row].filter(Boolean)),
                 responses: null,
             });
             dialog = opened;

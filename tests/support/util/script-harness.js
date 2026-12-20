@@ -377,6 +377,7 @@ export async function importScriptModule(options = {}) {
         },
         Readability: class FakeReadability {},
         isProbablyReaderable: () => false,
+        sha256: jest.fn(() => ''),
     };
 
     let scriptRef = null;
@@ -534,6 +535,12 @@ export async function importScriptModule(options = {}) {
             fuzzySearchWorldInfo: jest.fn(() => []),
         },
         'scripts/openai.js': {
+            applyOpenAITokenLimit: jest.fn(),
+            bindCustomCredential: jest.fn(),
+            deferSettingsSaveForCustomConnection: jest.fn(),
+            getAdditionalParameters: jest.fn(() => ({})),
+            isCustomConnectionTransition: jest.fn(() => false),
+            setAdditionalParameters: jest.fn(),
             setOpenAIMessageExamples: jest.fn(() => []),
             setOpenAIMessages: jest.fn(() => []),
             setupChatCompletionPromptManager: jest.fn(),
@@ -619,6 +626,7 @@ export async function importScriptModule(options = {}) {
         },
         'scripts/utils.js': {
             cancelDebounce: jest.fn(fn => fn?.cancel?.()),
+            getCallingExtensionId: jest.fn(() => null),
             debounce: (fn, timeout = 0) => {
                 let timer;
                 const wrapped = (...args) => {
@@ -786,8 +794,11 @@ export async function importScriptModule(options = {}) {
         },
         'scripts/secrets.js': {
             checkOpenRouterAuth: jest.fn(),
+            getHostSecretKey: jest.fn(host => `host_${String(host).toLowerCase()}`),
+            HOST_SECRET_PREFIX: 'host_',
             initSecrets: jest.fn(),
             readSecretState: jest.fn(async () => {}),
+            updateSecretDisplay: jest.fn(),
         },
         'scripts/showdown-exclusion.js': { markdownExclusionExt: jest.fn(() => []) },
         'scripts/showdown-underscore.js': { markdownUnderscoreExt: jest.fn(() => []) },
@@ -905,6 +916,9 @@ export async function importScriptModule(options = {}) {
         'scripts/textgen-models.js': { initTextGenModels: jest.fn() },
         'scripts/chats.js': {
             appendFileContent: jest.fn((_msg, text = '') => text),
+            attachFiles: jest.fn(),
+            clearPendingFileAttachments: jest.fn(),
+            getPendingFileAttachments: jest.fn(() => []),
             hasPendingFileAttachment: jest.fn(() => false),
             populateFileAttachment: jest.fn(),
             decodeStyleTags: jest.fn(v => v),

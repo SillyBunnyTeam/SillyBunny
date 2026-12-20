@@ -114,6 +114,14 @@ const keyMigrationMap = [
         newKey: 'sso.authentikAuth',
         migrate: (value) => value,
     },
+    {
+        // The old default was false, so a stored value does not tell a choice from the default.
+        // Every config moves to "auto" once; an environment variable is set on purpose and keeps its value.
+        oldKey: 'privateAddressWhitelist.enabled',
+        newKey: 'privateAddressWhitelist.mode',
+        migrate: () => 'auto',
+        migrateEnv: (value) => value,
+    },
 ];
 
 /**
@@ -153,15 +161,20 @@ export function addMissingConfigValues(configPath) {
 
         let config = yaml.parse(fs.readFileSync(configPath, 'utf8'));
 
+        // SillyBunny: existing configs without the upstream mode setting need the automatic filter mode, even when they never had the old enabled key.
+        if (_.isPlainObject(config) && Object.keys(config).length > 0 && !_.has(config, 'privateAddressWhitelist.mode')) {
+            _.set(config, 'privateAddressWhitelist.mode', 'auto');
+        }
+
         // Migrate old keys to new keys
         const migratedKeys = [];
-        for (const { oldKey, newKey, migrate, remove } of keyMigrationMap) {
+        for (const { oldKey, newKey, migrate, migrateEnv, remove } of keyMigrationMap) {
             // Migrate environment variables
             const oldEnvKey = keyToEnv(oldKey);
             const newEnvKey = keyToEnv(newKey);
             if (process.env[oldEnvKey] && !process.env[newEnvKey]) {
                 const oldValue = process.env[oldEnvKey];
-                const newValue = migrate(stringToBool(oldValue));
+                const newValue = (migrateEnv ?? migrate)(stringToBool(oldValue));
                 process.env[newEnvKey] = newValue;
                 delete process.env[oldEnvKey];
                 console.warn(color.yellow(`Warning: Using a deprecated environment variable: ${oldEnvKey}. Please use ${newEnvKey} instead.`));
@@ -179,8 +192,12 @@ export function addMissingConfigValues(configPath) {
                 }
 
                 const oldValue = _.get(config, oldKey);
-                const newValue = migrate(oldValue);
-                _.set(config, newKey, newValue);
+                // SillyBunny: a config that already has the new key keeps its value, so a leftover old key cannot replace a mode that the user set.
+                const hasNewValue = _.has(config, newKey);
+                const newValue = hasNewValue ? _.get(config, newKey) : migrate(oldValue);
+                if (!hasNewValue) {
+                    _.set(config, newKey, newValue);
+                }
                 _.unset(config, oldKey);
 
                 migratedKeys.push({

@@ -76,8 +76,12 @@ describe('picker windowing, list-focus cleanup and CSS hazards', () => {
         const qrJs = readPublic('scripts/extensions/quick-reply/src/QuickReply.js');
         expect(qrJs).toContain('loadQrEditorTemplateHtml');
         expect(qrJs).toContain('sb-qr-modal-editor-popup');
-        expect(qrJs).toContain('inputOgMo.disconnect()');
-        expect(qrJs).toContain('this.cloneObserver?.disconnect()');
+        // Upstream #6284 releases the send-textarea listener and the position clone when the editor popup closes,
+        // instead of watching the body with MutationObservers.
+        expect(qrJs).toContain('inputOg?.removeEventListener(\'input\', inputOgListener)');
+        expect(qrJs).toContain('this.clone?.remove()');
+        expect(qrJs).not.toContain('inputOgMo');
+        expect(qrJs).not.toContain('cloneObserver');
         expect(qrJs).not.toContain('updateSyntaxLoop');
 
         const qrCss = readPublic('scripts/extensions/quick-reply/style.css').replace(/\/\*[\s\S]*?\*\//g, '');

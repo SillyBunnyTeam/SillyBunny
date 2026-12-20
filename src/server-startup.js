@@ -152,6 +152,7 @@ export function setupPrivateEndpoints(app) {
     app.use('/api/backends/kobold', lazyRouter(() => import('./endpoints/backends/kobold.js')));
     app.use('/api/backends/chat-completions', chatCompletionsRouter);
     app.use('/api/speech', lazyRouter(() => import('./endpoints/speech.js')));
+    app.use('/api/provider-request', lazyRouter(() => import('./endpoints/provider-request.js')));
     app.use('/api/azure', lazyRouter(() => import('./endpoints/azure.js')));
     app.use('/api/volcengine', lazyRouter(() => import('./endpoints/volcengine.js')));
     app.use('/api/minimax', lazyRouter(() => import('./endpoints/minimax.js')));

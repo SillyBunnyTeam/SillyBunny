@@ -239,7 +239,7 @@ const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
     {
         id: 'ollama-text-no-typical-p',
         description:
-            'Ollama deprecates options.typical_p: a request may carry it, but Ollama can ignore it.',
+            'Recent Ollama releases reject options.typical_p (SillyTavern #6051), and older ones ignore it.',
         match: {
             backend: 'text',
             adapter: 'ollama',
@@ -1140,11 +1140,10 @@ export function parseLegacySamplingExclusions(rawValue) {
 
 /**
  * Parse the legacy exclusion list that applies to a Chat Completion source.
- * Custom and KoboldCpp each have their own list, and every other source has
- * none, so a list saved for one source never changes a request to another.
+ * Custom and KoboldCpp use dedicated fields. Other sources store YAML by source.
  *
  * @param {string} source Chat Completion source
- * @param {{ custom_exclude_body?: unknown, koboldcpp_exclude_body?: unknown }} settings Chat Completion settings
+ * @param {{ custom_exclude_body?: unknown, koboldcpp_exclude_body?: unknown, additional_parameters?: Record<string, {exclude_body?: unknown}> }} settings Chat Completion settings
  * @returns {Set<CanonicalParameterId>}
  */
 export function getChatLegacyExclusions(source, settings) {
@@ -1154,6 +1153,6 @@ export function getChatLegacyExclusions(source, settings) {
         case 'koboldcpp':
             return parseLegacySamplingExclusions(settings?.koboldcpp_exclude_body);
         default:
-            return new Set();
+            return parseLegacySamplingExclusions(settings?.additional_parameters?.[source]?.exclude_body);
     }
 }

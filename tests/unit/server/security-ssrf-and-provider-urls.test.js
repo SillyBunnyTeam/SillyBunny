@@ -320,7 +320,6 @@ describe('Tier 1: provider hostname and secret exfiltration guards', () => {
 
         expect((await postJson('/api/google/generate-image', { api: 'vertexai', vertexai_region: 'evil.com#', prompt: 'cat' })).status).toBe(400);
         expect((await postJson('/api/google/generate-image', { api: 'vertexai', vertexai_region: 'us-central1', vertexai_express_project_id: '../other', prompt: 'cat' })).status).toBe(400);
-        expect((await postJson('/api/google/generate-native-tts', { text: 'hi', voice: 'Zephyr', model: '' })).status).toBe(400);
         expect((await postJson('/api/google/generate-native-tts', { text: 'hi', voice: 'Zephyr', model: '../evil' })).status).toBe(400);
         expect((await postJson('/api/google/caption-image', { image: 'data:image/png;base64,AA==', prompt: 'hi', model: '../evil' })).status).toBe(400);
 
@@ -328,6 +327,24 @@ describe('Tier 1: provider hostname and secret exfiltration guards', () => {
         await expect(getVertexBatchVector(['hello'], '', makeReq({ api: 'vertexai' }))).rejects.toThrow(/Invalid Vertex/);
         await expect(getVertexBatchVector(['hello'], 'text-embedding-005', makeReq({ api: 'vertexai', vertexai_region: 'evil.com#' }))).rejects.toThrow(/Invalid Vertex/);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    test('Google native TTS resolves an empty configured model to the Gemini default', async () => {
+        const audio = { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/wav', data: 'AA==' } }] } }] };
+        fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify(audio), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+        }));
+
+        const reply = await postJson('/api/google/generate-native-tts', {
+            api: 'makersuite',
+            text: 'hi',
+            voice: 'Zephyr',
+            model: '',
+        });
+
+        expect(reply.status).toBe(200);
+        expect(fetchMock.mock.calls[0][0]).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent');
     });
 
     test('Chat Completions rejects invalid Vertex region/projectId/model and Azure deployment names, and returns JSON for /bias', async () => {

@@ -4075,13 +4075,13 @@
             "extensions": {
                 "sb_topic": []
             },
-            "characterFilter": {
-                "isExclude": true,
-                "names": [
-                    "default_AssistantReisen"
-                ],
-                "tags": []
-            }
+            "characterFilter": [
+                {
+                    "type": "character",
+                    "name": "default_AssistantReisen",
+                    "state": "excluded"
+                }
+            ]
         },
         "79": {
             "uid": 79,
@@ -4127,13 +4127,13 @@
             "extensions": {
                 "sb_topic": []
             },
-            "characterFilter": {
-                "isExclude": true,
-                "names": [
-                    "default_AssistantTewi"
-                ],
-                "tags": []
-            }
+            "characterFilter": [
+                {
+                    "type": "character",
+                    "name": "default_AssistantTewi",
+                    "state": "excluded"
+                }
+            ]
         },
         "80": {
             "uid": 80,

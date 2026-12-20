@@ -2073,7 +2073,7 @@ describe('Chat Completion provider contract matrix', () => {
                     top_p: 0.9,
                 });
                 expect(gemini4Req.jsonBody.generationConfig.thinkingConfig).toEqual({
-                    thinkingLevel: 'high',
+                    thinkingLevel: 'HIGH',
                     includeThoughts: true,
                 });
                 expect(gemini4Req.jsonBody.generationConfig.temperature).toBeUndefined();

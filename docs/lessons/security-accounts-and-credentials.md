@@ -4,7 +4,7 @@
 
 ## A client address comes from getIpAddress()
 
-- **Rule:** Key a limiter or an access log on `getIpAddress(request, PREFER_REAL_IP_HEADER)` from `src/express-common.js`, never on `X-Forwarded-For` or `request.ip`. A forwarded address counts only from a trusted hop: a valid entry of the `whitelist` setting. The whitelist reads the headers through `getForwardedIps()`, which takes `X-Forwarded-For` from the right.
+- **Rule:** Key a limiter or an access log on `getIpAddress(request, PREFER_REAL_IP_HEADER)` from `src/express-common.js`, never on `X-Forwarded-For` or `request.ip`. A forwarded address counts only from a trusted hop listed in `forwardedHeaders.trustedProxies`; the IP whitelist is a separate access check. `getForwardedIps()` reads `X-Forwarded-For` from the right.
 - **Why:** A client names itself a trusted address, or counts its failed logins against another address.
 - **Guard:** partial: `tests/unit/server/forwarded-client-address.test.js` (the limit key of basic auth, login, recover steps 1 and 2 and reset steps 1 and 2; `getIpAddress()`). The access log has no test.
 

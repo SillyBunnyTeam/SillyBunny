@@ -23,6 +23,10 @@ jest.unstable_mockModule('../../../src/endpoints/secrets.js', () => ({
 jest.unstable_mockModule('../../../src/private-request-filter.js', () => ({
     getUntrustedRequestAgent: jest.fn(() => mockUntrustedAgent),
 }));
+// The real module reads config.yaml at import, and these tests set no config path.
+jest.unstable_mockModule('../../../src/nanogpt-host.js', () => ({
+    NANOGPT_HOST: 'https://nano-gpt.com',
+}));
 // Polling and retry sleeps would take minutes in a real run.
 jest.unstable_mockModule('../../../src/util.js', () => ({
     ...actualUtil,

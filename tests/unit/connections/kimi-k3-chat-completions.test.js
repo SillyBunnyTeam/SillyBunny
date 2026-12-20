@@ -138,7 +138,7 @@ describe('Kimi K3 chat completion requests', () => {
 
         expect(response.status).toBe(200);
         expect(capturedBody.messages.at(-1).partial).toBe(true);
-        expect(capturedBody.thinking).toBeUndefined();
+        expect(capturedBody.thinking).toEqual({ type: 'enabled' });
         expectFixedParametersOmitted();
     });
 
@@ -154,12 +154,7 @@ describe('Kimi K3 chat completion requests', () => {
         });
 
         expect(response.status).toBe(200);
-        expect(capturedBody.messages.at(-1)).toEqual({
-            role: 'assistant',
-            content: 'YAML prefill',
-            reasoning_content: KIMI_K3_STOCK_REASONING,
-            partial: true,
-        });
+        expect(capturedBody.messages.at(-1)).toEqual({ role: 'assistant', content: 'YAML prefill' });
     });
 
     test('moves a leading think block of the prefill into reasoning_content', async () => {

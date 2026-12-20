@@ -28,7 +28,7 @@ const APPROVED = {
     'public/scripts/extensions/tts/volcengine.js': ['Delete:destructive'],
     'public/scripts/extensions.js': ['Continue:destructive', 'Delete:destructive', 'Delete:destructive', 'Move'],
     'public/scripts/macros/engine/MacroDiagnostics.js': ['Enable:no'],
-    'public/scripts/openai.js': ['Connect', 'Delete:destructive', 'Delete:destructive', 'Overwrite:destructive', 'Remove:no'],
+    'public/scripts/openai.js': ['Connect', 'Delete:destructive', 'Delete:destructive', 'Forget:destructive', 'Overwrite:destructive', 'Remove:no', 'Reset:destructive', 'Send', 'Send'],
     'public/scripts/personas.js': ['Apply', 'Apply:no', 'Confirm', 'Create', 'Delete:destructive', 'Duplicate', 'Overwrite:destructive', 'Remove'],
     'public/scripts/power-user.js': ['Delete:destructive', 'Import'],
     'public/scripts/preset-manager.js': ['Delete:destructive', 'Restore', 'Restore:destructive', 'Restore:destructive', 'Save'],
@@ -125,8 +125,8 @@ describe('approved confirm verbs', () => {
         expect(extractVerbs(file)).toEqual([...expected].sort());
     });
 
-    test('the table covers 68 confirms', () => {
-        expect(Object.values(APPROVED).flat()).toHaveLength(68);
+    test('the table covers 72 confirms', () => {
+        expect(Object.values(APPROVED).flat()).toHaveLength(72);
     });
 
     test('the seven negatives that are not a cancel keep "No"', () => {

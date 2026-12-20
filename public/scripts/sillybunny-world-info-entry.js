@@ -1,6 +1,4 @@
-import { characters } from '../script.js';
 import { eventSource, event_types } from './events.js';
-import { tags } from './tags.js';
 import { t, translate } from './i18n.js';
 import { getCurrentUserHandle } from './user.js';
 import { getTokenCountAsync } from './tokenizers.js';
@@ -416,46 +414,46 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
     function createCharacterFilter(field, label) {
         let filter = model.readField(draft, field.id);
         const children = element('div', 'sb-wi-entry-filter-children');
-        const update = () => {
-            children.hidden = !filter.enabled;
-            writeField(field, filter);
+        const rows = element('div', 'sb-wi-entry-filter-items');
+        const update = () => writeField(field, { enabled: true, items: filter.items });
+        const renderItems = () => {
+            rows.replaceChildren();
+            filter.items.forEach((item, index) => {
+                const row = element('div', 'sb-wi-entry-filter-item');
+                const type = element('select', 'text_pole');
+                for (const [value, text] of [['character', t`Character`], ['tag', t`Tag`], ['persona', t`Persona`]]) type.append(new Option(text, value));
+                if (!['character', 'tag', 'persona'].includes(item.type)) type.append(new Option(String(item.type ?? ''), String(item.type ?? '')));
+                type.value = item.type;
+                type.setAttribute('aria-label', t`Filter Item Type`);
+                const name = element('input', 'text_pole');
+                name.value = String(item.name ?? '');
+                name.setAttribute('aria-label', t`Filter Item Name`);
+                const state = element('select', 'text_pole');
+                for (const [value, text] of [['oneOf', t`One Of`], ['required', t`Required`], ['excluded', t`Excluded`]]) state.append(new Option(text, value));
+                if (!['oneOf', 'required', 'excluded'].includes(item.state)) state.append(new Option(String(item.state ?? ''), String(item.state ?? '')));
+                state.value = item.state;
+                state.setAttribute('aria-label', t`Filter Item State`);
+                const changed = () => { filter.items[index] = { ...filter.items[index], type: type.value, name: name.value, state: state.value }; update(); };
+                type.addEventListener('change', changed);
+                name.addEventListener('change', changed);
+                state.addEventListener('change', changed);
+                row.append(type, name, state);
+                rows.append(row);
+            });
         };
-        const enabled = createSwitchRow({ label, field: field.id, checked: filter.enabled, onChange: value => {
-            // Disabling is lossless within the open draft; the persisted disabled state remains absent.
-            filter.enabled = value;
-            update();
-        } });
-        const names = makeChips({
-            field: 'characterFilterNames', label: t`Characters`, values: filter.names,
-            suggestions: () => characters.map(character => character.name).filter(Boolean),
-            onChange: values => { filter.names = values; update(); },
-        });
-        const filterTags = makeChips({
-            field: 'characterFilterTags', label: t`Tags`, values: filter.tags,
-            suggestions: () => tags.map(tag => tag.name),
-            normalize: value => tags.find(tag => tag.name === value)?.id ?? value.trim(),
-            chipLabel: value => tags.find(tag => tag.id === value)?.name ?? value,
-            onChange: values => { filter.tags = values; update(); },
-        });
-        const exclude = createSwitchRow({ label: t`Exclude`, field: 'characterFilterExclude', checked: filter.isExclude, onChange: value => {
-            filter.isExclude = value;
-            update();
-        } });
-        children.append(names.row, filterTags.row, exclude.row);
+        const add = button(t`Add Filter Item`, 'sb-wi-entry-filter-add');
+        add.addEventListener('click', () => { filter.items.push({ type: 'character', name: '', state: 'oneOf' }); renderItems(); update(); });
+        children.append(rows, add);
+        renderItems();
         const row = element('div', 'sb-wi-entry-filter');
         row.dataset.sbEditorField = field.id;
-        row.append(enabled.row, children);
-        children.hidden = !filter.enabled;
+        row.append(element('span', 'sb-wi-entry-filter-label', label), children);
         return {
             row,
             setVisible: visible => { row.hidden = !visible; },
             setValue(value) {
                 filter = value;
-                enabled.setValue(filter.enabled);
-                names.setValue(filter.names);
-                filterTags.setValue(filter.tags);
-                exclude.setValue(filter.isExclude);
-                children.hidden = !filter.enabled;
+                renderItems();
             },
         };
     }

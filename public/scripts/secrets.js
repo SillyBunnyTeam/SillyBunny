@@ -1,7 +1,7 @@
 import { moment, sha256 } from '../lib.js';
 import { event_types, eventSource, getRequestHeaders, saveSettings } from '../script.js';
 import { t } from './i18n.js';
-import { chat_completion_sources } from './openai.js';
+import { chat_completion_sources, oai_settings, bindCustomCredential } from './openai.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommand } from './slash-commands/SlashCommand.js';
@@ -14,7 +14,7 @@ import { SlashCommandScope } from './slash-commands/SlashCommandScope.js';
 import { renderTemplateAsync } from './templates.js';
 import { textgen_types } from './textgen-settings.js';
 import { getCurrentUserHandle } from './user.js';
-import { copyText, isTrueBoolean, uuidv4 } from './utils.js';
+import { copyText, escapeHtml, isTrueBoolean, uuidv4 } from './utils.js';
 import { accountStorage } from './util/AccountStorage.js';
 // SillyBunny: lazy-load the secrets UI adapter so startup and non-DOM unit tests stay free of UI-only imports.
 const loadSecretKeyManagerAdapter = () => import('./sillybunny-editor/adapters/secret-key-manager-dialog.js');
@@ -57,6 +57,7 @@ export const SECRET_KEYS = {
     HUGGINGFACE: 'api_key_huggingface',
     STABILITY: 'api_key_stability',
     CUSTOM_OPENAI_TTS: 'api_key_custom_openai_tts',
+    CUSTOM_OPENAI_SD: 'api_key_custom_openai_sd',
     CHUTES: 'api_key_chutes',
     ELECTRONHUB: 'api_key_electronhub',
     NANOGPT: 'api_key_nanogpt',
@@ -78,6 +79,7 @@ export const SECRET_KEYS = {
     ZAI: 'api_key_zai',
     SILICONFLOW: 'api_key_siliconflow',
     ELEVENLABS: 'api_key_elevenlabs',
+    FISH_AUDIO: 'api_key_fish_audio',
     POLLINATIONS: 'api_key_pollinations',
     VOLCENGINE_APP_ID: 'volcengine_app_id',
     VOLCENGINE_ACCESS_KEY: 'volcengine_access_key',
@@ -121,6 +123,7 @@ const FRIENDLY_NAMES = {
     [SECRET_KEYS.VERTEXAI_SERVICE_ACCOUNT]: 'Google Vertex AI (Service Account)',
     [SECRET_KEYS.STABILITY]: 'Stability AI',
     [SECRET_KEYS.CUSTOM_OPENAI_TTS]: 'Custom OpenAI TTS',
+    [SECRET_KEYS.CUSTOM_OPENAI_SD]: 'Custom OpenAI-compatible Image Generation',
     [SECRET_KEYS.TAVILY]: 'Tavily',
     [SECRET_KEYS.BFL]: 'Black Forest Labs',
     [SECRET_KEYS.COMFY_RUNPOD]: 'ComfyUI RunPod',
@@ -144,6 +147,7 @@ const FRIENDLY_NAMES = {
     [SECRET_KEYS.ZAI]: 'Z.AI',
     [SECRET_KEYS.SILICONFLOW]: 'SiliconFlow',
     [SECRET_KEYS.ELEVENLABS]: 'ElevenLabs TTS',
+    [SECRET_KEYS.FISH_AUDIO]: 'Fish Audio',
     [SECRET_KEYS.POLLINATIONS]: 'Pollinations',
     [SECRET_KEYS.VOLCENGINE_APP_ID]: 'Volcengine App ID',
     [SECRET_KEYS.VOLCENGINE_ACCESS_KEY]: 'Volcengine Access Key',
@@ -226,6 +230,7 @@ export function resolveSecretKey() {
     }
 
     if (mainApi === 'openai') {
+        if (chatCompletionSource === chat_completion_sources.CUSTOM && chatCompletionSettings.custom_provider_state?.active?.credential?.mode === 'reference') return chatCompletionSettings.custom_provider_state.active.credential.key;
         if (chatCompletionSource === chat_completion_sources.VERTEXAI) {
             switch (chatCompletionSettings.vertexai_auth_mode) {
                 case 'express':
@@ -270,6 +275,12 @@ export function updateSecretDisplay() {
         const label = getActiveSecretLabel(secret_key);
         const placeholderWithLabel = label ? `${placeholder} (${label})` : placeholder;
         $(input_selector).attr('placeholder', placeholderWithLabel);
+    }
+    const binding = oai_settings.custom_provider_state?.active?.credential;
+    if (binding) {
+        const key = binding.mode === 'reference' ? binding.key : SECRET_KEYS.CUSTOM;
+        const entry = secret_state[key]?.find(item => item.id === binding.id);
+        $('#api_key_custom').attr('placeholder', entry ? `${t`Connection key saved`} (${entry.label || t`Unlabeled`})` : t`No connection key selected`);
     }
 }
 
@@ -347,15 +358,40 @@ async function viewSecrets() {
 export let secret_state = {};
 
 /**
+ * Prefix of the keys that are saved for one host. The rest of the name is the host.
+ * The server only ever sends such a key to that host.
+ */
+export const HOST_SECRET_PREFIX = 'api_key_host_';
+
+/**
+ * Gets the name of the secret that holds the key for a host.
+ * @param {string} host Host name, with the port if there is one
+ * @returns {string} Secret key name
+ */
+export function getHostSecretKey(host) {
+    return HOST_SECRET_PREFIX + String(host).toLowerCase();
+}
+
+/**
+ * Checks if a secret key name is a key that is saved for one host.
+ * @param {string} key Secret key name
+ * @returns {boolean} True if it is a host key
+ */
+function isHostSecretKey(key) {
+    return typeof key === 'string' && key.startsWith(HOST_SECRET_PREFIX) && key.length > HOST_SECRET_PREFIX.length;
+}
+
+/**
  * Write a secret value to the server.
  * @param {string} key Secret key
  * @param {string} value Secret value to write
  * @param {string} [label] (Optional) Label for the key. If not provided, generated automatically.
  * @param {Object} [options] Additional options
  * @param {boolean} [options.allowEmpty] Whether to allow writing empty values. If false and value is empty, the secret will be deleted.
+ * @param {boolean} [options.activate=true] Whether the new entry replaces its category's active selection
  * @return {Promise<string?>} The ID of the newly created secret key, or null if no value is provided.
  */
-export async function writeSecret(key, value, label, { allowEmpty } = {}) {
+export async function writeSecret(key, value, label, { allowEmpty, activate = true } = {}) {
     try {
         if (!value && !allowEmpty) {
             console.warn(`No value provided for ${key} in writeSecret, redirecting to deleteSecret`);
@@ -370,7 +406,7 @@ export async function writeSecret(key, value, label, { allowEmpty } = {}) {
         const response = await fetch('/api/secrets/write', {
             method: 'POST',
             headers: getRequestHeaders(),
-            body: JSON.stringify({ key, value, label }),
+            body: JSON.stringify({ key, value, label, activate }),
         });
 
         if (!response.ok) {
@@ -593,12 +629,12 @@ export async function checkOpenRouterAuth() {
             await writeSecret(SECRET_KEYS.OPENROUTER, data.key);
 
             if (secret_state[SECRET_KEYS.OPENROUTER]) {
-                toastr.success('OpenRouter token saved');
+                toastr.success(t`OpenRouter token saved`);
             } else {
                 throw new Error('OpenRouter token not saved');
             }
         } catch (err) {
-            toastr.error('Could not verify OpenRouter token. Please try again.');
+            toastr.error(t`Could not verify OpenRouter token. Please try again.`);
             console.error('OpenRouter OAuth error:', err);
         } finally {
             // Remove the code from the URL
@@ -666,7 +702,7 @@ function updateInputDataLists() {
  * @param {string} key Key for which to open the key manager dialog.
  */
 async function openKeyManagerDialog(key) {
-    const name = FRIENDLY_NAMES[key] || key;
+    const name = FRIENDLY_NAMES[key] || (isHostSecretKey(key) ? t`Provider at ${key.slice(HOST_SECRET_PREFIX.length)}` : key);
     // SillyBunny: load the deferred secrets manager adapter and stylesheets before presenting the Window.
     const [{ adaptAddSecretOptions, adaptRenameSecretOptions, createSecretKeyManagerAdapter, loadSecretKeyManagerStyles }, templateMarkup] = await Promise.all([
         loadSecretKeyManagerAdapter(),
@@ -752,7 +788,7 @@ async function openKeyManagerDialog(key) {
             });
             itemTemplate.find('button[data-action="delete-secret"]').on('click', async function () {
                 // SillyBunny: secret deletion is destructive and names the delete action.
-                const confirm = await Popup.show.confirm(t`Delete Secret: ${secret?.label}`, t`Are you sure you want to delete this secret? This action cannot be undone.`, { okButton: t`Delete`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') });
+                const confirm = await Popup.show.confirm(t`Delete Secret: ${escapeHtml(secret?.label)}`, t`Are you sure you want to delete this secret? This action cannot be undone.`, { okButton: t`Delete`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') });
                 if (!confirm) {
                     return;
                 }
@@ -817,6 +853,16 @@ function registerSecretSlashCommands() {
             const quiet = isTrueBoolean(args?.quiet?.toString());
             const id = value?.toString()?.trim();
             const key = args?.key?.toString()?.trim() || resolveSecretKey();
+
+            const context = SillyTavern.getContext();
+            const binding = !args?.key && context.mainApi === 'openai' && oai_settings.chat_completion_source === 'custom' ? oai_settings.custom_provider_state?.active?.credential : null;
+            if (binding) {
+                if (!id) return binding.id ?? '';
+                const entry = secret_state[key]?.find(item => item.id === id || item.label === id);
+                if (!entry) throw new Error('No eligible stored key matches this ID or label.');
+                await bindCustomCredential(key, entry.id);
+                return entry.id;
+            }
 
             if (!key) {
                 if (!quiet) {
@@ -1158,7 +1204,7 @@ export async function initSecrets() {
     $('#viewSecrets').on('click', viewSecrets);
     $(document).on('click', '.manage-api-keys', async function () {
         const key = $(this).data('key');
-        if (!key || !Object.values(SECRET_KEYS).includes(key)) {
+        if (!key || !(Object.values(SECRET_KEYS).includes(key) || isHostSecretKey(key))) {
             console.error('Invalid key for manage-api-keys:', key);
             return;
         }

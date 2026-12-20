@@ -147,7 +147,7 @@ export async function importConnectionManagerModule(options = {}) {
         'custom-reasoning-preset', 'custom-reasoning-param-format', 'custom-reasoning-param-name',
         'custom-reasoning-enabled-value', 'custom-reasoning-disabled-value',
         'custom-include-body', 'custom-exclude-body', 'custom-include-headers',
-        'prompt-post-processing', 'regex-preset',
+        'prompt-post-processing', 'regex-preset', 'openrouter-providers', 'additional-parameters',
         'sysprompt', 'sysprompt-state', 'instruct', 'context', 'instruct-state', 'tokenizer',
     ]) {
         commands[name] = makeDefaultCommand(name);
@@ -175,13 +175,28 @@ export async function importConnectionManagerModule(options = {}) {
     };
 
     const scriptMock = {
+        DEFAULT_PRINT_TIMEOUT: 1000,
+        buildAvatarList: jest.fn(() => []),
         activateSendButtons: jest.fn(),
         deactivateSendButtons: jest.fn(),
         event_types,
         eventSource,
-        CONNECT_API_MAP: {},
+        // The profile apply rejects an api that the map does not name, as the real map from slash-commands.js does.
+        CONNECT_API_MAP: {
+            kobold: { selected: 'kobold' },
+            horde: { selected: 'koboldhorde' },
+            novel: { selected: 'novel' },
+            ooba: { selected: 'textgenerationwebui', type: 'ooba' },
+            koboldcpp: { selected: 'textgenerationwebui', type: 'koboldcpp' },
+            'openrouter-text': { selected: 'textgenerationwebui', type: 'openrouter' },
+            ...Object.fromEntries(['openai', 'claude', 'custom', 'openrouter', 'nanogpt', 'linkapi', 'pollinations', 'minimax']
+                .map(source => [source, { selected: 'openai', source }])),
+            'koboldcpp-chat': { selected: 'openai', source: 'koboldcpp' },
+        },
+        cancelStatusCheck: jest.fn(),
         get main_api() { return state.main_api; },
         get online_status() { return state.online_status; },
+        resultCheckStatus: jest.fn(),
         saveSettings: jest.fn(async () => {}),
         saveSettingsDebounced: jest.fn(),
         ...(options.script ?? {}),
@@ -233,6 +248,7 @@ export async function importConnectionManagerModule(options = {}) {
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;'),
+        includesIgnoreCaseAndAccents: (a, b) => String(a ?? '').toLowerCase().includes(String(b ?? '').toLowerCase()),
         getUniqueName: jest.fn(name => name),
         isFalseBoolean: value => value === false || value === 'false' || value === '0',
         isTrueBoolean: value => value === true || value === 'true' || value === '1',
@@ -242,6 +258,17 @@ export async function importConnectionManagerModule(options = {}) {
     };
 
     const openaiMock = {
+        beginCustomConnectionTransition: jest.fn(),
+        // A v1 Custom snapshot of the live Custom fields, as openai.js captures it. A suite that needs a key binding passes its own.
+        captureCurrentCustomConnection: jest.fn(() => ({
+            version: 1,
+            settings: Object.fromEntries(['custom_url', 'custom_model', 'custom_include_headers', 'custom_include_body', 'custom_exclude_body', 'custom_prompt_post_processing']
+                .map(field => [field, state.oai_settings[field] ?? ''])),
+            provider: null,
+            models: { mode: 'discover', suggestions: [] },
+            auth: { mode: 'bearer', required: false },
+            credential: { mode: 'unbound' },
+        })),
         beginDeferUnboundPresetContextCap: jest.fn(),
         chat_completion_sources: {
             OPENAI: 'openai',
@@ -250,10 +277,21 @@ export async function importConnectionManagerModule(options = {}) {
             OPENROUTER: 'openrouter',
         },
         endDeferUnboundPresetContextCap: jest.fn(),
+        bindCustomCredential: jest.fn(),
+        commitCustomConnection: jest.fn(),
+        connectChatCompletion: jest.fn(async () => {}),
         maybeApplyModelSamplingProfile: jest.fn(),
         oai_settings: state.oai_settings,
         get selected_custom_endpoint_preset() { return state.selected_custom_endpoint_preset; },
         syncCustomEndpointPresetSelectionBySecretId: jest.fn(),
+        restoreCustomConnection: jest.fn(),
+        refreshCustomConnection: jest.fn(),
+        // Same row shape as openai.js: [selector, field, checkbox, connection field, sampling field].
+        settingsToUpdate: { chat_completion_source: ['#chat_completion_source', 'chat_completion_source', false, true, false] },
+        isCustomConnectionTransition: jest.fn(() => false),
+        getAdditionalParameters: jest.fn(() => ({})),
+        applyOpenAITokenLimit: jest.fn(),
+        syncCustomEndpointPresetSelectionForSnapshot: jest.fn(),
         ...(options.openai ?? {}),
     };
 
@@ -321,6 +359,7 @@ export async function importConnectionManagerModule(options = {}) {
     };
 
     const i18nMock = {
+        applyLocale: jest.fn(),
         t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
         translate: text => text,
     };
@@ -328,6 +367,7 @@ export async function importConnectionManagerModule(options = {}) {
     await jest.unstable_mockModule(pub('lib.js'), () => ({
         DOMPurify: { sanitize: value => String(value ?? '') },
         Fuse: class { search() { return []; } },
+        Handlebars: { compile: jest.fn(() => () => '') },
     }));
     await jest.unstable_mockModule(pub('script.js'), () => scriptMock);
     await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({
@@ -337,6 +377,7 @@ export async function importConnectionManagerModule(options = {}) {
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/status-page.js'), () => ({
         ensureSpinnerStyles: jest.fn(),
+        createStatusPage: jest.fn(() => ({ element: globalThis.document?.createElement?.('div') ?? {} })),
     }));
     await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({
         callGenericPopup,
@@ -345,16 +386,31 @@ export async function importConnectionManagerModule(options = {}) {
         POPUP_TYPE: popupType,
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-delete-confirm.js'), () => ({
+        confirmDestructiveAction: jest.fn(async () => true),
         confirmVerb: jest.fn(async () => true),
     }));
     await jest.unstable_mockModule(pub('scripts/utils.js'), () => utilsMock);
     await jest.unstable_mockModule(pub('scripts/i18n.js'), () => i18nMock);
     await jest.unstable_mockModule(pub('scripts/secrets.js'), () => ({
+        HOST_SECRET_PREFIX: 'host_',
         getSecretLabelById: jest.fn(id => id ? `Secret(${id})` : ''),
+        updateSecretDisplay: jest.fn(),
     }));
     await jest.unstable_mockModule(pub('scripts/openai.js'), () => openaiMock);
+    // The real preset manager imports the whole app. A profile reads a Custom preset only through getCompletionPresetByName.
+    await jest.unstable_mockModule(pub('scripts/preset-manager.js'), () => ({
+        getPresetManager: jest.fn(() => options.presetManager ?? null),
+        ...(options.presetManagerModule ?? {}),
+    }));
     await jest.unstable_mockModule(pub('scripts/power-user.js'), () => ({
+        context_presets: [],
+        fuzzySearchCharacters: jest.fn(() => []),
+        fuzzySearchGroups: jest.fn(() => []),
+        fuzzySearchPersonas: jest.fn(() => []),
+        fuzzySearchTags: jest.fn(() => []),
+        fuzzySearchWorldInfo: jest.fn(() => []),
         performFuzzySearch: jest.fn(() => []),
+        power_user: {},
     }));
     await jest.unstable_mockModule(pub('scripts/streaming-display.js'), () => ({
         StreamingDisplay: options.StreamingDisplay ?? class {},

@@ -264,7 +264,7 @@ export function buildReverseProxyPresetForSave(preset, { supportedSources = [] }
 /**
  * The Custom source's Additional Parameters. Endpoint profiles store them under the same keys as the live settings.
  */
-export const CUSTOM_ENDPOINT_PARAMETER_KEYS = Object.freeze(['custom_include_body', 'custom_exclude_body', 'custom_include_headers']);
+const CUSTOM_ENDPOINT_PARAMETER_KEYS = Object.freeze(['custom_include_body', 'custom_exclude_body', 'custom_include_headers']);
 
 /**
  * @typedef {Partial<Record<'custom_include_body'|'custom_exclude_body'|'custom_include_headers', string>>} CustomEndpointParameters

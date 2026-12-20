@@ -66,39 +66,28 @@ describe('character archive assets', () => {
     }
 
     describe('asset folders', () => {
-        test.each([['..'], ['.'], ['<>']])('a CHARX card named %j keeps its assets in folders named after its file', async name => {
+        test.each([['..'], ['.'], ['<>']])('a CHARX card named %j is rejected when its name sanitizes to empty', async name => {
             const existingPath = await importExistingCard();
             const existingCard = fs.readFileSync(existingPath);
             const before = harness.entries();
 
             const answer = await harness.importCard(await createCharxArchiveNamed(name), 'charx');
 
-            expect(answer).toEqual({ status: 200, body: { file_name: 'character' } });
+            expect(answer).toEqual({ status: 400, body: 'Bad Request' });
             expect(fs.readFileSync(existingPath).equals(existingCard)).toBe(true);
-            expect(addedSince(before)).toEqual([
-                'characters/character.png',
-                'characters/character/',
-                'characters/character/backgrounds/',
-                'characters/character/backgrounds/beach.png',
-                'characters/character/existing.png',
-                'user/images/character/',
-                'user/images/character/poster.png',
-            ]);
-            expect(fs.readFileSync(path.join(harness.directories.characters, 'character', 'existing.png')).equals(SPRITE)).toBe(true);
+            expect(addedSince(before)).toEqual([]);
         });
 
-        test('a CHARX import with the preserved name ...png stores assets only in folders named after the card file', async () => {
+        test('a CHARX import rejects a preserved name whose stem sanitizes to empty', async () => {
             const existingPath = await importExistingCard();
             const existingCard = fs.readFileSync(existingPath);
             const before = harness.entries();
 
             const answer = await harness.importCard(await createCharxArchiveNamed('..'), 'charx', { preserved_name: '...png' });
 
-            expect(answer.status).toBe(200);
+            expect(answer).toEqual({ status: 400, body: 'Bad Request' });
             expect(fs.readFileSync(existingPath).equals(existingCard)).toBe(true);
-            const fileName = answer.body.file_name;
-            const insideCardFolders = entry => [`characters/${fileName}/`, `user/images/${fileName}/`].some(folder => entry.startsWith(folder));
-            expect(addedSince(before).filter(entry => entry !== `characters/${fileName}.png` && !insideCardFolders(entry))).toEqual([]);
+            expect(addedSince(before)).toEqual([]);
         });
 
         test('a BYAF card named .. keeps its alternate icons in a folder named after its file', async () => {

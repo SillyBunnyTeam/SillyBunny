@@ -19,6 +19,7 @@ describe('requireHttps client address', () => {
         await resetServerModules({
             SILLYTAVERN_REQUIREHTTPS: 'true',
             SILLYTAVERN_WHITELIST: JSON.stringify(['127.0.0.1', LISTED_PROXY]),
+            SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(['127.0.0.1', LISTED_PROXY]),
         });
         ({ default: middleware } = await import('../../../src/middleware/requireHttps.js'));
         app = await startApp(middleware);

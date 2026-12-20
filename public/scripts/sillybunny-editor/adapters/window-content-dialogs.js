@@ -324,8 +324,18 @@ export function customEndpointParametersOptions(source) {
     const reasonHeading = reasonSection?.querySelector(':scope > h4');
     const values = root.querySelector('.sb-custom-reasoning-toggle-values');
     const note = reasonSection?.querySelector(':scope > small');
-    if (yamlRows.some(textarea => !(textarea instanceof HTMLTextAreaElement))
-        || !(preset instanceof HTMLSelectElement)
+    if (yamlRows.some(textarea => !(textarea instanceof HTMLTextAreaElement))) {
+        throw new TypeError('The custom endpoint parameters template is incomplete.');
+    }
+    const intro = [...root.querySelectorAll(':scope > h3, :scope > .neutral_warning, :scope > small')];
+    const bodyRows = yamlRows.map(createYamlRow);
+    const bodyGroup = createPrefGroup({ field: 'custom-endpoint-yaml', rows: bodyRows });
+    root.classList.add('sb-dialog-rows');
+    if (!preset) {
+        root.replaceChildren(...intro, bodyGroup.section);
+        return windowOptions(root, {});
+    }
+    if (!(preset instanceof HTMLSelectElement)
         || !(format instanceof HTMLSelectElement)
         || !(parameterName instanceof HTMLInputElement)
         || !(enabledValue instanceof HTMLInputElement)
@@ -335,7 +345,6 @@ export function customEndpointParametersOptions(source) {
         throw new TypeError('The custom endpoint parameters template is incomplete.');
     }
 
-    const bodyRows = yamlRows.map(createYamlRow);
     const presetLabel = preset.closest('label');
     const formatLabel = format.closest('label');
     const nameLabel = parameterName.closest('label');
@@ -354,14 +363,11 @@ export function customEndpointParametersOptions(source) {
     values.classList.remove('flex-container', 'flexFlowColumn');
     values.classList.add('sb-dialog-rows');
 
-    const bodyGroup = createPrefGroup({ field: 'custom-endpoint-yaml', rows: bodyRows });
     const reasoningGroup = createPrefGroup({ title: textOf(reasonHeading), field: 'custom-endpoint-reasoning', rows: reasoningRows });
     moveCaption(reasoningGroup.section.querySelector('.ds-pref-group-heading'), reasonHeading);
     reasoningGroup.section.append(...[values, note].filter(Boolean));
 
-    const title = root.querySelector(':scope > h3');
-    root.classList.add('sb-dialog-rows');
-    root.replaceChildren(...[title, bodyGroup.section, reasoningGroup.section].filter(Boolean));
+    root.replaceChildren(...intro, bodyGroup.section, reasoningGroup.section);
     return windowOptions(root, {
         onClose() {
             disposeSelectRow(presetRow);

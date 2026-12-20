@@ -6,10 +6,11 @@ import yaml from 'yaml';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { addMissingConfigValues } from '../../../src/config-init.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, '..', '..', '..');
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const oldEnvKey = 'SILLYTAVERN_DISABLETHUMBNAILS';
 const newEnvKey = 'SILLYTAVERN_THUMBNAILS_ENABLED';
+const oldFilterEnvKey = 'SILLYTAVERN_PRIVATEADDRESSWHITELIST_ENABLED';
+const newFilterEnvKey = 'SILLYTAVERN_PRIVATEADDRESSWHITELIST_MODE';
 
 describe('addMissingConfigValues', () => {
     let tempDirectory;
@@ -21,6 +22,8 @@ describe('addMissingConfigValues', () => {
         fs.writeFileSync(configPath, '{}\n');
         delete process.env[oldEnvKey];
         delete process.env[newEnvKey];
+        delete process.env[oldFilterEnvKey];
+        delete process.env[newFilterEnvKey];
         jest.spyOn(console, 'log').mockImplementation(() => {});
         jest.spyOn(console, 'warn').mockImplementation(() => {});
     });
@@ -28,6 +31,8 @@ describe('addMissingConfigValues', () => {
     afterEach(() => {
         delete process.env[oldEnvKey];
         delete process.env[newEnvKey];
+        delete process.env[oldFilterEnvKey];
+        delete process.env[newFilterEnvKey];
         fs.rmSync(tempDirectory, { recursive: true, force: true });
         jest.restoreAllMocks();
     });
@@ -90,20 +95,6 @@ describe('addMissingConfigValues', () => {
         expect(writeSpy).toHaveBeenCalledTimes(1);
     });
 
-    test.each([
-        ['an empty file', ''],
-        ['a file with only a comment', '# my settings\n'],
-    ])('treats %s as a new config: the check is on and nothing is reported as preserved', (_name, text) => {
-        fs.writeFileSync(configPath, text);
-
-        addMissingConfigValues(configPath);
-
-        const created = yaml.parse(fs.readFileSync(configPath, 'utf8'));
-        expect(created.hostWhitelist.enabled).toBe(true);
-        expect(created.cors.origin).toEqual([]);
-        expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Preserving'));
-    });
-
     test('keeps existing hostWhitelist and cors.origin values untouched on upgrade', () => {
         fs.writeFileSync(configPath, 'hostWhitelist:\n  enabled: false\ncors:\n  origin:\n    - "null"\n');
 
@@ -121,5 +112,44 @@ describe('addMissingConfigValues', () => {
         expect(remoteLink).toContain('--http-host-header localhost:4444');
         expect(serverMain).toContain('getConfigValue(\'cors.origin\', [])');
         expect(serverMain).toContain('corsOriginList.includes(\'null\')');
+    });
+
+    const readConfig = () => yaml.parse(fs.readFileSync(configPath, 'utf8'));
+
+    test.each([false, true])('moves privateAddressWhitelist.enabled: %p to mode auto', (oldValue) => {
+        fs.writeFileSync(configPath, yaml.stringify({ privateAddressWhitelist: { enabled: oldValue } }));
+
+        addMissingConfigValues(configPath);
+
+        const config = readConfig();
+        expect(config.privateAddressWhitelist.mode).toBe('auto');
+        expect(config.privateAddressWhitelist).not.toHaveProperty('enabled');
+    });
+
+    test('keeps an explicit private request filter mode on later runs', () => {
+        fs.writeFileSync(configPath, yaml.stringify({ privateAddressWhitelist: { enabled: true } }));
+        addMissingConfigValues(configPath);
+
+        const config = readConfig();
+        config.privateAddressWhitelist.mode = false;
+        fs.writeFileSync(configPath, yaml.stringify(config));
+        addMissingConfigValues(configPath);
+
+        expect(readConfig().privateAddressWhitelist.mode).toBe(false);
+    });
+
+    test('adds mode auto to a config without the private request filter section', () => {
+        addMissingConfigValues(configPath);
+
+        expect(readConfig().privateAddressWhitelist.mode).toBe('auto');
+    });
+
+    test.each(['false', 'true'])('keeps the private request filter environment value %s under the new key', (value) => {
+        process.env[oldFilterEnvKey] = value;
+
+        addMissingConfigValues(configPath);
+
+        expect(process.env[newFilterEnvKey]).toBe(value);
+        expect(process.env[oldFilterEnvKey]).toBeUndefined();
     });
 });

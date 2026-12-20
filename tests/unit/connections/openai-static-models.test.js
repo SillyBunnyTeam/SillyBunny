@@ -9,9 +9,11 @@ import { importOpenAiModule } from '../../support/util/openai-harness.js';
 const gpt56Models = ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'];
 const gpt6Models = ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'];
 const currentGemmaModels = ['gemma-4-31b-it', 'gemma-4-26b-a4b-it'];
-const currentClaudeModels = ['claude-opus-5', 'claude-sonnet-5'];
-const currentGoogleStudioModels = ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'];
-const currentVertexModels = ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'];
+const currentClaudeModels = ['claude-opus-5', 'claude-sonnet-5-5'];
+const currentGoogleStudioModels = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'];
+const currentVertexModels = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'];
+const currentCaptionGoogleModels = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'];
+const currentCaptionVertexModels = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'];
 const retiredMainModels = [
     'chatgpt-4o-latest',
     'gpt-4.5-preview',
@@ -217,7 +219,8 @@ test('GPT-5.6 and GPT-6 support distinct max reasoning effort and unlocked 2M co
                 'normal',
                 [],
             );
-            expect(generate_data.reasoning_effort).toBe('max');
+            const expectedEffort = model.startsWith('gpt-5.6') && source === CHAT_COMPLETION_SOURCES.OPENAI ? 'xhigh' : 'max';
+            expect(generate_data.reasoning_effort).toBe(expectedEffort);
         }
     }
 });
@@ -252,7 +255,7 @@ test('Claude pickers include current Claude 5 models and omit all retired Claude
     expect(mainPicker).toEqual(expect.not.arrayContaining(retiredClaudeModels));
     expect(captionPicker).toEqual(expect.not.arrayContaining(retiredClaudeModels));
 
-    expect(initialDefaults.claude_model).toBe('claude-opus-5');
+    expect(initialDefaults.claude_model).toBe('claude-sonnet-5-5');
     for (const model of ['claude-opus-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']) {
         expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.CLAUDE, 'model_claude_select', model)).toBe(2000000);
         Object.assign(openai.oai_settings, { chat_completion_source: CHAT_COMPLETION_SOURCES.CLAUDE, claude_model: model, media_inlining: true });
@@ -319,7 +322,7 @@ test('Google AI Studio pickers include current models and omit all retired Gemin
     expect(mainAiStudio).toEqual(expect.not.arrayContaining(retiredGoogleStudioModels));
     expect(captionAiStudio).toEqual(expect.not.arrayContaining(retiredGoogleStudioModels));
     expect(mainAiStudio).toEqual(expect.arrayContaining(currentGoogleStudioModels));
-    expect(captionAiStudio).toEqual(expect.arrayContaining(currentGoogleStudioModels));
+    expect(captionAiStudio).toEqual(expect.arrayContaining(currentCaptionGoogleModels));
     expect(mainAiStudio).toEqual(expect.arrayContaining(currentGemmaModels));
     expect(captionAiStudio).toEqual(expect.arrayContaining(currentGemmaModels));
 });
@@ -334,7 +337,7 @@ test('Vertex AI pickers include current models and omit retired Gemini 2.0 and 2
     expect(mainVertex).toEqual(expect.not.arrayContaining(retiredVertexModels));
     expect(captionVertex).toEqual(expect.not.arrayContaining(retiredVertexModels));
     expect(mainVertex).toEqual(expect.arrayContaining(currentVertexModels));
-    expect(captionVertex).toEqual(expect.arrayContaining(currentVertexModels));
+    expect(captionVertex).toEqual(expect.arrayContaining(currentCaptionVertexModels));
 });
 
 test('saved AI Studio models follow the IDs that AI Studio routes to newer models', () => {
@@ -475,7 +478,7 @@ test('deferring unbound preset capping lets a connection profile switch from a s
     expect(openai.oai_settings.openai_max_context).toBe(8192);
 });
 
-for (const model of ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1']) {
+for (const model of ['gemini-4-carbon', 'gemini-3.8-flash', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1']) {
     test(`selects Google model ${model} with unlocked context`, async () => {
         expect(await resolveMaxContextFor(CHAT_COMPLETION_SOURCES.MAKERSUITE, 'model_google_select', model)).toBe(2000000);
         expect(openai.oai_settings.google_model).toBe(model);
@@ -483,7 +486,7 @@ for (const model of ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.1-flash-lit
 }
 
 test('Gemini 4 and Nano Banana accept inline media', () => {
-    for (const model of ['gemini-4-argon', 'gemini-nano-banana-2.1']) {
+    for (const model of ['gemini-4-carbon', 'gemini-nano-banana-2.1']) {
         Object.assign(openai.oai_settings, {
             chat_completion_source: CHAT_COMPLETION_SOURCES.MAKERSUITE,
             google_model: model,
@@ -494,7 +497,7 @@ test('Gemini 4 and Nano Banana accept inline media', () => {
     }
     Object.assign(openai.oai_settings, {
         chat_completion_source: CHAT_COMPLETION_SOURCES.MAKERSUITE,
-        google_model: 'gemini-4-argon',
+        google_model: 'gemini-4-carbon',
         media_inlining: true,
     });
     expect(openai.isAudioInliningSupported()).toBe(true);

@@ -4,10 +4,12 @@ import { Buffer } from 'node:buffer';
 import fetch from 'node-fetch';
 import FormData from 'form-data';
 import express from 'express';
+import { CustomAuthError, redactCustomKey, resolveCustomAuth } from '../custom-auth.js';
 
 import { getConfigValue, mergeObjectWithYaml, excludeKeysByYaml, trimV1 } from '../util.js';
-import { setAdditionalHeaders } from '../additional-headers.js';
+import { setAdditionalHeadersByType } from '../additional-headers.js';
 import { readSecret, SECRET_KEYS } from './secrets.js';
+import { NANOGPT_HOST } from '../nanogpt-host.js';
 import { POLLINATIONS_ENDPOINT } from '../constants.js';
 import { AIMLAPI_HEADERS, OPENROUTER_HEADERS, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from '../constants.js';
 // SillyBunny: validate Chutes subdomains and Workers AI account IDs before sending provider API keys.
@@ -35,6 +37,7 @@ function getOpenAiTtsContentType(result, responseFormat) {
 
 router.post('/caption-image', async (request, response) => {
     try {
+        const customAuth = request.body.api === 'custom' ? resolveCustomAuth(request.user.directories, request.body, request.body.server_url) : undefined;
         let key = '';
         let headers = {};
         let bodyParams = {};
@@ -56,7 +59,7 @@ router.post('/caption-image', async (request, response) => {
         }
 
         if (request.body.api === 'custom') {
-            key = readSecret(request.user.directories, SECRET_KEYS.CUSTOM);
+            key = customAuth?.key ?? readSecret(request.user.directories, SECRET_KEYS.CUSTOM);
             mergeObjectWithYaml(bodyParams, request.body.custom_include_body);
             mergeObjectWithYaml(headers, request.body.custom_include_headers);
         }
@@ -177,7 +180,7 @@ router.post('/caption-image', async (request, response) => {
         }
 
         if (request.body.api === 'custom') {
-            apiUrl = `${request.body.server_url}/chat/completions`;
+            apiUrl = `${customAuth?.endpoint ?? request.body.server_url}/chat/completions`;
         }
 
         if (request.body.api === 'aimlapi') {
@@ -214,7 +217,7 @@ router.post('/caption-image', async (request, response) => {
         }
 
         if (request.body.api === 'nanogpt') {
-            apiUrl = 'https://nano-gpt.com/api/v1/chat/completions';
+            apiUrl = `${NANOGPT_HOST}/api/v1/chat/completions`;
         }
 
         if (request.body.api === 'chutes') {
@@ -258,28 +261,30 @@ router.post('/caption-image', async (request, response) => {
             apiUrl = `${trimV1(request.body.server_url)}/v1/chat/completions`;
         }
 
-        setAdditionalHeaders(request, { headers }, apiUrl);
-        console.debug('Multimodal captioning request', body);
+        // The key for the selected API is set above; only add request overrides and client name headers here.
+        setAdditionalHeadersByType(headers, null, apiUrl, request.user.directories);
+        console.debug('Multimodal captioning request', redactCustomKey(customAuth, body));
 
         const result = await fetch(apiUrl, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${key}`,
+                ...(customAuth ? customAuth.headers : { Authorization: `Bearer ${key}` }),
                 ...headers,
             },
             body: JSON.stringify(body),
+            redirect: customAuth?.redirect,
         });
 
         if (!result.ok) {
             const text = await result.text();
-            console.warn('Multimodal captioning request failed', result.statusText, text);
-            return response.status(500).send(text);
+            console.warn('Multimodal captioning request failed', result.statusText, redactCustomKey(customAuth, text));
+            return response.status(500).send(redactCustomKey(customAuth, text));
         }
 
         /** @type {any} */
         const data = await result.json();
-        console.info('Multimodal captioning response', data);
+        console.info('Multimodal captioning response', redactCustomKey(customAuth, data));
         const caption = data?.choices?.[0]?.message?.content ?? data?.message?.content?.[0]?.text;
 
         if (!caption) {
@@ -288,6 +293,7 @@ router.post('/caption-image', async (request, response) => {
 
         return response.json({ caption });
     } catch (error) {
+        if (error instanceof CustomAuthError) return response.status(400).json({ error: { message: error.message, code: error.code } });
         console.error(error);
         response.status(500).send('Internal server error');
     }
@@ -527,7 +533,7 @@ router.post('/nanogpt/models/embedding', async (request, response) => {
             return response.sendStatus(400);
         }
 
-        const result = await fetch('https://nano-gpt.com/api/v1/embedding-models', {
+        const result = await fetch(`${NANOGPT_HOST}/api/v1/embedding-models`, {
             method: 'GET',
             headers: {
                 'Authorization': `Bearer ${key}`,
@@ -821,7 +827,7 @@ router.post('/chutes/transcribe-audio', async (request, response) => {
 
         // SillyBunny: validate the Chutes model as a DNS label so a crafted value cannot redirect the API key to another host.
         if (!isSafeSubdomainLabel(request.body.model)) {
-            console.warn('Invalid Chutes model name');
+            console.warn('Chutes transcription model is not valid');
             fs.unlink(request.file.path, () => {});
             return response.sendStatus(400);
         }

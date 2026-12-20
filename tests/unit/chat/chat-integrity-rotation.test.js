@@ -103,6 +103,24 @@ describe('chat integrity rotation', () => {
         )).rejects.toThrow(/integrity/i);
     });
 
+    test('rejects an abandoned older save that arrives after a newer save of the same slug', async () => {
+        const { trySaveChat } = await import('../../../src/endpoints/chats.js');
+        const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sillybunny-chat-late-abandoned-'));
+        const chatFile = path.join(tempDir, 'chat.jsonl');
+        const backupDir = path.join(tempDir, 'backups');
+        await fs.mkdir(backupDir);
+        await fs.writeFile(chatFile, chatWithMessages('loaded-integrity', ['one']).map(JSON.stringify).join('\n'));
+
+        // The client abandons a hung save after its hard timeout and sends the next one with the same slug.
+        const newer = await trySaveChat(chatWithMessages('loaded-integrity', ['one', 'two', 'three']), chatFile, false, 'test-user', 'Test Card', backupDir);
+        const newerContent = await fs.readFile(chatFile, 'utf8');
+        expect(newer.integrity).not.toBe('loaded-integrity');
+
+        await expect(trySaveChat(chatWithMessages('loaded-integrity', ['one', 'two']), chatFile, false, 'test-user', 'Test Card', backupDir))
+            .rejects.toThrow(/integrity/i);
+        await expect(fs.readFile(chatFile, 'utf8')).resolves.toBe(newerContent);
+    });
+
     test('rejects the second writer after a slugless chat receives its first integrity value', async () => {
         const { trySaveChat } = await import('../../../src/endpoints/chats.js');
         const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'sillybunny-chat-slugless-stale-'));

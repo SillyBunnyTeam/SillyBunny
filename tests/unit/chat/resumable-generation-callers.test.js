@@ -47,6 +47,7 @@ await jest.unstable_mockModule(pub('scripts/instruct-mode.js'), () => ({
     getInstructStoppingSequences: jest.fn(() => []),
 }));
 await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({
+    applyOpenAITokenLimit: jest.fn(),
     chat_completion_sources: { OPENAI: 'openai', NANOGPT: 'nanogpt' },
     createGenerationParameters: jest.fn(async () => ({ generate_data: {} })),
     getNanoGptServiceTier: jest.fn(async () => ''),

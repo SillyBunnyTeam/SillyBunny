@@ -25,6 +25,7 @@ const PREFER_REAL_IP = { SILLYTAVERN_RATELIMITING_PREFERREALIPHEADER: 'true' };
 async function loadWhitelist(entries, env = {}) {
     await resetServerModules({
         SILLYTAVERN_WHITELIST: JSON.stringify(entries),
+        SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(entries),
         SILLYTAVERN_ENABLEFORWARDEDWHITELIST: 'true',
         SILLYTAVERN_WHITELISTDOCKERHOSTS: 'false',
         ...env,
@@ -165,7 +166,7 @@ describe('rate limits behind a proxy', () => {
                 SILLYTAVERN_BASICAUTHUSER_USERNAME: 'test-user',
                 SILLYTAVERN_BASICAUTHUSER_PASSWORD: 'test-password',
                 SILLYTAVERN_RATELIMITING_BASICAUTHMAXATTEMPTS: '1',
-                SILLYTAVERN_WHITELIST: JSON.stringify(whitelist),
+                SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(whitelist),
                 ...PREFER_REAL_IP,
             });
             const { default: basicAuthMiddleware } = await import('../../../src/middleware/basicAuth.js');
@@ -221,7 +222,7 @@ describe('rate limits behind a proxy', () => {
         test('counts attempts against the proxy when X-Real-IP and X-Forwarded-For name different clients', async () => {
             await resetServerModules({
                 SILLYTAVERN_RATELIMITING_ACCOUNTSLOGINMAXATTEMPTS: '2',
-                SILLYTAVERN_WHITELIST: JSON.stringify([LOCAL]),
+                SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify([LOCAL]),
                 ...PREFER_REAL_IP,
             });
             await seedAccounts(accountsRoot);
@@ -280,7 +281,7 @@ describe('rate limits behind a proxy', () => {
         async function startRoute(whitelist = [LOCAL]) {
             await resetServerModules({
                 [limitKey]: '1',
-                SILLYTAVERN_WHITELIST: JSON.stringify(whitelist),
+                SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(whitelist),
                 ...PREFER_REAL_IP,
             });
             await seedAccounts(accountsRoot);
@@ -339,7 +340,7 @@ describe('rate limits behind a proxy', () => {
         test('locks out the address that failed step 2 and not a client that the proxy names', async () => {
             await resetServerModules({
                 SILLYTAVERN_RATELIMITING_ACCOUNTSRESETMAXATTEMPTS: '1',
-                SILLYTAVERN_WHITELIST: JSON.stringify([LOCAL]),
+                SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify([LOCAL]),
                 ...PREFER_REAL_IP,
             });
             await seedAccounts(accountsRoot);

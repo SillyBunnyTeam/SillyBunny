@@ -650,7 +650,7 @@ describe('TTS Conversation integration', () => {
         expect(failingInit.pending()).toBeNull();
     });
 
-    test('processTtsQueue holds unmapped speakers while voice map init is pending, wakes on settle, and warns after the hold timeout', async () => {
+    test('processTtsQueue holds every job until the voice map settles and drops held jobs on rejection', async () => {
         jest.useFakeTimers();
         try {
             const generateTts = jest.fn(async () => 'data:audio/wav;base64,');
@@ -731,8 +731,9 @@ describe('TTS Conversation integration', () => {
             expect(generateTts).toHaveBeenCalledWith('Hello', 'voice-unmapped', 'UnmappedChar', expect.any(AbortSignal));
             expect(warnSpy).not.toHaveBeenCalled();
 
-            nextVoiceFetch = new Promise(() => {});
-            void activeHarness.ttsModule.initVoiceMap();
+            let rejectNextInit;
+            nextVoiceFetch = new Promise((_resolve, reject) => { rejectNextInit = reject; });
+            const failedInit = activeHarness.ttsModule.initVoiceMap();
             await Promise.resolve();
 
             activeHarness.state.chat.push({ name: 'MappedChar', mes: 'Immediate', is_user: false });
@@ -741,8 +742,7 @@ describe('TTS Conversation integration', () => {
                 activeHarness.state.chat.length - 1,
             );
             await jest.advanceTimersByTimeAsync(50);
-            expect(generateTts).toHaveBeenCalledTimes(2);
-            expect(generateTts).toHaveBeenLastCalledWith('Immediate', 'voice-mapped', 'MappedChar', expect.any(AbortSignal));
+            expect(generateTts).toHaveBeenCalledTimes(1);
             expect(warnSpy).not.toHaveBeenCalled();
 
             activeHarness.state.chat.push({ name: 'StillUnmapped', mes: 'Late', is_user: false });
@@ -751,13 +751,26 @@ describe('TTS Conversation integration', () => {
                 activeHarness.state.chat.length - 1,
             );
             await jest.advanceTimersByTimeAsync(0);
-            await jest.advanceTimersByTimeAsync(9999);
+            await jest.advanceTimersByTimeAsync(20000);
             expect(warnSpy).not.toHaveBeenCalled();
             expect(processText).not.toHaveBeenCalledWith('Late');
 
-            await jest.advanceTimersByTimeAsync(1000);
-            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('10000ms'));
-            expect(processText).toHaveBeenCalledWith('Late');
+            rejectNextInit(new Error('voice map failed'));
+            await expect(failedInit).rejects.toThrow('voice map failed');
+            await jest.advanceTimersByTimeAsync(0);
+            expect(generateTts).toHaveBeenCalledTimes(1);
+            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('dropped 2 queued job(s)'));
+
+            nextVoiceFetch = Promise.resolve(voices);
+            await activeHarness.ttsModule.initVoiceMap();
+            activeHarness.state.chat.push({ name: 'MappedChar', mes: 'After failure', is_user: false });
+            await activeHarness.eventSource.emit(
+                activeHarness.event_types.CHARACTER_MESSAGE_RENDERED,
+                activeHarness.state.chat.length - 1,
+            );
+            await jest.advanceTimersByTimeAsync(50);
+            expect(generateTts).toHaveBeenCalledTimes(2);
+            expect(generateTts).toHaveBeenLastCalledWith('After failure', 'voice-mapped', 'MappedChar', expect.any(AbortSignal));
         } finally {
             activeHarness?.cleanup();
             activeHarness = null;

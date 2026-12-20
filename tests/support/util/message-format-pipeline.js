@@ -83,6 +83,7 @@ export async function createMessageFormatPipeline({ engine = 'markdown-it', powe
     ];
     const context = vm.createContext({
         console,
+        URL,
         css: { parse: parseCss, stringify: stringifyCss },
         removeUnscopableCss,
         isExternalMediaAllowed: () => state.externalMediaAllowed,
@@ -136,7 +137,8 @@ export async function createMessageFormatPipeline({ engine = 'markdown-it', powe
     loadDeclarations(context, 'scripts/chats.js', [
         'STYLE_ENCODE_REGEX', 'STYLE_DECODE_REGEX', 'PSEUDO_SELECTOR_REGEX', 'CLASS_SELECTOR_REGEX',
         'SANITIZED_STYLE_CACHE_LIMIT', 'sanitizedStyleCache', 'EXTERNAL_MEDIA_TAG_NAMES',
-        'sanitizeSimpleSelector', 'sanitizeSelector', 'encodeStyleTags', 'decodeStyleTags', 'addDOMPurifyHooks',
+        'sanitizeSimpleSelector', 'sanitizeSelector', 'isExternalUrl', 'unescapeCss', 'getCssStrings', 'hasExternalCssReference',
+        'encodeStyleTags', 'decodeStyleTags', 'addDOMPurifyHooks',
     ]);
     vm.runInContext('addDOMPurifyHooks()', context);
     loadDeclarations(context, 'script.js', [

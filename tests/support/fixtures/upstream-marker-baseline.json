@@ -1,5 +1,5 @@
 {
-    "upstreamCommit": "82b64a45c34facbc98ff4b9f33c067d3ccab6a17",
+    "upstreamCommit": "474801c4f8bb74425e8f62bbe4c81c52bf0bc5e4",
     "exempt": {
         "public/lib/**": "Vendored libraries and their build output: the files are replaced as a whole, and SillyBunny keeps no edits in them.",
         "**/*.json": "JSON cannot hold a comment. When a ledger entry names the file (docs/UPSTREAM-TOUCH-LEDGER.md), the ledger is its record. Locale files and package-lock.json are JSON, too.",
@@ -9,27 +9,62 @@
     },
     "movedFrom": {
         "tests/e2e/ci/sample.e2e.js": "tests/sample.e2e.js",
+        "tests/e2e/connections/openai-token-limit.e2e.js": "tests/openai-token-limit.e2e.js",
         "tests/support/util/mock-server.js": "tests/util/mock-server.js",
+        "tests/unit/chat/chat-import-inject-filters.test.js": "tests/chat-import-inject-filters.test.js",
         "tests/unit/chat/chat-info.test.js": "tests/chat-info.test.js",
         "tests/unit/chat/chat-integrity.test.js": "tests/chat-integrity.test.js",
+        "tests/unit/chat/chat-search.test.js": "tests/chat-search.test.js",
         "tests/unit/ci/mock-server.test.js": "tests/mock-server.test.js",
+        "tests/unit/connections/additional-parameters.test.js": "tests/additional-parameters.test.js",
+        "tests/unit/connections/custom-providers.test.js": "tests/custom-providers.test.js",
         "tests/unit/connections/google-models.test.js": "tests/google-models.test.js",
         "tests/unit/connections/nai-settings.test.js": "tests/nai-settings.test.js",
+        "tests/unit/connections/nanogpt-host.test.js": "tests/nanogpt-host.test.js",
+        "tests/unit/connections/ollama-text-completion-allowlist.test.js": "tests/ollama-text-completion-allowlist.test.js",
         "tests/unit/connections/pollinations.test.js": "tests/pollinations.test.js",
         "tests/unit/connections/prompt-converters.test.js": "tests/prompt-converters.test.js",
+        "tests/unit/connections/provider-request.test.js": "tests/provider-request.test.js",
+        "tests/unit/connections/reasoning-signature.test.js": "tests/reasoning-signature.test.js",
         "tests/unit/connections/secret-inputs.test.js": "tests/secret-inputs.test.js",
         "tests/unit/connections/stable-diffusion.test.js": "tests/stable-diffusion.test.js",
+        "tests/unit/connections/textgen-api-server.test.js": "tests/textgen-api-server.test.js",
         "tests/unit/data/byaf-import.test.js": "tests/byaf-import.test.js",
+        "tests/unit/data/character-edit.test.js": "tests/character-edit.test.js",
+        "tests/unit/data/character-replace-import.test.js": "tests/character-replace-import.test.js",
         "tests/unit/data/charx-assets.test.js": "tests/charx-assets.test.js",
         "tests/unit/data/chat-backups.test.js": "tests/chat-backups.test.js",
+        "tests/unit/data/chat-cai-import.test.js": "tests/chat-cai-import.test.js",
         "tests/unit/data/tavern-card-validator.test.js": "tests/tavern-card-validator.test.js",
+        "tests/unit/editors/world-info-character-filter.test.js": "tests/world-info-character-filter.test.js",
         "tests/unit/extensions/extensions-discover.test.js": "tests/extensions-discover.test.js",
+        "tests/unit/extensions/fish-audio-provider.test.js": "tests/fish-audio-provider.test.js",
+        "tests/unit/extensions/fish-audio.test.js": "tests/fish-audio.test.js",
+        "tests/unit/extensions/google-native-tts.test.js": "tests/google-native-tts.test.js",
+        "tests/unit/extensions/llamacpp-caption.test.js": "tests/llamacpp-caption.test.js",
+        "tests/unit/extensions/novelai-voice.test.js": "tests/novelai-voice.test.js",
+        "tests/unit/extensions/sprite-urls.test.js": "tests/sprite-urls.test.js",
+        "tests/unit/extensions/vectors-rearrange-chat.test.js": "tests/vectors-rearrange-chat.test.js",
+        "tests/unit/server/asset-file-name.test.js": "tests/asset-file-name.test.js",
+        "tests/unit/server/backend-route-headers.test.js": "tests/backend-route-headers.test.js",
         "tests/unit/server/config-init.test.js": "tests/config-init.test.js",
+        "tests/unit/server/custom-auth.test.js": "tests/custom-auth.test.js",
+        "tests/unit/server/docker-networks.test.js": "tests/docker-networks.test.js",
+        "tests/unit/server/forwarded-ip.test.js": "tests/forwarded-ip.test.js",
+        "tests/unit/server/git-remote-access.test.js": "tests/git-remote-access.test.js",
         "tests/unit/server/private-request-filter.test.js": "tests/private-request-filter.test.js",
+        "tests/unit/server/resolve-file-in-directory.test.js": "tests/resolve-file-in-directory.test.js",
+        "tests/unit/server/route-errors-middleware.test.js": "tests/route-errors.test.js",
+        "tests/unit/server/route-errors.test.js": "tests/route-errors.test.js",
+        "tests/unit/server/sanitize-file-name.test.js": "tests/sanitize-file-name.test.js",
         "tests/unit/server/search-visit.test.js": "tests/search-visit.test.js",
+        "tests/unit/server/settings-restore.test.js": "tests/settings-restore.test.js",
+        "tests/unit/server/sse-stream.test.js": "tests/sse-stream.test.js",
+        "tests/unit/server/user-sessions.test.js": "tests/user-sessions.test.js",
         "tests/unit/server/util-fs.test.js": "tests/util-fs.test.js",
         "tests/unit/server/util-pure.test.js": "tests/util-pure.test.js",
-        "tests/unit/server/util.test.js": "tests/util.test.js"
+        "tests/unit/server/util.test.js": "tests/util.test.js",
+        "tests/unit/server/whitelisted-download.test.js": "tests/whitelisted-download.test.js"
     },
     "unmarked": {
         ".dockerignore": {
@@ -47,15 +82,8 @@
         ".github/ISSUE_TEMPLATE/feature-request.yml": {
             "871167286125": "description: Suggest a new feature, or a change to an existing one."
         },
-        ".github/issues-auto-comments.yml": {
-            "05d8f62d102c": "Hey @{{ issue.user.login }}, we marked this issue as invalid and close",
-            "f9981c2e75b8": "💀 We flagged this issue as spam and locked it."
-        },
         ".github/issues-auto-labels.yml": {
             "447ec7a31ca8": "# A label is added only when every pattern under it matches the body o"
-        },
-        ".github/pr-auto-comments.yml": {
-            "58fbc25741e6": "Hey @{{ pull_request.user.login }}, thank you for your contribution!"
         },
         ".github/pr-auto-labels-by-branch.yml": {
             "261e1935686c": "##########################################################",
@@ -63,23 +91,16 @@
             "84017177c89a": "- head-branch: ['^refactor[/-]', '\\brefactor(s|ed)?\\b']"
         },
         ".github/workflows/issues-auto-manager.yml": {
-            "a6c0ddd1d9af": "- # Re also listen to comments, to remove stale labels right away",
-            "00459307b9f9": "- name: Check GitHub App Configuration"
+            "0751c2c0007d": "types: [opened, edited, labeled, unlabeled]"
         },
         ".github/workflows/issues-updates-on-merge.yml": {
-            "bbbeb7205b1a": "pull-requests: read"
+            "96a759176b31": "permissions:"
         },
         ".github/workflows/job-close-stale.yml": {
-            "43e6628a28e8": "- name: Check GitHub App Configuration",
-            "03a40fe763c3": "- name: Check GitHub App Configuration",
-            "c9e43bb33890": "- name: Check GitHub App Configuration"
-        },
-        ".github/workflows/pr-auto-manager.yml": {
-            "f462bd9f75d6": "uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 #",
-            "b5fe1f703ddd": "- \"❗ Against Release Branch\","
+            "1f349588d940": "permissions:"
         },
         ".github/workflows/pr-check-merge-conflicts.yaml": {
-            "63312b48aeb9": "# Non-push events scan every open PR, so this clears `dirtyLabel` once"
+            "edd4bede6318": "# Non-push events scan every open PR, so this clears `dirtyLabel` once"
         },
         ".gitignore": {
             "21dc26a178bd": "public/scripts/extensions/third-party/*",
@@ -97,8 +118,8 @@
             "dd8562965ad1": "- 172.16.0.0/12",
             "1d960652a01f": "# Allowed origins. Empty list = no cross-origin access (recommended).",
             "654ec6630796": "# Host whitelist configuration. Protects against DNS rebinding attacks",
-            "8321b7e3fa9a": "minLogLevel: 1",
-            "de3a5a20c896": "# Set to true to read real client IPs from these request headers for f",
+            "3a8734a4f4f8": "minLogLevel: 1",
+            "aa02fad685a3": "# Set to true to read real client IPs from these request headers for f",
             "d39262fcccf4": "# Maximum number of chat backups to keep per user (starting from the m",
             "d2a28bbe9b7a": "streaming:",
             "7697ad4fd5c2": "# Allow users to save the external images of imported cards and lorebo"
@@ -248,8 +269,7 @@
             "f157236cc96d": "- #world_editor_select~.select2-container,",
             "c8de719a8d64": ".world_entry .killSwitch {",
             "c33d14609c07": ".WIEntryHeaderMain {",
-            "966a6752b637": "- #wiCheckboxes {",
-            "8aa1d846dee3": "- }"
+            "966a6752b637": "- }"
         },
         "public/global.d.ts": {
             "1908a618f56a": "date_added?: number;"
@@ -290,7 +310,6 @@
             "ca5112d6dd2d": "<div class=\"range-block\" data-source=\"openai,cohere,mistralai,custom,c",
             "fa44825cb42c": "<input type=\"range\" id=\"tool_call_recurse_limit\" name=\"tool_call_recur",
             "60d692976ea5": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose which earlier reasoni",
-            "6585a96d2cde": "<div class=\"range-block\" data-source=\"openai,aimlapi,openrouter,mistra",
             "92285e09428a": "<div class=\"flex-container flexFlowColumn wide100p textAlignCenter mar",
             "1d9a2c899d52": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose the resolution of ima",
             "8ab32e69fd95": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose the shape of generate",
@@ -306,7 +325,6 @@
             "56159ad11d95": "<option value=\"workers_ai\">Cloudflare Workers AI</option>",
             "e8511f7bf110": "<div class=\"range-block-title justifyLeft\" data-i18n=\"Bind to Backend\"",
             "36d693a83ae0": "<option value=\"gpt-5.5-pro\">gpt-5.5-pro</option>",
-            "1474bef4f4f7": "<option value=\"gpt-5.1-chat-latest\">gpt-5.1-chat-latest (deprecated)</",
             "f6b262764b05": "<optgroup label=\"o1\">",
             "0723cbb38b60": "<optgroup label=\"o4\">",
             "cb64439b8d19~2": "<a href=\"https://openrouter.ai/account\" target=\"_blank\" data-i18n=\"Vie",
@@ -319,12 +337,10 @@
             "87c6620c8a3c": "<option value=\"MiniMax-M3\">MiniMax-M3</option>",
             "4c4ef62f5b03": "<div class=\"marginTopBot5\">",
             "053214e55c3d": "<div class=\"marginTopBot5\">",
-            "d76c06424253": "<option value=\"deepseek-flash\">deepseek-flash</option>",
             "e1b712afc81e": "<h4 data-i18n=\"Model ID\">Model ID</h4>",
             "69592022d18e": "<h4 data-i18n=\"Model ID\">Model ID</h4>",
             "b1c940c8dce5": "<input id=\"api_key_custom\" name=\"api_key_custom\" class=\"text_pole flex",
             "ce5765a41869": "<option value=\"kimi-k3\">kimi-k3</option>",
-            "3f145ee34150": "<h4 data-i18n=\"Model ID\">Model ID</h4>",
             "8540e05800f4": "</optgroup>",
             "5dae0123aa9f": "- <div id=\"model_sorting_form\" data-source=\"openrouter,chutes,electron",
             "a5082c766a20": "<small class=\"ds-row-subtitle\" data-i18n=\"Connect to the last used ser",
@@ -349,7 +365,6 @@
             "c9505936b281": "</div>",
             "ece9255a88fb": "<div name=\"MiscellaneousToggles\" class=\"ds-pref-group\">",
             "9f05ad45d2e7": "<small class=\"ds-row-subtitle\" data-i18n=\"Reveal streamed replies char",
-            "1c3eafc033de": "<div id=\"ChatMessageHandlingSection\" class=\"inline-drawer wide100p fle",
             "fe850d1257d6": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose whether to prioritize",
             "12ca7ac4679e": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose whether swiping past ",
             "f4311b5a35c3": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose whether Enter sends y",
@@ -365,7 +380,6 @@
             "59a93f15048c": "- <div data-action=\"folder\" class=\"jg-button jg-folder fa-solid fa-fol",
             "8b38128d47ef": "<div class=\"flex-container gap10px\">",
             "a70050e82f03": "<label class=\"checkbox flex-container alignitemscenter flexNoGap\" titl",
-            "5dd7b6dee6d2": "<div class=\"gap5px world_entry_thin_controls wide100p alignitemscenter",
             "8a500a786983": "<div class=\"WIEntryHeaderActions\">",
             "ec7320767353": "<div id=\"completion_prompt_manager_popup_tabs\" class=\"completion_promp",
             "d2945f7026dd": "<div class=\"completion_prompt_manager_prompt_header flex-container ali",
@@ -400,7 +414,7 @@
             "6f5d6a952bc0": "import { ensureBackgroundsLoaded, initBackgrounds, loadBackgroundSetti",
             "74e7339ceef1": "- var is_advanced_char_open = false;",
             "c3228ff7cbc8": "group_only_greetings: [],",
-            "39fa8372b143": "function clearStreamingProcessorIfCurrent(processor) {",
+            "ea24de7c9521": "function clearStreamingProcessorIfCurrent(processor) {",
             "e5321fa374c4": "initServerGenerations();",
             "0a49b7ea6116": "template.toggleClass('is-active-entity', !selected_group && String(thi",
             "7a13ce924de6": "const sourceCount = characterMenuEntityView === 'groups' ? groups.leng",
@@ -409,7 +423,7 @@
             "2b0e1a647c7e": "return true;",
             "57fcd2241280": "return false;",
             "ebb3f82d96ab": "* @param {Boolean} [options.pinBottomDuringRender=false] Keep initial ",
-            "4c2aa4832c80": "* @param {((html: string) => void) | null} [onConvertedHtml=null] - Si",
+            "2af1cd0462fc": "* @param {((html: string) => void) | null} [onConvertedHtml=null] - Si",
             "a03aeaeecfd8": "const modelName = getMessageIconName(extra);",
             "4bc950a57275": "image.attr({",
             "fed5e4ba1943": "video.attr({",
@@ -427,7 +441,7 @@
             "a034d57d18eb": "if (externalSignal) {",
             "5e19dab88b7e": "export async function generateRaw({ prompt = '', api = null, instructO",
             "0ee289e1503a": "* @property {boolean} [suppressUserMessage] Ignore composer input, inc",
-            "bc94deaef2da": "if (!dryRun && !isAuxiliaryGeneration) {",
+            "4cf9ce059f1b": "if (!dryRun && !isAuxiliaryGeneration) {",
             "135b29ec330c": "return await generateGroupWrapper(false, type, { quiet_prompt, force_c",
             "8d438fa2a863": ");",
             "04a41de221c3": "if (isCurrent()) unblockGeneration(type);",
@@ -436,8 +450,7 @@
             "8af51648d1b9": "if (!isCurrent()) return;",
             "7b36a2a44f31": "const generationExtensionPrompts = extension_prompts;",
             "554d22fcd961": "let chat2AgentContributions = [];",
-            "6e79184cd8b2": "continue_mag = coreChat[j].original_mes ?? coreChat[j].mes;",
-            "7c00d4cd2909": "continue_mag = coreChat[j].original_mes ?? coreChat[j].mes;",
+            "b8baef47b299": "chat2AgentContributions[i] = Array.isArray(coreChat[j].agentContributi",
             "5924f3703ee5": "let item = chat2[i];",
             "e4a5f74100d0": "if (main_api !== 'openai' && addUserAlignment && !stoppedAtUser) {",
             "bf63b06839c4": "}",
@@ -448,7 +461,7 @@
             "c36899a8a79c": "responseLength: requestResponseLength,",
             "55c202b75729": "if (!isCurrent()) return;",
             "b3bc5cacddec": "({ type, getMessage } = await saveReply({ type, getMessage, title, swi",
-            "ae8e13f39ec8": "const invocationResult = await ToolManager.invokeFunctionTools(data, {",
+            "d9aa9336ba07": "if (!isCurrent() && !invocationResult.isStopped) return;",
             "6921915487e2": "consumePendingUserMessageExtra(message);",
             "20104111d2c2": "* @property {AbortSignal} [signal] Originating request's cancellation ",
             "433185359b46": "const signal = options.signal ?? abortController.signal;",
@@ -463,11 +476,10 @@
             "2e624f90460c": "if (!isReplyCurrent()) return { type, getMessage };",
             "03336e5be725": "delete swipeInfoExtra.reasoning_tokens;",
             "57612d1589a7": "const rightNavPanel = document.getElementById('right-nav-panel');",
-            "443752beebd6": "return false;",
             "52158e4c89d0": "await refreshCharacterAvatar(avatarKey);",
             "a83387ba1c43": "this_avatar = getThumbnailUrlForViewport('avatar', entity.item.avatar)",
             "b277e4d162b8": "avatarTemplate.find('img').attr({",
-            "df1d36fa2111": "export async function getChat({ allowMissingPersisted = false, switchM",
+            "eb5872e221bb": "export async function getChat({ allowMissingPersisted = false, switchM",
             "3f08ea427cd1": "if (!apiObj.apiConnector.closest('.sb-connections-provider').length) {",
             "7e015c7c1326": "// Load Custom OpenAI-compatible endpoint profiles",
             "b35a0d042f84": "settings.main_api = 'openai';",
@@ -489,7 +501,7 @@
             "42960def71da": "const deleteAddSwipeButton = $(div).find('.mes_delete_add_swipe');",
             "7860ff8d98d6": "toggleSwipeControl(swipePickerButton, canOpenSwipePicker);",
             "5b75d611c664": "if (creating) {",
-            "3f670818138c": "//if the character name text area isn't empty (only possible when crea",
+            "b70f5ed37da7": "- formData.delete('alternate_greetings');",
             "8f23d980d583": "- $('#character_popup-button-h3').text('Create character');",
             "96b8b7c949e8": "const message = error instanceof Error && error.message",
             "9349147d3eac": "* @param {GenerateOptions} [params.generationOptions] Controls for an ",
@@ -517,8 +529,6 @@
             "4e0db4f04d11": "$(document).on('click', '.mes_delete', async function () {",
             "c990e415f503": "$('#clear_all_cache_button').on('click', handleClearAllCacheButtonClic",
             "131d7b41600b": "- '#character_cross',",
-            "ae5711dee6bc": "const postReplace = async () => {",
-            "8a15f0aecf77": "};",
             "8bd49473931f": "- console.log(valueBeforeManualInput);",
             "541a7ba284b2": "$(document).on('touchstart', CHAT_HISTORY_WINDOW_CONTROL_SELECTOR, fun"
         },
@@ -605,8 +615,8 @@
             "55d5152b1fcb": "/**@type {boolean}*/ isNativeReplacing = false;",
             "c675c7ed778d": "/**@type {number}*/ selectionEnd;",
             "25a8d735a0d6": "/**@type {() => void}*/ windowResizeHandler;",
-            "24689fc8d7dc": "textarea.addEventListener('beforeinput', (evt) => {",
-            "e43bfba1a67d": "// Character/editor surfaces replace their textareas in place. Retire",
+            "19657c8d83f9": "textarea.addEventListener('beforeinput', (evt) => {",
+            "1c6fdb813443": "// Character/editor surfaces replace their textareas in place. Retire",
             "40553e84b8f0": "this.selectionStart = this.textarea.selectionStart;",
             "239bff40ed1c": "const layer = this.getLayer();",
             "bfee1cc9d2c3": "layer.append(this.domWrap);",
@@ -645,7 +655,6 @@
             "69e91e58b983~2": "$('#rm_print_characters_block.group_overlay_mode_select .bogus_folder_"
         },
         "public/scripts/char-data.js": {
-            "c7c923542557": "* @property {boolean} match_persona_description - Whether to match aga",
             "75e6fa59c011": "* @property {number} date_added - local date-added timestamp"
         },
         "public/scripts/chat-backups.js": {
@@ -661,7 +670,6 @@
             "f2fc4cb0d465": "list.id = BACKUPS_LIST_ID;"
         },
         "public/scripts/chats.js": {
-            "fc574790fa1e": "toastr.error(String(error?.message ?? error), t`Could not download fil",
             "a391c9605204": "- function sanitizeSelector(selector) {",
             "5ea51ef71129": "await callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: false, l",
             "66a54f8200bb": "callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: false, large: ",
@@ -719,18 +727,14 @@
             "819d210ab22c": "</div>"
         },
         "public/scripts/extensions/caption/index.js": {
-            "fa14989f1f39": "import { appendMediaToMessage, chat_metadata, eventSource, event_types",
-            "425de5b351b1": "extension_settings.caption.multimodal_model = 'gpt-6-luna';"
+            "fa14989f1f39": "import { appendMediaToMessage, chat_metadata, eventSource, event_types"
         },
         "public/scripts/extensions/caption/settings.html": {
             "915553cc2be5": "<option value=\"extras\" data-i18n=\"Extras\">Extras</option>",
-            "46bfaa500872": "<option data-type=\"anthropic\" value=\"claude-opus-5-5\">claude-opus-5-5<",
             "a505486479ee": "<option data-type=\"zai\" value=\"glm-5.3-flash\">glm-5.3-flash</option>"
         },
         "public/scripts/extensions/connection-manager/index.js": {
             "e737622c3aa0": "'service-tier',",
-            "216aa34bd3fe": "ensureSpinnerStyles();",
-            "c825b9ca6473": "document.getElementById('connection_profile_spinner')?.classList.add('",
             "2fd8fc2533c5": "* @property {string} [custom-endpoint-profile] Custom endpoint profile",
             "251ac6cbf61e": "if (command === 'secret-id') {",
             "f3bf857744a5": "detailsContent.innerHTML = await buildProfileDetailsContent(profile);",
@@ -860,9 +864,6 @@
             "e6e592c8060c~5": "invalidateRegexScriptsCache();",
             "1f79f65b187f": "- return newString;"
         },
-        "public/scripts/extensions/regex/index.js": {
-            "fc377bf65717": "if (getCurrentChatId()) {"
-        },
         "public/scripts/extensions/regex/style.css": {
             "1bfd397657af": "- .disable_regex:checked~.regex-toggle-on,",
             "a7fcb70c9c05": "display: grid;"
@@ -912,7 +913,6 @@
         },
         "public/scripts/extensions/stable-diffusion/settings.html": {
             "97aad9924506": "<option value=\"extras\">Extras API</option>",
-            "fe711445b00b": "<div class=\"flex-container justifySpaceBetween alignItemsCenter\">",
             "52305f7e39e8": "<div class=\"sb-settings-flat-header sb-settings-category-header\">"
         },
         "public/scripts/extensions/token-counter/index.js": {
@@ -925,11 +925,7 @@
         "public/scripts/extensions/translate/style.css": {
             "35196b64df6d": ".translation_settings .inline-drawer-content {"
         },
-        "public/scripts/extensions/tts/elevenlabs.js": {
-            "44401c6c664c": "<option value=\"eleven_v4\">Eleven v4</option>"
-        },
         "public/scripts/extensions/tts/index.js": {
-            "429c287b2395": "void loadTtsProvider(name).catch(error => console.error(error));",
             "c879ec3479df": "const started = await narrateTtsMessage(message, { messageId: Number(i",
             "346623d97216": "const voiceMapEntry = resolveSpeakerVoiceMapEntry(name);",
             "22dde0925bb8": "stopTtsWorkerTimer();",
@@ -945,8 +941,6 @@
             "f70aa0ad8907": "- if (extension_settings.tts.narrate_quoted_only) {",
             "c394aa7337b4": "scheduleTtsQueueWakeup();",
             "f3533486be53": "syncTtsWorkerTimer();",
-            "7c019d465b4f": "async function loadTtsProviderInternal(provider) {",
-            "37830f3641ff": "/**",
             "25719ce0703b": "const message = safeClone(context.chat[messageId]);",
             "6a74d91f8372": "const tmp = safeClone(message);",
             "ebdf02152c87~2": "syncTtsWorkerTimer();",
@@ -955,7 +949,6 @@
             "01f6fa596870": "function expandCharactersForMultiVoice(characters, multiVoiceEnabled) ",
             "2cf4a0805be0": "characters.push(...requestedSpeakers);",
             "5734399848b3": "- if (Object.keys(tempVoiceMap).length !== 0) {",
-            "0ad131bf7bca": "export function initVoiceMap(unrestricted = false, speakers = []) {",
             "98cf3cd27de2": "return true;",
             "70ed40a9747f": "// Shell/listeners never wait on provider readiness. A provider failur",
             "39f17566e54f": "function registerTtsCapability() {"
@@ -979,20 +972,16 @@
             "2ac312d458e1": "text: chunk,"
         },
         "public/scripts/extensions/vectors/index.js": {
-            "4ae4f7e00c9c": "llamacpp_model: '',",
             "1af13e451427": "const getErrorMessage = (cause) => {",
             "8a15f0aecf77": "};",
             "0b0702ef4107": "function ensureVectorSettingsStore() {",
-            "a1bbe23d1af8": "body.model = extension_settings.vectors.llamacpp_model;",
             "ec3ff6076364": "const getChunkSize = (file) => {",
             "eba4b71531eb": "};",
             "8a15f0aecf77~2": "};",
-            "8f40611d9739": "const savedVectorSettings = ensureVectorSettingsStore();",
-            "4e8a2a108f8f": "$('#vectors_llamacpp_model').val(settings.llamacpp_model).on('input', "
+            "8f40611d9739": "const savedVectorSettings = ensureVectorSettingsStore();"
         },
         "public/scripts/extensions/vectors/settings.html": {
             "38aba33e2fc3": "<option value=\"extras\">Extras</option>",
-            "dc929d557190": "<label for=\"vectors_llamacpp_model\" data-i18n=\"Vectorization Model\">",
             "17a99c62e297": "- <option value=\"extras\" data-i18n=\"Extras API\">Extras API</option>"
         },
         "public/scripts/f-localStorage.js": {
@@ -1003,7 +992,7 @@
         },
         "public/scripts/group-chats.js": {
             "d6b66bdf31f5": "getThumbnailUrlForViewport,",
-            "13a627028961": "getRequestHeaders,",
+            "f3b497f70550": "getRequestHeaders,",
             "d610b87035d5": "template.toggleClass('is-active-entity', selected_group === group.id);",
             "9615752ed736": "groupAvatar.find(`.img_${i + 1}`).attr({",
             "ab4ce81ccb31": "* @param {boolean} byAutoMode If the generation was triggered programm",
@@ -1011,8 +1000,7 @@
             "7f06b0a89350": "return Boolean(editorDraft?.members?.includes(avatarId));",
             "419a88946e5b": "const membersArray = thisGroup?.members ?? editorDraft?.members ?? [];",
             "0d9146a937e1": "const mode = generationMode ?? group?.generation_mode;",
-            "951a9132a603": "const draft = editorDraft;",
-            "b6b27df64523": "return;"
+            "951a9132a603": "const draft = editorDraft;"
         },
         "public/scripts/i18n.js": {
             "fb50acdf510d": "* @param {Node} node Mutation target",
@@ -1083,7 +1071,6 @@
         },
         "public/scripts/openai.js": {
             "e80fa974fd27": "saveSettings,",
-            "c399b62772ff": "import { rotateSecret, SECRET_KEYS, secret_state, writeSecret } from '",
             "eab44b580890": "isFalseBoolean,",
             "d3f1b571d694": "const legacy_group_nudge_prompt = '[Write the next reply only as {{cha",
             "0cb6da8a53f2": "none: 'none',",
@@ -1108,14 +1095,12 @@
             "a957a00ac2c0": "const chatModels = model_list.filter(m => m.type === 'chat-completion'",
             "8e1a03a2871b": "model_list = electronHubSortBy(model_list, oai_settings.electronhub_so",
             "a78b0ff7c6fe": "model_list = chutesSortBy(model_list, oai_settings.chutes_sort_models)",
-            "76418d881df9": "nanoGptModelList = model_list;",
             "de5f75d55bf2": "$('#model_pollinations_select').append(",
             "e7b2406a9b98": "if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMIN",
             "ef1efa1cd655": "if (model_list.length > 0 && !oai_settings.google_model) {",
             "affed560bdee": "- if (oai_settings.chat_completion_source === chat_completion_sources.",
             "221895d24706": "chat_completion_sources.OPENAI_RESPONSES,",
             "61e4e11d6f19": "* Get the reasoning effort a chat completion request would send right ",
-            "20dc6b48ef74": "export async function createGenerationParameters(settings, model, type",
             "873fc98a4baa": "chat_completion_sources.OPENAI_RESPONSES,",
             "b2249d0ec57b": "const isKimiK3Request = [chat_completion_sources.CUSTOM, chat_completi",
             "f0442f02d22d": "'log_prompts': Boolean(power_user.console_log_prompts),",
@@ -1139,23 +1124,15 @@
             "3054772ca0d8": "this.runtimeAgentMessages = null;",
             "28abe18a5256": "console.log(JSON.stringify(collection));",
             "a9354f6e92ab": "console.log(JSON.stringify(message));",
-            "5b6e35d5247f": "migrateNanoGptProviderSettings(settings);",
-            "a0b620676771": "{ oldKey: 'deepseek_model', oldValue: /^deepseek-(chat|reasoner|coder|",
             "497db5d346e9": "if (oai_settings.chat_completion_source === chat_completion_sources.LI",
-            "99492bc60e27": "signal,",
             "4e8ae96a70fd": "openai_settings[value] = presetBody;",
-            "54ac5b6439c6": "if (!triggerUi) {",
             "72baab7319be": "console.log('Logit bias reordered:', JSON.stringify(preset));",
             "afa3538176e8": "normalizeLogitBiasState().push(entry);",
             "d90513a0d9b4": "const preset = normalizeLogitBiasState();",
             "2d2c225ce676": "normalizeLogitBiasState(name);",
             "e2b3e9051661": "oai_settings.bias_presets[name] = validEntries.map(normalizeLogitBiasE",
-            "8e05d1baf900": "if (changeGeneration !== settingsPresetChangeGeneration) {",
-            "1de6481c87f1": "- * Get the maximum context size for Gemini models based on model iden",
-            "25f4ab423cad": "'glm-5.3-flash': max_1mil,",
             "05c29be22784": "'kimi-k3': max_1mil,",
             "43a4c8eaf3b6": "$('#ai21_model_id').val(value);",
-            "c9618b4c7923": "$('#makersuite_model_id').val(value);",
             "4c2ea1bd0359": "$('#cohere_model_id').val(value);",
             "1cd9ca7205f6": "syncNanoGptProvidersForModel(value, '#nanogpt_allowed_providers');",
             "4d75cd9cfafb": "if ([chat_completion_sources.AZURE_OPENAI, chat_completion_sources.OPE",
@@ -1167,13 +1144,11 @@
             "5c61fba2a5b2": "const maxContext = getChutesMaxContext(oai_settings.chutes_model, maxC",
             "8ef60260c810": "const maxContext = getElectronHubMaxContext(oai_settings.electronhub_m",
             "28e725ca9fe1": "applyConfigurableContextLimit();",
-            "bb28111c9304": "$('#temp_openai').attr('max', oai_max_temp).val(oai_settings.temp_open",
             "7103d9310770~4": "if (maxContextUnlocked) {",
             "3d58ad41907e": "const maxContext = getMoonshotMaxContext(oai_settings.moonshot_model, ",
             "988e4585caac": "const maxContext = getFireworksMaxContext(oai_settings.fireworks_model",
             "53b4d0e624d4": "[chat_completion_sources.GEMINI_INTERACTIONS]: { key: SECRET_KEYS.MAKE",
             "f38e0ef3caef": "export function reconnectOpenAi() {",
-            "1be710bc91e1": "'deepseek-flash',",
             "9e027262191a~2": "case chat_completion_sources.OPENAI_RESPONSES:",
             "759bbb290914": "case chat_completion_sources.GEMINI_INTERACTIONS:",
             "2ef39b2b2f2e": "case chat_completion_sources.LINKAPI:",
@@ -1269,10 +1244,8 @@
             "4e19fce96dc6": "if (!ignoreShowThoughts && !oai_settings.show_thoughts && !oai_setting",
             "e0f404729e3a": "case chat_completion_sources.GEMINI_INTERACTIONS:",
             "46c6d6bebb03": "const isGemini = source === chat_completion_sources.MAKERSUITE || sour",
-            "610d6ddacc9d": "// Direct Gemini format: Extract from responseContent.parts or candida",
             "2119c093fe74": "this.#lastRawReasoningInput = null;",
             "606550fc9c60": "this.#isParsingReasoning = false;",
-            "4b3cc997edc4": "const templates = getReasoningParseTemplates();",
             "06525240bc92": "if (isTrueBoolean(String(args.collapse))) {",
             "365fcf00b56d": "const details = getReasoningDetailsElements(value?.toString?.() ?? val",
             "65a64140a66c": "const details = getReasoningDetailsElements(value?.toString?.() ?? val",
@@ -1295,7 +1268,6 @@
             "a30238a07dcb": "if (main_api === 'textgenerationwebui') setApiSamplersState(samplerNam",
             "2eaed09cb23f": "selectedSamplers = await loadStoredSelectedSamplers(textGenObjectStore",
             "06512641b594": "if (!selectedSamplersStorageReady) {",
-            "2e36c01d0ffe": "const saved = await saveApiSelectedSamplers();",
             "6c4658d37a7d": "* @param {boolean} explicitSave Whether this write comes from a user/A",
             "e7c916c19acb": "* Returns a copy of the sampler visibility state for the active/select",
             "aa71b2608877": "* @param {boolean} explicitSave Whether this write comes from a user/A"
@@ -1310,7 +1282,6 @@
             "e833d03ddb2b": "if (inputElement.autocomplete('instance')) return;"
         },
         "public/scripts/slash-commands.js": {
-            "da89bf56c315": "import { canUseNegativeLookbehind, copyText, escapeHtml, findPersona, ",
             "d3d8481005f5": "autoLabelCurrentChat,",
             "bf1f42562133": "showNewerMessages,",
             "0eb39e8059f8": "const result = await renameChat(currentChatName, chatName.toString());",
@@ -1374,8 +1345,8 @@
         "public/scripts/st-context.js": {
             "fa85b817a586": "closeCurrentChat,",
             "dd3e40971b69": "updateMessageMetaBadges,",
-            "9c902641d5d6": "user_avatar,",
-            "96d1937c708f": "setExtensionContextGetter,",
+            "7dde0007d836": "user_avatar,",
+            "14dc60afabac": "setExtensionContextGetter,",
             "2085b1dad8c2": "import { charUpdateAddAuxWorld, convertCharacterBook, createNewWorldIn",
             "c8791f3de10a": "userAvatar: user_avatar,",
             "fa85b817a586~2": "closeCurrentChat,",
@@ -1438,7 +1409,7 @@
             "83202d9ba47e": "<h3 id=\"global_styles_preference_prompt\" data-i18n=\"Choose how to appl"
         },
         "public/scripts/templates/migrateInstructPrompt.html": {
-            "86ee6c94ef93": "- <div class=\"justifyLeft marginTop5\">"
+            "58616a8a8920": "- <div class=\"justifyLeft marginTop5\">"
         },
         "public/scripts/templates/welcome.html": {
             "9970ac1cb290": "<div class=\"welcomeGuidePanel\">"
@@ -1481,7 +1452,6 @@
             "723178623241": "- 'cache_prompt': true,"
         },
         "public/scripts/tokenizers.js": {
-            "c2162c7238ab": "if (oai_settings.electronhub_model.includes('gpt-4o') || oai_settings.",
             "8186c4335c9b": "if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMIN",
             "28db688cc394": "if (oai_settings.chat_completion_source == chat_completion_sources.LIN",
             "584df2284db3": "error: function () {",
@@ -1489,9 +1459,7 @@
             "584df2284db3~3": "error: function () {"
         },
         "public/scripts/tool-calling.js": {
-            "22ff3f14ed53": "chat_completion_sources.GEMINI_INTERACTIONS,",
-            "2586e0e7d2d2": "static async invokeFunctionTools(data, { reasoningText = null, isCurre",
-            "45bdb4a52bfe": "if (signal?.aborted || !isCurrent()) break;"
+            "22ff3f14ed53": "chat_completion_sources.GEMINI_INTERACTIONS,"
         },
         "public/scripts/user.js": {
             "968f007c3f31": "- template.find('.userBackupButton').on('click', function () {"
@@ -1550,7 +1518,6 @@
             "8058557e0a55": "const { start, end } = getTimedEffectWindow(this.#chat.length, Number(",
             "30f273001a69": "syncWIOriginalDataKeys(data, entry.uid);",
             "39aa6faa3483": "if (field === 'key' || field === 'keysecondary') {",
-            "63cc20c8a393": "} else {",
             "7be59fe89b5c": "function updateEntryHeaderBadges(template, entry) {",
             "0e1692e4fff4": "const filteredEntryCount = getDataArray().length;",
             "efbc843fd3c0": "if (requestedUid !== null && !worldInfoEditorAdapter) {",
@@ -1565,7 +1532,6 @@
             "25070472b802": "syncWIOriginalDataKeys(data, uid);",
             "25070472b802~2": "syncWIOriginalDataKeys(data, uid);",
             "204279ecf678": "dropdownCssClass: 'sb-world-info-select2-dropdown',",
-            "6f0347e2b413": "const knownNames = new Set();",
             "47a4519dccb0": "const isEmpty = $(this).val() === '';",
             "9b77ffa07906": "if (!noSave) {",
             "a717d2185838": "function handleProbabilityToggleHelper({ probabilityToggle, data, entr",
@@ -1584,7 +1550,6 @@
             "445ad68be827": "const commentContainer = editTemplate.find('.commentContainer');",
             "28e7993070bb": "setWIOriginalDataValue(data, uid, 'extensions.selectiveLogic', data.en",
             "4b886189c66e": "const keysecondary = editTemplate.find('.keysecondary');",
-            "b39a0cc5cce2": "characterExclusionInput.prop('checked', entry.characterFilter?.isExclu",
             "9bc5536de456": "scanDepthInput.val(entry.scanDepth ?? '');",
             "734c794d24b5": "entry, entryKey: 'groupWeight', data, name, min: 1, max: 999999, clamp",
             "5222b41f6642": "const content = String($(this).val());",
@@ -1598,7 +1563,6 @@
             "1d95b96540f5": "let newContent = '';",
             "0fcda770c270": "let allActivatedEntries = new Set();",
             "fcf32ba727ea": "const log = (...args) => {",
-            "5c7d4dbf50da": "const tagKey = getTagKeyForEntity(scanTarget ? scanTarget.characterId ",
             "144c7310800c": "const normalizedKey = normalizeWorldInfoKey(key, substitute);",
             "aab12fe63bda": "const matchSecondaryKeys = () => {",
             "8a15f0aecf77": "};",
@@ -1609,7 +1573,6 @@
             "e8546be2f0a5": "if (world_info_recursive && scanState === scan_state.RECURSION && next",
             "cbc5e719f985": "- allActivatedText = (text + '\\n' + allActivatedText);",
             "4d99c258ae5a": "const depth = entry.depth ?? DEFAULT_DEPTH;",
-            "3e2af6de1eb5": "WIOutletEntries[entry.outletName].unshift(content);",
             "1cbeaba21ec8": "const scoringEntries = [...group];",
             "c0c86327c9f4": "for (const entry of [...group]) {",
             "b788abd95081": "* @param {Set<object>} allActivatedEntries Set of all activated entrie",
@@ -1698,7 +1661,7 @@
             "02fe9358281a": "display: inline-flex;",
             "87cd6d71f892": "background-color: color-mix(in srgb, var(--SmartThemeBlurTintColor) 96",
             "31b6acc38315": "backdrop-filter: var(--SmartThemeBackdropFilter);",
-            "8fa3e3d3d4f1": "padding: 10px 10px 22px;",
+            "056ca9094169": "padding: 10px 10px 22px;",
             "7fc467edf341": ".openai_logit_bias_value,",
             "65e81a337bd2": "align-items: center;",
             "ba4b7e6fa7b7": "color: var(--sb-warning-fg, var(--warning));",
@@ -1765,8 +1728,7 @@
             "6c305d168f08": "thumbnailsBgMobile: 'thumbnails/bg/mobile',",
             "62d9208e4e95": "GEMINI_INTERACTIONS: 'gemini_interactions',",
             "8235ebb3b3d4": "'cache_prompt',",
-            "8235ebb3b3d4~2": "'cache_prompt',",
-            "4a01a137a875": "export const OPENAI_VERBOSITY_MODELS = /^(?:gpt-5|gpt-6(?:\\.\\d+)?-)/;"
+            "8235ebb3b3d4~2": "'cache_prompt',"
         },
         "src/endpoints/assets.js": {
             "01ee2521c962": "getFiles(name, files, dirStamps);",
@@ -1776,12 +1738,11 @@
             "1addd9f28afa": "const subFolderPath = path.join(folderPath, folder);"
         },
         "src/endpoints/backends/chat-completions.js": {
-            "d0774321a973": "summarizeLlmPayloadForLog,",
             "40f77d9280dd": "const API_OPENROUTER = 'https://openrouter.ai/api/v1';",
             "fdbd9376a0c4": "- * Cache for cacheable (writing) OpenRouter model IDs.",
             "0b90fa8e2831": "function fetchBunLinkApiStream(url, options) {",
             "8266b298e745": "const apiKey = request.body.reverse_proxy ? request.body.proxy_passwor",
-            "4f5edfc99970": "top_k: request.body.top_k > 0 ? request.body.top_k : undefined,",
+            "29983a3fc5c6": "top_k: request.body.top_k > 0 ? request.body.top_k : undefined,",
             "ad301662996e": "let cachedVertexProjectId = null;",
             "a47e7db65f17": "apiKey = request.body.reverse_proxy ? request.body.proxy_password : re",
             "2aec10e57d8e": "const useSystemPrompt = !enableImageModality && !isGemma && request.bo",
@@ -1827,8 +1788,7 @@
             "1126891ef1bd": "apiKey = readSecret(request.user.directories, SECRET_KEYS.GROQ);",
             "0bf4904b358e~2": "apiKey = readSecret(request.user.directories, SECRET_KEYS.SILICONFLOW)",
             "1545c476886c": "// Grok rejects 'name' on non-user messages (\"Only messages of role 'u",
-            "19a30303c67e": "if (isExpectedStreamAbort(error) || request.socket.destroyed) {",
-            "e3688d78a8ab": "}",
+            "1fb904df4ff6": "if (isExpectedStreamAbort(error) || request.socket.destroyed) {",
             "61c81ec14af1": "- } catch (error) {"
         },
         "src/endpoints/backends/kobold.js": {
@@ -1852,25 +1812,23 @@
             "94632755b203": "console.debug('LlamaCpp slots response:', summarizeLlmPayloadForLog(da"
         },
         "src/endpoints/backups.js": {
-            "4cebac2ca4c7": "const name = request.body?.name;"
+            "cb05c02e5021": "const name = request.body?.name;"
         },
         "src/endpoints/characters.js": {
             "6485c238060c": "const { Jimp } = await loadCharacterJimp();",
             "09025bd7e446": "world: char.world ?? char.data?.extensions?.world,",
             "7aaa5849317f": "use_regex: useRegex,",
             "cc55e12ea452": "agent_blacklisted: entry.agentBlacklisted ?? false,",
-            "681b4b5890a1": "* Gets the avatar image for a character imported from a file without a"
+            "d90f60191ed2": "const avatarPath = resolveCharacterAvatarPath(directories.characters, "
         },
         "src/endpoints/chats.js": {
             "1e689bf6bae6": "* @property {number} [token_estimate] - The approximate number of toke",
             "bee1f05f7d4a": "* Uses a bounded stat-tuple cache when no search matcher is supplied, ",
             "5a2a154c26e7": "}",
             "50917f57836c": "- try {",
-            "d26a0bfa220e": "text += (`${name}: ${message}\\n\\n`);",
             "f114af690bcf": "if (!isRecognizedChatHeader(jsonData)) {",
             "5a2a154c26e7~2": "}",
-            "f2a3ff04ed0e": "token_estimate: chatInfo.token_estimate,",
-            "811123ce7d0c": "const chatDir = resolveCharacterChatsDirectory(request.user.directorie"
+            "f2a3ff04ed0e": "token_estimate: chatInfo.token_estimate,"
         },
         "src/endpoints/classify.js": {
             "35fa26e8a62b": "const getResult = async (text) => {",
@@ -1904,7 +1862,7 @@
         "src/endpoints/extensions.js": {
             "fa80bdb65bb0": "if (rejectBundledThirdPartyExtension(extensionNameSanitized, response,",
             "68c7f89c442f": "if (rejectBundledThirdPartyExtension(extensionNameSanitized, response,",
-            "23d62a481a13": "await ensureExtensionRepo(extensionPath, global);",
+            "3bf9ce99ae4b": "await ensureExtensionRepo(extensionPath, global);",
             "753b86a2bce2": "if (rejectBundledThirdPartyExtension(extensionNameSanitized, response,",
             "c86dc7394d7c": "if (isBundledThirdPartyExtension(extensionNameSanitized)) {",
             "2833f9dc8196": "if (rejectBundledThirdPartyExtension(extensionNameSanitized, response,",
@@ -1936,7 +1894,7 @@
             "6520f2150711": "const index = await readMetadataIndexCached(userDataRoot);"
         },
         "src/endpoints/images.js": {
-            "0ff0c545d1ec": "import { clientRelativePath, removeFileExtension, getImages, isPathUnd",
+            "06e881360976": "import { clientRelativeUrl, removeFileExtension, getImages, isPathUnde",
             "cc3d43a3d385": "ensureDirectory(path.dirname(pathToNewFile));"
         },
         "src/endpoints/minimax.js": {
@@ -2017,7 +1975,6 @@
             "2e14e3d4d841": "const claude_tokenizer = new ClaudeTokenizer();",
             "bffc9add70e6": "* @returns { Promise<{ids: number[], count: number, estimated?: boolea",
             "4bd568ecba78": "estimated: true,",
-            "6fd647727892": "if (requestModel.includes('gpt-5') || /gpt-6(?:\\.\\d+)?-/.test(requestM",
             "bd46a2b80a2f": "* Counts tokens for messages with a WebTokenizer using the bounded LRU",
             "35752a1a5f25": "/**"
         },
@@ -2029,9 +1986,6 @@
             "e0b6e86b393c": ".map(async user => {"
         },
         "src/endpoints/vectors.js": {
-            "54ae665d26cf": "return getLlamaCppVector(text, sourceSettings.apiUrl, sourceSettings.m",
-            "dce80bcfbb36": "results.push(...await getLlamaCppBatchVector(batch, sourceSettings.api",
-            "7ce1b4cb3b2e": "model: String(request.body.model || ''),",
             "2eb19f1e573a": "const redirectTarget = REGENERATED_VECTOR_ROUTES.get(req.path);"
         },
         "src/endpoints/worldinfo.js": {
@@ -2072,9 +2026,7 @@
         },
         "src/prompt-converters.js": {
             "0d88efb85f5b": "function isThoughtSignaturesEnabled() {",
-            "b4e79798aa0c": "// Tool calls require an assistant primer",
             "89c8b7fc85e1": "// Flatten array content to string for system prompt handling",
-            "c309d1a4046a": "const previousParts = contents[contents.length - 1].parts;",
             "b8e2d5827c0d": "if (typeof msg.content === 'string') {",
             "bf63b06839c4": "}",
             "99fab2d4403b": "case REASONING_EFFORT.xhigh:",
@@ -2093,18 +2045,18 @@
             "f4e98c0c0a22": "import { APP_NAME, isBunRuntime } from './runtime.js';",
             "108ad4ae2fb6": "applyCsrfTokenHeaders(res);",
             "4b1395a056ae": "console.log(`${APP_NAME} v${version.pkgVersion}`);",
-            "1ad7e59fd09c": "initRequestProxy({",
+            "248dd24cd294": "initRequestProxy({",
             "b4e243cec20f": "const skipBrowserAutoLaunch = process.env.SILLYBUNNY_SKIP_BROWSER_AUTO",
             "8a15f0aecf77": "};",
             "bf63b06839c4": "}",
             "686e8c28defe": "setWindowTitle(`${APP_NAME} WebServer`);",
             "0a9b6e0db741": "const goToLog = `Go to: ${color.blue(browserLaunchUrl)} to open ${APP_",
-            "410570374963": "notifyServerStartup(getLoadedServerPlugins());"
+            "c794a909fb7f": "notifyServerStartup(getLoadedServerPlugins());"
         },
         "src/server-startup.js": {
             "aa079783d32a": "import { APP_NAME } from './runtime.js';",
             "1045e600c83d": "- import { router as novelAiRouter } from './endpoints/novelai.js';",
-            "78b1dabab8f5": "import { router as serverAdminRouter } from './endpoints/server-admin.",
+            "afcb2f06d32e": "import { router as serverAdminRouter } from './endpoints/server-admin.",
             "05d0261f60f8": "return isAddressInUseError(error);",
             "73d8db7b989d": "return `${host}:${this.#getListenPort(url)}`;",
             "22cc997ad675": "server.on('error', (error) => {",
@@ -2124,7 +2076,6 @@
             "9ca7edd83674": "logSecurityAlert('Your current SillyBunny configuration is insecure (l",
             "d110eca76052": "return `session-sillybunny-${suffix}`;",
             "de31eb35067e": "* @returns {boolean} If the request is from a trusted proxy based on t",
-            "634146ae1c34": "- // If there is no version in the session, it means it's an old sessi",
             "a5b4b737d23a": "const isDirectPng = path.dirname(path.resolve(fullPath)) === path.reso"
         },
         "src/util.js": {
@@ -2137,8 +2088,7 @@
             "17134a3cc13e": "- // Remove the key from the queue",
             "6b9204d52096": "- this.queue = [];",
             "130d41cb8aab": "const isGoogleApi = [CHAT_COMPLETION_SOURCES.VERTEXAI, CHAT_COMPLETION",
-            "51ef34d46c44": "- * Writes to a file, creating it's parent directories if needed.",
-            "a8ce2f725820": "* Reads the first line of a file using synchronous I/O."
+            "51ef34d46c44": "- }"
         },
         "src/validator/TavernCardValidator.js": {
             "73e2be35422d": "const v1Error = this.#lastValidationError;"
@@ -2148,9 +2098,7 @@
             "ea52c7decfee": "export const getCohereVector = createSingleVectorFn(getCohereBatchVect"
         },
         "src/vectors/llamacpp-vectors.js": {
-            "6f0f6507e37b": "import { createSingleVectorFn, extractOpenAIEmbeddings } from './commo",
-            "28e8b3c69f85": "body: JSON.stringify({ input: texts, model: model || undefined }),",
-            "5668ab9381b1": "return extractOpenAIEmbeddings(data, 'LlamaCpp');"
+            "c79a0fd3d850": "return extractOpenAIEmbeddings(data, 'LlamaCpp');"
         },
         "src/vectors/nomicai-vectors.js": {
             "19b2f3388758": "import { createSingleVectorFn } from './common.js';",
@@ -2173,6 +2121,13 @@
         "tests/.eslintrc.cjs": {
             "3fd17cbe7f92": "- 'playwright',",
             "1302741ce4c7": "},"
+        },
+        "tests/e2e/connections/openai-token-limit.e2e.js": {
+            "105d82c790e1": "await bootApp(page);",
+            "105d82c790e1~2": "await bootApp(page);"
+        },
+        "tests/frontend/CustomProviders.e2e.js": {
+            "8ed556b3965e": "fs.cpSync(new URL('../support/fixtures/custom-provider-extension', imp"
         },
         "tests/frontend/MacroEngine.e2e.js": {
             "0bd2f6bc708d": "test('should remove empty comments without a matching closing block', ",
@@ -2200,20 +2155,37 @@
             "dc093275ccd1": "} else if (req.method === 'GET' && req.url === '/v1/models') {",
             "853751b3343b": "const address = this.server.address();"
         },
+        "tests/unit/chat/chat-import-inject-filters.test.js": {
+            "e899f0d0b201": "process.env.SILLYTAVERN_BACKUPS_CHAT_LOGGING = 'false';"
+        },
         "tests/unit/chat/chat-info.test.js": {
             "de35787f0254": "import { fileURLToPath } from 'node:url';",
-            "3198c1e090b0": "chats = await import('../../../src/endpoints/chats.js');",
+            "14f1e0926a80": "/** @type {import('../../../src/chat-io-fastpath.js')['chatInfoCache']",
+            "60fd5a6e86f3": "test('a cached summary keeps the empty state of the scan that made it'",
             "dd4b8c8b6fe8": "test('reports unreadable chats without breaking the remaining scan', a"
         },
         "tests/unit/chat/chat-integrity.test.js": {
-            "de35787f0254": "import { fileURLToPath } from 'node:url';",
-            "3198c1e090b0": "chats = await import('../../../src/endpoints/chats.js');",
-            "03074e1a078a": "async function saveWithIntegrity(chatData, options) {",
-            "38886c3b7a52": "test('preserves legacy leading blank lines on an unchanged save', asyn"
+            "8fce05f9d98a": "import { beforeAll, beforeEach, afterEach, describe, test, expect } fr",
+            "4948e259ac9b": "/** @type {import('../../../src/endpoints/chats.js')} */",
+            "6bfc9cce238d": "return chats.trySaveChat(chatData, chatFile, force, 'default-user', 'C",
+            "807fbe54a005": "test('preserves legacy leading blank lines on an unchanged save', asyn"
+        },
+        "tests/unit/chat/chat-search.test.js": {
+            "4c46d64434bf": "process.env.SILLYTAVERN_BACKUPS_CHAT_LOGGING = 'false';",
+            "e4c64a577c17": "const { router } = await import('../../../src/endpoints/chats.js');"
         },
         "tests/unit/ci/mock-server.test.js": {
             "39ddb878fbe6": "/* eslint-disable playwright/no-duplicate-hooks */",
             "7be964d6307b": "const response = await fetch(`http://${mockServer.host}:${mockServer.p"
+        },
+        "tests/unit/connections/additional-parameters.test.js": {
+            "ed9838ad6c10": "import { setConfigFilePath } from '../../../src/util.js';",
+            "b778b402336f": "test('a single key removes that field, by name or by dotted path', () ",
+            "18b8e80722f1": "const { router: chat } = await import('../../../src/endpoints/backends",
+            "c74f342709ce": "// SillyBunny drops temperature for GPT-6.1 Terra with reasoning on, s"
+        },
+        "tests/unit/connections/custom-providers.test.js": {
+            "ecc26c7c302a": "import { applyCustomSnapshot, captureCustomConnection, captureCustomFi"
         },
         "tests/unit/connections/google-models.test.js": {
             "9f567d6925a8": "} from '../../../src/endpoints/backends/google-models.js';"
@@ -2223,31 +2195,62 @@
             "3b854937255e": "jest.unstable_mockModule('../../../public/scripts/power-user.js', () =",
             "c8f18de5e65e": "} = await import('../../../public/scripts/nai-settings.js'));"
         },
+        "tests/unit/connections/nanogpt-host.test.js": {
+            "fc29bf8deba9": "jest.unstable_mockModule('../../../src/transformers.js', () => ({ getP",
+            "fd14d01998ea": "const { setConfigFilePath } = await import('../../../src/util.js');",
+            "e73a89aa28d9": "const { NANOGPT_HOST } = await import('../../../src/nanogpt-host.js');",
+            "3923f6432119": "const base = await start(value, '../../../src/endpoints/nanogpt.js', '",
+            "a5797870c162": "const base = await start(value, '../../../src/endpoints/nanogpt.js', '",
+            "b77ce80b021b": "const base = await start(value, '../../../src/endpoints/openai.js', '/",
+            "643a30d43a3e": "const base = await start(value, '../../../src/endpoints/stable-diffusi",
+            "ed6e02054a09": "const { getOpenAIVector } = await import('../../../src/vectors/openai-"
+        },
+        "tests/unit/connections/ollama-text-completion-allowlist.test.js": {
+            "49a1dd950233": "jest.unstable_mockModule('../../../src/util.js', () => ({"
+        },
         "tests/unit/connections/pollinations.test.js": {
             "fc29bf8deba9": "jest.unstable_mockModule('../../../src/transformers.js', () => ({ getP",
             "32a6a0e7b65a": "const { router: speechRouter } = await import('../../../src/endpoints/"
         },
         "tests/unit/connections/prompt-converters.test.js": {
-            "936748ae3d4a": "jest.unstable_mockModule('../../../src/util.js', () => ({",
+            "8ce64104a736": "jest.unstable_mockModule('../../../src/util.js', () => ({",
             "d03e55eb4985": "describe('seedKimiK3PartialReasoning', () => {",
             "8dbb4ba64515": "test('xhigh is 95% of maxTokens (same as max)', () => {",
-            "98dd9b961d59": "test('new AI Studio models use Gemini 3 thinking levels', () => {",
+            "7fb74bcd9482": "test('Gemini 4 Argon sends its highest documented level for the rungs ",
+            "791182d2f4ab": "test('none returns null', () => expect(mod.calculateGoogleBudgetTokens",
             "715e6e84bc3a": "test('strips name from example dialogue system messages', () => {",
-            "25e60f329a09": "for (const model of ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.7",
-            "f4899138bd10": "});"
+            "b65b74300982": "});"
+        },
+        "tests/unit/connections/provider-request.test.js": {
+            "d6180e928828": "import { setConfigFilePath } from '../../../src/util.js';"
+        },
+        "tests/unit/connections/reasoning-signature.test.js": {
+            "7490d93f5299": "['../../../public/lib.js', stub(['moment'])],"
         },
         "tests/unit/connections/secret-inputs.test.js": {
             "a84ad4636e37": "/** @jest-environment jsdom */",
             "d336964e44d7": "expect(openai.settingsToUpdate.proxy_password).toEqual(['#openai_proxy"
         },
         "tests/unit/connections/stable-diffusion.test.js": {
-            "310e5dc4dea4": "jest.unstable_mockModule('../../../src/endpoints/secrets.js', () => ({",
-            "be81c94bf6cf": "const { router } = await import('../../../src/endpoints/stable-diffusi"
+            "3af9e776b541": "jest.unstable_mockModule('../../../src/endpoints/secrets.js', () => ({"
+        },
+        "tests/unit/connections/textgen-api-server.test.js": {
+            "96ad776843ba": "jest.unstable_mockModule('../../../src/additional-headers.js', () => ("
         },
         "tests/unit/data/byaf-import.test.js": {
-            "2828cce3e969": "import { fileURLToPath } from 'node:url';",
+            "05907c4cc326": "import { ByafParser } from '../../../src/byaf.js';",
             "ab2139483acf": "images: [{ path: imagePath, label: '' }],",
             "0f606e2ddcd5": "});"
+        },
+        "tests/unit/data/character-edit.test.js": {
+            "4587d3bce50c": "import { read, write } from '../../../src/character-card-parser.js';",
+            "f8983b106f82": "const avatar = fs.readFileSync(new URL('../../../public/img/ai4.png', ",
+            "13bd33c1261e": "root: testDir,",
+            "2fdced19485a": "jest.spyOn(image, 'resize').mockReturnValue(image);"
+        },
+        "tests/unit/data/character-replace-import.test.js": {
+            "616d8faf8703": "import { DEFAULT_AVATAR_PATH } from '../../../src/constants.js';",
+            "8ea5bf85df12": "});"
         },
         "tests/unit/data/charx-assets.test.js": {
             "56ca80f78472": "import { persistCharXAssets } from '../../../src/charx';"
@@ -2256,31 +2259,111 @@
             "de35787f0254": "import { fileURLToPath } from 'node:url';",
             "3198c1e090b0": "chats = await import('../../../src/endpoints/chats.js');"
         },
+        "tests/unit/data/chat-cai-import.test.js": {
+            "e88bcf44245d": "import { fileURLToPath } from 'node:url';"
+        },
         "tests/unit/data/tavern-card-validator.test.js": {
             "ab760004abee": "import { TavernCardValidator } from '../../../src/validator/TavernCard"
         },
+        "tests/unit/editors/world-info-character-filter.test.js": {
+            "70211345492e": "import { CHARACTER_FILTER_STATES, CHARACTER_FILTER_TYPES, evaluateChar"
+        },
         "tests/unit/extensions/extensions-discover.test.js": {
-            "64fadbe2c8da": "import { fileURLToPath } from 'node:url';",
-            "74aa4774476d": "const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.u",
+            "76d02a0f987f": "const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.u",
             "9e4f8589956c": "const { router } = await import('../../../src/endpoints/extensions.js'"
         },
+        "tests/unit/extensions/fish-audio-provider.test.js": {
+            "36cbb59721c5": "jest.unstable_mockModule('../../../public/script.js', () => ({",
+            "8186bd6d1680": "jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({",
+            "507f0b2c2e1e": "/** @type {typeof import('../../../public/scripts/extensions/tts/fish-",
+            "28781f4ca9e6": "({ FishAudioTtsProvider } = await import('../../../public/scripts/exte"
+        },
+        "tests/unit/extensions/fish-audio.test.js": {
+            "fc29bf8deba9": "jest.unstable_mockModule('../../../src/transformers.js', () => ({ getP",
+            "32a6a0e7b65a": "const { router: speechRouter } = await import('../../../src/endpoints/"
+        },
+        "tests/unit/extensions/google-native-tts.test.js": {
+            "4cad4536f1c4": "import { setConfigFilePath } from '../../../src/util.js';"
+        },
+        "tests/unit/extensions/llamacpp-caption.test.js": {
+            "921697652874": "import * as util from '../../../src/util.js';",
+            "30a65de95812": "jest.unstable_mockModule('../../../src/util.js', () => ({ ...util, get",
+            "b31579249009": "const { router } = await import('../../../src/endpoints/openai.js');"
+        },
+        "tests/unit/extensions/novelai-voice.test.js": {
+            "9c94e7c7f091": "import { setConfigFilePath } from '../../../src/util.js';"
+        },
+        "tests/unit/extensions/sprite-urls.test.js": {
+            "13bc5ee22c55": "import { setConfigFilePath } from '../../../src/util.js';",
+            "53f757672973": "const { router: spritesRouter } = await import('../../../src/endpoints"
+        },
+        "tests/unit/extensions/vectors-rearrange-chat.test.js": {
+            "36cbb59721c5": "jest.unstable_mockModule('../../../public/script.js', () => ({",
+            "2dd36cf6594b": "jest.unstable_mockModule('../../../public/scripts/extensions.js', () =",
+            "41a0c7a7cfcc": "jest.unstable_mockModule('../../../public/scripts/power-user.js', () =",
+            "3e2da58fe170": "jest.unstable_mockModule('../../../public/scripts/constants.js', () =>",
+            "aa8e231bd430": "const { init } = await import('../../../public/scripts/extensions/vect"
+        },
+        "tests/unit/server/asset-file-name.test.js": {
+            "096807ddf6e8": "import { setConfigFilePath } from '../../../src/util.js';"
+        },
+        "tests/unit/server/backend-route-headers.test.js": {
+            "4d7f79de449c": "import { setConfigFilePath } from '../../../src/util.js';",
+            "4e17374438f8": "const { router: caption } = await import('../../../src/endpoints/opena"
+        },
         "tests/unit/server/config-init.test.js": {
-            "e8b2416005f9": "import { fileURLToPath } from 'node:url';",
-            "159f41c36612": "});"
+            "a45aa54a5a82": "import { fileURLToPath } from 'node:url';",
+            "3e1c191043cf": "});"
+        },
+        "tests/unit/server/custom-auth.test.js": {
+            "afca2e2b1ae9": "import { setConfigFilePath } from '../../../src/util.js';",
+            "6f1bd041b8d5": "const { router: chat } = await import('../../../src/endpoints/backends",
+            "ac5ef0bfe37e": "const { CHAT_COMPLETION_SOURCES } = await import('../../../src/constan",
+            "6668404b9eb8": "expect(text.includes('[redacted key]')).toBe(true);"
+        },
+        "tests/unit/server/docker-networks.test.js": {
+            "7e7986e59034": "/** @type {import('../../../src/docker-networks.js').getDockerPrivateR"
+        },
+        "tests/unit/server/forwarded-ip.test.js": {
+            "063b99379e42": "jest.unstable_mockModule('../../../src/util.js', () => ({"
+        },
+        "tests/unit/server/git-remote-access.test.js": {
+            "5eeab31fb142": "jest.unstable_mockModule('../../../src/private-request-filter.js', () "
         },
         "tests/unit/server/private-request-filter.test.js": {
-            "3f3c07c0b627": "/* eslint-disable playwright/no-duplicate-hooks */",
             "bf1af1266c33": "jest.unstable_mockModule('../../../src/util.js', () => ({",
-            "79a7c18fc9ba": "jest.unstable_mockModule('../../../src/express-common.js', () => ({",
-            "afae5fa242f0": "({ default: initPrivateRequestFilter, getUntrustedRequestAgent } = awa",
-            "097f8d4472be": "test.each([",
-            "0e1c51809fe8": "expect(mockNetConnect).not.toHaveBeenCalled();"
+            "15355717d7fb": "jest.unstable_mockModule('../../../src/express-common.js', () => ({",
+            "c33ca49db268": "({ default: initPrivateRequestFilter, getUntrustedRequestAgent, resolv",
+            "d0802ea3ec44": "});"
+        },
+        "tests/unit/server/resolve-file-in-directory.test.js": {
+            "4ba30b2f09fa": "import { resolveFileInDirectory } from '../../../src/util.js';"
+        },
+        "tests/unit/server/route-errors-middleware.test.js": {
+            "553d5229905c": "import { forwardRouteRejections, routeErrorMiddleware } from '../../..",
+            "1d26f683ed53": "- // The answer is the plain status text, without details of the error"
+        },
+        "tests/unit/server/route-errors.test.js": {
+            "d8aab43f6255": "import { afterAll, afterEach, beforeAll, beforeEach, describe, expect,"
+        },
+        "tests/unit/server/sanitize-file-name.test.js": {
+            "3b1fbb4585ec": "import { sanitizeFileName, sanitizeSafeCharacterReplacements, setConfi"
         },
         "tests/unit/server/search-visit.test.js": {
             "d06efc56303d": "({ router } = await import('../../../src/endpoints/search.js'));"
         },
+        "tests/unit/server/settings-restore.test.js": {
+            "62d9c53d91ae": "const { setConfigFilePath } = await import('../../../src/util.js');"
+        },
+        "tests/unit/server/sse-stream.test.js": {
+            "83ef268d5761": "jest.unstable_mockModule('../../../public/scripts/power-user.js', () ="
+        },
+        "tests/unit/server/user-sessions.test.js": {
+            "103e1dece364": "import { setConfigFilePath } from '../../../src/util.js';",
+            "c843d4e711be": "users = await import('../../../src/users.js');"
+        },
         "tests/unit/server/util-fs.test.js": {
-            "373928991b35": "import { getImages } from '../../../src/util';"
+            "508d680e35dc": "import { getImages, readFirstLine } from '../../../src/util';"
         },
         "tests/unit/server/util-pure.test.js": {
             "acb15a937fcf": "} from '../../../src/util';"
@@ -2290,6 +2373,9 @@
             "7b6205f0b4ae": "describe('getRelayedStatus', () => {",
             "340751ae15a1": "test('should report the real status of a provider 401 in a header when",
             "107ae42277a4": "});"
+        },
+        "tests/unit/server/whitelisted-download.test.js": {
+            "22f9a5539baf": "import path from 'node:path';"
         },
         "webpack.config.js": {
             "bd4923edcb3d": "function getWebpackRoot({ forceDist = false } = {}) {",
