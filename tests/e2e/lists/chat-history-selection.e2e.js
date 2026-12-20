@@ -396,6 +396,7 @@ inEngines(() => {
 
             await expect(page.locator(TOAST_MESSAGE_SELECTOR, { hasText: '2 of 3 chats could not be deleted' })).toHaveCount(1);
             expect(deleteRequests.map(({ chatfile, avatar_url }) => [chatfile, avatar_url])).toEqual([[`${nameOf(1)}.jsonl`, avatars.from]]);
+            await expect(selectionTitle(frame)).toHaveCount(0);
         });
 
         test('a chat of the run that was opened meanwhile is not deleted', async ({ page }) => {

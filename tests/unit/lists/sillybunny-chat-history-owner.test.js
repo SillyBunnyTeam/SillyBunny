@@ -136,8 +136,8 @@ describe('in a group chat', () => {
 });
 
 describe('when the user opens something else during a delete', () => {
-    test('another character stops the run: its chats are left alone, and the rest count as failed in one toast', async () => {
-        const { act } = await openChatHistory();
+    test('another character stops the run: its chats are left alone and not selected, and the rest count as failed in one toast', async () => {
+        const { act, selection } = await openChatHistory();
         app.deleteCharacterChatByName.mockImplementationOnce(async () => {
             app.character = 1;
             app.chat = 'a chat of Ben';
@@ -146,6 +146,7 @@ describe('when the user opens something else during a delete', () => {
         await act('delete', ['alpha', 'beta', 'gamma']);
         expect(app.deleteCharacterChatByName.mock.calls).toEqual([[0, 'alpha']]);
         expect(globalThis.toastr.error.mock.calls).toEqual([['2 of 3 chats could not be deleted']]);
+        expect(selection.isActive).toBe(false);
     });
 
     test('a chat of the run that is open now is not deleted, and the others still go', async () => {

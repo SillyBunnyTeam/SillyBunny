@@ -150,25 +150,27 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
     /**
      * Runs an action over the selected chats in turn, with the bar busy and the list marked.
      * @param {string} id
-     * @param {(names: string[]) => Promise<string[]|null>} work Resolves to the names that failed, or null when the user called it off.
+     * @param {(names: string[], owner: ChatOwner, begin: () => void) => Promise<string[]|null>} work Resolves to the names that failed, or null when the user called it off.
      */
     async function run(id, work) {
         const names = selection.selectedKeys.map(nameOf);
         if (!names.length || selection.isBusy) return;
+        const owner = await api.openOwner();
         let failed;
         try {
-            failed = await work(names, () => selection.setBusy(true, id));
+            failed = await work(names, owner, () => selection.setBusy(true, id));
         } finally {
             selection.setBusy(false);
         }
         if (failed === null) return;
-        if (failed.length === 0) selection.exit();
+        // The list shows the chats of another owner by now, and a name that failed could name one of those too.
+        const isOtherOwner = !isSameOwner(owner, await api.openOwner());
+        if (failed.length === 0 || isOtherOwner) selection.exit();
         else selection.select(failed.map(keyOf));
     }
 
     async function deleteSelected() {
-        await run('delete', async (names, begin) => {
-            const owner = await api.openOwner();
+        await run('delete', async (names, owner, begin) => {
             const text = names.length === 1 ? t`Delete this chat? This cannot be undone.` : t`Delete ${names.length} chats? This cannot be undone.`;
             if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete` })) return null;
             begin();
@@ -196,9 +198,8 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
     }
 
     async function exportSelected() {
-        await run('export', async (names, begin) => {
+        await run('export', async (names, owner, begin) => {
             begin();
-            const owner = await api.openOwner();
             // The archive helpers load when an export starts, so that opening Chat History fetches one module only.
             const archive = await importOrReport(import('./sillybunny-conversation/details/bulk-archive.js'), 'the archive of chats');
             if (!archive) return names;
