@@ -402,16 +402,16 @@ const MOBILE_DOCUMENT_PAN_GUARD_SELECTOR = [
     '#left-nav-panel',
     '#right-nav-panel',
     '#user-settings-block',
-    '#ica--tracker-panel',
     '#ica--tracker-panel-handle',
     'dialog.popup',
     '.popup',
     '.sb-dialog-host',
     '.sb-dialog',
+    // The companion panel is not listed. It sits inside the scroller of its side panel, and the scroll search stops at the
+    // nearest guarded ancestor, so a guarded panel would hide that scroller and every swipe on it would be cancelled.
     '.sb-side-panel',
     '.sb-shell-root',
     '.sb-shell-header',
-    '.ica--tpanel',
     '.ica--tpanel-handle',
 ].join(', ');
 

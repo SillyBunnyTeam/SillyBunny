@@ -547,15 +547,15 @@ export function mountAgentsPanel(column) {
         if (['settings', 'companions', 'groups'].includes(shell.selectedKey)) pageController?.refresh?.();
         const entries = adapter.getEntries();
         const categories = Object.fromEntries(Object.entries(adapter.categories).map(([key, value]) => [key, { ...value, label: translate(value.label) }]));
-        model = buildAgentListModel({ entries, categories, enabledKeys: state.enabledKeys, search: input.value, filters });
-        filterButton.setAttribute('aria-pressed', String(filtersActive()));
         tokenizer = getTokenizerModel();
         activeTokenKeys = new Set(entries.map(entry => `${tokenizer}:${entry.agent.prompt || ''}`));
         for (const key of counts.keys()) {
             if (!activeTokenKeys.has(key)) counts.delete(key);
         }
+        model = buildAgentListModel({ entries, categories, enabledKeys: state.enabledKeys, search: input.value, filters, tokenCount });
+        filterButton.setAttribute('aria-pressed', String(filtersActive()));
         const on = model.onCount;
-        const tokens = state.tokens;
+        const tokens = model.onTokens ?? '—';
         header.setSubtitle(t`${on} on · ${tokens} tokens`);
         globalSwitch.checked = state.enabled;
         header.button('stop').hidden = !state.running;

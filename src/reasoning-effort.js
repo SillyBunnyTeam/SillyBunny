@@ -35,6 +35,24 @@ export function toWireReasoningEffort(effort) {
 }
 
 /**
+ * Maps a canonical effort to a wire value, returning `undefined` when unset or `'auto'`.
+ * @param {unknown} effort Reasoning effort.
+ * @returns {string|undefined} Wire reasoning effort, or `undefined` when unset or `'auto'`.
+ */
+export function toOptionalWireReasoningEffort(effort) {
+    if (typeof effort !== 'string') {
+        return undefined;
+    }
+
+    const trimmed = effort.trim();
+    if (!trimmed || trimmed.toLowerCase() === REASONING_EFFORT.auto) {
+        return undefined;
+    }
+
+    return toWireReasoningEffort(trimmed);
+}
+
+/**
  * Normalizes a reasoning effort value to the casing every provider table expects.
  * Only canonical values are case-folded. An unrecognized value belongs to a custom endpoint
  * whose vocabulary this fork does not own, and JSON enums are case-sensitive, so it is passed
