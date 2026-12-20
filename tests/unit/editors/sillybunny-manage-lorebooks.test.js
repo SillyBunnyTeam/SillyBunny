@@ -108,6 +108,22 @@ describe('the lorebooks adapter', () => {
         expect(onChange).toHaveBeenCalledTimes(3);
     });
 
+    test('redraws when the editor lists its books again, which is when a new book gets its name, and stops when unsubscribed', async () => {
+        const select = document.createElement('select');
+        select.id = 'world_editor_select';
+        document.body.append(select);
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+        const onChange = jest.fn();
+        const unsubscribe = adapter.subscribe(onChange);
+        select.append(new Option('Alpha', '0'), new Option('Epsilon', '1'));
+        await flush();
+        expect(onChange).toHaveBeenCalledTimes(1);
+        unsubscribe();
+        select.append(new Option('Zeta', '2'));
+        await flush();
+        expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
     describe('opening a book', () => {
         test('opens it in the editor after the leave guard', async () => {
             expect(await adapter.open({ key: 'Gamma' })).toBeUndefined();

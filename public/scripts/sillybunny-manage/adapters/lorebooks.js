@@ -102,8 +102,13 @@ export function createAdapter() {
         },
         subscribe(onChange) {
             for (const type of CHANGE_EVENTS) eventSource.on(type, onChange);
+            // The event of a new book comes before `world_names` holds it. The editor writes its options when the names are read again.
+            const observer = new MutationObserver(() => onChange());
+            const select = document.getElementById('world_editor_select');
+            if (select) observer.observe(select, { childList: true });
             return () => {
                 for (const type of CHANGE_EVENTS) eventSource.removeListener(type, onChange);
+                observer.disconnect();
             };
         },
         async open(item) {
