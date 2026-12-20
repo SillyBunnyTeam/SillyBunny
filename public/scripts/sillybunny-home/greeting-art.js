@@ -42,8 +42,8 @@ export function createGreetingImage(art, className, doc = document) {
 
 /**
  * Keeps the greeting picture above message 0 of the open chat. The picture is an element of its own, beside the text of
- * the message and not inside it, so editing, swiping and re-rendering the text leave it alone. What decides whether it
- * is there is the chat, read on every change of the message list, so each way of printing a chat gets it with no hook
+ * the message and not inside it, so editing, swiping and re-rendering the text leave it in place. What decides whether
+ * it is there is the chat, read on every change of the message list, so each way of printing a chat gets it with no hook
  * of its own.
  *
  * A chat that holds only the greeting also opens at its top, so that the picture is seen whole (see
@@ -332,8 +332,8 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
             greetingTextObserver = new ResizeObserver(() => {
                 if (!fitsToRoom()) return;
                 layout();
-                // A redraw of the chat between the font load and this fit can start the hold while the text overflows.
-                // When the whole greeting fits again, there is nothing left to hold.
+                // An event such as `CHAT_CHANGED` that comes between the font load and this fit finds the text overflowing
+                // and starts the hold. Once the whole greeting fits, there is nothing left to hold.
                 if (chatElement.scrollHeight <= chatElement.clientHeight) opening.release();
             });
             observers.push(greetingTextObserver);
