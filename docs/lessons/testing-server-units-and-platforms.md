@@ -1,6 +1,6 @@
 # Testing: server routes, files, processes and platforms
 
-**Read this when you change:** `tests/support/util/isolated-git-env.js`, `tests/support/util/working-directory-guard.js`, `tests/support/util/remove-temp-dir.js`, `tests/support/util/character-router-harness.js`, `tests/support/util/lower-risk-contract-harness.js`, `tests/support/util/module-reload-timeout.js`, `tests/support/util/conversation-store-sandbox.js`, `tests/support/util/hostile-file-names-harness.js`, `tests/support/util/hostile-file-names-suite.js`, `tests/support/util/mock-server.js`, `tests/support/util/platform-capabilities.js`, `tests/support/util/sillybunny-user-storage.js`, `tests/support/util/middleware-harness.js`, `tests/support/util/user-account-harness.js`, `tests/unit/ci/release-asset-attestation.test.js`, `tests/unit/ci/list-sb-class-changes.test.js`, `tests/unit/chat/chat-save-fastpath-differential.test.js`, `tests/unit/data/file-stamp-caches.test.js`, `android/app/src/test/**`, `android/gradle/libs.versions.toml`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
+**Read this when you change:** `tests/support/util/isolated-git-env.js`, `tests/support/util/working-directory-guard.js`, `tests/support/util/remove-temp-dir.js`, `tests/support/util/character-router-harness.js`, `tests/support/util/lower-risk-contract-harness.js`, `tests/support/util/module-reload-timeout.js`, `tests/support/util/conversation-store-sandbox.js`, `tests/support/util/hostile-file-names-harness.js`, `tests/support/util/hostile-file-names-suite.js`, `tests/support/util/mock-server.js`, `tests/support/util/platform-capabilities.js`, `tests/support/util/sillybunny-user-storage.js`, `tests/support/util/middleware-harness.js`, `tests/support/util/user-account-harness.js`, `tests/unit/ci/release-asset-attestation.test.js`, `tests/unit/ci/list-sb-class-changes.test.js`, `tests/unit/chat/chat-save-fastpath-differential.test.js`, `tests/unit/conversation/conversation-store-concurrency-hardening.test.js`, `tests/unit/data/file-stamp-caches.test.js`, `android/app/src/test/**`, `android/gradle/libs.versions.toml`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
 
 ## A cache test waits out the racy window
 
@@ -97,6 +97,12 @@
 - **Rule:** Call `conversationIndex.close()` before you remove a data root that the conversation routes used (`tests/support/util/user-account-harness.js`). A tree that you hash and restore leaves out only the index's database file and its `-wal` and `-shm` files (`tests/support/util/hostile-file-names-harness.js`).
 - **Why:** The index keeps `_cache/conversations.sqlite` open and has no setting that turns it off, and Windows cannot delete an open file. A wider skip hides a hostile write into `_cache`.
 - **Guard:** the Windows unit job (`run-tests-windows` in `.github/workflows/pr-checks.yml`), after the fact; Linux and macOS delete an open file without an error.
+
+## Two processes that contend for one lock
+
+- **Rule:** Release the holder when the other process reports `ELOCKED`, not after a fixed time, and let that process wait until the lock file is gone before it tries again. Read a child's output on `close`, not on `exit`.
+- **Why:** `lockFileSync()` gives up after a few seconds, and a holder on a slow runner can need longer. Output that comes after `exit` is lost, so the failure shows no reason.
+- **Guard:** none: a test that waits a fixed time passes on most runs. The migration test in `tests/unit/conversation/conversation-store-concurrency-hardening.test.js` shows the form.
 
 ## Temp folders that a native path must match
 
