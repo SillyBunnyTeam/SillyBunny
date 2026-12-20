@@ -383,7 +383,7 @@ describe('Delete', () => {
         globalThis.toastr = { error: jest.fn() };
         try {
             // The mode closes the field and the filter stays in force; drawing the list again empties it.
-            const search = { isOpen: true, query: 'a', open: jest.fn(), close: jest.fn(), setQuery: jest.fn() };
+            const search = { isOpen: true, query: 'a', open: jest.fn(), close: jest.fn(), suspend: jest.fn(), resume: jest.fn(), setQuery: jest.fn() };
             const { api, frame, selection } = setUp({ search, deleteChat: jest.fn(async (owner, name) => name !== 'beta') });
             api.chatsChanged.mockImplementation(async () => { search.query = ''; });
             confirmDestructiveAction.mockResolvedValue(true);
