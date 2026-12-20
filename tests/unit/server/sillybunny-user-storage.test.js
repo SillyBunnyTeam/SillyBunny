@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import storage from 'node-persist';
 
+import { closeSeededAccounts, resetServerModules, seedAccounts } from '../../support/util/middleware-harness.js';
+import { MODULE_RELOAD_TIMEOUT_MS } from '../../support/util/module-reload-timeout.js';
 import { removeTempDir } from '../../support/util/remove-temp-dir.js';
 import { closeUserStorage } from '../../support/util/sillybunny-user-storage.js';
 
@@ -43,3 +45,19 @@ test('closing a store whose init() failed resolves, and so does a second close',
         removeTempDir(parent);
     }
 });
+
+test('a second seedAccounts() in one registry stops the store of the first', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-storage-'));
+    await resetServerModules();
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+        await seedAccounts(root);
+        await seedAccounts(root);
+
+        expect(jest.getTimerCount()).toBe(1);
+    } finally {
+        await closeSeededAccounts();
+        jest.useRealTimers();
+        removeTempDir(root);
+    }
+}, MODULE_RELOAD_TIMEOUT_MS);

@@ -157,6 +157,7 @@ export function callMiddleware(middleware, request) {
  * alice signs in with alice-pass, bob is disabled, carol has no password and dave has no salt.
  */
 export async function seedAccounts(dataRoot) {
+    await closeSeededAccounts();
     const { getPasswordHash, initUserStorage, toKey } = await import('../../../src/users.js');
     const { default: storage } = await import('node-persist');
     const salt = 'c2FsdC1mb3ItdGVzdHM=';
