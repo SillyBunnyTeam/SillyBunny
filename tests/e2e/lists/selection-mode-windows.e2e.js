@@ -190,6 +190,8 @@ inEngines(() => {
                 // Chats 07 to 12 are past 90 days, and the search shows 01 to 09.
                 await expect(titleOf(frame)).toHaveText('3 selected');
                 await expect(frame.locator('.sb-selection-check:checked')).toHaveCount(3);
+                // The list draws again some time after its query changes, so a check of the rows alone could come too early.
+                await expect(page.locator('#select_chat_search')).toHaveValue('Chat 0');
                 await expect(rows).toHaveCount(9);
             });
         });
