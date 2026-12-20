@@ -131,6 +131,11 @@ function type(text, target = box()) {
     target.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+/** What upstream keeps for the account's tabs, as its "Restore User Input" setting writes it. */
+function setUpstreamText(text) {
+    localStorage.setItem(`${app.account}_userInput`, text);
+}
+
 /** The stored drafts as `kind, chat file, text`, after the write of a page that goes away. */
 function storedDrafts() {
     window.dispatchEvent(new Event('pagehide'));
@@ -142,6 +147,7 @@ beforeEach(async () => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     sessionStorage.clear();
+    localStorage.clear();
     powerUser.restore_user_input = true;
     app.account = 'user-a';
     app.temporary = false;
@@ -179,6 +185,49 @@ describe('a text that the user did not type in the open chat', () => {
 
         type('new');
         expect(storedDrafts()).toEqual([['composer', 'Chat A', 'new']]);
+    });
+
+    test('gives way to the draft at the first chat after a reload when upstream keeps an empty text, because the browser put it back', async () => {
+        await openChat('Chat A');
+        type('mine');
+        await reload();
+        setUpstreamText('');
+        box().value = 'put back by the browser';
+
+        await openChat('Chat A');
+
+        expect(box().value).toBe('mine');
+        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'mine']]);
+    });
+
+    test('that the browser put back and the first chat kept leaves the draft of a later chat stored', async () => {
+        await openChat('Chat A');
+        type('mine');
+        await reload();
+        setUpstreamText('');
+        box().value = 'put back by the browser';
+        await openChat('Chat B');
+
+        await openChat('Chat A');
+
+        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'mine']]);
+    });
+
+    test('that code put in the box after a restored draft left stays when a chat with a draft opens', async () => {
+        await openChat('Chat C');
+        type('kept for C');
+        box().value = '';
+        await openChat('Chat A');
+        type('kept for A');
+        await reload();
+        await openChat('Chat A');
+        await openChat('Chat B');
+        box().value = 'put there by code';
+        setUpstreamText('');
+
+        await openChat('Chat C');
+
+        expect(box().value).toBe('put there by code');
     });
 });
 
@@ -297,6 +346,20 @@ describe('a typed text that moves with the box', () => {
 
         expect(storedDrafts()).toEqual([['composer', 'Chat B', 'kept for B']]);
     });
+
+    test('moves to a chat with a draft also when another tab emptied the text that upstream keeps', async () => {
+        await openChat('Chat B');
+        type('kept for B');
+        box().value = '';
+        await openChat('Chat A');
+        type('moving');
+        setUpstreamText('');
+
+        await openChat('Chat B');
+
+        expect(box().value).toBe('moving');
+        expect(storedDrafts()).toEqual([['composer', 'Chat B', 'kept for B'], ['composer', 'Chat A', 'moving']]);
+    });
 });
 
 describe('a chat that keeps no draft of the composer', () => {
@@ -305,6 +368,19 @@ describe('a chat that keeps no draft of the composer', () => {
         type('secret');
 
         expect(storedDrafts()).toEqual([]);
+    });
+
+    test('leaves what was typed in a temporary chat in the box when a chat with a draft opens and upstream keeps an empty text', async () => {
+        await openChat('Chat A');
+        type('kept for A');
+        box().value = '';
+        await openTemporaryChat();
+        type('typed in the temporary chat');
+        setUpstreamText('');
+
+        await openChat('Chat A');
+
+        expect(box().value).toBe('typed in the temporary chat');
     });
 
     test('is every chat while Restore User Input is off; an unsaved edit is kept', async () => {
@@ -589,6 +665,23 @@ describe('the page', () => {
         box().addEventListener('input', (event) => { input = event; }, { once: true });
         type('the first keys');
         await startModule(input);
+        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'the first keys']]);
+    });
+
+    test('keeps the keys of the input that loaded it when the chat has a draft and upstream keeps an empty text', async () => {
+        await openChat('Chat A');
+        type('kept for A');
+        leavePage();
+        await loadPage({ start: false });
+        setUpstreamText('');
+        await openChat('Chat A');
+        let input;
+        box().addEventListener('input', (event) => { input = event; }, { once: true });
+        type('the first keys');
+
+        await startModule(input);
+
+        expect(box().value).toBe('the first keys');
         expect(storedDrafts()).toEqual([['composer', 'Chat A', 'the first keys']]);
     });
 
