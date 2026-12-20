@@ -74,6 +74,10 @@ function getOpenEdit() {
 /** The composer follows the upstream setting that lets the user keep a typed text out of a reload. */
 const keepsComposer = () => power_user.restore_user_input !== false;
 
+function getUpstreamComposerText() {
+    return localStorage.getItem(`${getCurrentUserHandle()}_userInput`);
+}
+
 /**
  * Puts a text in the box without an `input` event: on that event, upstream copies the box into the text that it keeps for all
  * tabs of the account.
@@ -120,6 +124,10 @@ function settleComposer() {
     const draft = owner && store.get(COMPOSER, owner);
     if (!draft || boxChat === owner) {
         return;
+    }
+    // Firefox can restore a textarea independently of upstream storage after a reload.
+    if (box.value && box.value !== draft.text && getUpstreamComposerText() === '') {
+        fillBox(box, '');
     }
     if (!box.value.trim()) {
         fillBox(box, draft.text);
