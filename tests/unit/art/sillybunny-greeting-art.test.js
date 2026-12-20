@@ -387,6 +387,28 @@ describe('the greeting picture of a chat that holds only the greeting, on a touc
         expect(widthOf(image())).toBeCloseTo(((460 - 131) * 768) / 512, 6);
     });
 
+    test('stays still while the message editor is open in the greeting, and is fitted when the edit ends', () => {
+        const { chatElement, image } = setup();
+        const before = image().style.width;
+        const text = chatElement.querySelector('.mes_text');
+
+        // The box of the editor takes the place of the text. On a phone the composer hides as well, which gives the chat its height.
+        text.innerHTML = '<textarea class="edit_textarea"></textarea>';
+        textHeight = 330;
+        room.chatHeight = 720;
+        resize(chatElement);
+        resize(text);
+        textHeight = 360;
+        resize(text);
+        expect(image().style.width).toBe(before);
+
+        text.textContent = 'An edited greeting.';
+        textHeight = 320;
+        room.chatHeight = 659;
+        resize(text);
+        expect(widthOf(image())).toBeCloseTo(((460 - 121) * 768) / 512, 6);
+    });
+
     test('keeps its size when the text changes height in a chat that holds more than the greeting', () => {
         const { chatElement, reading, image } = setup();
         const before = image().style.width;

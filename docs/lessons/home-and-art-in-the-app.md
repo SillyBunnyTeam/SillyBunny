@@ -46,6 +46,6 @@
 
 ## A fit that reads text follows the text
 
-- **Rule:** A fit that sizes an element from the height of text runs again when that text changes size. Watch the text with a `ResizeObserver` (`greetingTextObserver` in `public/scripts/sillybunny-home/greeting-art.js`). Do not use the `loadingdone` event of `document.fonts`: WebKit never fires it.
-- **Why:** A face that loads after the fit, such as the italic face, wraps the text onto another line, and the chat then overflows by that line.
-- **Guard:** partial: `tests/unit/art/sillybunny-greeting-art.test.js` (`is fitted again when the text of the greeting changes height`), `tests/e2e/art/greeting-art.e2e.js` (`is shown whole as it was, with nothing held`, on a phone); another fit is not checked.
+- **Rule:** A fit that sizes an element from the height of text runs again when that text changes size, except while a person types: then it waits until the edit ends or the keyboard closes. Watch the text with a `ResizeObserver` (`greetingTextObserver` in `public/scripts/sillybunny-home/greeting-art.js`), not the `loadingdone` event of `document.fonts`, which WebKit never fires.
+- **Why:** A font that loads after the fit wraps the text onto another line, and the chat overflows.
+- **Guard:** partial: `tests/unit/art/sillybunny-greeting-art.test.js` (`on a touch screen`), `tests/e2e/art/greeting-art.e2e.js` (`is shown whole as it was, with nothing held`, on a phone); another fit is not checked.

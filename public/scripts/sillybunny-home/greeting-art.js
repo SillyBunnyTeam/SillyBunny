@@ -92,9 +92,10 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
     function layout() {
         if (!current) return;
         const { figure, image, art } = current;
-        // The keyboard shrinks the chat, and the picture keeps the size that it had without it. The text can change height in
-        // the meantime, so the room counts as not measured, and the picture is fitted again when the keyboard closes.
-        if (fitsToRoom() && keyboardIsOpen() && image.style.width) {
+        // The picture must not move while a person types. The keyboard shrinks the chat, and the box of the message editor takes
+        // the place of the text and grows with every line. The room counts as not measured then, so the picture is fitted
+        // again when the keyboard closes or the edit ends.
+        if (fitsToRoom() && (keyboardIsOpen() || isGreetingEdited()) && image.style.width) {
             room.height = 0;
             return;
         }
@@ -172,6 +173,8 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
             && stableViewportHeight - rect.height > KEYBOARD_OPEN_MIN_HEIGHT_PX;
         return coordinatorKeyboard || layoutViewportKeyboard;
     }
+
+    const isGreetingEdited = () => Boolean(current?.text?.querySelector('.edit_textarea'));
 
     function apply(figure, image, art, scale) {
         const source = sourceFor(art, scale);
@@ -331,7 +334,7 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
             // Only the greeting is watched, so a reply that streams into the chat wakes nothing.
             greetingTextObserver = new ResizeObserver(() => {
                 if (!fitsToRoom()) return;
-                layout();
+                measureRoom();
                 // An event such as `CHAT_CHANGED` that comes between the font load and this fit finds the text overflowing
                 // and starts the hold. Once the whole greeting fits, there is nothing left to hold.
                 if (chatElement.scrollHeight <= chatElement.clientHeight) opening.release();
