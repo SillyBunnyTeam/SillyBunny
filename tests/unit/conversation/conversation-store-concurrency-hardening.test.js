@@ -844,6 +844,10 @@ describe('runMigration cross-process locking', () => {
                     if (options?.lockfilePath === ${JSON.stringify(lockPath)} && error.code === 'ELOCKED') {
                         lockfile.lockSync = originalLockSync;
                         process.stdout.write('${label}-contended\\n');
+                        // lockFileSync() gives up after a few seconds, and a slow runner can need longer for the migration that the first process does now.
+                        while (fs.existsSync(${JSON.stringify(lockPath)})) {
+                            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+                        }
                     }
                     throw error;
                 }
