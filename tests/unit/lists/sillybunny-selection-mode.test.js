@@ -1634,6 +1634,22 @@ describe('selection mode modifier clicks', () => {
         expect(selection.isActive).toBe(false);
     });
 
+    test('entryShiftClick: false leaves Shift+click outside the mode to the page, and keeps Ctrl+click, the keys and the ranges inside it', () => {
+        const { selection, rows } = makeListOf(['a', 'b', 'c'], { entryShiftClick: false });
+        rows[0].focus();
+
+        expect(clickOn(rows[2], { shiftKey: true }).defaultPrevented).toBe(false);
+        expect(clickOn(rows[2], { shiftKey: true, ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(selection.isActive).toBe(false);
+
+        keydown(rows[0], ' ', { ctrlKey: true });
+        expect(selection.selectedKeys).toEqual(['a']);
+        selection.exit();
+        clickOn(rows[0], { ctrlKey: true });
+        clickOn(rows[2], { shiftKey: true });
+        expect(selection.selectedKeys).toEqual(['a', 'b', 'c']);
+    });
+
     test('a plain click outside the mode starts nothing', () => {
         const { selection, rows } = makeListOf(['a', 'b']);
 

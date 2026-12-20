@@ -912,6 +912,8 @@ async function start() {
         rowSelector: '.bg_example', getKey: row => row.getAttribute('bgfile'),
         rowLabel: row => friendlyName(row.getAttribute('bgfile') ?? ''),
         iconOnlyAtNarrow: true, rowMenuSelector: '.sb-bg-cell-menu',
+        // Shift+click on a thumbnail sets the background for every chat while the open chat has one of its own.
+        entryShiftClick: false,
         // The gallery sits in a scrolling page, so the header that appears at its top is brought into view with the selection.
         onChange: () => {
             if (!selection?.isActive || selectionShown) return;

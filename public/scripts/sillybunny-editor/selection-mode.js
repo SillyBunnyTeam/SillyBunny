@@ -92,6 +92,8 @@ function rowMenuTrigger(row, selector) {
  * @param {boolean} [options.entryGestures=true] Whether a modifier click or key outside the mode starts it: Ctrl+click (Command+click on Apple
  * systems), Shift+click, Ctrl+Space, Ctrl+A and Shift with a move key. A list whose rows hold text that people select, or where Shift
  * means something else, turns it off and starts the mode from its own menu items. Inside the mode the modifiers always work.
+ * @param {boolean} [options.entryShiftClick=true] Whether Shift+click is one of those gestures. A list whose items give Shift+click
+ * a meaning of their own turns it off and keeps the others, the range with Shift and a move key included.
  * @param {(key: string) => boolean} [options.isSelectable] Whether an item can be selected (GTK `GtkListItem:selectable`). An item that
  * cannot gets an insensitive check, and a click, a range, Select All and the keys pass over it.
  * @param {(key: string) => string} [options.unselectableReason] The words that say why an item cannot be selected, such as "Open chat".
@@ -135,6 +137,7 @@ export function createSelectionMode({
     keySourceSelector = '',
     getKey = row => row.dataset.sbListKey,
     entryGestures = true,
+    entryShiftClick = true,
     isSelectable = null,
     unselectableReason = null,
     selectToEnd = false,
@@ -762,7 +765,7 @@ export function createSelectionMode({
             return;
         }
         const range = event.shiftKey;
-        if ((!range && !toggleModifier(event)) || isOwnControlClick(event.target, row)) {
+        if ((range ? !entryShiftClick : !toggleModifier(event)) || isOwnControlClick(event.target, row)) {
             return;
         }
         const key = keyFromRow(row);
