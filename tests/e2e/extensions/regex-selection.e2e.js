@@ -131,7 +131,7 @@ inEngines(() => {
                 expect(await checked()).toEqual([2, 3, 4]);
             });
 
-            test('a secondary click on a script starts the mode with it, because the rows have no menu', async ({ page }) => {
+            test('a secondary click on a script starts the mode with it, because it opens no menu', async ({ page }) => {
                 await nameOf(page, 'Gamma').click({ button: 'right' });
                 await expect(block(page)).toHaveAttribute('data-selection-mode', 'true');
                 await expect(title(page)).toHaveText('1 selected');

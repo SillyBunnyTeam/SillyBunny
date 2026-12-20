@@ -152,7 +152,7 @@ function arm() {
 }
 
 describe('Selection Mode on the regex script lists', () => {
-    test('a secondary click on a script of any list starts the mode with that script, because the rows have no menu', () => {
+    test('a secondary click on a script of any list starts the mode with that script, because it opens no menu', () => {
         arm();
         secondaryClick(row('p1'));
         expect(document.querySelector('.regex_settings').dataset.selectionMode).toBe('true');

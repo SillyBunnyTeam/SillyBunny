@@ -160,7 +160,7 @@ input.enable_scoped {
     display: none;
 }
 
-/* SillyBunny: the header and the action bar of Selection Mode stay in view while the page scrolls. */
+/* SillyBunny: the header of Selection Mode stays in view while the page scrolls. */
 .regex_settings .sb-regex-selection-header:not([hidden]) {
     position: -webkit-sticky;
     position: sticky;

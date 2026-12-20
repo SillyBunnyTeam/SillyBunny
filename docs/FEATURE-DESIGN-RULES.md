@@ -94,7 +94,7 @@ Pattern: [Selection Mode](DESIGN.md#selection-mode).
 
 Pattern: [Selection Mode](DESIGN.md#selection-mode), where rows come from upstream markup ([Reordering](DESIGN.md#boxed-lists-and-rows)).
 
-- **Inline mode:** The global, scoped and preset script lists share one Selection Mode, with a Select button where upstream's Bulk Edit toggle was. The rows have no menu, so a secondary click, a long press, the Menu key or Shift+F10 on a row also starts it.
+- **Inline mode:** The global, scoped and preset script lists share one Selection Mode, with a Select button where upstream's Bulk Edit toggle was. A secondary click on a row opens no menu, because the row's ⋮ opens only from its button, so a secondary click, a long press, the Menu key or Shift+F10 on a row also starts it.
 - **Actions:** Enable, Disable, Move…, Export and Delete. Move… opens a picker of the lists that the selected scripts may go to.
 - **Upstream controls:** Upstream's Bulk Edit toggle, its checkboxes and its buttons stay in the page, hidden. An action marks the hidden checkboxes of the selection and presses the matching hidden button, so upstream's logic, confirmations and saves run as before. The bulk delete confirmation states the count.
 
