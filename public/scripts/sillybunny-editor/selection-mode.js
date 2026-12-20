@@ -399,6 +399,7 @@ export function createSelectionMode({
         parts.title.textContent = title(selected.size);
         parts.selectAll.setAttribute('aria-pressed', String(areAllSelected(allKeys())));
         parts.selectAll.disabled = busy;
+        parts.cancel.disabled = busy;
         for (const button of actionBar.querySelectorAll('.sb-selection-action')) {
             button.disabled = busy || selected.size === 0;
         }
@@ -643,7 +644,8 @@ export function createSelectionMode({
         const returnFocus = busyFocus;
         if (next) {
             const focused = document.activeElement;
-            busyFocus = focused instanceof HTMLElement && actionBar.contains(focused) ? focused : null;
+            const takesFocus = [actionBar, parts?.cancel, parts?.selectAll].some(control => control?.contains(focused));
+            busyFocus = focused instanceof HTMLElement && takesFocus ? focused : null;
         }
         applyBusy(next, actionId);
         if (!next && returnFocus?.isConnected) {
@@ -652,7 +654,7 @@ export function createSelectionMode({
         if (!next) busyFocus = null;
     }
 
-    /** The insensitive look and the markers of a running action: the bar is inert, the list busy, Select All off, and the action's button has the spinner. */
+    /** The insensitive look and the markers of a running action: the bar is inert, the list busy, Cancel and Select All off, and the action's button has the spinner. */
     function applyBusy(next, actionId = null) {
         busy = next;
         busyActionId = next ? actionId : null;
@@ -793,6 +795,11 @@ export function createSelectionMode({
         if (isModified && event.target instanceof Element && event.target.closest('a[href]')) {
             return;
         }
+        if (busy) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
         // Checkbox activation precedes click dispatch; cancelling it would undo the new check state.
         const check = event.target instanceof HTMLInputElement && event.target.matches('.sb-selection-check') ? event.target : null;
         if (!check) {
@@ -831,6 +838,7 @@ export function createSelectionMode({
             return;
         }
         if (EXTEND_KEYS.includes(event.key) && event.shiftKey && !event.ctrlKey && !event.metaKey) {
+            if (busy) return;
             pendingExtend = { startKey: keyFromRow(row), outside: false };
             setTimeout(() => { pendingExtend = null; }, 0);
             return;
@@ -842,7 +850,7 @@ export function createSelectionMode({
         }
         event.preventDefault();
         event.stopPropagation();
-        toggleRow(row, false);
+        if (!busy) toggleRow(row, false);
     }
 
     /** Ctrl+Space and Shift with a move key start the mode from a row, as GTK list views do; the keys of Select All are on the root. */
@@ -978,7 +986,7 @@ export function createSelectionMode({
         if (!active || event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
-        exit();
+        if (!busy) exit();
     }
 
     list.addEventListener('pointerdown', handlePointerDown);

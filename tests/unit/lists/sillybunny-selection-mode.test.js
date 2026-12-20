@@ -2099,6 +2099,59 @@ describe('selection mode while an action runs', () => {
         expect(selection.selectedKeys).toEqual(['a']);
     });
 
+    test('Cancel is insensitive and Escape does nothing, so the mode and the busy state last until the run ends', () => {
+        const { selection, rows, onExit } = makeListOf(['a', 'b']);
+        selection.enter('a');
+        selection.setBusy(true);
+
+        expect(selection.cancelButton.disabled).toBe(true);
+        selection.cancelButton.click();
+        rows[0].focus();
+        expect(keydown(rows[0], 'Escape').defaultPrevented).toBe(true);
+        expect([selection.isActive, selection.isBusy]).toEqual([true, true]);
+        expect(onExit).not.toHaveBeenCalled();
+
+        selection.setBusy(false);
+        expect(selection.cancelButton.disabled).toBe(false);
+        keydown(rows[0], 'Escape');
+        expect(selection.isActive).toBe(false);
+    });
+
+    test('a row takes no click, range or key while an action runs, and does not open', () => {
+        const { selection, rows, list } = makeListOf(['a', 'b', 'c']);
+        const focus = bindListFocus(list, { rowSelector: '[data-sb-list-key]' });
+        cleanups.push(() => focus.destroy());
+        const opened = jest.fn();
+        list.addEventListener('click', opened);
+        selection.enter('a');
+        selection.setBusy(true);
+
+        for (const init of [{}, { ctrlKey: true }, { shiftKey: true }]) clickOn(rows[1], init);
+        const check = rows[1].querySelector('.sb-selection-check');
+        check.click();
+        rows[1].focus();
+        for (const key of [' ', 'Enter']) expect(keydown(rows[1], key).defaultPrevented).toBe(true);
+        keydown(rows[1], 'ArrowDown', { shiftKey: true });
+
+        expect(document.activeElement).toBe(rows[2]);
+        expect(selection.selectedKeys).toEqual(['a']);
+        expect(check.checked).toBe(false);
+        expect(opened).not.toHaveBeenCalled();
+    });
+
+    test('focus that the lock takes from Cancel returns to it when the run ends and the mode stays', () => {
+        const { selection } = makeListOf(['a', 'b']);
+        selection.enter('a');
+        expect(document.activeElement).toBe(selection.cancelButton);
+
+        selection.setBusy(true, 'remove');
+        // A browser moves the focus off a button that turns insensitive; jsdom leaves it there.
+        document.activeElement.blur();
+        selection.setBusy(false);
+
+        expect(document.activeElement).toBe(selection.cancelButton);
+    });
+
     test('Select All gives its enabled state back after a re-render, and a list that is not in the mode takes no busy state', () => {
         const { selection, actionBar, list } = makeListOf(['a', 'b']);
 
