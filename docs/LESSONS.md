@@ -141,10 +141,8 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (22): polling, timers, clocks, animation waits
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
-- [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
-- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (22): route harnesses, git, servers, storage timers, Windows paths, the conversation index, Android
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (15): harnesses, module mocks, jsdom, worker memory, coverage
-- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (21): route harnesses, git, servers, Windows paths, the conversation index, Android
+- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (22): route harnesses, git, servers, storage timers, Windows paths, the conversation index, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (17): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests
