@@ -36,7 +36,7 @@ async function searchFor(frame, text) {
 
 const BOOKS = ['Atlas', 'Bestiary', 'Codex', 'Compendium', 'Ephemera'];
 
-/** Opens the Manage window of the lorebooks. `onDelete` runs before the server answers a delete. */
+/** `onDelete` runs before the server answers a delete. */
 async function openLorebooks(page, { onDelete = async () => {} } = {}) {
     const books = new Set(BOOKS);
     const deleted = [];

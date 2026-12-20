@@ -131,15 +131,11 @@ async function openCharacters(page, count) {
     return { list, rows };
 }
 
-/**
- * Shift with a move key in a list of `total` rows that draws only some of them: the range covers the rows that are not drawn.
- * @param {{ root: import('@playwright/test').Locator, rows: import('@playwright/test').Locator, total: number }} options
- */
+/** Shift with a move key in a list of `total` rows that draws only some of them: the range covers the rows that are not drawn. */
 async function expectWindowedRanges(page, { root, rows, total }) {
     expect(await rows.count(), 'the list draws a part of its rows').toBeLessThan(total);
     const keyOf = () => page.evaluate(() => document.activeElement?.getAttribute('data-sb-list-key') ?? document.activeElement?.tagName);
 
-    // From outside the mode, Shift+End starts it with every row.
     await rows.first().focus();
     const first = await keyOf();
     await page.keyboard.press('Shift+End');
@@ -147,7 +143,6 @@ async function expectWindowedRanges(page, { root, rows, total }) {
     await expect(titleOf(root)).toHaveText(`${total} selected`);
     expect(await keyOf()).not.toBe(first);
 
-    // Inside the mode, a page down and one row more extend from the same anchor.
     await page.keyboard.press('Shift+Control+A');
     await page.keyboard.press('Home');
     await page.keyboard.press('Space');

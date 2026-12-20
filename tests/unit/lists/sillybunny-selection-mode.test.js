@@ -2315,7 +2315,10 @@ describe('selection mode while an action runs', () => {
         const check = rows[1].querySelector('.sb-selection-check');
         check.click();
         rows[1].focus();
-        for (const key of [' ', 'Enter']) expect(keydown(rows[1], key).defaultPrevented).toBe(true);
+        for (const key of [' ', 'Enter']) {
+            expect(keydown(rows[1], key).defaultPrevented).toBe(true);
+            expect(selection.selectedKeys).toEqual(['a']);
+        }
         keydown(rows[1], 'ArrowDown', { shiftKey: true });
 
         expect(document.activeElement).toBe(rows[2]);
@@ -2324,17 +2327,18 @@ describe('selection mode while an action runs', () => {
         expect(opened).not.toHaveBeenCalled();
     });
 
-    test('focus that the lock takes from Cancel returns to it when the run ends and the mode stays', () => {
-        const { selection } = makeListOf(['a', 'b']);
+    test.each(['cancelButton', 'selectAllButton'])('focus that the lock takes from the %s returns to it when the run ends and the mode stays', name => {
+        const { selection, list } = makeListOf(['a', 'b']);
         selection.enter('a');
-        expect(document.activeElement).toBe(selection.cancelButton);
+        const button = selection[name];
+        button.focus();
 
         selection.setBusy(true, 'remove');
-        // A browser moves the focus off a button that turns insensitive; jsdom leaves it there.
-        document.activeElement.blur();
+        // A browser takes the focus from a button that turns insensitive; jsdom leaves it there.
+        list.focus();
         selection.setBusy(false);
 
-        expect(document.activeElement).toBe(selection.cancelButton);
+        expect(document.activeElement).toBe(button);
     });
 
     test('Select All gives its enabled state back after a re-render, and a list that is not in the mode takes no busy state', () => {

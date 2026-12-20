@@ -395,13 +395,17 @@ describe('createListSearch', () => {
             expect([field.hidden, search.query]).toEqual([false, 'ann']);
         });
 
-        test('a closed field stays closed, and a second call changes nothing', () => {
+        test.each([[false], [true]])('a second call of either changes nothing, with the field open: %s', (open) => {
             const { search, field } = makeSearch();
+            if (open) search.open();
+
             search.suspend();
             search.suspend();
-            search.resume();
-            search.resume();
             expect(field.hidden).toBe(true);
+            search.resume();
+            search.resume();
+
+            expect(field.hidden).toBe(!open);
         });
     });
 
