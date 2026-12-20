@@ -107,7 +107,8 @@ export function createAdapter(id) {
             const names = new Set();
             const items = [];
             for (const option of select?.options ?? []) {
-                const name = option.text;
+                // `option.text` joins spaces that stand in a row, and the manager knows a preset by its exact name.
+                const name = option.textContent;
                 if (names.has(name)) continue;
                 names.add(name);
                 // The built-in Default cannot be deleted, so no action takes it.
@@ -129,7 +130,7 @@ export function createAdapter(id) {
         },
         async open(item) {
             const select = selectOf(id);
-            const option = [...select?.options ?? []].find(candidate => candidate.text === item.key);
+            const option = [...select?.options ?? []].find(candidate => candidate.textContent === item.key);
             if (!option) return false;
             if (option.selected) return undefined;
             // The write goes through the select, as a choice in the drop-down does, so the unsaved-changes guard and the autosave run.

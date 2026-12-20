@@ -119,6 +119,16 @@ beforeEach(() => {
 });
 
 describe.each(KINDS)('deleting %s presets', id => {
+    test('a name with two spaces in a row goes, and every other preset keeps its own values', async () => {
+        seed(id);
+        const [, item] = await createAdapter(id).list();
+        const outcome = await deleteAction(id).run([item.key]);
+        expect(requests).toEqual([`${id}:Two  spaces`]);
+        expect(outcome).toEqual({ done: ['Two  spaces'], failed: [] });
+        expect(valuesInMemory(id)).toEqual({ First: 0, 'Two  spaces': undefined, Middle: 2, Last: 3 });
+        expect(optionNames(id)).toEqual(['First', 'Middle', 'Last']);
+    });
+
     test('a name that the list does not hold asks the server nothing and changes nothing', async () => {
         seed(id);
         expect(await getPresetManager(id).deletePreset('Missing')).toBe(false);

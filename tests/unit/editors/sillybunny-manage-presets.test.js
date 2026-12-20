@@ -134,6 +134,11 @@ describe('the presets adapter', () => {
             expect(mine.badge).toBeUndefined();
         });
 
+        test('keeps the exact name of a preset, with two spaces in a row', async () => {
+            addManager('novel', { names: ['A  B', 'A B'] });
+            expect((await createAdapter('novel').list()).map(item => item.key)).toEqual(['A  B', 'A B']);
+        });
+
         test('counts a name that two options share once', async () => {
             addManager('novel', { names: ['Same', 'Same', 'Other'] });
             expect((await createAdapter('novel').list()).map(item => item.key)).toEqual(['Same', 'Other']);
