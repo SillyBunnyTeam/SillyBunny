@@ -62,6 +62,12 @@
 - **Why:** The sheet on a phone closes unless the button is disabled by then, and two clicks open two dialogs.
 - **Guard:** `tests/unit/settings/shell-lazy-guards.test.js`, `tests/unit/settings/deferred-module.test.js` ("the gate of actions that wait for a lazy module"), `tests/unit/mobile/viewport-coordinator-and-tabs-split.test.js` ("a chat action that marks its button busy does it at the click")
 
+## Names read from a module that `import()` returns
+
+- **Rule:** Read from `await import()` only names that the module exports. A name that the module imports is no export of it: `selected_group` comes from `group-chats.js`, not from `script.js`. Mock the module with its real exports only.
+- **Why:** A static import of a missing name fails at load, but a property of a module namespace is `undefined` without an error, so the code takes the wrong branch.
+- **Guard:** partial: `tests/unit/lists/sillybunny-chat-history-owner.test.js` (its mock of `script.js` has no `selected_group`, like the real module); nothing checks other dynamic imports.
+
 ## A page built by a deferred module is held from registration
 
 - **Rule:** A settings tab that a lazy module builds sets `holdUntilBuilt: true` on its bundle, so `registerShellTab()` holds it with `holdPanel()`. Add the page to `PAGES` in `tests/audit/settings-open-wait.e2e.js`. A settings open step goes through `openSettingsTab()` (`tests/support/helpers/surfaces/steps.js`), which calls `waitForPageBuilt()`.
