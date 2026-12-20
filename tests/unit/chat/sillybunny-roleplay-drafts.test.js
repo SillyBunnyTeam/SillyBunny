@@ -200,7 +200,7 @@ describe('a text that the user did not type in the open chat', () => {
         expect(storedDrafts()).toEqual([['composer', 'Chat A', 'mine']]);
     });
 
-    test('that the browser put back and the first chat kept leaves the draft of a later chat stored', async () => {
+    test('that the browser put back gives way to the draft of the first chat that has one, also after a chat without a draft', async () => {
         await openChat('Chat A');
         type('mine');
         await reload();
@@ -210,6 +210,7 @@ describe('a text that the user did not type in the open chat', () => {
 
         await openChat('Chat A');
 
+        expect(box().value).toBe('mine');
         expect(storedDrafts()).toEqual([['composer', 'Chat A', 'mine']]);
     });
 
@@ -228,6 +229,19 @@ describe('a text that the user did not type in the open chat', () => {
         await openChat('Chat C');
 
         expect(box().value).toBe('put there by code');
+    });
+
+    test('known limit: a text that code put in the box before any chat with a draft opened gives way to the draft of that chat when upstream keeps an empty text', async () => {
+        await openChat('Chat A');
+        type('kept for A');
+        await reload();
+        await openChat('Chat B');
+        box().value = 'put there by code';
+        setUpstreamText('');
+
+        await openChat('Chat A');
+
+        expect(box().value).toBe('kept for A');
     });
 
     test('stays, and the chat still opens, when the text that upstream keeps cannot be read', async () => {

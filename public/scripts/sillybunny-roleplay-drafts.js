@@ -12,11 +12,11 @@
  *   next chat has a draft already, both drafts stay as they are until the user types there.
  * - A text that was restored and that nobody typed in stays with its chat: the box is empty when another chat opens.
  *
- * A restore fills only an empty box, with one exception. At the first chat that keeps drafts after the page starts, and before
- * the user types, a text in the box is one that the browser put back by itself when upstream's saved text is empty, and the
- * draft replaces it. The composer is left alone while that setting is off. An edit is restored only on the message that it
- * started from, and only while that message has the same text. A restore never focuses a field, so the on-screen keyboard of
- * a phone stays closed.
+ * A restore fills only an empty box, with one exception. At the first chat with a draft after the page starts, and before the
+ * user types, a text in the box is one that the browser put back by itself when upstream's saved text is empty, and the draft
+ * replaces it. The composer is left alone while that setting is off. An edit is restored only on the message that it started
+ * from, and only while that message has the same text. A restore never focuses a field, so the on-screen keyboard of a phone
+ * stays closed.
  *
  * script.js loads this module when a draft is stored, or on the first input in either box while a chat is open.
  */
@@ -54,10 +54,10 @@ let boxChat = '';
 let typed = false;
 
 /**
- * True until the first chat with a key has opened since the page started. Only until then, and only while nobody has typed,
+ * True until the first chat with a draft has opened since the page started. Only until then, and only while nobody has typed,
  * can a text in the box be one that the browser put back by itself when the page loaded, so only then may a draft replace it.
  */
-let firstChatPending = true;
+let firstDraftPending = true;
 
 let started = false;
 
@@ -139,10 +139,11 @@ function settleComposer() {
         return;
     }
     // Upstream fills the box at start only from a saved text that is not empty. With an empty one, a text in the box at the first
-    // chat comes from the browser's own form restore (Firefox restores a text area after a reload), so it is stale.
-    if (firstChatPending && !typed && box.value && box.value !== draft.text && getUpstreamComposerText() === '') {
+    // chat with a draft comes from the browser's own form restore (Firefox restores a text area after a reload), so it is stale.
+    if (firstDraftPending && !typed && box.value && box.value !== draft.text && getUpstreamComposerText() === '') {
         fillBox(box, '');
     }
+    firstDraftPending = false;
     if (!box.value.trim()) {
         fillBox(box, draft.text);
     }
@@ -248,9 +249,6 @@ async function restoreEdit(key) {
 function onChatChanged() {
     owner = getChatKey();
     settleComposer();
-    if (owner) {
-        firstChatPending = false;
-    }
     restoreEdit(owner).catch(error => console.error('Could not restore the message edit.', error));
 }
 
