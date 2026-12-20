@@ -428,10 +428,11 @@ Rules: [Manage Window](DESIGN.md#manage-window) and [Selection Mode](DESIGN.md#s
 - **Registered presets:** the eight kinds of `PresetManager` (`openai`, `textgenerationwebui`, `kobold`, `novel`, `sysprompt`,
   `instruct`, `context`, `reasoning`) share `adapters/presets.js`. The list is the options of the manager's select, and the
   built-in `gui` option is unselectable. A press writes the choice through the select with `input` and `change`, as the
-  drop-down does, so the unsaved-changes guard and the autosave run. Delete is `PresetManager.deletePresets()`, then
-  `PRESET_DELETED` for each and one `saveSettingsDebounced()`. Export (not for Chat Completion presets) goes through
-  `downloadJsonFiles()` (`sillybunny-manage/export-files.js`): one file, or one ZIP for several. The footer item comes from the
-  `manage` option of the preset row (`backend-panels.js`) and of the template row (`sillybunny-backend-pages.js`).
+  drop-down does, so the unsaved-changes guard and the autosave run. Delete calls `PresetManager.deletePreset()` for each, which
+  takes a preset out of the list only after the server has deleted it, then emits `PRESET_DELETED` for each that went and calls
+  `saveSettingsDebounced()` once. Export (not for Chat Completion presets) goes through `downloadJsonFiles()`
+  (`sillybunny-manage/export-files.js`): one file, or one ZIP for several. The footer item comes from the `manage` option of the
+  preset row (`backend-panels.js`) and of the template row (`sillybunny-backend-pages.js`).
 - **Registered profiles and sets:** `connection-profiles` (`adapters/connection-profiles.js`) lists the saved profiles of the
   Connection Manager with the folder as the subtitle. A press selects the profile through `confirmProfileSwitch()` and the
   drop-down's `input` and `change`. Delete filters the profiles, clears `selectedProfile` when it was deleted, saves, emits
