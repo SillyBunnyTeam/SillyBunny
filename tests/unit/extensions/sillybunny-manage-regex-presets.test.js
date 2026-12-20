@@ -75,9 +75,11 @@ describe('the regex presets adapter', () => {
             expect(heard).toHaveBeenCalledTimes(1);
         });
 
-        test('keeps the selected preset selected when it survives', async () => {
+        test('keeps the selected preset selected when it survives, although it is not the first', async () => {
+            extension_settings.regex_presets[0].isSelected = false;
+            extension_settings.regex_presets[1].isSelected = true;
             await deleteAction(createAdapter('regex-presets')).run(['c', 'd']);
-            expect(extension_settings.regex_presets.map(item => [item.id, item.isSelected])).toEqual([['a', true], ['b', false]]);
+            expect(extension_settings.regex_presets.map(item => [item.id, item.isSelected])).toEqual([['a', false], ['b', true]]);
         });
 
         test('selects the first preset when the selected one is deleted, as the single Delete does', async () => {
