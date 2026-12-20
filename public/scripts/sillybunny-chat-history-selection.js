@@ -187,11 +187,14 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
                     failed.push(name);
                 }
             }
+            const query = frame.search?.query;
             try {
                 await api.chatsChanged();
             } catch (error) {
                 console.error('[SillyBunny] The chat list could not be redrawn.', error);
             }
+            // Drawing the list again empties the search, whose filter holds until the mode ends.
+            if (query) frame.search.setQuery(query);
             if (failed.length) toastError(t`${failed.length} of ${names.length} chats could not be deleted`);
             return failed;
         });

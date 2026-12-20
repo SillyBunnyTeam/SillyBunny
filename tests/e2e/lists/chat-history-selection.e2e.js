@@ -45,7 +45,10 @@ async function prepareChat(page, { failDelete = [], onDelete = null } = {}) {
     const deleteRequests = [];
     const exportRequests = [];
     await page.route('**/api/characters/chats', route => route.fulfill({ json: fixtures }));
-    await page.route('**/api/chats/search', route => route.fulfill({ json: fixtures }));
+    await page.route('**/api/chats/search', (route) => {
+        const { query } = route.request().postDataJSON();
+        return route.fulfill({ json: fixtures.filter(chat => chat.file_name.includes(query ?? '')) });
+    });
     await page.route('**/api/chats/get', route => route.fulfill({ json: [
         { chat_metadata: {}, name: 'Seraphina', is_user: false, is_system: false, send_date: '2026-10-23', mes: 'Loaded history fixture' },
     ] }));
@@ -375,6 +378,34 @@ const openChatState = page => page.evaluate(() => {
 inEngines(() => {
     test.describe('Chat History selection on one width', () => {
         test.use({ viewport: { width: 1440, height: 844 } });
+
+        test('a search stays in force in the mode: a rule takes what it shows, and a partly failed delete keeps the filter', async ({ page }) => {
+            const { deleteRequests } = await prepareChat(page, { failDelete: [nameOf(12)] });
+            const frame = await openHistory(page, 1440);
+            const search = frame.getByRole('searchbox', { name: 'Search', exact: true });
+            await frame.locator('.sb-dialog__search-toggle').click();
+            // Seven chats have a name with "Chat 1". Three more are older than 90 days.
+            await search.fill('Chat 1');
+            await expect(rowsOf(frame)).toHaveCount(7);
+            await chooseFromMenu(page, frame, 'Select Older Than…');
+            const rule = page.locator('.sb-chat-history-rule');
+            await rule.getByRole('spinbutton', { name: 'Older Than' }).fill('90');
+            await rule.getByRole('button', { name: 'Select', exact: true }).click();
+            await expect(selectionTitle(frame)).toHaveText('7 selected');
+
+            await actionBar(frame).getByRole('button', { name: 'Delete', exact: true }).click();
+            await alertOf(page).getByRole('button', { name: 'Delete', exact: true }).click();
+            await expect(page.locator(TOAST_MESSAGE_SELECTOR, { hasText: '1 of 7 chats could not be deleted' })).toHaveCount(1);
+            expect(deleteRequests).toHaveLength(7);
+            await expect(rowsOf(frame)).toHaveCount(1);
+            await expect(rowOf(frame, nameOf(12)).locator('.sb-selection-check')).toBeChecked();
+            await expect(selectionTitle(frame)).toHaveText('1 selected');
+            await expect(search).toBeHidden();
+
+            await frame.getByRole('button', { name: 'Cancel', exact: true }).click();
+            await expect(search).toHaveValue('Chat 1');
+            await expect(rowsOf(frame)).toHaveCount(1);
+        });
 
         test('a delete run leaves the chats of a character that was opened meanwhile alone', async ({ page }) => {
             let openOther;

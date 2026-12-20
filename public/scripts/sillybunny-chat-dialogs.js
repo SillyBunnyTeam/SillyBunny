@@ -302,8 +302,8 @@ export async function openChatHistoryDialog({ select = false } = {}) {
     statusObserver.observe(status, { childList: true, characterData: true, subtree: true });
     const syncFrameSearch = () => {
         frame.search?.setQuery(searchInput.value, { notify: false });
-        // A query that the legacy field already holds must show, or the list would be filtered by a field nobody sees.
-        if (searchInput.value && !frame.search?.isOpen) frame.search?.open();
+        // A query that the legacy field already holds must show, or the list would be filtered by a field nobody sees. Selection Mode closes the field and keeps its filter.
+        if (searchInput.value && !frame.search?.isOpen && !selecting?.selection.isActive) frame.search?.open();
     };
     const searchObserver = new MutationObserver(syncFrameSearch);
     searchObserver.observe(chatList, { childList: true });

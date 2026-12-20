@@ -379,6 +379,26 @@ describe('Delete', () => {
         }
     });
 
+    test('a delete that partly fails sends the query of the search again after the list was drawn', async () => {
+        globalThis.toastr = { error: jest.fn() };
+        try {
+            // The mode closes the field and the filter stays in force; drawing the list again empties it.
+            const search = { isOpen: true, query: 'a', open: jest.fn(), close: jest.fn(), setQuery: jest.fn() };
+            const { api, frame, selection } = setUp({ search, deleteChat: jest.fn(async (owner, name) => name !== 'beta') });
+            api.chatsChanged.mockImplementation(async () => { search.query = ''; });
+            confirmDestructiveAction.mockResolvedValue(true);
+            selection.enter(null);
+            selection.select(['chat:alpha', 'chat:beta']);
+            action(frame, 'delete').click();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(search.setQuery.mock.calls).toEqual([['a']]);
+            expect(search.setQuery.mock.invocationCallOrder[0]).toBeGreaterThan(api.chatsChanged.mock.invocationCallOrder[0]);
+            expect(keysOf(selection)).toEqual(['chat:beta']);
+        } finally {
+            delete globalThis.toastr;
+        }
+    });
+
     test('a chat whose delete throws counts as failed and the others still go', async () => {
         globalThis.toastr = { error: jest.fn() };
         jest.spyOn(console, 'error').mockImplementation(() => {});
