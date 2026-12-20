@@ -83,8 +83,9 @@ const currentChatId = page => page.evaluate(() => window.SillyTavern.getContext(
  *
  * Upstream's "Restore User Input" saves the box in `localStorage` a moment after the last key and fills it when the page starts,
  * and a browser may restore a textarea by itself on a reload. Both can bring back a text that the test emptied or sent, and both
- * hide whether the draft did its work. So the page never writes the key of upstream's text, and the box is not restored by the
- * browser (see `reopenChat()`). `upstream: true` leaves the key alone, for the test of the two together.
+ * hide whether the draft did its work. So the page never writes the key of upstream's text, and `reopenChat()` sets
+ * `autocomplete="off"` on the box, which does not stop Firefox from restoring it. `upstream: true` leaves the key alone, for the
+ * test of the two together.
  */
 async function startOnChat(page, { upstream = false, ...bootOptions } = {}) {
     await routeChatWrites(page);

@@ -55,3 +55,9 @@
 - **Rule:** A menu that `presentMenuAsSheet()` presents moves between its rows with `getMenuKeyTarget()`, and a row that is a bare `li` or `div` needs a Tab stop in the selectors of `keyboard.js`. A custom `openPopover()` of related controls passes `arrowKeys: true`.
 - **Why:** A row that no key reaches leaves the arrow keys with nothing to move to, and a field loses the keys that it uses itself.
 - **Guard:** `tests/e2e/dialogs/composer-menu-sheets.e2e.js` (options, wand, image-generation drop-down), `tests/e2e/dialogs/window-dialogs.e2e.js` (the Data Bank Add menu), `tests/unit/dialogs/sillybunny-menu-sheet.test.js` (the keys of the presenter and the fields that keep theirs)
+
+## A first focus that a frame delays
+
+- **Rule:** A surface that takes the focus in an animation frame after it opens does nothing when the focus is already inside it (`moveFocusIn()` in `sheet-gestures.js`, `openPopover()` in `sillybunny-action-menu.js`, `sillybunny-sheet.js`).
+- **Why:** WebKit can run that frame after the first arrow keys, or after the opener focused a field. A late move then takes the focus away from where the user or the opener put it.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-menu-sheet.test.js` (the presented menus), `tests/unit/dialogs/sillybunny-sheet.test.js` (the sheet); no test covers `openPopover()`.

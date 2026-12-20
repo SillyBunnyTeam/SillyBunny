@@ -1617,6 +1617,7 @@ describe('chat scroll guard: the attached listeners', () => {
             ['chat', 'touchend', { passive: true }],
             ['chat', 'touchcancel', { passive: true }],
             ['chat', 'wheel', { passive: true }],
+            ['chat', 'pointerdown', { passive: true, capture: true }],
             ['chat', 'pointerup', { passive: true, capture: true }],
             ['top-bar', 'wheel', { passive: false, capture: true }],
             ['form_sheld', 'wheel', { passive: false, capture: true }],
@@ -1639,6 +1640,32 @@ describe('chat scroll guard: the attached listeners', () => {
         });
 
         expect(() => guard.attach()).not.toThrow();
+    });
+
+    test('a press in the chat stops the queued load pin before it can move the button under the pointer', () => {
+        const { guard, chat, bottomWrites } = createHarness({ mobile: false });
+        const button = document.createElement('button');
+        chat.append(button);
+        guard.chatLoaded();
+        bottomWrites.length = 0;
+
+        button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        advance(LOAD_LOCK_MS);
+
+        expect(bottomWrites).toHaveLength(0);
+    });
+
+    test('a press outside the chat, as on the composer, keeps the chat-load pins', () => {
+        const { guard, bottomWrites } = createHarness({ mobile: false });
+        const composer = document.createElement('textarea');
+        document.body.append(composer);
+        guard.chatLoaded();
+        bottomWrites.length = 0;
+
+        composer.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        advance(LOAD_LOCK_MS);
+
+        expect(bottomWrites.length).toBeGreaterThan(0);
     });
 
     test.each(['start', 'move', 'wheel'])('a touch %s ends the chat-load lock, so the settle pins stop', (gesture) => {
