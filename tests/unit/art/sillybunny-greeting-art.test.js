@@ -345,6 +345,8 @@ describe('the greeting picture of a chat that holds only the greeting, on a touc
         }
     };
     const widthOf = image => parseFloat(image.style.width);
+    /** The viewport coordinator reports a keyboard in the next frame. */
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
     const watchedTexts = () => resizeObservers.flatMap(observer => [...observer.targets]).filter(target => target.classList.contains('mes_text'));
 
     afterEach(() => setHostKeyboardInset(0));
@@ -365,19 +367,23 @@ describe('the greeting picture of a chat that holds only the greeting, on a touc
         expect(widthOf(image())).toBeCloseTo(((460 - 131) * 768) / 512, 6);
     });
 
-    test('is fitted after the on-screen keyboard closes when the text changed height while it was open', () => {
+    test.each([
+        ['shortens the chat (phone)', 359],
+        ['covers the chat (tablet)', 659],
+    ])('is fitted when a keyboard that %s closes after the text changed height', async (_, heightUnderKeyboard) => {
         const { chatElement, image } = setup();
         const before = image().style.width;
 
         setHostKeyboardInset(300);
-        room.chatHeight = 359;
+        room.chatHeight = heightUnderKeyboard;
         textHeight = 330;
         resize(chatElement.querySelector('.mes_text'));
+        await nextFrame();
         expect(image().style.width).toBe(before);
 
         setHostKeyboardInset(0);
         room.chatHeight = 659;
-        resize(chatElement);
+        await nextFrame();
         expect(widthOf(image())).toBeCloseTo(((460 - 131) * 768) / 512, 6);
     });
 
