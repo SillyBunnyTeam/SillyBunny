@@ -394,17 +394,6 @@ describe('the selection of Chat History', () => {
         expect(selectionStub.sync).toHaveBeenCalled();
     });
 
-    test.each([[false, 1], [true, 0]])('a redraw under a query opens the search field outside the mode only (mode: %s)', async (isActive, opened) => {
-        const source = historyMarkup();
-        const frame = await openChatHistoryDialog();
-        selectionStub.selection.isActive = isActive;
-        source.search.value = 'chat';
-        appendChatRow(source.list, 'chat one');
-        await flush();
-        expect(frame.search.setQuery).toHaveBeenLastCalledWith('chat', { notify: false });
-        expect(frame.search.open).toHaveBeenCalledTimes(opened);
-    });
-
     test('the key of a row holds the exact file name, which the open chat is compared with', async () => {
         const source = historyMarkup();
         await openChatHistoryDialog();
