@@ -41,9 +41,8 @@ let pendingDraft = null;
 const activePanel = () => [...controllers].find(controller => controller.isVisible()) ?? [...controllers][0];
 
 async function revealAgentsTab() {
-    // The tab shows already when the navigation closes or replaces an open entry. Activating it again would draw the whole list
-    // before the slide, and that work lands in the first frame of the slide.
-    if (activePanel()?.isVisible()) return;
+    // Activating the tab draws the whole list. When its page already shows, that work only delays the first frame of the slide after it.
+    if (activePanel()?.isShown()) return;
     await globalThis.SillyBunnyShell.openTab('left', 'agents');
     // The shell API opens the mobile category list; activating its tab reveals the content pane.
     document.querySelector('[data-sb-settings-tab="agents"]')?.click();
@@ -758,6 +757,8 @@ export function mountAgentsPanel(column) {
         restorePageState: state => pageController?.restoreState?.(state),
         focusControl: id => pageController?.focusControl?.(id),
         isVisible: () => !destroyed && !shell.root.closest('[hidden], [aria-hidden="true"]'),
+        // A phone that shows the category list keeps this page off screen, where it is inert and not hidden.
+        isShown: () => controller.isVisible() && !shell.root.closest('[inert]'),
         currentKey: () => shell.selectedKey,
         captureState: () => ({
             query: input.value,
