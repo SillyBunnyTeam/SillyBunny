@@ -2,7 +2,7 @@
 description: Find where to ask questions, report a problem, and get the details for a report
 ---
 
-If our Help handbook doesn't answer your question, don't worry! You still have several places to turn to. We suggest you try asking our assistants first, as they can tend to more personalised requests or issues. Otherwise, you can ask for help in our support channel in our Discord server.
+If our Help handbook doesn't answer your question, don't worry! You still have several places to turn to. We suggest you try asking our assistants first, as they can tend to more personalised requests or issues. Otherwise, you can ask for help in our support channel in our [Discord server](https://discord.gg/dXr2KtFrpC).
 
 ## In SillyBunny
 
@@ -22,4 +22,4 @@ If you found a bug, please tell us! A good report lets us fix it quickly.
 
 ## On the Web
 
-SillyBunny shares most of its features with SillyTavern, so its documentation should answer many questions too. Feel free to read the [SillyTavern documentation](https://docs.sillytavern.app/) and the [SillyTavern FAQ](https://docs.sillytavern.app/usage/faq/).
+SillyBunny shares most of its features with SillyTavern, so its documentation should answer many questions too. Feel free to read the [SillyTavern documentation](https://docs.sillytavern.app/) and the [SillyTavern FAQ](https://docs.sillytavern.app/usage/faq/). You can also talk to us and to other SillyBunny users on our [Discord server](https://discord.gg/dXr2KtFrpC).
