@@ -1655,6 +1655,19 @@ describe('chat scroll guard: the attached listeners', () => {
         expect(bottomWrites).toHaveLength(0);
     });
 
+    test('a press outside the chat, as on the composer, keeps the chat-load pins', () => {
+        const { guard, bottomWrites } = createHarness({ mobile: false });
+        const composer = document.createElement('textarea');
+        document.body.append(composer);
+        guard.chatLoaded();
+        bottomWrites.length = 0;
+
+        composer.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        advance(LOAD_LOCK_MS);
+
+        expect(bottomWrites.length).toBeGreaterThan(0);
+    });
+
     test.each(['start', 'move', 'wheel'])('a touch %s ends the chat-load lock, so the settle pins stop', (gesture) => {
         const { guard, bottomWrites, touch } = createHarness({ mobile: false });
         guard.chatLoaded();
