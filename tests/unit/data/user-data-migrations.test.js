@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { assertSandboxedInstall, createInstallSandbox, snapshotTree, writeFiles } from '../../support/util/install-sandbox.js';
+import { closeUserStorage } from '../../support/util/sillybunny-user-storage.js';
 
 const sandbox = createInstallSandbox('sillybunny-user-migrations');
 await assertSandboxedInstall(sandbox);
@@ -112,8 +113,9 @@ beforeEach(async () => {
     await ensurePublicDirectoriesExist();
 });
 
-afterEach(() => {
+afterEach(async () => {
     jest.useRealTimers();
+    await closeUserStorage(storage.defaultInstance);
     jest.restoreAllMocks();
     if (originalCookieSecret === undefined) {
         delete process.env[cookieSecretEnvironmentKey];
