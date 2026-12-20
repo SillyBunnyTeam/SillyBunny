@@ -703,23 +703,6 @@ describe('the page', () => {
         expect(storedDrafts()).toEqual([['composer', 'Chat A', 'the first keys']]);
     });
 
-    test('keeps the keys of the input that loaded it when the chat has a draft and upstream keeps an empty text', async () => {
-        await openChat('Chat A');
-        type('kept for A');
-        leavePage();
-        await loadPage({ start: false });
-        setUpstreamText('');
-        await openChat('Chat A');
-        let input;
-        box().addEventListener('input', (event) => { input = event; }, { once: true });
-        type('the first keys');
-
-        await startModule(input);
-
-        expect(box().value).toBe('the first keys');
-        expect(storedDrafts()).toEqual([['composer', 'Chat A', 'the first keys']]);
-    });
-
     test('writes at once when it hides, because a hidden page can be discarded without another event', async () => {
         await openChat('Chat A');
         type('mine');

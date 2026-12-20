@@ -310,10 +310,6 @@ export function startRoleplayDrafts(input) {
     if (!started) {
         started = true;
         listen();
-        // The input that loaded the module came before its listener, so the text in the box is already the user's own.
-        if (input?.target?.id === COMPOSER_ID) {
-            typed = true;
-        }
         // The chat that is open now was loaded before this module was.
         onChatChanged();
     }
