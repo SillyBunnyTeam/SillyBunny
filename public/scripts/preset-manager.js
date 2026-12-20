@@ -1242,6 +1242,25 @@ class PresetManager {
             return;
         }
 
+        // SillyBunny: splice(-1) would drop the last preset for a name that the list does not hold. The list changes after the server
+        // has deleted the file, so a refused delete keeps the option, the entry and the choice.
+        const isListed = this.isKeyedApi() ? preset_names.includes(nameToDelete) : Object.hasOwn(preset_names, nameToDelete);
+        if (!isListed) {
+            return false;
+        }
+
+        const response = await fetch('/api/presets/delete', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ name: nameToDelete, apiId: this.apiId }),
+        });
+
+        if (!response.ok) {
+            return false;
+        }
+
+        const switchPresets = this.getSelectedPresetName() == nameToDelete;
+
         if (this.isKeyedApi()) {
             $(this.select).find(`option[value="${value}"]`).remove();
             const index = preset_names.indexOf(nameToDelete);
@@ -1254,22 +1273,15 @@ class PresetManager {
         }
 
         // switch in UI only when deleting currently selected preset
-        const switchPresets = !name || this.getSelectedPresetName() == name;
-
         if (Object.keys(preset_names).length && switchPresets) {
             const nextPresetName = Object.keys(preset_names)[0];
             const newValue = preset_names[nextPresetName];
             $(this.select).find(`option[value="${newValue}"]`).attr('selected', 'true');
+            // SillyBunny: the preset is gone, so this change asks no question about its unsaved edits.
             this._triggerPresetSelectChange(newValue);
         }
 
-        const response = await fetch('/api/presets/delete', {
-            method: 'POST',
-            headers: getRequestHeaders(),
-            body: JSON.stringify({ name: nameToDelete, apiId: this.apiId }),
-        });
-
-        return response.ok;
+        return true;
     }
 
     /**

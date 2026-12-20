@@ -1264,7 +1264,6 @@
             "17dd23f1fa71~2": "this._triggerPresetSelectChange(name);",
             "b87f16045560": "return getTextCompletionPresetSettings();",
             "a3b3d1638143": "'openrouter_service_tier',",
-            "3c75d48daf29": "this._triggerPresetSelectChange(newValue);",
             "4b0d451be2fc": "* Restores all bundled default presets for this API.",
             "39e1c806a598": "registerPresetDirtySnapshots();"
         },
