@@ -8,8 +8,9 @@ import { inEngines } from '../../support/engines.js';
 /*
  * Modifier selection in every list that has selection mode (DESIGN.md, Selection Mode: Modifier selection and Keys):
  * Ctrl+click and Shift+click start the mode from outside it, Shift with a move key extends it, and Shift+Ctrl+A clears it.
- * The Persona list and the World Info entry list stand for the lists; the unit tests cover the rest. Roleplay messages keep
- * Shift+click for their text, so it starts nothing there.
+ * The Persona list and the World Info entry list stand for the lists; the unit tests cover the rest. World Info and Characters draw
+ * only a part of a long list, and their own key handlers move the focus there. Roleplay messages keep Shift+click for their text,
+ * so it starts nothing there.
  */
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
@@ -62,9 +63,9 @@ const entry = (uid, comment) => ({
 });
 const ENTRY_NAMES = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta'];
 
-async function openBook(page) {
+async function openBook(page, { names = ENTRY_NAMES, perPage = null } = {}) {
     await stubSettingsSave(page);
-    const book = { entries: Object.fromEntries(ENTRY_NAMES.map((name, uid) => [uid, entry(uid, name)])) };
+    const book = { entries: Object.fromEntries(names.map((name, uid) => [uid, entry(uid, name)])) };
     await page.route('**/api/worldinfo/**', (route) => {
         const endpoint = new URL(route.request().url()).pathname.split('/').at(-1);
         const buffer = route.request().postDataBuffer();
@@ -76,7 +77,10 @@ async function openBook(page) {
     await bootApp(page, {
         writes: 'stubbed',
         backend: 'openai',
-        settings: (_settings, answer) => { answer.world_names = [BOOK]; },
+        settings: (settings, answer) => {
+            answer.world_names = [BOOK];
+            if (perPage) settings.accountStorage = { ...settings.accountStorage, WI_PerPage: String(perPage) };
+        },
     });
     await page.evaluate(async (name) => {
         const { openWorldInfoEditor } = await import('./scripts/world-info.js');
@@ -84,8 +88,78 @@ async function openBook(page) {
     }, BOOK);
     const editor = page.locator('#WorldInfo .sb-wi-editor');
     const rows = editor.locator('.sb-wi-row');
-    await expect(rows).toHaveCount(ENTRY_NAMES.length);
+    if (names === ENTRY_NAMES) await expect(rows).toHaveCount(names.length);
+    else await expect(rows.first()).toBeVisible();
     return { editor, rows };
+}
+
+/* ---------- Characters ---------- */
+
+/** Opens the Characters list in the list view with `count` characters, all of them shown past Show More. */
+async function openCharacters(page, count) {
+    await stubSettingsSave(page);
+    const characters = Array.from({ length: count }, (_, index) => {
+        const data = {
+            name: `QA modifier ${String(index).padStart(3, '0')}`, description: '', personality: '', scenario: '', first_mes: 'Hello', mes_example: '',
+            creator_notes: '', system_prompt: '', post_history_instructions: '', alternate_greetings: [], tags: [], creator: '', character_version: '',
+            extensions: { fav: false, talkativeness: 0.5 },
+        };
+        return {
+            ...data, avatar: `qa-modifier-${index}.png`, chat: `qa-modifier-chat-${index}`, create_date: '2026-10-01', date_added: index + 1,
+            spec: 'chara_card_v2', spec_version: '2.0', data,
+        };
+    });
+    await page.route('**/api/characters/all', route => route.fulfill({ json: characters }));
+    await bootApp(page, { writes: 'stubbed' });
+    await page.evaluate(async () => {
+        const { power_user } = await import('./scripts/power-user.js');
+        power_user.charListGrid = false;
+        document.body.classList.remove('charListGrid');
+    });
+    await openPage(page, 'characters:characters');
+    const list = page.locator('.sb-character-list[data-mounted="true"]');
+    const rows = list.locator('.character_select');
+    const more = list.locator('.sb-list-show-more__button');
+    await expect(rows.first()).toBeVisible();
+    while (await more.isVisible()) {
+        await more.click();
+        await expect(more).toBeEnabled();
+    }
+    const box = list.locator('.sb-character-list__box');
+    await box.evaluate(node => { node.scrollTop = 0; });
+    await expect(list.locator('[data-sb-list-key$="qa-modifier-0.png"]')).toBeVisible();
+    return { list, rows };
+}
+
+/**
+ * Shift with a move key in a list of `total` rows that draws only some of them: the range covers the rows that are not drawn.
+ * @param {{ root: import('@playwright/test').Locator, rows: import('@playwright/test').Locator, total: number }} options
+ */
+async function expectWindowedRanges(page, { root, rows, total }) {
+    expect(await rows.count(), 'the list draws a part of its rows').toBeLessThan(total);
+    const keyOf = () => page.evaluate(() => document.activeElement?.getAttribute('data-sb-list-key') ?? document.activeElement?.tagName);
+
+    // From outside the mode, Shift+End starts it with every row.
+    await rows.first().focus();
+    const first = await keyOf();
+    await page.keyboard.press('Shift+End');
+    await expect(root).toHaveAttribute('data-selection-mode', 'true');
+    await expect(titleOf(root)).toHaveText(`${total} selected`);
+    expect(await keyOf()).not.toBe(first);
+
+    // Inside the mode, a page down and one row more extend from the same anchor.
+    await page.keyboard.press('Shift+Control+A');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Space');
+    await expect(titleOf(root)).toHaveText('1 selected');
+    await page.keyboard.press('Shift+PageDown');
+    const count = async () => Number.parseInt(await titleOf(root).textContent(), 10);
+    const afterPage = await count();
+    expect(afterPage).toBeGreaterThan(2);
+    await page.keyboard.press('Shift+ArrowDown');
+    expect(await count()).toBe(afterPage + 1);
+    await page.keyboard.press('Shift+End');
+    await expect(titleOf(root)).toHaveText(`${total} selected`);
 }
 
 /** The shared contract, run on a list: Ctrl+click, Shift+click, Shift+ArrowDown and Shift+Ctrl+A. */
@@ -178,6 +252,21 @@ inEngines(() => {
 
             await expectModifierSelection(page, { root: editor, rows, opened: editor.locator('.sb-wi-entry') });
             await expect(editor).toHaveAttribute('data-selection-mode', 'false');
+        });
+
+        test('a World Info page that draws only a part of its entries takes Shift with a move key across the rest', async ({ page }) => {
+            const names = Array.from({ length: 150 }, (_, index) => `Entry ${String(index).padStart(3, '0')}`);
+            const { editor, rows } = await openBook(page, { names, perPage: 500 });
+
+            await expectWindowedRanges(page, { root: editor, rows, total: names.length });
+            await expect(editor.locator('.sb-wi-entry')).toHaveCount(0);
+        });
+
+        test('a Characters list that draws only a part of its rows takes Shift with a move key across the rest', async ({ page }) => {
+            const { list, rows } = await openCharacters(page, 120);
+
+            await expectWindowedRanges(page, { root: list, rows, total: 120 });
+            await expect(list).toBeVisible();
         });
 
         test('the first Shift+click in World Info takes a range from the list Tab stop', async ({ page }) => {

@@ -1850,6 +1850,25 @@ describe('selection mode keys', () => {
         expect(new Set(selection.selectedKeys)).toEqual(new Set(expected));
     });
 
+    test('a key that a box around the list answers first still extends: a windowed list moves the focus itself and stops the key', () => {
+        const { selection, list, rows } = makeListOf(ordered);
+        const box = document.createElement('div');
+        list.before(box);
+        box.append(list);
+        box.addEventListener('keydown', event => {
+            if (event.key !== 'End') return;
+            event.preventDefault();
+            event.stopPropagation();
+            rows[4].focus();
+        }, true);
+        rows[1].focus();
+
+        keydown(rows[1], 'End', { shiftKey: true });
+
+        expect(selection.isActive).toBe(true);
+        expect(selection.selectedKeys).toEqual(['b', 'c', 'd', 'e']);
+    });
+
     test('Shift+Arrow inside the mode takes the state of the anchor and does not move it', () => {
         const { selection, rows } = makeFocused();
         selection.enter('b');

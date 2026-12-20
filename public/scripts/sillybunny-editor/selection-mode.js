@@ -855,7 +855,7 @@ export function createSelectionMode({
         if (!busy) toggleRow(row, false);
     }
 
-    /** Ctrl+Space and Shift with a move key start the mode from a row, as GTK list views do; the keys of Select All are on the root. */
+    /** Ctrl+Space and Shift with a move key start the mode from a row, as GTK list views do. */
     function handleEntryKey(event, row) {
         if (!entryGestures || event.metaKey || !canEnter()) {
             return;
@@ -991,9 +991,10 @@ export function createSelectionMode({
     list.addEventListener('pointerdown', handlePointerDown);
     list.addEventListener('click', handleClick, true);
     list.addEventListener('keydown', handleMenuKey, true);
-    list.addEventListener('keydown', handleKeydown, true);
     list.addEventListener('focusin', handleFocusin);
     list.addEventListener('contextmenu', handleContextMenu);
+    // On the root, because a box between it and the list can move the focus itself and stop the key, as a windowed list does.
+    root.addEventListener('keydown', handleKeydown, true);
     root.addEventListener('keydown', handleRootKeydown, true);
 
     return {
@@ -1023,9 +1024,9 @@ export function createSelectionMode({
             list.removeEventListener('pointerdown', handlePointerDown);
             list.removeEventListener('click', handleClick, true);
             list.removeEventListener('keydown', handleMenuKey, true);
-            list.removeEventListener('keydown', handleKeydown, true);
             list.removeEventListener('focusin', handleFocusin);
             list.removeEventListener('contextmenu', handleContextMenu);
+            root.removeEventListener('keydown', handleKeydown, true);
             root.removeEventListener('keydown', handleRootKeydown, true);
             if (active) exit({ restoreFocus: false, notify: false });
             if (standaloneHeader) {
