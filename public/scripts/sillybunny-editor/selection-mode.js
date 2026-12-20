@@ -2,8 +2,8 @@ import { t } from '../i18n.js';
 import { haptic } from '../sillybunny-haptics.js';
 import { isApplePlatform } from '../sillybunny-platform.js';
 
-/** The keys that move focus by rows, which Shift turns into a range (GTK list views). */
-const EXTEND_KEYS = Object.freeze(['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+/** The keys that move focus by rows, or by cards in a grid, which Shift turns into a range (GTK list and grid views). */
+const EXTEND_KEYS = Object.freeze(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 const TEXT_ENTRY_SELECTOR = 'textarea, select, [contenteditable=""], [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"], [type="color"])';
 /** A control inside a row that keeps its own clicks. The list of `OWN_CONTROL_SELECTOR` in rows.js, which pulls in the row factories that a selection list does not need. */
 const ROW_CONTROL_SELECTOR = 'button, a, input, select, textarea, [role="button"], .menu_button, .right_menu_button';

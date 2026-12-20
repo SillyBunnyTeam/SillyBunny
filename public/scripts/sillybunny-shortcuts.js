@@ -64,6 +64,9 @@ export function getShortcuts() {
         { keys: ['Shift', 'End'], scope: 'selection', label: t`Extend Selection` },
         { keys: ['Shift', 'Page Up'], scope: 'selection', label: t`Extend Selection` },
         { keys: ['Shift', 'Page Down'], scope: 'selection', label: t`Extend Selection` },
+        // As in List Navigation, only where the cards sit side by side.
+        { keys: ['Shift', 'Left'], scope: 'selection', label: t`Extend Selection` },
+        { keys: ['Shift', 'Right'], scope: 'selection', label: t`Extend Selection` },
         { keys: ['Mod', 'A'], scope: 'selection', label: t`Select All` },
         { keys: ['Mod', 'Shift', 'A'], scope: 'selection', label: t`Deselect All` },
 

@@ -418,6 +418,17 @@ inEngines(() => {
             await expect(page.locator('.sb-details-picture')).toHaveCount(0);
         });
 
+        test('Shift+ArrowRight takes a range along the line of pictures', async ({ page }) => {
+            await openSharedPage(page, 'media', PICTURE_CHAT);
+            await cellOf(page, 'p-2:media:0').focus();
+            await page.keyboard.press('Shift+ArrowRight');
+            await expect(cellOf(page, 'p-1:media:0')).toBeFocused();
+            await expect(selectionTitle(page)).toHaveText('2 Selected');
+            await page.keyboard.press('Shift+ArrowRight');
+            await expect(selectionTitle(page)).toHaveText('3 Selected');
+            await expect(itemOf(page, 'p-3:media:0').locator('.sb-selection-check')).not.toBeChecked();
+        });
+
         test('the keyboard chooses a picture with Space, takes no range with Shift+Space, and leaves selection mode with Escape', async ({ page }) => {
             await openSharedPage(page, 'media', PICTURE_CHAT);
             const media = shownPage(page);

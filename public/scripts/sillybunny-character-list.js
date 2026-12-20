@@ -1681,9 +1681,8 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             decorateSelection();
         };
         const onVirtualKeydown = event => {
-            // Shift passes for the keys that move by rows: selection mode reads Shift+move as a range once the focus has moved.
+            // Shift passes: selection mode reads Shift with a move key as a range once the focus has moved.
             if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-            if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
             if (!isVirtualized()) return;
             if (event.target === showMore.button && (event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End')) {
                 const targetIndex = event.key === 'Home'

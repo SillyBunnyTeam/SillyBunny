@@ -51,10 +51,10 @@ describe('Keyboard shortcut registry', () => {
 
     test('lists the keys of selection mode: toggle, extend, select all and deselect all', () => {
         expect(keysOf('selection')).toEqual([
-            'Space', 'Ctrl+Space', 'Shift+Up', 'Shift+Down', 'Shift+Home', 'Shift+End', 'Shift+Page Up', 'Shift+Page Down', 'Mod+A', 'Mod+Shift+A',
+            'Space', 'Ctrl+Space', 'Shift+Up', 'Shift+Down', 'Shift+Home', 'Shift+End', 'Shift+Page Up', 'Shift+Page Down', 'Shift+Left', 'Shift+Right', 'Mod+A', 'Mod+Shift+A',
         ]);
         expect(getShortcuts().filter(entry => entry.scope === 'selection').map(entry => entry.label)).toEqual([
-            'Toggle Selection', 'Toggle Selection', ...Array(6).fill('Extend Selection'), 'Select All', 'Deselect All',
+            'Toggle Selection', 'Toggle Selection', ...Array(8).fill('Extend Selection'), 'Select All', 'Deselect All',
         ]);
     });
 
@@ -64,7 +64,7 @@ describe('Keyboard shortcut registry', () => {
         try {
             expect(keysOf('selection')).not.toContain('Ctrl+Space');
             expect(keysOf('selection')).toContain('Space');
-            expect(keysOf('selection')).toHaveLength(9);
+            expect(keysOf('selection')).toHaveLength(11);
         } finally {
             if (original) Object.defineProperty(navigator, 'platform', original);
             else delete navigator.platform;

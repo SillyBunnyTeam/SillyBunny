@@ -1880,6 +1880,21 @@ describe('selection mode keys', () => {
         expect(new Set(selection.selectedKeys)).toEqual(new Set(expected));
     });
 
+    test('Shift+ArrowRight and Shift+ArrowLeft extend along a line of cards, where the keys alone step between cards', () => {
+        // With no layout every row has the same top, which is what a line of cards looks like.
+        const { selection, rows } = makeFocused();
+        rows[1].focus();
+
+        keydown(rows[1], 'ArrowRight', { shiftKey: true });
+        keydown(rows[2], 'ArrowRight', { shiftKey: true });
+        expect(document.activeElement).toBe(rows[3]);
+        expect(selection.selectedKeys).toEqual(['b', 'c', 'd']);
+
+        rows[1].focus();
+        keydown(rows[1], 'ArrowLeft', { shiftKey: true });
+        expect(new Set(selection.selectedKeys)).toEqual(new Set(['a', 'b', 'c', 'd']));
+    });
+
     test('a key that a box around the list answers first still extends: a windowed list moves the focus itself and stops the key', () => {
         const { selection, list, rows } = makeListOf(ordered);
         const box = document.createElement('div');
