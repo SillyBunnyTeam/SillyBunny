@@ -5,8 +5,6 @@ import { confirmDestructiveAction } from '../sillybunny-delete-confirm.js';
  * the count, the run, and one toast for the items that failed. The host owns the DOM: it passes `setBusy`, which locks its list for
  * the run, and `afterRun`, which draws the new state while the lock is still on.
  *
- * Nothing here knows a host. A window, a Library page and a row's remove button all call it the same way.
- *
  * @param {object} options
  * @param {{ id: string, label: string, confirm?: (count: number, keys: string[]) => { text: string, confirmLabel: string },
  *   failure: (failed: number, total: number) => string,

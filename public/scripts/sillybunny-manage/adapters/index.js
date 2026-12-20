@@ -3,8 +3,7 @@ import { importOrReport } from '../../deferred-module.js';
 /**
  * The collections that have a Manage window: an id, and the loader of the module that builds the adapter of that id. A module
  * exports `createAdapter(id)`, so one module can serve several ids (the preset kinds). Nothing loads until `loadManageAdapter()`
- * asks for an id, which keeps every adapter out of start-up and lets any host (a window now, a Library page later) mount a list
- * for an id without importing the adapter's own code.
+ * asks for an id, which keeps every adapter out of start-up and lets a host mount a list without importing the adapter's own code.
  * @type {Readonly<Record<string, () => Promise<{ createAdapter: (id: string) => object }>>>}
  */
 const MANAGE_ADAPTERS = Object.freeze({

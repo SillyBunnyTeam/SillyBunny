@@ -8,8 +8,8 @@ export async function loadJsZip() {
 }
 
 /**
- * Hands the user the files of an Export action: one file as it is, several as one ZIP of those files, which is what the
- * single export of each item gives. Nothing is downloaded when there is no file.
+ * Hands the user the files of an Export action: one file as it is, several as one ZIP of those files. Nothing is downloaded when
+ * there is no file.
  * @param {{ name: string, text: string }[]} files `name` is the item's name, without the extension.
  * @param {{ fallback: string, archiveName: string }} options `fallback` names a file whose item name has nothing usable
  *     left, and `archiveName` is the ZIP's name without its extension.

@@ -63,8 +63,8 @@ const pressAt = { position: { x: 200, y: 10 } };
 
 async function openManage(page, { preload = true } = {}) {
     await openPage(page, 'characters:world-info');
-    // The window and its adapter load on first use, one module after another. Twelve pages that start cold on one server take
-    // longer than an expectation waits for that chain, and the loading is not what these tests check, so it is done first.
+    // The window and its adapter load on first use, one module after another. Cold pages on one server take longer than an
+    // expectation waits for that chain, and the loading is not what these tests check, so it is done first.
     if (preload) await page.evaluate(async () => {
         await import('./scripts/sillybunny-manage/manage-window.js');
         await import('./scripts/sillybunny-manage/adapters/lorebooks.js');

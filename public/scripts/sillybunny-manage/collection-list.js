@@ -7,9 +7,8 @@ import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { runAction } from './run-action.js';
 
 /*
- * The list of a collection with selection mode, built on one adapter and no host. A window mounts it today; a Library page can
- * mount one per adapter later. It imports no dialog frame: the host owns the header, the search, the action bar and where the list
- * sits, and passes them in.
+ * The list of a collection with selection mode, built on one adapter and no host. It imports no dialog frame: the host owns the
+ * header, the search, the action bar and where the list sits, and passes them in.
  *
  * The adapter is plain data and actions:
  *   id, title(), icon (Font Awesome classes), emptyTitle()
@@ -18,8 +17,9 @@ import { runAction } from './run-action.js';
  *   subscribe?(onChange) -> unsubscribe
  *   open?(item) -> Promise<void|false>        what pressing a row does; false declines
  *   collectionCommands?() -> menu items       read by the host for its header menu, not by the list
- *   actions: { id, label, icon, danger?, remove?, confirm?(count, keys), choose?(keys, { trigger, bounds }), run(keys, choice) }[]
- *       `remove` marks the action that the remove button of a row runs.
+ *   actions: { id, label, icon, danger?, remove?, confirm?(count, keys), choose?(keys, { trigger, bounds }), run(keys, choice),
+ *       failure(failed, total) }[]
+ *       `remove` marks the action that the remove button of a row runs; `failure` gives the text of the toast for the items that failed.
  */
 
 const PAGE_SIZE = 50;
@@ -254,7 +254,7 @@ export function createCollectionList({ adapter, root, header, headerSlots, actio
             create: createRow,
             update: updateRow,
         });
-        // A list has the list role only while it has rows.
+        // ARIA wants list items in a list, so an empty one drops the role.
         if (shown.length) {
             list.setAttribute('role', 'list');
             list.setAttribute('aria-label', adapter.title());
