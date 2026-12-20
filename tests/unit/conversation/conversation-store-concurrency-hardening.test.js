@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,7 +103,7 @@ function spawnModule(script) {
     });
     const exit = new Promise((resolve, reject) => {
         child.once('error', reject);
-        child.once('exit', (code, signal) => resolve({ code, signal, stdout, stderr }));
+        child.once('close', (code, signal) => resolve({ code, signal, stdout, stderr }));
     });
     const waitForOutput = (marker) => new Promise((resolve, reject) => {
         if (stdout.includes(marker)) {
@@ -121,10 +122,10 @@ function spawnModule(script) {
         };
         const cleanup = () => {
             child.stdout.off('data', onData);
-            child.off('exit', onExit);
+            child.off('close', onExit);
         };
         child.stdout.on('data', onData);
-        child.once('exit', onExit);
+        child.once('close', onExit);
     });
     return { child, exit, waitForOutput };
 }
@@ -811,6 +812,7 @@ describe('runMigration cross-process locking', () => {
         const { user, settingsPath } = createLegacyUser();
         const initialVersion = JSON.parse(fs.readFileSync(settingsPath, 'utf8'))._version ?? 0;
         const releasePath = path.join(sandbox.root, 'release-migration');
+        const lockPath = path.join(user.directories.conversations, `${DONE_MARKER_FILE_NAME}.lock`);
 
         const makeChildScript = (label, pauseInsideLock) => `
             import fs from 'node:fs';
@@ -832,23 +834,39 @@ describe('runMigration cross-process locking', () => {
                 }
                 return origRead(target, ...args);
             };
-            ` : `process.stdout.write('${label}-starting\\n');`}
+            ` : `
+            const { default: lockfile } = await import('proper-lockfile');
+            const originalLockSync = lockfile.lockSync;
+            lockfile.lockSync = (file, options) => {
+                try {
+                    return originalLockSync(file, options);
+                } catch (error) {
+                    if (options?.lockfilePath === ${JSON.stringify(lockPath)} && error.code === 'ELOCKED') {
+                        lockfile.lockSync = originalLockSync;
+                        process.stdout.write('${label}-contended\\n');
+                    }
+                    throw error;
+                }
+            };
+            `}
             const result = runMigration(user);
             process.stdout.write('RESULT:' + JSON.stringify({ state: result.state, hasReport: Boolean(result.report), migratedConversations: result.report?.migrated?.conversations ?? 0 }) + '\\n');
         `;
 
         const first = spawnModule(makeChildScript('first', true));
-        await first.waitForOutput('first-locked');
-
-        const second = spawnModule(makeChildScript('second', false));
-        await second.waitForOutput('second-starting');
-        // Allow the second process to reach the migration lock before letting the first process finish.
-        await new Promise(resolve => setTimeout(resolve, 150));
-        fs.writeFileSync(releasePath, 'go');
-
-        const [firstExit, secondExit] = await Promise.all([first.exit, second.exit]);
-        expect(firstExit.code).toBe(0);
-        expect(secondExit.code).toBe(0);
+        let second;
+        let firstExit;
+        try {
+            await first.waitForOutput('first-locked');
+            second = spawnModule(makeChildScript('second', false));
+            await second.waitForOutput('second-contended');
+        } finally {
+            fs.writeFileSync(releasePath, 'go');
+            firstExit = await first.exit;
+        }
+        const secondExit = await second.exit;
+        assert.equal(firstExit.code, 0, `First child (signal=${firstExit.signal}): ${firstExit.stderr}`);
+        assert.equal(secondExit.code, 0, `Second child (signal=${secondExit.signal}): ${secondExit.stderr}`);
 
         const parseResult = (output) => JSON.parse(output.split('\n').find(entry => entry.startsWith('RESULT:')).slice('RESULT:'.length));
         const firstResult = parseResult(firstExit.stdout);
