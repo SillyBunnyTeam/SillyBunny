@@ -607,7 +607,7 @@ async function registerAgentListUi(settingsStore, settingsFields) {
             enabled: areAgentsGloballyEnabled(), running: isAgentGenerationActive(), fixRunning: fixTrackersRunning,
             enabledKeys: new Set(getAgents().filter(isAgentEnabledForCurrentScope).map(agent => `agent:${agent.id}`)),
             updates: getAgentsWithTemplateUpdates().filter(agent => !isPathfinderAgent(agent)).length,
-            tokens: getInChatAgentTokenUsage(), conversationMode: isConversationModeActive(),
+            conversationMode: isConversationModeActive(),
         }),
         setGlobalEnabled: enabled => {
             setGlobalSettings({ enabled });
@@ -1413,24 +1413,6 @@ async function runTrackerFixFromButton(messageIndex, button, { inlineMessageInde
         $button.prop('disabled', false).removeClass('mes_fix_trackers--running');
         updateFixTrackersButtonVisibility();
     }
-}
-
-/**
- * Re-renders the agent list panel.
- */
-function getInChatAgentTokenUsage() {
-    let tokenCount = 0;
-    try {
-        tokenCount = Number(getContext()?.promptManager?.getInChatAgentTokenUsage?.() ?? 0);
-    } catch {
-        tokenCount = 0;
-    }
-
-    return Number.isFinite(tokenCount) ? tokenCount : 0;
-}
-
-function updateAgentTokenCounter() {
-    refreshAgentsPanels();
 }
 
 function renderAgentList() {
@@ -2336,7 +2318,7 @@ async function reconcileBundledAgentsOnce() {
         if (event.detail?.tabId === 'agents') {
             syncToolAgentRegistrations();
             refreshProfileUi();
-            updateAgentTokenCounter();
+            refreshAgentsPanels();
         }
     });
 
@@ -2395,10 +2377,10 @@ async function reconcileBundledAgentsOnce() {
         eventSource.on(eventName, () => {
             updateFixTrackersButtonVisibility();
             updateCompanionButtonVisibility();
-            updateAgentTokenCounter();
+            refreshAgentsPanels();
         });
     }
     updateFixTrackersButtonVisibility();
     updateCompanionButtonVisibility();
-    updateAgentTokenCounter();
+    refreshAgentsPanels();
 })();

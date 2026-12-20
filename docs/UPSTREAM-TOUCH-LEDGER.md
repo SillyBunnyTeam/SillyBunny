@@ -34,6 +34,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 ## Active Entries
 
+### `src/endpoints/image-metadata.js` - atomic index replacement on Windows
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/image-metadata.js` [`writeMetadataIndex()`] |
+| Area | Background image metadata and folder assignments. |
+| Divergence reason | On Windows, a rename cannot replace a file that another handle holds open. The index's readers take no lock, and a scanner can also hold the file. The background queue has already removed the batch, so a failed replacement loses its hashes until another listing. |
+| Target seam | `withWindowsRenameRetry()` in `src/import-partial-files.js`. |
+| Adapter shape | Wrap only `writeFileAtomic()` inside the index lock. Each retry uses the same serialised index without decoding images again. Propagate the last error. |
+| Protecting tests | `tests/unit/data/image-metadata-windows-retry.test.js` (a rename refused once and every time; on Windows, a real reader that holds the index); `tests/unit/data/import-partial-files.test.js` (`withWindowsRenameRetry()`: Windows only, rename errors and errors without a `syscall`, four attempts). |
+| Validation | 2026-12-19: `image-metadata-windows-retry`, `import-partial-files` and `users-backup-zip-failures` unit tests on Windows and Linux; Windows-only cases run in CI's Windows unit job; a router stress run on Bun and Node.js. |
+| Rollback path | Restore the direct atomic write and remove the retry import. Keep the index lock and the ZIP import retries. No data migration is needed. |
+| Last reviewed | 2026-12-19, PR #1182. |
+| Owner | Chat and media integrator. |
+
 ### `public/script.js`, `public/scripts/reasoning.js`, and `public/index.html` - mobile inline message edit framing and Android Back dismissal
 
 | Field | Value |
@@ -3777,11 +3792,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Full account data backup export (`POST /api/users/backup`, `createBackupArchive()`). |
 | Divergence reason | Upstream imports `archiver` (81 transitive packages) at startup, which adds cold-boot latency and memory even when no backup is exported. SillyBunny streams backups with lazy `fflate` (STORE for compressed media) and falls back to lazy `archiver` only past ZIP64 limits. |
 | Target seam | `src/zip-native-deflate.js` (`NativeDeflateZipEntry`, `crc32()`, `BACKUP_DEFLATE_LEVEL`, `getZipEntryName()`, `getZipUnixAttributes()`); the streaming helpers stay in `src/users.js`. |
-| Adapter shape | No top-level `import archiver`. `createBackupArchive()` streams files through lazy `import('fflate')`: `Zip`, `NativeDeflateZipEntry` for compressible files (native zlib, level 1), `ZipPassThrough` STORE for compressed media, clamped DOS mtimes, 64 KiB backpressured reads, secret exclusions, `ENOENT`/`ENOTDIR` tolerance for vanished paths, and mid-stream ZIP32 entry and offset bounds. It falls back to lazy `import('archiver')` with `forceZip64: true` past ZIP32 limits. The folder resolves with `realpath()`; files open with `O_NOFOLLOW`. Entries carry Unix modes and `getZipEntryName()` names (resolving `.` and `..`); a renamed file that repeats a name is skipped; non-empty folders and symlinks have no entries. The ZIP64 path listens for read-stream errors. |
+| Adapter shape | No top-level `archiver` import. `createBackupArchive()` streams files through lazy `fflate`: native-zlib deflate for compressible files, STORE for compressed media, clamped DOS mtimes, Unix modes, backpressured reads, secret exclusions, vanished-path tolerance, and mid-stream ZIP32 entry and offset bounds. Past ZIP32 limits it falls back to lazy `archiver` with `forceZip64: true`, which listens for read-stream errors. The root resolves with `realpath()`; files open with `O_NOFOLLOW`. `getZipEntryName()` cleans names. Entries whose disk path is their ZIP name claim it first, then renamed files, then renamed empty folders; a clashing entry is skipped with a warning. Non-empty folders and symlinks get no entries. |
 | Protecting tests | `tests/unit/server/prebuilt-lib-and-backup-zip.test.js`; `tests/unit/server/zip-native-deflate.test.js`; `tests/unit/data/users-backup-restore-names.test.js`; `tests/unit/server/users-private-routes.test.js`; `tests/unit/server/users-folder-guards.test.js`; `tests/unit/data/users-backup-zip-failures.test.js`. |
-| Validation | 2026-12-19: root and `tests/` lint; backup ZIP Jest suites on Windows and Linux; live export and import through the routes on Bun and Node.js scratch servers. |
-| Rollback path | Restore the top-level `archiver` import and the previous `createBackupArchive()` body, and remove the backup ZIP tests from `tests/unit/server/prebuilt-lib-and-backup-zip.test.js`. The backup stays standard ZIP/ZIP64; no user data changes. |
-| Last reviewed | 2026-12-19, PR #1170 review fixes. |
+| Validation | 2026-12-19: Linux (WSL, Node.js) backup suites with source mutations; Windows suites; Bun export and import round trip; Node.js boot; root and `tests/` lint; server typecheck. |
+| Rollback path | Restore the top-level `archiver` import and upstream's `createBackupArchive()` body, delete `walkBackupFiles()` and its helpers, and remove the backup ZIP cases from `tests/unit/server/prebuilt-lib-and-backup-zip.test.js` and the other protecting tests. The backup stays standard ZIP/ZIP64; no user data changes. |
+| Last reviewed | 2026-12-19, PR #1176 review fixes. |
 | Owner | Server and data compatibility integrator. |
 
 ### `Dockerfile` and `docker/docker-entrypoint.sh` - cached layer install, prebuilt dist assets, and direct init

@@ -357,20 +357,24 @@ export function createConversationData(adapter) {
      * Takes a conversation as the server sends it into the cache, keeping the view object that readers hold. The list
      * carries the summary of every chat; the other routes answer without one, and the chat then keeps the summary it had.
      * `knownAt` is the clock value of the request. A chat that this page learned of or lost after that is left as the
-     * page has it, and so is the active chat when the page or the answer names such a chat as active.
+     * page has it, and so is a chat whose create request is still out, because an answer that the server gave before
+     * that create cannot have the chat. The active chat is left as the page has it when the page or the answer names
+     * such a chat as active.
      */
     function ingestConversation(conversation, { withSummaries = false, knownAt = ++knowledgeClock } = {}) {
         const existing = views.get(conversation.id);
         const chatKey = chatId => keyOf({ conversationId: conversation.id, chatId });
         const isNewerThanAnswer = chatId => (chatExistenceChangedAt.get(chatKey(chatId)) ?? 0) > knownAt;
+        const isBeingCreated = chatId => Boolean(sessions.get(chatKey(chatId))?.created);
+        const keepLocalChat = chatId => isNewerThanAnswer(chatId) || isBeingCreated(chatId);
         const chats = (conversation.chats ?? [])
             .filter(entry => !isNewerThanAnswer(entry.id) || existing?.chats?.some(item => item.id === entry.id))
             .map((entry) => {
                 const previous = existing?.chats?.find(item => item.id === entry.id);
                 return { ...entry, ...pickSummary(withSummaries ? entry : previous) };
             });
-        chats.push(...(existing?.chats ?? []).filter(old => isNewerThanAnswer(old.id) && !chats.some(entry => entry.id === old.id)));
-        const activeChatId = existing && [existing.activeChatId, conversation.activeChatId].some(isNewerThanAnswer) ? existing.activeChatId : conversation.activeChatId;
+        chats.push(...(existing?.chats ?? []).filter(old => keepLocalChat(old.id) && !chats.some(entry => entry.id === old.id)));
+        const activeChatId = existing && [existing.activeChatId, conversation.activeChatId].some(keepLocalChat) ? existing.activeChatId : conversation.activeChatId;
         const next = { ...conversation, activeChatId, chats, reminders: conversation.reminders ?? [], settings: conversation.settings ?? {} };
         for (const gone of (existing?.chats ?? []).filter(old => !chats.some(entry => entry.id === old.id))) {
             chatExistenceChangedAt.set(chatKey(gone.id), knownAt);
@@ -1420,6 +1424,8 @@ export function createConversationData(adapter) {
         session.created = queueOf(conversationId).run(async () => {
             try {
                 const json = await requestOk('/chat/create', { id: conversationId, chatId, ...(name ? { name } : {}), ...(activate ? { activate: true } : {}) });
+                // A list that was asked for before this answer can lack the chat, so the page counts the chat as learned of only now.
+                chatExistenceChangedAt.set(keyOf(address), ++knowledgeClock);
                 if (views.has(conversationId) && json.conversation) {
                     ingestConversation(json.conversation);
                 }
