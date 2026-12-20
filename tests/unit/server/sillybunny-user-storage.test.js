@@ -29,3 +29,17 @@ test('storage teardown stops both intervals and drains active and queued writes'
         removeTempDir(dir);
     }
 });
+
+test('closing a store whose init() failed resolves, and so does a second close', async () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-storage-'));
+    const file = path.join(parent, 'file');
+    fs.writeFileSync(file, '');
+    try {
+        await expect(storage.init({ dir: path.join(file, 'storage'), expiredInterval: 0 })).rejects.toThrow();
+
+        await closeUserStorage(storage.defaultInstance);
+        await closeUserStorage(storage.defaultInstance);
+    } finally {
+        removeTempDir(parent);
+    }
+});
