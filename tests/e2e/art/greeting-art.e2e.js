@@ -371,9 +371,12 @@ inEngines(() => {
                 await message.locator('.mes_edit').click();
                 await message.locator('textarea.edit_textarea').fill('An edited greeting.');
                 await expect(page.locator(FIGURES)).toHaveCount(1);
+                await waitForFrames(page);
+                expect(await measure(page), 'the picture stays still while the editor is open').toMatchObject({ width: before.width, height: before.height });
                 await message.locator('.mes_edit_done').click();
                 await expect(message.locator('.mes_text')).toContainText('An edited greeting.');
                 await expectOneFigure(page);
+                await expect.poll(async () => followsTheScale(await measure(page)), { timeout: 10_000, message: 'the picture has the size for the edited text' }).toBe(true);
 
                 await message.hover();
                 await message.locator('.swipe_right').click();
