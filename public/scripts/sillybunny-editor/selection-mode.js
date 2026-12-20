@@ -755,7 +755,11 @@ export function createSelectionMode({
             return true;
         }
         const control = target.closest(ROW_CONTROL_SELECTOR);
-        return control !== null && control !== row && row.contains(control) && !control.matches('.sb-selection-check');
+        if (control === null || control === row || !row.contains(control) || control.matches('.sb-selection-check')) {
+            return false;
+        }
+        // A key source stands for its row, as a picture cell does, so a press on it is a press on the item.
+        return !(keySourceSelector && control.matches(keySourceSelector));
     }
 
     /** Ctrl+click and Shift+click outside the mode start it with the row, or with the range from the anchor, and the row does not open. */

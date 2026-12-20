@@ -371,7 +371,8 @@ describe('bulk actions: selection mode on a page of the details window', () => {
         expect(selectButton().hidden).toBe(false);
     });
 
-    test('keySourceSelector lets a nested button toggle its row with Space, and Shift+Space takes no range', () => {
+    /** A grid whose items each hold one button, as the Media page builds it: the button is the key source of its item. */
+    function mountCells(options = {}) {
         ({ frame, list } = buildFrame());
         const cellRow = (key) => {
             const item = document.createElement('div');
@@ -391,9 +392,28 @@ describe('bulk actions: selection mode on a page of the details window', () => {
             getKey: node => node.dataset.sbSelectKey,
             getAllKeys: () => items,
             actions: [{ id: 'act', label: 'Act', icon: 'fa-solid fa-check', run: jest.fn(async () => true) }],
+            ...options,
         });
         list.replaceChildren(...items.map(cellRow));
         bulk.mount({ frame });
+    }
+
+    test('Ctrl+click on a cell starts selection with it, and Shift+click takes a range, where a click on the cell opens it', () => {
+        mountCells({ gestures: true });
+        const cells = [...list.querySelectorAll('.media-cell')];
+        const opened = jest.fn();
+        cells.forEach(cell => cell.addEventListener('click', opened));
+        const press = (cell, init) => cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
+
+        press(cells[1], { ctrlKey: true });
+        press(cells[3], { shiftKey: true });
+
+        expect(bulk.selectedKeys).toEqual(['k2', 'k3', 'k4']);
+        expect(opened).not.toHaveBeenCalled();
+    });
+
+    test('keySourceSelector lets a nested button toggle its row with Space, and Shift+Space takes no range', () => {
+        mountCells();
         bulk.enter('k1');
         const fourthCell = list.children[3].querySelector('.media-cell');
         fourthCell.focus();

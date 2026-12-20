@@ -1634,6 +1634,20 @@ describe('selection mode modifier clicks', () => {
         expect(selection.isActive).toBe(false);
     });
 
+    test.each([['Ctrl', { ctrlKey: true }, ['b']], ['Shift', { shiftKey: true }, ['a', 'b']]])('a %s+click on a control that is the key source of its row selects the row, as a picture cell does', (_name, init, expected) => {
+        const { selection, rows } = makeListOf(['a', 'b'], { keySourceSelector: '.cell' });
+        const opened = jest.fn();
+        const cell = document.createElement('button');
+        cell.className = 'cell';
+        cell.addEventListener('click', opened);
+        rows[1].append(cell);
+
+        clickOn(cell, init);
+
+        expect(selection.selectedKeys).toEqual(expected);
+        expect(opened).not.toHaveBeenCalled();
+    });
+
     test('entryShiftClick: false leaves Shift+click outside the mode to the page, and keeps Ctrl+click, the keys and the ranges inside it', () => {
         const { selection, rows } = makeListOf(['a', 'b', 'c'], { entryShiftClick: false });
         rows[0].focus();
