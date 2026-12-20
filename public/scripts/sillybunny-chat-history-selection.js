@@ -163,7 +163,7 @@ export function createChatHistorySelection({ frame, list, openRowMenu, canEnter 
             selection.setBusy(false);
         }
         if (failed === null) return;
-        // The list shows the chats of another owner by now, and a name that failed could name one of those too.
+        // With another owner open, the list shows other chats, and a name that failed could name one of those too.
         const isOtherOwner = !isSameOwner(owner, await api.openOwner());
         if (failed.length === 0 || isOtherOwner) selection.exit();
         else selection.select(failed.map(keyOf));
