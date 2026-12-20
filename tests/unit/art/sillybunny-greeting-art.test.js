@@ -345,6 +345,7 @@ describe('the greeting picture of a chat that holds only the greeting, on a touc
         }
     };
     const widthOf = image => parseFloat(image.style.width);
+    const watchedTexts = () => resizeObservers.flatMap(observer => [...observer.targets]).filter(target => target.classList.contains('mes_text'));
 
     afterEach(() => setHostKeyboardInset(0));
 
@@ -380,6 +381,17 @@ describe('the greeting picture of a chat that holds only the greeting, on a touc
         expect(widthOf(image())).toBeCloseTo(((460 - 131) * 768) / 512, 6);
     });
 
+    test('keeps its size when the text changes height in a chat that holds more than the greeting', () => {
+        const { chatElement, reading, image } = setup();
+        const before = image().style.width;
+
+        reading.messageCount = 2;
+        textHeight = 330;
+        resize(chatElement.querySelector('.mes_text'));
+
+        expect(image().style.width).toBe(before);
+    });
+
     test('ends a hold that began while the text overflowed for a moment, once the whole greeting fits again', () => {
         const { controller, chatElement } = setup();
         controller.chatOpened('chat A');
@@ -404,15 +416,17 @@ describe('the greeting picture of a chat that holds only the greeting, on a touc
     });
 
     test('watches only the text of the greeting that holds the picture', async () => {
-        const { chatElement } = setup();
-        const watched = () => resizeObservers.flatMap(observer => [...observer.targets]).filter(target => target.classList.contains('mes_text'));
+        const { controller, chatElement } = setup();
         const first = chatElement.querySelector('.mes_text');
-        expect(watched()).toEqual([first]);
+        expect(watchedTexts()).toEqual([first]);
 
         chatElement.innerHTML = HOST;
         await nextTask();
 
-        expect(watched()).toEqual([chatElement.querySelector('.mes_text')]);
-        expect(watched()).not.toContain(first);
+        expect(watchedTexts()).toEqual([chatElement.querySelector('.mes_text')]);
+        expect(watchedTexts()).not.toContain(first);
+
+        controller.stop();
+        expect(watchedTexts()).toEqual([]);
     });
 });
