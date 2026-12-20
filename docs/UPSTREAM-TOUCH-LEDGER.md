@@ -638,15 +638,30 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/preset-manager.js` [master settings import/export; `deletePresets()`]; `public/scripts/world-info.js` [embedded lorebook import, sorting, assignment]; `public/scripts/personas.js` [persona lorebook assignment]; `public/script.js` [character lorebook dialog]; `public/index.html` [two hunks: the `data-preset-manager-delete-all` buttons of the Chat Completion and Text Completion preset rows are removed, because Manage Presets deletes in bulk, and the markers that give the Chat Completion select an accessible name and put the class order of the other preset buttons on the Text Completion delete button]. Templates are unchanged. |
-| Area | Master settings import and export; lorebook import, sorting and assignment; deleting several presets. |
-| Divergence reason | Upstream shows these choices as popups with raw checkboxes and selects. SillyBunny builds shared rows from the same controls, with Select All only for long lists, so they fit phones while writes and persistence stay upstream. A batch delete must move the select on from a deleted chosen preset. |
+| File | `public/scripts/preset-manager.js` [master settings import/export]; `public/scripts/world-info.js` [embedded lorebook import, sorting, assignment]; `public/scripts/personas.js` [persona lorebook assignment]; `public/script.js` [character lorebook dialog]; `public/index.html` [two hunks: the `data-preset-manager-delete-all` buttons of the Chat Completion and Text Completion preset rows are removed, because Manage Presets deletes in bulk, and the markers that give the Chat Completion select an accessible name and put the class order of the other preset buttons on the Text Completion delete button]. Templates are unchanged. |
+| Area | Master settings import and export; lorebook import, sorting and assignment. |
+| Divergence reason | Upstream shows these choices as popups with raw checkboxes and selects. SillyBunny builds shared rows from the same controls, with Select All only for long lists, so they fit phones while writes and persistence stay upstream. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js` (`presetChoicesOptions`, `embeddedLorebookOptions`, `lorebookSortingOptions`, `lorebookSelectOptions`). |
-| Adapter shape | Callers load `preset-lorebook-dialogs.js` lazily on open and spread its options into Popup. Native choices prepare before Popup construction; Select All shows above five candidates and is excluded from preset results. Sorting inputs move in `onOpening` without changing `inputResults`. Lorebook selects mirror; desktop Select2 stays. `deletePresets()` takes the chosen preset by the unnamed call, as Delete does. `script.js` binds the two select handlers in `onOpening` and sets up Select2 in `onOpen`; the row hides its container. Writes, sorting, imports and persistence stay upstream. A failed load goes through `importOrReport()` and the dialog does not open. |
+| Adapter shape | Callers load `preset-lorebook-dialogs.js` lazily on open and spread its options into Popup. Native choices prepare before Popup construction; Select All shows above five candidates and is excluded from preset results. Sorting inputs move in `onOpening` without changing `inputResults`. Lorebook selects mirror; desktop Select2 stays. `script.js` binds the two select handlers in `onOpening` and sets up Select2 in `onOpen`; the row hides its container. Writes, sorting, imports and persistence stay upstream. A failed load goes through `importOrReport()` and the dialog does not open. |
 | Protecting tests | `tests/unit/dialogs/preset-lorebook-dialogs.test.js`; `tests/unit/editors/sillybunny-editor-rows.test.js`; `tests/unit/dialogs/popup-contract.test.js`; `tests/e2e/dialogs/preset-lorebook-dialogs.e2e.js`; `tests/e2e/editors/world-info-sorting.e2e.js`; `tests/e2e/editors/world-info-editor.e2e.js`; `tests/e2e/editors/persona-editor.e2e.js`; `tests/e2e/dialogs/popup-opening-listeners.e2e.js`; `tests/e2e/dialogs/dialog-opening-layout.e2e.js`; `tests/e2e/dialogs/utility-dialog-first-paint.e2e.js`. |
-| Validation | 2026-12-16: `tests/unit/dialogs/preset-lorebook-dialogs.test.js`, `tests/e2e/dialogs/preset-lorebook-dialogs.e2e.js`, `tests/e2e/editors/preset-manage.e2e.js` in Chromium at 1440×900 and 390×844. |
-| Rollback path | Remove the `presetChoicesOptions()` spread in `preset-manager.js`, the `embeddedLorebookOptions()` and `lorebookSortingOptions()` calls in `world-info.js`, and the `lorebookSelectOptions()` calls in `script.js`, `personas.js` and `world-info.js`. Remove `deletePresets()` together with the Manage window adapter that calls it. Drop the accessible name, the class order and their markers in `index.html`. Drop `tests/unit/dialogs/preset-lorebook-dialogs.test.js` and `tests/e2e/dialogs/preset-lorebook-dialogs.e2e.js`. |
-| Last reviewed | 2026-12-16, bulk management (`bm/step5-presets`). |
+| Validation | 2026-12-16: `tests/unit/dialogs/preset-lorebook-dialogs.test.js`, `tests/e2e/dialogs/preset-lorebook-dialogs.e2e.js` in Chromium at 1440×900 and 390×844. |
+| Rollback path | Remove the `presetChoicesOptions()` spread in `preset-manager.js`, the `embeddedLorebookOptions()` and `lorebookSortingOptions()` calls in `world-info.js`, and the `lorebookSelectOptions()` calls in `script.js`, `personas.js` and `world-info.js`. Drop the accessible name, the class order and their markers in `index.html`. Drop `tests/unit/dialogs/preset-lorebook-dialogs.test.js` and `tests/e2e/dialogs/preset-lorebook-dialogs.e2e.js`. |
+| Last reviewed | 2026-12-20, review of bulk management. |
+| Owner | UI overhaul integrator. |
+
+### Preset manager - the list changes after the server has answered
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/preset-manager.js` [`deletePreset()`]. |
+| Area | Deleting a preset, with its own Delete or in Manage Presets. |
+| Divergence reason | Upstream's `deletePreset()` changes the list before the server answers, so a refused delete hides a preset that still exists. For a name that the list does not hold, its `splice(-1)` drops the last preset from memory, and the next save of that preset writes the values of another one. |
+| Target seam | None: the method belongs to upstream's `PresetManager`. The batch loop of Manage Presets is in `public/scripts/sillybunny-manage/adapters/presets.js`. |
+| Adapter shape | `deletePreset()` returns `false` for a name that the list does not hold, sends the request first, and changes the option, the entry and the choice only after the server has deleted the file. Manage Presets calls it once for each name. |
+| Protecting tests | `tests/unit/editors/preset-manager-delete.test.js`; `tests/unit/editors/sillybunny-manage-presets.test.js`; `tests/e2e/editors/preset-manage.e2e.js`. |
+| Validation | 2026-12-20: `tests/unit/editors/preset-manager-delete.test.js`, `tests/unit/editors/sillybunny-manage-presets.test.js`, `tests/unit/ci/upstream-markers.test.js`. |
+| Rollback path | Restore upstream's `deletePreset()`. Manage Presets must then call it without a name for the chosen preset, because upstream's call with a name moves the select on without a change event. Drop `tests/unit/editors/preset-manager-delete.test.js`. |
+| Last reviewed | 2026-12-20, review of bulk management. |
 | Owner | UI overhaul integrator. |
 
 ### Regex scripts and presets - Selection Mode and Manage Regex Presets
