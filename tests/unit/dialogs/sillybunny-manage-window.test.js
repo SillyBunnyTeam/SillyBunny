@@ -162,6 +162,26 @@ describe('the Manage window', () => {
         expect(host()).toBeNull();
     });
 
+    test('keeps the selection while an action runs: Cancel, Escape and a click on a row change nothing, and the failed item stays selected', async () => {
+        const adapter = createFakeAdapter({ failing: ['alpha'] });
+        void openWindow(adapter);
+        await settle();
+        const release = adapter.hold();
+        row('alpha').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+        host().querySelector('[data-action-id="delete"]').click();
+        await settle();
+        const title = () => host().querySelector('.sb-dialog__selection-title')?.textContent;
+        host().querySelector('.sb-selection-cancel')?.click();
+        row('beta').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        row('gamma').click();
+        const during = title();
+        // Released before the assertions, because a window with a running action does not close for the next test.
+        release();
+        await settle();
+        expect([during, title()]).toEqual(['1 selected', '1 selected']);
+        expect(row('alpha').querySelector('.sb-selection-check').checked).toBe(true);
+    });
+
     test('is one window at a time: a second call returns the open window and opens no other', async () => {
         const adapter = createFakeAdapter();
         void openWindow(adapter);

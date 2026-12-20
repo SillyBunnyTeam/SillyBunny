@@ -269,6 +269,17 @@ describe('items that cannot be selected', () => {
         expect(row('beta').querySelector('.ds-entity-row__badge').textContent).toBe('Built-in');
     });
 
+    test.each([['Ctrl+click', { ctrlKey: true }], ['Shift+click', { shiftKey: true }]])('%s on one neither starts the mode nor opens it', async (_name, modifier) => {
+        const adapter = createFakeAdapter({ unselectable: { beta: 'Built-in' } });
+        await mount(adapter);
+        row('beta').focus();
+        row('beta').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, ...modifier }));
+        row('beta').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...modifier }));
+        await settle();
+        expect(handle.selection.isActive).toBe(false);
+        expect(adapter.calls.open).toEqual([]);
+    });
+
     test('Select All and a click pass over them', async () => {
         await mount(createFakeAdapter({ unselectable: { beta: 'Built-in' } }));
         handle.selection.enter('alpha', row('alpha'));
