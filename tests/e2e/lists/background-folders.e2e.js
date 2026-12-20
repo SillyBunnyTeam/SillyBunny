@@ -451,6 +451,29 @@ for (const { label, width, height, touch } of [
             expect(found(selecting)).toEqual([]);
         });
 
+        test('Shift+click outside Selection Mode sets the background for every chat past the lock of the open chat, and Ctrl+click selects', async ({ page }) => {
+            await seed(page);
+            await openGallery(page);
+            const lockOf = () => page.evaluate(async () => (await import('./script.js')).chat_metadata.custom_background);
+            await page.evaluate(async () => { (await import('./script.js')).chat_metadata.custom_background = 'url("backgrounds/locked.png")'; });
+            const shared = await currentBackground(page);
+            const gallery = page.locator('#Backgrounds');
+            // A click sets the background of the locked chat alone.
+            await page.locator(STUB(NAMES[1])).click();
+            await expect.poll(lockOf).toContain(NAMES[1]);
+            expect(await currentBackground(page)).toBe(shared);
+
+            await page.locator(STUB(NAMES[2])).click({ modifiers: ['Shift'] });
+            await expect.poll(() => currentBackground(page)).toBe(NAMES[2]);
+            await expect(gallery).toHaveAttribute('data-selection-mode', 'false');
+
+            await page.locator(STUB(NAMES[3])).click({ modifiers: ['Control'] });
+            await expect(gallery).toHaveAttribute('data-selection-mode', 'true');
+            await page.locator(STUB(NAMES[5])).click({ modifiers: ['Shift'] });
+            await expect(gallery.locator('.sb-selection-check:checked')).toHaveCount(3);
+            expect(await currentBackground(page)).toBe(NAMES[2]);
+        });
+
         test('the keyboard opens a background\'s menu from a focused thumbnail', async ({ page }) => {
             await seed(page);
             await openGallery(page);

@@ -95,7 +95,8 @@ export function createMessageSelection({
         rowSelector,
         getKey,
         rowLabel,
-        range: true,
+        // Shift reveals the message actions there and message text is selectable, so only the mode's own items start it.
+        entryGestures: false,
         selectToEnd: isSelectToEndOnPick,
         getRangeKeys,
         header,

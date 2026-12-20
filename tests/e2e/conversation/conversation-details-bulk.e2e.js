@@ -403,7 +403,33 @@ inEngines(() => {
             }
         });
 
-        test('the keyboard chooses a picture with Space, extends a range with Shift+Space, and leaves selection mode with Escape', async ({ page }) => {
+        test('Ctrl+click on a picture starts selection with it, Shift+click takes a range, and no picture opens', async ({ page }) => {
+            await openSharedPage(page, 'media', PICTURE_CHAT);
+            await cellOf(page, 'p-2:media:0').click({ modifiers: ['ControlOrMeta'] });
+            await expect(selectionTitle(page)).toHaveText('1 Selected');
+            await expect(itemOf(page, 'p-2:media:0').locator('.sb-selection-check')).toBeChecked();
+            await page.keyboard.press('Escape');
+            await expect(selectionHeader(page)).toHaveCount(0);
+
+            // The page lists p-3:media:0, p-2:media:0, p-1:media:0 and p-1:media:1.
+            await cellOf(page, 'p-3:media:0').focus();
+            await cellOf(page, 'p-1:media:0').click({ modifiers: ['Shift'] });
+            await expect(selectionTitle(page)).toHaveText('3 Selected');
+            await expect(page.locator('.sb-details-picture')).toHaveCount(0);
+        });
+
+        test('Shift+ArrowRight takes a range along the line of pictures', async ({ page }) => {
+            await openSharedPage(page, 'media', PICTURE_CHAT);
+            await cellOf(page, 'p-2:media:0').focus();
+            await page.keyboard.press('Shift+ArrowRight');
+            await expect(cellOf(page, 'p-1:media:0')).toBeFocused();
+            await expect(selectionTitle(page)).toHaveText('2 Selected');
+            await page.keyboard.press('Shift+ArrowRight');
+            await expect(selectionTitle(page)).toHaveText('3 Selected');
+            await expect(itemOf(page, 'p-3:media:0').locator('.sb-selection-check')).not.toBeChecked();
+        });
+
+        test('the keyboard chooses a picture with Space, takes no range with Shift+Space, and leaves selection mode with Escape', async ({ page }) => {
             await openSharedPage(page, 'media', PICTURE_CHAT);
             const media = shownPage(page);
             await media.getByRole('button', { name: 'Select', exact: true }).click();
@@ -415,9 +441,10 @@ inEngines(() => {
             await page.keyboard.press('ArrowRight');
             await expect(cellOf(page, 'p-1:media:0')).toBeFocused();
             await page.keyboard.press('Shift+Space');
-            await expect(selectionTitle(page)).toHaveText('3 Selected');
-            await page.keyboard.press('Enter');
             await expect(selectionTitle(page)).toHaveText('2 Selected');
+            await expect(itemOf(page, 'p-2:media:0').locator('.sb-selection-check')).not.toBeChecked();
+            await page.keyboard.press('Enter');
+            await expect(selectionTitle(page)).toHaveText('1 Selected');
             await expect(page.locator('.sb-details-picture')).toHaveCount(0);
 
             await page.keyboard.press('Escape');

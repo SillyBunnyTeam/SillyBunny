@@ -14,7 +14,7 @@ import { MOBILE_LAYOUT_VIEWPORTS } from './panel-steps.js';
 import { chooseMenuItem, selectLogitBiasPreset } from './steps.js';
 import { settle } from './settle.js';
 import {
-    AGENTS, ARCHIVE, CHAT_HISTORY, EXTENSIONS_MANAGER, FOLDER_MANAGER, MENU_ROOT, PERSONAS, TAG_MANAGER, WORLD_INFO,
+    AGENTS, ARCHIVE, CHAT_HISTORY, CHAT_HISTORY_HOST, EXTENSIONS_MANAGER, FOLDER_MANAGER, MENU_ROOT, PERSONAS, TAG_MANAGER, WORLD_INFO,
     agentSearch, characterSearch, closeArchive, closeChatHistory, closeDataBank, closeExtensionsManager, closeManager, closeSwipePicker,
     openAgentList, openArchiveList, openBackgrounds, openChatHistory, openCharacterListView, openDataBank, openExtensionBlock, openExtensionsManager,
     openManager, openSamplingList, openPersonaList, openPromptList, openSearch, openSwipePicker, openWorldInfoEntries, personaSearch, promptSearch,
@@ -459,10 +459,20 @@ const chatHistory = {
     overlay: true,
     states: [
         searchResults({ search: dialogSearch(CHAT_HISTORY), query: 'archive-2', rows: HISTORY_ROWS, atMost: 3 }),
+        {
+            id: 'selection-mode',
+            ready: [HISTORY_ROWS, `${CHAT_HISTORY_HOST} .sb-dialog__header.is-selection-mode`, `${CHAT_HISTORY_HOST} .sb-chat-history-selection-bar [data-action-id="delete"]`],
+            async open(page) {
+                await chooseMenuItem(page, `${CHAT_HISTORY} .sb-chat-history-menu`, 'Select');
+                await shown(page, `${CHAT_HISTORY_HOST} .sb-dialog__header.is-selection-mode`);
+                await page.locator(`${HISTORY_ROWS}:not([aria-current="true"])`).first().click();
+                await settle(page);
+            },
+        },
     ],
     masks: [`${CHAT_HISTORY} .sb-chat-history-row .ds-entity-row__subtitle`],
     needs: ['character', 'chat', 'archived-chats'],
-    sources: [`${SCRIPTS}/sillybunny-chat-dialogs.js`, `${CSS}/sillybunny-tabs.css`],
+    sources: [`${SCRIPTS}/sillybunny-chat-dialogs.js`, `${SCRIPTS}/sillybunny-chat-history-selection.js`, `${CSS}/sillybunny-tabs.css`],
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -494,22 +504,22 @@ const regexList = {
     ready: '#saved_regex_scripts .regex-script-label',
     async open(page) {
         await openExtensionBlock(page, { row: 'regex_container', container: '#regex_container', list: '#saved_regex_scripts .regex-script-label' });
-        if (await page.locator('#regex_bulk_edit').isChecked()) {
-            await page.locator('label[for="regex_bulk_edit"]').click();
-        }
         await settle(page);
     },
     states: [{
-        id: 'bulk-edit',
-        ready: ['#saved_regex_scripts .regex-script-label', '#regex_container .regex_bulk_operations'],
+        id: 'selection-mode',
+        ready: ['#saved_regex_scripts .regex-script-label', '#regex_container .sb-regex-selection-header .sb-selection-header', '#regex_container .sb-regex-selection-bar [data-action-id="delete"]'],
         async open(page) {
-            await page.locator('label[for="regex_bulk_edit"]').click();
-            await shown(page, '#regex_container .regex_bulk_operations');
-            await scrollIntoView(page, '#regex_container .regex_bulk_operations');
+            await page.locator('#regex_select_scripts').click();
+            await shown(page, '#regex_container .sb-regex-selection-bar [data-action-id="delete"]');
+            await page.locator('#saved_regex_scripts .regex-script-label .regex_script_name').first().click();
+            // The action bar sticks to the bottom of the page and covers what scrolls under it, so the list stops near the top, where its rows are clear of the bar.
+            await scrollIntoView(page, '#saved_regex_scripts');
+            await settle(page);
         },
     }],
     needs: ['regex-scripts'],
-    sources: [`${EXTENSIONS}/regex/index.js`, `${EXTENSIONS}/regex/dropdown.html`, `${EXTENSIONS}/regex/scriptTemplate.html`, `${EXTENSIONS}/regex/style.css`],
+    sources: [`${EXTENSIONS}/regex/index.js`, `${EXTENSIONS}/regex/sillybunny-selection.js`, `${EXTENSIONS}/regex/dropdown.html`, `${EXTENSIONS}/regex/scriptTemplate.html`, `${EXTENSIONS}/regex/style.css`],
 };
 
 const quickReplyList = {

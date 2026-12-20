@@ -10,8 +10,10 @@
 import { FIXTURES } from './fixture-data.js';
 import { stubAccounts } from './dialog-form.js';
 import { ALERT_FRAME, auditCharacterIndex, closeDialogs, closeFrame, closeMenus, oncePerPage, openAuditChat, settleFrame, waitForChatQuiet, WINDOW_FRAME, within } from './dialog-steps.js';
-import { clickLikeUser, isBottomBarChipRow, selectBackend } from './steps.js';
+import { openFrom, PICKER_ROOT } from './menu-steps.js';
+import { clickLikeUser, selectBackend } from './steps.js';
 import { settle } from './settle.js';
+import { openPage } from '../../app/open.js';
 
 const SCRIPTS = 'public/scripts';
 const ADAPTERS = `${SCRIPTS}/sillybunny-editor/adapters`;
@@ -121,6 +123,9 @@ const ITEMIZED_PROMPT = {
     oaiNsfwTokens: 0,
     finalPrompt: 'OpenAI itemization fixture',
 };
+
+const MANAGE_WINDOW = 'dialog.sb-dialog-host:not([closing]) section.sb-manage-window';
+const MANAGE_ROWS = `${MANAGE_WINDOW} .sb-manage-row`;
 
 /** @type {import('./index.js').Surface[]} */
 export const surfaces = [
@@ -570,31 +575,6 @@ export const surfaces = [
         sources: [`${SCRIPTS}/chats.js`],
     }),
     windowEntry({
-        id: 'mass-delete-chats',
-        upstreamMarkup: false,
-        title: 'Mass Delete Chats (list of chat files with checks; a Dialog page over the chat actions on a narrow window)',
-        root: 'dialog.sb-dialog-host:not([closing]) section.sb-dialog.sb-chat-mass-delete, dialog.sb-dialog-host:not([closing]) .sb-dialog__page.sb-chat-mass-delete',
-        ready: ['dialog.sb-dialog-host:not([closing]) .sb-chat-delete-row', 'dialog.sb-dialog-host:not([closing]) .sb-chat-delete-presets'],
-        // The list holds every chat of the open character: those of `chat`, `chat-long`, `chat-very-long` and the three of `archived-chats`.
-        needs: ['character', 'chat', 'chat-long', 'chat-very-long', 'archived-chats'],
-        async open(page) {
-            await closeDialogs(page);
-            await openAuditChat(page);
-            const paged = await isBottomBarChipRow(page);
-            if (paged) {
-                await page.locator('.sb-bottom-chat-chip').click();
-            }
-            const actions = page.locator(paged ? '#sb-bottom-chat-sheet .sb-bottom-chat-sheet-actions' : '#sb-bottom-chat-bar .sb-bottom-chat-management-actions');
-            await actions.getByRole('button', { name: 'Mass Delete Chats', exact: true }).click();
-            await page.locator('dialog.sb-dialog-host:not([closing]) .sb-chat-delete-row').first().waitFor({ state: 'visible' });
-            // The count of chats older than the age depends on the date of the run. The seeded chats are from the first days of
-            // January 2026, so with the shortest age every one of them counts, on any later day.
-            await page.locator('dialog.sb-dialog-host:not([closing]) .sb-chat-delete-presets button', { hasText: /^7$/ }).click();
-            await settleFrame(page, 'dialog.sb-dialog-host:not([closing]) .sb-chat-mass-delete');
-        },
-        sources: [`${SCRIPTS}/sillybunny-chat-dialogs.js`],
-    }),
-    windowEntry({
         id: 'greeting-art-viewer',
         upstreamMarkup: false,
         title: 'Greeting art viewer (the picture above the greeting of a bundled assistant, enlarged)',
@@ -619,5 +599,177 @@ export const surfaces = [
         },
         sources: [`${SCRIPTS}/sillybunny-home/greeting-art-viewer.js`, `${SCRIPTS}/sillybunny-home/greeting-art-opening.js`],
         primaryFlow: true,
+    }),
+    windowEntry({
+        id: 'manage-lorebooks',
+        upstreamMarkup: false,
+        title: 'Manage World Info (the Worlds/Lorebooks window: a searchable list of every book with selection mode, opened from the book switcher)',
+        root: MANAGE_WINDOW,
+        ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__menu`],
+        needs: ['lorebook', 'lorebook-entries'],
+        async open(page) {
+            await closeDialogs(page);
+            await openPage(page, 'characters:world-info');
+            await openFrom(page, '#WorldInfo .sb-wi-book-switcher', PICKER_ROOT);
+            await page.locator('.sb-picker__footer-item', { hasText: 'Manage World Info' }).filter({ visible: true }).first().click();
+            await settleFrame(page, MANAGE_WINDOW);
+            await page.locator(MANAGE_ROWS).first().waitFor({ state: 'visible' });
+        },
+        states: [
+            {
+                id: 'selection-mode',
+                ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__selection-cancel`, `${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`],
+                async open(page) {
+                    // Ctrl+click (Command+click on Apple systems) enters the mode with the row, and a click then toggles the next.
+                    await page.locator(MANAGE_ROWS).nth(0).click({ modifiers: ['ControlOrMeta'] });
+                    await page.locator(MANAGE_ROWS).nth(1).click();
+                    await page.locator(`${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`).waitFor({ state: 'visible' });
+                    await settleFrame(page, MANAGE_WINDOW);
+                },
+            },
+        ],
+        sources: [
+            `${SCRIPTS}/sillybunny-manage/manage-window.js`, `${SCRIPTS}/sillybunny-manage/collection-list.js`,
+            `${SCRIPTS}/sillybunny-manage/adapters/lorebooks.js`, 'public/css/sillybunny-manage.css',
+        ],
+    }),
+    windowEntry({
+        id: 'manage-presets',
+        upstreamMarkup: false,
+        title: 'Manage Presets (the Chat Completion Presets window: a searchable list of every preset with selection mode, opened from the Preset drop-down)',
+        root: MANAGE_WINDOW,
+        ready: [MANAGE_ROWS],
+        needs: [],
+        async open(page) {
+            await closeDialogs(page);
+            await selectBackend(page, 'chat-completion');
+            await openPage(page, 'left:prompting');
+            await openFrom(page, '[data-sb-panel="prompting"] [data-sb-preset-row] .ds-select-row__trigger', PICKER_ROOT);
+            await page.locator('.sb-picker__footer-item', { hasText: 'Manage Presets' }).filter({ visible: true }).first().click();
+            await settleFrame(page, MANAGE_WINDOW);
+            await page.locator(MANAGE_ROWS).first().waitFor({ state: 'visible' });
+        },
+        states: [
+            {
+                id: 'selection-mode',
+                ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__selection-cancel`, `${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`],
+                async open(page) {
+                    await page.locator(MANAGE_ROWS).nth(0).click({ modifiers: ['ControlOrMeta'] });
+                    await page.locator(MANAGE_ROWS).nth(1).click();
+                    await page.locator(`${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`).waitFor({ state: 'visible' });
+                    await settleFrame(page, MANAGE_WINDOW);
+                },
+            },
+        ],
+        sources: [
+            `${SCRIPTS}/sillybunny-manage/manage-window.js`, `${SCRIPTS}/sillybunny-manage/collection-list.js`,
+            `${SCRIPTS}/sillybunny-manage/adapters/presets.js`, 'public/css/sillybunny-manage.css',
+        ],
+    }),
+    windowEntry({
+        id: 'manage-profiles',
+        upstreamMarkup: false,
+        title: 'Manage Profiles (the Connection Profiles window: a searchable list of every saved profile with selection mode, opened from the Profile drop-down)',
+        root: MANAGE_WINDOW,
+        ready: [MANAGE_ROWS],
+        needs: ['connection-profile'],
+        async open(page) {
+            await closeDialogs(page);
+            await openPage(page, 'left:connections');
+            await openFrom(page, '.sb-connections-panel .ds-profile-row .ds-select-row__trigger', PICKER_ROOT);
+            await page.locator('.sb-picker__footer-item', { hasText: 'Manage Profiles' }).filter({ visible: true }).first().click();
+            await settleFrame(page, MANAGE_WINDOW);
+            await page.locator(MANAGE_ROWS).first().waitFor({ state: 'visible' });
+        },
+        states: [
+            {
+                id: 'selection-mode',
+                ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__selection-cancel`, `${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`],
+                async open(page) {
+                    // The profile fixture is one profile.
+                    await page.locator(MANAGE_ROWS).nth(0).click({ modifiers: ['ControlOrMeta'] });
+                    await page.locator(`${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`).waitFor({ state: 'visible' });
+                    await settleFrame(page, MANAGE_WINDOW);
+                },
+            },
+        ],
+        sources: [
+            `${SCRIPTS}/sillybunny-manage/manage-window.js`, `${SCRIPTS}/sillybunny-manage/collection-list.js`,
+            `${SCRIPTS}/sillybunny-manage/adapters/connection-profiles.js`, 'public/css/sillybunny-manage.css',
+        ],
+    }),
+    windowEntry({
+        id: 'manage-quick-reply-sets',
+        upstreamMarkup: false,
+        title: 'Manage Quick Reply Sets (the Quick Reply Sets window: a searchable list of every set with selection mode, opened from the set drop-down of the editor)',
+        root: MANAGE_WINDOW,
+        ready: [MANAGE_ROWS],
+        needs: ['quick-replies'],
+        async open(page) {
+            await closeDialogs(page);
+            await openPage(page, 'right:extensions');
+            const section = page.locator('#qr_container');
+            if (!await section.isVisible()) {
+                await page.locator('[data-sb-subpage-row="qr_container"]').click();
+                await section.waitFor({ state: 'visible' });
+            }
+            await openFrom(page, '[data-sb-editor-field="qr-set"] .ds-select-row__trigger', PICKER_ROOT);
+            await page.locator('.sb-picker__footer-item', { hasText: 'Manage Quick Reply Sets' }).filter({ visible: true }).first().click();
+            await settleFrame(page, MANAGE_WINDOW);
+            await page.locator(MANAGE_ROWS).first().waitFor({ state: 'visible' });
+        },
+        states: [
+            {
+                id: 'selection-mode',
+                ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__selection-cancel`, `${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`],
+                async open(page) {
+                    await page.locator(MANAGE_ROWS).nth(0).click({ modifiers: ['ControlOrMeta'] });
+                    await page.locator(MANAGE_ROWS).nth(1).click();
+                    await page.locator(`${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`).waitFor({ state: 'visible' });
+                    await settleFrame(page, MANAGE_WINDOW);
+                },
+            },
+        ],
+        sources: [
+            `${SCRIPTS}/sillybunny-manage/manage-window.js`, `${SCRIPTS}/sillybunny-manage/collection-list.js`,
+            `${SCRIPTS}/sillybunny-manage/adapters/quick-reply-sets.js`, 'public/css/sillybunny-manage.css',
+        ],
+    }),
+    windowEntry({
+        id: 'manage-regex-presets',
+        upstreamMarkup: false,
+        title: 'Manage Regex Presets (the Regex Presets window: a searchable list of every preset with selection mode, opened from the preset drop-down of the Regex page)',
+        root: MANAGE_WINDOW,
+        ready: [MANAGE_ROWS],
+        needs: ['regex-presets'],
+        async open(page) {
+            await closeDialogs(page);
+            await openPage(page, 'right:extensions');
+            const section = page.locator('#regex_container');
+            if (!await section.isVisible()) {
+                await page.locator('[data-sb-subpage-row="regex_container"]').click();
+                await section.waitFor({ state: 'visible' });
+            }
+            await openFrom(page, '#regex_container .ds-row:has(#regex_presets) .ds-select-row__trigger', PICKER_ROOT);
+            await page.locator('.sb-picker__footer-item', { hasText: 'Manage Regex Presets' }).filter({ visible: true }).first().click();
+            await settleFrame(page, MANAGE_WINDOW);
+            await page.locator(MANAGE_ROWS).first().waitFor({ state: 'visible' });
+        },
+        states: [
+            {
+                id: 'selection-mode',
+                ready: [MANAGE_ROWS, `${MANAGE_WINDOW} .sb-dialog__selection-cancel`, `${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`],
+                async open(page) {
+                    await page.locator(MANAGE_ROWS).nth(0).click({ modifiers: ['ControlOrMeta'] });
+                    await page.locator(MANAGE_ROWS).nth(1).click();
+                    await page.locator(`${MANAGE_WINDOW} .sb-manage-window__selection-bar [data-action-id="delete"]`).waitFor({ state: 'visible' });
+                    await settleFrame(page, MANAGE_WINDOW);
+                },
+            },
+        ],
+        sources: [
+            `${SCRIPTS}/sillybunny-manage/manage-window.js`, `${SCRIPTS}/sillybunny-manage/collection-list.js`,
+            `${SCRIPTS}/sillybunny-manage/adapters/regex-presets.js`, 'public/css/sillybunny-manage.css',
+        ],
     }),
 ];

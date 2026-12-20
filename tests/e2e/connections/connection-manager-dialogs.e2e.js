@@ -85,44 +85,6 @@ inEngines(() => {
             expect(edited).not.toHaveProperty('model');
         });
 
-        test(`Choose profiles to delete focuses Cancel and preserves selected results at ${size}`, async ({ page }) => {
-            await bootConnectionDialogs(page, viewport);
-            let popup = await openConnectionDialog(page, 'delete');
-            await expect(popup.locator('.popup-button-cancel')).toBeFocused();
-            await expectFrame(popup, viewport);
-            await expect(popup.locator('.popup-button-ok')).toHaveClass(/is-destructive/);
-            await page.keyboard.press('Enter');
-            await expect(popup).toHaveCount(0);
-            expect((await connectionState(page)).profiles).toHaveLength(8);
-            popup = await openConnectionDialog(page, 'delete');
-            await popup.locator('[data-sb-editor-field="select-all"] input').check();
-            await expect(popup.locator('input:checked')).toHaveCount(9);
-            await popup.locator('[data-sb-editor-field="select-all"] input').uncheck();
-            await popup.locator('input[value="cm-profile-1"]').check();
-            await popup.locator('input[value="cm-profile-6"]').check();
-            await popup.locator('.popup-button-ok').click();
-            let confirm = page.locator('dialog.popup[open]').last();
-            await expect(confirm).toContainText('2 saved connection profile(s)');
-            await expect(confirm.locator('.popup-button-cancel')).toBeFocused();
-            await expect(confirm.locator('.popup-button-ok')).toHaveClass(/is-destructive/);
-            const before = await connectionState(page);
-            await page.keyboard.press('Enter');
-            await expect(confirm).toHaveCount(0);
-            expect(await connectionState(page)).toEqual(before);
-            popup = await openConnectionDialog(page, 'delete');
-            await popup.locator('input[value="cm-profile-1"]').check();
-            await popup.locator('input[value="cm-profile-6"]').check();
-            await popup.locator('.popup-button-ok').click();
-            confirm = page.locator('dialog.popup[open]').last();
-            await expect(confirm).toContainText('2 saved connection profile(s)');
-            await confirm.locator('.popup-button-ok').click();
-            await expect(confirm).toHaveCount(0);
-            await expect.poll(async () => (await connectionState(page)).profiles.length).toBe(6);
-            const ids = (await connectionState(page)).profiles.map(profile => profile.id);
-            expect(ids).not.toContain('cm-profile-1');
-            expect(ids).not.toContain('cm-profile-6');
-        });
-
         test(`Save and Update retains its affirmative result and Cancel discards edits at ${size}`, async ({ page }) => {
             const saves = await bootConnectionDialogs(page, viewport);
             await page.evaluate(() => { window.SillyTavern.getContext().extensionSettings.connectionManager.profiles[0].model = 'gpt-4o-mini'; });

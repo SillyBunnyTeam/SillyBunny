@@ -260,7 +260,8 @@ export function attachSortableKeys(list, { name = null, movable = null, key = nu
     };
 
     const onKeydown = event => {
-        if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing && decorated.get(event.target)?.tabindex) {
+        // Shift passes: Selection Mode reads the range from the focus move that Shift with a move key causes.
+        if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing && decorated.get(event.target)?.tabindex) {
             const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
             const sortable = readSortable(list);
             if ((step || event.key === 'Home' || event.key === 'End') && isActive(sortable)) {

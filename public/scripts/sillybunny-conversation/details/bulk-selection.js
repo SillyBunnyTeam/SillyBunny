@@ -108,7 +108,6 @@ export function createBulkSelection({ getList, rowSelector, keySourceSelector = 
                 getKey,
                 getAllKeys,
                 rowLabel,
-                range: true,
                 iconOnlyAtNarrow: true,
                 // A heading is in header capitalisation (DESIGN.md, The Capitalisation Rule); the shared default is not.
                 title: count => `${count} Selected`,

@@ -1,4 +1,5 @@
 /** Rows that mirror a native <select> through the shared picker (AdwComboRow). Labels arrive translated. */
+import { importOrReport } from '../deferred-module.js';
 import { closePicker, isPickerOpen, openPicker } from './picker.js';
 import { renderDetails } from './option-details.js';
 import { createRow, OWN_CONTROL_SELECTOR } from './rows.js';
@@ -63,6 +64,32 @@ function readItems(select, mapItem) {
         }
     }
     return items;
+}
+
+/**
+ * The collection a select opens a Manage window for, from its own attributes: `data-sb-manage` is the id in the adapter registry and
+ * `data-sb-manage-label` the footer item's words. A select that is adopted generically takes the item this way; a mark with no label
+ * adds nothing, because the footer item needs words that the page's translation supplies.
+ * @param {HTMLSelectElement} select
+ * @returns {{ id: string, label: string }|null}
+ */
+function readManage(select) {
+    const { sbManage: id, sbManageLabel: label } = select.dataset;
+    return id && label ? { id, label } : null;
+}
+
+/** The window loads on first use, so the picker's footer item adds nothing to the start-up modules. */
+async function openManage(id) {
+    const loaded = await importOrReport(import('../sillybunny-manage/manage-window.js'), 'the Manage window');
+    await loaded?.openManageWindow(id);
+}
+
+/**
+ * The last footer item of a drop-down whose collection has a Manage window, for a picker that does not come from a select row.
+ * @param {{ id: string, label: string }} manage
+ */
+export function manageFooterItem({ id, label }) {
+    return { label, icon: 'fa-solid fa-list-check', onSelect: () => void openManage(id) };
 }
 
 function selectedValues(select) {
@@ -168,6 +195,9 @@ function rememberPosition(nodes) {
  *     after the picker has closed and before `onPick` and the write-back. A falsy answer or a rejection drops the
  *     choice and leaves the select as it is. While one answer is pending, further picks are ignored.
  * @param {{ label: string, icon?: string|Element, onSelect: () => void }[]} [options.footer=[]]  Actions under the picker's list.
+ * @param {{ id: string, label: string }|null} [options.manage=null]  The collection this select chooses from has a Manage window
+ *     (`sillybunny-manage/`): the footer ends with an item of this label, with the list-check icon, that opens the window of
+ *     the adapter `id`. Without it, `data-sb-manage` and `data-sb-manage-label` on the select give the same.
  * @param {{ onCreate: (text: string) => void, label?: (text: string) => string }|null} [options.create=null]  Offers to create
  *     what the picker's search names when no option has that label (see openPicker).
  * @param {boolean} [options.followsHidden=false]  The page's script shows and hides the select itself (`.toggle()`), so the row is
@@ -176,8 +206,12 @@ function rememberPosition(nodes) {
  *     labels (a count, for a multiple select whose labels the row shows elsewhere).
  * @returns {object}
  */
-export function createSelectRow({ select, label, subtitle, field, id, title = label, searchLabel, searchPlaceholder, emptyText, noneLabel = '', hint = false, suffix, ordered = false, mapItem, bounds = null, onChange, onPick, footer = [], create = null, summarize = null, followsHidden = false, pageSize = 50, confirmPick }) {
+export function createSelectRow({ select, label, subtitle, field, id, title = label, searchLabel, searchPlaceholder, emptyText, noneLabel = '', hint = false, suffix, ordered = false, mapItem, bounds = null, onChange, onPick, footer = [], manage = null, create = null, summarize = null, followsHidden = false, pageSize = 50, confirmPick }) {
     if (!(select instanceof HTMLSelectElement)) throw new TypeError('Expected a select element.');
+    const manageTarget = manage ?? readManage(select);
+    const footerItems = manageTarget
+        ? [...footer, manageFooterItem(manageTarget)]
+        : footer;
     const container = select.nextElementSibling?.matches('.select2-container') ? select.nextElementSibling : null;
     const previous = { tabIndex: select.getAttribute('tabindex'), ariaHidden: select.getAttribute('aria-hidden') };
     const restorePosition = rememberPosition([select, ...(container ? [container] : [])]);
@@ -320,7 +354,7 @@ export function createSelectRow({ select, label, subtitle, field, id, title = la
             bounds,
             matchTriggerWidth: true,
             owner: row,
-            footer,
+            footer: footerItems,
             create,
             pageSize: items.length > pageSize ? pageSize : Infinity,
         });

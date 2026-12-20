@@ -4997,6 +4997,7 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
     overflow-y: auto;
 }
 
+/* SillyBunny: the header of Chat History wraps, and the tools that name saved chats have a row of their own. */
 #select_chat_popup [name="selectChatPopupHeader"] {
     flex-wrap: wrap;
     gap: 8px;
@@ -5041,50 +5042,10 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
     flex: 1 1 290px;
 }
 
-.chat_cleanup_group {
-    flex: 2 1 460px;
-    justify-content: flex-end;
-}
-
 .chat_management_tools .menu_button {
     min-height: 34px;
     margin: 0;
     padding-inline: 10px;
-}
-
-.chat_cleanup_field {
-    display: inline-grid;
-    grid-template-columns: max-content minmax(4.5rem, 5.5rem);
-    align-items: center;
-    gap: 6px;
-    min-height: 34px;
-}
-
-.chat_cleanup_field span,
-.chat_cleanup_checkbox span {
-    line-height: 1.2;
-    white-space: nowrap;
-}
-
-.chat_cleanup_field input,
-#chat_cleanup_unit {
-    height: 34px;
-    min-height: 34px;
-    box-sizing: border-box;
-}
-
-.chat_cleanup_field input {
-    width: 100%;
-    text-align: center;
-}
-
-#chat_cleanup_unit {
-    width: 7rem;
-}
-
-.chat_cleanup_checkbox {
-    min-height: 34px;
-    margin: 0;
 }
 
 .chat_cleanup_status {
@@ -5092,23 +5053,6 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
     font-size: calc(var(--mainFontSize) - 0.15rem);
     opacity: 0.78;
     text-align: center;
-}
-
-.chat_cleanup_preview_list {
-    display: grid;
-    gap: 4px;
-    max-height: min(45vh, 24rem);
-    overflow: auto;
-    padding-inline-start: 1.4rem;
-    text-align: left;
-}
-
-.chat_cleanup_preview_list li {
-    line-height: 1.35;
-}
-
-.chat_cleanup_preview_list code {
-    overflow-wrap: anywhere;
 }
 
 #select_chat_div hr,
@@ -5224,6 +5168,7 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
     animation: infinite-spinning 1s ease-out 0s infinite normal;
 }
 
+/* SillyBunny: the header of Chat History and its tools fill the width of a narrow window. */
 @media screen and (max-width: 700px) {
     .chat_management_tools,
     .chat_management_group {
@@ -5234,20 +5179,11 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
         flex: 1 1 100%;
     }
 
-    .chat_cleanup_group {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        justify-content: stretch;
-    }
-
-    .chat_label_group,
-    .chat_cleanup_group {
+    .chat_label_group {
         width: 100%;
     }
 
-    .chat_management_tools .menu_button,
-    .chat_cleanup_checkbox,
-    #chat_cleanup_unit {
+    .chat_management_tools .menu_button {
         width: 100%;
     }
 
@@ -5268,10 +5204,6 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
 
     #select_chat_cross {
         flex: 0 0 34px;
-    }
-
-    .chat_cleanup_field {
-        grid-template-columns: 1fr minmax(4.5rem, 5.5rem);
     }
 }
 

@@ -24,7 +24,7 @@ export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=2d404c1d09', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=02c594acd6', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-character-list.css?v=fcfbdb1d85', id: 'deferred-character-list-css' },
 ]);
@@ -1215,7 +1215,6 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             rowSelector: '.character_select, .group_select',
             getKey: row => row.dataset.sbListKey,
             rowLabel: row => row.querySelector('.ch_name')?.textContent ?? '',
-            range: true,
             iconOnlyAtNarrow: true,
             getAllKeys: () => state.selectableKeys,
             // The rows are a window of the list, so the range cannot come from the DOM. It takes the shown rows in display
@@ -1682,7 +1681,8 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             decorateSelection();
         };
         const onVirtualKeydown = event => {
-            if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            // Shift passes: selection mode reads Shift with a move key as a range once the focus has moved.
+            if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
             if (!isVirtualized()) return;
             if (event.target === showMore.button && (event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End')) {
                 const targetIndex = event.key === 'Home'

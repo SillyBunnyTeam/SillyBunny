@@ -53,6 +53,51 @@ Pattern: [Boxed Lists and Rows](DESIGN.md#boxed-lists-and-rows).
 - **Upstream list:** The prompt editor replaces upstream's Prompt Manager list. The upstream list is built and kept hidden, because code and extensions read it, so what an extension draws into it (Bunny Preset Tools' prompt sections, extra row buttons) does not show. The maintainer accepted this compromise on 2026-11-20: do not show the upstream list to bring that content back.
 - **Rows:** A prompt row has a grip, a switch and a ⋮. It is the row behind the three-control deviation that the List rows pattern states. Its menu offers Move Up, Move Down, Move to Top and Move to Bottom.
 
+## Bulk Management
+
+Patterns: [Selection Mode](DESIGN.md#selection-mode) and [Manage Window](DESIGN.md#manage-window).
+
+- **Collections with a Manage window:** Each collection that is chosen from a drop-down and has no list of its own gets the Manage window of the pattern, opened from the last footer item of its drop-down. The table gives what differs; the rows, the search, the selection and the confirmation are the pattern's.
+
+  | Collection | Footer item | Window title | Actions | Cannot be selected |
+  |---|---|---|---|---|
+  | Lorebooks (the book switcher of the World Info editor) | Manage World Info | Worlds/Lorebooks | Delete, Export | None |
+  | Chat Completion presets | Manage Presets | Chat Completion Presets | Delete | The built-in Default (`gui`), where the kind has one |
+  | Text Completion presets | Manage Presets | Text Completion Presets | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | Kobold presets | Manage Presets | Kobold Presets | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | NovelAI presets | Manage Presets | NovelAI Presets | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | System prompts | Manage Presets | System Prompt | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | Instruct templates | Manage Templates | Instruct Template | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | Context templates | Manage Templates | Context Template | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | Reasoning templates | Manage Templates | Reasoning Template | Delete, Export | The built-in Default (`gui`), where the kind has one |
+  | Connection profiles | Manage Profiles | Connection Profiles | Delete, Move to Folder… | None |
+  | Quick Reply sets | Manage Quick Reply Sets | Quick Reply Sets | Delete, Export | None |
+  | Regex presets | Manage Regex Presets | Regex Presets | Delete | None |
+
+- **The item in use stays selectable:** The open lorebook, the active preset, template, profile or set and the selected regex preset are deletable like any other, and a delete takes them as the single Delete of their own editor does.
+- **Chat Completion presets:** Delete only, because exporting one asks about proxy and secret fields, which a batch cannot answer once.
+- **Export of several:** Several items export as one ZIP with one JSON file for each item, as it is saved. The preset in use is exported with its live settings, as its single Export does. The single Export of a lorebook or of another preset can hold more fields, because the editor fills in defaults and a chosen preset takes live values.
+- **Header menu:** The lorebook window's header ⋮ holds New and Import World Info, the two whole-collection commands of the book switcher's footer. A window whose footer offers none has no header ⋮.
+- **Confirmation:** One alert for the whole batch, in the wording the lorebooks use, with the noun of the collection and no item names: "Delete this lorebook? This cannot be undone." for one, "Delete N lorebooks? This cannot be undone." for several. A lorebook that characters, personas or the open chat link to is deletable, and the alert adds one counted sentence after the two above, the same for the rows' remove button and the action bar: "It is linked to a character, persona or chat." for one lorebook, and "N of them are linked to a character, persona or chat." ("1 of them is linked …") for several. The count is of the selected lorebooks that are linked; the sentence never names one, and it is left out when none is linked.
+- **Rename:** Rename stays in the lorebook's own editor menu; a Manage window has none.
+
+### Chat History
+
+Pattern: [Selection Mode](DESIGN.md#selection-mode).
+
+- **Inline mode:** Chat History has Selection Mode in its own list, not a Manage window. A row menu has the Select item, so a row shows no check on hover, and the header menu has Select. The bottom bar's button that deletes chats opens Chat History in Selection Mode, with the tooltip "Select Chats".
+- **Rules:** The header menu also has "Select Older Than…" and "Keep Newest…". The first opens a popover with the "Older Than" spin row in days, with shortcuts for 7, 30, 90 and 180 days, and selects the chats past that age. The second opens a popover with a spin row for how many chats to keep, and selects all the others; the open chat counts among those it keeps. Both go by the date of the last message and skip the open chat and a chat whose date cannot be read. While a search filters the list, they take only the chats that it shows.
+- **Actions:** Delete and Export. Export gives a ZIP of the chats' JSONL files.
+- **Cannot be selected:** The open chat.
+
+### Regex Scripts
+
+Pattern: [Selection Mode](DESIGN.md#selection-mode), where rows come from upstream markup ([Reordering](DESIGN.md#boxed-lists-and-rows)).
+
+- **Inline mode:** The global, scoped and preset script lists share one Selection Mode, with a Select button where upstream's Bulk Edit toggle was. A secondary click on a row opens no menu, because the row's ⋮ opens only from its button, so a secondary click, a long press, the Menu key or Shift+F10 on a row also starts it.
+- **Actions:** Enable, Disable, Move…, Export and Delete. Move… opens a picker of the lists that the selected scripts may go to.
+- **Upstream controls:** Upstream's Bulk Edit toggle, its checkboxes and its buttons stay in the page, hidden. An action marks the hidden checkboxes of the selection and presses the matching hidden button, so upstream's logic, confirmations and saves run as before. The bulk delete confirmation states the count.
+
 ## Colour, Type and Shape
 
 - **Content surface:** The content surface of the [Layer Ladder](DESIGN.md#layer-ladder) is the chat column, `#sheld`.

@@ -443,15 +443,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [awaited `openChatHistoryDialog()` call; `.PastChat_cross` handler with `openAlert()`]; `public/style.css` [`#shadow_select_chat_popup.sb-chat-history-compat-open` rule]; `public/css/mobile-styles.css` [`#select_chat_popup` mobile sizing removed]; `public/css/popup-safari-fix.css` [`#select_chat_popup` sizing removed]; `public/css/chat-backups.css` [marker comment] |
+| File | `public/script.js` [awaited `openChatHistoryDialog({ select })` call; `.PastChat_cross` handler with `openAlert()`; handlers of the label tools]; `public/index.html` [`#chat_management_tools` with the label tools]; `public/style.css` [`#shadow_select_chat_popup.sb-chat-history-compat-open` rule; header and label tools of `#select_chat_popup`]; `public/css/mobile-styles.css` [`#select_chat_popup` mobile sizing removed]; `public/css/popup-safari-fix.css` [`#select_chat_popup` sizing removed]; `public/css/chat-backups.css` [marker comment]; `public/scripts/group-chats.js` [`toastFailure` option of `deleteGroupChatByName()`] |
 | Area | Chat History and saved-chat deletion. |
-| Divergence reason | Upstream shows Chat History as a legacy popup with a fixed mobile size and its own cleanup tray. SillyBunny moves the same nodes into the shared Window, so the list scrolls and the cleanup tools sit on their own page. Deleting a saved chat uses a Cancel-first destructive Alert. |
-| Target seam | `public/scripts/sillybunny-chat-dialogs.js` (`openChatHistoryDialog`); `public/scripts/sillybunny-editor/dialog.js`. |
-| Adapter shape | The Chat History nodes move into the shared Window, the cleanup controls become preference rows, frame-search changes go to the existing input handler, and every source node is restored on close. The wrapper keeps its legacy display state. Each row is a shared entity row with one menu (Rename, Export, Delete) that clicks the hidden upstream action nodes in `.sb-chat-history-legacy-actions`. `openChatHistoryDialog()` is async and waits for the entity list sheet; a failed load still opens the Window. `.PastChat_cross` uses a Cancel-first destructive Alert. |
-| Protecting tests | `tests/unit/dialogs/sillybunny-chat-dialogs.test.js` (including the sheet wait); `tests/e2e/dialogs/sillybunny-overlays.e2e.js` (rows, menu, fills); `tests/e2e/mobile/mobile-shell-smoke.e2e.js`; `tests/e2e/mobile/mobile-character-toggle-and-panels.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/e2e/dialogs/popup-scroll.e2e.js`; `tests/unit/data/chat-backups.test.js`; `tests/unit/data/chat-backup-sequence.test.js`; `tests/unit/data/backups-hardening.test.js`. |
-| Validation | 2026-11-16: lint, full unit run, related e2e specs, parity, axe and registry smoke of `list.chat-history`. |
-| Rollback path | In `script.js`, remove the `openChatHistoryDialog` import and call and restore the upstream popup flow; put the `Popup` confirmation back in the `.PastChat_cross` handler in place of `openAlert()`. Restore the `#select_chat_popup` sizing in `mobile-styles.css` and `popup-safari-fix.css`. Delete the `.sb-chat-history-compat-open` rule in `style.css` and the marker in `chat-backups.css`. Drop `tests/unit/dialogs/sillybunny-chat-dialogs.test.js`. |
-| Last reviewed | 2026-11-28, PR #1033 (the Window waits for the entity list sheet). |
+| Divergence reason | Upstream shows Chat History as a legacy popup with a fixed mobile size. SillyBunny moves the same nodes into the shared Window, so the list scrolls, and adds Selection Mode, which reports failed deletes once. Deleting a saved chat uses a Cancel-first destructive Alert. |
+| Target seam | `public/scripts/sillybunny-chat-dialogs.js` (`openChatHistoryDialog`); `public/scripts/sillybunny-chat-history-selection.js`; `public/scripts/sillybunny-editor/dialog.js`. |
+| Adapter shape | The Chat History nodes move into the shared Window, frame-search changes go to the existing input handler, and every source node is restored on close. The wrapper keeps its legacy display state. Each row is a shared entity row with one menu (Select, Rename, Export, Delete) that clicks the hidden upstream action nodes in `.sb-chat-history-legacy-actions`. `openChatHistoryDialog()` is async, waits for the entity list sheet and the Selection Mode module, and takes `select` from the `selectChats` data of the `#option_select_chat` click; a failed load still opens the Window. Selection Mode passes `toastFailure: false` to `deleteGroupChatByName()`, which then shows no toast for a refused delete. `.PastChat_cross` uses a Cancel-first destructive Alert. |
+| Protecting tests | `tests/unit/dialogs/sillybunny-chat-dialogs.test.js` (including the sheet wait); `tests/unit/lists/sillybunny-chat-history-selection.test.js`; `tests/unit/lists/sillybunny-chat-history-owner.test.js` (groups, a changed owner); `tests/unit/chat/group-chats-failure-guards.test.js` (`toastFailure`); `tests/e2e/lists/chat-history-selection.e2e.js`; `tests/e2e/dialogs/sillybunny-overlays.e2e.js` (rows, menu, fills); `tests/e2e/mobile/mobile-shell-smoke.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/e2e/dialogs/popup-scroll.e2e.js`; `tests/unit/data/chat-backups.test.js`. |
+| Validation | 2026-12-20: lint, the unit tests above, and the Chat History selection and overlays e2e specs in Chromium. |
+| Rollback path | In `script.js`, remove the `openChatHistoryDialog` import and call and restore the upstream popup flow; put the `Popup` confirmation back in the `.PastChat_cross` handler in place of `openAlert()`. Restore the `#select_chat_popup` sizing in `mobile-styles.css` and `popup-safari-fix.css`. Delete the `.sb-chat-history-compat-open` rule in `style.css` and the marker in `chat-backups.css`. Drop `toastFailure`. |
+| Last reviewed | 2026-12-20, PR #1181 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### Bulk Tag Editor Dialog
@@ -653,30 +653,75 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/preset-manager.js` [master settings import/export, preset deletion]; `public/scripts/world-info.js` [embedded lorebook import, sorting, assignment]; `public/scripts/personas.js` [persona lorebook assignment]; `public/script.js` [character lorebook dialog]. Templates and `index.html` are unchanged. |
-| Area | Preset import, export and deletion; lorebook import, sorting and assignment. |
+| File | `public/scripts/preset-manager.js` [master settings import/export]; `public/scripts/world-info.js` [embedded lorebook import, sorting, assignment]; `public/scripts/personas.js` [persona lorebook assignment]; `public/script.js` [character lorebook dialog]; `public/index.html` [two hunks: the `data-preset-manager-delete-all` buttons of the Chat Completion and Text Completion preset rows are removed, because Manage Presets deletes in bulk, and the markers that give the Chat Completion select an accessible name and put the class order of the other preset buttons on the Text Completion delete button]. Templates are unchanged. |
+| Area | Master settings import and export; lorebook import, sorting and assignment. |
 | Divergence reason | Upstream shows these choices as popups with raw checkboxes and selects. SillyBunny builds shared rows from the same controls, with Select All only for long lists, so they fit phones while writes and persistence stay upstream. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js` (`presetChoicesOptions`, `embeddedLorebookOptions`, `lorebookSortingOptions`, `lorebookSelectOptions`). |
-| Adapter shape | Callers load `preset-lorebook-dialogs.js` lazily on open and spread its options into Popup. Native choices prepare before Popup construction; Select All shows above five candidates and is excluded from preset results. Sorting inputs move in `onOpening` without changing `inputResults`. Lorebook selects mirror; desktop Select2 stays. Final preset deletion defaults to Cancel. `script.js` binds the two select handlers in `onOpening` and sets up Select2 in `onOpen`; the row hides its container. Writes, sorting, imports and persistence stay upstream. A failed load goes through `importOrReport()` and the dialog does not open. |
+| Adapter shape | Callers load `preset-lorebook-dialogs.js` lazily on open and spread its options into Popup. Native choices prepare before Popup construction; Select All shows above five candidates and is excluded from preset results. Sorting inputs move in `onOpening` without changing `inputResults`. Lorebook selects mirror; desktop Select2 stays. `script.js` binds the two select handlers in `onOpening` and sets up Select2 in `onOpen`; the row hides its container. Writes, sorting, imports and persistence stay upstream. A failed load goes through `importOrReport()` and the dialog does not open. |
 | Protecting tests | `tests/unit/dialogs/preset-lorebook-dialogs.test.js`; `tests/unit/editors/sillybunny-editor-rows.test.js`; `tests/unit/dialogs/popup-contract.test.js`; `tests/e2e/dialogs/preset-lorebook-dialogs.e2e.js`; `tests/e2e/editors/world-info-sorting.e2e.js`; `tests/e2e/editors/world-info-editor.e2e.js`; `tests/e2e/editors/persona-editor.e2e.js`; `tests/e2e/dialogs/popup-opening-listeners.e2e.js`; `tests/e2e/dialogs/dialog-opening-layout.e2e.js`; `tests/e2e/dialogs/utility-dialog-first-paint.e2e.js`. |
-| Validation | 2026-11-04: `tests/e2e/dialogs/preset-lorebook-dialogs.e2e.js` and the preset and lorebook checks of `tests/e2e/dialogs/dialog-opening-layout.e2e.js` in Chromium at 1440×900 and 390×844. |
-| Rollback path | Remove the `presetChoicesOptions()` spread in `preset-manager.js`, the `embeddedLorebookOptions()` and `lorebookSortingOptions()` calls in `world-info.js`, and the `lorebookSelectOptions()` calls in `script.js`, `personas.js` and `world-info.js`. Remove the Cancel default on final preset deletion. Drop `tests/unit/dialogs/preset-lorebook-dialogs.test.js` and `tests/e2e/dialogs/preset-lorebook-dialogs.e2e.js`. |
-| Last reviewed | 2026-12-16, staging merge (lazy load, `onOpening` handlers). |
+| Validation | 2026-12-16: `tests/unit/dialogs/preset-lorebook-dialogs.test.js`, `tests/e2e/dialogs/preset-lorebook-dialogs.e2e.js` in Chromium at 1440×900 and 390×844. |
+| Rollback path | Remove the `presetChoicesOptions()` spread in `preset-manager.js`, the `embeddedLorebookOptions()` and `lorebookSortingOptions()` calls in `world-info.js`, and the `lorebookSelectOptions()` calls in `script.js`, `personas.js` and `world-info.js`. Drop the accessible name, the class order and their markers in `index.html`. Drop `tests/unit/dialogs/preset-lorebook-dialogs.test.js` and `tests/e2e/dialogs/preset-lorebook-dialogs.e2e.js`. |
+| Last reviewed | 2026-12-20, review of bulk management. |
+| Owner | UI overhaul integrator. |
+
+### Preset manager - the list changes after the server has answered
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/preset-manager.js` [`deletePreset()`]. |
+| Area | Deleting a preset, with its own Delete or in Manage Presets. |
+| Divergence reason | Upstream's `deletePreset()` changes the list before the server answers, so a refused delete hides a preset that still exists. For a name that the list does not hold, its `splice(-1)` drops the last preset from memory, and the next save of that preset writes the values of another one. |
+| Target seam | None: the method belongs to upstream's `PresetManager`. The batch loop of Manage Presets is in `public/scripts/sillybunny-manage/adapters/presets.js`. |
+| Adapter shape | `deletePreset()` returns `false` for a name that the list does not hold, sends the request first, and changes the option, the entry and the choice only after the server has deleted the file. Manage Presets calls it once for each name. |
+| Protecting tests | `tests/unit/editors/preset-manager-delete.test.js`; `tests/unit/editors/sillybunny-manage-presets.test.js`; `tests/e2e/editors/preset-manage.e2e.js`. |
+| Validation | 2026-12-20: `tests/unit/editors/preset-manager-delete.test.js`, `tests/unit/editors/sillybunny-manage-presets.test.js`, `tests/unit/ci/upstream-markers.test.js`; `tests/e2e/editors/preset-manage.e2e.js` in Chromium at 1440×900 and 390×844. |
+| Rollback path | Restore upstream's `deletePreset()`. Manage Presets must then call it without a name for the chosen preset, because upstream's call with a name moves the select on without a change event. Drop `tests/unit/editors/preset-manager-delete.test.js`. |
+| Last reviewed | 2026-12-20, review of bulk management. |
+| Owner | UI overhaul integrator. |
+
+### Regex scripts and presets - Selection Mode and Manage Regex Presets
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/regex/index.js` [`armRegexSelection` import and call in `init()`; `sb:regex-scripts-rendered` dispatch in `loadRegexScripts()`; counted bulk delete confirm; `sb:regex-presets-changed` listener in `init()`]; `public/scripts/extensions/regex/dropdown.html` [`#regex_presets` Manage marks]; `public/scripts/extensions/regex/style.css` [hidden Bulk Edit label, sticky header]; `public/scripts/extensions/regex/engine.js` [`sb:regex-scripts-saved` event in `saveScriptsByType()`] |
+| Area | Regex script lists, their bulk actions, and the Regex Presets drop-down. |
+| Divergence reason | Upstream's Bulk Edit shows checkboxes and a row of buttons, and its bulk delete asks without a count. Presets are deleted one at a time. SillyBunny gives the script lists the shared Selection Mode and the presets a Manage window, and runs upstream's handlers for every action. |
+| Target seam | `public/scripts/extensions/regex/sillybunny-selection.js` (Selection Mode); `armRegexSelection` in `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`; `public/scripts/sillybunny-manage/adapters/regex-presets.js` (Manage window adapter). |
+| Adapter shape | `init()` calls `armRegexSelection()` after the template is drawn: the Bulk Edit label is hidden, not removed, and its checkboxes and `#bulk_*` buttons stay. An action marks the hidden checkboxes and runs the button's handler. `loadRegexScripts()` dispatches `sb:regex-scripts-rendered` last, and `saveScriptsByType()` dispatches `sb:regex-scripts-saved` after a save, so a failed action can go back to the saved lists. The bulk delete confirms through `confirmDestructiveAction` with a counted text. A listener in `init()` redraws the select after `sb:regex-presets-changed` and applies a preset that took the selection. `#regex_presets` carries `data-sb-manage`, `data-sb-manage-label` and its `data-i18n` key. |
+| Protecting tests | `tests/e2e/extensions/regex-selection.e2e.js` (mode, actions, presets window); `tests/unit/extensions/sillybunny-regex-selection.test.js`; `tests/unit/extensions/regex-scripts-saved-event.test.js`; `tests/unit/extensions/sillybunny-manage-regex-presets.test.js`; `tests/unit/dialogs/confirm-verbs.test.js`; `tests/unit/ci/upstream-markers.test.js`; `tests/audit/settings-inventory.e2e.js` (`extension:regex_container`). |
+| Validation | 2026-12-20: `tests/e2e/extensions/regex-selection.e2e.js` and the three `tests/unit/extensions` suites above, Chromium at 1440×900 and 390×844. |
+| Rollback path | Remove the marked import, call, event dispatch, listener and counted confirm in `regex/index.js`, the event in `engine.js`, the Manage marks in `dropdown.html` and the marked rules in `style.css`. The Bulk Edit label returns by removing its `hidden` attribute. Delete `sillybunny-selection.js` and `regex-presets.js`. |
+| Last reviewed | 2026-12-20, PR #1181 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js` and `style.css` - profile dialog rows
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/connection-manager/index.js` [`profileDialogOptions`, `adaptProfileDeletion`, `adaptProfileFolders`, `adaptProfileDetails` calls; tier, title, `defaultResult` options]; `public/scripts/extensions/connection-manager/style.css` [marked rules that scope adapter content]. Templates are unchanged. |
-| Area | Connection profile create, delete, folder and detail dialogs. |
-| Divergence reason | Upstream shows these popups with raw checkboxes and lists that overflow on phones. SillyBunny builds shared rows from the same template nodes, so they scroll and fit phones, and final deletions default to Cancel. |
+| File | `public/scripts/extensions/connection-manager/index.js` [`profileDialogOptions`, `adaptProfileFolders`, `adaptProfileDetails` calls; tier, title, `defaultResult` options]; `public/scripts/extensions/connection-manager/style.css` [marked rules that scope adapter content]. Templates are unchanged. |
+| Area | Connection profile create, edit, folder and detail dialogs. |
+| Divergence reason | Upstream shows these popups with raw checkboxes and lists that overflow on phones. SillyBunny builds shared rows from the same template nodes, so they scroll and fit phones. |
 | Target seam | `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; shared row and Popup-frame modules. |
-| Adapter shape | Template rows are prepared before Popup construction; tier, title, `defaultResult` and lifecycle options are forwarded. Final deletions default to Cancel and mark the affirmative destructive in `onOpening`. Save and Update stays a neutral footer response. Exclusion events, folder-item ancestry, profile saving and results stay upstream. Row IDs are released on refresh and close. |
+| Adapter shape | Template rows are prepared before Popup construction; tier, title, `defaultResult` and lifecycle options are forwarded. Save and Update stays a neutral footer response. Exclusion events, folder-item ancestry, profile saving and results stay upstream. Row IDs are released on refresh and close. |
 | Protecting tests | `tests/unit/connections/connection-manager-dialogs.test.js`; `tests/unit/editors/sillybunny-editor-rows.test.js`; `tests/e2e/connections/connection-manager-dialogs.e2e.js`; `tests/e2e/connections/connection-profile-change-notice.e2e.js`; `tests/e2e/connections/sillybunny-connections-layout.e2e.js`; `tests/e2e/dialogs/popup-scroll.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/e2e/dialogs/utility-dialog-first-paint.e2e.js`; `tests/e2e/dialogs/destructive-first-paint.e2e.js`. |
 | Validation | Root lint, full Jest, frontend budgets, Chromium e2e at desktop, portrait and landscape sizes. |
-| Rollback path | In `index.js`, remove the imports and calls of the four adapter functions and the tier, title and `defaultResult` options that go with them. Delete the marked rules in `style.css`. Saved profiles are not touched. Drop `tests/unit/connections/connection-manager-dialogs.test.js` and `tests/e2e/connections/connection-manager-dialogs.e2e.js`. |
+| Rollback path | In `index.js`, remove the imports and calls of the three adapter functions and the tier, title and `defaultResult` options that go with them. Delete the marked rules in `style.css`. Saved profiles are not touched. Drop `tests/unit/connections/connection-manager-dialogs.test.js` and `tests/e2e/connections/connection-manager-dialogs.e2e.js`. |
 | Last reviewed | 2026-11-05, PR #870. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js` and `settings.html` - the Manage window for connection profiles
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`moveProfileToFolder()` exported; `sb:connection-profiles-changed` listener in `init()`; the Delete All picker, function and handler removed]; `public/scripts/extensions/connection-manager/settings.html` [the `#delete_all_connection_profiles` button removed]. |
+| Area | Deleting and moving several connection profiles. |
+| Divergence reason | Several profiles are deleted and moved in the shared Manage window, not in a picker of checkboxes, so SillyBunny drops Delete All. The window changes the saved profiles from outside the extension and needs the drop-down and details to redraw. |
+| Target seam | `public/scripts/sillybunny-manage/adapters/connection-profiles.js` (Delete, Move to Folder, Open). |
+| Adapter shape | `index.js` exports `moveProfileToFolder()` unchanged. A document listener in `init()` redraws the profile select, the details and the buttons, and emits `CONNECTION_PROFILE_LOADED(NONE)` when the event says the selected profile was cleared. Delete All has no button, handler or function. |
+| Protecting tests | `tests/unit/connections/connection-manager-profile-races.test.js` (the listener); `tests/unit/connections/sillybunny-manage-connection-profiles.test.js`; `tests/e2e/chat/profile-qr-manage.e2e.js`; `tests/e2e/connections/sillybunny-connections-layout.e2e.js`. |
+| Validation | 2026-12-16: the four tests above, root lint, `tests/unit/ci/upstream-markers.test.js`. |
+| Rollback path | Remove the `export` of `moveProfileToFolder()` and the listener. Remove `adapters/connection-profiles.js` and the Manage item of the profile drop-down with them, because both need the two hunks. |
+| Last reviewed | 2026-12-16, bulk management (`bm/step6-profiles-qr`). |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/popup.js` and `public/css/popup.css` - shared dialog frame hook
@@ -4328,14 +4373,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/connection-manager/index.js` [`escapeHtml` import; `selectConnectionProfilesForDeletion()`; `deleteConnectionProfile()`; `deleteAllConnectionProfiles()`; `deleteButton`; `deleteAllButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`] |
+| File | `public/scripts/extensions/connection-manager/index.js` [`deleteConnectionProfile()`; `deleteButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`] |
 | Area | Connection Manager profile switching, Reload cancellation, delete events, and `/profile-genstream` fallback. |
-| Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, delete handlers emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, `/profile-genstream` fallback dropped `signal` and `onStop`, and profile deletion HTML escaping duplicated `utils.js`. |
+| Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, the delete handler emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, and `/profile-genstream` fallback dropped `signal` and `onStop`. |
 | Target seam | `public/scripts/extensions/connection-manager/profile-dirty-state.js`; `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; `public/scripts/utils.js`. |
-| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from delete helpers so events emit only when the active profile was removed, forward `signal` to the `/profile-genstream` fallback request and `onStop` to the display of its result, and reuse shared `escapeHtml` from `utils.js`. |
+| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from the delete helper so events emit only when the active profile was removed, forward `signal` to the `/profile-genstream` fallback request and `onStop` to the display of its result. |
 | Protecting tests | `tests/unit/connections/connection-manager-dialog-cleanup.test.js`; `tests/unit/connections/connection-manager-profile-races.test.js`; `tests/unit/connections/connection-profile-kept-values-apply.test.js`; `tests/unit/connections/connection-profile-dirty-state-reads.test.js`; `tests/unit/connections/connection-profile-change-notice-reporting.test.js`; `tests/unit/connections/connection-manager-dialogs.test.js`; `tests/unit/server/startup-module-graph.test.js`. |
 | Validation | 2026-12-19 (comments only): root lint; `npm run check:frontend-budgets`; `connection-manager-profile-races` and `connection-manager-dialogs` unit tests. |
-| Rollback path | Revert the marked `// SillyBunny:` blocks in `public/scripts/extensions/connection-manager/index.js` and restore local `escapeAttr`. No saved profile format changes. |
+| Rollback path | Revert the marked `// SillyBunny:` blocks in `public/scripts/extensions/connection-manager/index.js`. No saved profile format changes. |
 | Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Built-in extensions and UI overhaul integrator. |
 

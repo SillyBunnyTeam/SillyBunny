@@ -32,6 +32,7 @@ import { avoidsAutoTextFocus, focusAutoTarget, focusForTyping } from './touch-fo
  *   not move under the pointer.
  * @returns {{ toggle: (show?: boolean) => void, open: (options?: { focus?: boolean, animate?: boolean }) => void,
  *   close: (options?: { focus?: boolean, animate?: boolean }) => void, clear: () => void,
+ *   suspend: () => void, resume: () => void,
  *   setQuery: (value: string, options?: { notify?: boolean }) => void, report: (shown: number, total: number) => void,
  *   readonly query: string, readonly isOpen: boolean, destroy: () => void }}
  */
@@ -52,6 +53,8 @@ export function createListSearch({
     filters = null,
 }) {
     let query = input.value ?? '';
+    /** @type {{ reopen: boolean }|null} Set while `suspend()` holds the field shut. */
+    let suspended = null;
     let timer = 0;
     let savedScroll = null;
     let lastReport = '';
@@ -107,6 +110,10 @@ export function createListSearch({
     }
 
     function open({ focus = true, animate = true, typing = false } = {}) {
+        if (suspended) {
+            suspended.reopen = true;
+            return;
+        }
         if (!field.hidden) {
             if (focus) focusField(typing);
             return;
@@ -128,8 +135,7 @@ export function createListSearch({
         if (focus) focusField(typing);
     }
 
-    function close({ focus = true, animate = true } = {}) {
-        if (field.hidden) return;
+    function hideField(animate) {
         stopMotion(field);
         const height = animate ? revealedHeight() : '0px';
         field.inert = true;
@@ -142,11 +148,32 @@ export function createListSearch({
         };
         if (!animate || prefersReducedMotion()) finish();
         else animateOut(field, [{ height, marginBlock: '0px', opacity: 1 }, { height: '0px', marginBlock: '0px', opacity: 0 }], finish, { duration: MOTION_SLOW });
+    }
+
+    function close({ focus = true, animate = true } = {}) {
+        if (field.hidden) return;
+        hideField(animate);
         clearTimeout(timer);
         input.value = '';
         emit('');
         filters?.reset();
         if (focus) trigger?.focus({ preventScroll: true });
+    }
+
+    /**
+     * Hides the field and leaves its query and its filters in force, for a selection mode whose header takes its place. Until
+     * `resume()` shows it again as it was, `open()` only asks for it to show then.
+     */
+    function suspend() {
+        if (suspended) return;
+        suspended = { reopen: !field.hidden };
+        if (suspended.reopen) hideField(true);
+    }
+
+    function resume() {
+        const reopen = suspended?.reopen;
+        suspended = null;
+        if (reopen) open({ focus: false });
     }
 
     function toggle(show = field.hidden) {
@@ -310,6 +337,8 @@ export function createListSearch({
         open,
         close,
         clear,
+        suspend,
+        resume,
         setQuery,
         report,
         get query() { return query; },

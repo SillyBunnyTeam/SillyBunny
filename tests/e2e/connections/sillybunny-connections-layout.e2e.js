@@ -17,7 +17,7 @@ const PROFILE_MARKUP = '<div class="wide100p"><div><h3>Connection Profile</h3>'
     + '<button id="reload_connection_profile"></button><button id="create_connection_profile"></button>'
     + '<button id="edit_connection_profile"></button><button id="view_connection_profile"></button>'
     + '<button id="toggle_profile_favorite"></button><button id="manage_profile_folders"></button>'
-    + '<button id="delete_connection_profile"></button><button id="delete_all_connection_profiles"></button></div>'
+    + '<button id="delete_connection_profile"></button></div>'
     + '</div></div>';
 
 async function mountConnections(page, { pickerPlaceholders = false, fullWidthTitleColon = false, nestedMirrors = false } = {}) {
@@ -709,7 +709,6 @@ test.describe('profile menu', () => {
         ['toggle_profile_favorite', 'Favorite'],
         ['manage_profile_folders', 'Manage Folders…'],
         ['delete_connection_profile', 'Delete…'],
-        ['delete_all_connection_profiles', 'Delete All…'],
     ];
 
     test('profile, backend and provider dropdown owners close on their second click', async ({ page }, testInfo) => {

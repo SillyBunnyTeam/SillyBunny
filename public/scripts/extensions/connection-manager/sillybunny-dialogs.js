@@ -101,19 +101,6 @@ export function profileDialogOptions(root, { edit = false } = {}) {
     };
 }
 
-export function adaptProfileDeletion(root) {
-    const description = root.firstElementChild;
-    const group = createProfileChoices(root, { subtitle: description.textContent.trim() });
-    root.className = 'sb-connection-dialog-content';
-    root.replaceChildren(group.section);
-    return {
-        tier: 'dialog',
-        title: t`Delete Selected Connection Profiles?`,
-        onOpening(popup) { popup.okButton.classList.add('is-destructive'); },
-        onClose() { releaseRowIds(root); },
-    };
-}
-
 export function adaptProfileFolders(root) {
     const note = root.querySelector('small');
     const folders = [...root.querySelectorAll('.folder-item')].map(item => {

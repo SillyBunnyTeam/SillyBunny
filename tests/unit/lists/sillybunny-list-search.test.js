@@ -349,6 +349,66 @@ describe('createListSearch', () => {
         expect(search.query).toBe('x');
     });
 
+    describe('suspend() and resume(), for a selection mode that takes the place of the header', () => {
+        test('the field hides with its text, its query and its filters in force, and shows again as it was', () => {
+            const reset = jest.fn();
+            const { search, field, input, trigger, onChange } = makeSearch({ filters: { active: () => true, reset } });
+            search.open({ focus: false });
+            typeQuery(input, 'ann');
+            onChange.mockClear();
+
+            search.suspend();
+            expect([field.hidden, field.inert, field.getAttribute('aria-hidden'), search.isOpen]).toEqual([true, true, 'true', false]);
+            expect([search.query, input.value]).toEqual(['ann', 'ann']);
+            expect(onChange).not.toHaveBeenCalled();
+            expect(reset).not.toHaveBeenCalled();
+            expect(document.activeElement).not.toBe(trigger);
+
+            search.resume();
+            expect([field.hidden, field.inert, search.isOpen, search.query]).toEqual([false, false, true, 'ann']);
+            expect(document.activeElement).not.toBe(input);
+            expect(onChange).not.toHaveBeenCalled();
+        });
+
+        test('text that still waits for its debounce comes into force while the field is hidden', () => {
+            jest.useFakeTimers();
+            const { search, input, onChange } = makeSearch({ debounce: 300 });
+            search.open();
+            typeQuery(input, 'ann');
+
+            search.suspend();
+            jest.advanceTimersByTime(300);
+
+            expect(onChange).toHaveBeenCalledWith('ann');
+            expect(search.query).toBe('ann');
+        });
+
+        test('open() shows nothing meanwhile, and the field shows when the mode ends', () => {
+            const { search, field } = makeSearch();
+            search.suspend();
+            search.setQuery('ann', { notify: false });
+
+            search.open();
+            expect(field.hidden).toBe(true);
+
+            search.resume();
+            expect([field.hidden, search.query]).toEqual([false, 'ann']);
+        });
+
+        test.each([[false], [true]])('a second call of either changes nothing, with the field open: %s', (open) => {
+            const { search, field } = makeSearch();
+            if (open) search.open();
+
+            search.suspend();
+            search.suspend();
+            expect(field.hidden).toBe(true);
+            search.resume();
+            search.resume();
+
+            expect(field.hidden).toBe(!open);
+        });
+    });
+
     test('scroll restore waits for the render that reports after clearing', () => {
         const { search, input, scroller } = makeSearch();
         scroller.scrollTop = 120;

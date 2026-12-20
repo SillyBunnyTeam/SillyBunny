@@ -106,7 +106,6 @@ function buildUpstreamDom() {
                 <button id="toggle_profile_favorite" aria-pressed="true"><i class="fa-solid fa-star"></i></button>
                 <button id="manage_profile_folders"><i class="fa-solid fa-folder"></i></button>
                 <button id="delete_connection_profile"><i class="fa-solid fa-trash"></i></button>
-                <button id="delete_all_connection_profiles"><i class="fa-solid fa-dumpster"></i></button>
             </div>
             <div id="openai_api">
                 <h4>Chat Completion Source</h4>
@@ -276,14 +275,23 @@ describe('SillyBunny Connections panel', () => {
         expect(labels).not.toContain('Update');
         expect(labels).toContain('View Details');
         expect(labels).toContain('Manage Folders…');
-        expect(labels).toContain('Delete All…');
+        expect(labels).not.toContain('Delete All…');
         expect(items.find(item => item.label === 'Favorite').checked).toBe(true);
-        expect(items.find(item => item.label === 'Delete All…').danger).toBe(true);
+        expect(items.find(item => item.label === 'Delete…').danger).toBe(true);
 
         const viewSpy = jest.fn();
         document.getElementById('view_connection_profile').addEventListener('click', viewSpy);
         items.find(item => item.label === 'View Details').onSelect();
         expect(viewSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('the profile menu offers no Delete All, also where a page still has its button', () => {
+        const { panel } = mountPanel('openai');
+        activePanel = panel;
+        document.getElementById('delete_connection_profile').insertAdjacentHTML('afterend', '<button id="delete_all_connection_profiles"></button>');
+        panel.column.querySelector('[data-sb-editor-field="connection-profile"] .ds-select-row__menu').click();
+        const items = openActionMenuMock.mock.calls[0][0].sections.flatMap(section => section.items);
+        expect(items.filter(item => item.danger).map(item => item.label)).toEqual(['Delete…']);
     });
 
     describe('unsaved-changes mark on the profile row', () => {
@@ -482,6 +490,14 @@ describe('SillyBunny Connections panel', () => {
             const [none] = document.getElementById('connection_profiles').options;
             expect(none.value).toBe('');
             expect(none.textContent).toBe('<None>');
+        });
+
+        test('the picker ends with Manage Profiles, which replaced Delete All', () => {
+            const { panel } = mountPanel('openai');
+            activePanel = panel;
+            panel.column.querySelector('.ds-profile-row .ds-select-row__trigger').click();
+            const footer = [...document.querySelectorAll('.sb-picker__footer-item')].map(item => item.textContent.trim());
+            expect(footer).toEqual(['Manage Profiles']);
         });
 
         test('the picker search finds None, and a profile name still finds the profile', async () => {

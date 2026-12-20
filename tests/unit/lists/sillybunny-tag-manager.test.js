@@ -650,6 +650,20 @@ describe('tag manager selection mode', () => {
         expect(manager.root.dataset.selectionMode).toBe('false');
     });
 
+    test('Show More keeps every tag that Select All took, also those that are not drawn yet', async () => {
+        state.tags = Array.from({ length: 160 }, (_, index) => ({ id: `t${index}`, name: `Tag ${index}`, sort_order: index }));
+        mount();
+        await enter();
+        const title = () => manager.root.querySelector('.sb-dialog__selection-title').textContent;
+        manager.root.querySelector('.sb-dialog__selection-select-all').click();
+        expect(title()).toBe('160 selected');
+
+        manager.root.querySelector('.sb-list-show-more__button').click();
+        await settle();
+
+        expect(title()).toBe('160 selected');
+    });
+
     test('declining the confirmation deletes nothing and keeps the selection', async () => {
         mount();
         await enter();

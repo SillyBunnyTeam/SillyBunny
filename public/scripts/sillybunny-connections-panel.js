@@ -361,7 +361,6 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             ['toggle_profile_favorite', t`Favorite`],
             ['manage_profile_folders', t`Manage Folders…`],
             ['delete_connection_profile', t`Delete…`],
-            ['delete_all_connection_profiles', t`Delete All…`],
         ];
         const findAction = id => document.getElementById(id);
         const item = ([id, label]) => {
@@ -423,6 +422,7 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             noneLabel: t`None`,
             mapItem: item => (item.value === '' ? { ...item, label: t`None` } : undefined),
             menuLabel: t`Profile Menu`,
+            manage: { id: 'connection-profiles', label: t`Manage Profiles` },
             suffix: spinner ? [spinner] : [],
             // Only a pick of another saved profile asks. Picking the already-selected profile drops the pick so the row does not dispatch `change` and reload over unsaved edits; `<None>` keeps the live settings.
             confirmPick: next => next !== profileSelect.value && (next === '' || confirmProfileSwitch(next)),

@@ -157,7 +157,7 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
         expect(loaded).toEqual(['<None>']);
     });
 
-    test('deleteButton and deleteAllButton emit LOADED(NONE) only when confirmed and the active profile was cleared', async () => {
+    test('deleteButton emits LOADED(NONE) only when confirmed and the active profile was cleared', async () => {
         const { eventSource, event_types, mocks, state } = await importConnectionManagerModule({
             extension_settings: {
                 disabledExtensions: [],
@@ -178,19 +178,6 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
         expect(loaded).toEqual([]);
         expect(state.extension_settings.connectionManager.profiles).toHaveLength(2);
 
-        mocks.Popup.mockImplementationOnce(function (content) {
-            this.show = jest.fn(async () => {
-                content.find('input[value="p2"]').prop('checked', true);
-                return 1;
-            });
-        });
-        mocks.Popup.show.confirm.mockResolvedValueOnce(1);
-        document.getElementById('delete_all_connection_profiles').click();
-        await settle();
-        expect(state.extension_settings.connectionManager.profiles.map(p => p.id)).toEqual(['p1']);
-        expect(state.extension_settings.connectionManager.selectedProfile).toBe('p1');
-        expect(loaded).toEqual([]);
-
         mocks.Popup.show.confirm.mockResolvedValueOnce(1);
         document.getElementById('delete_connection_profile').click();
         await settle();
@@ -198,7 +185,63 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
         expect(loaded).toEqual(['<None>']);
     });
 
-    test('/profile-genstream fallback forwards abort signal and onStop handler, and deletion markup uses shared escapeHtml', async () => {
+    test('a profiles-changed announcement redraws the drop-down and emits LOADED(NONE) only when the active profile was cleared', async () => {
+        const { eventSource, event_types, state } = await importConnectionManagerModule({
+            extension_settings: {
+                disabledExtensions: [],
+                connectionManager: {
+                    selectedProfile: 'p1',
+                    profiles: [makeProfile('p1', 'Alpha'), makeProfile('p2', 'Beta')],
+                    folders: [],
+                    favorites: [],
+                },
+            },
+        });
+        const loaded = [];
+        eventSource.on(event_types.CONNECTION_PROFILE_LOADED, name => loaded.push(name));
+        const settings = state.extension_settings.connectionManager;
+        const values = () => [...document.getElementById('connection_profiles').options].map(option => option.value);
+        expect(values()).toEqual(['', 'p1', 'p2']);
+
+        // What the Manage window leaves behind after it deletes the profile that is not in use.
+        settings.profiles = settings.profiles.filter(profile => profile.id !== 'p2');
+        document.dispatchEvent(new CustomEvent('sb:connection-profiles-changed', { detail: { clearedSelected: false } }));
+        await settle();
+        expect(values()).toEqual(['', 'p1']);
+        expect(loaded).toEqual([]);
+
+        // And after it deletes the profile in use.
+        settings.profiles = [];
+        settings.selectedProfile = null;
+        document.dispatchEvent(new CustomEvent('sb:connection-profiles-changed', { detail: { clearedSelected: true } }));
+        await settle();
+        expect(values()).toEqual(['']);
+        expect(loaded).toEqual(['<None>']);
+    });
+
+    test('lends moveProfileToFolder() to the Manage window, with the checks of the Edit dialog', async () => {
+        const { connectionManager, state, mocks } = await importConnectionManagerModule({
+            extension_settings: {
+                disabledExtensions: [],
+                connectionManager: {
+                    selectedProfile: null,
+                    profiles: [makeProfile('p1', 'Alpha')],
+                    folders: [{ id: 'f1', name: 'North', sortOrder: 1 }],
+                    favorites: [],
+                },
+            },
+        });
+        const folderOf = () => state.extension_settings.connectionManager.profiles[0].folderId;
+        expect(connectionManager.moveProfileToFolder('p1', 'f1')).toBe(true);
+        expect(folderOf()).toBe('f1');
+        expect(connectionManager.moveProfileToFolder('p1', 'gone')).toBe(false);
+        expect(folderOf()).toBe('f1');
+        expect(mocks.toastr.error).toHaveBeenCalledTimes(1);
+        expect(connectionManager.moveProfileToFolder('p1', null)).toBe(true);
+        expect(folderOf()).toBeNull();
+    });
+
+    test('/profile-genstream fallback forwards abort signal and onStop handler', async () => {
         const displayShows = [];
         const displayMarkStopped = jest.fn();
         const sendCalls = [];
@@ -221,7 +264,7 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
             return Promise.resolve({ content: 'Fallback answer', reasoning: '' });
         });
 
-        const { addedCommands, mocks, popupCalls } = await importConnectionManagerModule({
+        const { addedCommands, mocks } = await importConnectionManagerModule({
             extension_settings: {
                 disabledExtensions: [],
                 connectionManager: {
@@ -240,13 +283,6 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
                 getProfileServiceTier: jest.fn(() => ''),
             },
         });
-
-        document.getElementById('delete_all_connection_profiles').click();
-        await settle();
-        expect(popupCalls.length).toBeGreaterThan(0);
-        const spanText = popupCalls.at(-1).content.find('span').text();
-        expect(spanText).toBe('O\'Brien & "Friends" <1>');
-        expect(mocks.utils).toHaveProperty('escapeHtml');
 
         const result = await addedCommands.get('profile-genstream').callback({ stop: 'true' }, 'Hello');
         expect(result).toBe('Fallback answer');

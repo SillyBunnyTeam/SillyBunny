@@ -80,40 +80,6 @@ inEngines(() => {
             await expect.poll(() => state.settings.some(settings => settings.power_user.user_prompt_bias === 'Dialog prefix')).toBe(true);
         });
 
-        test(`Preset deletion focuses Cancel, ignores Return and deletes only selected values at ${size}`, async ({ page }) => {
-            const state = await bootPresetLorebookDialogs(page, viewport);
-            let popup = await openPresetLorebookDialog(page, 'delete');
-            await expectFrame(popup, viewport);
-            await expect(popup.locator('.popup-button-cancel')).toBeFocused();
-            await expect(popup.locator('.popup-button-ok')).toHaveClass(/is-destructive/);
-            await page.keyboard.press('Enter');
-            await expect(popup).toHaveCount(0);
-            expect(state.deleted).toHaveLength(0);
-            popup = await openPresetLorebookDialog(page, 'delete');
-            await popup.locator('[data-sb-select-all]').check();
-            await expect(popup.locator('input:checked:not([data-sb-select-all])')).toHaveCount(18);
-            await popup.locator('[data-sb-select-all]').uncheck();
-            await popup.locator('input[value="Preset 2"]').check();
-            await popup.locator('input[value="Preset 6"]').check();
-            await popup.locator('.popup-button-ok').click();
-            let confirm = page.locator('dialog.popup[open]').last();
-            await expect(confirm).toContainText('2 selected presets');
-            await expect(confirm.locator('.popup-button-cancel')).toBeFocused();
-            await expect(confirm.locator('.popup-button-ok')).toHaveClass(/is-destructive/);
-            await page.keyboard.press('Enter');
-            await expect(confirm).toHaveCount(0);
-            expect(state.deleted).toHaveLength(0);
-            popup = await openPresetLorebookDialog(page, 'delete');
-            await popup.locator('input[value="Preset 2"]').check();
-            await popup.locator('input[value="Preset 6"]').check();
-            await popup.locator('.popup-button-ok').click();
-            confirm = page.locator('dialog.popup[open]').last();
-            await expect(confirm).toContainText('2 selected presets');
-            await confirm.locator('.popup-button-ok').click();
-            await expect.poll(() => state.deleted.length).toBe(2);
-            expect(state.deleted.map(item => item.name)).toEqual(['Preset 2', 'Preset 6']);
-        });
-
         test(`Batch embedded import retains collision warnings, selection and auxiliary links at ${size}`, async ({ page }) => {
             const state = await bootPresetLorebookDialogs(page, viewport);
             const popup = await openPresetLorebookDialog(page, 'batch');

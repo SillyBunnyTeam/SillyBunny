@@ -92,7 +92,7 @@
     <!-- SillyBunny: the mobile surface stylesheet cache key tracks its fork-owned responsive rules. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=3d7ec1531e" media="(max-width: 768px)">
     <!-- SillyBunny: keep the Characters shell cache key aligned with its fork-owned stylesheet edits. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=27828bda1a">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=cd61fdcd95">
     <!-- SillyBunny: the rules that only the settings page needs. The link holds their place in the cascade, after the sheets above, and the settings page loads it when it first opens. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-settings.css?v=5be7c2d270" data-sb-media="all">
     <!-- SillyBunny: entity lists and tag filters load after startup; the group editor activates them on open. -->
@@ -289,14 +289,11 @@
                                             <div id="delete_oai_preset" class="margin0 menu_button menu_button_icon" title="Delete the preset" data-i18n="[title]Delete the preset">
                                                 <i class="fa-fw fa-solid fa-trash-can"></i>
                                             </div>
-                                            <!-- SillyBunny: capitalisation by DESIGN.md -->
-                                            <div data-preset-manager-delete-all="openai" class="margin0 menu_button menu_button_icon" title="Delete Presets in Bulk" data-i18n="[title]Delete Presets in Bulk">
-                                                <i class="fa-fw fa-solid fa-trash-arrow-up"></i>
-                                            </div>
                                         </div>
                                     </div>
 
                                     <div class="flex-container flexNoGap">
+                                        <!-- SillyBunny: an accessible name for the select. -->
                                         <select id="settings_preset_openai" class="flex1 text_pole" data-preset-manager-for="openai" aria-label="Chat Completion Preset" data-i18n="[aria-label]Chat Completion Preset">
                                             <option value="gui" data-i18n="Default">Default</option>
                                         </select>
@@ -391,12 +388,9 @@
                                             <div data-preset-manager-restore="textgenerationwebui" class="menu_button menu_button_icon" title="Restore current preset" data-i18n="[title]Restore current preset">
                                                 <i class="fa-fw fa-solid fa-recycle"></i>
                                             </div>
+                                            <!-- SillyBunny: the class order of the other preset buttons of this row. -->
                                             <div data-preset-manager-delete="textgenerationwebui" class="margin0 menu_button menu_button_icon" title="Delete the preset" data-i18n="[title]Delete the preset">
                                                 <i class="fa-fw fa-solid fa-trash-can"></i>
-                                            </div>
-                                            <!-- SillyBunny: capitalisation by DESIGN.md -->
-                                            <div data-preset-manager-delete-all="textgenerationwebui" class="margin0 menu_button menu_button_icon" title="Delete Presets in Bulk" data-i18n="[title]Delete Presets in Bulk">
-                                                <i class="fa-fw fa-solid fa-trash-arrow-up"></i>
                                             </div>
                                         </div>
                                     </div>
@@ -7871,32 +7865,6 @@
                         </button>
                         <button type="button" id="chat_tools_cancel" class="menu_button menu_button_icon displayNone" title="Cancel the Running Chat Tool" data-i18n="[title]Cancel the Running Chat Tool">
                             <span data-i18n="Cancel">Cancel</span>
-                        </button>
-                    </div>
-                    <div class="chat_management_group chat_cleanup_group" aria-label="Chat Cleanup Tools">
-                        <label class="chat_cleanup_field" for="chat_cleanup_age">
-                            <span data-i18n="Older Than">Older Than</span>
-                            <input type="number" id="chat_cleanup_age" class="text_pole" min="0" max="9999" step="1" value="90" inputmode="numeric">
-                        </label>
-                        <select id="chat_cleanup_unit" class="text_pole" aria-label="Cleanup Age Unit" data-i18n="[aria-label]Cleanup Age Unit">
-                            <option value="days" data-i18n="days">days</option>
-                            <option value="weeks" data-i18n="weeks">weeks</option>
-                            <option value="months" data-i18n="months">months</option>
-                        </select>
-                        <label class="chat_cleanup_field" for="chat_cleanup_keep">
-                            <!-- SillyBunny: capitalisation by DESIGN.md -->
-                            <span data-i18n="Keep Newest">Keep Newest</span>
-                            <input type="number" id="chat_cleanup_keep" class="text_pole" min="0" max="9999" step="1" value="25" inputmode="numeric">
-                        </label>
-                        <label class="checkbox_label chat_cleanup_checkbox" for="chat_cleanup_only_dated" title="Only Clean Timestamp-Named Chats" data-i18n="[title]Only Clean Timestamp-Named Chats">
-                            <input type="checkbox" id="chat_cleanup_only_dated" checked>
-                            <span data-i18n="Dated only">Dated only</span>
-                        </label>
-                        <button type="button" id="chat_cleanup_preview" class="menu_button menu_button_icon" title="Preview chats that match the cleanup settings" data-i18n="[title]Preview chats that match the cleanup settings">
-                            <span data-i18n="Preview">Preview</span>
-                        </button>
-                        <button type="button" id="chat_cleanup_run" class="menu_button menu_button_icon" title="Delete chats that match the cleanup settings" data-i18n="[title]Delete chats that match the cleanup settings">
-                            <span data-i18n="Clean">Clean</span>
                         </button>
                     </div>
                 </div>

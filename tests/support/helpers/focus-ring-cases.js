@@ -59,8 +59,6 @@ export const SEEDED = [
     { surface: 'status.home.offline', checks: [{ selector: 'button.sbHomeCardOpen', drawer: '.sbHomeCard', name: 'card' }] },
     // K-6: the group chat's text box draws its own accent ring, and its form draws none. The roleplay composer is in `focus-ring-composer.e2e.js`.
     { surface: 'chat.group.transcript', checks: [{ selector: '#send_textarea', name: 'send box' }] },
-    // K-6: a checkbox that is not a switch draws the outline ring alone (DESIGN.md, Focus Ring), without upstream's inset ring. The Summarize panel's is in `focus-ring-home-and-panels.e2e.js`.
-    { surface: 'list.regex-scripts', state: 'bulk-edit', checks: [{ selector: '.regex_bulk_checkbox', name: 'bulk checkbox' }] },
     // K-11
     { surface: 'dialog.dialog.quick-reply-transfer', checks: [{ selector: '.popup-button-custom', name: 'dialog button', viewports: ['390x844'] }] },
     // K-11: the tracker preview shows markup that a template wrote, whose summary carries a shadow of its own, so the ring is an outline.

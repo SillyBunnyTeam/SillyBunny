@@ -560,6 +560,18 @@ describe('group-chats.js fixes', () => {
         expect(groupChats.groups[0].chat_id).toBe('');
     });
 
+    test.each([
+        ['shows its toast', undefined, 1],
+        ['leaves the toast to a caller that reports several deletes at once', { toastFailure: false }, 0],
+    ])('a refused deleteGroupChatByName %s', async (_, options, toasts) => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const { groupChats } = await importGroupChatsModule({ fetch: jest.fn(async () => ({ ok: false, status: 500, statusText: 'Server Error' })) });
+        groupChats.groups.push({ id: 'g-toast', name: 'Toast Group', chat_id: 'chat-a', chats: ['chat-a', 'chat-b'], members: ['alice.png'] });
+        const toastError = jest.spyOn(globalThis.toastr, 'error').mockImplementation(() => {});
+        await expect(groupChats.deleteGroupChatByName('g-toast', 'chat-b', options)).resolves.toBe(false);
+        expect(toastError).toHaveBeenCalledTimes(toasts);
+    });
+
     test('deleteGroupChatByName keeps the local removal and emits the delete event when only the metadata save fails', async () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
         const fetchMock = jest.fn(async (url) => {

@@ -436,9 +436,10 @@
         {
             "filename": "SillyBunny Lexicon.json",
             "type": "world",
-            "version": 43,
-            "fingerprint": "4c985f3c03ed9d9e01248321701bfb75c9a4d2f79fb36fbba3bf2986d908bcca",
+            "version": 44,
+            "fingerprint": "bb7cabb6f20b595cb145117e05ab108462a161ba4be77f4841009bc0e8bf74da",
             "previousFingerprints": [
+                "4c985f3c03ed9d9e01248321701bfb75c9a4d2f79fb36fbba3bf2986d908bcca",
                 "4ba0bb5bbaa4db9bfea1a4ac64e9dd7a90287d8356424532c39eac55feee2f1d",
                 "cce239367785a896fa87295c17ac50b4a5ec701a2cbd1d842c43feb996784fc7",
                 "e4b96a7d4fa27130a0c91900f0e31720ef0d3d036593ff7428cf969e036c6fed",

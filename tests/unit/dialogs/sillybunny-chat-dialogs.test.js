@@ -6,7 +6,10 @@ const openDialog = jest.fn();
 jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: parts => parts.join('') }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/dialog.js', () => ({ openDialog }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu: jest.fn() }));
-const { openChatHistoryDialog, openMassDeleteChatDialog } = await import('../../../public/scripts/sillybunny-chat-dialogs.js');
+const createChatHistorySelection = jest.fn();
+jest.unstable_mockModule('../../../public/scripts/sillybunny-chat-history-selection.js', () => ({ createChatHistorySelection }));
+const chatDialogs = await import('../../../public/scripts/sillybunny-chat-dialogs.js');
+const { openChatHistoryDialog } = chatDialogs;
 const { openActionMenu } = await import('../../../public/scripts/sillybunny-action-menu.js');
 const { releaseRowIds } = await import('../../../public/scripts/sillybunny-editor/rows.js');
 
@@ -47,6 +50,7 @@ function createFrame(options) {
     };
     const frame = {
         options,
+        focusedWhenOpened: document.activeElement,
         root,
         page,
         header,
@@ -92,16 +96,6 @@ function historyMarkup() {
     search.placeholder = 'Search...';
     const close = document.createElement('button');
     close.id = 'select_chat_cross';
-    const datedLabel = document.createElement('label');
-    datedLabel.title = 'Dated only';
-    const datedText = document.createElement('span');
-    datedText.dataset.i18n = 'Dated only';
-    datedText.textContent = 'Dated only';
-    const dated = document.createElement('input');
-    dated.id = 'chat_cleanup_only_dated';
-    dated.type = 'checkbox';
-    dated.checked = true;
-    datedLabel.append(datedText, dated);
     const list = document.createElement('div');
     list.id = 'select_chat_div';
     const header = document.createElement('div');
@@ -126,41 +120,59 @@ function historyMarkup() {
         button.id = id;
         labelGroup.append(button);
     }
-    const cleanupGroup = document.createElement('div');
-    cleanupGroup.className = 'chat_cleanup_group';
-    cleanupGroup.setAttribute('aria-label', 'Chat Cleanup Tools');
-    for (const [id, value] of [['chat_cleanup_age', '90'], ['chat_cleanup_keep', '25']]) {
-        const input = document.createElement('input');
-        input.id = id;
-        input.type = 'number';
-        input.min = '0';
-        input.max = '9999';
-        input.step = '1';
-        input.value = value;
-        cleanupGroup.append(input);
-    }
-    const unit = document.createElement('select');
-    unit.id = 'chat_cleanup_unit';
-    unit.setAttribute('aria-label', 'Cleanup age unit');
-    unit.append(new Option('days', 'days'));
-    cleanupGroup.append(unit, datedLabel);
-    for (const id of ['chat_cleanup_preview', 'chat_cleanup_run']) {
-        const button = document.createElement('button');
-        button.id = id;
-        cleanupGroup.append(button);
-    }
-    management.append(labelGroup, cleanupGroup);
+    management.append(labelGroup);
     const status = document.createElement('div');
     status.id = 'chat_cleanup_status';
     status.setAttribute('aria-live', 'polite');
     popup.append(header, management, status, list);
     legacyHost.append(popup);
     document.body.append(legacyHost);
-    return { legacyHost, popup, heading, search, close, datedLabel, dated, list, management, labelGroup, cleanupGroup, status, newChat, importButton, backupsButton };
+    return { legacyHost, popup, heading, search, close, list, management, labelGroup, status, newChat, importButton, backupsButton };
 }
+
+/** What the lazy module hands back: the controller of the selection, with the parts that Chat History calls. */
+function createSelectionStub() {
+    const stub = {
+        selection: { isActive: false },
+        isBusy: false,
+        menuSection: jest.fn(() => ({ items: [{ label: 'Select' }, { label: 'Select Older Than…' }, { label: 'Keep Newest…' }] })),
+        rowMenuItem: jest.fn(() => ({ label: 'Select', onSelect: jest.fn() })),
+        start: jest.fn(),
+        sync: jest.fn(),
+        destroy: jest.fn(),
+    };
+    return stub;
+}
+
+function appendChatRow(list, name) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'select_chat_block_wrapper';
+    const block = document.createElement('div');
+    block.className = 'select_chat_block';
+    block.setAttribute('file_name', name);
+    for (const [className, text] of [['select_chat_block_filename', name], ['select_chat_info', ''], ['select_chat_block_mes', 'Hello']]) {
+        const node = document.createElement('span');
+        node.className = className;
+        node.textContent = text;
+        block.append(node);
+    }
+    for (const className of ['renameChatButton', 'PastChat_cross', 'exportRawChatButton', 'exportChatButton']) {
+        const button = document.createElement('i');
+        button.className = className;
+        button.title = className;
+        block.append(button);
+    }
+    wrapper.append(block);
+    list.append(wrapper);
+    return block;
+}
+
+let selectionStub;
 
 beforeEach(() => {
     openDialog.mockImplementation(createFrame);
+    selectionStub = createSelectionStub();
+    createChatHistorySelection.mockImplementation(() => selectionStub);
 });
 
 afterEach(() => {
@@ -169,58 +181,7 @@ afterEach(() => {
     document.body.replaceChildren();
     openDialog.mockReset();
     openActionMenu.mockReset();
-});
-
-test('mass delete keeps live checkbox values, current-chat protection and dialog response state', async () => {
-    const files = Array.from({ length: 7 }, (_, index) => ({
-        fileName: `chat-${index}.jsonl`,
-        lastMessage: index,
-        chatItems: index + 1,
-    }));
-    const getOlderCount = jest.fn(days => Number(days) >= 90 ? 2 : 1);
-    const formatChatTimestamp = jest.fn(timestamp => `time-${timestamp}`);
-    const resultPromise = openMassDeleteChatDialog(files, 'chat-0.jsonl', { getOlderCount, formatChatTimestamp });
-    const frame = frames[0];
-    const checkboxes = [...frame.root.querySelectorAll('.sb-chat-delete-row input[type="checkbox"]')];
-    const selectAll = frame.root.querySelector('[data-sb-editor-field="mass-delete-select-all"] input');
-
-    expect(frame.options).toMatchObject({ tier: 'window', title: 'Mass Delete Chats', className: 'sb-chat-mass-delete' });
-    expect(frame.options.responses.cancel.label).toBe('Cancel');
-    expect(frame.options.responses.affirmative).toMatchObject({ id: 'delete-selected', appearance: 'destructive', enabled: false });
-    expect(frame.options.responses.extra[0]).toMatchObject({ id: 'delete-older', enabled: false });
-    expect(frame.root.querySelectorAll('.sb-chat-delete-row')).toHaveLength(7);
-    expect(checkboxes.map(input => input.value)).toEqual(files.map(file => file.fileName));
-    expect(checkboxes[0].disabled).toBe(true);
-    expect(selectAll).not.toBeNull();
-    expect(frame.root.querySelector('.sb-chat-delete-status').textContent).toBe('0 selected. 1 older than 30 day(s).');
-    expect(formatChatTimestamp).toHaveBeenCalledTimes(7);
-
-    checkboxes[1].click();
-    expect(frame.root.querySelector('.sb-chat-delete-status').textContent).toBe('1 selected. 1 older than 30 day(s).');
-    expect(frame.setResponseEnabled).toHaveBeenCalledWith('delete-selected', true);
-    selectAll.click();
-    expect(checkboxes.slice(1).every(input => input.checked)).toBe(true);
-    expect(selectAll.checked).toBe(true);
-
-    frame.resolveClosed({ response: 'delete-selected' });
-    await expect(resultPromise).resolves.toEqual({ mode: 'selected', names: files.slice(1).map(file => file.fileName) });
-});
-
-test('mass delete omits Select All at five choices and returns the unchanged age value', async () => {
-    const files = Array.from({ length: 5 }, (_, index) => ({ fileName: `chat-${index}`, lastMessage: index }));
-    const resultPromise = openMassDeleteChatDialog(files, 'chat-0', {
-        getOlderCount: () => 1,
-        formatChatTimestamp: timestamp => String(timestamp),
-    });
-    const frame = frames[0];
-    const ageInput = frame.root.querySelector('[data-sb-editor-field="mass-delete-age"] input');
-    ageInput.value = '180';
-    ageInput.dispatchEvent(new Event('input', { bubbles: true }));
-
-    expect(frame.root.querySelector('[data-sb-editor-field="mass-delete-select-all"]')).toBeNull();
-    expect(frame.root.querySelector('.sb-chat-delete-status').textContent).toBe('0 selected. 1 older than 180 day(s).');
-    frame.resolveClosed({ response: 'delete-older' });
-    await expect(resultPromise).resolves.toEqual({ mode: 'older', days: 180 });
+    createChatHistorySelection.mockReset();
 });
 
 test('Chat History moves the source nodes, proxies frame search and restores its compatibility host', async () => {
@@ -249,17 +210,9 @@ test('Chat History moves the source nodes, proxies frame search and restores its
     expect(frame.search.open).toHaveBeenCalledTimes(1);
 
     frame.header.querySelector('.sb-chat-history-menu').click();
-    const cleanupItem = openActionMenu.mock.lastCall[0].sections[0].items.find(item => item.label === 'Chat Cleanup Tools');
-    cleanupItem.onSelect();
-    const switchRow = frame.root.querySelector('.chat_cleanup_checkbox');
-    expect(switchRow.querySelector('#chat_cleanup_only_dated')).toBe(source.dated);
-    expect(source.dated.getAttribute('role')).toBe('switch');
-    expect(source.dated.checked).toBe(true);
-    expect(frame.root.querySelector('#chat_cleanup_age')).not.toBeNull();
-    expect(frame.root.querySelector('#chat_cleanup_unit')).not.toBeNull();
-    expect(frame.root.querySelector('#chat_cleanup_keep')).not.toBeNull();
-    expect(frame.root.querySelector('#chat_cleanup_preview')).not.toBeNull();
-    expect(frame.root.querySelector('#chat_cleanup_run')).not.toBeNull();
+    const [selectSection, toolsSection] = openActionMenu.mock.lastCall[0].sections;
+    expect(selectSection.items.map(item => item.label)).toEqual(['Select', 'Select Older Than…', 'Keep Newest…']);
+    expect(toolsSection.items.map(item => item.label)).toEqual(['Import Chat', 'Backups', 'Label Current', 'Label Dated', 'Help']);
     frame.options.search.onChange('history query');
     expect(source.search.value).toBe('history query');
     expect(searchEvents).toHaveBeenCalledTimes(1);
@@ -283,7 +236,7 @@ test('Chat History moves the source nodes, proxies frame search and restores its
     expect(source.close.hidden).toBe(false);
     expect(source.management.hidden).toBe(false);
     expect(source.labelGroup.parentElement).toBe(source.management);
-    expect(source.cleanupGroup.parentElement).toBe(source.management);
+    expect(selectionStub.destroy).toHaveBeenCalledTimes(1);
 });
 
 test('Chat History closes when an upstream flow hides its compatibility wrapper', async () => {
@@ -353,6 +306,26 @@ describe('the entity row sheet of Chat History', () => {
         expect(openDialog).toHaveBeenCalledTimes(1);
     });
 
+    test('the window records the control that opened it, though another control took the focus while it loaded', async () => {
+        const source = historyMarkup();
+        const sheet = deferred();
+        window.SillyBunnyAssets = { loadStylesheetAsync: jest.fn(() => sheet.promise) };
+        const opener = document.createElement('button');
+        document.body.append(opener);
+        opener.focus();
+        expect(document.activeElement).toBe(opener);
+
+        const opening = openChatHistoryDialog();
+        await flush();
+        // Upstream focuses its own search field a moment after it draws the list, which can come before the window opens.
+        source.search.focus();
+        expect(document.activeElement).toBe(source.search);
+        sheet.resolve({});
+        const frame = await opening;
+
+        expect(frame.focusedWhenOpened).toBe(opener);
+    });
+
     test('a failed load opens the dialog unstyled and warns instead of rejecting', async () => {
         historyMarkup();
         const failure = new Error('stylesheet failed');
@@ -365,4 +338,93 @@ describe('the entity row sheet of Chat History', () => {
         expect(frame.options.title).toBe('Chat History');
         expect(console.warn).toHaveBeenCalledWith('Failed to load the entity list stylesheet:', failure);
     });
+});
+
+describe('the selection of Chat History', () => {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    test('is built from the window, the list and the row menu', async () => {
+        const source = historyMarkup();
+        const frame = await openChatHistoryDialog();
+        expect(createChatHistorySelection).toHaveBeenCalledTimes(1);
+        const options = createChatHistorySelection.mock.calls[0][0];
+        expect(options.frame).toBe(frame);
+        expect(options.list).toBe(source.list);
+        expect(typeof options.openRowMenu).toBe('function');
+        expect(typeof options.canEnter).toBe('function');
+    });
+
+    test('the window does not close while an action runs', async () => {
+        historyMarkup();
+        const frame = await openChatHistoryDialog();
+        expect(frame.options.canClose('close')).toBe(true);
+        selectionStub.isBusy = true;
+        expect(frame.options.canClose('close')).toBe(false);
+        expect(frame.options.canClose('escape')).toBe(false);
+    });
+
+    test('the row menu leads with the Select item of the selection', async () => {
+        const source = historyMarkup();
+        const block = appendChatRow(source.list, 'chat one');
+        await openChatHistoryDialog();
+        await flush();
+        block.querySelector('.sb-chat-history-row-menu').click();
+        const sections = openActionMenu.mock.lastCall[0].sections;
+        expect(selectionStub.rowMenuItem).toHaveBeenCalledWith(block);
+        expect(sections[0].items.map(item => item.label)).toEqual(['Select']);
+        expect(sections.slice(1).flatMap(section => section.items.map(item => item.label))).toEqual(['renameChatButton', 'exportRawChatButton', 'exportChatButton', 'PastChat_cross']);
+    });
+
+    test('a row menu while the mode is active has no Select item', async () => {
+        const source = historyMarkup();
+        const block = appendChatRow(source.list, 'chat one');
+        selectionStub.rowMenuItem.mockReturnValue(null);
+        await openChatHistoryDialog();
+        await flush();
+        block.querySelector('.sb-chat-history-row-menu').click();
+        expect(openActionMenu.mock.lastCall[0].sections.map(section => section.items.length)).toEqual([1, 2, 1]);
+    });
+
+    test('rows that the list draws get the key of the selection and a sync of the mode', async () => {
+        const source = historyMarkup();
+        await openChatHistoryDialog();
+        const block = appendChatRow(source.list, 'chat one');
+        await flush();
+        expect(block.dataset.sbListKey).toBe('chat:chat one');
+        expect(selectionStub.sync).toHaveBeenCalled();
+    });
+
+    test('the key of a row holds the exact file name, which the open chat is compared with', async () => {
+        const source = historyMarkup();
+        await openChatHistoryDialog();
+        const block = appendChatRow(source.list, ' spaced ');
+        await flush();
+        expect(block.dataset.sbListKey).toBe('chat: spaced ');
+    });
+
+    test('canEnter refuses while the list has no chat or the backups show', async () => {
+        const source = historyMarkup();
+        await openChatHistoryDialog();
+        const { canEnter } = createChatHistorySelection.mock.calls[0][0];
+        expect(canEnter()).toBe(false);
+        appendChatRow(source.list, 'chat one');
+        await flush();
+        expect(canEnter()).toBe(true);
+        source.popup.querySelector('.sb-chat-history-list-page').classList.add('chatBackupsOpen');
+        expect(canEnter()).toBe(false);
+    });
+
+    test('opening with select starts the mode, also in a window that is already open', async () => {
+        historyMarkup();
+        const frame = await openChatHistoryDialog({ select: true });
+        expect(selectionStub.start).toHaveBeenCalledTimes(1);
+        expect(await openChatHistoryDialog({ select: true })).toBe(frame);
+        expect(selectionStub.start).toHaveBeenCalledTimes(2);
+        expect(await openChatHistoryDialog()).toBe(frame);
+        expect(selectionStub.start).toHaveBeenCalledTimes(2);
+    });
+});
+
+test('Chat History no longer offers Mass Delete Chats or the Chat Cleanup page', () => {
+    expect(chatDialogs.openMassDeleteChatDialog).toBeUndefined();
 });

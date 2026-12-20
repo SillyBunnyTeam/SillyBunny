@@ -34,7 +34,7 @@ export const OPENERLESS = Object.freeze(Object.fromEntries([
     ]),
     ...reasons(HIDDEN_CONTROL, [
         'dialog.window.api-key-manager~delete-key', 'dialog.window.api-key-manager~rename-key', 'dialog.window.data-maid~report',
-        'dialog.dialog.connection-profile-create', 'dialog.dialog.connection-profile-delete-all',
+        'dialog.dialog.connection-profile-create',
         'dialog.dialog.connection-profile-edit', 'dialog.dialog.connection-profile-folders', 'dialog.dialog.connection-profile-view',
         'dialog.dialog.custom-css-assistant', 'dialog.dialog.embedded-lorebook-import', 'dialog.dialog.lorebook-persona', 'dialog.dialog.lorebook-sorting',
         'dialog.dialog.message-screenshot', 'dialog.dialog.persona-create', 'dialog.dialog.tts-voices', 'dialog.window.api-key-manager', 'dialog.window.assets-browser',
