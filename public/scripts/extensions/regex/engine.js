@@ -333,6 +333,8 @@ export async function saveScriptsByType(scripts, scriptType) {
             console.warn(`saveScriptsByType: Invalid script type ${scriptType}`);
             break;
     }
+    // SillyBunny: Selection Mode notes what was saved, and goes back to it when a later save fails.
+    globalThis.window?.dispatchEvent(new CustomEvent('sb:regex-scripts-saved', { detail: { type: scriptType, scripts } }));
 }
 
 /**

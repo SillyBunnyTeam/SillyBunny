@@ -13,6 +13,7 @@ Code lives under `public/scripts/`:
   `toggle-row.js`, `select-row.js`, `selection-mode.js`, `sheet-gestures.js`, `list-shell.js`,
   `side-panel.js`, `dialog-aside.js` and `adapters/`.
 - `sillybunny-action-menu.js`: `openActionMenu`, `openPopover`.
+- `sillybunny-manage/`: `collection-list.js`, `run-action.js`, `manage-window.js` and `adapters/`.
 
 Dialog CSS is in `public/css/sillybunny-theme.css`. Each exported function has a JSDoc block with
 its full option list; this page names the options a caller usually needs.
@@ -306,13 +307,50 @@ Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIG
   - `headerSlots` (`header`, `headerStart`, `headerEnd`, `titleNode`, and optionally `search` and
     `closeButton`) puts Cancel, Select All and the count in a dialog header. It is read on every
     entry, so the caller may point it at another page between selections.
+  - `search` in those slots is the handle of the frame's search (`createListSearch()`). The mode calls
+    `suspend()`, which hides the field and leaves its query in force, and `resume()` when it ends, which
+    shows the field with that query again. Until then Select All, a range, Ctrl+A and `select()` take only
+    what the search shows, and `open()` shows nothing. A list that draws itself again meanwhile calls
+    `decorate({ prune: true })`.
   - `actions` are `{ id, label, icon, danger, onActivate(keys) }`. `iconOnlyAtNarrow: true` hides
     their labels under the overlay breakpoint.
-  - `range: true` enables Shift ranges. `getAllKeys` gives Select All the keys of every filtered
-    page, and `getRangeKeys` gives a range the rows that a windowed list has not mounted.
-  - The handle has `enter`, `exit`, `toggle`, `select`, `clear`, `selectAll`, `decorate` and
-    `destroy`, the read-only `isActive`, `selectedKeys` and `count`, and the elements
-    `cancelButton`, `selectAllButton` and `selectionTitle`.
+  - Every list takes the modifier selection of [Selection Mode](DESIGN.md#selection-mode), with no
+    option: Ctrl+click toggles (Command+click on Apple systems, where Ctrl+click is the secondary
+    click), Shift+click selects the range from the anchor, Space and Ctrl+Space toggle, Shift with a
+    move key (Up, Down, Home, End, Page Up, Page Down, and Left and Right in a grid) extends it,
+    Ctrl+A is Select All and Shift+Ctrl+A is Deselect All. The rows must let Shift pass in their key
+    handlers: `bindListFocus` does, and a windowed list does the same in its own `keydown` guard. The
+    mode reads these keys on `root`, so `root` encloses every box that has such a handler. Shift+Space
+    and Shift+Return take no range. A modifier click on a link keeps its own action. Outside the mode
+    so does one on a control inside a row, except on the row's `keySourceSelector` control, which
+    stands for the row; inside the mode every other click on a row toggles it.
+  - `entryGestures` (default `true`) lets those modifier clicks and keys start the mode from
+    outside it. A list whose rows hold text that people select, such as the message list, passes
+    `false` and starts the mode only from its own items; inside the mode the modifiers still work.
+    `entryShiftClick: false` leaves out Shift+click alone, for a list whose items give it a meaning of
+    their own: in Backgrounds it sets the background for every chat.
+  - `getRangeKeys` gives the keys of every row that the list shows, in display order. A list passes it
+    when the page does not hold exactly those rows: a windowed list or one with Show More has not
+    mounted some, and a search can hide rows that stay in the page. Select All takes the same keys,
+    unless `getAllKeys` gives it those of every filtered page.
+  - `isSelectable(key)` marks an item that actions must not touch (the open chat, a built-in
+    preset). It keeps its row and its place in the key order. Its check is insensitive
+    (`disabled`, `aria-disabled`) and `data-sb-unselectable="true"` is set on the row. A click, a
+    range, `toggle`, `select`, `selectAll`, Select All, `decorate` and the count pass over it. A
+    modifier click on it outside the mode does nothing and does not open it.
+    `unselectableReason(key)` returns the words for the check's `title` and `aria-description`.
+    Call `decorate()` after the answer of `isSelectable` changes, which drops a selected item that
+    is no longer selectable.
+  - `setBusy(true, actionId?)` marks a running action and locks the mode for the user: the action bar
+    is `inert`, its buttons, Cancel and Select All are disabled, Escape, Ctrl+A and Shift+Ctrl+A do
+    nothing, and no click or key selects, clears or opens a row. The list has `aria-busy`, and the
+    button named by `actionId` shows the spinner after its delay. `setBusy(false)` ends it and gives
+    the focus back to the header or bar button that had it; `exit()` from code ends it too. `isBusy`
+    is what a window that holds the list reads in its `canClose` to refuse closing.
+  - The handle has `enter`, `enterRange` (a range from a row that the caller remembered), `exit`,
+    `toggle`, `select`, `clear`, `selectAll`, `setBusy`, `menuItem` (the Select item of a row's menu),
+    `decorate` and `destroy`, the read-only `isActive`, `isBusy`, `selectedKeys` and `count`, and the
+    elements `cancelButton`, `selectAllButton` and `selectionTitle`.
 - `openActionMenu({ trigger, sections, title, subtitle, bounds, forcePopover, alignment, onClose, returnFocusTo })`
   opens a popover, or a bottom sheet under `MENU_SHEET_QUERY`. A second call for the same trigger
   closes it, unless `point` is given. Sections are `{ items: [{ label, icon, danger, onSelect }] }`.
@@ -343,6 +381,80 @@ Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIG
   for code that must agree with the editor. `transitionItemSwitch` (default `true`) cross-fades the
   detail when the open item changes, and `escapeCloses` (default `true`) closes the detail on Escape;
   an editor inside a dialog that handles both itself sets them to `false`.
+
+## Manage Windows and the Collection List
+
+Rules: [Manage Window](DESIGN.md#manage-window) and [Selection Mode](DESIGN.md#selection-mode). The per-collection table is in
+[FEATURE-DESIGN-RULES.md](FEATURE-DESIGN-RULES.md#bulk-management).
+
+- **Adapter:** One collection is one adapter, plain data and actions with no DOM and no host:
+  - `id`, `title()`, `icon` (Font Awesome classes), `emptyTitle()`.
+  - `list()` gives `{ key, label, subtitle?, current?, selectable?, badge? }[]`. `current` marks the item in use
+    (`aria-current`, the selected fill). `selectable: false` keeps the item out of every action and out of Select All, and gives it no
+    remove button; `badge` is the mark on its row and the reason on its insensitive check.
+  - `subscribe?(onChange)` returns the unsubscribe function. The list reads the collection again when it fires.
+  - `open?(item)` is what pressing a row does; a result of `false` declines, and the window stays.
+  - `collectionCommands?()` gives the menu items of the header ⋮ (New, Import). The list does not read it; the host does, and a
+    window with none has no header ⋮.
+  - `actions` are `{ id, label, icon, danger?, remove?, confirm?(count, keys), failure(failed, total), choose?(keys, { trigger, bounds }), run(keys, choice) }`.
+    `remove: true` marks the action that the remove button at the end of a row runs. `confirm(count, keys)` gives
+    `{ text, confirmLabel }` for the one alert of the batch. The text holds counts, never a name: `keys` is for an adapter that
+    counts something about the items (the lorebooks count those that are linked). `choose` opens a picker
+    from the action's button inside `bounds` and answers the choice, or `null` to cancel. `run` answers `{ done, failed }`
+    (keys); a throw fails every item. `failure(failed, total)` gives the toast for the items that failed, in the pattern
+    "N of M <items> could not be <done>" ("2 of 5 lorebooks could not be deleted").
+- `createCollectionList({ adapter, root, header | headerSlots, actionBar, getQuery, report, bounds, onOpened })`
+  (`sillybunny-manage/collection-list.js`) builds the rows, Show More after 50, the selection mode and the remove buttons, and
+  returns `{ element, selection, refresh, render, destroy, total, visibleCount, isBusy }`. It imports no dialog frame, so a window or
+  a page mounts it the same way. The host calls `render()` when the search text changes, `refresh()` to read the collection again,
+  and reads `isBusy` in its `canClose`.
+  - A row has no ⋮. A secondary click, the Menu key, Shift+F10 and a long press select the row, because the list passes no
+    `openRowMenu` to selection mode.
+  - Select All and a range take every filtered key, also those behind Show More.
+- `runAction({ action, keys, trigger, bounds, setBusy, afterRun })` (`sillybunny-manage/run-action.js`) is the one path of a
+  bulk action and of a row's remove button: the choice, one alert with the count, `setBusy(true)`, the run, one toast for the
+  items that failed, `afterRun(outcome)` while the list is still locked, then `setBusy(false)`.
+- `openManageWindow(id)` (`sillybunny-manage/manage-window.js`) opens one window at a time through `openDialog({ tier: 'window' })`,
+  with a collapsed search, a header ⋮ only where the adapter has `collectionCommands()`, and a `canClose` that refuses while
+  the list is busy. A press on a row closes the window after `open()`. `adapters/index.js` maps an id to the loader of the module that
+  exports `createAdapter(id)`; `loadManageAdapter(id)` loads it on first use.
+- **Drop-down footer:** `createSelectRow` and `createProfileRow` take `manage: { id, label }`, which ends the picker's footer with
+  an item of that label and the `fa-list-check` icon. The window loads on first use through `importOrReport`, after the picker has
+  closed. A select marked `data-sb-manage="<id>"` and `data-sb-manage-label="<label>"` takes the same item when a generic adoption
+  builds its row.
+  A picker that does not come from a select row takes the item from `manageFooterItem({ id, label })`
+  (`sillybunny-editor/select-row.js`); the book switcher of the World Info editor does.
+- **Registered collections:** `lorebooks` (`adapters/lorebooks.js`): the list is `world_names`, a press opens the book through the
+  editor's leave guard, Delete runs `deleteWorldInfo()` for each book and removes it from the extra books of the characters, and
+  Export gives one JSON file, or one ZIP of those files for several.
+- **Registered presets:** the eight kinds of `PresetManager` (`openai`, `textgenerationwebui`, `kobold`, `novel`, `sysprompt`,
+  `instruct`, `context`, `reasoning`) share `adapters/presets.js`. The list is the options of the manager's select, and the
+  built-in `gui` option is unselectable. A press writes the choice through the select with `input` and `change`, as the
+  drop-down does, so the unsaved-changes guard and the autosave run. Delete calls `PresetManager.deletePreset()` for each, which
+  takes a preset out of the list only after the server has deleted it, then emits `PRESET_DELETED` for each that went and calls
+  `saveSettingsDebounced()` once. Export (not for Chat Completion presets) goes through `downloadJsonFiles()`
+  (`sillybunny-manage/export-files.js`): one file, or one ZIP for several. The footer item comes from the `manage` option of the
+  preset row (`backend-panels.js`) and of the template row (`sillybunny-backend-pages.js`).
+- **Registered profiles and sets:** `connection-profiles` (`adapters/connection-profiles.js`) lists the saved profiles of the
+  Connection Manager with the folder as the subtitle. A press selects the profile through `confirmProfileSwitch()` and the
+  drop-down's `input` and `change`. Delete filters the profiles, clears `selectedProfile` when it was deleted, saves, emits
+  `CONNECTION_PROFILE_DELETED` for each and dispatches `sb:connection-profiles-changed`, which a listener in
+  `connection-manager/index.js` answers by redrawing. Move to Folder… asks for a folder in a picker (`choose`) and calls the
+  exported `moveProfileToFolder()`. `quick-reply-sets` (`adapters/quick-reply-sets.js`) lists `quickReplyApi.listSets()`; a press
+  picks the set in the editor's select; Delete calls `quickReplyApi.deleteSet()` and counts a set that `QuickReplySet.list` still
+  holds as failed; Export serialises the set as the editor's Export does. The footer items come from `createProfileRow` in
+  `sillybunny-connections-panel.js` and `adoptQuickReplySetPicker` in `sillybunny-editor/adapters/utility-dialogs.js`.
+- **Registered regex presets:** `regex-presets` (`adapters/regex-presets.js`): the list is `extension_settings.regex_presets`, a
+  press chooses the preset through `#regex_presets`, and Delete (the only action) splices the settings, keeps the selected preset
+  unless it went (then the first is selected), saves once and sends `sb:regex-presets-changed`. The Regex extension listens for it
+  (`regex/index.js`, `init()`), draws its select again and applies a preset that took the selection. The footer item comes from
+  `data-sb-manage` and `data-sb-manage-label` on that select (`regex/dropdown.html`).
+- **Inline Selection Mode on upstream rows:** the regex script lists have no Manage window. `armRegexSelection()`
+  (`sillybunny-editor/adapters/utility-dialogs.js`) replaces the Bulk Edit button with Select and loads
+  `extensions/regex/sillybunny-selection.js` the first time the extension is shown. One `createSelectionMode()` covers the three
+  lists, and each action mirrors the selection into the hidden `.regex_bulk_checkbox` inputs and runs the handler of the hidden
+  `#bulk_*` button, whose promise says when upstream has finished. `loadRegexScripts()` sends `sb:regex-scripts-rendered` after it
+  draws the lists, which ends the mode (after an action) or prunes it (otherwise).
 
 ## Side Panels
 

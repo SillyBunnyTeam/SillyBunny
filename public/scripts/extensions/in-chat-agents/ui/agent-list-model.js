@@ -17,9 +17,13 @@ export function getAgentSelectionKey(key) {
     return key.startsWith('pinned:') ? key.slice(7) : key;
 }
 
-export function buildAgentListModel({ entries, categories, search = '', filters = {}, enabledKeys }) {
+// `tokenCount` is the row's own counter, so the header total is the sum of the same numbers; a count that is not a number makes the total unknown (null).
+export function buildAgentListModel({ entries, categories, search = '', filters = {}, enabledKeys, tokenCount }) {
     const universe = entries.filter(entry => entry.kind === 'agent' && !excluded(entry));
     const enabled = entry => enabledKeys ? enabledKeys.has(entry.key) : Boolean(entry.agent.enabled);
+    const onEntries = universe.filter(enabled);
+    const onCounts = tokenCount ? onEntries.map(entry => tokenCount(entry.agent.prompt || '')) : null;
+    const onTokens = onCounts && onCounts.every(Number.isFinite) ? onCounts.reduce((sum, count) => sum + count, 0) : null;
     const query = search.toLowerCase();
     const filtered = Boolean(query || filters.onlyOn || filters.categories?.length);
     const visible = universe.filter(entry => {
@@ -46,7 +50,7 @@ export function buildAgentListModel({ entries, categories, search = '', filters 
         if (stageGroups.length) sections.push({ key, groups: stageGroups });
     }
     const visibleKeys = sections.filter(section => section.key !== 'pinned').flatMap(section => section.groups.flatMap(group => group.rows.map(row => row.selectionKey)));
-    return { sections, visibleKeys, savedCount: universe.length, onCount: universe.filter(enabled).length, filtered };
+    return { sections, visibleKeys, savedCount: universe.length, onCount: onEntries.length, onTokens, filtered };
 }
 
 export function buildAgentTemplatePickerModel({ entries, categories, subcategories = {}, companionTemplates = false }) {

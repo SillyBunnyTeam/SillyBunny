@@ -10,6 +10,8 @@ const createListSearch = jest.fn(() => ({
     open: jest.fn(),
     close: jest.fn(),
     setQuery: jest.fn(),
+    suspend: jest.fn(),
+    resume: jest.fn(),
     toggle: jest.fn(),
     destroy: jest.fn(),
     report: jest.fn(),

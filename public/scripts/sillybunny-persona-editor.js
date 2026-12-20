@@ -28,7 +28,7 @@ import { mountPersonaDetail, personaDraftKey } from './sillybunny-persona-detail
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-persona-editor.css?v=202ac83cb7', id: 'deferred-persona-editor-css' },
+    { href: 'css/sillybunny-persona-editor.css?v=1c6e4c0ade', id: 'deferred-persona-editor-css' },
     { href: 'css/sillybunny-persona-detail.css?v=b098693f06', id: 'deferred-persona-detail-css' },
 ];
 /** Every sheet that the Persona editor loads, in the order it loads them. */
@@ -610,7 +610,7 @@ export function mountPersonaEditor(container) {
     selection = createSelectionMode({
         root: shell.root, list: rowsContainer, header: selectionHeader, actionBar: selectionBar,
         rowSelector: '.sb-persona-row', getKey: row => row.dataset.avatarId,
-        getAllKeys: () => entries, range: true, iconOnlyAtNarrow: true,
+        getAllKeys: () => entries, iconOnlyAtNarrow: true,
         canEnter: () => !bulkBusy && allIds.length > 0,
         openRowMenu: (row, how) => openPersonaMenu(how.trigger, row.dataset.avatarId, how),
         actions: [

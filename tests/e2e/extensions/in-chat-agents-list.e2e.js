@@ -957,9 +957,13 @@ test('global switch and banner preserve row state and unfiltered header totals',
     await row.getByRole('switch').click();
     await expect.poll(() => saves().length).toBe(1);
     await expect(row.getByRole('switch')).toBeChecked();
-    await expect(root.locator('.sb-list-header__subtitle')).toHaveText(/1 on · \d+ tokens/);
+    // The header total is the sum of the row counts of the agents that are on, so it reads the row's number, never zero before a generation.
+    const rowToken = row.locator('.ica-agent-token');
+    await expect(rowToken).toHaveText(/^[1-9]\d*$/);
+    const rowTokens = (await rowToken.textContent()).trim();
+    await expect(root.locator('.sb-list-header__subtitle')).toHaveText(`1 on · ${rowTokens} tokens`);
     await searchAgents(root, 'no such QA entry');
-    await expect(root.locator('.sb-list-header__subtitle')).toHaveText(/1 on · \d+ tokens/);
+    await expect(root.locator('.sb-list-header__subtitle')).toHaveText(`1 on · ${rowTokens} tokens`);
     await root.locator('.sb-list-header input[role="switch"]').uncheck();
     await expect(root.locator('.sb-banner')).toBeVisible();
     await expect(root.locator('.sb-banner')).toContainText('Agents are off');
@@ -1018,6 +1022,26 @@ test('390px coarse controls meet 44px and interim pages keep shell and in-pane B
             await back(root);
             await expect(root.getByRole('button', { name: 'Agents Menu', exact: true })).toBeFocused();
         }
+    } finally {
+        await context.close();
+    }
+});
+
+test('390px opening an agent while the phone shows the category list brings its page on screen', async ({ browser, baseURL }) => {
+    const storageState = test.info().project.use.storageState;
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce', ...(storageState ? { storageState } : {}) });
+    try {
+        const page = await context.newPage();
+        const { root } = await openAgents(page, baseURL, 390);
+        const settingsPage = page.locator('#sb-settings-page');
+        await page.locator('#sb-settings-back').click();
+        await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
+        await page.evaluate(async () => {
+            const { openAgentDetail } = await import('/scripts/extensions/in-chat-agents/ui/agent-list.js');
+            await openAgentDetail({ entry: { key: 'agent:qa-bravo' } });
+        });
+        await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
+        await expect(root.locator('.ica-agent-detail')).toBeInViewport();
     } finally {
         await context.close();
     }

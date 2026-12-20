@@ -58,9 +58,15 @@
 
 ## Chat actions that wait for a lazy module
 
-- **Rule:** Start a chat action that needs `chat-actions-search.js` through `runChatAction()`, which uses `createLoadGate()`: a second activation while the module loads is dropped, and the last chat pick wins. Call `holdChatButton()` in the click only for an action that keeps the Chat Actions sheet open (Mass Delete, Auto-name).
+- **Rule:** Start a chat action that needs `chat-actions-search.js` through `runChatAction()`, which uses `createLoadGate()`: a second activation while the module loads is dropped, and the last chat pick wins. Call `holdChatButton()` in the click only for an action that keeps the Chat Actions sheet open (Auto-name).
 - **Why:** The sheet on a phone closes unless the button is disabled by then, and two clicks open two dialogs.
 - **Guard:** `tests/unit/settings/shell-lazy-guards.test.js`, `tests/unit/settings/deferred-module.test.js` ("the gate of actions that wait for a lazy module"), `tests/unit/mobile/viewport-coordinator-and-tabs-split.test.js` ("a chat action that marks its button busy does it at the click")
+
+## Names read from a module that `import()` returns
+
+- **Rule:** Read from `await import()` only names that the module exports. A name that the module imports is no export of it: `selected_group` comes from `group-chats.js`, not from `script.js`. Mock the module with its real exports only.
+- **Why:** A static import of a missing name fails at load, but a property of a module namespace is `undefined` without an error, so the code takes the wrong branch.
+- **Guard:** partial: `tests/unit/lists/sillybunny-chat-history-owner.test.js` (its mock of `script.js` has no `selected_group`, like the real module); nothing checks other dynamic imports.
 
 ## A page built by a deferred module is held from registration
 
@@ -73,3 +79,9 @@
 - **Rule:** A held page that fails to build shows the error page with Retry and makes no toast. Other callers of the same module (`updateEditorPanel()`, `activateHeldSettingsPages()`) only log (`logHeldPageFailure()`). Retry puts the focus on the active page tab, or on Close where the sidebar is inert.
 - **Why:** Each caller that toasts makes its own report for one failed import, and the removed button takes the focus.
 - **Guard:** `tests/unit/settings/held-panel.test.js` (no toast, one log), `tests/unit/settings/held-panel.test.js` (focus after Retry)
+
+## A window waits for the lazy module that its menus read
+
+- **Rule:** A window whose menus or rows use a lazy module awaits `importOrReport(import(…))` before it opens, and the module loads one file. Its own helpers load when an action needs them (the ZIP helpers of `sillybunny-chat-history-selection.js`).
+- **Why:** A window that opens first shows menus without their items until the import ends, and each file of a new graph adds a request to that wait.
+- **Guard:** partial: `tests/e2e/lists/chat-history-selection.e2e.js` (opens the menus at once after the window shows); nothing counts the files of a lazy module.

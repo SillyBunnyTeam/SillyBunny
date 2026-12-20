@@ -154,16 +154,16 @@ async function expectPromptingFlow(prompting, api) {
 const PRESET_ACTION_ORIGINALS = [
     '[data-preset-manager-import]', '[data-preset-manager-export]', '[data-preset-manager-update]',
     '[data-preset-manager-rename]', '[data-preset-manager-new]', '[data-preset-manager-restore]',
-    '[data-preset-manager-restore-defaults]', '[data-preset-manager-delete]', '[data-preset-manager-delete-all]',
+    '[data-preset-manager-restore-defaults]', '[data-preset-manager-delete]',
     '#import_oai_preset', '#export_oai_preset', '#update_oai_preset', '#new_oai_preset', '#delete_oai_preset',
     '#af_master_import', '#af_master_export',
 ].join(', ');
 
 const PRESET_MENU_LABELS = {
-    openai: [['Update', 'Rename…', 'Save As…'], ['Import…', 'Export…'], ['Delete…', 'Delete in Bulk…']],
+    openai: [['Update', 'Rename…', 'Save As…'], ['Import…', 'Export…'], ['Delete…']],
     textgenerationwebui: [
         ['Update…', 'Rename…', 'Save As…'], ['Import…', 'Export', 'Master Import…', 'Master Export…'],
-        ['Restore…', 'Restore Default Presets…'], ['Delete…', 'Delete in Bulk…'],
+        ['Restore…', 'Restore Default Presets…'], ['Delete…'],
     ],
     kobold: [
         ['Update…', 'Rename…', 'Save As…'], ['Import…', 'Export', 'Master Import…', 'Master Export…'],

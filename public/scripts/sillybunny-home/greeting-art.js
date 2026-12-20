@@ -42,8 +42,8 @@ export function createGreetingImage(art, className, doc = document) {
 
 /**
  * Keeps the greeting picture above message 0 of the open chat. The picture is an element of its own, beside the text of
- * the message and not inside it, so editing, swiping and re-rendering the text leave it alone. What decides whether it
- * is there is the chat, read on every change of the message list, so each way of printing a chat gets it with no hook
+ * the message and not inside it, so editing, swiping and re-rendering the text leave it in place. What decides whether
+ * it is there is the chat, read on every change of the message list, so each way of printing a chat gets it with no hook
  * of its own.
  *
  * A chat that holds only the greeting also opens at its top, so that the picture is seen whole (see
@@ -59,12 +59,14 @@ export function createGreetingImage(art, className, doc = document) {
 export function createGreetingArt({ chatElement, readChat, openViewer, shellElement, win = window }) {
     const doc = chatElement.ownerDocument;
     const shell = shellElement === undefined ? doc.getElementById('sheld') : shellElement;
-    /** @type {{ figure: HTMLElement, image: HTMLImageElement, art: import('./greeting-art-rules.js').GreetingArtTarget } | null} */
+    /** @type {{ figure: HTMLElement, image: HTMLImageElement, art: import('./greeting-art-rules.js').GreetingArtTarget, text: HTMLElement | null } | null} */
     let current = null;
     /** @type {{ width: number, height: number, dpr: number }} What the picture was sized for. */
     let room = { width: 0, height: 0, dpr: 1 };
     /** @type {Array<{ disconnect: () => void }>} */
     let observers = [];
+    /** @type {ResizeObserver | null} */
+    let greetingTextObserver = null;
     /** @type {MediaQueryList | null} */
     let pixelRatio = null;
     /** @type {(() => void) | null} */
@@ -90,8 +92,13 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
     function layout() {
         if (!current) return;
         const { figure, image, art } = current;
-        // The keyboard shrinks the chat, and the picture keeps the size that it had without it.
-        if (fitsToRoom() && keyboardIsOpen() && image.style.width) return;
+        // The picture must not move while a person types. The keyboard shrinks the chat, and the box of the message editor takes
+        // the place of the text and grows with every line. The room counts as not measured then, so the picture is fitted
+        // again when the keyboard closes or the edit ends.
+        if (fitsToRoom() && (keyboardIsOpen() || isGreetingEdited()) && image.style.width) {
+            room.height = 0;
+            return;
+        }
 
         // The text column has its own right padding, and it differs between chat styles and screen sizes.
         const text = figure.parentElement?.querySelector(':scope > .mes_text');
@@ -167,6 +174,8 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
         return coordinatorKeyboard || layoutViewportKeyboard;
     }
 
+    const isGreetingEdited = () => Boolean(current?.text?.querySelector('.edit_textarea'));
+
     function apply(figure, image, art, scale) {
         const source = sourceFor(art, scale);
         if (image.getAttribute('src') !== source) image.setAttribute('src', source);
@@ -209,10 +218,11 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
         const image = createGreetingImage(art, `${FIGURE_CLASS}Image`, doc);
         open.append(image);
         figure.append(open);
-        return { figure, image, art };
+        return { figure, image, art, text: null };
     }
 
     function removeFigure() {
+        if (current?.text) greetingTextObserver?.unobserve(current.text);
         current?.figure.remove();
         current = null;
     }
@@ -238,6 +248,8 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
             const header = block.querySelector(':scope > .ch_name');
             if (header) header.after(current.figure);
             else block.prepend(current.figure);
+            current.text = block.querySelector(':scope > .mes_text');
+            if (current.text) greetingTextObserver?.observe(current.text);
             measureRoom();
         }
         opening.offer();
@@ -317,6 +329,17 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
                 // A fitted picture also follows the height of the chat, which the tray and the soft keyboard change.
                 if (chatElement.offsetWidth !== room.width || (fitsToRoom() && chatElement.clientHeight !== room.height && !keyboardIsOpen())) measureRoom();
             }, chatElement);
+            // A font face that loads after the fit, such as the italic face, wraps the greeting again, so the fit follows
+            // the height of its text. WebKit never fires the `loadingdone` event of `document.fonts` (webkit.org/b/304091).
+            // Only the greeting is watched, so a reply that streams into the chat wakes nothing.
+            greetingTextObserver = new ResizeObserver(() => {
+                if (!fitsToRoom()) return;
+                measureRoom();
+                // An event such as `CHAT_CHANGED` that comes between the font load and this fit finds the text overflowing
+                // and starts the hold. Once the whole greeting fits, there is nothing left to hold.
+                if (chatElement.scrollHeight <= chatElement.clientHeight) opening.release();
+            });
+            observers.push(greetingTextObserver);
             wasVisualNovel = doc.body.classList.contains('waifuMode');
             const initialRect = getVisibleViewportRect({ win, doc });
             stableViewportWidth = initialRect.layoutWidth;
@@ -334,6 +357,7 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
             stableViewportHeight = 0;
             for (const observer of observers) observer.disconnect();
             observers = [];
+            greetingTextObserver = null;
             doc.removeEventListener('sb:chat-style-updated', measureRoom);
             win.removeEventListener('resize', onWindowResize);
             unsubscribeViewport?.();

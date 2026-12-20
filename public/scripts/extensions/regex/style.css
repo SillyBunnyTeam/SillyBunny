@@ -155,6 +155,21 @@ input.enable_scoped {
     transform: translateY(-50%);
 }
 
+/* SillyBunny: Selection Mode takes the place of Bulk Edit. Its label stays in the page, hidden, and `display` above would show it. */
+.regex_settings label[for="regex_bulk_edit"][hidden] {
+    display: none;
+}
+
+/* SillyBunny: the header of Selection Mode stays in view while the page scrolls. */
+.regex_settings .sb-regex-selection-header:not([hidden]) {
+    position: -webkit-sticky;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--sb-layer-headerbar);
+    border-block-end: 1px solid var(--sb-shell-border);
+}
+
 .regex_settings label[for="regex_bulk_edit"]:has(#regex_bulk_edit:checked) {
     color: var(--golden);
 }

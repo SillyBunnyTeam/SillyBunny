@@ -264,6 +264,27 @@ describe('Agents list grouping and visibility', () => {
         expect(list.onCount).toBe(1);
     });
 
+    test('the header token total is the sum of what the rows show for the agents that are on, unfiltered', async () => {
+        const model = await loadModel();
+        const entries = [
+            entry('one', { prompt: 'aaaa', enabled: true }),
+            entry('two', { prompt: 'bbbbbbbb', enabled: true, phase: 'post' }),
+            entry('off', { prompt: 'cccccccccccc' }),
+            entry('hidden', { name: 'Hidden', prompt: 'dd', enabled: true }),
+        ];
+        const tokenCount = prompt => prompt.length;
+        expect(build(model, entries, { tokenCount }).onTokens).toBe(4 + 8 + 2);
+        expect(build(model, entries, { tokenCount, search: 'one', filters: { onlyOn: true, categories: [] } }).onTokens).toBe(4 + 8 + 2);
+    });
+
+    test('the header token total waits for every row count instead of reading zero', async () => {
+        const model = await loadModel();
+        const entries = [entry('one', { prompt: 'aaaa', enabled: true }), entry('two', { prompt: 'bb', enabled: true })];
+        expect(build(model, entries, { tokenCount: prompt => (prompt === 'bb' ? '—' : 4) }).onTokens).toBeNull();
+        expect(build(model, entries).onTokens).toBeNull();
+        expect(build(model, [], { tokenCount: () => 1 }).onTokens).toBe(0);
+    });
+
     test('unused catalogue entries are off even if supplied with a stale enabled flag or template ID in the scope set', async () => {
         const model = await loadModel();
         const unused = bundled('tpl-unused', { enabled: true }, { unused: true, templateId: 'tpl-unused' });

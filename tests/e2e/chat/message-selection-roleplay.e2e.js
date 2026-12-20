@@ -378,7 +378,7 @@ test.describe('roleplay Delete messages', () => {
         expect(await checkedIds(page)).toEqual(['2']);
     });
 
-    test('Space and Shift+Space select from the keyboard, and Escape ends the mode from anywhere', async ({ page, baseURL }) => {
+    test('Space toggles from the keyboard, Shift+Space takes no range, Shift+ArrowDown extends it, and Escape ends the mode from anywhere', async ({ page, baseURL }) => {
         await openRoleplay(page, baseURL);
         await setSelectToEnd(page, false);
         await openDeleteMessages(page);
@@ -388,7 +388,10 @@ test.describe('roleplay Delete messages', () => {
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Shift+Space');
-        expect(await checkedIds(page)).toEqual(['2', '3', '4']);
+        expect(await checkedIds(page)).toEqual(['2', '4']);
+        await page.keyboard.press('Shift+ArrowDown');
+        await expect(mes(page, 5)).toBeFocused();
+        expect(await checkedIds(page)).toEqual(['2', '4', '5']);
 
         await page.evaluate(() => document.activeElement?.blur());
         await page.locator('body').press('Escape');

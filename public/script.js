@@ -99,7 +99,6 @@ import {
     getGroupBlock,
     getGroupCharacterCardsLazy,
     getGroupDepthPrompts,
-    deleteGroupChatByName,
     waitForQueuedGroupChatSaves,
 } from './scripts/group-chats.js';
 // SillyBunny: chat-history and chat-file confirmations use the shared frame so legacy controls keep their identities without owning modal geometry.
@@ -310,8 +309,8 @@ import {
     getInstructStoppingSequences,
 } from './scripts/instruct-mode.js';
 import { initLocales, t } from './scripts/i18n.js';
-// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
-import { importOrReport } from './scripts/deferred-module.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open. The Roleplay drafts module loads on demand.
+import { createDeferredModule, importOrReport } from './scripts/deferred-module.js';
 import { getFriendlyTokenizerName, getTokenCount, getTokenCountAsync, initTokenizers, saveTokenCache } from './scripts/tokenizers.js';
 import {
     user_avatar,
@@ -14356,9 +14355,12 @@ function messageEditAuto(div) {
 
 /**
  * Create the message edit UI.
+ * SillyBunny: with `draftText`, the editor opens on unsaved text and takes no focus.
  * @param {number} editMessageId The ID of the message to edit
+ * @param {object} [options] Options
+ * @param {string|null} [options.draftText] Unsaved text to put in the editor, in place of the message text.
  */
-export async function messageEdit(editMessageId) {
+export async function messageEdit(editMessageId, { draftText = null } = {}) {
     const editMessage = chat[editMessageId];
     if (!editMessage) {
         console.warn(`Message with id ${editMessageId} not found in chat array.`);
@@ -14399,7 +14401,8 @@ export async function messageEdit(editMessageId) {
 
     const text = trimSpaces(editMessage.mes || '');
     const $editTextArea = $(editTextArea);
-    $editTextArea.val(text);
+    // SillyBunny: a restored unsaved edit shows its own text; the dismiss check below still compares with the message text.
+    $editTextArea.val(draftText ?? text);
 
     const cssAutofit = CSS.supports('field-sizing', 'content');
     if (!cssAutofit) {
@@ -14417,10 +14420,13 @@ export async function messageEdit(editMessageId) {
         chatScrollElement.scrollTop = chatScrollPosition;
     }
 
-    editTextArea.focus({ preventScroll: true });
+    // SillyBunny: a restored unsaved edit opens without the focus, so the on-screen keyboard of a phone stays closed.
+    if (draftText === null) {
+        editTextArea.focus({ preventScroll: true });
 
-    // Sets the cursor at the end of the text
-    editTextArea.setSelectionRange(text.length, text.length);
+        // Sets the cursor at the end of the text
+        editTextArea.setSelectionRange(text.length, text.length);
+    }
 
     // SillyBunny: frame inline message edits above mobile keyboards instead of pinning pre-keyboard scrollTop, and wire Android Back dismissal.
     beginInlineMessageEdit({
@@ -15223,157 +15229,6 @@ async function autoLabelDatedChats() {
         // SillyBunny: capitalisation by DESIGN.md
         toastr.error(String(error?.message || error), t`Auto-label chat`);
         endChatHistoryTool(t`Could not finish auto-labeling chats.`);
-    }
-}
-
-function getCleanupUnit() {
-    const unit = String($('#chat_cleanup_unit').val() || 'days');
-    return ['days', 'weeks', 'months'].includes(unit) ? unit : 'days';
-}
-
-function getClampedChatToolInteger(selector, fallback = 0) {
-    const parsed = parseInt(String($(selector).val() || ''), 10);
-    return Number.isFinite(parsed) ? clamp(parsed, 0, 9999) : fallback;
-}
-
-async function getChatCleanupCandidates() {
-    const allChats = await searchPastChats('');
-    const chatDetails = getCurrentChatDetails();
-    const currentChat = getChatBaseName(chatDetails.sessionName);
-    const isGroupChat = Boolean(selected_group);
-    const age = getClampedChatToolInteger('#chat_cleanup_age', 0);
-    const keepNewest = getClampedChatToolInteger('#chat_cleanup_keep', 0);
-    const cleanupUnit = getCleanupUnit();
-    const onlyDated = Boolean($('#chat_cleanup_only_dated').prop('checked'));
-    const cutoff = age > 0 ? moment().subtract(age, cleanupUnit) : null;
-    const sortedChats = allChats.map(chat => ({ ...chat, file_name: getChatBaseName(chat.file_name) }));
-    const keptNames = new Set(sortedChats.slice(0, keepNewest).map(chat => chat.file_name));
-
-    return sortedChats.filter((chatItem) => {
-        const fileName = getChatBaseName(chatItem.file_name);
-        if (!fileName || fileName === currentChat || keptNames.has(fileName)) {
-            return false;
-        }
-
-        if (onlyDated && !isDatedChatFileName(fileName, chatDetails.characterName, isGroupChat)) {
-            return false;
-        }
-
-        if (cutoff) {
-            const lastMessageMoment = timestampToMoment(chatItem.last_mes);
-            if (!lastMessageMoment.isValid() || !lastMessageMoment.isBefore(cutoff)) {
-                return false;
-            }
-        }
-
-        return true;
-    });
-}
-
-function renderChatCleanupList(candidates) {
-    const listItems = candidates.slice(0, 16).map((chatItem) => {
-        const lastMessageDate = timestampToMoment(chatItem.last_mes).format('lll');
-        return `<li><code>${escapeHtml(chatItem.file_name)}</code> <small>${escapeHtml(lastMessageDate)}</small></li>`;
-    }).join('');
-    const moreCount = Math.max(0, candidates.length - 16);
-    const moreText = moreCount ? `<p>${escapeHtml(String(moreCount))} ${t`more chat(s) not shown.`}</p>` : '';
-    return `<ol class="chat_cleanup_preview_list">${listItems}</ol>${moreText}`;
-}
-
-async function previewChatCleanup() {
-    try {
-        const candidates = await getChatCleanupCandidates();
-        if (!candidates.length) {
-            toastr.info(t`No chats match those cleanup settings`); // SillyBunny: no trailing period, by DESIGN.md
-            setChatHistoryStatus(t`No chats match those cleanup settings.`);
-            return;
-        }
-
-        await callGenericPopup(
-            `<h3>${t`Cleanup preview`}</h3>
-            <p>${escapeHtml(String(candidates.length))} ${t`chat(s) match. The current chat and newest kept chats are protected.`}</p>
-            ${renderChatCleanupList(candidates)}`,
-            POPUP_TYPE.TEXT,
-            '',
-            { wider: true, allowVerticalScrolling: true },
-        );
-        setChatHistoryStatus(`${candidates.length} ${t`chat(s) match the cleanup settings.`}`);
-    } catch (error) {
-        console.error('Could not preview chat cleanup:', error);
-        toastr.error(String(error?.message || error), t`Chat cleanup`); // SillyBunny: capitalisation by DESIGN.md
-    }
-}
-
-async function runChatCleanup() {
-    let candidates;
-    try {
-        candidates = await getChatCleanupCandidates();
-    } catch (error) {
-        console.error('Could not prepare chat cleanup:', error);
-        toastr.error(String(error?.message || error), t`Chat cleanup`); // SillyBunny: capitalisation by DESIGN.md
-        return;
-    }
-
-    if (!candidates.length) {
-        toastr.info(t`No chats match those cleanup settings`); // SillyBunny: no trailing period, by DESIGN.md
-        setChatHistoryStatus(t`No chats match those cleanup settings.`);
-        return;
-    }
-
-    const confirm = await callGenericPopup(
-        `<h3>${t`Clean old chats?`}</h3>
-        <p>${escapeHtml(String(candidates.length))} ${t`chat(s) will be deleted. This cannot be undone from this screen.`}</p>
-        ${renderChatCleanupList(candidates)}`,
-        POPUP_TYPE.CONFIRM,
-        null,
-        {
-            wider: true,
-            allowVerticalScrolling: true,
-            // SillyBunny: Cleanup names the delete and defaults to cancel, so the destructive action is always opt-in (confirmVerb).
-            ...confirmVerb(t`Delete`, { destructive: true }),
-        },
-    );
-    if (confirm !== POPUP_RESULT.AFFIRMATIVE) {
-        return;
-    }
-
-    const signal = beginChatHistoryTool(t`Cleaning chats…`);
-    const deletedNames = [];
-
-    try {
-        for (const [index, chatItem] of candidates.entries()) {
-            throwIfChatHistoryToolAborted(signal);
-            setChatHistoryStatus(`${t`Deleting`} ${index + 1}/${candidates.length}: ${chatItem.file_name}`);
-
-            if (selected_group) {
-                const deleted = await deleteGroupChatByName(selected_group, chatItem.file_name);
-                if (!deleted) {
-                    throw new Error(`Could not delete ${chatItem.file_name}`);
-                }
-            } else {
-                const deleted = await delChat(`${chatItem.file_name}.jsonl`);
-                if (!deleted) {
-                    throw new Error(`Could not delete ${chatItem.file_name}`);
-                }
-            }
-
-            deletedNames.push(chatItem.file_name);
-        }
-
-        await displayPastChats();
-        const message = `${t`Deleted`} ${deletedNames.length} ${t`old chat(s).`}`;
-        toastr.success(message, t`Chat cleanup`); // SillyBunny: capitalisation by DESIGN.md
-        endChatHistoryTool(message);
-    } catch (error) {
-        if (isChatHistoryToolAbort(error)) {
-            await displayPastChats();
-            endChatHistoryTool(t`Chat cleanup cancelled.`);
-            return;
-        }
-
-        console.error('Could not clean old chats:', error);
-        toastr.error(String(error?.message || error), t`Chat cleanup`); // SillyBunny: capitalisation by DESIGN.md
-        endChatHistoryTool(t`Could not finish chat cleanup.`);
     }
 }
 
@@ -18636,6 +18491,31 @@ jQuery(async function () {
         });
     }
 
+    // SillyBunny: unsent composer text and an unsaved message edit survive a reload of the tab. The module loads when a draft is stored, or on the first input in either box while a chat is open. Upstream fills the composer at start before a chat is open, so that does not fetch it.
+    const loadRoleplayDrafts = createDeferredModule(new URL('./scripts/sillybunny-roleplay-drafts.js', import.meta.url));
+    const wakeRoleplayDrafts = (input) => loadRoleplayDrafts()
+        .then((drafts) => {
+            drafts.startRoleplayDrafts(input);
+            document.removeEventListener('input', onDraftInput);
+            eventSource.removeListener(event_types.CHAT_CHANGED, onDraftChat);
+        })
+        .catch(error => console.error('Could not load the Roleplay drafts.', error));
+    const onDraftInput = (e) => {
+        if (getCurrentChatId() && e.target instanceof HTMLTextAreaElement && (e.target.id === 'send_textarea' || e.target.classList.contains('edit_textarea'))) {
+            wakeRoleplayDrafts(e);
+        }
+    };
+    const onDraftChat = () => {
+        try {
+            if (sessionStorage.getItem('sb_roleplay_drafts')) wakeRoleplayDrafts();
+        } catch {
+            // The storage is blocked: there is nothing stored to restore.
+        }
+    };
+    document.addEventListener('input', onDraftInput);
+    eventSource.on(event_types.CHAT_CHANGED, onDraftChat);
+    onDraftChat();
+
     // SillyBunny: upstream's scroll handler and the mobile scroll listeners share the scroll flags, so one owner binds them in a fixed order.
     chatScroll.attach();
 
@@ -18992,8 +18872,8 @@ jQuery(async function () {
             if ((selected_group && !is_group_generating) || (this_chid !== undefined && !is_send_press) || fromSlashCommand) {
                 await displayPastChats();
                 if (!fromSlashCommand) {
-                    // SillyBunny: the adapter moves the existing controls into the Window and returns them to the hidden compatibility wrapper on close.
-                    await openChatHistoryDialog();
+                    // SillyBunny: the adapter moves the existing controls into the Window and returns them to the hidden compatibility wrapper on close. The Select Chats button of the bottom bar opens it in Selection Mode.
+                    await openChatHistoryDialog({ select: customData?.selectChats === true });
                 }
             }
         } else if (id == 'option_start_new_chat') {
@@ -19093,6 +18973,7 @@ jQuery(async function () {
         $('#select_chat_cross').trigger('click');
     });
 
+    // SillyBunny: tools that ask the model to name saved chats; the menu of Chat History presses their hidden buttons.
     $('#chat_auto_label_current').on('click', async function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -19103,18 +18984,6 @@ jQuery(async function () {
         e.preventDefault();
         e.stopPropagation();
         await autoLabelDatedChats();
-    });
-
-    $('#chat_cleanup_preview').on('click', async function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        await previewChatCleanup();
-    });
-
-    $('#chat_cleanup_run').on('click', async function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        await runChatCleanup();
     });
 
     $('#chat_tools_cancel').on('click', function (e) {

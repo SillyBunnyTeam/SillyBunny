@@ -290,7 +290,6 @@ const chatActionsSearchLoader = createLazyController(new URL('./sillybunny-tabs/
         formatChatTokenEstimate,
         normalizeChatFileName,
         formatChatTimestamp,
-        getChatFilesForContext,
         getCachedChatFilesForContext,
         getChatFilesCacheKey,
         normalizeChatInfo,
@@ -1519,7 +1518,7 @@ const bottomChatBarController = createBottomChatBarController({
     scrollCurrentChatToBottom,
     handleChatManagerClick,
     handleNewChat,
-    handleMassDeleteChats,
+    handleSelectChats,
     handleAutoNameChat,
     handleRenameChat,
     handleDeleteChat,
@@ -3861,11 +3860,11 @@ async function fetchGroupChatFiles(chatContext) {
     }
 }
 
-// SillyBunny: the chat sidebar, the bottom picker and mass delete read one shared list per character or group. It is
-// fetched once however many of them ask at the same time, and fetched again only after an event that changes which chats
-// exist. A message changes only the current chat's preview and size, so it marks the list stale for the next reader that
-// opens it instead of fetching it for every reply. Another tab or device can also change the chats without an event here,
-// so a reader and the focus handler both fetch again a list older than this window.
+// SillyBunny: the chat sidebar and the bottom picker read one shared list per character or group. It is fetched once
+// however many of them ask at the same time, and fetched again only after an event that changes which chats exist. A
+// message changes only the current chat's preview and size, so it marks the list stale for the next reader that opens it
+// instead of fetching it for every reply. Another tab or device can also change the chats without an event here, so a
+// reader and the focus handler both fetch again a list older than this window.
 const SB_CHAT_FILES_FOCUS_STALE_MS = 30_000;
 const sbChatFilesCache = {
     key: '',
@@ -4076,10 +4075,12 @@ async function handleAutoNameChat() {
     });
 }
 
-async function handleMassDeleteChats() {
-    return runChatAction('mass-delete', chat => chat.handleMassDeleteChats(), {
-        hold: () => holdChatButton(getBottomChatBarState().massDeleteButton, getChatUiContext().canBrowseChats),
-    });
+/** Opens Chat History in Selection Mode, through the click that opens it from the Chat Actions item. */
+function handleSelectChats() {
+    if (!getChatUiContext().canBrowseChats) {
+        return;
+    }
+    window.jQuery('#option_select_chat').trigger('click', { selectChats: true });
 }
 
 function handleNewChat() {

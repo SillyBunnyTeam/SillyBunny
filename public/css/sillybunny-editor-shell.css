@@ -130,6 +130,14 @@
     width: var(--sb-list-editor-sidebar-width);
 }
 
+/* A slide animates the width of the list. Firefox restyles every descendant of a size container in each frame in which the
+   container changes width, also when no rule queries it, so a long list drops frames in the slide. Blink does not. The sidebar is
+   therefore no container in a slide, and each of its container rules has a twin on the marks of `data-sliding`, which keep the rows
+   in their form at the split width. A new rule on this container needs such a twin, or its rows change form for the slide. */
+.sb-list-editor[data-sliding] > .sb-list-editor__sidebar {
+    container-type: normal;
+}
+
 .sb-list-editor[data-collapsed='true'][data-open='true'] .sb-list-editor__sidebar {
     transform: translateX(-26%);
     opacity: 0.42;
@@ -1546,6 +1554,11 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
     display: none;
 }
 
+/* A running action shows its spinner in its own button, in place of the icon that a narrow bar carries. */
+.sb-selection-action > .sb-selection-action__spinner {
+    flex: none;
+}
+
 /* Select to End is the touch route to a range, where a pointer has Shift-click. */
 @media (pointer: fine) {
     .sb-selection-action[data-action-id='select-to-end'] {
@@ -1569,7 +1582,8 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
         min-height: var(--sb-control-min-height);
     }
 
-    .sb-selection-action-bar--icon-only-narrow .sb-selection-action > span {
+    .sb-selection-action-bar--icon-only-narrow .sb-selection-action > span:not(.sb-selection-action__spinner),
+    .sb-selection-action-bar--icon-only-narrow .sb-selection-action:has(> .sb-selection-action__spinner) > .sb-selection-action__icon {
         display: none;
     }
 }
@@ -1580,7 +1594,9 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
 }
 
 [data-selection-mode='true'] button.menu_button.sb-selection-action:disabled {
+    min-block-size: 40px;
     margin: 0;
+    padding: 9px 12px;
     border: 0;
     border-radius: var(--sb-radius-control);
     background: transparent;
@@ -1628,7 +1644,13 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
     }
 }
 
-[data-selection-mode='true'] .sb-selection-check:not(:checked):active {
+/* An item that cannot be selected keeps its check, insensitive: its reason names the check. */
+[data-selection-mode='true'] .sb-selection-check:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+[data-selection-mode='true'] .sb-selection-check:not(:checked):not(:disabled):active {
     border-color: transparent;
     background: var(--sb-flat-active-bg);
 }
@@ -1649,6 +1671,11 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
     [data-selection-mode='true'] .sb-selection-check:checked {
         border-color: Highlight;
         background: Highlight;
+    }
+
+    [data-selection-mode='true'] .sb-selection-check:disabled {
+        border-color: GrayText;
+        opacity: 1;
     }
 
     [data-selection-mode='true'] .sb-selection-check:checked::before {

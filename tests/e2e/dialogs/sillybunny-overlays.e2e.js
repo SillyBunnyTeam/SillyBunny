@@ -97,13 +97,6 @@ function chatHistoryFocusTarget(page, width) {
     return page.locator('#sb-bottom-chat-bar .sb-bottom-chat-management-actions').getByRole('button', { name: 'View chat files', exact: true });
 }
 
-function massDeleteFrame(page, width) {
-    const selector = width <= 768
-        ? '.sb-dialog-host[data-tier="dialog"]:has(.sb-dialog__page.sb-chat-mass-delete)'
-        : '.sb-dialog-host[data-tier="window"]:has(.sb-dialog.sb-chat-mass-delete)';
-    return page.locator(selector);
-}
-
 async function snapshotLegacyChatTree(page) {
     return page.locator('#select_chat_popup').evaluate(root => {
         const visit = node => ({
@@ -120,90 +113,6 @@ inEngines(() => {
     for (const width of [1440, 390]) {
         test.describe(`${width}px SillyBunny chat overlays`, () => {
             test.use({ viewport: { width, height: 844 }, hasTouch: width === 390, isMobile: width === 390 });
-
-            test('mass delete preserves its Dialog tier, leading checks and a Cancel-default destructive alert', async ({ page }) => {
-                const { context, deleteRequests } = await prepareChat(page);
-                const actions = await openChatActions(page, width);
-                await actions.getByRole('button', { name: 'Mass Delete Chats', exact: true }).click();
-
-                const frame = massDeleteFrame(page, width);
-                await expect(frame).toBeVisible();
-                await expect(frame.locator('#sb-chat-delete-title')).toBeHidden();
-                const rows = frame.locator('.sb-chat-delete-row');
-                await expect(rows).toHaveCount(17);
-                const current = rows.filter({ has: page.locator(`input[value=${JSON.stringify(context.currentChatId)}]`) });
-                await expect(current.locator('input[type="checkbox"]')).toBeDisabled();
-                const selectAll = frame.locator('[data-sb-editor-field="mass-delete-select-all"]');
-                await expect(selectAll).toBeVisible();
-                await expect(frame.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
-                await expect(frame.getByRole('button', { name: 'Delete Older', exact: true })).toBeVisible();
-                // The age presets meet the touch floor of the pointer (44px coarse, 32px fine), and the footer label stays on one line.
-                const floor = width === 390 ? 44 : 32;
-                for (const chip of await frame.locator('.sb-chat-delete-presets .menu_button').all()) {
-                    const box = await chip.boundingBox();
-                    expect(box.width, 'a preset chip is not narrower than the floor').toBeGreaterThanOrEqual(floor - 0.5);
-                    expect(box.height, 'a preset chip is not shorter than the floor').toBeGreaterThanOrEqual(floor - 0.5);
-                }
-                const olderLines = await frame.getByRole('button', { name: 'Delete Older', exact: true }).evaluate(node => {
-                    const range = document.createRange();
-                    range.selectNodeContents(node);
-                    return new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top))).size;
-                });
-                expect(olderLines, 'the footer response label is one line').toBe(1);
-                await rows.last().scrollIntoViewIfNeeded();
-                await expect(rows.last()).toBeInViewport();
-                const first = rows.filter({ hasText: 'QA History Chat 01' }).first();
-                const rowGeometry = await first.evaluate(row => {
-                    const label = row.querySelector('.ds-row-label').getBoundingClientRect();
-                    const checkbox = row.querySelector('input[type="checkbox"]').getBoundingClientRect();
-                    return { labelLeft: label.left, checkboxRight: checkbox.right, firstChildIsCheckbox: row.firstElementChild.matches('input[type="checkbox"]') };
-                });
-                expect(rowGeometry.checkboxRight).toBeLessThanOrEqual(rowGeometry.labelLeft);
-                expect(rowGeometry.firstChildIsCheckbox).toBe(true);
-                await first.click();
-                await frame.getByRole('button', { name: 'Delete Selected', exact: true }).click();
-
-                const confirm = page.locator('dialog[role="alertdialog"]');
-                await expect(confirm).toBeVisible();
-                await expect(confirm.locator('[data-response="cancel"]')).toBeFocused();
-                await page.keyboard.press('Enter');
-                await expect(confirm).toHaveCount(0);
-                expect(deleteRequests).toHaveLength(0);
-
-                await actions.getByRole('button', { name: 'Mass Delete Chats', exact: true }).click();
-                const reopened = massDeleteFrame(page, width);
-                await reopened.locator('.sb-chat-delete-row').filter({ hasText: 'QA History Chat 01' }).click();
-                await reopened.getByRole('button', { name: 'Delete Selected', exact: true }).click();
-                await page.locator('dialog[role="alertdialog"] [data-response="delete"]').click();
-                await expect.poll(() => deleteRequests.length).toBe(1);
-                expect(deleteRequests[0].chatfile).toBe('QA History Chat 01.jsonl');
-
-                await actions.getByRole('button', { name: 'Mass Delete Chats', exact: true }).click();
-                const olderFrame = massDeleteFrame(page, width);
-                await expect(olderFrame).toBeVisible();
-                await olderFrame.getByRole('button', { name: 'Delete Older', exact: true }).click();
-                const olderConfirm = page.locator('dialog[role="alertdialog"]');
-                await expect(olderConfirm).toBeVisible();
-                await expect(olderConfirm.locator('[data-response="cancel"]')).toBeFocused();
-                await olderConfirm.locator('[data-response="delete"]').click();
-                await expect.poll(() => deleteRequests.length).toBe(16);
-                expect(deleteRequests.slice(1).every(request => request.chatfile !== `${context.currentChatId}.jsonl`)).toBe(true);
-            });
-
-            test('Escape closes the Mass Delete Chats Window, and the focus returns to the button that opened it', async ({ page }) => {
-                await prepareChat(page);
-                const actions = await openChatActions(page, width);
-                const button = actions.getByRole('button', { name: 'Mass Delete Chats', exact: true });
-                await button.focus();
-                await page.keyboard.press('Enter');
-
-                const frame = massDeleteFrame(page, width);
-                await expect(frame).toBeVisible();
-                await page.keyboard.press('Escape');
-                await expect(frame).toBeHidden();
-                await expect(button).toBeEnabled();
-                await expect(button).toBeFocused();
-            });
 
             // Gecko serialises a computed font size at 1/64 px, as 13.2031px, where this test expects the 13.2px that Chromium produces.
             test('Chat History moves its live controls into a searchable Window and keeps file handlers', { tag: '@no-firefox' }, async ({ page }) => {
@@ -342,40 +251,10 @@ inEngines(() => {
                 await expect(banner).toBeVisible();
                 await expect(banner.locator('#chat_cleanup_status')).toHaveAttribute('aria-live', 'polite');
                 await frame.getByRole('button', { name: 'Menu', exact: true }).click();
-                for (const name of ['Import Chat', 'Backups', 'Label Current', 'Label Dated', 'Chat Cleanup Tools', 'Help']) {
+                for (const name of ['Select', 'Select Older Than…', 'Keep Newest…', 'Import Chat', 'Backups', 'Label Current', 'Label Dated', 'Help']) {
                     await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
                 }
-                await frame.getByRole('menuitem', { name: 'Chat Cleanup Tools', exact: true }).click();
-                const cleanup = frame.locator('.sb-dialog__page.sb-chat-history-cleanup-page');
-                await expect(cleanup).toBeVisible();
-                await expect(cleanup.locator('.sb-dialog__title')).toHaveText('Chat Cleanup Tools');
-                await expect(banner).toBeVisible();
-                const cleanupFooter = cleanup.locator(':scope > .sb-dialog__bottom-bar');
-                await expect(cleanupFooter.locator('#chat_cleanup_preview')).toBeVisible();
-                await expect(cleanupFooter.locator('#chat_cleanup_run')).toHaveClass(/is-destructive/);
-                await expect(cleanup.locator('#chat_cleanup_age')).toBeVisible();
-                await expect(cleanup.locator('#chat_cleanup_unit')).toBeVisible();
-                await expect(cleanup.locator('.ds-chat-history-unit-row .ds-select-row__arrow')).toBeVisible();
-                await expect(cleanup.locator('#chat_cleanup_keep')).toBeVisible();
-                const ageStyles = await cleanup.locator('#chat_cleanup_age').evaluate(node => {
-                    const style = getComputedStyle(node);
-                    return { height: style.height, background: style.backgroundColor, appearance: style.appearance };
-                });
-                // The number of a spin row draws no field: its box is the hit height of the buttons beside it.
-                expect(ageStyles.height).toBe(width === 390 ? '44px' : '32px');
-                expect(ageStyles.appearance).toBe('textfield');
-                const datedOnly = cleanup.locator('.chat_cleanup_checkbox');
-                await expect(datedOnly.getByRole('switch', { name: 'Dated only', exact: true })).toBeChecked();
-                const switchGeometry = await datedOnly.evaluate(row => {
-                    const label = row.querySelector('.ds-row-label').getBoundingClientRect();
-                    const control = row.querySelector('input').getBoundingClientRect();
-                    return { labelRight: label.right, controlLeft: control.left };
-                });
-                expect(switchGeometry.controlLeft).toBeGreaterThan(switchGeometry.labelRight);
-                await datedOnly.getByRole('switch', { name: 'Dated only', exact: true }).uncheck();
-                await expect(page.locator('#chat_cleanup_only_dated')).not.toBeChecked();
-                await cleanup.getByRole('button', { name: 'Back', exact: true }).click();
-                await expect(cleanup).toHaveCount(0);
+                await page.keyboard.press('Escape');
 
                 const lastRow = frame.locator('#select_chat_div .select_chat_block_wrapper').last();
                 const historyBody = frame.locator('.sb-dialog__body');
@@ -396,7 +275,7 @@ inEngines(() => {
                 const rowMenuButton = row => row.getByRole('button', { name: /^Actions for / });
                 await rowMenuButton(renameRow).click();
                 await expect(page.getByRole('menu', { name: 'Chat Action', exact: true })).toBeVisible();
-                await expect(page.getByRole('menuitem')).toHaveText(['Rename chat file', 'Export JSONL chat file', 'Download chat as plain text document', 'Delete chat file']);
+                await expect(page.getByRole('menuitem')).toHaveText(['Select', 'Rename chat file', 'Export JSONL chat file', 'Download chat as plain text document', 'Delete chat file']);
                 await page.getByRole('menuitem', { name: 'Export JSONL chat file', exact: true }).click();
                 await expect.poll(() => exportRequests.length).toBe(1);
                 expect(exportRequests[0]).toMatchObject({ file: 'QA History Rename.jsonl', format: 'jsonl' });
@@ -440,30 +319,28 @@ inEngines(() => {
                 expect(deleteRequests[0].chatfile).toBe('QA History Renamed.jsonl');
             });
 
-            test('Chat History restores its complete legacy tree after cleanup navigation and reopen', async ({ page }) => {
+            test('Chat History restores its complete legacy tree after Selection Mode and reopen', async ({ page }) => {
                 const { fixtures } = await prepareChat(page);
                 const focusTarget = chatHistoryFocusTarget(page, width);
                 const expectedTree = await snapshotLegacyChatTree(page);
 
-                const openCleanupAndReturn = async () => {
+                const openSelectAndReturn = async () => {
                     const actions = await openChatActions(page, width);
                     const opener = actions.getByRole('button', { name: 'View chat files', exact: true });
                     await opener.click();
                     const frame = page.locator('.sb-dialog-host[data-tier="window"]:has(.sb-chat-history-dialog)');
                     await expect(frame).toBeVisible();
                     await frame.locator('.sb-chat-history-menu').click();
-                    await frame.getByRole('menuitem', { name: 'Chat Cleanup Tools', exact: true }).click();
-                    const cleanup = frame.locator('.sb-dialog__page.sb-chat-history-cleanup-page');
-                    await cleanup.locator('#chat_cleanup_preview').click();
-                    await cleanup.getByRole('button', { name: 'Back', exact: true }).click();
+                    await frame.getByRole('menuitem', { name: 'Select', exact: true }).click();
+                    await frame.getByRole('button', { name: 'Cancel', exact: true }).click();
                     await (await visiblePageClose(frame)).click();
                     await expect(frame).toHaveCount(0);
                     await expect(focusTarget).toBeFocused();
                 };
 
-                await openCleanupAndReturn();
+                await openSelectAndReturn();
                 await expect.poll(() => snapshotLegacyChatTree(page)).toEqual(expectedTree);
-                await openCleanupAndReturn();
+                await openSelectAndReturn();
                 await expect.poll(() => snapshotLegacyChatTree(page)).toEqual(expectedTree);
                 expect(fixtures.length).toBeGreaterThan(0);
             });
@@ -518,7 +395,7 @@ inEngines(() => {
                 }
             });
 
-            test('Chat History covers its navigation, labeling, cleanup, import, and cancel handlers', async ({ page }) => {
+            test('Chat History covers its navigation, labeling, import, and cancel handlers', async ({ page }) => {
                 const { fixtures, chatLoadRequests } = await prepareChat(page);
                 let releaseGeneration;
                 let generationRequests = 0;
@@ -565,21 +442,6 @@ inEngines(() => {
                 await frame.locator('#chat_tools_cancel').click();
                 releaseGeneration?.();
 
-                await frame.locator('.sb-chat-history-menu').click();
-                await page.getByRole('menuitem', { name: 'Chat Cleanup Tools', exact: true }).click();
-                const cleanup = frame.locator('.sb-dialog__page.sb-chat-history-cleanup-page');
-                await cleanup.locator('#chat_cleanup_age').fill('30');
-                await cleanup.locator('#chat_cleanup_keep').fill('0');
-                await cleanup.getByRole('switch', { name: 'Dated only', exact: true }).uncheck();
-                fixtures.slice(1).forEach(chat => { chat.last_mes = Date.now() - (120 * 24 * 60 * 60 * 1000); });
-                await cleanup.locator('#chat_cleanup_preview').click();
-                const previewTitle = page.getByText('Cleanup preview', { exact: true }).last();
-                await expect(previewTitle).toBeVisible();
-                await page.getByRole('button', { name: 'Back', exact: true }).last().click();
-                await cleanup.locator('#chat_cleanup_run').click();
-                const confirmation = page.locator('dialog.popup[open]:visible').last();
-                await expect(confirmation.locator('.popup-button-cancel')).toBeFocused();
-                await confirmation.locator('.popup-button-cancel').click();
                 expect(fixtures.length).toBeGreaterThan(0);
             });
 

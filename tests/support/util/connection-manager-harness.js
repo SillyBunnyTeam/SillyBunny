@@ -305,7 +305,6 @@ export async function importConnectionManagerModule(options = {}) {
     };
 
     const dialogsMock = {
-        adaptProfileDeletion: jest.fn(() => ({ tier: 'dialog' })),
         adaptProfileDetails: jest.fn(),
         adaptProfileFolders: jest.fn(),
         profileDialogOptions: jest.fn((_el, opts = {}) => ({ tier: 'dialog', edit: Boolean(opts.edit) })),

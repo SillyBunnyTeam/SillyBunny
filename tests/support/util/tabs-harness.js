@@ -745,7 +745,6 @@ export async function importTabsModule(options = {}) {
             createListEditor: jest.fn(() => ({ destroy: jest.fn() })),
         },
         'scripts/sillybunny-markdown-engine-row.js': { presentMarkdownEngineRow: jest.fn() },
-        'scripts/sillybunny-chat-dialogs.js': { openMassDeleteChatDialog: jest.fn() },
         'scripts/sillybunny-connections-panel.js': {
             createConnectionsPanel: jest.fn(() => ({
                 column: document.createElement('div'),

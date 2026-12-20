@@ -184,6 +184,7 @@ describe('createBottomChatBarController', () => {
     });
 
     function createController(overrides = {}) {
+        const handleSelectChats = overrides.handleSelectChats ?? jest.fn();
         const scaleState = overrides.scaleState ?? { bottomBarScale: 100, desktopButtonScale: 100, compactMode: false };
         const chatContext = overrides.chatContext ?? {
             context: {},
@@ -240,7 +241,7 @@ describe('createBottomChatBarController', () => {
             scrollCurrentChatToBottom: jest.fn(),
             handleChatManagerClick: jest.fn(),
             handleNewChat: jest.fn(),
-            handleMassDeleteChats: jest.fn(async () => {}),
+            handleSelectChats,
             handleAutoNameChat: jest.fn(async () => {}),
             handleRenameChat: jest.fn(async () => {}),
             handleDeleteChat: jest.fn(async () => {}),
@@ -431,6 +432,19 @@ describe('createBottomChatBarController', () => {
         await controller.refreshSelect();
         expect(controller.getState().refreshAttempts).toBe(1);
         expect(controller.getState().refreshTimer).not.toBe(0);
+    });
+
+    test('the button that selects chats opens Chat History in Selection Mode, named Select Chats, with no Mass Delete Chats', () => {
+        const handleSelectChats = jest.fn();
+        const controller = createController({ handleSelectChats });
+        controller.build();
+        const state = controller.getState();
+
+        expect(state.selectChatsButton.getAttribute('title')).toBe('Select Chats');
+        expect(state.selectChatsButton.getAttribute('aria-label')).toBe('Select Chats');
+        expect(document.querySelector('[title="Mass Delete Chats"]')).toBeNull();
+        state.selectChatsButton.click();
+        expect(handleSelectChats).toHaveBeenCalledTimes(1);
     });
 
     test('setVisible, search/secondary state, persona bubble appendices, and overflow menu work end-to-end', () => {

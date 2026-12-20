@@ -453,7 +453,6 @@ describe('sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
     describe('a chat action that marks its button busy does it at the click, before the lazy module loads', () => {
         // The Chat Actions sheet on a phone closes after a click unless the clicked button is disabled by then.
         const actions = [
-            { name: 'handleMassDeleteChats', key: 'massDeleteButton' },
             { name: 'handleAutoNameChat', key: 'autoNameButton' },
         ];
 

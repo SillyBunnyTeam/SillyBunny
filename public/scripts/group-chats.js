@@ -4481,13 +4481,16 @@ export async function renameGroupChat(groupId, oldChatId, newChatId) {
     }
 }
 
+// SillyBunny: a caller that deletes several chats turns the toast off and reports the failures once, with their count.
 /**
  * Deletes a group chat by its name. Doesn't affect displayed chat.
  * @param {string} groupId Group ID
  * @param {string} chatName Name of the chat to delete
+ * @param {object} [options]
+ * @param {boolean} [options.toastFailure=true] Shows a toast when the chat could not be deleted
  * @returns {Promise<boolean>} Whether the chat was deleted
  */
-export async function deleteGroupChatByName(groupId, chatName) {
+export async function deleteGroupChatByName(groupId, chatName, { toastFailure = true } = {}) {
     const group = groups.find(x => x.id === groupId);
     if (!group || !group.chats.includes(chatName)) {
         return false;
@@ -4502,13 +4505,13 @@ export async function deleteGroupChatByName(groupId, chatName) {
             body: JSON.stringify({ id: chatName }),
         });
     } catch (error) {
-        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be deleted`);
+        if (toastFailure) toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be deleted`);
         console.error('Group chat could not be deleted', error);
         return false;
     }
 
     if (!response.ok) {
-        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be deleted`);
+        if (toastFailure) toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be deleted`);
         console.error('Group chat could not be deleted');
         return false;
     }

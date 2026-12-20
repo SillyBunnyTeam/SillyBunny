@@ -7,7 +7,7 @@ import { createArtIntro } from './sillybunny-home/art-intro.js';
 import { isApplePlatform } from './sillybunny-platform.js';
 import { ensureWindowStyles } from './sillybunny-window-styles.js';
 
-export const SHORTCUT_SCOPES = Object.freeze(['general', 'editors', 'lists', 'chat', 'messages', 'formatting']);
+export const SHORTCUT_SCOPES = Object.freeze(['general', 'editors', 'lists', 'selection', 'chat', 'messages', 'formatting']);
 
 /**
  * `Mod` stands for the modifier of the shell shortcuts: Ctrl, or Command on Apple platforms. The chat and
@@ -15,7 +15,7 @@ export const SHORTCUT_SCOPES = Object.freeze(['general', 'editors', 'lists', 'ch
  *
  * @typedef {object} Shortcut
  * @property {string[]} keys One entry per key of the combination.
- * @property {'general' | 'editors' | 'lists' | 'chat' | 'messages' | 'formatting'} scope
+ * @property {'general' | 'editors' | 'lists' | 'selection' | 'chat' | 'messages' | 'formatting'} scope
  * @property {string} label
  */
 
@@ -55,6 +55,21 @@ export function getShortcuts() {
         { keys: ['Alt', 'Home'], scope: 'lists', label: t`Move to Top` },
         { keys: ['Alt', 'End'], scope: 'lists', label: t`Move to Bottom` },
 
+        // Space toggles inside selection mode, and Ctrl+Space also starts it. Apple systems use Ctrl+Space to switch the input source.
+        { keys: ['Space'], scope: 'selection', label: t`Toggle Selection` },
+        ...(isApplePlatform() ? [] : [{ keys: ['Ctrl', 'Space'], scope: 'selection', label: t`Toggle Selection` }]),
+        { keys: ['Shift', 'Up'], scope: 'selection', label: t`Extend Selection` },
+        { keys: ['Shift', 'Down'], scope: 'selection', label: t`Extend Selection` },
+        { keys: ['Shift', 'Home'], scope: 'selection', label: t`Extend Selection` },
+        { keys: ['Shift', 'End'], scope: 'selection', label: t`Extend Selection` },
+        { keys: ['Shift', 'Page Up'], scope: 'selection', label: t`Extend Selection` },
+        { keys: ['Shift', 'Page Down'], scope: 'selection', label: t`Extend Selection` },
+        // As in List Navigation, only where the cards sit side by side.
+        { keys: ['Shift', 'Left'], scope: 'selection', label: t`Extend Selection` },
+        { keys: ['Shift', 'Right'], scope: 'selection', label: t`Extend Selection` },
+        { keys: ['Mod', 'A'], scope: 'selection', label: t`Select All` },
+        { keys: ['Mod', 'Shift', 'A'], scope: 'selection', label: t`Deselect All` },
+
         { keys: ['Up'], scope: 'chat', label: t`Edit Last Message` },
         { keys: ['Ctrl', 'Up'], scope: 'chat', label: t`Edit Last User Message` },
         { keys: ['Left'], scope: 'chat', label: t`Swipe Left` },
@@ -91,7 +106,7 @@ export function getShortcuts() {
 }
 
 function getScopeTitles() {
-    return { general: t`General`, editors: t`Editors and Lists`, lists: t`List Navigation`, chat: t`Chat`, messages: t`Messages`, formatting: t`Formatting` };
+    return { general: t`General`, editors: t`Editors and Lists`, lists: t`List Navigation`, selection: t`Selection`, chat: t`Chat`, messages: t`Messages`, formatting: t`Formatting` };
 }
 
 /**

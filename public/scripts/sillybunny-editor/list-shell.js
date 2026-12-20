@@ -1,12 +1,12 @@
 import { play, stopMotion, prefersReducedMotion, SPRING_NAVIGATION, MOTION_FAST } from '../sillybunny-motion.js';
 import { t } from '../i18n.js';
-import { LAYOUT_MOBILE_QUERY } from './breakpoints.js';
+import { LAYOUT_MOBILE_QUERY, listSidebarMarks } from './breakpoints.js';
 import { askLeaveEditor } from './leave-dialog.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget } from './touch-focus.js';
 
 const DEFAULT_COLLAPSE_AT = 720;
 
-export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' };
+export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=02c594acd6', id: 'deferred-editor-shell-css' };
 /** The header, action, field and section rules that every explicit-save editor shares. index.html preloads it. */
 export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' };
 export const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
@@ -309,6 +309,7 @@ export function createListEditor(config) {
         if (detail.classList.contains('sb-list-editor__detail--travelling')) {
             detail.classList.remove('sb-list-editor__detail--travelling');
         }
+        if (root.dataset.sliding !== undefined) delete root.dataset.sliding;
         if (detail.hidden !== !isOpen) detail.hidden = !isOpen;
         if (detail.inert !== !isOpen) detail.inert = !isOpen;
         const listInert = collapsed && isOpen;
@@ -330,6 +331,7 @@ export function createListEditor(config) {
         const frame = { handles: [], remaining: 2, startFrame: 0, containerWidth };
         transition = frame;
         const targetListWidth = listWidth(containerWidth);
+        const still = prefersReducedMotion();
         detail.hidden = false;
         detail.inert = !opening;
         detail.classList.add('sb-list-editor__detail--travelling');
@@ -337,6 +339,9 @@ export function createListEditor(config) {
         detail.style.width = `${collapsed ? containerWidth : containerWidth - targetListWidth - 1}px`;
         detail.style.transform = opening ? 'translateX(100%)' : 'none';
         sidebar.style.width = `${startListWidth}px`;
+        // The sheet turns the sidebar's size container off in the slide. The marks keep its rows in their form at the split width,
+        // the narrow end of both slides, because a narrow list in its wide form wraps its titles.
+        if (!collapsed && !still) root.dataset.sliding = listSidebarMarks(targetListWidth);
         if (collapsed) {
             sidebar.style.transform = opening ? 'none' : 'translateX(-26%)';
             sidebar.style.opacity = opening ? '1' : '0.42';
@@ -365,7 +370,7 @@ export function createListEditor(config) {
         };
         // Settle the new detail DOM and its container-query layout before the first animation frame.
         if (opening) detail.getBoundingClientRect();
-        if (prefersReducedMotion()) start();
+        if (still) start();
         else frame.startFrame = requestAnimationFrame(start);
     }
 

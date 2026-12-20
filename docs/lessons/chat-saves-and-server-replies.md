@@ -1,6 +1,6 @@
 # Chat saves, temporary chats and server-written replies
 
-**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `src/endpoints/chats.js` (`backupChat()`, `backupChatPreWrite()`), `src/chat-backup-store.js`, `src/chat-save-comparison.js`, `src/chat-io-fastpath.js`.
+**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `public/scripts/sillybunny-chat-history-selection.js`, `src/endpoints/chats.js` (`backupChat()`, `backupChatPreWrite()`), `src/chat-backup-store.js`, `src/chat-save-comparison.js`, `src/chat-io-fastpath.js`.
 
 ## Server-written replies and the page's own save
 
@@ -25,6 +25,12 @@
 - **Rule:** Call `flushPendingChatSavesForNavigation()` before `setCharacterId()` in every route out of a chat. Decide "nothing changed since Discard" by comparing each message's `mes` and `swipe_id`, as `describeChatContents()` does, not `chat.length`.
 - **Why:** A pending save goes out with the new card's file name, or Discard drops an edited temporary chat without asking.
 - **Guard:** partial: `tests/unit/chat/temporary-chat-navigation-commands.test.js` (`/random`), `tests/unit/chat/temporary-chat-navigation-go.test.js` (`/go`). Nothing guards the message comparison or a new route.
+
+## A run of requests over the chats of one owner
+
+- **Rule:** Take the owner once, before the first request: the avatar of the character, not `this_chid`, or the id of the group. Pass it to every request. A run that deletes stops when another owner is open.
+- **Why:** The user can open another character between two requests, or the character list can change its order, and the rest of the run then works on the files of another character.
+- **Guard:** partial: `tests/unit/lists/sillybunny-chat-history-owner.test.js`, `tests/e2e/lists/chat-history-selection.e2e.js` (Chat History); no other bulk action is covered.
 
 ## Faults are armed in code only
 

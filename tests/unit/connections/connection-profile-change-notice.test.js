@@ -600,7 +600,7 @@ describe('regex preset match', () => {
             POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0 },
             POPUP_TYPE: { CONFIRM: 2, INPUT: 3, TEXT: 1 },
         }));
-        await jest.unstable_mockModule(pub('scripts/sillybunny-delete-confirm.js'), () => ({ confirmVerb: jest.fn(async () => true) }));
+        await jest.unstable_mockModule(pub('scripts/sillybunny-delete-confirm.js'), () => ({ confirmDestructiveAction: jest.fn(async () => true), confirmVerb: jest.fn(async () => true) }));
         await jest.unstable_mockModule(pub('scripts/slash-commands/SlashCommand.js'), () => ({ SlashCommand: { fromProps: p => p } }));
         await jest.unstable_mockModule(pub('scripts/slash-commands/SlashCommandArgument.js'), () => {
             class MockSlashCommandArgument {
@@ -671,6 +671,7 @@ describe('regex preset match', () => {
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({
             adoptRegexScriptList: jest.fn(),
             adoptRegexScriptRow: jest.fn(),
+            armRegexSelection: jest.fn(),
             regexImportOptions: jest.fn(() => ({})),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/toggle-row.js'), () => ({ createToggleRow: jest.fn() }));

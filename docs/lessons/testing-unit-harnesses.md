@@ -50,6 +50,12 @@
 - **Why:** A pending import or observer from one test runs into the next and fails it.
 - **Guard:** none: `flush()` is in `tests/support/util/tabs-harness.js`; nothing checks that a test calls it.
 
+## An imported module instance stays in memory
+
+- **Rule:** Give a module that a test imports after `jest.resetModules()` only small objects through its mocks. Parse `public/index.html` once per file, and hand such a test a copy of the few elements that the module reads.
+- **Why:** V8's compilation cache keeps each module instance, and its mocks keep what they close over, so one parsed page per test grows the worker until it runs out of heap.
+- **Guard:** none: nothing measures the heap that a file uses. When a worker runs out, Jest reports that its process was terminated and names no failed test.
+
 ## Coverage settings in `tests/jest.config.json`
 
 - **Rule:** Keep the `testRunner` (`tests/support/util/v8-coverage-compact-test-runner.js`), the reporter `tests/support/util/v8-coverage-compact-reporter.js` and `workerIdleMemoryLimit` in `tests/jest.config.json`.

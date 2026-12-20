@@ -46,17 +46,12 @@ function choiceGroup(labels, allInput = null) {
     return createPrefGroup({ field: 'choices', rows: [all, ...rows] });
 }
 
-export function presetChoicesOptions(root, { deletion = false } = {}) {
-    const description = deletion ? root.firstElementChild : null;
+export function presetChoicesOptions(root) {
     const group = choiceGroup([...root.querySelectorAll('label.checkbox_label')]);
     root.className = 'sb-dialog-rows';
-    root.replaceChildren(...[description, group.section].filter(Boolean));
+    root.replaceChildren(group.section);
     return {
         tier: 'dialog',
-        ...(deletion ? { title: t`Delete Selected` } : {}),
-        onOpening(popup) {
-            if (deletion) popup.okButton.classList.add('is-destructive');
-        },
         // Callers read the adopted checkboxes after show() resolves; do not remove the rows here.
         onClose() { releaseRowIds(root); },
     };

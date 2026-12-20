@@ -8,7 +8,7 @@ export const HELP_TOPIC_DESCRIPTIONS = Object.freeze({
     'find-a-setting': { text: 'Search every setting, character, group, persona, and World Info book from one box', written: true },
     'ask-an-assistant': { text: 'Ask Reisen, Tewi, or a character of your choice for help with SillyBunny', written: true },
     'use-sillybunny-on-a-phone': { text: 'See what changes on a phone or in a narrow window, and find the mobile settings', written: true },
-    'keyboard-shortcuts': { text: 'Every keyboard shortcut for navigation, chat, editors, lists, and text formatting', written: true },
+    'keyboard-shortcuts': { text: 'Every keyboard shortcut for navigation, chat, editors, lists, selection, and text formatting', written: true },
     'connect-to-a-model': { text: 'Connect SillyBunny to an AI model through an API key or a local server', written: true },
     'models-providers-and-api-keys': { text: 'Learn what models, providers, Sources, Backend Types, and API keys mean', written: true },
     'manage-api-keys': { text: 'Manage, save, switch, rename, or delete a Source\'s API keys', written: true },

@@ -33,17 +33,9 @@
     .sb-persona-option,
     .sb-persona-picker-manage,
     .sb-persona-picker-appendix-toggle,
-    :is(.sb-dialog.sb-chat-mass-delete, .sb-dialog__page.sb-chat-mass-delete) .sb-chat-delete-presets .menu_button,
-    .sb-chat-history-cleanup-actions .menu_button,
     #sb-settings-page .ds-row-suffix :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select),
     #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel :is(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), .menu_button) {
         min-height: 44px;
-    }
-
-    .sb-chat-history-cleanup-page .ds-row-suffix > select {
-        height: 44px;
-        min-height: 44px;
-        max-height: none;
     }
 
     :root #sb-bottom-chat-bar {

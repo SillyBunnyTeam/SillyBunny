@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
-import { createCheckRow, createPrefGroup, createSpinRow, createSwitchRow } from './sillybunny-editor/rows.js';
+import { importOrReport } from './deferred-module.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { bindListFocus } from './sillybunny-editor/list-focus.js';
 
@@ -18,6 +18,7 @@ async function loadChatHistoryStyles() {
 }
 
 let activeChatHistoryDialog = null;
+let activeChatHistorySelection = null;
 let legacyChatHistoryRestoreObserver = null;
 
 function element(tag, className = '', text = '') {
@@ -27,118 +28,20 @@ function element(tag, className = '', text = '') {
     return node;
 }
 
-export async function openMassDeleteChatDialog(files, currentChatId, { getOlderCount, formatChatTimestamp }) {
-    const ageInput = document.createElement('input');
-    ageInput.className = 'text_pole';
-    ageInput.type = 'number';
-    ageInput.min = '1';
-    ageInput.step = '1';
-    ageInput.value = '30';
-    ageInput.inputMode = 'numeric';
-
-    const ageEntry = createSpinRow({ label: t`Older Than`, field: 'mass-delete-age', input: ageInput, normalize: false });
-    ageEntry.row.classList.add('sb-chat-delete-age-entry');
-    const ageRow = element('div', 'sb-chat-delete-age');
-    ageRow.append(ageEntry.row);
-
-    const presets = element('div', 'sb-chat-delete-presets');
-    const status = element('small', 'sb-chat-delete-status');
-    status.setAttribute('aria-live', 'polite');
-    const note = element('p', 'sb-chat-delete-note', t`Delete saved chats for the current character or group. The open chat is protected.`);
-    const compatibilityTitle = element('h3', '', t`Mass Delete Chats`);
-    compatibilityTitle.id = 'sb-chat-delete-title';
-    compatibilityTitle.hidden = true;
-    const selectableFiles = files.filter(chatFile => chatFile.fileName !== currentChatId);
-    const checkboxes = [];
-    const rows = [];
-    let dialog = null;
-    let selectAll = null;
-
-    function selectedNames() {
-        return checkboxes.filter(checkbox => checkbox.checked).map(checkbox => checkbox.value);
-    }
-
-    function updateStatus() {
-        const selectedCount = selectedNames().length;
-        const olderCount = getOlderCount(ageInput.value);
-        status.textContent = `${selectedCount} selected. ${olderCount} older than ${ageInput.value || 0} day(s).`;
-        if (dialog) {
-            dialog.setResponseEnabled('delete-selected', selectedCount > 0);
-            dialog.setResponseEnabled('delete-older', olderCount > 0);
-        }
-        if (selectAll) {
-            selectAll.control.checked = selectableFiles.length > 0 && selectedCount === selectableFiles.length;
-            selectAll.control.indeterminate = selectedCount > 0 && selectedCount < selectableFiles.length;
-        }
-    }
-
-    for (const days of [7, 30, 90, 180]) {
-        const button = element('button', 'menu_button', String(days));
-        button.type = 'button';
-        button.addEventListener('click', () => {
-            ageInput.value = String(days);
-            updateStatus();
-        });
-        presets.append(button);
-    }
-
-    const list = createPrefGroup({ rows: [] });
-    list.section.classList.add('sb-chat-delete-list');
-    if (selectableFiles.length > 5) {
-        selectAll = createCheckRow({ label: t`Select All`, field: 'mass-delete-select-all', onChange: checked => {
-            for (const checkbox of checkboxes) checkbox.checked = checked;
-            updateStatus();
-        } });
-        selectAll.row.querySelector('.ds-row-label').dataset.i18n = 'Select All';
-        list.append(selectAll);
-    }
-
-    for (const chatFile of files) {
-        const meta = [formatChatTimestamp(chatFile.lastMessage), chatFile.chatItems ? `${chatFile.chatItems} msg` : ''].filter(Boolean).join(' - ');
-        const row = createCheckRow({
-            label: chatFile.fileName,
-            subtitle: meta,
-            field: 'mass-delete-chat',
-            checked: false,
-            disabled: chatFile.fileName === currentChatId,
-        });
-        row.row.classList.add('sb-chat-delete-row');
-        row.control.value = chatFile.fileName;
-        if (!row.control.disabled) {
-            row.control.addEventListener('change', updateStatus);
-            checkboxes.push(row.control);
-        }
-        rows.push(row);
-    }
-    list.append(...rows);
-
-    ageInput.addEventListener('input', updateStatus);
-    const content = document.createDocumentFragment();
-    content.append(compatibilityTitle, note, ageRow, presets, status, list.section);
-    dialog = openDialog({
-        tier: 'window',
-        title: t`Mass Delete Chats`,
-        content,
-        className: 'sb-chat-mass-delete',
-        responses: {
-            cancel: { label: t`Cancel` },
-            affirmative: { id: 'delete-selected', label: t`Delete Selected`, appearance: 'destructive', enabled: false },
-            extra: [{ id: 'delete-older', label: t`Delete Older`, enabled: false }],
-        },
-    });
-    updateStatus();
-
-    const { response } = await dialog.closed;
-    if (response === 'delete-selected') return { mode: 'selected', names: selectedNames() };
-    if (response === 'delete-older') return { mode: 'older', days: Number(ageInput.value) };
-    return null;
-}
-
-export async function openChatHistoryDialog() {
+/**
+ * @param {object} [options]
+ * @param {boolean} [options.select=false] Starts Selection Mode in the window, as the Select Chats button of the bottom bar asks.
+ */
+export async function openChatHistoryDialog({ select = false } = {}) {
+    const opener = document.activeElement;
     legacyChatHistoryRestoreObserver?.disconnect();
     legacyChatHistoryRestoreObserver = null;
     // The rows are built and shown in this call, so the sheet has to apply first. The checks and reads of the source nodes come after the wait, so a second call that arrives during it finds the dialog that the first call made.
-    await loadChatHistoryStyles();
+    // Selection Mode loads with the sheet, so that no menu opens without its items. It is left out when it fails to load, which still leaves Chat History usable.
+    const [, selectionModule] = await Promise.all([
+        loadChatHistoryStyles(),
+        importOrReport(import('./sillybunny-chat-history-selection.js'), 'Chat History selection'),
+    ]);
     const currentDetails = window.SillyTavern?.getContext?.();
     if (activeChatHistoryDialog?.root.isConnected) {
         const sourceSearch = document.getElementById('select_chat_search');
@@ -148,6 +51,7 @@ export async function openChatHistoryDialog() {
         }
         const activeName = currentDetails?.name2 ?? '';
         activeChatHistoryDialog.setSubtitle?.(activeName);
+        if (select) activeChatHistorySelection?.start();
         return activeChatHistoryDialog;
     }
 
@@ -157,8 +61,6 @@ export async function openChatHistoryDialog() {
     const searchInput = popup?.querySelector('#select_chat_search');
     const chatList = popup?.querySelector('#select_chat_div');
     const closeControl = popup?.querySelector('#select_chat_cross');
-    const datedInput = popup?.querySelector('#chat_cleanup_only_dated');
-    const datedLabel = datedInput?.closest('label');
     const management = popup?.querySelector('#chat_management_tools');
     const legacyNewChat = popup?.querySelector('#newChatFromManageScreenButton');
     const legacyImport = popup?.querySelector('#chat_import_button');
@@ -168,47 +70,26 @@ export async function openChatHistoryDialog() {
         throw new Error('Chat History markup is incomplete: expected #select_chat_popup, #shadow_select_chat_popup, #select_chat_search, and #select_chat_div.');
     }
     const chatListSnapshot = chatList.cloneNode(true);
-    const returnFocus = document.activeElement;
+    const returnFocus = opener;
     const originalPositions = new Map();
     const originalNodes = new Map();
-    const originalChildren = new Map();
     const rememberPosition = node => {
         if (!(node instanceof Node) || originalPositions.has(node)) return;
         originalPositions.set(node, { parent: node.parentNode, next: node.nextSibling });
         originalNodes.set(node, node.cloneNode(false));
-        originalChildren.set(node, [...node.childNodes]);
     };
     const managementTools = management instanceof HTMLElement ? management : element('div', 'chat_management_tools');
     const labelGroup = managementTools.querySelector('.chat_label_group') ?? element('div', 'chat_label_group');
-    const cleanupGroup = managementTools.querySelector('.chat_cleanup_group') ?? element('div', 'chat_cleanup_group');
     const status = popup.querySelector('#chat_cleanup_status') ?? element('div', 'chat_cleanup_status');
     const cancelButton = popup.querySelector('#chat_tools_cancel') ?? element('button', 'displayNone');
-    [popup, heading, searchInput, closeControl, managementTools, labelGroup, cleanupGroup, status, cancelButton,
-        legacyNewChat, legacyImport, backupsButton, backupsList, chatList, datedLabel, datedInput].filter(Boolean).forEach(rememberPosition);
+    [popup, heading, searchInput, closeControl, managementTools, labelGroup, status, cancelButton,
+        legacyNewChat, legacyImport, backupsButton, backupsList, chatList].filter(Boolean).forEach(rememberPosition);
     const hiddenState = [heading, searchInput, closeControl, labelGroup, managementTools, legacyNewChat, legacyImport,
-        backupsButton, backupsList, chatList, datedLabel].filter(Boolean).map(node => [node, node.hidden]);
+        backupsButton, backupsList, chatList].filter(Boolean).map(node => [node, node.hidden]);
     if (!(management instanceof HTMLElement)) popup.append(managementTools);
     if (!(labelGroup.parentNode instanceof HTMLElement)) managementTools.append(labelGroup);
-    if (!(cleanupGroup.parentNode instanceof HTMLElement)) managementTools.append(cleanupGroup);
     if (!(status.parentNode instanceof HTMLElement)) popup.append(status);
     if (!(cancelButton.parentNode instanceof HTMLElement)) popup.append(cancelButton);
-
-    if (datedInput instanceof HTMLInputElement && datedLabel instanceof HTMLLabelElement && !datedInput.closest('.ds-row-switch')) {
-        const labelText = datedLabel.querySelector('span');
-        const switchRow = createSwitchRow({
-            label: labelText?.textContent ?? t`Dated Only`,
-            field: 'chat-cleanup-dated-only',
-            input: datedInput,
-        });
-        switchRow.row.classList.add('chat_cleanup_checkbox');
-        switchRow.row.title = datedLabel.title;
-        const rowLabel = switchRow.row.querySelector('.ds-row-label');
-        const labelI18n = labelText?.getAttribute('data-i18n');
-        if (labelI18n) rowLabel.dataset.i18n = labelI18n;
-        const titleI18n = datedLabel.getAttribute('data-i18n');
-        if (titleI18n) switchRow.row.dataset.i18n = titleI18n;
-        datedLabel.replaceWith(switchRow.row);
-    }
 
     chatList.classList.add('ds-entity-list');
     legacyHost.style.display = 'block';
@@ -236,25 +117,29 @@ export async function openChatHistoryDialog() {
     banner.append(status, cancelButton);
     const ownerName = currentDetails?.name2 ?? '';
     const title = heading?.querySelector('[data-i18n="Chat History"]')?.textContent?.trim() || t`Chat History`;
-    const cleanupTitle = cleanupGroup.getAttribute('aria-label') || t`Chat Cleanup`;
-    const menuItems = () => [{ items: [
+    // The mode is built after the window, which its header and body belong to. Menus read it when they open.
+    let selecting = null;
+    const menuItems = () => [...(selecting ? [selecting.menuSection(menuButton)] : []), { items: [
         { label: t`Import Chat`, icon: 'fa-solid fa-file-import', onSelect: () => popup.querySelector('#chat_import_button')?.click() },
         { label: t`Backups`, icon: 'fa-solid fa-box-archive', onSelect: () => popup.querySelector('[aria-controls="chat_backups_list"]')?.click() },
         { label: t`Label Current`, icon: 'fa-solid fa-wand-magic-sparkles', onSelect: () => popup.querySelector('#chat_auto_label_current')?.click() },
         { label: t`Label Dated`, icon: 'fa-solid fa-tags', onSelect: () => popup.querySelector('#chat_auto_label_dated')?.click() },
-        { label: cleanupTitle, icon: 'fa-solid fa-broom', onSelect: () => cleanupToggle() },
         { label: t`Help`, icon: 'fa-solid fa-circle-question', onSelect: () => {
             const helpUrl = popup.querySelector('.notes-link')?.href;
             if (helpUrl) window.open(helpUrl, '_blank', 'noopener');
         } },
     ] }];
 
+    // The window records the focused control as its opener. Upstream focuses its own search field a moment after it draws the list, which can come before this point, so the control that opened the window takes the focus back first.
+    if (opener instanceof HTMLElement && opener.isConnected && document.activeElement !== opener) opener.focus({ preventScroll: true });
     const frame = openDialog({
         tier: 'window',
         title,
         subtitle: ownerName,
         content: popup,
         className: 'sb-chat-history-dialog',
+        // An action of Selection Mode that is running must end first, as its chats would be left half done.
+        canClose: () => !selecting?.isBusy,
         search: {
             placeholder: searchInput.placeholder || t`Search…`,
             label: t`Search`,
@@ -289,54 +174,24 @@ export async function openChatHistoryDialog() {
     menuButton.addEventListener('click', () => openActionMenu({ trigger: menuButton, title: t`Chat History`, sections: menuItems(), bounds: frame.surface }));
     headerEnd?.prepend(newChatButton, menuButton);
 
-    const cleanupContent = document.createElement('div');
-    cleanupContent.className = 'sb-chat-history-cleanup-content';
-    const ageInput = cleanupGroup.querySelector('#chat_cleanup_age');
-    const unitSelect = cleanupGroup.querySelector('#chat_cleanup_unit');
-    const keepInput = cleanupGroup.querySelector('#chat_cleanup_keep');
-    const onlyDatedRow = cleanupGroup.querySelector('.chat_cleanup_checkbox');
-    const previewButton = cleanupGroup.querySelector('#chat_cleanup_preview');
-    const cleanButton = cleanupGroup.querySelector('#chat_cleanup_run');
-    [ageInput, unitSelect, keepInput, previewButton, cleanButton].forEach(rememberPosition);
-    if (ageInput instanceof HTMLInputElement && unitSelect instanceof HTMLSelectElement && keepInput instanceof HTMLInputElement && onlyDatedRow instanceof HTMLElement) {
-        const rows = [
-            createSpinRow({ label: t`Older Than`, field: 'chat-cleanup-age', input: ageInput, min: Number(ageInput.min), max: Number(ageInput.max), normalize: false }),
-            createComboCleanupRow(unitSelect),
-            createSpinRow({ label: t`Keep Newest`, field: 'chat-cleanup-keep', input: keepInput, min: Number(keepInput.min), max: Number(keepInput.max), normalize: false }),
-        ];
-        const group = createPrefGroup({ rows });
-        group.section.classList.add('sb-chat-history-cleanup-group');
-        cleanupContent.append(group.section, onlyDatedRow);
-    }
-    const cleanupActions = document.createElement('div');
-    cleanupActions.className = 'sb-dialog__bottom-bar sb-chat-history-cleanup-actions';
-    cleanButton?.classList.add('is-destructive');
-    if (previewButton instanceof HTMLElement && cleanButton instanceof HTMLElement) cleanupActions.append(previewButton, cleanButton);
-    let cleanupPage = null;
-    const cleanupToggle = () => {
-        if (cleanupPage?.root.isConnected) return cleanupPage;
-        cleanupPage = frame.push({ title: cleanupTitle, content: cleanupContent, className: 'sb-chat-history-cleanup-page' });
-        cleanupPage.page.append(cleanupActions);
-        placeBanner(cleanupPage.page);
-        cleanupPage.closed.then(() => {
-            placeBanner(frame.page);
-            cleanupPage = null;
+    const rowMenu = (trigger, row, how = {}) => {
+        const select = selecting?.rowMenuItem(row);
+        openActionMenu({
+            trigger,
+            title: t`Chat Action`,
+            bounds: frame.surface,
+            ...how,
+            sections: [
+                ...(select ? [{ items: [select] }] : []),
+                { items: [{ label: row.querySelector('.renameChatButton')?.getAttribute('title') || t`Rename chat file`, icon: 'fa-solid fa-pencil', onSelect: () => row.querySelector('.renameChatButton')?.click() }] },
+                { items: [
+                    { label: row.querySelector('.exportRawChatButton')?.getAttribute('title') || t`Export JSONL chat file`, icon: 'fa-solid fa-file-export', onSelect: () => row.querySelector('.exportRawChatButton')?.click() },
+                    { label: row.querySelector('.exportChatButton')?.getAttribute('title') || t`Download chat as plain text document`, icon: 'fa-solid fa-file-lines', onSelect: () => row.querySelector('.exportChatButton')?.click() },
+                ] },
+                { items: [{ label: row.querySelector('.PastChat_cross')?.getAttribute('title') || t`Delete chat file`, icon: 'fa-solid fa-trash-can', danger: true, onSelect: () => row.querySelector('.PastChat_cross')?.click() }] },
+            ],
         });
-        return cleanupPage;
     };
-    const rowMenu = (trigger, row) => openActionMenu({
-        trigger,
-        title: t`Chat Action`,
-        bounds: frame.surface,
-        sections: [
-            { items: [{ label: row.querySelector('.renameChatButton')?.getAttribute('title') || t`Rename chat file`, icon: 'fa-solid fa-pencil', onSelect: () => row.querySelector('.renameChatButton')?.click() }] },
-            { items: [
-                { label: row.querySelector('.exportRawChatButton')?.getAttribute('title') || t`Export JSONL chat file`, icon: 'fa-solid fa-file-export', onSelect: () => row.querySelector('.exportRawChatButton')?.click() },
-                { label: row.querySelector('.exportChatButton')?.getAttribute('title') || t`Download chat as plain text document`, icon: 'fa-solid fa-file-lines', onSelect: () => row.querySelector('.exportChatButton')?.click() },
-            ] },
-            { items: [{ label: row.querySelector('.PastChat_cross')?.getAttribute('title') || t`Delete chat file`, icon: 'fa-solid fa-trash-can', danger: true, onSelect: () => row.querySelector('.PastChat_cross')?.click() }] },
-        ],
-    });
     const decorateRow = wrapper => {
         const chatRow = wrapper.querySelector('.select_chat_block');
         const filename = wrapper.querySelector('.select_chat_block_filename');
@@ -363,7 +218,7 @@ export async function openChatHistoryDialog() {
         // The row holds its own menu button, so it is a list item and not a button: a button's children are not reachable.
         wrapper.setAttribute('role', 'listitem');
         chatRow.tabIndex = 0;
-        chatRow.dataset.sbListKey = `chat:${filename.textContent.trim()}`;
+        chatRow.dataset.sbListKey = `chat:${chatRow.getAttribute('file_name')}`;
         if (chatRow.hasAttribute('highlight')) chatRow.setAttribute('aria-current', 'true');
         const content = document.createElement('span');
         content.className = 'ds-entity-row__text sb-chat-history-row-content';
@@ -423,6 +278,7 @@ export async function openChatHistoryDialog() {
     const rowObserver = new MutationObserver(() => {
         decorateAllRows();
         syncEmptyState();
+        selecting?.sync();
     });
     rowObserver.observe(chatList, { childList: true, subtree: true });
     const listFocus = bindListFocus(chatList, { rowSelector: '.sb-chat-history-row' });
@@ -441,7 +297,7 @@ export async function openChatHistoryDialog() {
     syncBackupsView();
     const statusObserver = new MutationObserver(() => {
         const isBusy = !cancelButton.classList.contains('displayNone');
-        banner.hidden = !isBusy && !(cleanupPage?.root.isConnected && status.textContent.trim());
+        banner.hidden = !isBusy;
     });
     statusObserver.observe(status, { childList: true, characterData: true, subtree: true });
     const syncFrameSearch = () => {
@@ -462,7 +318,17 @@ export async function openChatHistoryDialog() {
     const closeFromLegacyControl = () => { void frame.close('close', 'close'); };
     closeControl?.addEventListener('click', closeFromLegacyControl);
     activeChatHistoryDialog = frame;
+    selecting = selectionModule?.createChatHistorySelection({
+        frame,
+        list: chatList,
+        canEnter: () => !pageContent.classList.contains('chatBackupsOpen') && chatList.querySelector('.sb-chat-history-row') instanceof HTMLElement,
+        openRowMenu: (row, how) => rowMenu(how.trigger, row, how),
+    }) ?? null;
+    activeChatHistorySelection = selecting;
+    if (select) selecting?.start(menuButton);
     frame.closed.then(() => {
+        selecting?.destroy();
+        if (activeChatHistorySelection === selecting) activeChatHistorySelection = null;
         searchObserver.disconnect();
         rowObserver.disconnect();
         listFocus.destroy();
@@ -479,21 +345,12 @@ export async function openChatHistoryDialog() {
         legacyHost.style.display = 'none';
         legacyHost.style.removeProperty('opacity');
         for (const [node, wasHidden] of hiddenState) node.hidden = wasHidden;
-        const datedSwitchRow = datedInput?.closest('.ds-row-switch');
-        datedSwitchRow?.remove();
-        if (datedLabel instanceof HTMLLabelElement) {
-            for (const child of originalChildren.get(datedLabel) ?? []) datedLabel.append(child);
-        }
         const nodes = [...originalPositions.keys()];
         for (const node of nodes.reverse()) {
-            if (node === datedInput || node === datedLabel || node === backupsButton || node === backupsList) continue;
+            if (node === backupsButton || node === backupsList) continue;
             const position = originalPositions.get(node);
             if (!position?.parent) continue;
             position.parent.insertBefore(node, position.next?.parentNode === position.parent ? position.next : null);
-        }
-        if (datedLabel instanceof HTMLLabelElement) {
-            const position = originalPositions.get(datedLabel);
-            if (position?.parent) position.parent.insertBefore(datedLabel, position.next?.parentNode === position.parent ? position.next : null);
         }
         for (const node of originalNodes.keys()) {
             const original = originalNodes.get(node);
@@ -523,20 +380,4 @@ export async function openChatHistoryDialog() {
         legacyChatHistoryRestoreObserver.observe(popup, { childList: true, subtree: true });
     });
     return frame;
-}
-
-function createComboCleanupRow(select) {
-    const row = document.createElement('div');
-    row.className = 'ds-row ds-chat-history-unit-row';
-    const label = document.createElement('span');
-    label.className = 'ds-row-text ds-row-label';
-    label.textContent = select.getAttribute('aria-label') || t`Cleanup Age Unit`;
-    const suffix = document.createElement('span');
-    suffix.className = 'ds-row-suffix';
-    const arrow = document.createElement('i');
-    arrow.className = 'fa-solid fa-chevron-down ds-select-row__arrow';
-    arrow.setAttribute('aria-hidden', 'true');
-    suffix.append(select, arrow);
-    row.append(label, suffix);
-    return { row, control: select };
 }

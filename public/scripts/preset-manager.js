@@ -1242,6 +1242,25 @@ class PresetManager {
             return;
         }
 
+        // SillyBunny: splice(-1) would drop the last preset for a name that the list does not hold. The list changes after the server
+        // has deleted the file, so a refused delete keeps the option, the entry and the choice.
+        const isListed = this.isKeyedApi() ? preset_names.includes(nameToDelete) : Object.hasOwn(preset_names, nameToDelete);
+        if (!isListed) {
+            return false;
+        }
+
+        const response = await fetch('/api/presets/delete', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ name: nameToDelete, apiId: this.apiId }),
+        });
+
+        if (!response.ok) {
+            return false;
+        }
+
+        const switchPresets = this.getSelectedPresetName() == nameToDelete;
+
         if (this.isKeyedApi()) {
             $(this.select).find(`option[value="${value}"]`).remove();
             const index = preset_names.indexOf(nameToDelete);
@@ -1254,100 +1273,15 @@ class PresetManager {
         }
 
         // switch in UI only when deleting currently selected preset
-        const switchPresets = !name || this.getSelectedPresetName() == name;
-
         if (Object.keys(preset_names).length && switchPresets) {
             const nextPresetName = Object.keys(preset_names)[0];
             const newValue = preset_names[nextPresetName];
             $(this.select).find(`option[value="${newValue}"]`).attr('selected', 'true');
+            // SillyBunny: the preset is gone, so this change asks no question about its unsaved edits.
             this._triggerPresetSelectChange(newValue);
         }
 
-        const response = await fetch('/api/presets/delete', {
-            method: 'POST',
-            headers: getRequestHeaders(),
-            body: JSON.stringify({ name: nameToDelete, apiId: this.apiId }),
-        });
-
-        return response.ok;
-    }
-
-    /**
-     * Deletes multiple presets by name.
-     * @param {string[]} names Names of presets to delete.
-     * @returns {Promise<{deleted: string[], failed: string[]}>}
-     */
-    async deletePresets(names) {
-        const deleted = [];
-        const failed = [];
-
-        for (const name of names) {
-            try {
-                const result = await this.deletePreset(name);
-                if (result) {
-                    deleted.push(name);
-                } else {
-                    failed.push(name);
-                }
-            } catch {
-                failed.push(name);
-            }
-        }
-
-        return { deleted, failed };
-    }
-
-    /**
-     * Opens a checkbox picker for deleting multiple presets.
-     * @returns {Promise<string[]>}
-     */
-    async selectPresetsForDeletion() {
-        const presetNames = this.getAllPresets().filter(name => name !== 'gui');
-
-        if (presetNames.length === 0) {
-            toastr.info(t`No deletable presets found`); // SillyBunny: no trailing period, by DESIGN.md
-            return [];
-        }
-
-        const escapeAttr = value => String(value)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;');
-
-        const html = $(
-            `<div class="flex-container flexFlowColumn flexGap10">
-                <div>${t`Select the presets you want to delete.`}</div>
-                <div class="flex-container flexFlowColumn flexGap5">
-                    ${presetNames.map(name => `
-                        <label class="checkbox_label justifyStart">
-                            <input type="checkbox" value="${escapeAttr(name)}" />
-                            <span>${escapeAttr(name)}</span>
-                        </label>
-                    `).join('')}
-                </div>
-            </div>`,
-        );
-
-        // SillyBunny: load the preset dialog adapter on demand so startup skips dialog-only code.
-        const adapter = await importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog');
-        if (!adapter) return;
-        const { presetChoicesOptions } = adapter;
-        const result = await new Popup(html, POPUP_TYPE.CONFIRM, '', {
-            // SillyBunny: trailing checks, Select All and a Cancel-focused destructive response.
-            ...presetChoicesOptions(html[0], { deletion: true }),
-            defaultResult: POPUP_RESULT.NEGATIVE,
-            okButton: t`Delete Selected`,
-            cancelButton: t`Cancel`,
-            wide: true,
-        }).show();
-
-        if (result !== POPUP_RESULT.AFFIRMATIVE) {
-            return [];
-        }
-
-        // SillyBunny: only real preset choices contribute deletion results.
-        return html.find('input:checked:not([data-sb-select-all])').map((_, el) => String($(el).val())).get();
+        return true;
     }
 
     /**
@@ -1739,49 +1673,6 @@ export async function initPresetManager() {
         } else {
             const warningToast = !presetManager.isAdvancedFormatting() ? t`Preset was not deleted from server` : t`Template was not deleted from server`;
             toastr.warning(warningToast);
-        }
-
-        saveSettingsDebounced();
-    });
-
-    $(document).on('click', '[data-preset-manager-delete-all]', async function () {
-        const apiId = $(this).data('preset-manager-delete-all');
-        const presetManager = getPresetManager(apiId);
-
-        if (!presetManager) {
-            console.warn(`Preset Manager not found for API: ${apiId}`);
-            return;
-        }
-
-        const presetNames = await presetManager.selectPresetsForDeletion();
-        if (presetNames.length === 0) {
-            return;
-        }
-
-        const noun = presetManager.isAdvancedFormatting() ? t`template` : t`preset`;
-        const pluralNoun = presetManager.isAdvancedFormatting() ? t`templates` : t`presets`;
-        const confirm = await Popup.show.confirm(
-            t`Delete selected ${pluralNoun}?`,
-            t`This will permanently delete ${presetNames.length} selected ${pluralNoun} for this section. The built-in GUI preset is kept.`,
-            // SillyBunny: Return must cancel the final destructive confirmation too (confirmVerb).
-            confirmVerb(t`Delete`, { destructive: true }),
-        );
-
-        if (!confirm) {
-            return;
-        }
-
-        const { deleted, failed } = await presetManager.deletePresets(presetNames);
-
-        if (deleted.length) {
-            toastr.success(t`Deleted ${deleted.length} ${deleted.length === 1 ? noun : pluralNoun}`); // SillyBunny: no trailing period, by DESIGN.md
-            for (const name of deleted) {
-                await eventSource.emit(event_types.PRESET_DELETED, { apiId, name });
-            }
-        }
-
-        if (failed.length) {
-            toastr.warning(t`Failed to delete ${failed.length} ${failed.length === 1 ? noun : pluralNoun} from the server`); // SillyBunny: no trailing period, by DESIGN.md
         }
 
         saveSettingsDebounced();

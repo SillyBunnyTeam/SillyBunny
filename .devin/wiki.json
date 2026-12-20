@@ -103,7 +103,7 @@
         {
             "title": "Dialogs, menus and sheets",
             "parent": "Frontend boot, build and service worker",
-            "purpose": "The shared dialog, menu, sheet and side panel components in `public/scripts/sillybunny-editor/` and its `public/scripts/sillybunny-editor/adapters/`, the popup module `public/scripts/popup.js`, and the rules in `docs/DIALOGS.md`."
+            "purpose": "The shared dialog, menu, sheet and side panel components in `public/scripts/sillybunny-editor/` and its `public/scripts/sillybunny-editor/adapters/`, the Manage windows that delete, export or move many items of a collection (`public/scripts/sillybunny-manage/`), the popup module `public/scripts/popup.js`, and the rules in `docs/DIALOGS.md`."
         },
         {
             "title": "Mobile, touch, keyboard, accessibility and i18n",

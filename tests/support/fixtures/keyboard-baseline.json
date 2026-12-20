@@ -110,8 +110,6 @@
         {"surface":"dialog.dialog.agent-group-create","viewport":"390x844","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Achievements Tracker","cause":"K-11","count":40},
         {"surface":"dialog.dialog.embedded-lorebook-import","viewport":"1440x900","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Audit Embedded Lorebook Card → Audit Em…","cause":"K-11","count":2},
         {"surface":"dialog.dialog.embedded-lorebook-import","viewport":"390x844","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Audit Embedded Lorebook Card → Audit Em…","cause":"K-11","count":2},
-        {"surface":"dialog.dialog.preset-delete-all","viewport":"1440x900","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Default","cause":"K-11","count":4},
-        {"surface":"dialog.dialog.preset-delete-all","viewport":"390x844","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Default","cause":"K-11","count":4},
         {"surface":"dialog.dialog.preset-export","viewport":"1440x900","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Context Template","cause":"K-11","count":7},
         {"surface":"dialog.dialog.preset-export","viewport":"390x844","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Context Template","cause":"K-11","count":7},
         {"surface":"dialog.dialog.preset-import","viewport":"1440x900","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Context TemplateAudit import context","cause":"K-11","count":7},
@@ -145,8 +143,6 @@
         {"surface":"panel.moving.zoomed-avatar","viewport":"390x844","check":"reach","kind":"no-initial-focus","target":"div#zoomFor_audit-character"}
     ],
     "C": [
-        {"surface":"dialog.dialog.connection-profile-delete-all","viewport":"1440x900","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Audit Profile","cause":"K-11"},
-        {"surface":"dialog.dialog.connection-profile-delete-all","viewport":"390x844","check":"ring","kind":"no-ring","target":"input#sb-row-*","name":"Audit Profile","cause":"K-11"},
         {"surface":"dialog.window.data-maid","state":"report","viewport":"1440x900","check":"reach","kind":"too-many-stops","target":"dialog.popup.wide_dialogue_popup","name":"Clean-Up","cause":"K-3"},
         {"surface":"dialog.window.data-maid","state":"report","viewport":"390x844","check":"reach","kind":"too-many-stops","target":"dialog.popup.wide_dialogue_popup","name":"Clean-Up","cause":"K-3"},
         {"surface":"list.archive","state":"search-results","viewport":"1440x900","check":"menu","kind":"secondary-click-acts","target":"div.sbca-list-scroll > div.sbca-list-box.ds-entity-list > div.sbca-list.ds-entity-list__rows","name":"All Chats","cause":"K-7"},

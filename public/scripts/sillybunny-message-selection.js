@@ -8,7 +8,7 @@ import { power_user } from './power-user.js';
 import { createMessageSelection } from './sillybunny-editor/message-selection.js';
 import { getMessageIndexes, getOwnerIndex, getTailStart } from './sillybunny-message-selection-utils.js';
 
-const EDITOR_SHELL_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=568b1bf4d8', id: 'deferred-editor-shell-css' };
+const EDITOR_SHELL_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=02c594acd6', id: 'deferred-editor-shell-css' };
 const HEADER_HOST_ID = 'sb_message_selection_header';
 const MESSAGE_ROW = '#chat > .mes[mesid]';
 

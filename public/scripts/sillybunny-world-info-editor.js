@@ -25,6 +25,7 @@ import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
 import { createListHeader } from './sillybunny-editor/list-header.js';
 import { openPicker, isPickerOpen } from './sillybunny-editor/picker.js';
+import { manageFooterItem } from './sillybunny-editor/select-row.js';
 import { characterTabGuardSelector, registerEditorNavigation } from './sillybunny-editor/navigation.js';
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import {
@@ -35,7 +36,7 @@ import { mountWorldInfoEntry, worldInfoDraftKey } from './sillybunny-world-info-
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-world-info-editor.css?v=17360192c5', id: 'deferred-world-info-editor-css' },
+    { href: 'css/sillybunny-world-info-editor.css?v=e90f3f1d93', id: 'deferred-world-info-editor-css' },
 ];
 const WI_VIRTUAL_THRESHOLD = 100;
 const WI_VIRTUAL_OVERSCAN = 12;
@@ -450,6 +451,7 @@ export function mountWorldInfoEditor(container) {
             footer: [
                 { label: t`New`, icon: 'fa-solid fa-plus', onSelect: () => run(() => clickTransport('world_create_button')) },
                 { label: t`Import World Info`, icon: 'fa-solid fa-file-import', onSelect: () => run(() => clickTransport('world_import_button')) },
+                manageFooterItem({ id: 'lorebooks', label: t`Manage World Info` }),
             ],
             onSelect: name => run(async () => {
                 if (name === state.name || !(await shell.guardLeave())) return;
@@ -1075,6 +1077,8 @@ export function mountWorldInfoEditor(container) {
         root: shell.root, list: entryBox, header: selectionHeader, actionBar: selectionBar,
         rowSelector: '.sb-wi-row', getKey: row => row.dataset.uid, keySourceSelector: '.sb-wi-grip',
         getAllKeys: () => pagination.slice(entries).map(entry => String(entry.uid)),
+        // A range crosses the rows that the virtual window has not mounted.
+        getRangeKeys: () => pagination.slice(entries).map(entry => String(entry.uid)),
         canEnter: () => Boolean(state.name && Object.keys(state.data?.entries ?? {}).length),
         openRowMenu: (row, how) => { if (state.data?.entries[row.dataset.uid]) openEntryMenu(how.trigger, row.dataset.uid, how); },
         title: selectionTitle, selectAllLabel: t`Select All`, iconOnlyAtNarrow: true,
@@ -1134,8 +1138,9 @@ export function mountWorldInfoEditor(container) {
         reconcilePageWindow(pageEntries);
         selection?.decorate();
     };
+    // Shift passes: selection mode reads a Shift+move key as a range once the focus has moved.
     const onVirtualKeydown = event => {
-        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
         if (!['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) return;
         const pageEntries = pagination.slice(entries);
         if (pageEntries.length <= WI_VIRTUAL_THRESHOLD) return;
