@@ -257,23 +257,24 @@ describe('release pipeline workflows', () => {
             expect(result.status).toBe(0);
             expect(outputs).toContain('has-assets=true');
             expect(stagedFiles).toEqual([
+                'Install-SillyBunny.sh',
                 'SHA256SUMS',
                 'install.cmd',
                 'install.ps1',
-                'install.sh',
                 'sillybunny-frontend-assets.tar.gz',
             ]);
             expect(sumsText).toContain('sillybunny-frontend-assets.tar.gz');
-            expect(sumsText).toContain('install.sh');
+            expect(sumsText).toContain('Install-SillyBunny.sh');
+            expect(sumsText).not.toContain(' install.sh');
             expect(sumsText).not.toContain('SHA256SUMS');
         });
 
         test('rejects unexpected filenames, symlinks, and subdirectories inside built-tarballs', () => {
             const unexpected = runCollectStep((builtDir) => {
-                fs.writeFileSync(path.join(builtDir, 'install.sh'), 'malicious');
+                fs.writeFileSync(path.join(builtDir, 'Install-SillyBunny.sh'), 'malicious');
             });
             expect(unexpected.result.status).not.toBe(0);
-            expect(unexpected.result.stderr).toContain('Unexpected file in release-tarballs artifact: install.sh');
+            expect(unexpected.result.stderr).toContain('Unexpected file in release-tarballs artifact: Install-SillyBunny.sh');
 
             const symlink = runCollectStep((builtDir, workDir) => {
                 const target = path.join(workDir, 'outside.txt');
@@ -1814,11 +1815,11 @@ describePosix('release.yml step scripts (POSIX)', () => {
         const built = collect(build);
         expect([built.code, built.outputs]).toEqual([0, { 'has-assets': 'true', 'dir': path.join(build, 'release-assets') }]);
         expect(sums(built.outputs.dir)).toEqual([
+            'Install-SillyBunny.sh',
             'SillyBunny-android-arm64-v8a.apk',
             'SillyBunny-android-sources.tar.zst',
             'android-update.json',
             'install.ps1',
-            'install.sh',
             'sillybunny-frontend-assets.tar.gz',
             'sillybunny-prebuilt-lib.tar.gz',
         ]);
@@ -1831,24 +1832,24 @@ describePosix('release.yml step scripts (POSIX)', () => {
         const skipped = collect(skip);
         expect(skipped.code).toBe(0);
         expect(sums(skipped.outputs.dir)).toEqual([
+            'Install-SillyBunny.sh',
             'install.ps1',
-            'install.sh',
             'sillybunny-frontend-assets.tar.gz',
             'sillybunny-prebuilt-lib.tar.gz',
         ]);
         expect(readdirSync(skipped.outputs.dir).sort()).toEqual([
+            'Install-SillyBunny.sh',
             'SHA256SUMS',
             'install.ps1',
-            'install.sh',
             'sillybunny-frontend-assets.tar.gz',
             'sillybunny-prebuilt-lib.tar.gz',
         ]);
 
         const collision = path.join(temp, 'collect-collision');
-        writeFileSync(path.join(writeAndroidFiles(collision), 'install.sh'), 'x');
+        writeFileSync(path.join(writeAndroidFiles(collision), 'Install-SillyBunny.sh'), 'x');
         const collided = collect(collision);
         expect(collided.code).toBe(1);
-        expect(JSON.parse(collided.stderr)).toEqual({ code: 'asset-name-collision', name: 'install.sh' });
+        expect(JSON.parse(collided.stderr)).toEqual({ code: 'asset-name-collision', name: 'Install-SillyBunny.sh' });
     });
 
     test('the draft is created with every asset except android-update.json, and its URL is kept for the manifest', () => {

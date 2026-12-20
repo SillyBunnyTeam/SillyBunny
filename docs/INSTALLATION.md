@@ -60,9 +60,9 @@ If Git is missing, the installer installs it with winget, Chocolatey or Scoop. I
 ### Linux and macOS
 
 1. Open the [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest).
-2. Under **Assets**, download `install.sh`.
+2. Under **Assets**, download `Install-SillyBunny.sh`.
 3. Open a terminal in the folder that holds the file.
-4. Run `bash install.sh`.
+4. Run `bash Install-SillyBunny.sh`.
 5. Answer the setup wizard's questions, or press Enter to accept each default.
 6. Wait. The installer prints `[SillyBunny] Downloading SillyBunny (release) into` and the install folder. The default folder is `~/SillyBunny`.
 7. Wait until the terminal prints a line that starts with `Go to:`. SillyBunny opens your browser. If it does not, open the address in that line.
@@ -86,7 +86,7 @@ irm https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/Instal
 On Linux and macOS, run this command in a terminal. An installer that runs through a pipe does not ask questions. It uses the defaults.
 
 ```
-curl -fsSL https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/Install-SillyBunny.sh | bash
 ```
 
 ### Installer Options
@@ -111,7 +111,7 @@ You only need the options below when you run the installer from the command line
 Give the options after the file name:
 
 ```
-bash install.sh --no-start --use-node
+bash Install-SillyBunny.sh --no-start --use-node
 ```
 
 ```
@@ -121,7 +121,7 @@ Install-SillyBunny.cmd -Dir "D:\SillyBunny" -NoStart
 To pass options through a pipe, use `bash -s --`:
 
 ```
-curl -fsSL https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/install.sh | bash -s -- --no-start --use-node
+curl -fsSL https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/Install-SillyBunny.sh | bash -s -- --no-start --use-node
 ```
 
 `--migrate-from` exists only for backwards compatibility with old ZIP installs of SillyBunny. It copies `config.yaml`, the data folder, `secrets.json`, `certs`, and your plugins and extensions. It does not change the old folder. It does not read SillyTavern folders. See [Moving from SillyTavern](#moving-from-sillytavern) instead.

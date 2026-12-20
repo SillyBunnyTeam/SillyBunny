@@ -237,9 +237,10 @@ describe('bootstrap installer sources', () => {
         expect(cmdSource.split('\n').slice(0, -1).every(line => line.endsWith('\r'))).toBe(true);
     });
 
-    test('release.yml ships every bootstrap script as a release asset', () => {
+    test('release.yml ships every bootstrap script as a release asset, the shell installer as Install-SillyBunny.sh', () => {
         expect(releaseWorkflow).toContain('if [ -d scripts/bootstrap ]; then');
-        expect(releaseWorkflow).toContain('-name \'*.sh\' -o -name \'*.ps1\' -o -name \'*.cmd\'');
+        expect(releaseWorkflow).toContain('-name \'*.ps1\' -o -name \'*.cmd\'');
+        expect(releaseWorkflow).toContain('cp scripts/bootstrap/install.sh "$out/Install-SillyBunny.sh"');
     });
 
     test('bootstrap-smoke runs on PRs to staging and release that touch the installer, a launcher or the startup path', () => {

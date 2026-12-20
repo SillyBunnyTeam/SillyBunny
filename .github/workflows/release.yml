@@ -835,7 +835,12 @@ jobs:
           fi
           # Source bootstrap installers directly from the tagged checkout so the unprivileged build job cannot alter them.
           if [ -d scripts/bootstrap ]; then
-            find scripts/bootstrap -maxdepth 1 -type f \( -name '*.sh' -o -name '*.ps1' -o -name '*.cmd' \) -exec cp {} "$out/" \;
+            find scripts/bootstrap -maxdepth 1 -type f \( -name '*.ps1' -o -name '*.cmd' \) -exec cp {} "$out/" \;
+            # The checkout keeps the name install.sh because the Android app bundles the file under that name. Users
+            # download it as Install-SillyBunny.sh, which matches Install-SillyBunny.ps1 and Install-SillyBunny.cmd.
+            if [ -f scripts/bootstrap/install.sh ]; then
+              cp scripts/bootstrap/install.sh "$out/Install-SillyBunny.sh"
+            fi
           fi
           # The Android APKs and android-update.json, and the sources archive of new binaries, so
           # SHA256SUMS and the attestation cover them too.
