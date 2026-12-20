@@ -49,7 +49,7 @@ function addManager(apiId, { names = ['Alpha', 'Beta', 'Gamma', 'Delta'], select
         getSelectedPresetName: () => select.selectedOptions[0]?.text ?? '',
         getCompletionPresetByName: jest.fn(name => stored.get(name)),
         getPresetSettings: jest.fn(name => ({ name, live: true })),
-        deletePresets: jest.fn(async keys => ({ deleted: [...keys], failed: [] })),
+        deletePreset: jest.fn(async () => true),
         element: select,
         stored,
     };
@@ -226,7 +226,7 @@ describe('the presets adapter', () => {
         test('deletes through the manager, announces each deletion, and saves the settings once', async () => {
             const manager = addManager('kobold');
             const outcome = await del('kobold').run(['Beta', 'Gamma']);
-            expect(manager.deletePresets).toHaveBeenCalledWith(['Beta', 'Gamma']);
+            expect(manager.deletePreset.mock.calls).toEqual([['Beta'], ['Gamma']]);
             expect(outcome).toEqual({ done: ['Beta', 'Gamma'], failed: [] });
             expect(emit.mock.calls).toEqual([
                 ['preset_deleted', { apiId: 'kobold', name: 'Beta' }],
@@ -237,7 +237,7 @@ describe('the presets adapter', () => {
 
         test('reports the presets that the server refused, and announces only the deleted ones', async () => {
             const manager = addManager('novel');
-            manager.deletePresets.mockImplementation(async () => ({ deleted: ['Alpha'], failed: ['Beta'] }));
+            manager.deletePreset.mockImplementation(async name => name !== 'Beta');
             const outcome = await del('novel').run(['Alpha', 'Beta']);
             expect(outcome).toEqual({ done: ['Alpha'], failed: ['Beta'] });
             expect(emit.mock.calls.map(call => call[1].name)).toEqual(['Alpha']);
@@ -245,10 +245,16 @@ describe('the presets adapter', () => {
 
         test('saves nothing when nothing was deleted', async () => {
             const manager = addManager('novel');
-            manager.deletePresets.mockImplementation(async keys => ({ deleted: [], failed: [...keys] }));
+            manager.deletePreset.mockImplementation(async () => false);
             expect(await del('novel').run(['Alpha'])).toEqual({ done: [], failed: ['Alpha'] });
             expect(saveSettingsDebounced).not.toHaveBeenCalled();
             expect(emit).not.toHaveBeenCalled();
+        });
+
+        test('a delete that throws fails that preset, and the next one still goes', async () => {
+            const manager = addManager('novel');
+            manager.deletePreset.mockImplementationOnce(async () => { throw new Error('offline'); });
+            expect(await del('novel').run(['Alpha', 'Beta'])).toEqual({ done: ['Beta'], failed: ['Alpha'] });
         });
 
         test('fails every preset when the manager is gone', async () => {

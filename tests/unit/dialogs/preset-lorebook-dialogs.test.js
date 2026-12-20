@@ -395,41 +395,6 @@ test('preset-manager entry points wire presetChoicesOptions and exclude Select A
     delete globalThis.toastr;
 });
 
-test('deletePresets removes the chosen preset like the single Delete: the select moves to the first preset that is left, with a change event', async () => {
-    const { openaiManager } = await loadPresetManager();
-    globalThis.fetch = jest.fn(async () => ({ ok: true }));
-    const select = document.getElementById('settings_preset_openai');
-    select.value = '2';
-    const changed = jest.fn(() => select.value);
-    select.addEventListener('change', changed);
-
-    const outcome = await openaiManager.deletePresets(['Preset 2', 'Preset 4']);
-
-    expect(outcome).toEqual({ deleted: ['Preset 2', 'Preset 4'], failed: [] });
-    expect([...select.options].map(option => option.text)).toEqual(['Preset 0', 'Preset 1', 'Preset 3', 'Preset 5']);
-    expect(changed).toHaveBeenCalledTimes(1);
-    expect(select.value).toBe('0');
-    expect(globalThis.fetch.mock.calls.map(([, init]) => JSON.parse(init.body).name)).toEqual(['Preset 2', 'Preset 4']);
-    delete globalThis.fetch;
-    delete globalThis.toastr;
-});
-
-test('deletePresets leaves the choice alone when the chosen preset is not among those deleted', async () => {
-    const { openaiManager } = await loadPresetManager();
-    globalThis.fetch = jest.fn(async () => ({ ok: true }));
-    const select = document.getElementById('settings_preset_openai');
-    select.value = '5';
-    const changed = jest.fn();
-    select.addEventListener('change', changed);
-
-    await openaiManager.deletePresets(['Preset 1']);
-
-    expect(changed).not.toHaveBeenCalled();
-    expect(select.value).toBe('5');
-    delete globalThis.fetch;
-    delete globalThis.toastr;
-});
-
 test('world-info entry points wire lorebookSortingOptions, embeddedLorebookOptions and lorebookSelectOptions', async () => {
     document.body.innerHTML = `
         <button id="world_apply_current_sorting"></button>

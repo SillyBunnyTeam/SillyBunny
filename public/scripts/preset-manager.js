@@ -1285,33 +1285,6 @@ class PresetManager {
     }
 
     /**
-     * Deletes multiple presets by name.
-     * @param {string[]} names Names of presets to delete.
-     * @returns {Promise<{deleted: string[], failed: string[]}>}
-     */
-    async deletePresets(names) {
-        const deleted = [];
-        const failed = [];
-
-        for (const name of names) {
-            try {
-                // SillyBunny: the chosen preset goes by the call that has no name, as the single Delete does. Deleting it by name
-                // leaves the select on the first preset without a change event, so the settings keep the values of the deleted one.
-                const result = await this.deletePreset(name === this.getSelectedPresetName() ? undefined : name);
-                if (result) {
-                    deleted.push(name);
-                } else {
-                    failed.push(name);
-                }
-            } catch {
-                failed.push(name);
-            }
-        }
-
-        return { deleted, failed };
-    }
-
-    /**
      * Retrieves the default preset for the API from the server.
      * @param {string} name Name of the preset to restore
      * @returns {Promise<any>} Default preset object, or undefined if the request fails

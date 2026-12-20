@@ -53,10 +53,19 @@ export function createAdapter(id) {
         async run(keys) {
             const manager = getPresetManager(id);
             if (!manager) return { done: [], failed: [...keys] };
-            const { deleted, failed } = await manager.deletePresets(keys);
-            for (const name of deleted) await eventSource.emit(event_types.PRESET_DELETED, { apiId: id, name });
-            if (deleted.length) saveSettingsDebounced();
-            return { done: deleted, failed };
+            const done = [];
+            const failed = [];
+            for (const name of keys) {
+                try {
+                    (await manager.deletePreset(name) ? done : failed).push(name);
+                } catch (error) {
+                    console.error('Could not delete the preset.', error);
+                    failed.push(name);
+                }
+            }
+            for (const name of done) await eventSource.emit(event_types.PRESET_DELETED, { apiId: id, name });
+            if (done.length) saveSettingsDebounced();
+            return { done, failed };
         },
     };
 
