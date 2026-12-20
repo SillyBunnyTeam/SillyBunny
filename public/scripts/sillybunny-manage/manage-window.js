@@ -4,7 +4,7 @@ import { loadManageAdapter } from './adapters/index.js';
 import { createCollectionList } from './collection-list.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=da49608acc', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=02c594acd6', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-manage.css?v=5337621a90', id: 'deferred-manage-css' },
 ];

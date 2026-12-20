@@ -108,6 +108,9 @@ inEngines(() => {
                 await alertOf(page).getByRole('button', { name: 'Delete', exact: true }).click();
                 await expect.poll(() => deleted.length).toBe(1);
 
+                // A narrow bar has an icon in place of the label, and the spinner takes the place of that icon.
+                await expect(frame.locator('[data-action-id="delete"] .sb-selection-action__spinner')).toBeVisible();
+                await expect(frame.locator('[data-action-id="delete"] .sb-selection-action__icon')).toBeHidden();
                 await expect(frame.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
                 await row('Ephemera').click(PRESS_AT);
                 await row('Ephemera').focus();

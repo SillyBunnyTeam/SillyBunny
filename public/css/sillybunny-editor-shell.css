@@ -1559,10 +1559,6 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
     flex: none;
 }
 
-.sb-selection-action:has(> .sb-selection-action__spinner) > .sb-selection-action__icon {
-    display: none;
-}
-
 /* Select to End is the touch route to a range, where a pointer has Shift-click. */
 @media (pointer: fine) {
     .sb-selection-action[data-action-id='select-to-end'] {
@@ -1586,7 +1582,8 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
         min-height: var(--sb-control-min-height);
     }
 
-    .sb-selection-action-bar--icon-only-narrow .sb-selection-action > span {
+    .sb-selection-action-bar--icon-only-narrow .sb-selection-action > span:not(.sb-selection-action__spinner),
+    .sb-selection-action-bar--icon-only-narrow .sb-selection-action:has(> .sb-selection-action__spinner) > .sb-selection-action__icon {
         display: none;
     }
 }
