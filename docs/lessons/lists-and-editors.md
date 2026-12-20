@@ -112,6 +112,6 @@
 
 ## Key guards of a list that has selection mode
 
-- **Rule:** A `keydown` handler that moves focus by rows (`bindListFocus()`, `attachSortableKeys()`, the windowed lists of World Info and Characters) lets Shift through for Up, Down, Home, End, Page Up and Page Down, and returns for Shift with Left or Right. Selection mode reads the range from the `focusin` that the move causes.
-- **Why:** A guard that returns on `shiftKey` leaves Shift+Arrow without a move, so a list with ranges ignores the key.
-- **Guard:** partial: `tests/unit/lists/sillybunny-list-focus.test.js`, `tests/unit/lists/sillybunny-sortable-keys.test.js`, `tests/e2e/lists/selection-mode-modifiers.e2e.js` (Persona and World Info under the window threshold; the windowed paths of World Info and Characters are untested)
+- **Rule:** A `keydown` handler that moves focus by rows (`bindListFocus()`, `attachSortableKeys()`, a windowed list) does not return on `shiftKey`. A handler that takes the key in the capture phase sits inside the `root` of the mode, where the mode reads the key first.
+- **Why:** Selection mode reads a range from the `focusin` that the move causes, so a guard or an earlier handler that hides the key leaves the range out.
+- **Guard:** `tests/e2e/lists/selection-mode-modifiers.e2e.js` (Persona, World Info, and the windowed lists of World Info and Characters), `tests/unit/lists/sillybunny-list-focus.test.js`, `tests/unit/lists/sillybunny-sortable-keys.test.js`
