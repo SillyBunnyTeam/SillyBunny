@@ -309,10 +309,20 @@ body #completion_prompt_manager_popup[data-sb-prompt-owned] {
     }
 }
 
+/* The list is no size container in a slide, so these twins apply its rules there. */
+:where(.sb-list-editor[data-sliding~='under-440']) .sb-prompt-row:not(.sb-prompt-row--template) {
+    gap: 6px;
+    padding-inline: 6px;
+}
+
 @container sb-list-editor-sidebar (width < 300px) {
     .sb-prompt-row > .ds-entity-row__avatar {
         display: none;
     }
+}
+
+:where(.sb-list-editor[data-sliding~='under-300']) .sb-prompt-row > .ds-entity-row__avatar {
+    display: none;
 }
 
 .sb-prompt-editor[data-open='true'][data-collapsed='false'] .sb-prompt-row-menu {

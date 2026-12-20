@@ -10,6 +10,7 @@ import {
     createSamplingRequestContext,
     createSamplingTargetKey,
     deleteOwnPath,
+    getChatLegacyExclusions,
     getMatchingCapabilityRules,
     getOwnPath,
     getTargetSamplingPolicy,
@@ -84,7 +85,15 @@ describe('createSamplingTargetKey', () => {
     });
     test('unstable identity returns null', () => {
         expect(createSamplingTargetKey({ source: '', model: 'gpt-4.1' })).toBeNull();
-        expect(createSamplingTargetKey({ source: 'custom', model: 'x' })).toBeNull();
+    });
+    test('custom without a saved profile gets one bucket per model', () => {
+        expect(createSamplingTargetKey({ source: 'custom', model: 'x' })).toBe('custom:__unsaved__:x');
+        expect(createSamplingTargetKey({ source: 'custom', model: 'x', customProfileId: '   ' })).toBe('custom:__unsaved__:x');
+        expect(createSamplingTargetKey({ source: 'custom', model: '' })).toBe(`custom:__unsaved__:${UNSELECTED_MODEL_SENTINEL}`);
+    });
+    test('a saved profile never shares the unsaved bucket', () => {
+        expect(createSamplingTargetKey({ source: 'custom', model: 'x', customProfileId: 'p1' })).toBe('custom:p1:x');
+        expect(createSamplingTargetKey({ source: 'custom', model: 'x', customProfileId: '__unsaved__' })).toBeNull();
     });
     test('whitespace does not create accidental duplicates', () => {
         const a = createSamplingTargetKey({ source: ' openai ', model: ' gpt-4.1 ' });
@@ -265,15 +274,36 @@ describe('capability matching', () => {
 // ---------------------------------------------------------------------------
 
 describe('resolveEffectiveParameterDecision — precedence', () => {
-    test('capability forbidden overrides explicit include', () => {
+    test('explicit include wins over a built-in capability rule', () => {
+        for (const [model, parameter] of [
+            ['o1-mini', 'temperature'],
+            ['x-ai/grok-4', 'presence_penalty'],
+        ]) {
+            const ctx = makeContext({
+                model,
+                policy: { parameters: { [parameter]: 'include' } },
+            });
+            const decision = resolveEffectiveParameterDecision(parameter, ctx);
+            expect(decision.action).toBe('include');
+            expect(decision.reason).toBe('explicit-include');
+            expect(decision.storedState).toBe('include');
+        }
+    });
+    test('explicit omit wins over a built-in capability rule', () => {
         const ctx = makeContext({
             model: 'o1-mini',
-            policy: { parameters: { temperature: 'include' } },
+            policy: { parameters: { temperature: 'omit' } },
+        });
+        expect(resolveEffectiveParameterDecision('temperature', ctx).reason).toBe('explicit-omit');
+    });
+    test('capability rule applies when state is inherit and wins over a legacy exclusion', () => {
+        const ctx = makeContext({
+            model: 'o1-mini',
+            legacyExclusions: new Set(['temperature']),
         });
         const decision = resolveEffectiveParameterDecision('temperature', ctx);
         expect(decision.action).toBe('omit');
         expect(decision.reason).toBe('capability-forbidden');
-        expect(decision.storedState).toBe('include');
         expect(decision.capabilityRuleId).toBe('openai-o-series-restricted-sampling');
     });
     test('explicit omit wins over legacy exclusion', () => {
@@ -792,5 +822,50 @@ describe('createSamplingRequestContext', () => {
             activeValues: { temperature: 0.7 },
         }));
         expect(fresh.temperature).toBe(0.7);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Send wins over a built-in rule in the payload
+// ---------------------------------------------------------------------------
+
+describe('applySamplingParameterPolicy — Send and built-in rules', () => {
+    test('a built-in rule removes a parameter, and Send puts the active value back', () => {
+        const rulePayload = { temperature: 0.7, presence_penalty: 0.3 };
+        applySamplingParameterPolicy(rulePayload, makeContext({
+            model: 'x-ai/grok-4',
+            activeValues: { temperature: 0.7, presence_penalty: 0.3 },
+        }));
+        expect(rulePayload).toEqual({ temperature: 0.7 });
+
+        const sendPayload = { temperature: 0.7 };
+        applySamplingParameterPolicy(sendPayload, makeContext({
+            model: 'x-ai/grok-4',
+            activeValues: { temperature: 0.7, presence_penalty: 0.3 },
+            policy: { parameters: { presence_penalty: 'include' } },
+        }));
+        expect(sendPayload).toEqual({ temperature: 0.7, presence_penalty: 0.3 });
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Legacy exclusion lists per source
+// ---------------------------------------------------------------------------
+
+describe('getChatLegacyExclusions', () => {
+    const settings = {
+        custom_exclude_body: '- temperature',
+        koboldcpp_exclude_body: '- top_p',
+    };
+    test('Custom reads only its own list', () => {
+        expect([...getChatLegacyExclusions('custom', settings)]).toEqual(['temperature']);
+    });
+    test('KoboldCpp reads only its own list', () => {
+        expect([...getChatLegacyExclusions('koboldcpp', settings)]).toEqual(['top_p']);
+    });
+    test('every other source has no list', () => {
+        for (const source of ['openai', 'openrouter', 'claude', 'nanogpt', '']) {
+            expect(getChatLegacyExclusions(source, settings).size).toBe(0);
+        }
     });
 });

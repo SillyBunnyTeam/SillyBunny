@@ -194,6 +194,7 @@ function makeConfig(overrides = {}) {
 beforeEach(() => {
     jest.clearAllMocks();
     mockPlay.mockImplementation((_n, _f, opts) => { opts?.onEnd?.(); return { cancel: jest.fn() }; });
+    mockPrefersReducedMotion.mockReturnValue(true);
     localStorageMock.clear();
     Object.keys(localStorageStore).forEach(k => delete localStorageStore[k]);
     windowListeners.clear();
@@ -589,6 +590,83 @@ describe('createListEditor', () => {
             await editor.selectItem({ id: 1 });
             await editor.deselectItem();
             expect(config.onDeselect).toHaveBeenCalled();
+        });
+    });
+
+    describe('sliding mark', () => {
+        // The sheet drops the size container of the sidebar while this mark is on, because the slide animates the sidebar's width.
+        function recordSlides() {
+            const marks = [];
+            let editor;
+            mockPlay.mockImplementation((_node, _frames, opts) => {
+                marks.push(editor.root.dataset.sliding);
+                opts?.onEnd?.();
+                return { cancel: jest.fn() };
+            });
+            return { marks, attach: value => { editor = value; } };
+        }
+
+        // The root is 1,000 px wide, so the split width is 300 px in both slides.
+        test('names the limits of the split width while the open slide and the close slide animate, and is off after each ends', async () => {
+            mockPrefersReducedMotion.mockReturnValue(false);
+            const { marks, attach } = recordSlides();
+            const editor = createListEditor(makeConfig());
+            attach(editor);
+            await editor.selectItem({ id: 1 });
+            expect(marks).toEqual(['max-400 under-440', 'max-400 under-440']);
+            expect(editor.root.dataset.sliding).toBeUndefined();
+            marks.length = 0;
+            await editor.deselectItem();
+            expect(marks).toEqual(['max-400 under-440', 'max-400 under-440']);
+            expect(editor.root.dataset.sliding).toBeUndefined();
+            editor.destroy();
+        });
+
+        test('names every limit of a split width below 300 px, the width from which the rows hide their icons', async () => {
+            mockPrefersReducedMotion.mockReturnValue(false);
+            const { marks, attach } = recordSlides();
+            const editor = createListEditor(makeConfig());
+            attach(editor);
+            editor.root.clientWidth = 900;
+            await editor.selectItem({ id: 1 });
+            expect(marks).toEqual(['under-300 max-400 under-440', 'under-300 max-400 under-440']);
+            editor.destroy();
+        });
+
+        test('goes off when a slide is cancelled before it ends', async () => {
+            mockPlay.mockImplementation(() => ({ cancel: jest.fn() }));
+            mockPrefersReducedMotion.mockReturnValue(false);
+            const editor = createListEditor(makeConfig());
+            await editor.selectItem({ id: 1 });
+            expect(editor.root.dataset.sliding).toBe('max-400 under-440');
+            editor.cancelNavigation();
+            expect(editor.root.dataset.sliding).toBeUndefined();
+            editor.destroy();
+        });
+
+        test('stays off under reduced motion, because no width animates', async () => {
+            const { marks, attach } = recordSlides();
+            const editor = createListEditor(makeConfig());
+            attach(editor);
+            await editor.selectItem({ id: 1 });
+            await editor.deselectItem();
+            expect(marks.length).toBeGreaterThan(0);
+            expect(marks.every(mark => mark === undefined)).toBe(true);
+            editor.destroy();
+        });
+
+        test('stays off when the panes stack, because that slide animates no width', async () => {
+            mockPrefersReducedMotion.mockReturnValue(false);
+            global.matchMedia = jest.fn(() => ({ matches: true, media: '', addEventListener: jest.fn(), removeEventListener: jest.fn() }));
+            const { marks, attach } = recordSlides();
+            const editor = createListEditor(makeConfig());
+            attach(editor);
+            editor.layout();
+            await editor.selectItem({ id: 1 });
+            await editor.deselectItem();
+            expect(marks.length).toBeGreaterThan(0);
+            expect(marks.every(mark => mark === undefined)).toBe(true);
+            editor.destroy();
         });
     });
 

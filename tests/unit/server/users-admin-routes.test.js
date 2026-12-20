@@ -237,18 +237,23 @@ describe('POST /api/users/create', () => {
         ['accents that slugify folds to one letter each, at the limit', 'é'.repeat(225), 'e'.repeat(225)],
         ['letters, digits and dashes', 'room-101-b', 'room-101-b'],
     ])('accepts a handle of %s, and backs up the settings of the account', async (_title, input, slug) => {
+        // Parameterized inputs can normalize to one slug, while the harness reset removes only seed account folders.
+        fs.rmSync(harness.userRoot(slug), { recursive: true, force: true, maxRetries: 5 });
         const reply = await readReply(await admin.post('/api/users/create', { handle: input, name: 'Long Handle' }));
         // The autosave is throttled, and fake timers keep its ten-minute window from holding the test process open.
         jest.useFakeTimers();
         try {
+            jest.advanceTimersByTime(10 * 60 * 1000);
             triggerAutoSave(slug);
+            jest.runOnlyPendingTimers();
         } finally {
             jest.useRealTimers();
         }
 
         expect(reply).toEqual({ status: 200, body: { handle: slug } });
         expect(await harness.account(slug)).toMatchObject({ handle: slug });
-        const settings = fs.readFileSync(path.join(harness.userRoot(slug), 'settings.json'), 'utf8');
+        const settingsPath = path.join(harness.userRoot(slug), 'settings.json');
+        const settings = fs.readFileSync(settingsPath, 'utf8');
         const backups = harness.users.getUserDirectories(slug).backups;
         expect(fs.readdirSync(backups).map(name => fs.readFileSync(path.join(backups, name), 'utf8'))).toEqual([settings]);
     });

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,152 @@ const smokeWorkflow = readFileSync(path.join(repoRoot, '.github', 'workflows', '
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 const describeWin32 = process.platform === 'win32' ? describe : describe.skip;
+
+/**
+ * The PowerShell that runs the Windows installer here: Windows PowerShell on Windows, `pwsh` elsewhere when it is
+ * installed. Without one, the PowerShell tests of the migration are skipped.
+ * @returns {string|null}
+ */
+function findPowerShell() {
+    const candidates = process.platform === 'win32' ? ['powershell.exe'] : ['pwsh'];
+    for (const candidate of candidates) {
+        const probe = spawnSync(candidate, ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'], { stdio: 'ignore', env: { ...process.env, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1' } });
+        if (probe.status === 0) {
+            return candidate;
+        }
+    }
+    return null;
+}
+
+const powerShell = findPowerShell();
+const describePowerShell = powerShell ? describe : describe.skip;
+
+// Root can write to a read-only file, so the read-only config cases run only on Windows or for a user who is not root.
+const describeReadOnlyConfig = process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() !== 0) ? describe : describe.skip;
+
+/** What the fixture repositories ignore, as the real repository ignores the user's files that a migration copies. */
+const FIXTURE_GITIGNORE = [
+    '/config.yaml',
+    '/data',
+    'secrets.json',
+    '/certs',
+    '/plugins/*',
+    '!/plugins/package.json',
+    'public/scripts/extensions/third-party/*',
+    '!public/scripts/extensions/third-party/Bundled',
+    '',
+].join('\n');
+
+/** @param {string[]} originLines The lines of `cors.origin` and its entries. @param {string} [eol] */
+const configWithCors = (originLines, eol = '\n') => [
+    'dataRoot: ./data',
+    '# a comment of the user',
+    'cors:',
+    '  # Enable or disable CORS middleware',
+    '  enabled: true',
+    ...originLines,
+    '  # Allowed methods',
+    '  methods:',
+    '    - "OPTIONS"',
+    'port: 4444',
+    '',
+].join(eol);
+
+/**
+ * Old configs and what the migration must leave of them. `after` is null when the file must stay byte for byte as it is.
+ * The first two shapes are the ones that every old default used: the default file of the tags and the file that the old
+ * server wrote.
+ * @type {{name: string, before: string, after: string|null}[]}
+ */
+const corsCases = [
+    {
+        name: 'the old default, as in the default config of every old tag',
+        before: configWithCors(['  # Allowed origins. Use "null" to match the default browser file origin.', '  origin:', '    - "null"']),
+        after: configWithCors(['  # Allowed origins. Use "null" to match the default browser file origin.', '  origin: []']),
+    },
+    {
+        name: 'the old default, as the old server wrote it into config.yaml',
+        before: 'dataRoot: ./data\ncors:\n  enabled: true\n  origin:\n    - "null"\n  methods:\n    - OPTIONS\n  allowedHeaders: []\n',
+        after: 'dataRoot: ./data\ncors:\n  enabled: true\n  origin: []\n  methods:\n    - OPTIONS\n  allowedHeaders: []\n',
+    },
+    {
+        name: 'the old default with CRLF line endings',
+        before: configWithCors(['  origin:', '    - "null"'], '\r\n'),
+        after: configWithCors(['  origin: []'], '\r\n'),
+    },
+    {
+        name: 'the old default at the end of a file with no final newline',
+        before: 'cors:\n  enabled: true\n  origin:\n    - "null"',
+        after: 'cors:\n  enabled: true\n  origin: []',
+    },
+    {
+        name: 'the old default with the entry at the indent of the key, and non-ASCII text elsewhere',
+        before: '# café ☕\ncors:\n  origin:\n  - "null"\n  methods: []\n',
+        after: '# café ☕\ncors:\n  origin: []\n  methods: []\n',
+    },
+    {
+        name: 'the old default after a UTF-8 byte order mark',
+        before: `\uFEFF${configWithCors(['  origin:', '    - "null"'])}`,
+        after: `\uFEFF${configWithCors(['  origin: []'])}`,
+    },
+    {
+        name: 'the old default after a byte order mark, with non-ASCII text in a comment and in a value',
+        before: `\uFEFF# café ☕ 数据\n${configWithCors(['  origin:', '    - "null"'])}note: "José 数据"\n`,
+        after: `\uFEFF# café ☕ 数据\n${configWithCors(['  origin: []'])}note: "José 数据"\n`,
+    },
+    { name: 'a custom origin', before: configWithCors(['  origin:', '    - "https://app.example.com"']), after: null },
+    { name: 'a wildcard origin', before: configWithCors(['  origin: "*"']), after: null },
+    { name: 'an origin that is already empty', before: configWithCors(['  origin: []']), after: null },
+    { name: '"null" next to another origin', before: configWithCors(['  origin:', '    - "null"', '    - "https://app.example.com"']), after: null },
+    { name: '"null" after another origin', before: configWithCors(['  origin:', '    - "https://app.example.com"', '    - "null"']), after: null },
+    { name: '"null" as a flow list', before: configWithCors(['  origin: ["null"]']), after: null },
+    { name: 'a single-quoted "null"', before: configWithCors(['  origin:', '    - \'null\'']), after: null },
+    { name: 'a YAML null, which is not the string "null"', before: configWithCors(['  origin:', '    - null']), after: null },
+    { name: 'a comment on the entry', before: configWithCors(['  origin:', '    - "null" # the user keeps this']), after: null },
+    { name: 'a comment between the key and the entry', before: configWithCors(['  origin:', '    # the user keeps this', '    - "null"']), after: null },
+    { name: 'an origin key that is not a child of cors', before: 'proxy:\n  origin:\n    - "null"\ncors:\n  enabled: true\n', after: null },
+    { name: 'an origin key nested deeper in cors', before: 'cors:\n  enabled: true\n  other:\n    origin:\n      - "null"\n', after: null },
+    { name: 'a config with no cors section', before: 'dataRoot: ./data\nport: 4444\n', after: null },
+];
+
+/**
+ * Data roots of an old config and the line that the migration adds to `.git/info/exclude`. `line` is null when it adds
+ * nothing. Each line is anchored at the root of the new install and matches only a directory.
+ * @type {{name: string, value: string, line: string|null}[]}
+ */
+const excludeCases = [
+    { name: 'a relative folder', value: './mydata', line: '/mydata/' },
+    { name: 'a relative folder without ./ and with a trailing slash', value: 'mydata/', line: '/mydata/' },
+    { name: 'a folder with a space, quoted', value: '"./my data"', line: '/my data/' },
+    { name: 'a nested folder', value: './users/data', line: '/users/data/' },
+    { name: 'a folder with characters that a pattern reads as a wildcard', value: './my[1]data*', line: '/my\\[1\\]data\\*/' },
+    { name: 'Windows separators', value: '.\\my data\\inner', line: '/my data/inner/' },
+    { name: 'the default folder, which .gitignore already covers', value: './data', line: null },
+    { name: 'the default folder without ./', value: 'data', line: null },
+    { name: 'a folder inside the default folder', value: './data/accounts', line: null },
+];
+
+/**
+ * dataRoot values that the installers must read as the server's YAML parser does. `folder` holds the data in the old
+ * install, and `line` is the line that the migration adds to `.git/info/exclude`, or null when it adds nothing.
+ * @type {{name: string, config: string, folder: string, line: string|null}[]}
+ */
+const dataRootParseCases = [
+    { name: 'a value that is only a comment, which YAML reads as empty', config: 'dataRoot: # nothing\n', folder: 'data', line: null },
+    { name: 'a # inside the folder name', config: 'dataRoot: ./my#data\n', folder: 'my#data', line: '/my#data/' },
+    { name: 'a folder name that starts with #', config: 'dataRoot: ./#data\n', folder: '#data', line: '/#data/' },
+    { name: 'a comment after the folder name', config: 'dataRoot: ./mydata # the user keeps this\n', folder: 'mydata', line: '/mydata/' },
+    { name: 'a byte order mark before dataRoot on the first line', config: '\uFEFFdataRoot: ./mydata\n', folder: 'mydata', line: '/mydata/' },
+    { name: 'a non-ASCII folder name, written as UTF-8', config: 'dataRoot: ./données\n', folder: 'données', line: '/données/' },
+];
+
+/** The one line that the installer prints when it changes `cors.origin`. */
+const CORS_LOG_LINE = /^\[SillyBunny\] .*cors\.origin.*\["null"\].*\[\]/;
+
+/** @param {string} excludeFile @returns {string[]} The lines of an exclude file that are not comments or blank. */
+function patternsOf(excludeFile) {
+    return readFileSync(excludeFile, 'utf8').split(/\r?\n/).filter(line => line && !line.startsWith('#'));
+}
 
 describe('bootstrap installer sources', () => {
     test('install.sh runs only from main() on its last line', () => {
@@ -210,6 +356,7 @@ describePosix('install.sh against a fixture repository', () => {
         mkdirSync(homeDir);
 
         writeFile(path.join(fixtureRepo, 'package.json'), '{\n    "name": "sillybunny"\n}\n');
+        writeFile(path.join(fixtureRepo, '.gitignore'), FIXTURE_GITIGNORE);
         writeFile(path.join(fixtureRepo, 'data', '.gitkeep'), '');
         writeFile(path.join(fixtureRepo, 'plugins', 'package.json'), 'tracked\n');
         writeFile(path.join(fixtureRepo, 'public', 'scripts', 'extensions', 'third-party', 'Bundled', 'index.js'), 'new bundled\n');
@@ -218,6 +365,7 @@ describePosix('install.sh against a fixture repository', () => {
         writeFile(path.join(fixtureRepo, 'start.sh'), 'echo "STARTED in $PWD"\n');
         git(workDir, 'init', '--quiet', '--initial-branch=release', fixtureRepo);
         git(fixtureRepo, 'add', '-A');
+        git(fixtureRepo, 'add', '-f', 'data/.gitkeep');
         git(fixtureRepo, 'commit', '--quiet', '-m', 'fixture');
         git(fixtureRepo, 'tag', 'v9.9.9');
     });
@@ -408,6 +556,124 @@ describePosix('install.sh against a fixture repository', () => {
         expect(runInstaller(['--ref']).output).toContain('--ref needs a value.');
         expect(runInstaller(['--dir', '--no-start']).output).toContain('--dir needs a value.');
     });
+
+    describe('--migrate-from, config.yaml cors.origin', () => {
+        let runs = 0;
+
+        function migrateConfig(configYaml, { readOnly = false } = {}) {
+            runs += 1;
+            const oldDir = makeOldInstall(`old-cors-${runs}`, configYaml);
+            if (readOnly) {
+                chmodSync(path.join(oldDir, 'config.yaml'), 0o444);
+            }
+            const target = path.join(workDir, `migrated-cors-${runs}`);
+            const result = runInstaller(['--dir', target, '--migrate-from', oldDir, '--no-start']);
+            return { ...result, oldDir, target, config: readFileSync(path.join(target, 'config.yaml')) };
+        }
+
+        test.each(corsCases)('$name', ({ before, after }) => {
+            const { status, output, config, oldDir } = migrateConfig(before);
+            expect(status).toBe(0);
+            expect(config).toEqual(Buffer.from(after ?? before));
+            expect(readFileSync(path.join(oldDir, 'config.yaml'))).toEqual(Buffer.from(before));
+            const lines = output.split('\n').filter(line => line.includes('cors.origin'));
+            expect(lines.map(line => CORS_LOG_LINE.test(line))).toEqual(after === null ? [] : [true]);
+        });
+
+        describeReadOnlyConfig('a read-only config.yaml', () => {
+            test('keeps the old default, and the migration goes on', () => {
+                const { before } = corsCases[0];
+                const { status, output, config, target } = migrateConfig(before, { readOnly: true });
+                expect(status).toBe(0);
+                expect(config).toEqual(Buffer.from(before));
+                expect(existsSync(path.join(target, 'data', 'default-user', 'chats', 'Seraphina', 'chat.jsonl'))).toBe(true);
+                expect(readdirSync(target).filter(name => name.startsWith('config.yaml.'))).toEqual([]);
+                expect(output).not.toContain('cors.origin');
+            });
+        });
+    });
+
+    describe('--migrate-from, a data root inside the new install', () => {
+        let runs = 0;
+
+        function migrateDataRoot(value, { createFolder = true, extraEnv = {} } = {}) {
+            runs += 1;
+            const oldDir = makeOldInstall(`old-exclude-${runs}`, `dataRoot: ${value}\n`);
+            const folder = value.replace(/^"|"$/g, '').replace(/^\.\//, '').replace(/\/$/, '');
+            if (createFolder) {
+                writeFile(path.join(oldDir, folder, 'default-user', 'settings.json'), '{}\n');
+            }
+            const target = path.join(workDir, `migrated-exclude-${runs}`);
+            const result = runInstaller(['--dir', target, '--migrate-from', oldDir, '--no-start'], extraEnv);
+            return { ...result, target, folder, exclude: path.join(target, '.git', 'info', 'exclude') };
+        }
+
+        test.each(excludeCases.filter(({ value }) => !value.includes('\\')))('$name', ({ value, line }) => {
+            const { status, target, folder, exclude } = migrateDataRoot(value);
+            expect(status).toBe(0);
+            expect(existsSync(path.join(target, folder, 'default-user', 'settings.json'))).toBe(true);
+            expect(patternsOf(exclude)).toEqual(line === null ? [] : [line]);
+            expect(git(target, 'status', '--porcelain')).toBe('');
+        });
+
+        test.each(dataRootParseCases)('$name: the data is copied and the tree stays clean', ({ config, folder, line }) => {
+            runs += 1;
+            const oldDir = makeOldInstall(`old-parse-${runs}`, config);
+            writeFile(path.join(oldDir, folder, 'default-user', 'settings.json'), '{}\n');
+            const target = path.join(workDir, `migrated-parse-${runs}`);
+            const { status } = runInstaller(['--dir', target, '--migrate-from', oldDir, '--no-start']);
+            expect(status).toBe(0);
+            expect(existsSync(path.join(target, folder, 'default-user', 'settings.json'))).toBe(true);
+            expect(patternsOf(path.join(target, '.git', 'info', 'exclude'))).toEqual(line === null ? [] : [line]);
+            expect(git(target, 'status', '--porcelain')).toBe('');
+        });
+
+        test('self-update and Auto-Stash both see a clean tree', () => {
+            const { target } = migrateDataRoot('./mydata');
+            expect(git(target, 'status', '--porcelain', '--untracked-files=normal')).toBe('');
+            expect(git(target, 'stash', 'push', '-u', '-m', 'auto')).toContain('No local changes to save');
+            expect(existsSync(path.join(target, 'mydata', 'default-user', 'settings.json'))).toBe(true);
+        });
+
+        test('the folder is excluded before the old install has one, because the first start creates it', () => {
+            const { status, target, exclude } = migrateDataRoot('./later-data', { createFolder: false });
+            expect(status).toBe(0);
+            expect(existsSync(path.join(target, 'later-data'))).toBe(false);
+            expect(patternsOf(exclude)).toEqual(['/later-data/']);
+        });
+
+        test('an absolute data root outside the install gets nothing', () => {
+            const outside = path.join(workDir, 'outside-data');
+            const { status, exclude } = migrateDataRoot(outside, { createFolder: false });
+            expect(status).toBe(0);
+            expect(patternsOf(exclude)).toEqual([]);
+        });
+
+        test('a line that is already there is not added twice', () => {
+            const template = path.join(workDir, 'git-template');
+            writeFile(path.join(template, 'info', 'exclude'), '# own comment\n/mydata/\n');
+            const { status, exclude } = migrateDataRoot('./mydata', { extraEnv: { GIT_TEMPLATE_DIR: template } });
+            expect(status).toBe(0);
+            expect(patternsOf(exclude)).toEqual(['/mydata/']);
+        });
+
+        test('a line that is already there is not added twice, also before the folder exists', () => {
+            const template = path.join(workDir, 'git-template-later');
+            writeFile(path.join(template, 'info', 'exclude'), '/later-data/\n');
+            const { status, target, exclude } = migrateDataRoot('./later-data', { createFolder: false, extraEnv: { GIT_TEMPLATE_DIR: template } });
+            expect(status).toBe(0);
+            expect(existsSync(path.join(target, 'later-data'))).toBe(false);
+            expect(patternsOf(exclude)).toEqual(['/later-data/']);
+        });
+
+        test('an exclude file that ends without a newline keeps its last line apart from the new one', () => {
+            const template = path.join(workDir, 'git-template-no-newline');
+            writeFile(path.join(template, 'info', 'exclude'), '/mine');
+            const { status, exclude } = migrateDataRoot('./mydata', { extraEnv: { GIT_TEMPLATE_DIR: template } });
+            expect(status).toBe(0);
+            expect(patternsOf(exclude)).toEqual(['/mine', '/mydata/']);
+        });
+    });
 });
 
 describeWin32('Install-SillyBunny.ps1 against a fixture repository (Windows)', () => {
@@ -579,5 +845,154 @@ describeWin32('Install-SillyBunny.ps1 against a fixture repository (Windows)', (
             },
         );
         expect(result.status).toBe(0);
+    });
+});
+
+describePowerShell('Install-SillyBunny.ps1 -MigrateFrom config fixes', () => {
+    let workDir;
+    let fixtureRepo;
+    let homeDir;
+    let runs = 0;
+
+    function git(cwd, ...args) {
+        const result = spawnSync('git', args, { cwd, env: isolatedGitEnv(), encoding: 'utf8' });
+        if (result.status !== 0) {
+            throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
+        }
+        return result.stdout.trim();
+    }
+
+    function writeFile(filePath, content) {
+        mkdirSync(path.dirname(filePath), { recursive: true });
+        writeFileSync(filePath, content);
+    }
+
+    function migrate(configYaml, { folder = null, extraEnv = {}, readOnlyConfig = false } = {}) {
+        runs += 1;
+        const oldDir = path.join(workDir, `old-${runs}`);
+        const target = path.join(workDir, `new-${runs}`);
+        writeFile(path.join(oldDir, 'package.json'), '{\n    "name": "sillybunny"\n}\n');
+        writeFileSync(path.join(oldDir, 'config.yaml'), configYaml);
+        if (readOnlyConfig) {
+            chmodSync(path.join(oldDir, 'config.yaml'), 0o444);
+        }
+        if (folder) {
+            writeFile(path.join(oldDir, folder, 'default-user', 'settings.json'), '{}\n');
+        }
+        const result = spawnSync(powerShell, [
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-File',
+            powershellPath,
+            '-Repo',
+            fixtureRepo,
+            '-Dir',
+            target,
+            '-MigrateFrom',
+            oldDir,
+            '-NoStart',
+        ], {
+            cwd: workDir,
+            env: isolatedGitEnv({ HOME: homeDir, USERPROFILE: homeDir, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1', ...extraEnv }),
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 120000,
+        });
+        return {
+            status: result.status,
+            output: `${result.stdout}${result.stderr}`,
+            target,
+            oldDir,
+            config: readFileSync(path.join(target, 'config.yaml')),
+            exclude: path.join(target, '.git', 'info', 'exclude'),
+        };
+    }
+
+    beforeAll(() => {
+        workDir = mkdtempSync(path.join(nativeTmpDir(), 'sb-ps-migrate-'));
+        homeDir = path.join(workDir, 'home');
+        fixtureRepo = path.join(workDir, 'fixture');
+        mkdirSync(homeDir);
+        writeFile(path.join(fixtureRepo, 'package.json'), '{\n    "name": "sillybunny"\n}\n');
+        writeFile(path.join(fixtureRepo, '.gitignore'), FIXTURE_GITIGNORE);
+        writeFile(path.join(fixtureRepo, 'data', '.gitkeep'), '');
+        git(workDir, 'init', '--quiet', '--initial-branch=release', fixtureRepo);
+        git(fixtureRepo, 'add', '-A');
+        git(fixtureRepo, 'add', '-f', 'data/.gitkeep');
+        git(fixtureRepo, 'commit', '--quiet', '-m', 'fixture');
+    });
+
+    afterAll(() => {
+        if (workDir) {
+            rmSync(workDir, { recursive: true, force: true });
+        }
+    });
+
+    test.each(corsCases)('cors.origin: $name', ({ before, after }) => {
+        const { status, output, config, oldDir } = migrate(before);
+        expect(status).toBe(0);
+        // Compared as bytes, so a changed line ending, BOM or encoding of the rest shows.
+        expect(config).toEqual(Buffer.from(after ?? before));
+        expect(readFileSync(path.join(oldDir, 'config.yaml'))).toEqual(Buffer.from(before));
+        const lines = output.split(/\r?\n/).filter(line => line.includes('cors.origin'));
+        expect(lines.map(line => CORS_LOG_LINE.test(line))).toEqual(after === null ? [] : [true]);
+    });
+
+    describeReadOnlyConfig('cors.origin: a read-only config.yaml', () => {
+        test('keeps the old default, and the migration goes on', () => {
+            const { before } = corsCases[0];
+            const { status, output, config, target } = migrate(before, { folder: 'data', readOnlyConfig: true });
+            expect(status).toBe(0);
+            expect(config).toEqual(Buffer.from(before));
+            expect(existsSync(path.join(target, 'data', 'default-user', 'settings.json'))).toBe(true);
+            expect(output).not.toContain('cors.origin');
+        });
+    });
+
+    test.each(excludeCases)('data root: $name', ({ value, line }) => {
+        const { status, target, exclude } = migrate(`dataRoot: ${value}\n`);
+        expect(status).toBe(0);
+        expect(patternsOf(exclude)).toEqual(line === null ? [] : [line]);
+        expect(git(target, 'status', '--porcelain')).toBe('');
+    });
+
+    test.each(dataRootParseCases)('data root: $name: the data is copied and the tree stays clean', ({ config, folder, line }) => {
+        const { status, target, exclude } = migrate(config, { folder });
+        expect(status).toBe(0);
+        expect(existsSync(path.join(target, folder, 'default-user', 'settings.json'))).toBe(true);
+        expect(patternsOf(exclude)).toEqual(line === null ? [] : [line]);
+        expect(git(target, 'status', '--porcelain')).toBe('');
+    });
+
+    test('data root: a folder that the old install has is copied and the tree stays clean', () => {
+        const { status, target } = migrate('dataRoot: ./my data\n', { folder: 'my data' });
+        expect(status).toBe(0);
+        expect(existsSync(path.join(target, 'my data', 'default-user', 'settings.json'))).toBe(true);
+        expect(git(target, 'status', '--porcelain')).toBe('');
+    });
+
+    test('data root: an absolute path outside the install gets nothing', () => {
+        const { status, exclude } = migrate(`dataRoot: "${path.join(workDir, 'outside-data')}"\n`);
+        expect(status).toBe(0);
+        expect(patternsOf(exclude)).toEqual([]);
+    });
+
+    test('data root: a line that is already there is not added twice', () => {
+        const template = path.join(workDir, 'git-template');
+        writeFile(path.join(template, 'info', 'exclude'), '# own comment\n/mydata/\n');
+        const { status, exclude } = migrate('dataRoot: ./mydata\n', { extraEnv: { GIT_TEMPLATE_DIR: template } });
+        expect(status).toBe(0);
+        expect(patternsOf(exclude)).toEqual(['/mydata/']);
+    });
+
+    test('data root: a line that is already there is not added twice, also before the folder exists', () => {
+        const template = path.join(workDir, 'git-template-later');
+        writeFile(path.join(template, 'info', 'exclude'), '/later-data/\n');
+        const { status, target, exclude } = migrate('dataRoot: ./later-data\n', { extraEnv: { GIT_TEMPLATE_DIR: template } });
+        expect(status).toBe(0);
+        expect(existsSync(path.join(target, 'later-data'))).toBe(false);
+        expect(patternsOf(exclude)).toEqual(['/later-data/']);
     });
 });

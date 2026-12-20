@@ -245,6 +245,7 @@
 }
 
 .sb-persona-row-badges {
+    --sb-persona-badge-gap-narrow: 5px;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -264,8 +265,13 @@
 
 @container sb-list-editor-sidebar (width < 440px) {
     .sb-persona-row-badges {
-        gap: 5px;
+        gap: var(--sb-persona-badge-gap-narrow);
     }
+}
+
+/* The list is no size container in a slide, so this twin applies the rule there. */
+:where(.sb-list-editor[data-sliding~='under-440']) .sb-persona-row-badges {
+    gap: var(--sb-persona-badge-gap-narrow);
 }
 
 @media (hover: hover) {

@@ -69,3 +69,38 @@ export function extractProviderMessage(body, depth = 0) {
     }
     return '';
 }
+
+/**
+ * Checks whether a parsed `detail` field carries a non-empty error payload.
+ * @param {unknown} detail
+ * @returns {boolean}
+ */
+function hasNonEmptyDetail(detail) {
+    if (typeof detail === 'string') {
+        return detail.trim().length > 0;
+    }
+    if (Array.isArray(detail)) {
+        return detail.length > 0;
+    }
+    return Boolean(detail && typeof detail === 'object' && Object.keys(detail).length > 0);
+}
+
+/**
+ * Checks whether a parsed provider JSON payload represents an error rather than a streaming data frame.
+ * @param {unknown} data Parsed JSON payload from a provider response or SSE frame.
+ * @returns {boolean} True when the payload carries an explicit provider error.
+ */
+export function isProviderErrorPayload(data) {
+    if (!data || typeof data !== 'object') {
+        return false;
+    }
+    if (Array.isArray(data)) {
+        return data.some(isProviderErrorPayload);
+    }
+    const record = /** @type {Record<string, unknown>} */ (data);
+    return Boolean(
+        record.error
+        || hasNonEmptyDetail(record.detail)
+        || (typeof record.message === 'string' && record.message.trim().length > 0),
+    );
+}

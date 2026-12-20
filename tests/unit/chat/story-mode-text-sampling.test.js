@@ -105,14 +105,17 @@ describe('text sampling policy request integration', () => {
         expect(settings).toEqual(preset);
     });
 
-    test('Ollama capability removes both flat typical fields even when explicitly included', async () => {
+    test('Ollama capability removes both flat typical fields, and Send puts the value back', async () => {
         const { textgen } = await setupSamplingRuntime({ api: 'textgenerationwebui' });
         const settings = textgen.textgenerationwebui_settings;
         Object.assign(settings, { type: 'ollama', ollama_model: 'llama-3.1-8b', typical_p: 0.85 });
+        const withoutSend = textgen.createTextGenGenerationData(settings, null, 'Hello', 120);
+        expect(withoutSend).not.toHaveProperty('typical_p');
+        expect(withoutSend).not.toHaveProperty('typical');
+
         textgen.setTextSamplingParameterTransmissionState('typical_p', 'include');
-        const payload = textgen.createTextGenGenerationData(settings, null, 'Hello', 120);
-        expect(payload).not.toHaveProperty('typical_p');
-        expect(payload).not.toHaveProperty('typical');
+        const withSend = textgen.createTextGenGenerationData(settings, null, 'Hello', 120);
+        expect(withSend.typical_p).toBe(0.85);
         expect(settings.typical_p).toBe(0.85);
     });
 

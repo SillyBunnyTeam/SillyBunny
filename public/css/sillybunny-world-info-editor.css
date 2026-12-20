@@ -233,6 +233,11 @@
     }
 }
 
+/* The list is no size container in a slide, so this twin applies the rule there. */
+:where(.sb-list-editor[data-sliding~='under-300']) .sb-wi-row > .sb-wi-row-icon {
+    display: none;
+}
+
 @media (hover: hover) {
     #WorldInfo .sb-wi-editor .menu_button:where(:not(.menu_button_primary):not(:disabled):not(.sb-header-icon-button):not(.sb-status-page__action)):hover,
     #WorldInfo .sb-wi-editor .sb-wi-book-switcher:hover,

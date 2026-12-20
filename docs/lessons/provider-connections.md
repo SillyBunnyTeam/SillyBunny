@@ -61,3 +61,9 @@
 - **Rule:** Give every Chat Completion source a branch in `onModelChange()` or `applyConfigurableContextLimit()` (`public/scripts/openai.js`) that sets the maximum of `#openai_max_context`. A source with a fetched model list sets it after the list loads.
 - **Why:** A source without a branch keeps the maximum of the previous source, or the 32767 of `public/index.html`, and the counter follows it.
 - **Guard:** partial: `tests/unit/connections/openai-static-models.test.js` (Gemini Interactions after MiniMax); no test lists every source.
+
+## A parameter-removing rule is scoped to its sources and yields to Send
+
+- **Rule:** Scope parameter exclusions to the affected sources or model families, including proxies that forward unsupported fields. Run browser exclusions before `applySamplingParameterPolicy()` or read its decisions, and remove keys marked Send from lists that the server applies.
+- **Why:** A forwarded exclusion can undo Send after the browser restores the parameter.
+- **Guard:** partial: `tests/unit/connections/chat-completion-sampling-exclusions.test.js` (Claude penalties, 4.5 samplers, Send and Omit), `tests/unit/connections/provider-contract-chat-completions.test.js` (Custom and KoboldCpp exclusions). Send cannot change the server's base rules (GPT-6 dispatch guard, Kimi K3, LinkAPI Grok, native Claude and Gemini no-sampling).

@@ -309,8 +309,8 @@ import {
     getInstructStoppingSequences,
 } from './scripts/instruct-mode.js';
 import { initLocales, t } from './scripts/i18n.js';
-// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
-import { importOrReport } from './scripts/deferred-module.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open. The Roleplay drafts module loads on demand.
+import { createDeferredModule, importOrReport } from './scripts/deferred-module.js';
 import { getFriendlyTokenizerName, getTokenCount, getTokenCountAsync, initTokenizers, saveTokenCache } from './scripts/tokenizers.js';
 import {
     user_avatar,
@@ -14355,9 +14355,12 @@ function messageEditAuto(div) {
 
 /**
  * Create the message edit UI.
+ * SillyBunny: with `draftText`, the editor opens on unsaved text and takes no focus.
  * @param {number} editMessageId The ID of the message to edit
+ * @param {object} [options] Options
+ * @param {string|null} [options.draftText] Unsaved text to put in the editor, in place of the message text.
  */
-export async function messageEdit(editMessageId) {
+export async function messageEdit(editMessageId, { draftText = null } = {}) {
     const editMessage = chat[editMessageId];
     if (!editMessage) {
         console.warn(`Message with id ${editMessageId} not found in chat array.`);
@@ -14398,7 +14401,8 @@ export async function messageEdit(editMessageId) {
 
     const text = trimSpaces(editMessage.mes || '');
     const $editTextArea = $(editTextArea);
-    $editTextArea.val(text);
+    // SillyBunny: a restored unsaved edit shows its own text; the dismiss check below still compares with the message text.
+    $editTextArea.val(draftText ?? text);
 
     const cssAutofit = CSS.supports('field-sizing', 'content');
     if (!cssAutofit) {
@@ -14416,10 +14420,13 @@ export async function messageEdit(editMessageId) {
         chatScrollElement.scrollTop = chatScrollPosition;
     }
 
-    editTextArea.focus({ preventScroll: true });
+    // SillyBunny: a restored unsaved edit opens without the focus, so the on-screen keyboard of a phone stays closed.
+    if (draftText === null) {
+        editTextArea.focus({ preventScroll: true });
 
-    // Sets the cursor at the end of the text
-    editTextArea.setSelectionRange(text.length, text.length);
+        // Sets the cursor at the end of the text
+        editTextArea.setSelectionRange(text.length, text.length);
+    }
 
     // SillyBunny: frame inline message edits above mobile keyboards instead of pinning pre-keyboard scrollTop, and wire Android Back dismissal.
     beginInlineMessageEdit({
@@ -18483,6 +18490,31 @@ jQuery(async function () {
             }
         });
     }
+
+    // SillyBunny: unsent composer text and an unsaved message edit survive a reload of the tab. The module loads when a draft is stored, or on the first input in either box while a chat is open. Upstream fills the composer at start before a chat is open, so that does not fetch it.
+    const loadRoleplayDrafts = createDeferredModule(new URL('./scripts/sillybunny-roleplay-drafts.js', import.meta.url));
+    const wakeRoleplayDrafts = (input) => loadRoleplayDrafts()
+        .then((drafts) => {
+            drafts.startRoleplayDrafts(input);
+            document.removeEventListener('input', onDraftInput);
+            eventSource.removeListener(event_types.CHAT_CHANGED, onDraftChat);
+        })
+        .catch(error => console.error('Could not load the Roleplay drafts.', error));
+    const onDraftInput = (e) => {
+        if (getCurrentChatId() && e.target instanceof HTMLTextAreaElement && (e.target.id === 'send_textarea' || e.target.classList.contains('edit_textarea'))) {
+            wakeRoleplayDrafts(e);
+        }
+    };
+    const onDraftChat = () => {
+        try {
+            if (sessionStorage.getItem('sb_roleplay_drafts')) wakeRoleplayDrafts();
+        } catch {
+            // The storage is blocked: there is nothing stored to restore.
+        }
+    };
+    document.addEventListener('input', onDraftInput);
+    eventSource.on(event_types.CHAT_CHANGED, onDraftChat);
+    onDraftChat();
 
     // SillyBunny: upstream's scroll handler and the mobile scroll listeners share the scroll flags, so one owner binds them in a fixed order.
     chatScroll.attach();
