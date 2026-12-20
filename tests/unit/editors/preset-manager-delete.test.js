@@ -205,3 +205,20 @@ test('a rename takes the old preset out of the list and keeps the new one in use
     expect(optionNames('textgenerationwebui')).toEqual(['First', 'Two  spaces', 'Last', 'Renamed']);
     expect(chosen('textgenerationwebui')).toBe('Renamed');
 });
+
+describe('the name of the Chat Completion preset in use', () => {
+    test('is cleared when no preset is left, as the single Delete does', async () => {
+        seed('openai');
+        oaiSettings.preset_settings_openai = 'First';
+        await deleteAction('openai').run([...NAMES]);
+        expect(optionNames('openai')).toEqual([]);
+        expect(oaiSettings.preset_settings_openai).toBeNull();
+    });
+
+    test('is left to the change handler while a preset remains', async () => {
+        seed('openai');
+        oaiSettings.preset_settings_openai = 'First';
+        await deleteAction('openai').run(['Last']);
+        expect(oaiSettings.preset_settings_openai).toBe('First');
+    });
+});

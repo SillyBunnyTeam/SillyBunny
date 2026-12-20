@@ -63,6 +63,8 @@ export function createAdapter(id) {
                     failed.push(name);
                 }
             }
+            // The change handler that stores the name of the chosen preset does not run when no preset is left to choose.
+            if (id === 'openai' && done.length && !selectOf(id).options.length) manager.getPresetList().settings.preset_settings_openai = null;
             for (const name of done) await eventSource.emit(event_types.PRESET_DELETED, { apiId: id, name });
             if (done.length) saveSettingsDebounced();
             return { done, failed };
