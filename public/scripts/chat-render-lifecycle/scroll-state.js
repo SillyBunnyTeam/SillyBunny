@@ -446,7 +446,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         chatElementScroll.addEventListener('touchend', releaseMobileChatTouchScroll, { passive: true });
         chatElementScroll.addEventListener('touchcancel', releaseMobileChatTouchScroll, { passive: true });
         chatElementScroll.addEventListener('wheel', markMobileChatWheelScroll, { passive: true });
-        // A press releases the greeting at the top. A pending load pin can move the target before pointerup.
+        // A press ends the load lock, because a load pin that runs before pointerup can move the pressed target away from the pointer.
         chatElementScroll.addEventListener('pointerdown', () => {
             if (isChatLoadBottomLockActive()) clearChatLoadBottomLock();
         }, { passive: true, capture: true });
