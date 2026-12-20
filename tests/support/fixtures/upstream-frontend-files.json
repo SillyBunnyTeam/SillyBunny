@@ -2,7 +2,7 @@
     "upstream": {
         "repository": "SillyTavern/SillyTavern",
         "branch": "release",
-        "commit": "474801c4f8bb74425e8f62bbe4c81c52bf0bc5e4"
+        "commit": "591f1ebe607ef8939317be695b4c6235b98ae4fc"
     },
     "files": [
         "Actions.e2e.js",
@@ -52,5 +52,5 @@
         "WorldInfoRenamePersonaLore.e2e.js",
         "frontent-test-utils.js"
     ],
-    "upstreamCommit": "474801c4f8bb74425e8f62bbe4c81c52bf0bc5e4"
+    "upstreamCommit": "591f1ebe607ef8939317be695b4c6235b98ae4fc"
 }

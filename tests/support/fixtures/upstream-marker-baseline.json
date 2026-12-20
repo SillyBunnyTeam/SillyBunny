@@ -1,5 +1,5 @@
 {
-    "upstreamCommit": "474801c4f8bb74425e8f62bbe4c81c52bf0bc5e4",
+    "upstreamCommit": "591f1ebe607ef8939317be695b4c6235b98ae4fc",
     "exempt": {
         "public/lib/**": "Vendored libraries and their build output: the files are replaced as a whole, and SillyBunny keeps no edits in them.",
         "**/*.json": "JSON cannot hold a comment. When a ledger entry names the file (docs/UPSTREAM-TOUCH-LEDGER.md), the ledger is its record. Locale files and package-lock.json are JSON, too.",
