@@ -371,9 +371,12 @@ inEngines(() => {
                 await message.locator('.mes_edit').click();
                 await message.locator('textarea.edit_textarea').fill('An edited greeting.');
                 await expect(page.locator(FIGURES)).toHaveCount(1);
+                await waitForFrames(page);
+                expect(await measure(page), 'the picture stays still while the editor is open').toMatchObject({ width: before.width, height: before.height });
                 await message.locator('.mes_edit_done').click();
                 await expect(message.locator('.mes_text')).toContainText('An edited greeting.');
                 await expectOneFigure(page);
+                await expect.poll(async () => followsTheScale(await measure(page)), { timeout: 10_000, message: 'the picture has the size for the edited text' }).toBe(true);
 
                 await message.hover();
                 await message.locator('.swipe_right').click();
@@ -920,7 +923,12 @@ inEngines(() => {
     });
 
     test.describe('the picture of a chat that holds only the greeting, on a phone, follows the composer and not the keyboard', () => {
-        test.use(VIEWPORTS[1].options);
+        // The fit must have work in both states: Reisen's greeting overflows the chat while the picture has its normal
+        // size, and it still fits with the tray open and the picture at the smallest share that the fit allows
+        // (`GREETING_ART_MIN_FIT`). At 390x844 the open tray leaves too little room for her greeting. A change to the
+        // length of her greeting can need another height.
+        const PHONE = { ...VIEWPORTS[1].options.viewport, height: 880 };
+        test.use({ ...VIEWPORTS[1].options, viewport: PHONE });
 
         test('is fitted again when the tray opens, and keeps its size while the keyboard is up', async ({ page }) => {
             await boot(page);
@@ -945,12 +953,12 @@ inEngines(() => {
 
             // A soft keyboard takes the height from the window, which Chromium reports as a smaller viewport.
             await page.locator('#send_textarea').focus();
-            await page.setViewportSize({ width: 390, height: 544 });
+            await page.setViewportSize({ width: PHONE.width, height: PHONE.height - 300 });
             await expect.poll(async () => (await measure(page)).chatHeight, { timeout: 10_000 }).toBeLessThan(closed.chatHeight - 200);
             await waitForFrames(page);
             expect(await closedAgain(), `the picture keeps ${JSON.stringify(closed)}`).toBe(true);
 
-            await page.setViewportSize({ width: 390, height: 844 });
+            await page.setViewportSize(PHONE);
             await page.locator('#send_textarea').blur();
             await expect.poll(async () => (await measure(page)).chatHeight, { timeout: 10_000 }).toBe(closed.chatHeight);
             expect(await closedAgain(), `the picture keeps ${JSON.stringify(closed)}`).toBe(true);

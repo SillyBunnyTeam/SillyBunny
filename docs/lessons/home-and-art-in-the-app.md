@@ -43,3 +43,9 @@
 - **Rule:** Give an image that code measures before its file loads an `aspect-ratio` style (`createGreetingImage()` in `public/scripts/sillybunny-home/greeting-art.js`). Width and height attributes are not enough.
 - **Why:** WebKit takes no height from the attributes until the file loads, so a fit that reads the overflow of the chat at once leaves the picture out and never runs again.
 - **Guard:** `tests/e2e/art/greeting-art.e2e.js` (`is fitted again when the tray opens, and keeps its size while the keyboard is up`, in WebKit)
+
+## A fit that reads text follows the text
+
+- **Rule:** A fit that sizes an element from the height of text runs again when that text changes size, except while a person types: then it waits until the edit ends or the keyboard closes. Watch the text with a `ResizeObserver` (`greetingTextObserver` in `public/scripts/sillybunny-home/greeting-art.js`), not the `loadingdone` event of `document.fonts`, which WebKit never fires.
+- **Why:** A font that loads after the fit wraps the text onto another line, and the chat overflows.
+- **Guard:** partial: `tests/unit/art/sillybunny-greeting-art.test.js` (`on a touch screen`), `tests/e2e/art/greeting-art.e2e.js` (`is shown whole as it was, with nothing held`, on a phone); another fit is not checked.

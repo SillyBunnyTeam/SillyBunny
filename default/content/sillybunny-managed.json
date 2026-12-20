@@ -4,9 +4,10 @@
         {
             "filename": "default_AssistantReisen.png",
             "type": "character",
-            "version": 3,
-            "fingerprint": "b0f8501ee9c5bfaf36fced23408c6b8b62d2913f94b1e3c63e07c5152c51b25a",
+            "version": 4,
+            "fingerprint": "4a6ddd56dd93787255cb936d853ced234339311b848b853d30c165efb46c8313",
             "previousFingerprints": [
+                "b0f8501ee9c5bfaf36fced23408c6b8b62d2913f94b1e3c63e07c5152c51b25a",
                 "09dbf62384b7e73f5741dbd93197cbf899bf7e4884b581c2103b315fa24e0d6d",
                 "d7135ead7018d562655f60dedc29c0156d5cac6efa31b7bd380fe78ad44157a3",
                 "fb75a20e467163fc02412c187be5e5ee9fbce03fd28a257fc2d9c6e0aafeca3f",
@@ -16,9 +17,10 @@
         {
             "filename": "default_AssistantTewi.png",
             "type": "character",
-            "version": 3,
-            "fingerprint": "06e2f8a9a546ca28f1800b1a13b723981557b2439bafe507efb6cc2a46ba9e58",
+            "version": 4,
+            "fingerprint": "edd7da8d994e348a099df1dde875556aafc08bdc40f791c150faeddb7a8f1758",
             "previousFingerprints": [
+                "06e2f8a9a546ca28f1800b1a13b723981557b2439bafe507efb6cc2a46ba9e58",
                 "ae25b69b22ab2f4771414e812f9e426635e0f26d8f3e120b12e81f4e1b105d4d",
                 "ddfd7a3a5292fca7e24ef4bf7c0ed57cf2b14049ee7b896776a9eb9a68ced56c",
                 "c6fae718bf7b840656ce13a80a74a8bb30e2150944a0f6fb57616e2024028f9f",
