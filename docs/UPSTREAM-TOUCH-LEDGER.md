@@ -659,7 +659,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | None: the method belongs to upstream's `PresetManager`. The batch loop of Manage Presets is in `public/scripts/sillybunny-manage/adapters/presets.js`. |
 | Adapter shape | `deletePreset()` returns `false` for a name that the list does not hold, sends the request first, and changes the option, the entry and the choice only after the server has deleted the file. Manage Presets calls it once for each name. |
 | Protecting tests | `tests/unit/editors/preset-manager-delete.test.js`; `tests/unit/editors/sillybunny-manage-presets.test.js`; `tests/e2e/editors/preset-manage.e2e.js`. |
-| Validation | 2026-12-20: `tests/unit/editors/preset-manager-delete.test.js`, `tests/unit/editors/sillybunny-manage-presets.test.js`, `tests/unit/ci/upstream-markers.test.js`. |
+| Validation | 2026-12-20: `tests/unit/editors/preset-manager-delete.test.js`, `tests/unit/editors/sillybunny-manage-presets.test.js`, `tests/unit/ci/upstream-markers.test.js`; `tests/e2e/editors/preset-manage.e2e.js` in Chromium at 1440×900 and 390×844. |
 | Rollback path | Restore upstream's `deletePreset()`. Manage Presets must then call it without a name for the chosen preset, because upstream's call with a name moves the select on without a change event. Drop `tests/unit/editors/preset-manager-delete.test.js`. |
 | Last reviewed | 2026-12-20, review of bulk management. |
 | Owner | UI overhaul integrator. |
