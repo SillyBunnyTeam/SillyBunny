@@ -12,4 +12,6 @@ contact_links:
   - name: SillyTavern Issues
     url: https://github.com/SillyTavern/SillyTavern/issues
     about: Report a problem that also happens in SillyTavern to the upstream project.
-  # TODO(copy): add a link to the Discord server here when the invite exists.
+  - name: Discord
+    url: https://discord.gg/dXr2KtFrpC
+    about: Talk to us and to other SillyBunny users.
