@@ -7,6 +7,7 @@ import {
     PASSED_BODY,
     callMiddleware,
     closeApps,
+    closeSeededAccounts,
     createTempDirectory,
     removeTempDirectory,
     resetServerModules,
@@ -166,7 +167,8 @@ describe('basic auth middleware', () => {
             accountsRoot = createTempDirectory('sillybunny-basic-auth-session-accounts-');
         });
 
-        afterAll(() => {
+        afterAll(async () => {
+            await closeSeededAccounts();
             removeTempDirectory(accountsRoot);
         });
 
@@ -381,7 +383,8 @@ describe('basic auth middleware', () => {
             accountsRoot = createTempDirectory('sillybunny-basic-auth-accounts-');
         });
 
-        afterAll(() => {
+        afterAll(async () => {
+            await closeSeededAccounts();
             removeTempDirectory(accountsRoot);
         });
 

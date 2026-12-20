@@ -446,6 +446,10 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         chatElementScroll.addEventListener('touchend', releaseMobileChatTouchScroll, { passive: true });
         chatElementScroll.addEventListener('touchcancel', releaseMobileChatTouchScroll, { passive: true });
         chatElementScroll.addEventListener('wheel', markMobileChatWheelScroll, { passive: true });
+        // A press ends the load lock, because a load pin that runs before pointerup can move the pressed target away from the pointer.
+        chatElementScroll.addEventListener('pointerdown', () => {
+            if (isChatLoadBottomLockActive()) clearChatLoadBottomLock();
+        }, { passive: true, capture: true });
         // The tap time lets the resize pin ignore growth that follows a tap.
         chatElementScroll.addEventListener('pointerup', () => { state.lastChatPointerUpAt = Date.now(); }, { passive: true, capture: true });
         // The wheel router must be non-passive, so it listens on the chrome around the chat only. The chat keeps its passive wheel listener.

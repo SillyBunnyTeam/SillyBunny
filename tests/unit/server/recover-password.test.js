@@ -7,6 +7,7 @@ import storage from 'node-persist';
 import yaml from 'yaml';
 
 import { setConfigFilePath } from '../../../src/util.js';
+import { closeUserStorage } from '../../support/util/sillybunny-user-storage.js';
 
 setConfigFilePath(fileURLToPath(new URL('../../../default/config.yaml', import.meta.url)));
 
@@ -35,7 +36,7 @@ describe('recoverPassword', () => {
         exit = jest.spyOn(process, 'exit').mockImplementation(code => {
             throw new Error(`process.exit(${code})`);
         });
-        await storage.init({ dir: path.join(tempRoot, '_storage') });
+        await storage.init({ dir: path.join(tempRoot, '_storage'), expiredInterval: 0 });
         await storage.clear();
         await storage.setItem(toKey(HANDLE), {
             handle: HANDLE,
@@ -46,10 +47,12 @@ describe('recoverPassword', () => {
             salt: SALT,
             password: getPasswordHash('forgotten-secret', SALT),
         });
+        // Recovery replaces the default instance, so teardown cannot reach the seed instance.
+        await closeUserStorage(storage.defaultInstance);
     });
 
-    afterEach(() => {
-        storage.stopWriteQueueInterval();
+    afterEach(async () => {
+        await closeUserStorage(storage.defaultInstance);
         jest.restoreAllMocks();
     });
 

@@ -100,6 +100,6 @@
 
 ## A reload test of the composer text
 
-- **Rule:** A spec that reloads the page and reads `#send_textarea` stops the page from writing the `*_userInput` key of `localStorage` and sets `autocomplete="off"` on the box before the reload (`startOnChat()` and `reopenChat()` in `roleplay-drafts.e2e.js`).
-- **Why:** Upstream's "Restore User Input" and the browser's own restore can refill the box with text that the test emptied or sent. The test then fails or passes for a cause that it does not test.
+- **Rule:** A spec that reloads the page and reads `#send_textarea` stops the page from writing the `*_userInput` key of `localStorage` and sets `autocomplete="off"` on the box before the reload (`startOnChat()` and `reopenChat()` in `roleplay-drafts.e2e.js`). Firefox restores the box's text anyway.
+- **Why:** Upstream's "Restore User Input" and the browser's own restore can refill the box with text that the test emptied or sent. The test then fails or passes for another cause.
 - **Guard:** none: a spec that skips it passes on most runs.
