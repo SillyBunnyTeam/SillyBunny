@@ -196,12 +196,12 @@ SillyBunny then opens in your browser. To start it again later, run `Start.bat` 
 ### Linux and macOS
 
 1. Open the [latest release](https://github.com/SillyBunnyTeam/SillyBunny/releases/latest).
-2. Download `install.sh`.
+2. Download `Install-SillyBunny.sh`.
 3. Open a terminal in the folder that holds the file.
 4. Run this command:
 
    ```
-   bash install.sh
+   bash Install-SillyBunny.sh
    ```
 
 5. Answer the questions, or press Enter to accept each suggestion.
