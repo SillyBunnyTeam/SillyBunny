@@ -1,6 +1,6 @@
 # UI hot paths, long lists and containment
 
-**Read this when you change:** `public/scripts/sillybunny-motion.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/browser-fixes.js`, `public/scripts/sillybunny-editor/session.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-editor/lazy-image.js`, `public/scripts/sillybunny-editor/page-motion.js`, `public/scripts/sillybunny-extension-actions.js`, `public/scripts/sillybunny-home/assistant-picker.js`, `public/css/**`, `public/style.css`.
+**Read this when you change:** `public/scripts/sillybunny-motion.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/browser-fixes.js`, `public/scripts/sillybunny-editor/session.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-editor/lazy-image.js`, `public/scripts/sillybunny-editor/page-motion.js`, `public/scripts/sillybunny-extension-actions.js`, `public/scripts/sillybunny-home/assistant-picker.js`, `public/css/**`, `public/style.css`.
 
 ## Layout reads in hot paths
 
@@ -13,6 +13,12 @@
 - **Rule:** Animate drawers, expanders, trays and sheets with `transform` and `opacity`, not `height`. Set `will-change` only for the length of a transition, through `promoteTransitionClass()` in `sillybunny-motion.js`. Keep `.ds-select-row__native` at `contain: strict; content-visibility: hidden` so that hundreds of hidden `<option>` nodes are not restyled on each tap.
 - **Why:** An animated height forces layout on each frame, and a stalled picker or sheet drops to a few FPS under CPU throttling.
 - **Guard:** partial: `tests/unit/settings/sillybunny-motion.test.js` (`promoteTransitionClass()`), `scripts/check-frontend-budgets.js` (counts `will-change` and `backdrop-filter`); `tests/e2e/home/welcome-transitions.e2e.js` (the surface animates only its clip and edge strips); `tests/foundation/shared-ui.e2e.js` (the native select rule); other animations are untested
+
+## A size container whose width animates
+
+- **Rule:** An element whose width animates is no size container (`container-type`) while it moves, and each rule that queries it has a twin for that time. In the list shell, `data-sliding` turns the sidebar's container off and the twins on.
+- **Why:** Firefox restyles every descendant of a size container in each frame in which its width changes, queried or not, so a long list drops frames. Without a twin, narrow rows wrap.
+- **Guard:** partial: `tests/unit/lists/list-sidebar-slide-rules.test.js` (a twin for each sidebar rule), `tests/e2e/lists/list-editor-slide-work.e2e.js` (container and row form), `tests/unit/lists/sillybunny-list-editor.test.js` (`sliding mark`); no test finds another container whose width animates.
 
 ## No permanent pollers
 

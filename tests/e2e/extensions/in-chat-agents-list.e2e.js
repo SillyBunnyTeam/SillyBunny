@@ -1027,6 +1027,26 @@ test('390px coarse controls meet 44px and interim pages keep shell and in-pane B
     }
 });
 
+test('390px opening an agent while the phone shows the category list brings its page on screen', async ({ browser, baseURL }) => {
+    const storageState = test.info().project.use.storageState;
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce', ...(storageState ? { storageState } : {}) });
+    try {
+        const page = await context.newPage();
+        const { root } = await openAgents(page, baseURL, 390);
+        const settingsPage = page.locator('#sb-settings-page');
+        await page.locator('#sb-settings-back').click();
+        await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
+        await page.evaluate(async () => {
+            const { openAgentDetail } = await import('/scripts/extensions/in-chat-agents/ui/agent-list.js');
+            await openAgentDetail({ entry: { key: 'agent:qa-bravo' } });
+        });
+        await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
+        await expect(root.locator('.ica-agent-detail')).toBeInViewport();
+    } finally {
+        await context.close();
+    }
+});
+
 test('saved extra copies update and restore by ID; Update keeps order while Restore resets it', async ({ page, baseURL }) => {
     const { root, saves } = await openAgents(page, baseURL);
     const fixture = await page.evaluate(async () => {

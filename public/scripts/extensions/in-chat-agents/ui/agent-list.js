@@ -29,7 +29,7 @@ const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a
 
 const AGENT_EDITOR_STYLESHEETS = [
     'css/sillybunny-persona-detail.css?v=b098693f06',
-    'css/sillybunny-prompt-editor.css?v=7701a9fbf6',
+    'css/sillybunny-prompt-editor.css?v=930e80ab8a',
     'scripts/extensions/in-chat-agents/ui/agent-editor.css',
 ];
 
@@ -41,6 +41,8 @@ let pendingDraft = null;
 const activePanel = () => [...controllers].find(controller => controller.isVisible()) ?? [...controllers][0];
 
 async function revealAgentsTab() {
+    // Activating the tab draws the whole list. When its page already shows, that work only delays the first frame of the slide after it.
+    if (activePanel()?.isShown()) return;
     await globalThis.SillyBunnyShell.openTab('left', 'agents');
     // The shell API opens the mobile category list; activating its tab reveals the content pane.
     document.querySelector('[data-sb-settings-tab="agents"]')?.click();
@@ -755,6 +757,8 @@ export function mountAgentsPanel(column) {
         restorePageState: state => pageController?.restoreState?.(state),
         focusControl: id => pageController?.focusControl?.(id),
         isVisible: () => !destroyed && !shell.root.closest('[hidden], [aria-hidden="true"]'),
+        // A phone that shows the category list keeps this page off screen, where it is inert and not hidden.
+        isShown: () => controller.isVisible() && !shell.root.closest('[inert]'),
         currentKey: () => shell.selectedKey,
         captureState: () => ({
             query: input.value,
