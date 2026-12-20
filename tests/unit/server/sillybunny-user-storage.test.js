@@ -1,0 +1,31 @@
+import { expect, jest, test } from '@jest/globals';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import storage from 'node-persist';
+
+import { removeTempDir } from '../../support/util/remove-temp-dir.js';
+import { closeUserStorage } from '../../support/util/sillybunny-user-storage.js';
+
+test('storage teardown stops both intervals and drains active and queued writes', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-storage-'));
+    const instance = storage.create({ dir });
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+        await instance.init();
+        expect(jest.getTimerCount()).toBe(2);
+        const first = instance.setItem('first', 1);
+        const active = instance.processWriteQueue();
+        const second = instance.setItem('second', 2);
+
+        await closeUserStorage(instance);
+
+        expect(jest.getTimerCount()).toBe(0);
+        expect(await instance.getItem('first')).toBe(1);
+        expect(await instance.getItem('second')).toBe(2);
+        await Promise.all([first, active, second]);
+    } finally {
+        jest.useRealTimers();
+        removeTempDir(dir);
+    }
+});

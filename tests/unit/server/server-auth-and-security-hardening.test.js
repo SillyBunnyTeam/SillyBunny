@@ -15,6 +15,7 @@ import {
     PASSED_BODY,
     callMiddleware,
     closeApps,
+    closeSeededAccounts,
     createTempDirectory,
     removeTempDirectory,
     resetServerModules,
@@ -294,8 +295,7 @@ describe('server auth and security hardening', () => {
         });
 
         afterEach(async () => {
-            const { default: storage } = await import('node-persist');
-            storage.stopWriteQueueInterval?.();
+            await closeSeededAccounts();
             removeTempDirectory(dataRoot);
             removeTempDirectory(accountsRoot);
         });
@@ -445,8 +445,7 @@ describe('server auth and security hardening', () => {
         });
 
         afterEach(async () => {
-            const { default: storage } = await import('node-persist');
-            storage.stopWriteQueueInterval?.();
+            await closeSeededAccounts();
             removeTempDirectory(dataRoot);
         });
 
@@ -630,8 +629,7 @@ describe('server auth and security hardening', () => {
 
         afterEach(async () => {
             process.chdir(originalCwd);
-            const { default: storage } = await import('node-persist');
-            storage.stopWriteQueueInterval?.();
+            await closeSeededAccounts();
             const { conversationIndex } = await import('../../../src/conversation-index.js');
             conversationIndex.close();
             removeTempDirectory(dataRoot);

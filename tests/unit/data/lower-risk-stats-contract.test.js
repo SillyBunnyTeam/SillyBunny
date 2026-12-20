@@ -3,8 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
+import storage from 'node-persist';
 
 import { initContractConfig } from '../../support/util/lower-risk-contract-harness.js';
+import { closeUserStorage } from '../../support/util/sillybunny-user-storage.js';
 
 const originalDataRoot = global.DATA_ROOT;
 const tempDataRoot = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'sillybunny-stats-contract-'));
@@ -77,6 +79,7 @@ describe('Usage statistics endpoint contract', () => {
         if (server) {
             await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
         }
+        await closeUserStorage(storage.defaultInstance);
         global.DATA_ROOT = originalDataRoot;
         fs.rmSync(tempDataRoot, { recursive: true, force: true, maxRetries: 5 });
         contractConfig.cleanup();

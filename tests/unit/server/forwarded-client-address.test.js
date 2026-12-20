@@ -6,6 +6,7 @@ import express from 'express';
 import {
     callMiddleware,
     closeApps,
+    closeSeededAccounts,
     createTempDirectory,
     removeTempDirectory,
     resetServerModules,
@@ -212,7 +213,8 @@ describe('rate limits behind a proxy', () => {
             accountsRoot = createTempDirectory('sillybunny-forwarded-accounts-');
         });
 
-        afterAll(() => {
+        afterAll(async () => {
+            await closeSeededAccounts();
             removeTempDirectory(accountsRoot);
         });
 
@@ -270,7 +272,8 @@ describe('rate limits behind a proxy', () => {
             accountsRoot = createTempDirectory('sillybunny-forwarded-accounts-');
         });
 
-        afterAll(() => {
+        afterAll(async () => {
+            await closeSeededAccounts();
             removeTempDirectory(accountsRoot);
         });
 
@@ -327,7 +330,8 @@ describe('rate limits behind a proxy', () => {
             accountsRoot = createTempDirectory('sillybunny-forwarded-accounts-');
         });
 
-        afterAll(() => {
+        afterAll(async () => {
+            await closeSeededAccounts();
             removeTempDirectory(accountsRoot);
         });
 

@@ -86,6 +86,12 @@
 - **Why:** Work that is still closing can write into the folder while it is removed, and the remove fails with `ENOTEMPTY`, `EBUSY` or `EPERM` after every assertion passed.
 - **Guard:** none: most teardowns still call `fs.rmSync()` without `maxRetries`.
 
+## Storage timers in a temporary data root
+
+- **Rule:** Await `closeUserStorage(instance)` from `tests/support/util/sillybunny-user-storage.js` before replacing a node-persist instance, resetting its module registry or removing its data root. For `seedAccounts()`, use `closeSeededAccounts()`.
+- **Why:** Each `storage.init()` replaces the default instance without stopping its timers, so an expiry scan can reject in another test after the folder is gone.
+- **Guard:** partial: `tests/unit/server/sillybunny-user-storage.test.js` checks both timers and pending writes, not that each fixture calls the helper.
+
 ## A data root that the conversation routes used
 
 - **Rule:** Call `conversationIndex.close()` before you remove a data root that the conversation routes used (`tests/support/util/user-account-harness.js`). A tree that you hash and restore leaves out only the index's database file and its `-wal` and `-shm` files (`tests/support/util/hostile-file-names-harness.js`).

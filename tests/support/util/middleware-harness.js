@@ -6,12 +6,19 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { closeUserStorage } from './sillybunny-user-storage.js';
 
 const DEFAULT_CONFIG_PATH = fileURLToPath(new URL('../../../default/config.yaml', import.meta.url));
 
 export const PASSED_BODY = 'reached the handler';
 
 const openServers = [];
+let accountStorage;
+
+export async function closeSeededAccounts() {
+    await closeUserStorage(accountStorage);
+    accountStorage = undefined;
+}
 
 /**
  * Gives the next server module imports a fresh registry and this configuration.
@@ -21,6 +28,7 @@ const openServers = [];
  * @param {string|null} [configPath] Config file for keys without a variable. Pass null when the code under test sets the path.
  */
 export async function resetServerModules(env = {}, configPath = DEFAULT_CONFIG_PATH) {
+    await closeSeededAccounts();
     jest.resetModules();
     for (const key of Object.keys(process.env)) {
         if (key.startsWith('SILLYTAVERN_')) {
@@ -154,6 +162,7 @@ export async function seedAccounts(dataRoot) {
     const salt = 'c2FsdC1mb3ItdGVzdHM=';
     const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
     await initUserStorage(dataRoot);
+    accountStorage = storage.defaultInstance;
     logSpy.mockRestore();
     await storage.setItem(toKey('alice'), { handle: 'alice', enabled: true, password: getPasswordHash('alice-pass', salt), salt });
     await storage.setItem(toKey('bob'), { handle: 'bob', enabled: false, password: getPasswordHash('bob-pass', salt), salt });
