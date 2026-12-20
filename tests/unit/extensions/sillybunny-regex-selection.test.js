@@ -9,7 +9,7 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     translate: value => value,
 }));
 /** What the page knows of the open character or group, which decides whether a script can go to the Scoped list. */
-const context = { characterId: 0, groupId: null };
+const context = { characterId: 0, groupId: null, characters: [{ avatar: 'ann.png' }, { avatar: 'ben.png' }] };
 const openActionMenu = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
     getRevealScrollTop: () => 0,
@@ -19,6 +19,20 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.j
     closeActionMenu: () => {},
     isActionMenuOpen: () => false,
     getActionMenuTrigger: () => null,
+}));
+
+globalThis.structuredClone ??= value => JSON.parse(JSON.stringify(value));
+
+/** The saved scripts, as the extension's engine keeps them: live arrays that upstream changes before it saves them. */
+const SCRIPT_TYPES = { GLOBAL: 0, SCOPED: 1, PRESET: 2 };
+const scriptLists = new Map();
+const getScriptsByType = type => scriptLists.get(type) ?? [];
+const saveScriptsByType = jest.fn(async (scripts, type) => {
+    scriptLists.set(type, scripts);
+    window.dispatchEvent(new CustomEvent('sb:regex-scripts-saved', { detail: { type } }));
+});
+await jest.unstable_mockModule('../../../public/scripts/extensions/regex/engine.js', () => ({
+    SCRIPT_TYPES, getScriptsByType, saveScriptsByType, getCurrentPresetAPI: () => 'openai', getCurrentPresetName: () => 'Default',
 }));
 
 const { createRegexSelection } = await import('../../../public/scripts/extensions/regex/sillybunny-selection.js');
@@ -100,8 +114,18 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 let selection;
 
+const TYPE_OF_LIST = { global: SCRIPT_TYPES.GLOBAL, preset: SCRIPT_TYPES.PRESET, scoped: SCRIPT_TYPES.SCOPED };
+const namesIn = list => getScriptsByType(TYPE_OF_LIST[list]).map(script => script.id);
+
+/** Draws the rows of the scripts that the engine holds, as `loadRegexScripts()` does. */
+const redraw = jest.fn(async () => {
+    drawRows(Object.entries(TYPE_OF_LIST).flatMap(([list, type]) => getScriptsByType(type).map(({ id }) => ({ id, name: id, list }))));
+    window.dispatchEvent(new CustomEvent(RENDERED));
+});
+
 beforeEach(() => {
     jest.clearAllMocks();
+    scriptLists.clear();
     context.characterId = 0;
     context.groupId = null;
     globalThis.SillyTavern = { getContext: () => ({ ...context }) };
@@ -118,9 +142,12 @@ afterEach(() => {
 
 function arm() {
     const { container, pressed } = buildPage();
+    for (const [type, ids] of [[SCRIPT_TYPES.GLOBAL, ['g1', 'g2']], [SCRIPT_TYPES.PRESET, ['p1']], [SCRIPT_TYPES.SCOPED, ['s1']]]) {
+        scriptLists.set(type, ids.map(id => ({ id, disabled: false })));
+    }
     const trigger = document.createElement('div');
     container.querySelector('.flex-container').append(trigger);
-    selection = createRegexSelection({ container, trigger });
+    selection = createRegexSelection({ container, trigger, redraw });
     return { container, pressed, trigger };
 }
 
@@ -190,7 +217,7 @@ describe('Selection Mode on the regex script lists', () => {
     test('start() does nothing while there are no scripts', () => {
         const { container } = buildPage({ scripts: [] });
         const trigger = document.createElement('div');
-        selection = createRegexSelection({ container, trigger });
+        selection = createRegexSelection({ container, trigger, redraw });
         selection.enter(trigger);
         expect(container.dataset.selectionMode).toBe('false');
     });
@@ -262,6 +289,7 @@ describe('the actions press the hidden buttons of upstream', () => {
         press('export');
         await settle();
         expect(console.error).toHaveBeenCalled();
+        expect(globalThis.toastr.error.mock.calls).toEqual([['1 of 1 regex scripts could not be exported']]);
         expect(checkedIds()).toEqual(['g1']);
         expect(document.querySelector('.sb-selection-action-bar').inert).toBe(false);
     });
@@ -275,6 +303,126 @@ describe('the actions press the hidden buttons of upstream', () => {
         expect(checkedIds()).toEqual(['g1']);
         expect(document.querySelector('.sb-selection-title').textContent).toBe('1 selected');
         expect(row('g1').querySelector('.sb-selection-check').checked).toBe(true);
+    });
+});
+
+describe('an action that fails partway', () => {
+    const failure = new TypeError('Failed to fetch');
+    const typeOf = id => Object.values(SCRIPT_TYPES).find(type => getScriptsByType(type).some(script => script.id === id));
+    const take = (id) => {
+        const list = getScriptsByType(typeOf(id));
+        return list.splice(list.findIndex(script => script.id === id), 1)[0];
+    };
+    /** The change goes into the list and the save of it is refused, as with a server that cannot be reached. */
+    const refuseSave = () => saveScriptsByType.mockImplementationOnce(async (scripts, type) => { scriptLists.set(type, scripts); throw failure; });
+
+    function armWith(lists) {
+        arm();
+        scriptLists.clear();
+        for (const [list, scripts] of Object.entries(lists)) scriptLists.set(TYPE_OF_LIST[list], scripts.map(([id, disabled = false]) => ({ id, disabled })));
+        return redraw();
+    }
+    const select = (...ids) => {
+        secondaryClick(row(ids[0]));
+        for (const id of ids.slice(1)) row(id).querySelector('.regex_script_name').click();
+    };
+    const run = async (id, handler) => {
+        $(`#bulk_${id}`).off('click').on('click', handler);
+    };
+    const toasts = () => globalThis.toastr.error.mock.calls.map(([message]) => message);
+    const rowsShown = () => [...document.querySelectorAll('.regex-script-label')].map(node => node.id);
+
+    test('a delete counts the script whose save failed and the ones after it, shows them again and keeps them selected', async () => {
+        await armWith({ scoped: [['s1'], ['s2'], ['s3']] });
+        await run('delete_regex', async () => {
+            for (const id of checkedIds()) {
+                const type = typeOf(id);
+                take(id);
+                if (id === 's2') refuseSave();
+                await saveScriptsByType(getScriptsByType(type), type);
+            }
+        });
+        select('s1', 's2', 's3');
+        press('delete');
+        await settle();
+        expect(toasts()).toEqual(['2 of 3 regex scripts could not be deleted']);
+        expect(namesIn('scoped')).toEqual(['s2', 's3']);
+        expect(rowsShown()).toEqual(['s2', 's3']);
+        expect(checkedIds()).toEqual(['s2', 's3']);
+        expect(document.querySelector('.regex_settings').dataset.selectionMode).toBe('true');
+        expect(document.querySelector('.sb-selection-action-bar').inert).toBe(false);
+    });
+
+    test('a move whose save fails returns the script to its own list, and what moved before it stays moved', async () => {
+        await armWith({ global: [['g1'], ['g2'], ['g3']], scoped: [['s1']] });
+        await run('regex_move_to_scoped', async () => {
+            for (const id of checkedIds()) {
+                const scoped = getScriptsByType(SCRIPT_TYPES.SCOPED);
+                scoped.push(take(id));
+                if (id === 'g2') refuseSave();
+                await saveScriptsByType(scoped, SCRIPT_TYPES.SCOPED);
+            }
+        });
+        select('g1', 'g2');
+        press('move');
+        openActionMenu.mock.calls.at(-1)[0].sections[0].items.find(item => item.label === 'Move to scoped scripts').onSelect();
+        await settle();
+        expect(toasts()).toEqual(['1 of 2 regex scripts could not be moved']);
+        expect(namesIn('scoped')).toEqual(['s1', 'g1']);
+        expect(namesIn('global')).toEqual(['g2', 'g3']);
+        expect(checkedIds()).toEqual(['g2']);
+    });
+
+    test('a switch counts only the scripts of the list whose save failed, and their switches go back', async () => {
+        await armWith({ scoped: [['s1', true]], preset: [['p1', true], ['p2', true]] });
+        await run('enable_regex', async () => {
+            const types = new Set(checkedIds().map((id) => {
+                const type = typeOf(id);
+                getScriptsByType(type).find(script => script.id === id).disabled = false;
+                return type;
+            }));
+            for (const type of [...types].sort()) {
+                if (type === SCRIPT_TYPES.PRESET) refuseSave();
+                await saveScriptsByType(getScriptsByType(type), type);
+            }
+        });
+        select('p1', 'p2', 's1');
+        press('enable');
+        await settle();
+        expect(toasts()).toEqual(['2 of 3 regex scripts could not be enabled']);
+        expect(getScriptsByType(SCRIPT_TYPES.SCOPED)[0].disabled).toBe(false);
+        expect(getScriptsByType(SCRIPT_TYPES.PRESET).map(script => script.disabled)).toEqual([true, true]);
+        expect(checkedIds()).toEqual(['p1', 'p2']);
+    });
+
+    test('a failure after another character was opened leaves the scripts of that character alone', async () => {
+        await armWith({ scoped: [['s1'], ['s2']] });
+        await run('delete_regex', async () => {
+            take('s1');
+            context.characterId = 1;
+            scriptLists.set(SCRIPT_TYPES.SCOPED, [{ id: 'b1', disabled: false }]);
+            throw failure;
+        });
+        select('s1', 's2');
+        press('delete');
+        await settle();
+        expect(namesIn('scoped')).toEqual(['b1']);
+        expect(saveScriptsByType.mock.calls.map(([, type]) => type)).toEqual([SCRIPT_TYPES.GLOBAL]);
+        expect(toasts()).toEqual(['2 of 2 regex scripts could not be deleted']);
+    });
+
+    test('a failure after every script was done ends the mode and reports no script', async () => {
+        await armWith({ global: [['g1'], ['g2']] });
+        await run('delete_regex', async () => {
+            take('g1');
+            throw new Error('the chat could not be reloaded');
+        });
+        select('g1');
+        press('delete');
+        await settle();
+        expect(toasts()).toEqual([]);
+        expect(rowsShown()).toEqual(['g2']);
+        expect(document.querySelector('.regex_settings').dataset.selectionMode).toBe('false');
     });
 });
 

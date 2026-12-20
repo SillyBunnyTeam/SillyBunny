@@ -1814,7 +1814,7 @@ export async function init() {
     const settingsHtml = $(await renderExtensionTemplateAsync('regex', 'dropdown'));
     $('#regex_container').append(settingsHtml);
     // SillyBunny: Selection Mode on the script lists takes the place of Bulk Edit, which stays in the page, hidden.
-    armRegexSelection(document.querySelector('#regex_container .regex_settings'));
+    armRegexSelection(document.querySelector('#regex_container .regex_settings'), loadRegexScripts);
     $('#open_regex_editor').on('click', function () {
         onRegexEditorOpenClick(false, SCRIPT_TYPES.GLOBAL);
     });

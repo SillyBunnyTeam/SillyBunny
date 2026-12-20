@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { payload } from '../../support/helpers/preset-lorebook-dialogs.js';
-import { TOAST_SELECTOR } from '../../support/helpers/toasts.js';
+import { openQuietChatForSmoke } from '../../support/helpers/chat-scroll-regression-helpers.js';
+import { TOAST_MESSAGE_SELECTOR, TOAST_SELECTOR } from '../../support/helpers/toasts.js';
 import { bootApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
 import { inEngines } from '../../support/engines.js';
@@ -55,11 +56,11 @@ async function boot(page) {
 }
 
 /** Opens the Regex page of the Extensions settings and waits for its lists. */
-async function openRegex(page) {
+async function openRegex(page, count = NAMES.length) {
     await openPage(page, 'right:extensions');
     const section = page.locator('#regex_container');
     if (!await section.isVisible()) await page.locator('[data-sb-subpage-row="regex_container"]').click();
-    await expect(page.locator('#saved_regex_scripts .regex-script-label')).toHaveCount(NAMES.length);
+    await expect(page.locator('#regex_container .regex-script-label')).toHaveCount(count);
     // The mode loads when the page is first shown, one module after another, which a cold server takes longer over than a click waits.
     await page.evaluate(async () => {
         await import('./scripts/extensions/regex/sillybunny-selection.js');
@@ -232,6 +233,89 @@ inEngines(() => {
             });
         });
     }
+
+    test.describe('the scripts of a character whose chat is open', () => {
+        test.use({ viewport: { width: 1440, height: 900 } });
+
+        /**
+         * Opens the sample character with two global and three scoped scripts. `cards` gets the scoped scripts of each save of the card,
+         * and `refuse(number)` says which of those saves does not reach the server.
+         */
+        async function openScripts(page, { refuse = () => false } = {}) {
+            await openQuietChatForSmoke(page, { writes: 'stubbed' });
+            const seen = { cards: [], chatReloads: 0 };
+            await page.route('**/api/chats/get', (route) => {
+                seen.chatReloads++;
+                return route.fulfill({ json: [{ chat_metadata: {} }, { name: 'Seraphina', is_user: false, is_system: false, send_date: '2026-10-23', mes: 'Loaded fixture' }] });
+            });
+            await page.route('**/api/characters/merge-attributes', (route) => {
+                seen.cards.push(route.request().postDataJSON().data.extensions.regex_scripts.map(({ scriptName }) => scriptName));
+                return refuse(seen.cards.length) ? route.abort() : route.fulfill({ body: 'ok' });
+            });
+            await page.evaluate(async ({ global, scoped }) => {
+                const { extension_settings } = await import('/scripts/extensions.js');
+                const { eventSource, event_types } = await import('/script.js');
+                const context = window.SillyTavern.getContext();
+                const character = context.characters[context.characterId];
+                extension_settings.regex = global;
+                extension_settings.character_allowed_regex = [character.avatar];
+                character.data.extensions = { ...character.data.extensions, regex_scripts: scoped };
+                await eventSource.emit(event_types.CHAT_CHANGED, context.getCurrentChatId());
+                window.toastr?.remove();
+            }, { global: ['Alpha', 'Beta'].map(name => script(name)), scoped: ['One', 'Two', 'Three'].map(name => script(name)) });
+            await openRegex(page, 5);
+            return seen;
+        }
+        const scopedNames = page => page.locator('#saved_scoped_scripts .regex_script_name');
+
+        test('Disable saves the card once and reloads the chat once, as the switch of one script does', async ({ page }) => {
+            const seen = await openScripts(page);
+            await row(page, 'One').locator('.regex-script-switch').click();
+            await expect.poll(() => [seen.cards.length, seen.chatReloads]).toEqual([1, 1]);
+
+            await nameOf(page, 'Beta').click({ button: 'right' });
+            await nameOf(page, 'Two').click();
+            await action(page, 'disable').click();
+            await expect(block(page)).toHaveAttribute('data-selection-mode', 'false');
+            await expect.poll(() => [seen.cards.length, seen.chatReloads]).toEqual([2, 2]);
+            await expect(page.locator('#regex_container .regex-script-label:has(.regex-script-switch:not(:checked)) .regex_script_name')).toHaveText(['Beta', 'One', 'Two']);
+        });
+
+        test('Move… offers the Scoped list, and the card takes the script', async ({ page }) => {
+            const seen = await openScripts(page);
+            await nameOf(page, 'Alpha').click({ button: 'right' });
+            await action(page, 'move').click();
+            const items = page.locator('.sb-action-menu:visible [role="menuitem"]');
+            await expect(items).toHaveText(['Move to preset scripts', 'Move to scoped scripts']);
+            await items.last().click();
+            await page.locator('dialog.popup:visible').getByRole('button', { name: 'Move', exact: true }).click();
+            await expect(scopedNames(page)).toHaveText(['One', 'Two', 'Three', 'Alpha']);
+            await expect(page.locator('#saved_regex_scripts .regex_script_name')).toHaveText(['Beta']);
+            expect(seen.cards).toEqual([['One', 'Two', 'Three', 'Alpha']]);
+        });
+
+        test('a delete whose card save fails partway says how many are left, and keeps those listed and selected', async ({ page }) => {
+            const seen = await openScripts(page, { refuse: number => number === 2 });
+            await nameOf(page, 'One').click({ button: 'right' });
+            await nameOf(page, 'Two').click();
+            await nameOf(page, 'Three').click();
+            await action(page, 'delete').click();
+            await alert(page).getByRole('button', { name: 'Delete', exact: true }).click();
+
+            await expect(page.locator(TOAST_MESSAGE_SELECTOR)).toHaveText(['2 of 3 regex scripts could not be deleted']);
+            await expect(scopedNames(page)).toHaveText(['Two', 'Three']);
+            await expect(title(page)).toHaveText('2 selected');
+            await expect(block(page)).toHaveAttribute('data-selection-mode', 'true');
+            // The card holds the same two in the copy that the next save of the character writes.
+            expect(await page.evaluate(() => {
+                const { characters, characterId } = window.SillyTavern.getContext();
+                const character = characters[characterId];
+                const namesOf = data => data.extensions.regex_scripts.map(({ scriptName }) => scriptName);
+                return [namesOf(character.data), namesOf(JSON.parse(character.json_data).data)];
+            })).toEqual([['Two', 'Three'], ['Two', 'Three']]);
+            expect(seen.cards.at(-1)).toEqual(['Two', 'Three']);
+        });
+    });
 
     test.describe('on a phone', () => {
         test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

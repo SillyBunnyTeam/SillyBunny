@@ -372,9 +372,10 @@ export function adoptRegexScriptRow(row) {
  * button, which stays in the page, hidden, with its checkboxes and bulk buttons: the actions press those. The mode loads when the
  * extension is first shown, so that a secondary click or a long press on a script works the first time, and when Select is pressed.
  * @param {HTMLElement} container The extension's `.regex_settings` block.
+ * @param {() => Promise<void>} redraw Draws the script lists again.
  * @returns {{ button: HTMLElement }|null} Null when the block has no Bulk Edit button to replace.
  */
-export function armRegexSelection(container) {
+export function armRegexSelection(container, redraw) {
     const bulkEdit = container.querySelector('label[for="regex_bulk_edit"]');
     if (!(bulkEdit instanceof HTMLElement)) return null;
     bulkEdit.hidden = true;
@@ -406,7 +407,7 @@ export function armRegexSelection(container) {
     const load = () => {
         loading ??= importOrReport(import('../../extensions/regex/sillybunny-selection.js'), 'the regex script selection')
             .then(module => {
-                selection = module?.createRegexSelection({ container, trigger: button }) ?? null;
+                selection = module?.createRegexSelection({ container, trigger: button, redraw }) ?? null;
                 return selection ?? (loading = null);
             });
         return loading;
