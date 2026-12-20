@@ -51,7 +51,7 @@ async function openLorebooks(page, { onDelete = async () => {} } = {}) {
         books.delete(name);
         return route.fulfill({ json: { ok: true } });
     });
-    await bootApp(page, { writes: 'stubbed', backend: 'openai', settings: (_settings, answer) => { answer.world_names = [...BOOKS]; } });
+    await bootApp(page, { writes: 'stubbed', backend: 'openai', settings: (_settings, answer) => { answer.world_names = [...books]; } });
     await openPage(page, 'characters:world-info');
     await page.evaluate(async () => {
         const { openManageWindow } = await import('./scripts/sillybunny-manage/manage-window.js');
