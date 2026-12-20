@@ -2182,6 +2182,7 @@ describe('selection mode items that cannot be selected', () => {
         selection.enter();
 
         selection.select(['a', 'c']);
+        expect(selection.selectedKeys).toEqual(['a']);
         selection.toggle('c');
         expect(selection.selectedKeys).toEqual(['a']);
     });
