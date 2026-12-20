@@ -4,7 +4,7 @@ import { isApplePlatform } from '../sillybunny-platform.js';
 
 /** The keys that move focus by rows, or by cards in a grid, which Shift turns into a range (GTK list and grid views). */
 const EXTEND_KEYS = Object.freeze(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
-const TEXT_ENTRY_SELECTOR = 'textarea, select, [contenteditable=""], [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"], [type="color"])';
+const TEXT_ENTRY_SELECTOR = 'textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"], [type="color"])';
 /** A control inside a row that keeps its own clicks. The list of `OWN_CONTROL_SELECTOR` in rows.js, which pulls in the row factories that a selection list does not need. */
 const ROW_CONTROL_SELECTOR = 'button, a, input, select, textarea, [role="button"], .menu_button, .right_menu_button';
 
@@ -956,7 +956,7 @@ export function createSelectionMode({
      */
     function handleSelectAllKey(event) {
         const target = event.target;
-        if (!(target instanceof Element) || target.closest('input:not(.sb-selection-check), textarea, select, [contenteditable="true"]')) {
+        if (!(target instanceof Element) || target.closest(TEXT_ENTRY_SELECTOR)) {
             return;
         }
         if (active) {

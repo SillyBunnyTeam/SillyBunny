@@ -2063,6 +2063,24 @@ describe('selection mode keys', () => {
         expect(selection.isActive).toBe(false);
     });
 
+    test.each([
+        ['an input', () => document.createElement('input')],
+        ...['', 'true', 'plaintext-only'].map(value => [`contenteditable="${value}"`, () => {
+            const node = document.createElement('div');
+            node.setAttribute('contenteditable', value);
+            return node;
+        }]),
+    ])('Ctrl+A and Shift+Ctrl+A in %s of a row keep the text of the field inside the mode', (_name, makeField) => {
+        const { selection, rows } = makeFocused();
+        const field = makeField();
+        rows[1].append(field);
+        selection.enter('a');
+
+        expect(keydown(field, 'a', { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(keydown(field, 'A', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+        expect(selection.selectedKeys).toEqual(['a']);
+    });
+
     test('Shift+Ctrl+A clears the selection and keeps the mode', () => {
         const { selection, rows } = makeFocused();
         selection.enter('a');
