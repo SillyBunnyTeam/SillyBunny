@@ -263,6 +263,13 @@ describe('Keep Newest…', () => {
         expect(keysOf(selection)).toEqual(['chat:delta', 'chat:open']);
     });
 
+    test('a chat with a date that cannot be read is never selected and takes no place', async () => {
+        const chats = chatsOf([['alpha', 1], ['undated', null], ['beta', 10], ['gamma', 40]]);
+        const { history, menuButton, selection } = setUp({ chats, open: '' });
+        await runRule(history, 'Keep Newest…', menuButton, 1);
+        expect(keysOf(selection)).toEqual(['chat:beta', 'chat:gamma']);
+    });
+
     test('keeping at least every chat matches none', async () => {
         const { history, menuButton, selection } = setUp();
         const content = await runRule(history, 'Keep Newest…', menuButton, 5);

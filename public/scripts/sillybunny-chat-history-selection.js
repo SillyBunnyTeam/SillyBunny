@@ -116,7 +116,7 @@ function createChatApi() {
     };
 }
 
-/** The chats a rule selects, never the open chat. */
+/** The chats a rule selects: never the open chat, and never one whose date cannot be read, because its age is not known. */
 const rules = {
     olderThan: (days, now) => (chats, openName) => {
         const cutoff = now - days * DAY_MS;
@@ -125,7 +125,7 @@ const rules = {
     /** The open chat takes one of the places that are kept, when it is one of the chats. */
     keepNewest: count => (chats, openName) => {
         const open = openName !== '' && chats.some(chat => chat.name === openName);
-        const others = chats.filter(chat => chat.name !== openName).sort((a, b) => b.lastMessage - a.lastMessage);
+        const others = chats.filter(chat => chat.name !== openName && chat.lastMessage > 0).sort((a, b) => b.lastMessage - a.lastMessage);
         return others.slice(Math.max(0, open ? count - 1 : count));
     },
 };
