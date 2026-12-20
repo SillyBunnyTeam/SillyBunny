@@ -41,6 +41,10 @@ test.beforeEach(async ({ page }) => {
             books.delete(payload.name);
             return route.fulfill({ json: { ok: true } });
         }
+        if (endpoint === 'edit') {
+            books.set(payload.name, payload.data);
+            return route.fulfill({ json: { ok: true, name: payload.name } });
+        }
         return route.abort();
     });
     await page.route('**/api/settings/save', route => {
@@ -170,6 +174,16 @@ inEngines(() => {
                 await expect(alert(page)).not.toContainText('Codex');
                 await alert(page).getByRole('button', { name: 'Cancel', exact: true }).click();
                 expect(deleteRequests).toEqual([]);
+            });
+
+            test('New in the header menu adds the new book to the list, and the window stays', async ({ page }) => {
+                await openManage(page);
+                await page.locator('.sb-dialog-host[open]').getByRole('button', { name: 'Worlds/Lorebooks', exact: true }).click();
+                await page.getByRole('menuitem', { name: 'New', exact: true }).click();
+                await page.locator('dialog.popup:visible .popup-input').fill('Fable');
+                await page.locator('dialog.popup:visible .popup-button-ok').click();
+                await expect(rows(page)).toHaveText([...NAMES, 'Fable']);
+                await expect(page.locator('#WorldInfo .sb-wi-book-name')).toHaveText('Fable');
             });
 
             test('pressing a row opens that book in the editor and closes the window', async ({ page }) => {

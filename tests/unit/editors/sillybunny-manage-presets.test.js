@@ -205,6 +205,12 @@ describe('the presets adapter', () => {
             expect(await createAdapter('openai').open({ key: 'Gamma' })).toBe(false);
         });
 
+        test('finds a preset by its exact name, with two spaces in a row', async () => {
+            const { element } = addManager('openai', { names: ['Alpha', 'A B', 'A  B'] });
+            expect(await createAdapter('openai').open({ key: 'A  B' })).toBeUndefined();
+            expect(element.selectedIndex).toBe(2);
+        });
+
         test('declines a preset that is no longer in the select', async () => {
             addManager('openai');
             expect(await createAdapter('openai').open({ key: 'Gone' })).toBe(false);

@@ -15,6 +15,8 @@ test.setTimeout(90_000);
 
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 const NAMES = ['Default', 'Atlas', 'Bestiary', 'Codex', 'Dossier', 'Ephemera'];
+/** The Text Completion presets with the temperature of each. One name has two spaces in a row, which a drop-down shows as one. */
+const TEMPERATURES = { Alpha: 0.5, 'Two  spaces': 0.7, Middle: 0.9, Last: 1.9 };
 
 /** The names that `/api/presets/delete` was asked for, and the presets that it refuses to delete. */
 let deleteRequests;
@@ -49,6 +51,12 @@ async function boot(page, backend) {
             if (backend === 'kobold') {
                 answer.koboldai_settings = NAMES.slice(1).map(() => answer.koboldai_settings[0]);
                 answer.koboldai_setting_names = NAMES.slice(1);
+            }
+            if (backend === 'textgenerationwebui') {
+                const base = JSON.parse(answer.textgenerationwebui_presets[0]);
+                answer.textgenerationwebui_presets = Object.values(TEMPERATURES).map(temp => JSON.stringify({ ...base, temp }));
+                answer.textgenerationwebui_preset_names = Object.keys(TEMPERATURES);
+                Object.assign(settings.textgenerationwebui_settings ??= {}, { preset: 'Alpha', temp: TEMPERATURES.Alpha });
             }
         },
     });
@@ -131,7 +139,7 @@ inEngines(() => {
                 expect([...deleteRequests].sort()).toEqual(['Bestiary', 'Codex', 'Dossier']);
             });
 
-            test('a preset that the server refuses is reported once, and every preset gets its own request', async ({ page }) => {
+            test('a preset that the server refuses is reported once and stays selected in its row, and every preset gets its own request', async ({ page }) => {
                 await boot(page, 'openai');
                 refused.add('Codex');
                 await openManage(page, presetRow(page), 'Manage Presets');
@@ -142,6 +150,45 @@ inEngines(() => {
                 await expect(page.locator(TOAST_SELECTOR)).toHaveCount(1);
                 await expect(page.locator(TOAST_SELECTOR)).toContainText('1 of 3 presets could not be deleted');
                 expect([...deleteRequests].sort()).toEqual(['Bestiary', 'Codex', 'Dossier']);
+                await expect(rows(page)).toHaveText(['Default', 'Atlas', 'Codex', 'Ephemera']);
+                await expect(page.locator('.sb-dialog__selection-title')).toHaveText('1 selected');
+                await expect(row(page, 'Codex').locator('.sb-selection-check')).toBeChecked();
+            });
+
+            test('the preset in use stays in use when the server refuses to delete it', async ({ page }) => {
+                await boot(page, 'openai');
+                refused.add('Default');
+                await openManage(page, presetRow(page), 'Manage Presets');
+                await row(page, 'Default').locator('.sb-manage-row__remove').click();
+                await alert(page).getByRole('button', { name: 'Delete', exact: true }).click();
+                await expect(page.locator(TOAST_SELECTOR).filter({ hasText: '1 of 1 presets could not be deleted' })).toHaveCount(1);
+                await expect(row(page, 'Default')).toHaveAttribute('aria-current', 'true');
+                expect(await chosenName(page, '#settings_preset_openai')).toBe('Default');
+            });
+
+            test('a preset with two spaces in its name is deleted, and the last preset keeps its own values', async ({ page }) => {
+                await boot(page, 'textgenerationwebui');
+                await openManage(page, presetRow(page), 'Manage Presets');
+                await row(page, 'Two spaces').locator('.sb-manage-row__remove').click();
+                await alert(page).getByRole('button', { name: 'Delete', exact: true }).click();
+                await expect(rows(page)).toHaveText(['Alpha', 'Middle', 'Last']);
+                expect(deleteRequests).toEqual(['Two  spaces']);
+
+                await row(page, 'Last').click(pressAt);
+                await expect.poll(() => page.evaluate(async () => (await import('./scripts/textgen-settings.js')).textgenerationwebui_settings.temp)).toBe(TEMPERATURES.Last);
+            });
+
+            test('the Delete of the Preset Menu keeps a preset that the server refuses', async ({ page }) => {
+                await boot(page, 'textgenerationwebui');
+                refused.add('Alpha');
+                await openPage(page, 'left:prompting');
+                await presetRow(page).getByRole('button', { name: 'Preset Menu', exact: true }).click();
+                await page.getByRole('menuitem', { name: 'Delete…' }).click();
+                await page.locator('dialog.popup:visible .popup-button-ok').click();
+                await expect(page.locator(TOAST_SELECTOR).filter({ hasText: 'Preset was not deleted from server' })).toHaveCount(1);
+                expect(deleteRequests).toEqual(['Alpha']);
+                expect(await chosenName(page, '#settings_preset_textgenerationwebui')).toBe('Alpha');
+                expect(await page.locator('#settings_preset_textgenerationwebui option').allTextContents()).toEqual(Object.keys(TEMPERATURES));
             });
 
             test('the remove button of a row asks about one preset', async ({ page }) => {
