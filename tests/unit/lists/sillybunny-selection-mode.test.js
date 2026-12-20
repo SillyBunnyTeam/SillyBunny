@@ -12,10 +12,13 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', (
     animateOut: jest.fn((_element, _frames, hide) => hide()),
     play: jest.fn(),
     stopMotion: jest.fn(),
+    prefersReducedMotion: () => true,
+    MOTION_SLOW: 300,
 }));
 
 const { createSelectionMode } = await import('../../../public/scripts/sillybunny-editor/selection-mode.js');
 const { bindListFocus } = await import('../../../public/scripts/sillybunny-editor/list-focus.js');
+const { createListSearch } = await import('../../../public/scripts/sillybunny-editor/list-search.js');
 let cleanups;
 
 beforeEach(() => {
@@ -97,21 +100,22 @@ describe('selection mode', () => {
         end.append(menuButton, closeButton);
         dialogHeader.append(start, titleNode, end);
         document.body.append(dialogHeader);
-        const search = { isOpen: true, query: 'term', close: jest.fn(() => { search.isOpen = false; }), open: jest.fn(() => { search.isOpen = true; }), setQuery: jest.fn() };
+        const search = { query: 'term', suspend: jest.fn(), resume: jest.fn(), setQuery: jest.fn() };
         const { selection, list } = makeSelection({ headerSlots: { header: dialogHeader, headerStart: start, headerEnd: end, titleNode, search, menuButton, closeButton } });
         const originalFocus = document.createElement('button');
         document.body.append(originalFocus);
         originalFocus.focus();
 
         selection.enter();
-        expect(search.close).toHaveBeenCalled();
+        expect(search.suspend).toHaveBeenCalledTimes(1);
+        expect(search.resume).not.toHaveBeenCalled();
         expect([searchToggle.hidden, menuButton.hidden, closeButton.hidden]).toEqual([true, true, false]);
         expect(dialogHeader.classList.contains('is-selection-mode')).toBe(true);
         expect(start.querySelector('.sb-selection-cancel')).not.toBeNull();
         expect(end.querySelector('.sb-selection-select-all')).not.toBeNull();
         selection.exit();
         expect([searchToggle.hidden, menuButton.hidden, closeButton.hidden]).toEqual([false, false, false]);
-        expect(search.open).toHaveBeenCalled();
+        expect(search.resume).toHaveBeenCalledTimes(1);
         expect(search.setQuery).toHaveBeenCalledWith('term');
         expect(dialogHeader.classList.contains('is-selection-mode')).toBe(false);
         expect(document.activeElement).toBe(originalFocus);
@@ -220,7 +224,7 @@ describe('selection mode', () => {
         test('survives a dialog search that re-renders the list while it closes', () => {
             const slots = makeSlots();
             let selection;
-            slots.search = { isOpen: true, query: 'needle', open: jest.fn(), setQuery: jest.fn(), close: jest.fn(() => selection.decorate()) };
+            slots.search = { query: 'needle', resume: jest.fn(), setQuery: jest.fn(), suspend: jest.fn(() => selection.decorate()) };
             ({ selection } = makeSlotted(slots));
 
             expect(() => selection.enter('a')).not.toThrow();
@@ -255,7 +259,7 @@ describe('selection mode', () => {
             const slots = makeSlots();
             const toggle = document.createElement('button');
             slots.headerStart.append(toggle);
-            slots.search = { isOpen: true, query: 'needle', open: jest.fn(), setQuery: jest.fn(), close: jest.fn(() => { throw new Error('search failed'); }) };
+            slots.search = { query: 'needle', resume: jest.fn(), setQuery: jest.fn(), suspend: jest.fn(() => { throw new Error('search failed'); }) };
             const { selection, actionBar } = makeSlotted(slots);
 
             expect(() => selection.enter('a')).toThrow('search failed');
@@ -268,6 +272,91 @@ describe('selection mode', () => {
             expect(actionBar.hidden).toBe(true);
             expect(() => selection.exit()).not.toThrow();
             expect(() => selection.enter('a')).toThrow('search failed');
+        });
+
+        describe('a search in the header', () => {
+            /** A window whose list draws only the rows that match its search, and takes the rows that went out of the selection. */
+            function makeSearched(keys) {
+                const slots = makeSlots();
+                const field = document.createElement('label');
+                const input = document.createElement('input');
+                field.append(input);
+                field.hidden = true;
+                const root = document.createElement('section');
+                const list = document.createElement('div');
+                const rows = keys.map(createRow);
+                list.append(...rows);
+                const actionBar = document.createElement('div');
+                root.append(field, list, actionBar);
+                document.body.append(root);
+                let selection = null;
+                const search = createListSearch({ field, input, onChange: query => {
+                    list.replaceChildren(...rows.filter(row => row.dataset.sbListKey.includes(query)));
+                    selection?.decorate({ prune: true });
+                } });
+                cleanups.push(() => search.destroy());
+                slots.search = search;
+                selection = createSelectionMode({ root, list, actionBar, headerSlots: slots });
+                cleanups.push(() => selection.destroy());
+                const shown = () => [...list.children].map(row => row.dataset.sbListKey);
+                return { selection, search, field, input, list, rows, shown };
+            }
+
+            test('stays in force while the mode is on, so Select All and Ctrl+A take only the rows that it shows', () => {
+                const { selection, search, field, input, rows, shown } = makeSearched(['apple', 'bear', 'apricot', 'bat']);
+                search.open();
+                search.setQuery('ap');
+
+                selection.enter();
+                expect(field.hidden).toBe(true);
+                expect(shown()).toEqual(['apple', 'apricot']);
+                selection.selectAllButton.click();
+                expect(selection.selectedKeys).toEqual(['apple', 'apricot']);
+                selection.clear();
+                keydown(rows[0], 'a', { ctrlKey: true });
+                expect(selection.selectedKeys).toEqual(['apple', 'apricot']);
+
+                selection.exit();
+                expect([field.hidden, input.value, search.query]).toEqual([false, 'ap', 'ap']);
+                expect(shown()).toEqual(['apple', 'apricot']);
+            });
+
+            test('keeps select() to the rows that it shows, and leaves select() alone when nothing is searched for', () => {
+                const { selection, search } = makeSearched(['apple', 'bear', 'apricot', 'bat']);
+                search.open();
+                search.setQuery('ap');
+                selection.enter();
+
+                selection.select(['bear', 'apricot', 'not-drawn']);
+                expect(selection.selectedKeys).toEqual(['apricot']);
+
+                selection.exit();
+                search.setQuery('');
+                selection.enter();
+                selection.select(['bear', 'not-drawn']);
+                expect(selection.selectedKeys).toEqual(['bear', 'not-drawn']);
+            });
+
+            test('comes back with its query when the list was drawn again without it meanwhile', () => {
+                const { selection, search, field, shown } = makeSearched(['apple', 'bear']);
+                search.open();
+                search.setQuery('ap');
+                selection.enter();
+
+                search.setQuery('');
+                expect(shown()).toEqual(['apple', 'bear']);
+                selection.exit();
+
+                expect([field.hidden, search.query]).toEqual([false, 'ap']);
+                expect(shown()).toEqual(['apple']);
+            });
+
+            test('that was closed stays closed when the mode ends', () => {
+                const { selection, field } = makeSearched(['apple', 'bear']);
+                selection.enter();
+                selection.exit();
+                expect(field.hidden).toBe(true);
+            });
         });
 
         test('uses Select All as the default label', () => {

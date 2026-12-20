@@ -102,9 +102,10 @@ function rowMenuTrigger(row, selector) {
  * are not mounted. Drives Shift ranges, `selectToEnd`, `decorate({ prune: true })`, and Select All when `getAllKeys` is omitted.
  * @param {HTMLElement} [options.header] Standalone header. Required unless `headerSlots` is given, which ignores it.
  * @param {{ header: HTMLElement, headerStart: HTMLElement, headerEnd: HTMLElement, titleNode: HTMLElement,
- * search?: { isOpen: boolean, query: string, open: () => void, close: () => void, setQuery: (value: string) => void },
+ * search?: { query: string, suspend: () => void, resume: () => void, setQuery: (value: string) => void },
  * closeButton?: HTMLElement }|null} [options.headerSlots] Real dialog header to reuse. Read on every entry, so the caller
- * may point it at another page between selections.
+ * may point it at another page between selections. The `search` handle is the one of `createListSearch()`: its field hides for the
+ * mode and its query stays in force, so a list that draws itself again meanwhile calls `decorate({ prune: true })`.
  * @param {HTMLElement} options.actionBar
  * @param {{ id: string, label: string, icon?: string|Element, danger?: boolean, onActivate: (keys: string[]) => void }[]|((context: { selectToEnd: boolean }) => { id: string, label: string, icon?: string|Element, danger?: boolean, onActivate: (keys: string[]) => void }[])} [options.actions=[]] Evaluated on `enter()` when given as a function.
  * @param {(count: number) => string} [options.title]
@@ -309,12 +310,11 @@ export function createSelectionMode({
             title: titleNode.textContent,
             titleHidden: titleNode.hidden,
             headerHidden: slotHeader.hidden,
-            searchOpen: Boolean(search?.isOpen),
             searchQuery: search?.query ?? '',
             focus: originalFocus instanceof HTMLElement ? originalFocus : null,
             managed: managed.map(node => ({ node, hidden: node.hidden })),
         };
-        search?.close();
+        search?.suspend();
         for (const node of managed) node.hidden = true;
         const cancel = document.createElement('button');
         cancel.type = 'button';
@@ -489,7 +489,7 @@ export function createSelectionMode({
         if (standaloneHeader) standaloneHeader.hidden = true;
         actionBar.hidden = true;
         if (headerState) {
-            const { slots, title: savedTitle, titleHidden, headerHidden, searchOpen, searchQuery, managed, focus } = headerState;
+            const { slots, title: savedTitle, titleHidden, headerHidden, searchQuery, managed, focus } = headerState;
             parts?.cancel.remove();
             parts?.selectAll.remove();
             for (const { node, hidden } of managed) node.hidden = hidden;
@@ -498,10 +498,9 @@ export function createSelectionMode({
             slots.titleNode.hidden = titleHidden;
             slots.header.hidden = headerHidden;
             slots.header.classList.remove('is-selection-mode');
-            if (searchOpen) {
-                slots.search?.open();
-                slots.search?.setQuery(searchQuery);
-            }
+            slots.search?.resume();
+            // A list that was drawn again during the mode can have dropped the query.
+            if (searchQuery) slots.search?.setQuery(searchQuery);
             const focusTarget = isVisibleFocusTarget(focus) ? focus : isVisibleFocusTarget(focusReturn) ? focusReturn : list;
             headerState = null;
             if (restoreFocus && focusTarget instanceof HTMLElement && focusTarget.isConnected) {
@@ -548,7 +547,9 @@ export function createSelectionMode({
         if (!active) {
             return;
         }
-        updateSelection(new Set(normalizeKeys(keys)));
+        // The user cannot see or change a search while the mode holds it, so the items that it hides stay out.
+        const shown = headerState?.slots.search?.query ? new Set(allKeys()) : null;
+        updateSelection(new Set(normalizeKeys(keys).filter(key => !shown || shown.has(key))));
     }
 
     function clear() {
