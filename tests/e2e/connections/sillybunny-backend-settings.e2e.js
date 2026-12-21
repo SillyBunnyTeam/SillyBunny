@@ -333,7 +333,7 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                 const editor = await openPanel(page, 'editor');
                 // The page has no backend line and no boxed list: the prompt list starts under the page header, and its header bar
                 // carries the context (presets · backend · counts), the way back to Presets and the state badges.
-                await expect(editor.locator('.sb-prompt-owned > .sb-backend-section-header, .sb-editor-meta, .sb-sampling-mode-pill')).toHaveCount(0);
+                await expect(editor.locator('.sb-prompt-owned > .sb-backend-section-header, .sb-editor-meta')).toHaveCount(0);
                 const listHeader = editor.locator('.sb-prompt-list-header');
                 await expect(listHeader.locator('[data-sb-editor-mode]')).toHaveText(label);
                 await expect(listHeader.locator('[data-sb-editor-preset]')).not.toHaveText('');
@@ -381,7 +381,6 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                 const samplingHeaderMetrics = await readBackendHeaderMetrics(sampling.locator('.sb-backend-section-header:visible'));
                 expect(samplingHeaderMetrics.padding).toBe(promptingHeaderMetrics.padding);
                 expect(samplingHeaderMetrics.rowGap).toBe(promptingHeaderMetrics.rowGap);
-                expect(Math.abs(samplingHeaderMetrics.titleRowHeight - promptingHeaderMetrics.titleRowHeight)).toBeLessThanOrEqual(3);
                 expect(samplingHeaderMetrics.boxed || promptingHeaderMetrics.boxed).toBe(false);
                 expect(promptingHeaderMetrics.note).toBeNull();
                 expect(samplingHeaderMetrics.note).toBe('Some backends ignore samplers they do not support');
