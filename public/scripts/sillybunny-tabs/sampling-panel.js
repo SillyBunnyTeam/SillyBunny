@@ -224,6 +224,22 @@ function getSamplingControlBlock(selector) {
         ?? input.parentElement;
 }
 
+/**
+ * Hides the upstream wrappers that a moved control leaves empty, so the Presets page, which shows the rest of the
+ * backend's settings, keeps no empty box or gap of a sampler that now lives on Sampling. The walk stops at an element
+ * with an id, because upstream code and extensions find their containers by id and may fill them again.
+ * @param {Element|null} source The parent the control block had before it moved.
+ */
+function hideVacatedSamplingWrappers(source) {
+    for (let wrapper = source; wrapper instanceof HTMLElement && !wrapper.id && !wrapper.closest('[data-sb-sampling-control]'); wrapper = wrapper.parentElement) {
+        const holdsContent = [...wrapper.childNodes].some(node => node instanceof Element
+            ? !node.classList.contains('sb-legacy-search-hidden')
+            : node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== '');
+        if (holdsContent) return;
+        wrapper.classList.add('sb-legacy-search-hidden');
+    }
+}
+
 /** Gives the card's title row another backend's subtitle (text and i18n key) when this card's native markup has none. */
 function applySamplingSubtitleSource(card, entry, root) {
     if (!entry?.subtitleSource) return;
@@ -405,6 +421,7 @@ export function createSamplingPanelController({
             return null;
         }
 
+        const source = controlBlock.parentElement;
         const entry = SB_SAMPLER_ENTRY_BY_SELECTOR.get(selector);
         const isExpander = Boolean(entry?.expander);
         let card;
@@ -426,6 +443,7 @@ export function createSamplingPanelController({
             card = createElement('div', { className: 'sb-sampling-row' });
             card.appendChild(controlBlock);
         }
+        hideVacatedSamplingWrappers(source);
         card.classList.add('sb-sampling-control-card');
         card.dataset.sbSamplingControl = selector;
         if (entry) card.dataset.sbSamplerId = entry.id;
