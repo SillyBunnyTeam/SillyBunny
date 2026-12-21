@@ -104,7 +104,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `character_source` menu case in `public/script.js` (upstream hook). |
 | Adapter shape | Open Source accepts only HTTP and HTTPS URLs and escapes the host and href in popup HTML. The translated affirmative label stays under a `SillyBunny:` marker. |
 | Protecting tests | `tests/e2e/editors/character-source.e2e.js` (scheme, popup text and open URL). |
-| Validation | 2026-12-21: character-source browser spec passed; repository checks pending. |
+| Validation | 2026-12-21: character-source browser spec, root and tests lint, frontend budgets and server types passed. |
 | Rollback path | Restore source interpolation and remove the scheme, popup text and open URL assertions. No stored data changes. |
 | Last reviewed | 2026-12-21, SillyTavern 1.20.1 security fixes |
 | Owner | UI shell and security integrator. |
@@ -299,7 +299,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `createModelIcon()` in `public/script.js` (upstream hook). |
 | Adapter shape | `src` is set only when the resolved icon name matches the word-and-hyphen pattern; LinkAPI model-name inference remains intact. |
 | Protecting tests | `tests/unit/chat/message-model-icon-label.test.js` (path guard and LinkAPI inference). |
-| Validation | 2026-12-21: focused model-icon unit test passed; repository checks pending. |
+| Validation | 2026-12-21: model-icon unit test, root and tests lint, frontend budgets and server types passed. |
 | Rollback path | Restore direct icon path assignment and remove the path assertions. No stored data changes. |
 | Last reviewed | 2026-12-21, SillyTavern 1.20.1 security fixes |
 | Owner | UI shell and security integrator. |
@@ -1769,7 +1769,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `none: permanent hook` (security guards inside upstream account routes). |
 | Adapter shape | Each route checks that a handle is a non-empty string before `toKey()` or `getUserDirectories()`, and that password, new password and avatar fields are strings; `/login` hashes a missing password as empty. A successful login rewards one point, retaining earlier failures from its address. `/create` caps a slug at 255 less the settings backup name and undoes the account when the folder fails. `users-private.js` adds `passwordLimiter` (60 s, keyed by handle) and `checkAccountPassword()`; limits answer 429 with Retry-After. `isUserRootInsideDataRoot()` guards `/delete` with `purge` and `/backup`. Disabling ends sessions and revokes Bearer sessions, deletion revokes Bearer sessions, and role changes end none. |
 | Protecting tests | `tests/unit/server/users-rate-limits.test.js` (failed login points survive success); `tests/unit/server/users-request-fields.test.js`, `tests/unit/server/users-password-attempts.test.js`, `tests/unit/server/users-folder-guards.test.js`, `tests/unit/server/users-session-read-failure.test.js`, `tests/unit/server/users-admin-routes.test.js`, `tests/unit/server/hostile-file-names-users.test.js` |
-| Validation | 2026-12-21: focused user rate-limit tests passed; repository checks pending. |
+| Validation | 2026-12-21: user rate-limit unit test, root and tests lint, and server types passed. |
 | Rollback path | Restore `loginLimiter.delete(ip)` and its SillyBunny comment to clear earlier failed login attempts. Revert the other marked hunks in the four files to remove `passwordLimiter`, `checkAccountPassword()`, `isUserRootInsideDataRoot()` and `MAX_HANDLE_LENGTH` with their calls. |
 | Last reviewed | 2026-12-21, SillyTavern 1.20.1 security fixes |
 | Owner | Server and data compatibility integrator. |
