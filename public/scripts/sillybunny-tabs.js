@@ -6023,7 +6023,7 @@ function syncBackgroundSettingsSection() {
 }
 
 function createBackendSectionHeader({ title = '', modeAttrs = {}, note = '' }) {
-    const row = createRow({ activatable: true, label: 'Backend', subtitle: note, arrow: true, onActivate: () => openShell('left', 'connections') }).row;
+    const row = createRow({ activatable: true, label: 'Backend', subtitle: note, onActivate: () => openShell('left', 'connections') }).row;
     row.classList.add('sb-backend-context-row');
     row.setAttribute('aria-label', `Backend: ${title}`);
     Object.entries(modeAttrs).forEach(([name, value]) => row.setAttribute(name, value));
