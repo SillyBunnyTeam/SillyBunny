@@ -9,9 +9,9 @@ const panels = fs.readFileSync(path.join(repoRoot, 'public/scripts/sillybunny-ta
 
 describe('Backend section header', () => {
     test('uses an activatable shared row that opens Connections and exposes the backend value', () => {
-        expect(tabs).toMatch(/createRow\(\{ activatable: true, label: 'Backend', subtitle: note, arrow: true, onActivate: \(\) => openShell\('left', 'connections'\) \}\)/);
-        expect(tabs).toContain("row.setAttribute('aria-label', `Backend: ${title}`)");
-        expect(tabs).toContain("row.classList.add('sb-backend-context-row')");
+        expect(tabs).toMatch(/createRow\(\{ activatable: true, label: 'Backend', subtitle: note, onActivate: \(\) => openShell\('left', 'connections'\) \}\)/);
+        expect(tabs).toContain('row.setAttribute(\'aria-label\', `Backend: ${title}`)');
+        expect(tabs).toContain('row.classList.add(\'sb-backend-context-row\')');
         expect(tabs).toContain('sb-backend-section-value');
     });
 
