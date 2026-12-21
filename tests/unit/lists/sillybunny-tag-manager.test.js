@@ -12,6 +12,10 @@ let menuOptions;
 let popoverOptions;
 const openActionMenu = jest.fn(options => menuOptions = options);
 const closeActionMenu = jest.fn();
+await jest.unstable_mockModule('../../../public/script.js', () => ({
+    getCharacterRowData: character => ({ creatorNotes: character.notes }),
+    getGroupRowData: group => ({ memberNamesText: group.names }),
+}));
 const openPopover = jest.fn(options => { popoverOptions = options; return { close: jest.fn(), get isOpen() { return true; } }; });
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
     openActionMenu, openPopover, closeActionMenu, positionPopover: jest.fn(),
@@ -108,6 +112,15 @@ describe('tag manager model', () => {
 });
 
 describe('tag manager interactions', () => {
+    test('the members page shows the character notes and group member names', () => {
+        state.characters[0].notes = 'Navigator';
+        state.groups[0].names = 'Alice, Bob';
+        mount();
+        manager.root.querySelector('.tag_view_item').click();
+        const subtitles = manager.root.querySelectorAll('.sb-tag-manager__members .ds-entity-row__subtitle');
+        expect([...subtitles].map(node => node.textContent)).toEqual(['Navigator', 'Alice, Bob']);
+    });
+
     test('does not save while typing; commits trimmed value once on Enter, not again on blur', () => {
         mount();
         const field = input('alpha');

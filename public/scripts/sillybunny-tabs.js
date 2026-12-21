@@ -6296,6 +6296,7 @@ function getPersonaSearchEntries(tabState) {
             searchText,
             displayText: name,
             sectionLabel: 'Persona',
+            personaDescriptor: personaDescriptions[avatarId],
             tabId: tabState.id,
             tabLabel: tabState.label,
             dedupeKey: getSearchEntryDedupeKey(tabState, 'Persona', name, { avatarId }),

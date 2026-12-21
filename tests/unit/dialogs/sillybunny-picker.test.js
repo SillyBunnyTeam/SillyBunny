@@ -182,6 +182,18 @@ describe('searchable picker', () => {
         expect(list.querySelectorAll('[role="option"]')).toHaveLength(3);
     });
 
+    test('same-named items remain selectable by subtitle even with a folder marker', () => {
+        const { input, list, onSelect } = makePicker({ items: [
+            { value: 'a.png', label: 'Ikari', subtitle: 'In this folder · Navigator' },
+            { value: 'b.png', label: 'Ikari', subtitle: 'Pilot' },
+        ] });
+        filter(input, 'navigator');
+        expect(list.querySelectorAll('[role="option"]')).toHaveLength(1);
+        expect(list.querySelector('.sb-picker__subtitle').textContent).toBe('In this folder · Navigator');
+        list.querySelector('[role="option"]').click();
+        expect(onSelect.mock.calls[0][0]).toBe('a.png');
+    });
+
     test('an empty filter result renders a presentation row and clears active descendant', () => {
         const { input, list, onSelect } = makePicker({ emptyText: 'Nothing found' });
 

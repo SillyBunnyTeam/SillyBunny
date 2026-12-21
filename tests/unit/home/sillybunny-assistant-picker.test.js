@@ -5,6 +5,11 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { HOME_COPY } from '../../support/helpers/copy-home.js';
 
+jest.unstable_mockModule('../../../public/script.js', () => ({
+    characters: [{ avatar: 'pilot.png', name: 'Alice', creatorNotes: 'Pilot' }],
+    getCharacterRowData: character => character,
+}));
+
 jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => String.raw({ raw: strings }, ...values),
 }));
@@ -63,6 +68,13 @@ afterEach(async () => {
 });
 
 describe('the picker window', () => {
+    test('shows and filters by the subtitle of a card with the same name as another', async () => {
+        const { frame } = await open({ getEntries: () => [ENTRIES[0], { avatar: 'pilot.png', name: 'Alice' }] });
+        frame.options.search.onChange('pilot');
+        expect(rowsOf(frame).map(row => row.hidden)).toEqual([true, false]);
+        expect(rowsOf(frame)[1].querySelector('.ds-row-subtitle').textContent).toBe('Pilot');
+    });
+
     test('is a Window named Choose Assistant, with a search that is named for what it searches', async () => {
         const { frame } = await open();
 

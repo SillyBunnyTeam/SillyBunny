@@ -71,6 +71,7 @@ export function createConversationFolderAdapter({ folders = conversationFolders,
         getItems: getEntries,
         getKey: entry => String(entry.id),
         getName: entry => String(entry.name ?? entry.id),
+        getSubtitle: entry => entry.preview ?? '',
         getAvatar: (entry) => {
             const stack = document.createElement('span');
             renderConversationParticipantStack(stack, entry.participants, { status: entry.status, max: 3, groupId: entry.groupId });

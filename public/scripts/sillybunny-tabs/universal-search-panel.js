@@ -16,6 +16,8 @@ import {
 import { SB_SUBPAGE_STORE_CLASS } from '../sillybunny-settings-subpage.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { collectEntitySearchEntries, primeWorldInfoSearchCache } from '../sillybunny-search-entities.js';
+import { personaSubtitle } from '../sillybunny-entity-subtitles.js';
+import { getCharacterSubtitle, getGroupSubtitle } from '../sillybunny-library-subtitles.js';
 
 // Row subtitles and section meta lines describe a setting rather than name it: they stay searchable,
 // but folding them into `textContent` would turn every label into "NameDescription". Placeholder copy is
@@ -659,9 +661,14 @@ export function createUniversalSearchController({
                     ? `Jump straight to this item in ${match.tabLabel}.`
                     : match.displayText;
 
-                button.appendChild(createElement('strong', { text: match.description !== undefined ? match.displayText : sectionDisplay }));
+                const subtitle = match.entity
+                    ? (match.tabId === 'groups' ? getGroupSubtitle(match.entity) : getCharacterSubtitle(match.entity))
+                    : personaSubtitle(match.personaDescriptor);
+                button.appendChild(createElement('strong', { text: (subtitle || match.description !== undefined) ? match.displayText : sectionDisplay }));
 
-                if (match.description !== undefined || sectionDisplay !== match.displayText) {
+                if (subtitle) {
+                    button.appendChild(createElement('span', { className: 'sb-search-result-subtitle', text: subtitle }));
+                } else if (match.description !== undefined || sectionDisplay !== match.displayText) {
                     button.appendChild(createElement('span', { text: match.description ?? detailText }));
                 }
 

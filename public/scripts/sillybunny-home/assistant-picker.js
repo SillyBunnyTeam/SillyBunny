@@ -1,4 +1,6 @@
 import { t } from '../i18n.js';
+import { characters } from '../../script.js';
+import { getCharacterSubtitle } from '../sillybunny-library-subtitles.js';
 import { openDialog } from '../sillybunny-editor/dialog.js';
 import { createLazyImage } from '../sillybunny-editor/lazy-image.js';
 import { createRow, createPrefGroup } from '../sillybunny-editor/rows.js';
@@ -41,7 +43,7 @@ function normalize(query) {
 }
 
 /**
- * @param {import('./assistant-cards.js').PickerEntry} entry
+ * @param {import('./assistant-cards.js').PickerEntry & { subtitle: string }} entry
  * @param {number} index
  * @param {(avatar: string) => string} getThumbnailUrl
  * @param {(avatar: string) => void} activate
@@ -49,6 +51,7 @@ function normalize(query) {
 function createPickerRow(entry, index, getThumbnailUrl, activate) {
     const row = createRow({
         label: entry.name,
+        subtitle: entry.subtitle,
         field: `assistant-picker-${index}`,
         prefix: createThumbnail(entry.avatar, getThumbnailUrl),
         suffix: entry.selected ? createSelectedMark() : undefined,
@@ -82,7 +85,12 @@ export async function openAssistantPickerWindow({ getEntries, getThumbnailUrl, c
     /** @type {ReturnType<typeof openDialog>} */
     let dialog;
 
-    const items = getEntries().map(entry => ({ entry, name: normalize(entry.name), row: null }));
+    const byAvatar = new Map(characters.map(character => [character.avatar, character]));
+    const items = getEntries().map(entry => {
+        const character = byAvatar.get(entry.avatar);
+        const subtitle = character ? getCharacterSubtitle(character) : '';
+        return { entry: { ...entry, subtitle }, searchText: normalize(`${entry.name} ${subtitle}`), row: null };
+    });
     const group = createPrefGroup({ field: 'assistant-picker' });
 
     function activate(avatar) {
@@ -99,7 +107,7 @@ export async function openAssistantPickerWindow({ getEntries, getThumbnailUrl, c
         for (; rowsBuilt < Math.min(end, items.length); rowsBuilt++) {
             const item = items[rowsBuilt];
             item.row = createPickerRow(item.entry, rowsBuilt, getThumbnailUrl, activate);
-            item.row.setVisible(item.name.includes(query));
+            item.row.setVisible(item.searchText.includes(query));
             rows.push(item.row);
         }
         group.append(...rows);
@@ -132,7 +140,7 @@ export async function openAssistantPickerWindow({ getEntries, getThumbnailUrl, c
         query = normalize(value);
         let shown = 0;
         for (const item of items) {
-            const matches = item.name.includes(query);
+            const matches = item.searchText.includes(query);
             item.row?.setVisible(matches);
             shown += matches ? 1 : 0;
         }

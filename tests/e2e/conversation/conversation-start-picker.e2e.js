@@ -87,9 +87,16 @@ test('New Conversation picks a character from the shared picker and focuses the 
     test.setTimeout(90000);
     await boot(page, baseURL);
     await openEmptyWorkspace(page);
+    await page.evaluate(() => {
+        const card = window.SillyTavern.getContext().characters.find(item => item.name === 'Seraphina');
+        if (card) card.data.creator_notes = 'A cartographer who keeps a journal';
+    });
     await chooseNewMenuItem(page, 'New Conversation');
-
     await expect(page.locator(`${PICKER} .sb-picker__option img.sb-conversation-picker-avatar`).first()).toBeVisible();
+    await page.locator(`${PICKER} .sb-picker__search`).fill('cartographer');
+    const matchingCharacter = page.locator(`${PICKER} .sb-picker__option:not(.is-hidden)`);
+    await expect(matchingCharacter).toHaveCount(1);
+    await expect(matchingCharacter.locator('.sb-picker__subtitle')).toContainText('A cartographer who keeps a journal');
     await page.locator(`${PICKER} .sb-picker__search`).fill('zzzz-no-such-character');
     await expect(page.locator(`${PICKER} .sb-picker__empty .sb-status-page__title`)).toHaveText('No Matching Characters');
     await page.locator(`${PICKER} .sb-picker__search`).fill('Seraphina');

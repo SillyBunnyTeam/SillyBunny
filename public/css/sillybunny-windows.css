@@ -1069,6 +1069,12 @@ body.reduced-motion .sbHomeFlatButton {
     display: none;
 }
 
+.sbAssistantPickerDialog .ds-row-subtitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .sbAssistantPickerThumb {
     flex: none;
     width: 40px;

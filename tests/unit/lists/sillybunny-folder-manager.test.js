@@ -42,11 +42,22 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
 const libraryCharacters = [{ name: 'Alice', avatar: 'alice.png' }, { name: 'Nobody', avatar: 'none' }];
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: libraryCharacters,
+    name1: 'Alex',
+    getCharacterRowData: character => ({ name: character.name, auxFieldValue: 'v2', creatorNotes: '{{char}} meets {{user}}' }),
+    getGroupRowData: group => ({ memberNamesText: group.names }),
     default_avatar: '/img/ai4.png',
     getMobileThumbnailUrl: (type, file) => `/small/${type}/${file}`,
     getThumbnailUrlForViewport: (type, file) => `/viewport/${type}/${file}`,
 }));
-await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: { personas: { 'a.png': 'Alice' } } }));
+await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({ groups: [{ id: 'crew', name: 'Crew', names: 'Alice, Bob' }] }));
+await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: {
+    personas: { 'a.png': 'Ikari', 'b.png': 'Ikari', 'c.png': 'Ikari', 'd.png': 'Ikari' },
+    persona_descriptions: {
+        'a.png': { description: 'Navigator\r\nOther details' },
+        'b.png': { title: 'Pilot', description: 'Not the title' },
+        'c.png': { description: 'Captain' },
+    },
+} }));
 
 const folders = await import('../../../public/scripts/sillybunny-folders.js');
 const settle = async () => { for (let index = 0; index < 10; index++) await Promise.resolve(); };
@@ -251,6 +262,28 @@ describe('Folder Manager', () => {
 });
 
 describe('Folder Manager persona scope', () => {
+    test('distinguishes same-named members and keeps the folder marker beside the picker subtitle', async () => {
+        const folder = folders.createFolder('personas', 'Crew');
+        folders.setFolder('personas', ['a.png', 'b.png', 'd.png'], folder.id);
+        mount('personas', await loadDefaultAdapter('personas'));
+        manager.root.querySelector('.sb-folder-manager__folder-row').click();
+        const rows = [...manager.root.querySelectorAll('.sb-folder-manager__member-row')];
+        expect(rows.map(row => row.querySelector('.ds-entity-row__title').textContent)).toEqual(['Ikari', 'Ikari', 'Ikari']);
+        expect(rows.map(row => row.querySelector('.ds-entity-row__subtitle')?.textContent)).toEqual(['Navigator', 'Pilot', undefined]);
+        expect(rows.map(row => row.getAttribute('aria-description'))).toEqual(['Navigator', 'Pilot', null]);
+        manager.root.querySelector('.sb-folder-manager__add-member').click();
+        expect(pickerOptions.items.map(item => [item.value, item.subtitle])).toEqual([
+            ['a.png', 'In this folder · Navigator'], ['b.png', 'In this folder · Pilot'], ['c.png', 'Captain'], ['d.png', 'In this folder'],
+        ]);
+        pickerOptions.onSelect('c.png');
+        expect(manager.root.querySelector('.sb-folder-manager__members').textContent).toContain('Captain');
+    });
+
+    test.each([['characters', 'v2 · Alice meets Alex'], ['groups', 'Alice, Bob']])('the %s adapter uses the library row projection', async (scope, expected) => {
+        const source = await loadDefaultAdapter(scope);
+        expect(source.getSubtitle(source.getItems()[0])).toBe(expected);
+    });
+
     test('lists personas under their folder, adds and removes members, and counts personas', () => {
         const folder = folders.createFolder('personas', 'Casts');
         folders.setFolder('personas', ['a.png'], folder.id);
