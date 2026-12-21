@@ -94,6 +94,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/script.js` - character source link handling
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`character_source` menu case] |
+| Area | Open Source action in the character editor. |
+| Divergence reason | SillyBunny keeps its translated Open button label in the upstream confirmation popup. |
+| Target seam | `character_source` menu case in `public/script.js` (upstream hook). |
+| Adapter shape | Open Source accepts only HTTP and HTTPS URLs and escapes the host and href in popup HTML. The translated affirmative label stays under a `SillyBunny:` marker. |
+| Protecting tests | `tests/e2e/editors/character-source.e2e.js` (scheme, popup text and open URL). |
+| Validation | 2026-12-21: character-source browser spec passed; repository checks pending. |
+| Rollback path | Restore source interpolation and remove the scheme, popup text and open URL assertions. No stored data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 security fixes |
+| Owner | UI shell and security integrator. |
+
 ### `public/script.js` and `public/scripts/group-chats.js` - a failed chat open closes the chat without a page reload
 
 | Field | Value |

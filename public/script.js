@@ -20159,10 +20159,10 @@ jQuery(async function () {
             } break;
             case 'character_source': {
                 const source = getCharacterSource(this_chid);
-                if (source && isValidUrl(source)) {
-                    const url = new URL(source);
+                const url = source && isValidUrl(source) ? new URL(source) : null;
+                if (url && ['http:', 'https:'].includes(url.protocol)) {
                     // SillyBunny: source confirmation names the open action.
-                    const confirm = await Popup.show.confirm('Open Source', `<span>Do you want to open the link to ${url.hostname} in a new tab?</span><var>${url}</var>`, { okButton: t`Open` });
+                    const confirm = await Popup.show.confirm('Open Source', `<span>Do you want to open the link to ${escapeHtml(url.hostname)} in a new tab?</span><var>${escapeHtml(url.href)}</var>`, { okButton: t`Open` });
                     if (confirm) {
                         window.open(url.href, '_blank');
                     }
