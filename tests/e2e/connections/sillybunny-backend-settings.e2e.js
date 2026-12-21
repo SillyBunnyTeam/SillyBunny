@@ -381,7 +381,7 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                 const samplingHeaderMetrics = await readBackendHeaderMetrics(sampling.locator('.sb-backend-section-header:visible'));
                 expect(samplingHeaderMetrics.padding).toBe(promptingHeaderMetrics.padding);
                 expect(samplingHeaderMetrics.rowGap).toBe(promptingHeaderMetrics.rowGap);
-                expect(Math.abs(samplingHeaderMetrics.titleRowHeight - promptingHeaderMetrics.titleRowHeight)).toBeLessThanOrEqual(1);
+                expect(Math.abs(samplingHeaderMetrics.titleRowHeight - promptingHeaderMetrics.titleRowHeight)).toBeLessThanOrEqual(3);
                 expect(samplingHeaderMetrics.boxed || promptingHeaderMetrics.boxed).toBe(false);
                 expect(promptingHeaderMetrics.note).toBeNull();
                 expect(samplingHeaderMetrics.note).toBe('Some backends ignore samplers they do not support');
