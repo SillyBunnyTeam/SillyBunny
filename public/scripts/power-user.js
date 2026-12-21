@@ -100,6 +100,7 @@ import {
     buildImportedTheme,
     computeAccentInks,
     computeSurfaceTone,
+    getDestructiveTextShare,
     getGeneratedCustomCss,
     getPlaceholderBodyShare,
     getRenamedBundledThemeName,
@@ -1451,6 +1452,7 @@ function applyThemeColor(type) {
     }
     applyAccentContrastPalette();
     document.documentElement.style.setProperty('--sb-placeholder-body-share', getPlaceholderBodyShare(power_user.main_text_color, power_user.blur_tint_color, power_user.chat_tint_color)); // SillyBunny: the placeholder keeps 4.5:1 on the theme's surfaces; a null removes the property and the stylesheet's default holds.
+    document.documentElement.style.setProperty('--sb-destructive-text-share', getDestructiveTextShare(power_user.main_text_color, power_user.blur_tint_color, power_user.chat_tint_color)); // SillyBunny: destructive text keeps 4.5:1 on the theme's row fills; a null removes the property and the stylesheet's 0% holds.
 }
 
 // SillyBunny: upstream sets colour pickers inline on load and has no palette presets or custom accent pickers, so initial load and preset switches share this helper.

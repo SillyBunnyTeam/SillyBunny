@@ -238,6 +238,69 @@ export function getPlaceholderBodyShare(mainTextColor, blurTintColor, chatTintCo
     return '100%';
 }
 
+/** libadwaita's standalone Destructive Red on each tone (`--color-danger` in `sillybunny-theme.css`). */
+const DESTRUCTIVE_RED = Object.freeze({ dark: [255, 147, 140], light: [195, 0, 0] });
+/** The share of the body colour in `--sb-card-fill` on the dark tone; on the light tone the card fill is the opaque View. */
+const CARD_FILL_BODY_SHARE = 0.08;
+/** The share of the body colour that `--sb-layer-popover-source` mixes into the blur tint on the dark tone. */
+const POPOVER_BODY_SHARE = 0.082;
+/** libadwaita's `list.nested`: half the card shade, the ink `#000006` at 36% on the dark tone and 7% on the light tone. */
+const NESTED_LIST_SHADE = Object.freeze({ dark: 0.18, light: 0.035 });
+const SHADE_INK = [0, 0, 6];
+
+/** A layer as `color-mix(in srgb, first, second share)` gives it, weighted by alpha, then made opaque as the layers are. */
+function layerMix(first, second, share) {
+    const firstWeight = (1 - share) * (first[3] ?? 1);
+    const secondWeight = share * (second[3] ?? 1);
+    return [0, 1, 2].map(index => (first[index] * firstWeight + second[index] * secondWeight) / (firstWeight + secondWeight));
+}
+
+/**
+ * The fills that a row's text sits on, from the layers of `sillybunny-theme.css`: a group's card fill on the View (pages and
+ * editors) and on the Window (dialogs); the Popover, under a menu item; and, in an expander row on each of those rows, the
+ * nested shade, a boxed list inside it and the nested shade again.
+ */
+function rowFillsOf(body, blur, chat, tone) {
+    const over = (top, alpha, under) => [0, 1, 2].map(index => top[index] * alpha + under[index] * (1 - alpha));
+    const view = chat.slice(0, 3);
+    const card = under => (tone === 'light' ? view : over(body, CARD_FILL_BODY_SHARE * (body[3] ?? 1), under));
+    const shade = under => over(SHADE_INK, NESTED_LIST_SHADE[tone], under);
+    const popover = tone === 'light' ? view : layerMix(blur, body, POPOVER_BODY_SHARE);
+    const rows = [view, blur.slice(0, 3)].map(card);
+    return [popover, ...rows.flatMap(row => [row, shade(row), shade(card(shade(row)))])];
+}
+
+/**
+ * The share of white (dark tone) or black (light tone) that `--sb-color-danger-text` mixes into Destructive Red, as a CSS
+ * percentage: 0% where the red reaches 4.5:1 on every row fill that the theme's tints make, and else the smallest share that
+ * does. Mixing toward white or black keeps the hue, where a mix toward a coloured body colour would not.
+ * @param {string} mainTextColor Body colour of the theme, as `rgba(r, g, b, a)`.
+ * @param {string} blurTintColor Blur tint of the theme.
+ * @param {string} chatTintColor Chat tint of the theme.
+ * @returns {string|null} The share such as `10%`, or null when a colour is not readable.
+ */
+export function getDestructiveTextShare(mainTextColor, blurTintColor, chatTintColor) {
+    const body = channelsOf(mainTextColor);
+    const blur = channelsOf(blurTintColor);
+    const chat = channelsOf(chatTintColor);
+    const tone = computeSurfaceTone(blurTintColor)?.tone;
+    if (!body?.length || !blur?.length || !chat?.length || !tone) {
+        return null;
+    }
+
+    // The page paints whole channels, so the check uses them too: a share that holds only before rounding would not.
+    const round = channels => channels.map(Math.round);
+    const fills = rowFillsOf(body, blur, chat, tone).map(round);
+    const target = tone === 'light' ? [0, 0, 0] : [255, 255, 255];
+    for (let percent = 0; percent < 100; percent++) {
+        const ink = round(mixChannels(target, DESTRUCTIVE_RED[tone], percent / 100));
+        if (fills.every(fill => contrastOf(ink, fill) >= PLACEHOLDER_CONTRAST)) {
+            return `${percent}%`;
+        }
+    }
+    return '100%';
+}
+
 /**
  * The ten theme colour settings, in the order that themes apply them. `type` names the colour slot, and `selector` is
  * the colour picker that shows the setting.

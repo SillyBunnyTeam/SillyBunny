@@ -73,6 +73,9 @@
     --sb-color-warning: var(--color-warning, #ffc252);
     --sb-color-danger: var(--color-danger, #ff938c);
     --sb-color-error: var(--color-danger, #ff938c);
+    /* Destructive Red as text on a row's own fill. power-user.js sets the share from the theme's colours: the smallest mix
+       toward white (black on the light tone) that keeps 4.5:1 on every row fill, 0% where the red already does. */
+    --sb-color-danger-text: color-mix(in srgb, var(--sb-color-danger), white var(--sb-destructive-text-share, 0%));
     --sb-color-success: var(--color-success, #78e9ab);
     --sb-color-info: var(--color-primary, var(--SmartThemeQuoteColor));
     /* Density. --sb-density-scale (tabs.css) is the one input: --sb-density-t turns it into 0 in normal density and 1 in

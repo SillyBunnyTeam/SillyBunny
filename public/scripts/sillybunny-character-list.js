@@ -24,8 +24,8 @@ export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=02c594acd6', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=a39664c850', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-character-list.css?v=fcfbdb1d85', id: 'deferred-character-list-css' },
 ]);
 const DEFAULT_BATCH_SIZE = 50;

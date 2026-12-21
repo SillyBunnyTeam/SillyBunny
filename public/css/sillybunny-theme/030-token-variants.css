@@ -76,6 +76,7 @@
 :root[data-sb-surface-tone='light'] {
     --color-success: #007c3d;
     --color-danger: #c30000;
+    --sb-color-danger-text: color-mix(in srgb, var(--sb-color-danger), black var(--sb-destructive-text-share, 0%));
     --color-warning: #905400;
     /* libadwaita light: white View, header bars, bottom bars and popovers, which the 1px shade line separates; a #ebebed
        sidebar; the toast layer, which tooltips and the press-and-hold label use, stays dark (#505053). */

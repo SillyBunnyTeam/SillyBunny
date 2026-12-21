@@ -1,0 +1,84 @@
+import { describe, expect, test } from '@jest/globals';
+import { readdirSync, readFileSync } from 'node:fs';
+
+import { colourOf, contrastRatio, declaredValue, displayed, paint, parseStylesheet } from '../../support/helpers/css-colour.js';
+import { rootScopeOf } from '../../support/helpers/toast-theme-colours.js';
+import { getDestructiveTextShare } from '../../../public/scripts/sillybunny-theme-css.js';
+
+// Destructive text on a row's own fill, and the nested rows of an expander row, in every bundled theme. The fills are read from
+// `sillybunny-theme.css` and the theme file: a group's card fill on the View, the Window and the Popover, and inside an expander
+// row the nested shade (libadwaita's `list.nested`), a boxed list in it and the nested shade again. The share that power-user.js
+// sets for the destructive ink comes from `getDestructiveTextShare()`, as on the page (`rootScopeOf()`).
+const themesDirectory = new URL('../../../default/content/themes/', import.meta.url);
+const themes = readdirSync(themesDirectory).filter(file => file.endsWith('.json')).sort()
+    .map(file => JSON.parse(readFileSync(new URL(file, themesDirectory), 'utf8')));
+const TABS = [parseStylesheet(readFileSync(new URL('../../../public/css/sillybunny-tabs.css', import.meta.url), 'utf8'))];
+
+const TEXT_CONTRAST = 4.5;
+
+/**
+ * The themes whose Destructive Red needs a mix toward white or black, with the share. Every other theme keeps libadwaita's red
+ * unchanged. A theme that moves fails here until its share is written down, so a change of the guard shows its reach.
+ */
+const DESTRUCTIVE_SHARES = {
+    'Gruvbox Light': '4%',
+    'Lime': '34%',
+    'Mint': '4%',
+    'Tokyo Night Day': '7%',
+};
+
+function fillsOf(theme) {
+    const root = rootScopeOf(theme);
+    const colour = value => colourOf(value, root);
+    const card = colour('var(--sb-card-fill)');
+    const shade = colour('var(--sb-nested-list-bg)');
+    const stack = base => {
+        const row = paint(card, base);
+        const nested = paint(shade, row);
+        return { row, nested, 'nested list': paint(shade, paint(card, nested)) };
+    };
+    const layers = { view: 'var(--sb-layer-view)', window: 'var(--sb-layer-window)' };
+    const fills = { popover: displayed(colour('var(--sb-layer-popover)')) };
+    for (const [layer, value] of Object.entries(layers)) {
+        for (const [part, fill] of Object.entries(stack(displayed(colour(value))))) fills[`${layer} ${part}`] = fill;
+    }
+    return { root, fills };
+}
+
+const below = (ink, fills) => Object.entries(fills)
+    .map(([name, fill]) => [name, contrastRatio(paint(ink, fill), fill)])
+    .filter(([, ratio]) => ratio < TEXT_CONTRAST)
+    .map(([name, ratio]) => `${name} ${ratio.toFixed(2)}`);
+
+describe('Destructive Red as text on a row', () => {
+    test.each(themes.map(theme => [theme.name, theme]))('%s keeps 4.5:1 on every row fill', (_name, theme) => {
+        const { root, fills } = fillsOf(theme);
+        expect(below(colourOf('var(--sb-color-danger-text)', root), fills)).toEqual([]);
+    });
+
+    test('mixes the red only in the themes where libadwaita\'s red falls under 4.5:1', () => {
+        const shares = Object.fromEntries(themes
+            .map(theme => [theme.name, getDestructiveTextShare(theme.main_text_color, theme.blur_tint_color, theme.chat_tint_color)])
+            .filter(([, share]) => share !== '0%'));
+        expect(shares).toEqual(DESTRUCTIVE_SHARES);
+    });
+});
+
+describe('the nested rows of an expander row', () => {
+    test('take half of libadwaita\'s card shade on both tones', () => {
+        const dark = rootScopeOf(themes.find(theme => theme.name === 'Libadwaita Dark'));
+        const light = rootScopeOf(themes.find(theme => theme.name === 'Libadwaita Light'));
+        expect(colourOf('var(--sb-nested-list-bg)', dark)).toMatchObject({ rgb: [0, 0, 6], alpha: expect.closeTo(0.18, 3) });
+        expect(colourOf('var(--sb-nested-list-bg)', light)).toMatchObject({ rgb: [0, 0, 6], alpha: expect.closeTo(0.035, 3) });
+        expect(declaredValue(TABS, { selector: '.ds-row-expander-content', property: 'background' })).toBe('var(--sb-nested-list-bg)');
+    });
+
+    test.each(themes.map(theme => [theme.name, theme]))('%s keeps body text at 4.5:1 there wherever a row of the group does', (_name, theme) => {
+        const { root, fills } = fillsOf(theme);
+        const ink = colourOf('var(--SmartThemeBodyColor)', root);
+        const failing = below(ink, fills);
+        // A theme whose body ink already falls under 4.5:1 on a plain row (Solarized Dark) is the theme's own case.
+        const rowsHold = !failing.some(name => name.split(' ')[1] === 'row');
+        expect(rowsHold ? failing : []).toEqual([]);
+    });
+});

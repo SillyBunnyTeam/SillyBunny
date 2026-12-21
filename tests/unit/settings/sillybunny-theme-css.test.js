@@ -12,6 +12,7 @@ import {
     buildImportedTheme,
     computeAccentInks,
     computeSurfaceTone,
+    getDestructiveTextShare,
     getGeneratedCustomCss,
     getPlaceholderBodyShare,
     getSeedAccentProfiles,
@@ -285,6 +286,30 @@ describe('getPlaceholderBodyShare', () => {
 
         expect(stylesheet).toMatch(/--sb-input-placeholder: color-mix\(in srgb, var\(--SmartThemeBodyColor\) var\(--sb-placeholder-body-share, 78%\), var\(--SmartThemeBlurTintColor\)\);/);
         expect(powerUser).toMatch(/setProperty\('--sb-placeholder-body-share', getPlaceholderBodyShare\(power_user\.main_text_color, power_user\.blur_tint_color, power_user\.chat_tint_color\)\)/);
+    });
+});
+
+describe('getDestructiveTextShare', () => {
+    test('keeps libadwaita\'s red where it already has 4.5:1 on the row fills', () => {
+        expect(getDestructiveTextShare('rgba(255, 255, 255, 1)', 'rgba(34, 34, 38, 0.9)', 'rgba(29, 29, 32, 0.9)')).toBe('0%');
+    });
+
+    test('mixes toward white on a dark tone whose rows are light enough to weaken the red', () => {
+        const lime = readBundledTheme('Lime');
+        expect(parseInt(getDestructiveTextShare(lime.main_text_color, lime.blur_tint_color, lime.chat_tint_color), 10)).toBeGreaterThan(0);
+    });
+
+    test('gives null for a colour that cannot be read, so the stylesheet\'s 0% holds', () => {
+        expect(getDestructiveTextShare('', 'rgba(0, 0, 0, 1)', 'rgba(0, 0, 0, 1)')).toBeNull();
+    });
+
+    test('is the share that the stylesheet reads and that the theme colours set', () => {
+        const stylesheet = readFileSync(path.join(repoRoot, 'public', 'css', 'sillybunny-theme.css'), 'utf8');
+        const powerUser = readFileSync(path.join(repoRoot, 'public', 'scripts', 'power-user.js'), 'utf8');
+
+        expect(stylesheet).toMatch(/--sb-color-danger-text: color-mix\(in srgb, var\(--sb-color-danger\), white var\(--sb-destructive-text-share, 0%\)\);/);
+        expect(stylesheet).toMatch(/--sb-color-danger-text: color-mix\(in srgb, var\(--sb-color-danger\), black var\(--sb-destructive-text-share, 0%\)\);/);
+        expect(powerUser).toMatch(/setProperty\('--sb-destructive-text-share', getDestructiveTextShare\(power_user\.main_text_color, power_user\.blur_tint_color, power_user\.chat_tint_color\)\)/);
     });
 });
 

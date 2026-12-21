@@ -4729,19 +4729,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Test and release integrator. |
 
-### `public/scripts/power-user.js` - placeholder contrast share
+### `public/scripts/power-user.js` - placeholder and destructive text contrast shares
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`applyThemeColor()`: one `setProperty` of `--sb-placeholder-body-share`; `getPlaceholderBodyShare` import] |
+| File | `public/scripts/power-user.js` [`applyThemeColor()`: a `setProperty` of `--sb-placeholder-body-share` and one of `--sb-destructive-text-share`; `getPlaceholderBodyShare` and `getDestructiveTextShare` imports] |
 | Area | Customize, Appearance: the colours of every theme. |
-| Divergence reason | The search placeholder and the secondary text of lists use `--sb-input-placeholder`, which must keep 4.5:1 on the surfaces of any theme, including one the user colours. A fixed share of the body colour cannot do that for every theme. |
-| Target seam | `getPlaceholderBodyShare()` in `public/scripts/sillybunny-theme-css.js`; the token in `public/css/sillybunny-theme.css`. |
-| Adapter shape | After `applyAccentContrastPalette()`, `applyThemeColor()` sets `--sb-placeholder-body-share` from the body, blur tint and chat tint colours. The stylesheet mixes the placeholder with that share and falls back to 78%. No new stored key. |
-| Protecting tests | `tests/unit/settings/sillybunny-theme-css.test.js`; `tests/unit/dialogs/sillybunny-emoji-chooser-theme-contrast.test.js`; `tests/unit/conversation/sillybunny-conversation-theme-contrast.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove the `setProperty` line and the import in `power-user.js`, then the `var()` in `--sb-input-placeholder`. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Divergence reason | The search placeholder and the secondary text of lists use `--sb-input-placeholder`, and destructive labels on rows use `--sb-color-danger-text`. Both must keep 4.5:1 on the surfaces of any theme, including a user's own. A fixed share of the body colour, or a fixed Destructive Red, cannot do that. |
+| Target seam | `getPlaceholderBodyShare()` and `getDestructiveTextShare()` in `public/scripts/sillybunny-theme-css.js`; the tokens in `public/css/sillybunny-theme.css`. |
+| Adapter shape | After `applyAccentContrastPalette()`, `applyThemeColor()` sets both shares from the body, blur tint and chat tint colours. The stylesheet mixes the placeholder with its share and falls back to 78%, and mixes Destructive Red toward white (dark tone) or black (light tone) with its share and falls back to 0%. No new stored key. |
+| Protecting tests | `tests/unit/settings/sillybunny-theme-css.test.js`; `tests/unit/settings/destructive-text-and-nested-rows-contrast.test.js`; `tests/unit/dialogs/sillybunny-emoji-chooser-theme-contrast.test.js`; `tests/unit/conversation/sillybunny-conversation-theme-contrast.test.js`. |
+| Validation | 2026-12-21: root and tests lint; focused unit tests run; full unit suite and related browser specs run. |
+| Rollback path | Remove the two `setProperty` lines and the two imports in `power-user.js`, then the `var()` in `--sb-input-placeholder` and in `--sb-color-danger-text`. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - the settings page block
