@@ -754,9 +754,10 @@ test.describe('Prompting and Sampling consistency', () => {
         for (const backend of BACKENDS) {
             await switchBackend(page, backend);
             const sampling = await openSettingsTab(page, 'sampling');
-            const row = sampling.locator('.sb-backend-section-header:visible');
+            const row = sampling.locator('.sb-backend-context-row:visible');
             await expect(row).toHaveCount(1);
-            await expect(row).toHaveAccessibleName(/Backend/);
+            const value = (await row.locator('.sb-backend-section-value').textContent()).trim();
+            await expect(row).toHaveAccessibleName(new RegExp(`Backend.*${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
             await expect(row.locator('.sb-backend-section-value')).not.toHaveText('');
         }
     });

@@ -23,7 +23,7 @@ const PRESET_BACKEND_IDS = ['chat-completion', 'text-completion', 'novelai', 'ho
 const SCRIPTS = 'public/scripts';
 
 const backendOf = ctx => BACKENDS[ctx.backend ?? DEFAULT_BACKEND];
-const backendRow = (selector, ctx) => `${selector}:has(.sb-backend-section-value:text-is("${backendOf(ctx).modeLabel}"))`;
+const backendRow = (selector, ctx) => `${selector} .sb-backend-section-value:text-is("${backendOf(ctx).modeLabel}")`;
 
 /** Runs a wait after the open step of an entry, for content that the page fills in after it shows. */
 function afterOpen(entry, wait) {

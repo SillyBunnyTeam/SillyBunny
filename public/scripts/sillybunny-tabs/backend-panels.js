@@ -490,10 +490,11 @@ export function createBackendPanelsController({
         const backend = SB_BACKEND_TITLES.find(entry => entry.apiIds.includes(activeApi));
         const mode = root.querySelector('[data-sb-prompting-mode]');
         const modeLabel = `Backend: ${backend?.title ?? activeApi}`;
-        if (mode) {
+        if (mode?.matches('.sb-backend-context-row')) {
             const value = mode.querySelector('.sb-backend-section-value');
             const label = modeLabel.replace(/^Backend:\s*/, '');
             if (value && value.textContent !== label) value.textContent = label;
+            mode.setAttribute('aria-label', `Backend: ${label}`);
         }
         const bindModelPresetBlock = root.querySelector('[name="bindModelPresetBlock"]') ?? document.querySelector('[name="bindModelPresetBlock"]');
         if (bindModelPresetBlock instanceof HTMLElement && bindModelPresetBlock.hidden !== (activeApi === 'openai')) bindModelPresetBlock.hidden = activeApi === 'openai';

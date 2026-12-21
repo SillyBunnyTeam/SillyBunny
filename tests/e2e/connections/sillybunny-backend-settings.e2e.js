@@ -315,7 +315,8 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                 await expect(promptingHeader.locator('.sb-backend-section-value')).toBeVisible();
                 await expect(promptingHeader.locator(':scope > p')).toHaveCount(0);
                 await expect(promptingHeader.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
-                await expect(promptingHeader.locator('.sb-backend-disclaimer, button')).toHaveCount(0);
+                await expect(promptingHeader.locator('.sb-backend-disclaimer')).toHaveCount(0);
+                await expect(promptingHeader.locator('.sb-row__chevron')).toBeVisible();
                 expect(await promptingHeader.evaluate(header => {
                     const container = header.parentElement.getBoundingClientRect();
                     const box = header.getBoundingClientRect();
@@ -381,7 +382,8 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                 const samplingHeaderMetrics = await readBackendHeaderMetrics(sampling.locator('.sb-backend-section-header:visible'));
                 expect(samplingHeaderMetrics.padding).toBe(promptingHeaderMetrics.padding);
                 expect(samplingHeaderMetrics.rowGap).toBe(promptingHeaderMetrics.rowGap);
-                expect(samplingHeaderMetrics.boxed || promptingHeaderMetrics.boxed).toBe(false);
+                expect(samplingHeaderMetrics.boxed).toBe(true);
+                expect(promptingHeaderMetrics.boxed).toBe(true);
                 expect(promptingHeaderMetrics.note).toBeNull();
                 expect(samplingHeaderMetrics.note).toBe('Some backends ignore samplers they do not support');
                 expect(samplingHeaderMetrics.noteWraps).toBe(true);
@@ -931,7 +933,7 @@ test('Sampling uses one registry order, grouping and styling for every backend',
     // Kobold's Mirostat has no caption of its own and takes the one Text Completions gives the same sampler.
     await expect(kobold.locator('[data-sb-sampler-id="mirostat"] .ds-row-subtitle').first()).toHaveText(/\S/);
     await expect(kobold.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
-    await expect(page.locator('#sb-sampling-kobold .sb-sampling-header-note')).toHaveText('Some backends ignore samplers they do not support');
+    await expect(page.locator('#sb-sampling-kobold .sb-backend-context-row .ds-row-subtitle')).toHaveText('Some backends ignore samplers they do not support');
 });
 
 test('Text Completions types keep sampler rows visible and swap only backend mechanisms', async ({ page, baseURL }) => {
