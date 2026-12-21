@@ -34,7 +34,6 @@ describe('check-copy-placeholders', () => {
             '.github/workflows/release-checks.yml',
             'assets-src/art/NOTICE.md',
             'AGENTS.md',
-            'CLAUDE.md',
             'docs/LESSONS.md',
             'docs/DESIGN.json',
         ]) {
