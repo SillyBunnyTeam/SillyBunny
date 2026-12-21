@@ -1002,13 +1002,13 @@ export const SB_PANEL_STYLESHEETS = Object.freeze({
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.
         { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=fcfbdb1d85', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-character-list.css?v=a44289a82a', id: 'deferred-character-list-css' },
     ],
     'characters:groups': [
         // SillyBunny: Characters and Groups use the same deferred selection UI.
         { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=fcfbdb1d85', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-character-list.css?v=a44289a82a', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
         { href: 'css/sillybunny-editor-shell.css?v=1a371fadff', id: 'deferred-editor-shell-css' },
