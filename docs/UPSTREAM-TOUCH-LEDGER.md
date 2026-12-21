@@ -1834,6 +1834,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-19, PR #1170 review fixes. |
 | Owner | Account and release integrator. |
 
+### `src/endpoints/users-private.js` - SillyTavern import progress in the console
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/users-private.js` [`copyDirectoryTree()` `onFileCopied` option; `copyAllowedFolderContents()`; `importZipContents()`; `writeZipEntries()`; `/import-sillytavern/folder` and `/import-sillytavern/zip` routes] |
+| Area | Server console output during a SillyTavern folder or backup ZIP import. |
+| Divergence reason | A large import can run for minutes with no other console output, and a user who sees no output can close SillyBunny during the import. Progress lines show that the import still runs. |
+| Target seam | `src/sillybunny-import-progress.js` (`startImportProgressLog()`); `planned:` a SillyBunny module that holds the SillyTavern import routes and their copy helpers. |
+| Adapter shape | `copyDirectoryTree()` takes an `onFileCopied` option (a no-op by default) that the recursion passes on and that runs after each `copyFile()`. `copyAllowedFolderContents()` takes the callback, passes it to `copyDirectoryTree()` and calls it after each root file that it copies; the two metadata imports do not call it. `importZipContents()` passes an optional `onFileImported` to `writeZipEntries()`, which calls it after each `importedFiles++`. Both routes call `startImportProgressLog()` after their request checks and before `recoverFileWritesInDirectorySync()`, pass `addFile` to the copy, and call `finish()` after `checkForNewContent()`. A failed import writes no end line. |
+| Protecting tests | `tests/unit/data/sillybunny-import-progress.test.js` (the start, progress and end lines, the 5 s spacing, durations, file counts); `tests/unit/server/users-import-sillytavern.test.js` (start and end lines of a folder and a ZIP import; none for an extension sync; no end line for a failed ZIP). |
+| Validation | 2026-12-21: root and `tests/` lint, `npm run check:server-types`, `sillybunny-import-progress`, `users-import-sillytavern`, `upstream-markers`, ledger format and five other import unit suites on Windows; module output on Bun and Node.js. |
+| Rollback path | Remove the `onFileCopied` and `onFileImported` callbacks and the `startImportProgressLog()` calls with their `SillyBunny:` markers from `src/endpoints/users-private.js`. Delete `src/sillybunny-import-progress.js`, its test and the console tests in `tests/unit/server/users-import-sillytavern.test.js`. Replies and stored data do not change. |
+| Last reviewed | 2026-12-21, SillyTavern import progress lines. |
+| Owner | Account and release integrator. |
+
 ### `src/electron/` - Electron launcher removal
 
 | Field | Value |
