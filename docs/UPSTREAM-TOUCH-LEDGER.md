@@ -593,15 +593,30 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/personas.js` [persona selection popup: `tier: 'dialog'`]; `public/scripts/tags.js` [tag deletion `openAlert()` with destructive response]; `public/scripts/slash-commands.js` [`/buttons` popup: `tier: 'dialog'`]; `public/scripts/extensions/tts/index.js` [`onTtsVoicesClick`: voice list `tier: 'dialog'`, title `Available Voices`] |
-| Area | Persona and tag actions, slash-command buttons and TTS voice previews. |
-| Divergence reason | Upstream shows persona choices, tag actions, `/buttons` results and TTS voice previews as Alerts full of loose buttons. SillyBunny puts them in the Dialog tier as shared action rows, so long lists scroll and the actions line up. |
+| File | `public/scripts/personas.js` [persona selection popup: `tier: 'dialog'`]; `public/scripts/tags.js` [tag deletion `openAlert()` with destructive response]; `public/scripts/slash-commands.js` [`/buttons` popup: `tier: 'dialog'`] |
+| Area | Persona and tag actions and slash-command buttons. |
+| Divergence reason | Upstream shows persona choices, tag actions and `/buttons` results as Alerts full of loose buttons. SillyBunny puts them in the Dialog tier as shared action rows, so long lists scroll and the actions line up. |
 | Target seam | Shared Popup frame; `public/scripts/sillybunny-editor/rows.js`. |
-| Adapter shape | Persona and tag data, slash-command result mapping and TTS preview IDs and audio stay. Only the presentation is adopted: explicit Dialog and destructive options, and an explicit title for the voice list. |
-| Protecting tests | `tests/e2e/lists/tag-manager.e2e.js`; `tests/e2e/editors/persona-editor.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/unit/extensions/tts-voices-dialog.test.js`; `tests/unit/editors/sillybunny-editor-rows.test.js`. No test covers the `/buttons` Dialog. |
+| Adapter shape | Persona and tag data and slash-command result mapping stay. Only the presentation is adopted: explicit Dialog and destructive options. |
+| Protecting tests | `tests/e2e/lists/tag-manager.e2e.js`; `tests/e2e/editors/persona-editor.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/unit/editors/sillybunny-editor-rows.test.js`. No test covers the `/buttons` Dialog. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove the `tier`, `title` and destructive options under a `SillyBunny:` marker in `personas.js`, `tags.js`, `slash-commands.js` and `tts/index.js`; these popups return to the default Alert presentation. Drop `tests/unit/extensions/tts-voices-dialog.test.js`. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Rollback path | Remove the `tier` and destructive options under a `SillyBunny:` marker in `personas.js`, `tags.js` and `slash-commands.js`; these popups return to the default Alert presentation. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync (TTS voices moved out) |
+| Owner | UI overhaul integrator. |
+
+### TTS Available Voices window
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` [`onTtsVoicesClick`: hands the provider's voices, the error text and `tts_preview` to `openTtsVoicesDialog()`, loaded with `import()` on first use; the upstream `popup.js` import and the HTML string of rows are gone] |
+| Area | TTS extension settings, the Available voices button (`#tts_voices`). |
+| Divergence reason | Upstream builds a row for every voice at once in a generic popup, with no search; with thousands of voices it opens slowly. SillyBunny opens a content-sized Window with the header search (name, ID, language) and builds rows 50 at a time behind Show More. |
+| Target seam | `public/scripts/sillybunny-editor/adapters/tts-voices-dialog.js` (`openTtsVoicesDialog`), on `openDialog` (`sillybunny-editor/dialog.js`), `createListShowMore`, `bindListFocus` and the shared rows. |
+| Adapter shape | `fetchTtsVoiceObjects()`, the error string, `tts_preview(voice_id)` and the upstream row classes (`voice_preview`, `voice_lang`, `voice_name`) and preview `<audio id="voice_id">` stay. The window stops every built row's sample when it closes. |
+| Protecting tests | `tests/e2e/extensions/tts-voices-dialog.e2e.js`; `tests/unit/extensions/tts-voices-window.test.js`; `tests/unit/extensions/tts-voices-dialog.test.js`; `tests/e2e/dialogs/dialog-initial-focus.e2e.js` (`dialog.window.tts-voices`). |
+| Validation | 2026-12-21: root and tests lint; focused and full unit suites; related browser specs; open time measured with 2,000 voices. |
+| Rollback path | Restore upstream's `onTtsVoicesClick` and its `popup.js` import in `tts/index.js`; delete `sillybunny-editor/adapters/tts-voices-dialog.js`, its unit test and browser spec, and its source in `tests/support/helpers/surfaces/dialog-extensions.js`; put the `rows.js` mock back in `tests/support/util/tts-module-harness.js` in place of the adapter's. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
 ### Tag Manager deletion alert and member callbacks

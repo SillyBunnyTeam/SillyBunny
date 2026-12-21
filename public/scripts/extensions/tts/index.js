@@ -8,11 +8,8 @@ import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
 import { SlashCommandEnumValue, enumTypes } from '../../slash-commands/SlashCommandEnumValue.js';
 import { enumIcons } from '../../slash-commands/SlashCommandCommonEnumsProvider.js';
-import { POPUP_TYPE, callGenericPopup } from '../../popup.js';
 import { applyLocale, t } from '/scripts/i18n.js';
 import { registerExtensionCapability } from '../../sillybunny-conversation/extension-capabilities.js';
-// SillyBunny: voice previews use shared action rows while preserving upstream TTS controls and IDs.
-import { createButtonRow, createPrefGroup, releaseRowIds } from '../../sillybunny-editor/rows.js';
 import { adoptTtsProviderSettings } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: providers that build their settings in code get the page's groups and rows.
 
 // SillyBunny: lazy dynamic-import registry so startup only loads the active TTS provider instead of all 28 modules.
@@ -680,16 +677,6 @@ globalThis.tts_preview = function (id) {
     }
 };
 
-function cleanupVoicePreviewContent(content) {
-    content.querySelectorAll('audio').forEach(audio => {
-        audio.pause();
-        audio.currentTime = 0;
-        audio.removeAttribute('src');
-        audio.load?.();
-    });
-    releaseRowIds(content);
-}
-
 async function onTtsVoicesClick() {
     let voiceIds = [];
     let error = null;
@@ -700,48 +687,10 @@ async function onTtsVoicesClick() {
         error = t`Could not load voices list. Check your API key.`;
     }
 
-    const content = document.createElement('div');
-    content.className = 'sb-dialog-rows';
-    if (error) {
-        content.textContent = error;
-    } else {
-        const rows = voiceIds.map((voice, index) => {
-            const row = createButtonRow({
-                label: voice.name || voice.voice_id || String(index + 1),
-                icon: 'play',
-                start: true, // SillyBunny: a voice is one choice of the list, so its name starts the row.
-                field: `tts-voice-${index}`,
-                onActivate: () => globalThis.tts_preview?.(voice.voice_id),
-            });
-            row.row.classList.add('voice_preview');
-            const label = row.row.querySelector('.ds-row-label');
-            const language = document.createElement('span');
-            language.className = 'voice_lang';
-            language.textContent = voice.lang || '';
-            const name = document.createElement('b');
-            name.className = 'voice_name';
-            name.textContent = voice.name || voice.voice_id || '';
-            label.replaceChildren(language, name);
-            if (voice.preview_url) {
-                const audio = document.createElement('audio');
-                audio.id = voice.voice_id;
-                audio.src = voice.preview_url;
-                audio.dataset.disabled = String(voice.preview_url == false);
-                audio.hidden = true;
-                row.row.append(audio);
-            }
-            return row;
-        });
-        content.append(createPrefGroup({ field: 'tts-voices', rows }).section);
-    }
-    // SillyBunny: keep preview audio from playing after the voice Dialog closes.
-    void callGenericPopup(content, POPUP_TYPE.TEXT, '', {
-        tier: 'dialog',
-        // SillyBunny: capitalisation by DESIGN.md
-        title: t`Available Voices`,
-        allowVerticalScrolling: true,
-        onClose: () => cleanupVoicePreviewContent(content),
-    });
+    // SillyBunny: a searchable voice window that builds its rows in batches, so a provider with thousands of voices opens at
+    // once. It loads on first use, and it replaces upstream's popup.js import.
+    const { openTtsVoicesDialog } = await import('../../sillybunny-editor/adapters/tts-voices-dialog.js');
+    openTtsVoicesDialog({ voices: voiceIds ?? [], error, onPreview: id => globalThis.tts_preview?.(id) });
 }
 
 function updateUiAudioPlayState() {
