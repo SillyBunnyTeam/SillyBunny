@@ -289,6 +289,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Feature maintainer. |
 
+### `public/script.js` - safe model icon paths
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`createModelIcon()` resolved icon path] |
+| Area | Icons shown beside chat messages. |
+| Divergence reason | LinkAPI chooses an icon from its model name, so validation must check the inferred name and keep valid provider inference. |
+| Target seam | `createModelIcon()` in `public/script.js` (upstream hook). |
+| Adapter shape | `src` is set only when the resolved icon name matches the word-and-hyphen pattern; LinkAPI model-name inference remains intact. |
+| Protecting tests | `tests/unit/chat/message-model-icon-label.test.js` (path guard and LinkAPI inference). |
+| Validation | 2026-12-21: focused model-icon unit test passed; repository checks pending. |
+| Rollback path | Restore direct icon path assignment and remove the path assertions. No stored data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 security fixes |
+| Owner | UI shell and security integrator. |
+
 ### `public/script.js` - keyboard moves for upstream sortable lists
 
 | Field | Value |
