@@ -1634,7 +1634,6 @@
             "0294df546eaa": "/* Keep chat disclosures aligned with the shell's short, low-distance ",
             "7ddacd3252b7": "-webkit-user-select: none;",
             "650352b8e1d5": "color: var(--reasoning-em-color);",
-            "e5b843f6efca": "color: var(--SmartThemeQuoteColor);",
             "ea0550364e85": "- /* word-wrap: break-word; */",
             "e8cd3879c230": "- /* background-color: #eeeeee; */",
             "c4cd6cad5ba8": "background: linear-gradient(90deg, transparent, var(--color-border, va",

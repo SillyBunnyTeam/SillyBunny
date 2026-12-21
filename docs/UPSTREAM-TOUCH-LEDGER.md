@@ -2095,14 +2095,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions/guided-generations/style.css` [active flush button shadow removed and marked]; `public/css/sillybunny-theme/130-message-cards.css` [shared toolbar active state reset] |
 | Area | Guided Generations toolbar. |
-| Divergence reason | The count badge already communicates the active guide, so the toolbar button follows the Flat Toolbar Rule without an extra Quote-colour ring. TODO(copy) |
+| Divergence reason | The count badge already communicates the active guide, so the toolbar button follows the Flat Toolbar Rule without an extra Quote-colour ring. |
 | Target seam | `public/css/sillybunny-theme/130-message-cards.css`. |
 | Adapter shape | The extension keeps its active class and badge; SillyBunny's theme removes only the button's decorative ring. |
 | Protecting tests | `tests/unit/extensions/guided-generations-steering.test.js`. |
-| Validation | TODO(copy) |
-| Rollback path | Restore the active flush button shadow in both stylesheets. TODO(copy) |
-| Last reviewed | TODO(copy) |
-| Owner | TODO(copy) |
+| Validation | Root lint, tests lint, frontend budgets, stylesheet stamping and the related e2e suite. |
+| Rollback path | Restore the active flush button shadow in both stylesheets. |
+| Last reviewed | 2026-12-21. |
+| Owner | UI shell integrator. |
 
 ### `public/style.css` and `public/css/sillybunny-theme/150-bubbles-and-reasoning.css` - OOC disclosure styling moved into the SillyBunny theme
 
@@ -2110,14 +2110,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/style.css` [OOC disclosure rules removed and marked]; `public/css/sillybunny-theme/150-bubbles-and-reasoning.css` [OOC disclosure rules moved into the SillyBunny theme] |
 | Area | OOC disclosure blocks in chat messages. |
-| Divergence reason | The upstream OOC block styling used a permanent accent frame, wash and divider. SillyBunny keeps the disclosure as a neutral expander row so it follows the reasoning block pattern. TODO(copy) |
+| Divergence reason | The upstream OOC block styling used a permanent accent frame, wash and divider. SillyBunny keeps the disclosure as a neutral expander row so it follows the reasoning block pattern. |
 | Target seam | `public/css/sillybunny-theme/150-bubbles-and-reasoning.css`. |
 | Adapter shape | The existing `.ooc_block` markup keeps its native disclosure behavior; the SillyBunny theme owns its frame, row and content spacing. |
 | Protecting tests | `tests/unit/chat/ooc-blocks.test.js`. |
-| Validation | TODO(copy) |
-| Rollback path | Restore the OOC rules in `public/style.css` and remove their SillyBunny theme rules. TODO(copy) |
-| Last reviewed | TODO(copy) |
-| Owner | TODO(copy) |
+| Validation | Root lint, tests lint, frontend budgets, stylesheet stamping and the related e2e suite. |
+| Rollback path | Restore the OOC rules in `public/style.css` and remove their SillyBunny theme rules. |
+| Last reviewed | 2026-12-21. |
+| Owner | UI shell integrator. |
 
 ### `public/style.css`, `public/css/toggle-dependent.css` and `public/scripts/popup.js` - rules of removed markup, and a popup without an exit animation
 
