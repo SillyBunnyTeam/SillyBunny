@@ -922,6 +922,15 @@ function keyEntryRow(button, id) {
     glyph.setAttribute('aria-hidden', 'true');
     apply.append(glyph);
 
+    // The key manager is icon-only, as in the key rows of Connections, so that the field keeps its width on a phone beside
+    // Reveal and Apply. Upstream's caption stays in the button, hidden, with its translation key.
+    const caption = button.querySelector(':scope > span');
+    if (caption) caption.hidden = true;
+    button.classList.add('ds-row-entry__manager');
+    button.title = t`Manage API keys`;
+    button.setAttribute('aria-label', t`Manage API keys`);
+    button.dataset.i18n = '[title]Manage API keys;[aria-label]Manage API keys';
+
     const viewer = document.getElementById('viewSecrets');
     const row = createEntryRow({
         label: t`API Key`,

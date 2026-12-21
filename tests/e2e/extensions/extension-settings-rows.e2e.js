@@ -320,6 +320,68 @@ test.describe('built-in extension settings rows', () => {
     }
 });
 
+/** Narrower than this, a masked key field shows too few characters to see that text was typed. */
+const USABLE_FIELD_WIDTH = 80;
+
+test.describe('the source key rows on a 360px phone', () => {
+    test.use({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+
+    /** The field's width and whether the title is cut, with the key manager drawn as Connections draws its own. */
+    async function readKeyRow(content, id) {
+        const row = content.locator(`.ds-row-entry--floating:has(#${id})`);
+        const manager = row.locator('.ds-row-suffix > .manage-api-keys');
+        await expect(manager).toHaveAccessibleName('Manage API keys');
+        await expect(manager).toHaveAttribute('title', 'Manage API keys');
+        await expect(manager.locator(':scope > span')).toBeHidden();
+        return row.evaluate((element, fieldId) => {
+            const title = element.querySelector('.ds-row-label');
+            const manager = element.querySelector('.ds-row-suffix > .manage-api-keys').getBoundingClientRect();
+            return {
+                field: Math.round(document.getElementById(fieldId).getBoundingClientRect().width),
+                titleCut: title.scrollWidth > title.clientWidth,
+                manager: [Math.round(manager.width), Math.round(manager.height)],
+            };
+        }, id);
+    }
+
+    async function expectUsableAtRestAndTyping(content, id) {
+        const rest = await readKeyRow(content, id);
+        expect(rest.field, `${id} at rest`).toBeGreaterThanOrEqual(USABLE_FIELD_WIDTH);
+        expect(rest).toMatchObject({ titleCut: false, manager: [44, 44] });
+        await content.locator(`#${id}`).fill('sk-qa-typed-key');
+        await expect(content.locator(`.ds-row-entry--floating:has(#${id}) .ds-row-entry__apply`)).toBeVisible();
+        const typing = await readKeyRow(content, id);
+        expect(typing.field, `${id} while typing`).toBeGreaterThanOrEqual(USABLE_FIELD_WIDTH);
+        expect(typing.titleCut, `${id} title while typing`).toBe(false);
+    }
+
+    test('keep a usable field beside Reveal, Apply and the icon-only key manager, at rest and while typing', async ({ page }) => {
+        test.slow();
+        await loadApp(page);
+        const panel = await openExtensions(page);
+
+        const sd = await openSubpage(panel, 'Image Generation');
+        await pick(page, sd, 'sd_source', 'Custom (OpenAI-compatible)');
+        await expectUsableAtRestAndTyping(sd, 'sd_custom_api_key');
+        await pick(page, sd, 'sd_source', 'MiniMax');
+        await expectUsableAtRestAndTyping(sd, 'sd_minimax_api_key');
+        // The collapsed expander's title sits on the line of its chevron, although the toggle takes the 44px touch height.
+        const centres = await sd.locator('#sd_model_custom_settings').evaluate(row => [row.querySelector('.ds-row-label'), row.querySelector('.ds-row-expander__arrow')]
+            .map(part => { const box = part.getBoundingClientRect(); return box.top + box.height / 2; }));
+        expect(Math.abs(centres[0] - centres[1])).toBeLessThanOrEqual(2);
+        // The key manager keeps upstream's handler: it opens the key manager.
+        await sd.locator('.ds-row-entry--floating:has(#sd_minimax_api_key) .manage-api-keys').click();
+        await expect(page.locator('dialog[open]').last()).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('dialog[open]')).toHaveCount(0);
+        await closePage(panel);
+
+        const tts = await openSubpage(panel, 'TTS');
+        await pick(page, tts, 'tts_provider', 'Fish Audio');
+        await expectUsableAtRestAndTyping(tts, 'fish_audio_api_key');
+    });
+});
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test.describe(`the drawer header of an extension page at ${viewport.width}px`, () => {
         test.use({ viewport });

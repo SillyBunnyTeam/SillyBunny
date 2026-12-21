@@ -289,11 +289,54 @@
     background: var(--sb-flat-active-bg);
 }
 
+/* An upstream key manager button in a secret row (`keyEntryRow()` in utility-dialogs.js) is icon-only and drawn as Reveal and
+   Apply are, as the Connections key rows draw theirs. The id matches the theme's `.menu_button` rules, which set a fill, a
+   border and padding. */
+#sb-settings-page .ds-row-entry--floating .menu_button.ds-row-entry__manager {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: transparent;
+    box-shadow: none;
+    color: var(--sb-shell-text);
+}
+
+#sb-settings-page .ds-row-entry--floating .menu_button.ds-row-entry__manager:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (hover: hover) {
+    #sb-settings-page .ds-row-entry--floating .menu_button.ds-row-entry__manager:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+#sb-settings-page .ds-row-entry--floating .menu_button.ds-row-entry__manager:active {
+    background: var(--sb-flat-active-bg);
+}
+
 @media (pointer: coarse) {
     .ds-row-entry__reveal,
     .ds-row-entry__apply {
         width: 44px;
         height: 44px;
+    }
+
+    #sb-settings-page .ds-row-entry--floating .menu_button.ds-row-entry__manager {
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        min-height: 44px;
     }
 }
 
