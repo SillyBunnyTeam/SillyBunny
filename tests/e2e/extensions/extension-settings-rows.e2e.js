@@ -238,6 +238,56 @@ test.describe('built-in extension settings rows', () => {
         await expect(box).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     });
 
+    test('Image Generation draws its group headings above their boxed lists, and Shareable as a switch row with a subtitle', async ({ page }) => {
+        test.slow();
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await loadApp(page);
+        // The block with Shareable shows only while a character's chat is open.
+        await page.evaluate(async () => {
+            const core = await import('/script.js');
+            await core.selectCharacterById(Object.keys(core.characters)[0], { switchMenu: false });
+        });
+        const panel = await openExtensions(page);
+        const sd = await openSubpage(panel, 'Image Generation');
+
+        for (const [id, title, description] of [
+            ['sd_wand_visible', 'Chat Message Visibility (by source)', 'Uncheck to hide the extension\'s messages in chat prompts.'],
+            ['sd_style', 'Style', 'Choose or save prompt prefixes and negative prompts for image generation.'],
+        ]) {
+            const layout = await sd.locator(`#${id}`).evaluate(control => {
+                const section = control.closest('.sb-editor-section');
+                const list = section.querySelector(':scope > .ds-pref-group');
+                const header = section.querySelector(':scope > .ds-pref-group-header');
+                const before = section.previousElementSibling?.matches('hr[hidden]') ? section.previousElementSibling.previousElementSibling : section.previousElementSibling;
+                return {
+                    heading: header?.querySelector('.ds-pref-group-heading')?.textContent.trim(),
+                    description: header?.querySelector('.ds-pref-group-subtitle')?.textContent.trim(),
+                    headerInBox: Boolean(header?.closest('.ds-pref-group')),
+                    listInBox: Boolean(list.parentElement.closest('.ds-pref-group')),
+                    controlInList: list.contains(control),
+                    headerAboveList: header.getBoundingClientRect().bottom <= list.getBoundingClientRect().top,
+                    gapAbove: before ? header.getBoundingClientRect().top - before.getBoundingClientRect().bottom : null,
+                    listFill: getComputedStyle(list).backgroundColor,
+                    headerFill: getComputedStyle(header).backgroundColor,
+                };
+            });
+            expect(layout, title).toMatchObject({ heading: title, description, headerInBox: false, listInBox: false, controlInList: true, headerAboveList: true, headerFill: 'rgba(0, 0, 0, 0)' });
+            expect(layout.listFill, title).not.toBe('rgba(0, 0, 0, 0)');
+            // One group gap (24px less the density step) from the box above.
+            expect(layout.gapAbove, title).toBeGreaterThanOrEqual(18);
+        }
+
+        const share = sd.locator('label.ds-row-switch:has(#sd_character_prompt_share)');
+        await expect(share.locator('.ds-row-text > .ds-row-label')).toHaveText('Shareable');
+        await expect(share.locator('.ds-row-text > .ds-row-subtitle')).toHaveText('When checked, character-specific prompts will be saved with the character card data.');
+        const lines = await share.evaluate(row => {
+            const title = row.querySelector('.ds-row-label').getBoundingClientRect();
+            const subtitle = row.querySelector('.ds-row-subtitle').getBoundingClientRect();
+            return { below: subtitle.top >= title.bottom - 1 };
+        });
+        expect(lines.below).toBe(true);
+    });
+
     test('provider settings that Text-to-speech renders again are presented again, text field by text field', async ({ page }) => {
         test.slow();
         await page.setViewportSize({ width: 1440, height: 900 });

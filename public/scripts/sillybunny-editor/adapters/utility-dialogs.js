@@ -791,6 +791,66 @@ export function adoptImageGenerationSettings(root) {
     }
     adoptImageSourceRows(root);
     adoptCustomModelExpander(root);
+    adoptHeadedGroups(root);
+    adoptSwitchNotes(root);
+}
+
+/** A heading that Image Generation draws over a run of settings: a bare `h4`, or a two-line header around one. */
+const IMAGE_GROUP_HEADING = ':scope > :is(h4, .sb-settings-flat-header)';
+
+/**
+ * Each heading of Image Generation, with the description under it, becomes the title and description of a preferences group
+ * that holds the settings after it, up to the extension's next rule or heading. Otherwise the settings normaliser boxes the
+ * heading and the description with the rows, as two rows of the list. The heading and description elements are the extension's
+ * own, moved, so their translation keys stay.
+ * @param {HTMLElement} root The extension's container.
+ */
+function adoptHeadedGroups(root) {
+    for (const body of root.querySelectorAll('.inline-drawer-content')) {
+        for (const heading of body.querySelectorAll(IMAGE_GROUP_HEADING)) {
+            const title = heading.matches('h4') ? heading : heading.querySelector('h4');
+            const description = heading.matches('h4')
+                ? (heading.nextElementSibling?.matches('small') ? heading.nextElementSibling : null)
+                : heading.querySelector('small');
+            const rows = [];
+            for (let node = (heading.matches('h4') && description) || heading; (node = node.nextElementSibling) && !node.matches(`hr, ${IMAGE_GROUP_HEADING.replace(':scope > ', '')}`);) {
+                rows.push(node);
+            }
+            const first = rows.map(node => node.querySelector('input, select, textarea')).find(Boolean);
+            if (!title || !first) continue;
+
+            const group = createPrefGroup({ title: textOf(title), subtitle: textOf(description) || undefined, field: `${first.id}-group`, headingLevel: 4 });
+            heading.before(group.section);
+            const ownTitle = group.section.querySelector('.ds-pref-group-heading');
+            title.classList.add('ds-pref-group-heading');
+            title.id = ownTitle.id;
+            ownTitle.replaceWith(title);
+            const ownDescription = group.section.querySelector('.ds-pref-group-subtitle');
+            if (ownDescription && description) {
+                description.classList.add('ds-pref-group-subtitle');
+                description.id = ownDescription.id;
+                ownDescription.replaceWith(description);
+            }
+            // A two-line header is left empty once its title and description have moved.
+            if (heading !== title) heading.remove();
+            group.group.append(...rows);
+        }
+    }
+}
+
+/**
+ * A switch of Image Generation whose label holds its title and then a `small` explanation ("Shareable" and what sharing does)
+ * shows the explanation as the subtitle of its switch row. The settings normaliser reads a `.ds-row-subtitle` in the label as
+ * the subtitle; any other text joins the title, which ran the two together on one line. A `small` that is the label's only text
+ * is its title, and a bracketed note ("(interactive/commands)") qualifies the title rather than explaining it, so both stay.
+ * @param {HTMLElement} root The extension's container.
+ */
+function adoptSwitchNotes(root) {
+    for (const note of root.querySelectorAll('label.checkbox_label > span + small')) {
+        const text = textOf(note);
+        if (!note.parentElement.querySelector(':scope > input[type="checkbox"]') || !text || /^\(.*\)$/.test(text)) continue;
+        note.classList.add('ds-row-subtitle');
+    }
 }
 
 /** The sources whose own fields follow the Source row in its group. */

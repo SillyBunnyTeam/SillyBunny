@@ -411,6 +411,57 @@ describe('the Image Generation settings', () => {
         expect(expander.style.display).toBe('none');
     });
 
+    /** The group that holds `#id`: its section, its heading and description, and its boxed list. */
+    function groupOf(root, id) {
+        const section = root.querySelector(`#${id}`).closest('.sb-editor-section');
+        const list = section.querySelector(':scope > .ds-pref-group');
+        const heading = section.querySelector(':scope > .ds-pref-group-header > .ds-pref-group-heading');
+        const description = section.querySelector(':scope > .ds-pref-group-header > .ds-pref-group-subtitle');
+        return { section, list, heading, description };
+    }
+
+    test('Chat Message Visibility is a group whose heading and description sit above its list of four switches', () => {
+        const root = settings();
+        normalizeExtensionSettings(root);
+        const { list, heading, description } = groupOf(root, 'sd_wand_visible');
+        expect([heading.localName, heading.textContent.trim(), heading.dataset.i18n]).toEqual(['h4', 'Chat Message Visibility (by source)', 'Chat Message Visibility (by source)']);
+        expect([description.textContent.trim(), description.dataset.i18n]).toEqual(['Uncheck to hide the extension\'s messages in chat prompts.', 'Uncheck to hide the extension\'s messages in chat prompts.']);
+        expect(list.contains(heading) || list.contains(description)).toBe(false);
+        expect(list.getAttribute('aria-labelledby')).toBe(heading.id);
+        expect(list.getAttribute('aria-describedby')).toContain(description.id);
+        const switches = [...list.querySelectorAll('.ds-row-switch input[type="checkbox"]')].map(input => input.id);
+        expect(switches).toEqual(['sd_wand_visible', 'sd_command_visible', 'sd_interactive_visible', 'sd_tool_visible']);
+        expect([...list.querySelectorAll('.ds-row-label')].map(label => label.textContent.trim())).toEqual(['Extensions Menu', 'Slash Command', 'Interactive Mode', 'Function Tool']);
+    });
+
+    test('the Style heading and description sit above the list of the preset, the prompt prefixes and Shareable', () => {
+        const root = settings();
+        normalizeExtensionSettings(root);
+        const { list, heading, description } = groupOf(root, 'sd_style');
+        expect(heading.textContent.trim()).toBe('Style');
+        expect(heading.querySelector('[data-i18n="Style"]')).not.toBeNull();
+        expect(description.dataset.i18n).toBe('Choose or save prompt prefixes and negative prompts for image generation.');
+        expect(list.contains(heading) || list.contains(description)).toBe(false);
+        for (const id of ['sd_style', 'sd_prompt_prefix', 'sd_negative_prompt', 'sd_character_prompt_share']) expect(list.contains(root.querySelector(`#${id}`))).toBe(true);
+        expect(list.contains(root.querySelector('#sd_wand_visible'))).toBe(false);
+        expect(root.querySelector('.sb-settings-flat-header')).toBeNull();
+    });
+
+    test('Shareable is a switch row titled Shareable with the explanation as its subtitle', () => {
+        const root = settings();
+        normalizeExtensionSettings(root);
+        const row = root.querySelector('#sd_character_prompt_share').closest('.ds-row');
+        expect(row.matches('label.ds-row-switch')).toBe(true);
+        const title = row.querySelector('.ds-row-text > .ds-row-label');
+        const subtitle = row.querySelector('.ds-row-text > .ds-row-subtitle');
+        expect(title.textContent.trim()).toBe('Shareable');
+        expect([subtitle.textContent.trim(), subtitle.dataset.i18n]).toEqual(['When checked, character-specific prompts will be saved with the character card data.', 'When checked, character-specific prompts will be saved with the character card data.']);
+        expect(title.contains(subtitle)).toBe(false);
+        // A bracketed note qualifies its title and stays in it; the tooltip remains that row's subtitle.
+        const extend = root.querySelector('#sd_free_extend').closest('.ds-row');
+        expect(extend.querySelector('.ds-row-label').textContent.replace(/\s+/g, ' ').trim()).toBe('Extend free mode prompts (interactive/commands)');
+    });
+
     test('adopting the settings twice leaves them as they are', () => {
         const root = settings();
         const html = root.innerHTML;
