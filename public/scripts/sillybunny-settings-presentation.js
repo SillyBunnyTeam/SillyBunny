@@ -1219,7 +1219,8 @@ export function normalizeSettingsPresentation(scope, options = {}) {
         // A heading inside a two-line header is that header's own title. It is reached again on
         // later runs and through the section's header either way, and treating it as a section of
         // its own would wrap the header in a second header.
-        if (heading.parentElement?.closest(SB_MODERN_HEADER_SELECTOR) !== null) {
+        // The same holds for the header of a group that `createPrefGroup()` built.
+        if (heading.parentElement?.closest(`${SB_MODERN_HEADER_SELECTOR}, .ds-pref-group-header`) !== null) {
             continue;
         }
 
@@ -1430,8 +1431,9 @@ function boxCardBody(body) {
             continue;
         }
         // A row that `normalizeSettingsPresentation` already pilled is a group of its own, and wrapping it again would put
-        // a pill inside a pill. Splitting here also keeps the rows around it in their own pill.
-        if (child.classList.contains(SB_PILL_SELECTOR.slice(1))) {
+        // a pill inside a pill; so is a titled group that an adapter built (`createPrefGroup()`). Splitting here also keeps the
+        // rows around it in their own pill.
+        if (child.classList.contains(SB_PILL_SELECTOR.slice(1)) || (child.matches('.sb-editor-section') && child.querySelector(`:scope > ${SB_PILL_SELECTOR}`))) {
             if (current.length > 0) {
                 groups.push(current);
             }
