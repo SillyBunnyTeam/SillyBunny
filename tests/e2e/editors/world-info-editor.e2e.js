@@ -192,6 +192,38 @@ test.describe('World Info editor', () => {
         await expect(reopened.locator('.sb-wi-entry-textarea')).toHaveValue('Edited content');
     });
 
+    test('character filter items are expander rows that add, remove and save from the keyboard', async ({ page }) => {
+        const editor = await openBook(page);
+        await row(editor, 'Alpha').click();
+        const entry = editor.locator('.sb-wi-entry');
+        await entry.getByRole('button', { name: 'Filters', exact: true }).click();
+        const filter = entry.locator('.sb-wi-entry-filter');
+        const add = filter.locator('[data-sb-editor-field="character-filter-add"]');
+        const items = filter.locator('[data-sb-editor-field="character-filter-item"]');
+
+        await add.focus();
+        await page.keyboard.press('Enter');
+        await expect(items).toHaveCount(1);
+        const name = items.first().locator('[data-sb-editor-field="character-filter-name"] input');
+        await expect(name).toBeFocused();
+        await page.keyboard.type('Reisen');
+        await items.first().locator('[data-sb-editor-field="character-filter-state"]').getByRole('radio', { name: 'Required', exact: true }).click();
+        await expect(items.first().locator('.ds-row-expander__header')).toContainText('ReisenCharacter • Required');
+
+        await add.focus();
+        await page.keyboard.press('Enter');
+        await expect(items).toHaveCount(2);
+        await page.keyboard.type('Unsaved');
+        await items.nth(1).locator('[data-sb-editor-field="character-filter-remove"]').focus();
+        await page.keyboard.press('Enter');
+        await expect(items).toHaveCount(1);
+        await expect(add).toBeFocused();
+
+        await page.keyboard.press('Control+s');
+        await expect(entry.locator('.sb-wi-entry-dirty')).toBeHidden();
+        await expect.poll(async () => (await readEntries(page))[0].characterFilter).toEqual([{ type: 'character', name: 'Reisen', state: 'required' }]);
+    });
+
     test('guards switching entries and discards on request', async ({ page }) => {
         const editor = await openBook(page);
         await row(editor, 'Alpha').click();
