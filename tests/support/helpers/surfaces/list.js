@@ -112,11 +112,14 @@ const characterList = [
                 id: 'grid-view',
                 ready: ['body.charListGrid .sb-character-list .character_select'],
                 async open(page) {
-                    await openSearch(page, characterSearch);
-                    await page.locator('.sb-character-list__sort').click();
-                    await page.locator('.sb-action-menu').last().getByRole('menuitemradio', { name: 'Grid', exact: true }).click();
+                    const view = page.locator('.sb-character-list__header [data-action-id="view"]');
+                    if (await view.isVisible()) await view.click();
+                    else {
+                        await page.locator('.sb-character-list__header [data-action-id="more"]').click();
+                        await page.getByRole('menuitem', { name: 'View Options', exact: true }).click();
+                        await page.locator('.sb-action-menu').last().getByRole('menuitemradio', { name: 'Grid', exact: true }).click();
+                    }
                     await page.locator('body.charListGrid').waitFor();
-                    await page.locator(characterSearch.toggle).first().evaluate(button => button.click());
                     await page.locator(characterSearch.input).first().waitFor({ state: 'hidden' });
                     await settle(page);
                 },
@@ -160,10 +163,13 @@ const characterList = [
 
 const WI_ROWS = `${WORLD_INFO} .sb-wi-row`;
 
-/** Chooses a radio item of the World Info sort and filter menu, which sits beside the search field. */
 async function chooseWorldInfoView(page, name) {
-    await openSearch(page, worldInfoSearch);
-    await page.locator(`${WORLD_INFO} .sb-wi-sort-button`).click();
+    const sort = page.locator(`${WORLD_INFO} .sb-wi-sort-button`);
+    if (await sort.isVisible()) await sort.click();
+    else {
+        await page.locator(`${WORLD_INFO} .sb-wi-book-actions`).click();
+        await page.getByRole('menuitem', { name: 'Sort', exact: true }).click();
+    }
     await page.locator('.sb-action-menu').last().getByRole('menuitemradio', { name, exact: true }).click();
     await settle(page);
 }

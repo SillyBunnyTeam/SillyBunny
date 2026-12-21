@@ -135,7 +135,7 @@ body #completion_prompt_manager_popup[data-sb-prompt-owned] {
     line-height: 1.2;
 }
 
-:is(.sb-prompt-list-header, .sb-prompt-search-field) .sb-list-header__button {
+.sb-prompt-list-header .sb-list-header__button {
     display: inline-flex;
     align-items: center;
     justify-content: center;

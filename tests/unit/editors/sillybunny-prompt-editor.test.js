@@ -464,7 +464,7 @@ describe('Prompt list', () => {
         const column = await mountEditor({ openPresets });
         const header = column.querySelector('.sb-prompt-list-header');
         const buttons = [...header.querySelectorAll('button')];
-        expect(buttons.map(node => node.getAttribute('aria-label'))).toEqual(['Presets', 'Search Prompts', 'Add Prompt', 'Prompt List Actions']);
+        expect(buttons.map(node => node.getAttribute('aria-label'))).toEqual(['Presets', 'Search Prompts', 'Add Prompt', 'Sort', 'Prompt List Actions']);
         expect(buttons[0].title).toBe('Presets');
         expect(buttons[0].hasAttribute('data-sb-editor-presets')).toBe(true);
         buttons[0].click();
@@ -487,7 +487,7 @@ describe('Prompt list', () => {
         const header = column.querySelector('.sb-prompt-list-header');
         expect(header.classList.contains('sb-list-header')).toBe(true);
         expect(header.querySelector('.sb-list-header__title').textContent).toBe('Prompts');
-        expect([...header.querySelectorAll('button')].map(node => node.getAttribute('aria-label'))).toEqual(['Search Prompts', 'Add Prompt', 'Prompt List Actions']);
+        expect([...header.querySelectorAll('button')].map(node => node.getAttribute('aria-label'))).toEqual(['Search Prompts', 'Add Prompt', 'Sort', 'Prompt List Actions']);
         const box = column.querySelector('.sb-prompt-order .sb-prompt-box');
         expect(box.classList.contains('ds-entity-list')).toBe(true);
         const row = box.querySelector('[data-prompt-id="first"]');
@@ -607,7 +607,7 @@ describe('Prompt list sort', () => {
         counts = { main: 10, first: 30, zeta: 20, spare: 5 };
     }
     const ids = (column, group = 'sb-prompt-order') => [...column.querySelectorAll(`.${group} .sb-prompt-row`)].map(row => row.dataset.promptId);
-    const sortButton = column => column.querySelector('.sb-prompt-search-field .sb-prompt-sort-button');
+    const sortButton = column => column.querySelector('.sb-prompt-list-header .sb-prompt-sort-button');
 
     function chooseSort(column, label) {
         sortButton(column).click();
@@ -620,13 +620,13 @@ describe('Prompt list sort', () => {
         return openActionMenu.mock.calls.at(-1)[0].sections.flatMap(section => section.items.map(item => item.label));
     }
 
-    test('ends the search bar, with the list header keeping its three buttons', async () => {
+    test('sits before the header menu, apart from the search field', async () => {
         const column = await mountEditor();
         const field = column.querySelector('.sb-prompt-search-field');
         expect(field.classList.contains('sb-list-search-bar')).toBe(true);
         expect(field.firstElementChild.classList.contains('sb-search-entry')).toBe(true);
-        expect(field.lastElementChild).toBe(sortButton(column));
-        expect(column.querySelector('.sb-prompt-list-header .sb-prompt-sort-button')).toBeNull();
+        expect(field.children).toHaveLength(1);
+        expect(sortButton(column).nextElementSibling.dataset.actionId).toBe('more');
         const sort = sortButton(column);
         expect([sort.title, sort.getAttribute('aria-label'), sort.getAttribute('aria-haspopup'), sort.getAttribute('aria-pressed')]).toEqual(['Sort', 'Sort', 'menu', 'false']);
         expect(column.querySelector('button[aria-label="Search Prompts"]').getAttribute('aria-pressed')).toBe('false');

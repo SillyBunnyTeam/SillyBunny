@@ -630,18 +630,20 @@ describe('shared Characters/Groups list', () => {
         expect(create).toHaveBeenCalledTimes(1);
         button('sort').click();
         const sortItems = menu.sections[0].items;
-        expect(menu.sections[0].title).toBeUndefined();
-        expect(menu.title).toBe('Sort');
+        expect(menu.sections.map(section => section.title)).toEqual(['Sort']);
+        expect(menu.title).toBe('View Options');
         const checkedSortItems = sortItems.filter(item => item.checked);
         expect(checkedSortItems).toHaveLength(1);
         expect(checkedSortItems[0].label).toBe('Name (A-Z)');
         expect(checkedSortItems[0].kind).toBe('radio');
         expect(checkedSortItems[0].icon).not.toContain('fa-check');
         expect(action('Name (A-Z)').checked).toBe(true);
-        expect(action('Grid').checked).toBe(false);
-        action('Grid').onSelect();
+        expect(action('Grid')).toBeUndefined();
+        expect(button('view').title).toBe('Grid View');
+        button('view').click();
         await settle();
         expect(document.body.classList.contains('charListGrid')).toBe(true);
+        expect(button('view').title).toBe('List View');
         const header = document.querySelector('.sb-list-header');
         header.style.padding = '8px';
         header.style.columnGap = '4px';
@@ -650,6 +652,8 @@ describe('shared Characters/Groups list', () => {
         const widths = new Map([...header.querySelectorAll('button')].map(button => [button, 44]));
         widths.set(titles, 96);
         widths.set(extensions, 40);
+        const split = button('sort').parentElement;
+        widths.set(split, 88);
         [...header.children].forEach(child => {
             const width = widths.get(child) ?? 0;
             jest.spyOn(child, 'getBoundingClientRect').mockReturnValue({ width });
@@ -658,11 +662,14 @@ describe('shared Characters/Groups list', () => {
             { target: header, contentRect: { width: available - 16 } },
             ...[...widths].map(([target, width]) => ({ target, contentRect: { width } })),
         ]);
-        measure(375);
+        measure(450);
+        expect(split.hidden).toBe(false);
+        measure(310);
+        expect(split.hidden).toBe(true);
         expect(button('search').hidden).toBe(false);
-        measure(320);
-        expect(button('search').hidden).toBe(false);
-        measure(270);
+        measure(280);
+        expect(button('search').hidden).toBe(true);
+        measure(240);
         expect(button('search').hidden).toBe(true);
         expect(button('new').hidden).toBe(false);
         const openFolderManager = jest.fn();
@@ -676,19 +683,30 @@ describe('shared Characters/Groups list', () => {
         expect(openFolderManager).toHaveBeenCalledWith('characters');
         expect(action('Sort')).toBeUndefined();
         expect(action('Search')).toBeDefined();
+        const viewOptions = action('View Options');
+        // The action menu closes before it calls onSelect, so the same trigger can open the next menu.
+        menu = null;
+        viewOptions.onSelect();
+        await settle();
+        expect(menu.sections.map(section => section.title)).toEqual(['View', 'Sort']);
+        expect(action('Grid').checked).toBe(true);
+        action('List').onSelect();
+        await settle();
+        expect(power_user.charListGrid).toBe(false);
         measure(375);
         expect(button('search').hidden).toBe(false);
-        widths.set(extensions, 120);
-        measure(375);
+        widths.set(extensions, 220);
+        measure(450);
         expect(button('search').hidden).toBe(true);
     });
 
-    test('the sort button ends the search bar and shows a non-default sort or grid, and the Search toggle shows only whether the search field is shown', async () => {
+    test('the header arrow shows a non-default sort, the main icon names the next view and Search shows the field state', async () => {
         await mount();
         const field = document.querySelector('.sb-character-list__search');
         const sort = button('sort');
-        expect(field.lastElementChild).toBe(sort);
-        expect(document.querySelector('.sb-list-header').contains(sort)).toBe(false);
+        expect(field.contains(sort)).toBe(false);
+        expect(document.querySelector('.sb-list-header').contains(sort)).toBe(true);
+        expect(sort.getAttribute('aria-label')).toBe('View Options');
         expect(sort.getAttribute('aria-haspopup')).toBe('menu');
         expect([sort.getAttribute('aria-pressed'), button('search').getAttribute('aria-pressed')]).toEqual(['false', 'false']);
         sorts.characters = { field: 'create_date', order: 'desc' };
@@ -697,7 +715,9 @@ describe('shared Characters/Groups list', () => {
         sorts.characters = { field: 'name', order: 'asc' };
         power_user.charListGrid = true;
         await mounted.render(model);
-        expect(sort.getAttribute('aria-pressed')).toBe('true');
+        expect(sort.getAttribute('aria-pressed')).toBe('false');
+        expect(button('view').getAttribute('aria-label')).toBe('List View');
+        expect(button('view').querySelector('.fa-list')).not.toBeNull();
         button('search').click();
         expect(button('search').getAttribute('aria-pressed')).toBe('true');
         button('search').click();

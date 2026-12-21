@@ -378,7 +378,7 @@ inEngines(() => {
         await expect(loading).toHaveCount(0);
     });
 
-    test('the View menu offers nine sorts and each one reorders the list', async ({ page }) => {
+    test('the Sort menu offers nine sorts and each one reorders the list', async ({ page }) => {
         const names = [
             ['b-middle', { mtime: 2_000, size: '20 KB', count: 20 }],
             ['a-first', { mtime: 3_000, size: '10 KB', count: 30 }],
@@ -399,6 +399,7 @@ inEngines(() => {
             owner: ['a-first', 'b-middle', 'c-last'],
         };
         const view = page.locator('.sbca-dialog .sbca-view-button:visible').first();
+        await expect(view).toHaveAccessibleName('Sort');
         await view.click();
         const radios = page.getByRole('menuitemradio');
         await expect(radios).toHaveCount(9);
@@ -410,6 +411,7 @@ inEngines(() => {
             await view.click();
             await page.getByRole('menuitemradio').nth(index).click();
             await expect(filenames(page), `sort ${key}`).toHaveText(order);
+            await expect(view).toHaveAttribute('aria-pressed', String(key !== 'recent'));
             index += 1;
         }
         await view.click();

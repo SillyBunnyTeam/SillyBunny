@@ -2,6 +2,7 @@ import { t, translate } from './i18n.js';
 import { createEntityRow, entityKey } from './sillybunny-editor/entity-row.js';
 import { reconcileRows, bindListKeyboard, bindSortable } from './sillybunny-editor/list-rows.js';
 import { bindListFocus } from './sillybunny-editor/list-focus.js';
+import { foldedHeaderItems, watchHeaderButton } from './sillybunny-editor/list-header.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { openPicker } from './sillybunny-editor/picker.js';
 import { openDialog, createIconButton } from './sillybunny-editor/dialog.js';
@@ -12,7 +13,7 @@ import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=02c594acd6', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=1a371fadff', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-tag-manager.css?v=ecb20f3d9e', id: 'deferred-tag-manager-css' },
 ];
@@ -199,8 +200,10 @@ export function createTagManager(adapter) {
     const selectionBar = element('div', 'sb-tag-manager__selection-bar');
     const sortButton = createIconButton(t`Sort`, 'arrow-down-wide-short', 'sb-header-icon-button sb-tag-manager__sort');
     sortButton.setAttribute('aria-haspopup', 'menu');
+    sortButton.setAttribute('aria-expanded', 'false');
     sortButton.setAttribute('aria-pressed', 'false');
-    sortButton.addEventListener('click', () => openMenu(sortButton, sortSections(), t`Sort`));
+    const openSort = trigger => openMenu(trigger, sortSections(), t`Sort`);
+    sortButton.addEventListener('click', () => openSort(sortButton));
     const restoreInput = element('input');
     restoreInput.type = 'file';
     restoreInput.id = 'tag_view_restore_input';
@@ -280,7 +283,7 @@ export function createTagManager(adapter) {
 
     function headerSections(trigger) {
         return [
-            { items: [item(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !getState().tags.length })] },
+            { items: [...foldedHeaderItems(sortButton, trigger, openSort), item(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !getState().tags.length })] },
             { items: [item(t`Backup`, 'file-export', actions.backup), item(t`Restore`, 'file-import', actions.restore), item(t`Prune`, 'scissors', actions.prune)] },
         ];
     }
@@ -292,11 +295,9 @@ export function createTagManager(adapter) {
         ].map(([mode, label]) => item(label, 'arrow-down-wide-short', () => mutate(() => settings.tag_sort_mode = mode), { kind: 'radio', checked: settings.tag_sort_mode === mode })) }];
     }
 
-    /** The Search toggle and the sort button show that the list is not in its manual order. */
     function syncSortState() {
         const altered = getState().settings.tag_sort_mode !== 'manual';
-        sortButton?.setAttribute('aria-pressed', String(altered));
-        frame?.searchToggle?.setAttribute('aria-pressed', String(altered));
+        sortButton.setAttribute('aria-pressed', String(altered));
     }
 
     const existingSelected = (keys = selection.selectedKeys) => {
@@ -742,7 +743,7 @@ export function createTagManager(adapter) {
                 title: t`Tag Management`,
                 className: 'sb-tag-manager',
                 content,
-                search: { placeholder: t`Search…`, label: t`Search`, collapsed: true, escapeClearsFirst: true, closeEmptyOnBlur: true, typeToSearchSelector: '.tag_view_item', debounce: 300, controls: [sortButton], onChange: () => refresh() },
+                search: { placeholder: t`Search…`, label: t`Search`, collapsed: true, escapeClearsFirst: true, closeEmptyOnBlur: true, typeToSearchSelector: '.tag_view_item', debounce: 300, onChange: () => refresh() },
                 // A pending invalid rename blocks the menus as it blocks closing.
                 menu: trigger => (canClose() ? headerSections(trigger) : []),
                 menuLabel: t`Tag Management`,
@@ -775,7 +776,10 @@ export function createTagManager(adapter) {
                 if (event.key === 'Enter') event.stopPropagation();
             });
             addButton = add;
-            frame.header.querySelector('.sb-dialog__header-end').prepend(add);
+            frame.searchToggle.setAttribute('aria-pressed', String(frame.search.isOpen));
+            frame.menuButton.before(add, sortButton);
+            const stopFit = watchHeaderButton(frame.header, sortButton, [add, frame.headerStart, frame.menuButton, frame.closeButton].filter(Boolean), 84);
+            frame.closed.then(stopFit);
             frame.closed.then(dispose);
             lastView = null;
             refresh();

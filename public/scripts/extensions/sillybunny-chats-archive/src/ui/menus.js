@@ -1,5 +1,6 @@
 import { closeActionMenu, openActionMenu, openPopover } from '../../../../sillybunny-action-menu.js';
 import { createIconButton } from '../../../../sillybunny-editor/dialog.js';
+import { foldedHeaderItems, watchHeaderButton } from '../../../../sillybunny-editor/list-header.js';
 import { t } from '../../../../i18n.js';
 import { stopBusyTask } from './busy.js';
 import { SORT_KEYS } from './constants.js';
@@ -25,15 +26,12 @@ function sortLabel(ctx, key) {
     }
 }
 
-function createViewButton(ctx, state, ui) {
-    const control = createIconButton(t`View`, 'arrow-down-wide-short', 'sbca-view-button');
-    control.setAttribute('aria-haspopup', 'menu');
-    control.addEventListener('click', () => openActionMenu({
-        trigger: control,
-        title: t`View`,
+function openSortMenu(ctx, state, ui, trigger) {
+    openActionMenu({
+        trigger,
+        title: t`Sort`,
         bounds: ui.dialog.surface,
         sections: [{
-            title: t`Sort`,
             items: SORT_KEYS.map(key => ({
                 label: sortLabel(ctx, key),
                 kind: 'radio',
@@ -41,12 +39,20 @@ function createViewButton(ctx, state, ui) {
                 onSelect: () => commitModel(ctx, state, ui, { ...state.model, sort: key }),
             })),
         }],
-    }));
-    return control;
+    });
 }
 
 export function addViewControls(ctx, state, ui, handle) {
-    handle.headerEnd.prepend(createViewButton(ctx, state, ui), createFilterButton(ctx, state, ui));
+    const control = createIconButton(t`Sort`, 'arrow-down-wide-short', 'sb-header-icon-button sbca-view-button');
+    control.setAttribute('aria-haspopup', 'menu');
+    control.setAttribute('aria-pressed', String(state.model.sort !== 'recent'));
+    control.setAttribute('aria-expanded', 'false');
+    control.addEventListener('click', () => openSortMenu(ctx, state, ui, control));
+    const filter = createFilterButton(ctx, state, ui);
+    handle.menuButton.before(filter, control);
+    ui.sortButton = control;
+    const stopFit = watchHeaderButton(handle.header, control, [filter, handle.headerStart, handle.menuButton, handle.closeButton].filter(Boolean), 84);
+    handle.closed.then(stopFit);
     syncFilterButtons(state, ui);
 }
 
@@ -101,6 +107,7 @@ function openOrganizationPage(ctx, state, ui) {
 
 /** Sections for the frame's menu button; rebuilt on each open so Refresh and Find orphaned files show their current state. */
 export function archiveMenuSections(ctx, state, ui, trigger) {
+    const sort = trigger.parentElement.querySelector('.sbca-view-button');
     const loading = Boolean(state.listAbort);
     const scanning = Boolean(state.scanAbort);
     const scanLabel = scanning
@@ -135,7 +142,7 @@ export function archiveMenuSections(ctx, state, ui, trigger) {
             }],
         },
         {
-            items: [{
+            items: [...foldedHeaderItems(sort, trigger, anchor => openSortMenu(ctx, state, ui, anchor)), {
                 label: tr(ctx, 'Select Chats'),
                 icon: 'fa-solid fa-check-double',
                 onSelect: () => ui.selection.enter(null, trigger),

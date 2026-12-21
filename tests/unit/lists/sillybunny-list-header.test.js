@@ -2,7 +2,7 @@
 /* eslint-disable playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 
-const { createListHeader } = await import('../../../public/scripts/sillybunny-editor/list-header.js');
+const { createListHeader, foldedHeaderItems, watchHeaderButton } = await import('../../../public/scripts/sillybunny-editor/list-header.js');
 
 beforeEach(() => {
     document.body.replaceChildren();
@@ -17,6 +17,64 @@ function actions() {
 }
 
 describe('createListHeader', () => {
+    test('a split button has two separate actions and focus stops, and folds as one', () => {
+        const controls = actions();
+        const main = { id: 'view', label: 'Grid View', icon: 'table-cells-large', onActivate: jest.fn() };
+        controls[1].main = main;
+        const header = createListHeader({ title: 'Characters', actions: controls });
+        const view = header.button('view');
+        const arrow = header.button('sort');
+        const split = arrow.parentElement;
+        expect([...split.children]).toEqual([view, arrow]);
+        expect([view.tabIndex, arrow.tabIndex]).toEqual([0, 0]);
+        expect(arrow.getAttribute('aria-haspopup')).toBe('menu');
+        expect(arrow.getAttribute('aria-expanded')).toBe('false');
+        view.click();
+        expect(main.onActivate).toHaveBeenCalledWith(view);
+        expect(controls[1].onActivate).not.toHaveBeenCalled();
+        arrow.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+        expect(controls[1].onActivate).toHaveBeenCalledWith(arrow);
+        header.setOverflowed(['sort']);
+        expect(split.hidden).toBe(true);
+        header.setOverflowed([]);
+        expect(split.hidden).toBe(false);
+        header.destroy();
+        arrow.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+        expect(controls[1].onActivate).toHaveBeenCalledTimes(1);
+    });
+
+    test('a narrow header offers the same menu on More until the button fits again', () => {
+        const header = createListHeader({ title: 'List', actions: actions() });
+        const sort = header.button('sort');
+        const more = header.button('more');
+        const open = jest.fn();
+        const previous = window.ResizeObserver;
+        let measure;
+        const disconnect = jest.fn();
+        window.ResizeObserver = class {
+            constructor(callback) { measure = callback; }
+            observe() {}
+            disconnect = disconnect;
+        };
+        try {
+            const stop = watchHeaderButton(header.element, sort, [more, header.button('search')], 90);
+            measure([more, header.button('search')].map(target => ({ target, contentRect: { width: 44 } })));
+            measure([{ target: header.element, contentRect: { width: 221 } }]);
+            expect(sort.hidden).toBe(true);
+            const [item] = foldedHeaderItems(sort, more, open);
+            expect(item.label).toBe('Sort');
+            item.onSelect();
+            expect(open).toHaveBeenCalledWith(more);
+            measure([{ target: header.element, contentRect: { width: 222 } }]);
+            expect(sort.hidden).toBe(false);
+            expect(foldedHeaderItems(sort, more, open)).toEqual([]);
+            stop();
+            expect(disconnect).toHaveBeenCalled();
+        } finally {
+            window.ResizeObserver = previous;
+        }
+    });
+
     test('titleBadges follow the title on its own row and leave the subtitle under both', () => {
         const badge = document.createElement('span');
         badge.hidden = true;

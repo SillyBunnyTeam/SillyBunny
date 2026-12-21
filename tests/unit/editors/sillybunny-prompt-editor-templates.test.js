@@ -155,7 +155,7 @@ describe('Text Completion template list', () => {
     test('has no sort control, and a sort saved for the prompts does not press Search or reorder the groups', async () => {
         accountItems.set('PromptList_SortOrder', 'name-desc');
         const column = await mountEditor();
-        expect(column.querySelector('.sb-prompt-search-field .sb-prompt-sort-button').hidden).toBe(true);
+        expect(column.querySelector('.sb-prompt-list-header .sb-prompt-sort-button').hidden).toBe(true);
         expect(column.querySelector('button[aria-label="Search Prompts"]').getAttribute('aria-pressed')).toBe('false');
         expect([...column.querySelectorAll('.sb-prompt-tc-instruct .sb-prompt-row')].map(row => row.dataset.promptId)).toEqual(['tc-user', 'tc-system']);
     });

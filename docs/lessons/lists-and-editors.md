@@ -62,11 +62,11 @@
 - **Why:** `animate: false` hides the field at once, so a blur-close cannot race the restore after a view switch.
 - **Guard:** `tests/unit/lists/sillybunny-list-search-callers.test.js` (each list that sets `closeEmptyOnBlur` writes no `hidden` on its field after it creates the search), `tests/unit/lists/sillybunny-list-search.test.js` (`open and close can restore the field without moving the focus or playing motion`)
 
-## A filter in a list's search bar
+## List header controls and the search lifetime
 
-- **Rule:** A filter in a list's search bar goes to `createListSearch` as `filters: { active, reset }`. A sort or view is not a filter and stays.
-- **Why:** Otherwise the filter outlives the search with no visible sign, because the bar that shows it is hidden, and a press outside closes the bar over it.
-- **Guard:** `tests/unit/lists/sillybunny-list-search.test.js` (`filters`), `tests/support/helpers/list-search-dismiss.js` (the filter steps, run by the World Info and Agents specs)
+- **Rule:** Put Sort, View Options and Filter in the list header. Pass search filters to `createListSearch` as `filters: { active, reset }` and open the field without focus when a filter becomes active. A sort or view stays when search ends.
+- **Why:** A press on the header closes an empty search, so a filter picked from its menu could otherwise leave a closed search filtering rows.
+- **Guard:** `tests/unit/lists/sillybunny-list-header.test.js`, `tests/support/helpers/list-search-dismiss.js` (World Info and Agents filter steps), `tests/e2e/lists/character-list.e2e.js`
 
 ## A filter reset that ends a search inside a click
 

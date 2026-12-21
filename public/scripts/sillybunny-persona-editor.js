@@ -13,6 +13,7 @@ import { isPickerOpen } from './sillybunny-editor/picker.js';
 import { createListEditor, LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET } from './sillybunny-editor/list-shell.js';
 import { reconcileRows, rowEntry, bindListKeyboard } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
+import { foldedHeaderItems, watchHeaderButton } from './sillybunny-editor/list-header.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
@@ -175,16 +176,16 @@ export function mountPersonaEditor(container) {
         control.setAttribute('aria-expanded', 'false');
     }
     for (const control of [searchButton, sortButton]) control.setAttribute('aria-pressed', 'false');
-    listHeader.append(titles, spacer, searchButton, newButton, listMenu);
+    listHeader.append(titles, spacer, searchButton, newButton, sortButton, listMenu);
+    const stopFit = watchHeaderButton(listHeader, sortButton, [searchButton, newButton, listMenu], 90);
 
     const searchEntry = createSearchEntry({
         clearLabel: t`Clear Entry`,
         variant: 'bar', className: 'sb-persona-search-entry', inputClassName: 'sb-persona-search',
         placeholder: t`Search…`, label: t`Search`, clearOnEscape: false,
     });
-    // The sort button ends the search bar, so the header keeps its other buttons and the title keeps its room.
     const searchField = element('div', 'sb-persona-search-field sb-list-search-bar');
-    searchField.append(searchEntry.element, sortButton);
+    searchField.append(searchEntry.element);
     const searchInput = searchEntry.input;
     searchField.hidden = true;
     const listBody = element('div', 'sb-persona-list-body');
@@ -251,7 +252,7 @@ export function mountPersonaEditor(container) {
 
     function openListMenu(trigger) {
         menu(trigger, t`Persona Management`, [
-            [menuItem(t`Global Settings`, 'gear', () => shell.selectedKey === 'settings' ? shell.deselectItem() : shell.selectItem({ kind: 'settings' }))],
+            [...foldedHeaderItems(sortButton, trigger, openSortMenu), menuItem(t`Global Settings`, 'gear', () => shell.selectedKey === 'settings' ? shell.deselectItem() : shell.selectItem({ kind: 'settings' }))],
             [menuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), false, bulkBusy || !allIds.length)],
             [menuItem(t`Manage Folders`, 'folder', openFolderManager)],
             [menuItem(t`Backup`, 'file-export', () => clickTransport('#personas_backup')), menuItem(t`Restore`, 'file-import', () => clickTransport('#personas_restore'))],
@@ -770,6 +771,7 @@ export function mountPersonaEditor(container) {
             setPersonaEditorAdapter(null);
             unregister();
             subscriptions.forEach(dispose => dispose());
+            stopFit();
             shell.root.removeEventListener('keydown', onEscape);
             unbindRows();
             selection.destroy();

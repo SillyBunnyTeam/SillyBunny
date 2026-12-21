@@ -137,13 +137,8 @@ inEngines(() => {
         return page.locator('#sb-action-menu:visible').last();
     }
 
-    /** The sort button ends the search bar, so the bar opens first. */
     async function sortMenu(page) {
-    // A press outside the bar closes an empty search, so a bar that is closing is waited out before it is opened again.
-        const field = manager(page).locator('.sb-dialog__search');
-        await expect(field).not.toHaveAttribute('data-state', 'closing');
-        if (await field.getAttribute('data-state') !== 'open') await manager(page).locator('.sb-dialog__search-toggle').click();
-        await manager(page).locator('.sb-tag-manager__sort').click();
+        await manager(page).locator('.sb-dialog__header .sb-tag-manager__sort').click();
         return page.locator('#sb-action-menu:visible').last();
     }
 
@@ -539,7 +534,7 @@ inEngines(() => {
                         reveal: () => manager(page).locator('.sb-dialog__search-toggle').click(),
                         field,
                         input: field.locator('.sb-dialog__search-input'),
-                        sort: field.locator('.sb-tag-manager__sort'),
+                        sort: manager(page).locator('.sb-tag-manager__sort'),
                         chooseSort: () => page.getByRole('menuitemradio', { name: 'Alphabetical (A-Z)', exact: true }).click(),
                         outside: manager(page).locator('.sb-dialog__titles'),
                         focusable: manager(page).locator('.sb-dialog__menu'),

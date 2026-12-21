@@ -1212,21 +1212,7 @@ body.reduced-motion :is(.ica--tpanel, .ica--companion-card) .fa-spin {
 }
 
 .ica-agents-search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
     flex: none;
-    margin: 8px;
-}
-
-/* The entry takes the height of the filter button beside it when that is taller. */
-.ica-agents-search > .sb-search-entry[data-variant='bar'] {
-    flex: 1;
-    align-self: stretch;
-    min-width: 0;
-    height: auto;
-    min-height: var(--sb-search-entry-height);
-    margin: 0;
 }
 
 /* Row boxes match the prompt editor's `.sb-prompt-box` (libadwaita card fill). */

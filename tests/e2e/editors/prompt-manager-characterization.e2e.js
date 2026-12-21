@@ -1079,11 +1079,10 @@ test.describe('Prompt Manager characterization', () => {
         const storedOrder = await ui.visibleOrder();
         const names = () => page.locator(`${ROW_SELECTOR}:not([data-prompt-id="sillybunnyRuntimeAgents"]) .sb-prompt-row-name`).allTextContents();
         const chooseSort = async label => {
-            await page.locator('.sb-prompt-search-field .sb-prompt-sort-button').click();
+            await page.locator('.sb-prompt-list-header .sb-prompt-sort-button').click();
             await page.getByRole('menuitemradio', { name: label, exact: true }).click();
         };
         const sortable = () => page.evaluate(() => window.$('.sb-prompt-order .sb-prompt-box').sortable('option', 'disabled'));
-        await page.getByRole('button', { name: 'Search Prompts', exact: true }).click();
         await expect(page.getByRole('button', { name: 'Sort', exact: true })).toHaveAttribute('aria-pressed', 'false');
         expect(await sortable()).toBe(false);
 
@@ -1098,7 +1097,7 @@ test.describe('Prompt Manager characterization', () => {
         expect([...await ui.visibleOrder()].sort()).toEqual([...storedOrder].sort());
         expect(await page.locator(ROW_SELECTOR).last().evaluate(row => row.dataset.promptId)).toBe('sillybunnyRuntimeAgents');
         await expect(page.getByRole('button', { name: 'Sort', exact: true })).toHaveAttribute('aria-pressed', 'true');
-        await expect(page.getByRole('button', { name: 'Search Prompts', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByRole('button', { name: 'Search Prompts', exact: true })).toHaveAttribute('aria-pressed', 'false');
         await expect(ui.row('sbFixtureRelative').locator('.sb-prompt-grip')).toHaveAttribute('aria-disabled', 'true');
         expect(await sortable()).toBe(true);
         await ui.row('sbFixtureRelative').locator('.sb-prompt-row-menu').click();
@@ -1114,9 +1113,7 @@ test.describe('Prompt Manager characterization', () => {
         expect((await readLiveOai(page)).prompt_order).toEqual(baseline.prompt_order);
         expect(store.settingsSaves.every(save => JSON.stringify(orderFor(save.oai_settings, GLOBAL_ORDER_ID)) === JSON.stringify(orderFor(baseline, GLOBAL_ORDER_ID)))).toBe(true);
 
-        // The press on the row menu closed the empty search bar, and the sort button is in it.
         await expect(page.locator('.sb-prompt-search-field')).toBeHidden();
-        await page.getByRole('button', { name: 'Search Prompts', exact: true }).click();
         await chooseSort('Tokens ↘');
         await expect.poll(async () => {
             const counts = await page.locator(`${ROW_SELECTOR} .sb-prompt-token`).allTextContents();
@@ -1145,7 +1142,7 @@ test.describe('Prompt Manager characterization', () => {
                 reveal: () => page.getByRole('button', { name: 'Search Prompts', exact: true }).click(),
                 field,
                 input: page.getByRole('searchbox', { name: 'Search Prompts', exact: true }),
-                sort: field.locator('.sb-prompt-sort-button'),
+                sort: page.locator('.sb-prompt-sort-button'),
                 chooseSort: () => page.getByRole('menuitemradio', { name: 'Title Z-A', exact: true }).click(),
                 outside: page.locator('.sb-prompt-list-header'),
                 focusable: page.getByRole('button', { name: 'Prompt List Actions', exact: true }),

@@ -24,7 +24,7 @@ export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=02c594acd6', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=1a371fadff', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-character-list.css?v=fcfbdb1d85', id: 'deferred-character-list-css' },
 ]);
@@ -643,18 +643,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
     const searchInput = document.getElementById('character_search_bar');
     if (!(searchInput instanceof HTMLInputElement)) throw new Error('Character search input is missing.');
     searchEntry.append(icon('magnifying-glass'), searchInput);
-    // The sort button ends the search bar, as the other list editors' sort and filter buttons do.
-    const sortButton = node('button', 'sb-list-header__button sb-header-icon-button sb-character-list__sort');
-    sortButton.type = 'button';
-    sortButton.dataset.actionId = 'sort';
-    sortButton.title = t`Sort`;
-    sortButton.setAttribute('aria-label', t`Sort`);
-    sortButton.setAttribute('aria-haspopup', 'menu');
-    sortButton.setAttribute('aria-expanded', 'false');
-    sortButton.setAttribute('aria-pressed', 'false');
-    sortButton.append(icon('arrow-down-wide-short'));
-    sortButton.addEventListener('click', () => openSortMenu(sortButton));
-    searchField.append(searchEntry, sortButton);
+    searchField.append(searchEntry);
     searchInput.setAttribute('aria-label', t`Search`);
     const filters = document.querySelector('#rm_characters_block #charListFixedTop > .rm_tag_controls');
     if (!(filters instanceof HTMLElement)) throw new Error('Character list filters are missing.');
@@ -1270,35 +1259,38 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             .map(option => ({ field: option.dataset.field, order: option.dataset.order, rule: option.dataset.rule, label: option.textContent.trim() }));
     }
 
-    function openSortMenu(trigger) {
+    function openSortMenu(trigger, folded = false) {
         const current = dataModules.state.getListSort?.(state.view) ?? {};
         const sortItems = currentSortOptions().map(option => makeMenuItem(option.label || option.i18nKey || t`Sort`, 'arrow-down-wide-short', () => dataModules.state.setListSort?.(state.view, option), {
             kind: 'radio',
             checked: option.field === current.field && option.order === current.order && (option.rule ?? null) === (current.rule ?? null),
         }));
-        const viewItems = [
-            ['list', t`List`],
-            ['grid', t`Grid`],
-        ].map(([value, label]) => makeMenuItem(label, 'list', () => {
-            if (Boolean(power_user.charListGrid) !== (value === 'grid')) clickTransport('#charListGridToggle');
-        }, {
-            kind: 'radio',
-            checked: power_user.charListGrid === (value === 'grid'),
-        }));
-        menu(trigger, t`Sort`, [{ items: sortItems }, { title: t`View`, items: viewItems }]);
+        const sections = [{ title: t`Sort`, items: sortItems }];
+        if (folded) {
+            const items = [[false, t`List`], [true, t`Grid`]].map(([grid, label]) => makeMenuItem(label, grid ? 'table-cells-large' : 'list', () => {
+                if (Boolean(power_user.charListGrid) !== grid) clickTransport('#charListGridToggle');
+            }, { kind: 'radio', checked: Boolean(power_user.charListGrid) === grid }));
+            sections.unshift({ title: t`View`, items });
+        }
+        menu(trigger, t`View Options`, sections);
     }
 
-    /** The sort button shows that the list is not in its default order or view. */
     function syncSortState() {
         const sort = dataModules.state.getListSort?.(state.view) ?? {};
-        const altered = sort.field !== 'name' || sort.order !== 'asc' || (sort.rule ?? null) !== null || Boolean(power_user.charListGrid);
-        sortButton.setAttribute('aria-pressed', String(altered));
+        const altered = sort.field !== 'name' || sort.order !== 'asc' || (sort.rule ?? null) !== null;
+        header.button('sort').setAttribute('aria-pressed', String(altered));
+        const view = header.button('view');
+        const label = power_user.charListGrid ? t`List View` : t`Grid View`;
+        view.title = label;
+        view.setAttribute('aria-label', label);
+        view.firstElementChild.className = power_user.charListGrid ? 'fa-solid fa-list' : 'fa-solid fa-table-cells-large';
     }
 
     function openListMenu(trigger) {
         const filter = selector => document.querySelector(`#rm_characters_block ${selector}`);
         const sections = [];
         if (overflowed.has('search')) sections.push({ items: [makeMenuItem(t`Search`, 'magnifying-glass', () => search.toggle())] });
+        if (overflowed.has('sort')) sections.push({ items: [makeMenuItem(t`View Options`, 'arrow-down-wide-short', () => openSortMenu(trigger, true))] });
         sections.push({ items: [makeMenuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !state.selectableKeys.length })] });
         sections.push({ items: [
             makeMenuItem(t`Manage Tags`, 'tags', () => filter('.manageTags')?.click()),
@@ -1368,14 +1360,18 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 globalThis.SillyBunnyCharactersNavigation?.recordCreateOrigin?.(state.view);
                 clickTransport(state.view === 'groups' ? '#rm_button_group_chats' : '#rm_button_create');
             } },
+            {
+                id: 'sort', label: t`View Options`, icon: 'caret-down', menu: true, toggle: true, className: 'sb-character-list__sort',
+                onActivate: openSortMenu, overflowPriority: 1,
+                main: { id: 'view', label: t`Grid View`, icon: 'table-cells-large', onActivate: () => clickTransport('#charListGridToggle') },
+            },
             { id: 'more', label: t`More…`, icon: 'ellipsis-vertical', menu: true, onActivate: openListMenu },
         ];
         header = createListHeader({ title: t`Characters`, actions, className: 'sb-character-list__header' });
         extensionSlot = document.getElementById('rm_buttons_container');
         if (extensionSlot) {
             extensionSlot.classList.add('sb-character-list__extension-slot');
-            // The header ends on its menu button, as every list header does.
-            header.element.insertBefore(extensionSlot, header.button('more'));
+            header.element.insertBefore(extensionSlot, header.button('sort').parentElement);
         }
         return header.element;
     }
@@ -1611,7 +1607,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         const wanted = [];
         for (const button of candidates) {
             if (required <= headerWidth) break;
-            wanted.push(button.dataset.actionId);
+            wanted.push(button.dataset.overflowId);
             required -= (headerWidths.get(button) ?? 0) + headerGap;
         }
         overflowed = new Set(wanted);

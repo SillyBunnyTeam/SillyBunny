@@ -2,6 +2,7 @@ import { t } from '../../i18n.js';
 import { openActionMenu } from '../../sillybunny-action-menu.js';
 import { bindListFocus } from '../list-focus.js';
 import { createListSearch } from '../list-search.js';
+import { watchHeaderButton } from '../list-header.js';
 import { createSelectionMode } from '../selection-mode.js';
 import { createStatusPage } from '../status-page.js';
 
@@ -134,6 +135,12 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     searchToggle.addEventListener('click', toggleSearch);
 
     const sortButton = iconButton(t`Sort`, 'arrow-down-wide-short', 'sb-data-bank-sort');
+    const syncSort = () => {
+        const option = sortSelect.selectedOptions[0];
+        sortButton.setAttribute('aria-pressed', String(option?.dataset.sortField !== 'created' || option?.dataset.sortOrder !== 'desc'));
+    };
+    syncSort();
+    sortSelect.addEventListener('change', syncSort);
     sortButton.setAttribute('aria-haspopup', 'menu');
     sortButton.setAttribute('aria-expanded', 'false');
     sortButton.addEventListener('click', () => {
@@ -155,6 +162,7 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     headerEnd.append(bulkToggle);
     bulkToggle.classList.remove('menu_button', 'menu_button_icon', 'margin0');
     bulkToggle.classList.add('sb-dialog__icon-button', 'sb-header-icon-button');
+    const stopFit = watchHeaderButton(header, sortButton, [headerStart, bulkToggle, closeButton].filter(Boolean), 84);
     bulkToggle.title = t`Bulk Edit`;
     bulkToggle.setAttribute('aria-label', t`Bulk Edit`);
     bulkToggle.setAttribute('role', 'button');
@@ -279,6 +287,8 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
             search.destroy();
             searchToggle.removeEventListener('click', toggleSearch);
             searchToggle.remove();
+            sortSelect.removeEventListener('change', syncSort);
+            stopFit();
             sortButton.remove();
             searchField.remove();
             status.remove();

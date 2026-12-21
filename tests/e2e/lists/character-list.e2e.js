@@ -372,22 +372,21 @@ inEngines(() => {
     }
 
     async function openHeaderMenu(page, action) {
-        if (action === 'sort') {
-            // The Sort button ends the search bar.
-            await openSearchBar(page);
-            await list(page).locator('.sb-character-list__sort').click();
-            return;
-        }
         const button = list(page).locator(`[data-action-id="${action}"]`);
         if (await button.isVisible()) {
             await button.click();
             return;
         }
         await list(page).locator('[data-action-id="more"]').click();
-        await page.getByRole('menuitem', { name: 'Search', exact: true }).click();
+        await page.getByRole('menuitem', { name: action === 'sort' ? 'View Options' : 'Search', exact: true }).click();
     }
 
     async function chooseSortItem(page, label) {
+        const main = list(page).getByRole('button', { name: `${label} View`, exact: true });
+        if (await main.isVisible()) {
+            await main.click();
+            return;
+        }
         await openHeaderMenu(page, 'sort');
         await page.getByRole('menuitemradio', { name: label, exact: true }).click();
     }
@@ -733,7 +732,8 @@ inEngines(() => {
                     reveal: () => openHeaderMenu(page, 'search'),
                     field: list(page).locator('.sb-character-list__search'),
                     input: page.locator('#character_search_bar'),
-                    sort: list(page).locator('.sb-character-list__sort'),
+                    sort: list(page).locator('.sb-character-list__sort:visible, .sb-split-button[hidden] + [data-action-id="more"]'),
+                    openSort: () => openHeaderMenu(page, 'sort'),
                     chooseSort: () => page.getByRole('menuitemradio', { name: 'Z-A', exact: true }).click(),
                     outside: list(page).locator('.sb-character-list__header'),
                     focusable: list(page).locator('[data-action-id="more"]'),
@@ -836,8 +836,25 @@ inEngines(() => {
         });
     }
 
-    for (const width of [375, 390, 430, 768]) {
-        test(`header controls and Chat Archive fit within the list and Sort ends the search bar at ${width}px`, async ({ page }) => {
+    test('the split button has two Tab stops and opens View Options with Enter, Space and Down', async ({ page }) => {
+        await prepareList(page, { width: 1440, height: 900 });
+        const main = list(page).getByRole('button', { name: 'Grid View', exact: true });
+        const arrow = list(page).getByRole('button', { name: 'View Options', exact: true });
+        await main.focus();
+        await page.keyboard.press('Tab');
+        await expect(arrow).toBeFocused();
+        for (const key of ['Enter', 'Space', 'ArrowDown']) {
+            await arrow.press(key);
+            await expect(arrow).toHaveAttribute('aria-expanded', 'true');
+            await expect(page.getByRole('menuitemradio', { name: 'Z-A', exact: true })).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(arrow).toHaveAttribute('aria-expanded', 'false');
+            await expect(arrow).toBeFocused();
+        }
+    });
+
+    for (const width of [360, 375, 390, 430, 768]) {
+        test(`header controls and Chat Archive fit and View Options stays reachable at ${width}px`, async ({ page }) => {
             await prepareList(page, { width, height: 844 });
             const header = list(page).locator('.sb-character-list__header');
             await expect(header.locator('#sbca_drawer_button')).toBeVisible();
@@ -851,21 +868,20 @@ inEngines(() => {
                     })
                     .map(control => control.getAttribute('aria-label') || control.title);
             })).toEqual([]);
-            await expect(header.locator('[data-action-id="sort"]')).toHaveCount(0);
+            const sort = header.locator('.sb-character-list__sort');
+            const folded = !await sort.isVisible();
+            await expect(header.locator('[data-action-id="view"]')).toBeVisible({ visible: !folded });
             await header.locator('[data-action-id="more"]').click();
-            await expect(page.getByRole('menuitem', { name: 'Sort', exact: true })).toHaveCount(0);
+            await expect(page.getByRole('menuitem', { name: 'View Options', exact: true })).toHaveCount(Number(folded));
             await page.keyboard.press('Escape');
-            await openHeaderMenu(page, 'search');
-            const sort = list(page).locator('.sb-character-list__search > .sb-character-list__sort');
-            await expect(sort).toBeVisible();
-            const [bar, button] = await Promise.all([list(page).locator('.sb-character-list__search').boundingBox(), sort.boundingBox()]);
-            expect(button.x).toBeGreaterThan(bar.x);
-            expect(button.x + button.width).toBeLessThanOrEqual(bar.x + bar.width + 0.5);
+            await openHeaderMenu(page, 'sort');
+            await expect(page.getByRole('menuitemradio', { name: 'Z-A', exact: true })).toBeVisible();
+            await expect(list(page).locator('.sb-character-list__search')).toBeHidden();
         });
     }
 
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-        test(`the header ends on More, the Sort sheet has one heading and a group count sits in its subtitle at ${viewport.width}px`, async ({ page }) => {
+        test(`the header ends on More, View Options has one Sort heading and a group count sits in its subtitle at ${viewport.width}px`, async ({ page }) => {
             await prepareList(page, viewport);
             const header = list(page).locator('.sb-character-list__header');
             const rightmost = await header.evaluate(element => {
@@ -874,8 +890,10 @@ inEngines(() => {
             });
             expect(rightmost).toBe('more');
 
+            const split = await header.locator('.sb-character-list__sort').isVisible();
             await openHeaderMenu(page, 'sort');
-            await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['View']);
+            if (split) await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['Sort']);
+            else await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['View', 'Sort']);
             await page.keyboard.press('Escape');
 
             await showView(page, 'groups');

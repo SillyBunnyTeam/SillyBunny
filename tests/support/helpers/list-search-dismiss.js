@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * What a list editor's search bar does with a press or a key outside it. The bar holds a Sort (or Filter) button; it
- * closes by itself only while it is empty, and a filter in it counts as content. Each step is a test of its own, so
+ * What a list editor's search bar does with a press or a key outside it. It
+ * closes by itself only while it is empty, and a filter counts as content. Each step is a test of its own, so
  * that a test boots the list once and runs one step.
  *
  * @typedef {object} SearchDismissParts
@@ -10,14 +10,15 @@ import { expect, test } from '@playwright/test';
  * @property {() => Promise<void>} reveal Presses the header toggle that shows the search. A list with `filter` passes the toggle itself, because pressing it again ends the search.
  * @property {import('@playwright/test').Locator} field The revealed search field.
  * @property {import('@playwright/test').Locator} input
- * @property {import('@playwright/test').Locator} sort The Sort (or Filter) button inside the field.
+ * @property {import('@playwright/test').Locator} sort The header button that anchors the Sort or Filter menu.
+ * @property {() => Promise<void>} [openSort] Opens the menu when the header can fold the button into More.
  * @property {() => Promise<void>} chooseSort Picks an item in the open menu of `sort`. In a list with `filter` it is one that does not change the filter.
  * @property {import('@playwright/test').Locator} outside A target in the list, outside the field, that takes no focus when pressed.
  * @property {number} [outsideOffset=3] Distance in px of the press from the top-left corner of `outside`.
  * @property {string} [menuRole='menuitemradio'] Role of the items in the button's menu.
  * @property {import('@playwright/test').Locator} [focusable] A control outside the field that takes focus when pressed, and opens a menu.
  * @property {{ apply: () => Promise<void>, expectOn: () => Promise<void>, expectOff: () => Promise<void> }} [filter]
- *   `apply` turns a filter on through the field's own menu and leaves the menu closed; `expectOn` and `expectOff` read the
+ *   `apply` turns a filter on through the header menu and leaves the menu closed; `expectOn` and `expectOff` read the
  *   rows (they hold with the field closed).
  */
 
@@ -43,61 +44,60 @@ function helpers({ page, reveal, field, input, outside, outsideOffset = 3, menuR
 
 const SORT_STEPS = [
     {
-        title: 'picking a sort, then pressing the list, closes the empty search',
-        async run({ field, sort, chooseSort }, { menus, openSearch, pressOutside }) {
+        title: 'opening the header sort closes the empty search and picking a sort leaves it closed',
+        async run({ field, sort, openSort = () => sort.click(), chooseSort }, { menus, openSearch, pressOutside }) {
             await openSearch();
-            await sort.click();
+            await openSort();
             await expect(menus.first()).toBeVisible();
+            await expect(field).toBeHidden();
             await chooseSort();
             await expect(menus).toHaveCount(0);
-            await expect(field).toBeVisible();
             await pressOutside();
             await expect(field).toBeHidden();
         },
     },
     {
-        title: 'closing the sort menu with Escape, then pressing the list, closes the empty search',
-        async run({ page, field, sort }, { menus, openSearch, pressOutside }) {
+        title: 'Escape returns to the header sort and leaves the empty search closed',
+        async run({ page, field, sort, openSort = () => sort.click() }, { menus, openSearch, pressOutside }) {
             await openSearch();
-            await sort.click();
+            await openSort();
             await expect(menus.first()).toBeVisible();
             await page.keyboard.press('Escape');
             await expect(menus).toHaveCount(0);
-            await expect(field).toBeVisible();
+            await expect(field).toBeHidden();
             await expect(sort).toBeFocused();
             await pressOutside();
             await expect(field).toBeHidden();
         },
     },
     {
-        title: 'a press outside while the sort menu is open closes the menu only; the next one closes the search',
-        async run({ field, sort }, { menus, openSearch, pressOutside }) {
+        title: 'a press outside closes the sort menu and leaves the empty search closed',
+        async run({ field, sort, openSort = () => sort.click() }, { menus, openSearch, pressOutside }) {
             await openSearch();
-            await sort.click();
+            await openSort();
             await expect(menus.first()).toBeVisible();
             await pressOutside();
             await expect(menus).toHaveCount(0);
-            await expect(field).toBeVisible();
+            await expect(field).toBeHidden();
             await pressOutside();
             await expect(field).toBeHidden();
         },
     },
     {
-        title: 'Tab out of the empty field from its Sort button closes it',
+        title: 'Tab out of the empty field closes it without visiting Sort',
         async run({ page, field, sort }, { openSearch }) {
             await openSearch();
             await page.keyboard.press('Tab');
-            await expect(sort).toBeFocused();
-            await page.keyboard.press('Tab');
+            await expect(sort).not.toBeFocused();
             await expect(field).toBeHidden();
         },
     },
     {
         title: 'a field with a query stays open through the sort menu and a press outside',
-        async run({ field, input, sort, chooseSort }, { menus, openSearch, pressOutside }) {
+        async run({ field, input, sort, openSort = () => sort.click(), chooseSort }, { menus, openSearch, pressOutside }) {
             await openSearch();
             await input.fill('a');
-            await sort.click();
+            await openSort();
             await expect(menus.first()).toBeVisible();
             await chooseSort();
             await expect(menus).toHaveCount(0);
@@ -113,9 +113,9 @@ const SORT_STEPS = [
 
 const FOCUSABLE_STEP = {
     title: 'a press on a control outside, after the sort menu, closes the empty search',
-    async run({ field, sort, chooseSort, focusable }, { menus, popups, openSearch }) {
+    async run({ field, sort, openSort = () => sort.click(), chooseSort, focusable }, { menus, popups, openSearch }) {
         await openSearch();
-        await sort.click();
+        await openSort();
         await expect(menus.first()).toBeVisible();
         await chooseSort();
         await focusable.click();
@@ -185,7 +185,7 @@ const FILTER_STEPS = [
  * @param {string} options.label Starts every title: `${label}: ${step}`.
  * @param {(fixtures: { page: import('@playwright/test').Page, baseURL: string | undefined }) => Promise<SearchDismissParts>} options.setup Boots the page and the list, and returns the parts. The search is closed.
  * @param {boolean} [options.focusable=false] The parts carry `focusable`.
- * @param {boolean} [options.filter=false] The search bar holds a filter, and the parts carry `filter`.
+ * @param {boolean} [options.filter=false] The list has a filter, and the parts carry `filter`.
  */
 export function declareSearchDismissTests({ label, setup, focusable = false, filter = false }) {
     const steps = [...SORT_STEPS, ...(focusable ? [FOCUSABLE_STEP] : []), ...(filter ? FILTER_STEPS : [])];

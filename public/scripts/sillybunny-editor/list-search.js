@@ -22,11 +22,11 @@ import { avoidsAutoTextFocus, focusAutoTarget, focusForTyping } from './touch-fo
  * @param {boolean} [options.shortcuts=true] Enables Ctrl/Cmd+F and type-to-search inside `scope`.
  * @param {boolean} [options.escapeClearsFirst=false] Keeps an open search visible for one Escape after clearing its query.
  * @param {string} [options.typeToSearchSelector='[data-sb-list-key]'] Focus target filter for type-to-search.
- * @param {{ active: () => boolean, reset: () => void }} [options.filters] The list's filters that sit in the field. They belong to
+ * @param {{ active: () => boolean, reset: () => void }} [options.filters] The list's filters. They belong to
  *   the search: closing the field calls `reset()` to return them to their defaults (a sort is not a filter and stays), and while
  *   `active()` is true the field counts as holding a query, so a press or focus outside it does not close it.
  * @param {boolean} [options.closeEmptyOnBlur=false] Closes the open field while its query is empty and its filters are at their
- *   defaults when focus or a pointer press leaves the field as a whole. Its own controls (a sort or filter button), the header toggle, and a menu or popover opened
+ *   defaults when focus or a pointer press leaves the field as a whole. Its own controls, the header toggle, and a menu or popover opened
  *   from those controls (they carry `aria-expanded="true"` while it is open) count as inside; a press outside while such a
  *   menu is open closes the menu only. A close that a pointer press caused waits for the click to finish, so the list does
  *   not move under the pointer.
@@ -114,7 +114,7 @@ export function createListSearch({
             suspended.reopen = true;
             return;
         }
-        if (!field.hidden) {
+        if (!field.hidden && field.dataset.state !== 'closing') {
             if (focus) focusField(typing);
             return;
         }
@@ -297,7 +297,7 @@ export function createListSearch({
         pointerActive = !pointerInside && !menuOpen && !field.hidden;
         pendingClose = null;
         if (!pointerActive) return;
-        // With no blur to read (the focus sits on the Sort button, or nowhere), the press itself closes the field.
+        // With no blur to read, the press itself closes the field.
         pendingClose = restoreImmediately => closeIfEmpty(null, restoreImmediately);
         pendingIsPressOnly = true;
     };

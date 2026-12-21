@@ -1,5 +1,5 @@
 /*
- * The Backgrounds gallery's folders: the Global tab as folder sections over thumbnail grids, the search bar with Sort,
+ * The Backgrounds gallery's folders: the Global tab as folder sections over thumbnail grids, the search bar,
  * the tab row's trailing buttons, a menu for each thumbnail, and selection mode with Move to Folder and Delete.
  *
  * Folders and the file-to-folder map stay in upstream's image-metadata index and are read and written only through its
@@ -11,6 +11,7 @@ import { haptic } from './sillybunny-haptics.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { animateFolderBody, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { bindListFocus } from './sillybunny-editor/list-focus.js';
+import { foldedHeaderItems } from './sillybunny-editor/list-header.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
@@ -35,10 +36,10 @@ const LONG_PRESS_SLOP = 8;
 const TOUCH_GRACE_MS = 800;
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=02c594acd6', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=1a371fadff', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-background-gallery.css?v=7c6b571b6a', id: 'deferred-background-gallery-css' },
+    { href: 'css/sillybunny-background-gallery.css?v=ad45384d5d', id: 'deferred-background-gallery-css' },
 ];
 
 /** @type {ReturnType<typeof attachBackgroundGallery>|null} */
@@ -200,12 +201,12 @@ function openBackgroundMenu(trigger, file, { keyboard = false, point = null, tra
     });
 }
 
-function openGalleryMenu(trigger) {
+function openGalleryMenu(trigger, sortButton) {
     openActionMenu({
         trigger,
         title: t`Background`,
         sections: [
-            { items: [item(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !hooks.getImages().length })] },
+            { items: [...foldedHeaderItems(sortButton, trigger, openSortMenu), item(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !hooks.getImages().length })] },
             { items: [
                 item(t`Manage Folders`, 'folder', openManager),
                 item(t`Auto-Select`, 'wand-magic', () => document.getElementById('auto_background')?.click()),
@@ -733,15 +734,13 @@ function buildHeader() {
     });
     const sortButton = iconButton(t`Sort`, 'arrow-down-wide-short', openSortMenu, 'sb-bg-sort-button');
     sortButton.setAttribute('aria-haspopup', 'menu');
+    sortButton.setAttribute('aria-expanded', 'false');
     sortButton.setAttribute('aria-pressed', 'false');
-    const searchField = el('div', 'sb-bg-search-field sb-list-search-bar');
-    searchField.append(entry.element, sortButton);
     const sortSelect = document.getElementById('bg-sort');
     sortSelect.hidden = true;
     row2.classList.add('sb-bg-bar');
-    row2.replaceChildren(searchField, sortSelect);
+    row2.replaceChildren(entry.element, sortSelect);
 
-    // The tab row's trailing buttons: Add Background, the two zoom buttons and the menu. The scroll button leads them.
     const controls = document.querySelector('#bg_tabs .heading-controls');
     const add = document.getElementById('add_background_button_top');
     if (add) {
@@ -755,15 +754,28 @@ function buildHeader() {
     }
     const scrollTop = document.getElementById('bg-scroll-top');
     if (scrollTop) controls.prepend(scrollTop);
-    const menu = iconButton(t`Background`, 'ellipsis-vertical', openGalleryMenu, 'sb-bg-list-menu');
+    const menu = iconButton(t`Background`, 'ellipsis-vertical', trigger => openGalleryMenu(trigger, sortButton), 'sb-bg-list-menu');
     menu.setAttribute('aria-haspopup', 'menu');
-    controls.append(menu);
+    controls.append(sortButton, menu);
+    const fitSort = () => {
+        const visible = [...controls.children].filter(control => control !== sortButton && !control.hidden);
+        const gap = parseFloat(getComputedStyle(controls).gap) || 0;
+        const required = visible.reduce((sum, control) => sum + control.getBoundingClientRect().width, 0)
+            + Math.max(0, visible.length) * gap + menu.getBoundingClientRect().width;
+        sortButton.hidden = required > controls.clientWidth;
+    };
+    if (typeof ResizeObserver === 'function') {
+        const fitObserver = new ResizeObserver(fitSort);
+        fitObserver.observe(controls);
+        fitObserver.observe(sortButton);
+    }
+    fitSort();
 
     const selectionHeader = el('div', 'sb-bg-selection-header');
     header.append(selectionHeader);
     const selectionBar = el('div', 'sb-bg-selection-bar');
     drawer.append(selectionBar);
-    return { selectionHeader, selectionBar, menu };
+    return { selectionHeader, selectionBar };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -906,7 +918,7 @@ async function start() {
     hydrateBackgroundIndex({ folders: hooks.getFolderIndex().folders, imageFolderMap: hooks.getFolderIndex().imageFolderMap });
     attachBackgroundBridge(bridge);
 
-    const { selectionHeader, selectionBar, menu } = buildHeader();
+    const { selectionHeader, selectionBar } = buildHeader();
     selection = createSelectionMode({
         root: drawer, list: container, header: selectionHeader, actionBar: selectionBar,
         rowSelector: '.bg_example', getKey: row => row.getAttribute('bgfile'),
@@ -975,7 +987,6 @@ async function start() {
     }
     const syncTab = () => {
         if (selection.isActive) selection.exit();
-        menu.hidden = !isGlobalTab();
         syncScrollbar();
     };
     if (typeof globalThis.$ === 'function') globalThis.$('#bg_tabs').on('tabsactivate', syncTab);

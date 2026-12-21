@@ -64,7 +64,7 @@
 
 ## Search bar open state
 
-- **Rule:** Read the open state of a list search bar from `data-state`, not `isVisible()`. Wait for the exit animation before a toggle click (`openSearch()`, `clearSearch()` in `tests/support/helpers/surfaces/list-steps.js`). After a press outside, open the search again before the next sort.
+- **Rule:** Read the open state of a list search bar from `data-state`, not `isVisible()`. Wait for the exit animation before a toggle click (`openSearch()`, `clearSearch()` in `tests/support/helpers/surfaces/list-steps.js`). Open Sort from the header or its overflow menu without opening Search.
 - **Why:** A closing field keeps a small box, so a visible check passes and the toggle click opens it again.
 - **Guard:** `tests/support/helpers/surfaces/list-steps.js`, `tests/support/helpers/capture-page.js` (the helpers themselves)
 

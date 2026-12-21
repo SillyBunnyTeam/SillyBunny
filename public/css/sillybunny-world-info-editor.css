@@ -71,7 +71,7 @@
     display: none;
 }
 
-:is(.sb-wi-list-header, .sb-wi-search-field) .sb-list-header__button {
+.sb-wi-list-header .sb-list-header__button {
     display: inline-flex;
     align-items: center;
     justify-content: center;

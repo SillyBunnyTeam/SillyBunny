@@ -8,8 +8,54 @@
  * @property {boolean} [toggle=false]
  * @property {boolean} [pressed=false]
  * @property {number} [overflowPriority]
+ * @property {HeaderAction} [main] Main action of a split menu button. The two parts fold together.
  * @property {string} [className] Extra classes for this action's button.
  */
+
+function createSplitButton(main, dropdown, cleanups) {
+    const group = document.createElement('span');
+    group.className = 'sb-split-button';
+    group.append(main, dropdown);
+    const onKey = event => {
+        if (event.key !== 'ArrowDown' || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dropdown.click();
+    };
+    dropdown.addEventListener('keydown', onKey);
+    cleanups.push(() => dropdown.removeEventListener('keydown', onKey));
+    return group;
+}
+
+export function watchHeaderButton(bar, button, controls, titleRoom) {
+    if (typeof ResizeObserver !== 'function') return () => {};
+    const row = button.parentElement;
+    const widths = new Map();
+    let room = 0;
+    const observer = new ResizeObserver(entries => {
+        for (const entry of entries) {
+            if (entry.target === bar) room = entry.contentRect.width;
+            else widths.set(entry.target, entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width);
+        }
+        const unit = widths.get(controls[0]);
+        if (!room || !unit) return;
+        const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+        const needed = controls.reduce((sum, control) => {
+            const width = widths.get(control);
+            return width ? sum + width + gap : sum;
+        }, titleRoom + unit);
+        const folded = needed > room;
+        if (button.hidden !== folded) button.hidden = folded;
+    });
+    observer.observe(bar);
+    for (const control of controls) observer.observe(control, { box: 'border-box' });
+    return () => observer.disconnect();
+}
+
+export function foldedHeaderItems(button, trigger, open) {
+    if (!button.hidden) return [];
+    return [{ label: button.title, icon: button.querySelector('i').className, disabled: button.disabled, onSelect: () => open(trigger) }];
+}
 
 /**
  * @typedef {object} HeaderTitleButton
@@ -88,7 +134,7 @@ export function createListHeader({
     nameTitleButton();
 
     const buttons = new Map();
-    for (const action of actions) {
+    function createButton(action) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = ['sb-list-header__button', 'sb-header-icon-button', action.className].filter(Boolean).join(' ');
@@ -104,12 +150,22 @@ export function createListHeader({
             button.setAttribute('aria-expanded', 'false');
         }
         if (action.toggle) button.setAttribute('aria-pressed', String(Boolean(action.pressed)));
-        if (action.overflowPriority !== undefined) button.dataset.overflowPriority = String(action.overflowPriority);
         const onClick = () => action.onActivate(button);
         button.addEventListener('click', onClick);
         cleanups.push(() => button.removeEventListener('click', onClick));
         buttons.set(action.id, button);
-        element.append(button);
+        return button;
+    }
+    const controls = new Map();
+    for (const action of actions) {
+        const button = createButton(action);
+        const control = action.main ? createSplitButton(createButton(action.main), button, cleanups) : button;
+        if (action.overflowPriority !== undefined) {
+            control.dataset.overflowPriority = String(action.overflowPriority);
+            control.dataset.overflowId = action.id;
+        }
+        controls.set(action.id, control);
+        element.append(control);
     }
 
     return {
@@ -130,7 +186,7 @@ export function createListHeader({
         button: id => buttons.get(id) ?? null,
         setOverflowed(ids) {
             const overflowed = new Set(ids);
-            for (const [id, button] of buttons) button.hidden = overflowed.has(id);
+            for (const [id, control] of controls) control.hidden = overflowed.has(id);
         },
         destroy() {
             for (const cleanup of cleanups) cleanup();

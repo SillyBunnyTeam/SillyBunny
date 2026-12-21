@@ -86,7 +86,6 @@ first focusable body control, Cancel, Close, and finally the first focusable hea
   "Search", give the toggle and `label` a more specific name that says what is searched.
 - `input`: adopt an existing input, which is returned on close.
 - `escapeClearsFirst` and `onEscape(event)` (return `true` to take the key).
-- `controls`: the list's sort or filter buttons, placed at the end of the search bar.
 - `closeEmptyOnBlur` (off by default): close an empty search when focus or a press leaves the bar.
 - `ariaAutocomplete`, `ariaControls` and `enterKeyHint`: set `aria-autocomplete`, `aria-controls` and
   `enterkeyhint` on the search input, unless an adopted input already has them.
