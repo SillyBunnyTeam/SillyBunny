@@ -11,7 +11,6 @@
     --custom-big-chat-avatar-height: calc(var(--custom-chat-avatar-size) * var(--big-avatar-height-factor));
     --custom-big-chat-avatar-frame-width: calc(var(--custom-big-chat-avatar-width) + 8px);
     --custom-big-chat-avatar-frame-height: calc(var(--custom-big-chat-avatar-height) + 8px);
-    --customThemeColor: rgba(81, 160, 222, 1);
     --customBgColor1: rgba(255, 255, 255, 0.1);
     --customBgColor2: rgba(255, 255, 255, 0.05);
     --customMesPadding: 1em;
@@ -24,7 +23,7 @@
     --messageTextFontSize: 15px;
     --messageLineHeight: calc(var(--mainFontSize) + var(--lineSpacingDesktopLeading, .5rem));
     --messageTextLetterSpacing: inherit;
-    --customlastInContext: 1px solid var(--customThemeColor);
+    --customlastInContext: 1px solid var(--SmartThemeQuoteColor);
     --custom-EchoAvatarWidth: 22%;
     --custom-EchoAvatarHeight: 300px;
     --custom-EchoAvatarMobileWidth: 22%;
@@ -1130,7 +1129,7 @@ body.tidestyle {
 
 /* 最大上下文標記 */
 body:is(.echostyle, .whisperstyle, .hushstyle, .ripplestyle, .tidestyle) #chat .lastInContext {
-    margin-top: 15px;
+    margin-top: 12px;
     opacity: 1 !important;
     border-top: var(--customlastInContext) !important;
 }
