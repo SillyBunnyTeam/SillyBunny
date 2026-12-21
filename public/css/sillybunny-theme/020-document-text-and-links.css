@@ -100,15 +100,19 @@ a[href]:not([class], [role], [href^='#'], [href^='javascript:'])[aria-disabled='
     width: var(--sb-density-floor);
     min-width: var(--sb-density-floor);
     height: var(--sb-density-floor);
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 20%, transparent);
+    border: 0;
     border-radius: var(--sb-radius-pill);
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 82%, transparent);
-    box-shadow: 0 10px 24px color-mix(in srgb, var(--SmartThemeShadowColor) 28%, transparent);
+    background: var(--sb-osd-bg);
+    color: var(--sb-osd-ink);
+    box-shadow: none;
     opacity: 0.88;
 }
 
 .zoomed_avatar > .panelControlBar .dragClose:focus-visible {
     opacity: 1;
+    outline: 2px solid var(--sb-osd-ink);
+    outline-offset: 1px;
+    box-shadow: none;
 }
 
 /* The Close of the gallery and of the summary, group member and Quick Reply popouts keeps the same target floor (the Quick Reply sheet sets its own height). */
