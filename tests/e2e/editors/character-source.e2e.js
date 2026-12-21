@@ -34,7 +34,7 @@ test('Open Source rejects unsafe schemes and escapes source text', async ({ page
     await addCharacter(page, SOURCE);
     await openSource(page);
 
-    await expect(toastWithText(page, "This character doesn't seem to have a source.")).toBeVisible();
+    await expect(toastWithText(page, 'This character doesn\'t seem to have a source.')).toBeVisible();
     await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
     expect(await page.evaluate(() => window.__xss)).toBe(0);
     expect(await page.evaluate(() => window.__openedUrls)).toEqual([]);
