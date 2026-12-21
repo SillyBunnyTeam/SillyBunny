@@ -278,7 +278,9 @@ function getPromptingGroupTitles(prompting) {
 
 async function readBackendCategorySpacing(panel, groupSelector, expectedBetween) {
     return panel.evaluate((root, { selector, expectedBetween }) => {
-        const visible = element => element instanceof HTMLElement && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
+        // A `display: contents` wrapper has no box of its own; it is on the page when a child is.
+        const visible = element => element instanceof HTMLElement && getComputedStyle(element).visibility !== 'hidden'
+            && (element.getClientRects().length > 0 || (getComputedStyle(element).display === 'contents' && [...element.children].some(visible)));
         const groups = [...root.querySelectorAll(selector)].filter(visible);
         const failures = [];
         let boundaries = 0;
