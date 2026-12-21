@@ -147,4 +147,4 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (17): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests
 - [Testing: dialogs, motion and notifications](lessons/testing-dialogs-and-motion.md) (18): page slides, toasts, reduced motion
-- [Testing: layout, art, Home and chat specs](lessons/testing-layout-art-and-chat-specs.md) (17): fit helpers, scale, art pictures, chat specs, a card menu read while Home replaces its cards, a reload test of the composer text
+- [Testing: layout, art, Home and chat specs](lessons/testing-layout-art-and-chat-specs.md) (18): fit helpers, scale, art pictures, chat specs, a card menu read while Home replaces its cards, a reload test of the composer text, a `display: contents` wrapper in a layout walk

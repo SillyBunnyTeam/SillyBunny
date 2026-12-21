@@ -71,3 +71,41 @@ test('The Text Completions Sampling page keeps its smoothing and dynamic tempera
     await expect(section.locator('[data-sb-sampling-control="#dynatemp_block_ooba"].ds-row-expander')).toHaveCount(1);
     await expect(section.locator('[data-sb-sampler-id="smoothing_factor"], [data-sb-sampler-id="dynatemp_range"], [data-sb-sampler-id="dynatemp_exponent"], [data-sb-sampler-id="singleline"]')).toHaveCount(0);
 });
+
+for (const type of ['koboldcpp', 'ooba', 'llamacpp']) {
+    test(`With the ${type} type, Presets keeps none of the sampler toolbar's help icons and the Sampling toolbar describes each button`, async ({ page }) => {
+        await bootApp(page, { writes: 'stubbed', backend: 'textgenerationwebui', settings: settings => { settings.textgenerationwebui_settings.type = type; } });
+        await openPage(page, 'left:prompting');
+        const presets = page.locator('[data-sb-panel="prompting"]');
+        await expect(presets.locator('.sb-prompting-group').first()).toBeVisible();
+        await expect(page.locator('#textgenerationwebui_api-settings .fa-circle-info').filter({ visible: true })).toHaveCount(0);
+
+        await openPage(page, 'left:sampling');
+        const toolbar = page.locator('#sb-sampling-textgenerationwebui [data-sb-sampling-control="#samplerResetButton"]');
+        await expect(toolbar.locator('#samplerResetButton')).toHaveAccessibleDescription('Set all samplers to their neutral/disabled state.');
+        await expect(toolbar.locator('#samplerSelectButton')).toHaveAccessibleDescription('Customize displayed samplers or add custom samplers.');
+    });
+}
+
+/** The items of the Presets column that show no text and no control: each would add a second group gap. */
+const emptyPresetsItems = page => page.locator('#ai_response_configuration').evaluate(column => {
+    const items = [];
+    const collect = parent => {
+        for (const child of parent.children) {
+            const { display } = getComputedStyle(child);
+            if (display === 'contents') collect(child);
+            else if (display !== 'none') items.push(child);
+        }
+    };
+    collect(column);
+    const showsControl = item => [...item.querySelectorAll('input, select, textarea, button, .menu_button')].some(control => control.getClientRects().length > 0);
+    return items.filter(item => !item.innerText.trim() && !showsControl(item)).map(item => item.id || item.className);
+});
+
+for (const backend of ['textgenerationwebui', 'kobold', 'novel', 'openai']) {
+    test(`With ${backend}, the Presets column holds no empty upstream wrapper between its groups`, async ({ page }) => {
+        await bootApp(page, { writes: 'stubbed', backend });
+        await openPage(page, 'left:prompting');
+        expect(await emptyPresetsItems(page)).toEqual([]);
+    });
+}
