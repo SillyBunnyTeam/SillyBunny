@@ -23,6 +23,10 @@
     margin-top: var(--sb-settings-group-gap);
 }
 
+#sb-settings-page .inline-drawer-content > [data-sb-group-gap] {
+    margin-top: var(--sb-settings-group-gap);
+}
+
 /* These groups sit in that box, where a heading reads as a subsection heading and takes a row's inset; a group heading has none. */
 #sb-settings-page #tts_provider_settings .sb-editor-section > .ds-pref-group-header > .ds-pref-group-heading {
     padding: 0;

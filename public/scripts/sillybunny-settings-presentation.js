@@ -1408,6 +1408,7 @@ function boxCardBody(body) {
         return 0;
     }
 
+    const isHidden = child => child.hidden || child.style?.display === 'none' || child.getBoundingClientRect().height === 0;
     const groups = [];
     let current = [];
     for (const child of body.children) {
@@ -1418,7 +1419,7 @@ function boxCardBody(body) {
             current = [];
             continue;
         }
-        if (child.hidden || child.style?.display === 'none' || child.getBoundingClientRect().height === 0) {
+        if (isHidden(child)) {
             // A hidden branch beside a shown one is usually the rest of a tab set: Extensions and the
             // OpenAI presets both draw their panels as siblings and reveal one at a time. Skipping
             // those would leave the panel a user switches to outside the pill that holds the one they
@@ -1451,12 +1452,34 @@ function boxCardBody(body) {
         boxed += boxRows(body, group);
     }
 
-    // The extension's rules sat between rows that are now pills of their own, and a pill boundary
-    // already reads as a break. Left in place they would draw a second line in the same gap.
+    // The extension's rules sat between rows that are now pills of their own, and a pill boundary already reads as a
+    // break, so a rule left in place would draw a second line in the same gap. Where a rule divided two pills, the
+    // second pill takes the gap between groups instead.
+    const rules = body.querySelectorAll(':scope > hr');
     if (boxed > 0) {
-        for (const rule of body.querySelectorAll(':scope > hr')) {
+        for (const rule of rules) {
             rule.hidden = true;
         }
+    }
+
+    function visibleSibling(rule, direction) {
+        let sibling = rule[direction];
+        while (sibling && (sibling.matches('hr, script, style') || isHidden(sibling))) {
+            sibling = sibling[direction];
+        }
+        return sibling;
+    }
+
+    const afterRule = new Set();
+    for (const rule of rules) {
+        const previous = visibleSibling(rule, 'previousElementSibling');
+        const next = visibleSibling(rule, 'nextElementSibling');
+        if (previous?.matches(SB_PILL_SELECTOR) && next?.matches(SB_PILL_SELECTOR)) {
+            afterRule.add(next);
+        }
+    }
+    for (const group of afterRule) {
+        group.dataset.sbGroupGap = '';
     }
 
     return boxed;
