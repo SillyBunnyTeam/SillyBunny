@@ -46,9 +46,11 @@ const statusPage = () => dialog.body.querySelector('.sb-status-page');
 const showMore = () => dialog.body.querySelector('.sb-list-show-more');
 
 describe('openTtsVoicesDialog', () => {
-    test('2,000 voices open as one batch of rows in a Dialog titled Available Voices', () => {
+    test('2,000 voices open as one batch of rows in a content-sized Window titled Available Voices', () => {
         dialog = openTtsVoicesDialog({ voices: manyVoices, onPreview: jest.fn() });
         expect(dialog.titleNode.textContent).toBe('Available Voices');
+        expect(dialog.surface.classList.contains('sb-dialog--window')).toBe(true);
+        expect(dialog.surface.classList.contains('sb-dialog--fill')).toBe(false);
         expect(rows()).toHaveLength(50);
         expect(names().slice(0, 2)).toEqual(['Voice 0', 'Voice 1']);
         expect(rows()[0].querySelector('.voice_lang').textContent).toBe('en-US');
@@ -107,6 +109,7 @@ describe('openTtsVoicesDialog', () => {
         expect(dialog.body.textContent).toContain('Could not load voices list. Check your API key.');
         expect(rows()).toHaveLength(0);
         expect(dialog.searchToggle).toBeNull();
+        expect(dialog.surface.classList.contains('sb-dialog--window')).toBe(true);
     });
 
     test('closing stops a sample that still plays, also in a row that the search took out of the list', async () => {

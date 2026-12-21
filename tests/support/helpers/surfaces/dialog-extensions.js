@@ -316,11 +316,11 @@ export const surfaces = [
         sources: ['public/scripts/extensions/guided-generations/scripts/groupSelection.js'],
     }),
     extensionEntry({
-        tier: 'dialog',
+        tier: 'window',
         id: 'tts-voices',
         title: 'TTS: available voices (a searchable list of buttons that preview a voice, in batches, for a provider with a fixed list)',
         upstreamMarkup: true,
-        ready: [within(DIALOG_FRAME, '.voice_preview'), within(DIALOG_FRAME, '.voice_name')],
+        ready: [within(WINDOW_FRAME, '.voice_preview'), within(WINDOW_FRAME, '.voice_name')],
         async open(page) {
             await closeDialogs(page);
             await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
@@ -328,7 +328,7 @@ export const surfaces = [
             await page.evaluate(() => window.$('#tts_provider').val('OpenAI').trigger('change'));
             await page.waitForFunction(() => document.querySelector('#tts_provider_settings')?.children.length > 0);
             await page.evaluate(() => window.$('#tts_voices').trigger('click'));
-            await settleFrame(page, DIALOG_FRAME);
+            await settleFrame(page, WINDOW_FRAME);
         },
         sources: ['public/scripts/extensions/tts/index.js', 'public/scripts/extensions/tts/openai.js', 'public/scripts/sillybunny-editor/adapters/tts-voices-dialog.js'],
     }),

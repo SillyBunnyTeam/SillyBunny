@@ -81,7 +81,7 @@ export function openTtsVoicesDialog({ voices, error = null, onPreview }) {
     content.className = 'sb-dialog-rows sb-tts-voices';
     if (error || !voices.length) {
         content.textContent = error ?? '';
-        return openDialog({ tier: 'dialog', title, content });
+        return openDialog({ tier: 'window', size: 'content', title, content });
     }
 
     /** @type {Map<number, HTMLElement>} Rows that were built, by voice index; kept while the window is open. */
@@ -162,7 +162,8 @@ export function openTtsVoicesDialog({ voices, error = null, onPreview }) {
 
     render();
     dialog = openDialog({
-        tier: 'dialog',
+        tier: 'window',
+        size: 'content',
         title,
         content,
         search: {
