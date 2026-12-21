@@ -334,6 +334,7 @@ export function createBackendPanelsController({
         const mode = root.querySelector('[data-sb-editor-mode]');
         const modeLabel = backend?.title ?? activeApi;
         if (mode) {
+            if (!mode.querySelector('.sb-backend-section-value')) mode.textContent = modeLabel;
             const value = mode.querySelector('.sb-backend-section-value');
             if (value && value.textContent !== modeLabel.replace(/^Backend:\s*/, '')) value.textContent = modeLabel.replace(/^Backend:\s*/, '');
         }
