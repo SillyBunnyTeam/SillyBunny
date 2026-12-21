@@ -533,8 +533,6 @@ function waitForDomContentLoaded() {
     });
 }
 
-await waitForDomContentLoaded();
-
 // Configure toast library:
 toastr.options = {
     positionClass: 'toast-top-center',
@@ -681,31 +679,14 @@ let characterMenuEntityView = 'characters';
 let characterListRenderer = null;
 export const default_avatar = 'img/ai4.png';
 
-// SillyBunny: state accessors let the shared renderer use per-view sorting and
-// paging without changing power-user's persisted character settings
-registerCharacterListSortAccessors({
-    read: () => ({ field: power_user.sort_field, order: power_user.sort_order, rule: power_user.sort_rule }),
-    write: sort => {
-        power_user.sort_field = sort.field;
-        power_user.sort_order = sort.order;
-        power_user.sort_rule = sort.rule;
-        saveSettingsDebounced();
-    },
-});
-registerCharacterListStateRenderer(() => printCharacters(false));
-
 // SillyBunny: narrator and tool messages show the SillyBunny logo.
 export const system_avatar = 'img/sillybunny/logo-64.png';
 export const comment_avatar = 'img/quill.png';
 export const default_user_avatar = 'img/user-default.png';
 export let CLIENT_VERSION = 'SillyBunny:v2.0.0-rc.1'; // For Horde header
 
-let optionsPopper = Popper.createPopper(document.getElementById('options_button'), document.getElementById('options'), {
-    placement: 'top-start',
-});
-let exportPopper = Popper.createPopper(document.getElementById('export_button'), document.getElementById('export_format_popup'), {
-    placement: 'left',
-});
+let optionsPopper;
+let exportPopper;
 let isExportPopupOpen = false;
 
 // Saved here for performance reasons
@@ -18712,22 +18693,31 @@ function initCharacterSearch() {
 }
 
 // MARK: DOM Handlers Start
-function waitForPageLoad() {
-    return new Promise(resolve => {
-        if (document.readyState === 'complete') {
-            resolve();
-        } else {
-            window.addEventListener('load', resolve, { once: true });
-        }
-    });
-}
-
 jQuery(async function () {
     // SillyBunny: the group editor's sections are always open in the scrolling
     // sheet, so the upstream "expand the drawers on open" pre-clicks have no
     // place here: the drawer markup they click does not exist.
     eventSource.on(event_types.CHAT_CHANGED, chatId => chatElement.toggleClass('chat_opened', !!chatId));
-    await waitForPageLoad();
+    // SillyBunny: jQuery ready runs at DOMContentLoaded, so boot does not wait for window.load.
+    await waitForDomContentLoaded();
+
+    // SillyBunny: register callbacks after the import cycle initializes power_user and the DOM.
+    registerCharacterListSortAccessors({
+        read: () => ({ field: power_user.sort_field, order: power_user.sort_order, rule: power_user.sort_rule }),
+        write: sort => {
+            power_user.sort_field = sort.field;
+            power_user.sort_order = sort.order;
+            power_user.sort_rule = sort.rule;
+            saveSettingsDebounced();
+        },
+    });
+    registerCharacterListStateRenderer(() => printCharacters(false));
+    optionsPopper = Popper.createPopper(document.getElementById('options_button'), document.getElementById('options'), {
+        placement: 'top-start',
+    });
+    exportPopper = Popper.createPopper(document.getElementById('export_button'), document.getElementById('export_format_popup'), {
+        placement: 'left',
+    });
 
     $(document).on('click', '.api_loading', () => {
         cancelStatusCheck('Canceled because connecting was manually canceled');

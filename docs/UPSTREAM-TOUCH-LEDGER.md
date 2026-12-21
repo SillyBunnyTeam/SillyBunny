@@ -3889,6 +3889,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Frontend runtime integrator. |
 
+### `public/script.js` - synchronous module evaluation and DOMContentLoaded boot
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`waitForDomContentLoaded()` and its jQuery ready-handler call; character-list sort callback registration; `optionsPopper` and `exportPopper` initialization] |
+| Area | Browser module evaluation and initial app boot. |
+| Divergence reason | A top-level await makes `script.js` asynchronous and can defer modules in its import cycle until after the jQuery ready handler runs in WebKit. Startup must begin at DOMContentLoaded and must not wait for `window.load`. |
+| Target seam | `waitForDomContentLoaded()` remains in `public/script.js`; start-up callbacks and DOM objects initialize in its jQuery ready handler. |
+| Adapter shape | Remove the top-level await and `waitForPageLoad()`. The ready handler awaits `waitForDomContentLoaded()`, then registers character-list callbacks and creates the two Popper instances after the import cycle and DOM are ready. |
+| Protecting tests | `tests/unit/connections/script-startup-order.test.js` (no top-level await; the ready handler waits for DOMContentLoaded); `tests/unit/connections/tokenizer-cache-and-boot-waterfall.test.js` (DOMContentLoaded gate); `tests/e2e/home/splash.e2e.js` (preloader clears after boot). |
+| Validation | 2026-12-21: focused checks pass; full suite has an unrelated hostile-path failure; browser checks waited in the shared queue over 20 minutes. |
+| Rollback path | Restore the top-level `await waitForDomContentLoaded()`, `waitForPageLoad()` and its ready-handler call; move sort callback and Popper initialization back to module scope. Remove the startup-order unit test and restore the prior gate slice. No saved data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.0 startup-order repair. |
+| Owner | Frontend runtime integrator. |
+
 ### `src/middleware/webpack-serve.js` and `webpack.config.js` - prebuilt vendor bundle seeding
 
 | Field | Value |
