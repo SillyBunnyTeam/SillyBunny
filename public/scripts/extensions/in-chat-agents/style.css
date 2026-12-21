@@ -21,6 +21,148 @@
     font-weight: 700;
 }
 
+/* SillyBunny: use the shared Window, card, code and chip vocabulary for agent history. */
+.popup:has(.ica-transform-history) .popup-content {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.ica-transform-history {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+}
+
+.ica-transform-history-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+}
+
+.ica-transform-history-section h4 {
+    margin: 0;
+    font-size: var(--sb-type-title);
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.ica-transform-history-entry {
+    padding: var(--spacing-md);
+    border: 0;
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-card-fill);
+    box-shadow: var(--sb-shadow-card);
+}
+
+.ica-transform-history-entry h5 {
+    margin: 0 0 var(--spacing-xs);
+}
+
+.ica-transform-history-entry small {
+    display: block;
+    margin-bottom: var(--spacing-sm);
+    opacity: 0.72;
+}
+
+.ica-transform-output-title {
+    margin: var(--spacing-sm) 0 var(--spacing-xs);
+    font-size: var(--sb-type-caption);
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    opacity: 0.78;
+}
+
+.ica-transform-diff {
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-radius: var(--sb-radius-inner);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 45%, transparent);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent);
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.55;
+    font-family: var(--monoFontFamily);
+    font-size: calc(var(--mainFontSize) * 0.84);
+    max-height: min(48vh, 520px);
+    max-height: min(48dvh, 520px);
+    overflow-y: auto;
+}
+
+.ica-transform-diff-part--ins {
+    background: color-mix(in srgb, var(--color-success) 24%, transparent);
+    color: color-mix(in srgb, var(--color-success) 86%, var(--SmartThemeBodyColor));
+    text-decoration: none;
+    border-radius: var(--sb-radius-inner);
+    padding: 0 1px;
+}
+
+.ica-transform-diff-part--del {
+    background: color-mix(in srgb, var(--color-danger) 28%, transparent);
+    color: color-mix(in srgb, var(--color-danger) 88%, var(--SmartThemeBodyColor));
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--color-danger) 62%, transparent);
+    border-radius: var(--sb-radius-inner);
+    padding: 0 1px;
+}
+
+.ica-transform-actions {
+    display: flex;
+    gap: var(--spacing-xs);
+    margin-top: var(--spacing-sm);
+    flex-wrap: wrap;
+}
+
+.ica-preintercept-message-change {
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 38%, transparent);
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-card-fill);
+}
+
+.ica-preintercept-message-change + .ica-preintercept-message-change {
+    margin-top: var(--spacing-sm);
+}
+
+.ica-preintercept-message-header {
+    display: flex;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: var(--spacing-xs);
+}
+
+.ica-preintercept-role {
+    font-size: var(--sb-type-caption);
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.ica-preintercept-change-kind {
+    font-size: var(--sb-type-caption);
+    padding: var(--spacing-2xs) var(--spacing-sm);
+    border-radius: var(--sb-radius-pill);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 45%, transparent);
+    background: var(--sb-flat-selected-bg);
+}
+
+.ica-preintercept-empty,
+.ica-preintercept-fallback-notice {
+    font-style: normal;
+    font-size: var(--sb-type-caption);
+    color: var(--sb-muted-fg);
+}
+
+.ica-preintercept-raw {
+    margin-top: var(--spacing-sm);
+}
+
+.ica-preintercept-raw > summary {
+    cursor: pointer;
+    opacity: 0.78;
+}
+
 /* The note's host message is hidden from prompts; the note itself is still live. */
 .ica--card-pill--absorbed {
     background: color-mix(in srgb, var(--SmartThemeBorderColor) 28%, transparent);
