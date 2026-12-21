@@ -365,4 +365,61 @@ describe('importing from SillyTavern', () => {
         expect(second).toEqual({ status: 'busy' });
         expect(request).toHaveBeenCalledTimes(1);
     });
+
+    test.each([
+        ['a folder import', (importer, hooks) => importer.importFolder('/home/me/SillyTavern', hooks)],
+        ['a zip import', (importer, hooks) => importer.importZip(new File(['zip'], 'backup.zip'), hooks)],
+    ])('%s tells its page that it starts once, after the confirmation and the marker, and before the request', async (_label, start) => {
+        const { importer, confirm, request, local } = setup();
+        const markerAtStart = [];
+        const onStart = jest.fn(() => markerAtStart.push(local.getItem(IMPORT_PENDING_KEY)));
+
+        const result = await start(importer, { onStart });
+
+        expect(result.status).toBe('imported');
+        expect(onStart).toHaveBeenCalledTimes(1);
+        expect(markerAtStart).toEqual(['1']);
+        expect(confirm.mock.invocationCallOrder[0]).toBeLessThan(onStart.mock.invocationCallOrder[0]);
+        expect(onStart.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[0]);
+    });
+
+    test('an import that fails after it started has told its page once, and the failure ends it', async () => {
+        const { importer } = setup({ request: jest.fn(async () => { throw new Error('Disk full.'); }) });
+        const onStart = jest.fn();
+
+        const result = await importer.importFolder('/x', { onStart });
+
+        expect(onStart).toHaveBeenCalledTimes(1);
+        expect(result).toEqual({ status: 'failed', message: 'Disk full.' });
+    });
+
+    test('a declined confirmation or an empty path never tells the page that an import starts', async () => {
+        const declined = setup({ confirmed: false });
+        const onStart = jest.fn();
+
+        expect(await declined.importer.importFolder('/x', { onStart })).toEqual({ status: 'cancelled' });
+        expect(await declined.importer.importZip(new File(['zip'], 'backup.zip'), { onStart })).toEqual({ status: 'cancelled' });
+        expect(await setup().importer.importFolder('   ', { onStart })).toEqual({ status: 'empty' });
+
+        expect(onStart).not.toHaveBeenCalled();
+    });
+
+    test('an import that comes while another runs never tells its page that it starts', async () => {
+        let release;
+        const request = jest.fn(() => new Promise((resolve) => { release = () => resolve({ message: 'ok' }); }));
+        const { importer } = setup({ request });
+        const firstStart = jest.fn();
+        const secondStart = jest.fn();
+
+        const first = importer.importFolder('/x', { onStart: firstStart });
+        await Promise.resolve();
+        await Promise.resolve();
+        const second = await importer.importZip(new File(['zip'], 'backup.zip'), { onStart: secondStart });
+        release();
+        await first;
+
+        expect(second).toEqual({ status: 'busy' });
+        expect(firstStart).toHaveBeenCalledTimes(1);
+        expect(secondStart).not.toHaveBeenCalled();
+    });
 });

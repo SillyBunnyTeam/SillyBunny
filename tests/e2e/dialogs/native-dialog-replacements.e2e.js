@@ -64,11 +64,15 @@ inEngines(() => {
         test.describe(`native dialog replacements at ${viewport.width}×${viewport.height}`, () => {
             test.use({ viewport });
 
-            test('SillyTavern folder import keeps the replacement action destructive and Cancel focused', async ({ page, browserName }) => {
+            test('SillyTavern folder import keeps the replacement action destructive and Cancel focused, and its row shows the spinner while it runs', async ({ page, browserName }) => {
                 let importRequests = 0;
-                await page.route('**/api/users/import-sillytavern/folder', route => {
+                let release = () => {};
+                const released = new Promise((resolve) => { release = resolve; });
+                await page.route('**/api/users/import-sillytavern/folder', async (route) => {
                     importRequests++;
-                    return route.fulfill({ json: { message: 'Import intercepted for dialog verification.' } });
+                    await released;
+                    // A failure ends the import without a reload. A success reloads the page, and the reload could outlast the test.
+                    return route.fulfill({ status: 400, json: { error: 'Import intercepted for dialog verification.' } });
                 });
                 await openPage(page, 'right:data-security');
                 const panel = page.locator('[data-sb-panel="data-security"]');
@@ -87,6 +91,17 @@ inEngines(() => {
                 await panel.getByRole('button', { name: 'Import Folder', exact: true }).click();
                 await page.getByRole('alertdialog').locator('[data-response="import"]').click();
                 await expect.poll(() => importRequests).toBe(1);
+
+                const folderRow = panel.locator('[data-sb-editor-field="import-folder"]');
+                await expect(folderRow).toBeDisabled();
+                await expect(folderRow.locator('.sb-spinner')).toBeVisible();
+                await expect(folderRow.locator('.fa-folder-open')).toBeHidden();
+                await expect(panel.locator('.sb-import-note')).toHaveText('Importing folder data… A large library can take several minutes. Keep SillyBunny open until the page reloads.');
+
+                release();
+                await expect(folderRow.locator('.sb-spinner')).toHaveCount(0);
+                await expect(folderRow.locator('.fa-folder-open')).toBeVisible();
+                await expect(folderRow).toBeEnabled();
             });
 
             test('Clear cookies and cache opens the shared alert and only clears after confirmation', async ({ page }) => {
