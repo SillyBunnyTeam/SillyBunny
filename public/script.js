@@ -8169,7 +8169,10 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         try {
             const result = await ToolManager.invokeFunctionTools(data, {
                 reasoningText,
-                isCurrent,
+                // SillyBunny: Stop aborts the request, but the same run still needs a result for each call.
+                isCurrent: () => toolAbortController.signal.aborted
+                    ? activeGenerationRun === (run ?? parentRun) && getCurrentChatId() === originChatId && chatGeneration === originChatGeneration
+                    : isCurrent(),
                 signal: toolAbortController.signal,
             });
             return { ...result, isStopped: toolAbortController.signal.aborted };
@@ -9976,6 +9979,9 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             if (!run.terminal && getCurrentChatId() === originChatId && chatGeneration === originChatGeneration) {
                 unblockGeneration(type, { emitGenerationEnded: false, force: true });
                 await eventSource.emit(event_types.GENERATION_ENDED, chat.length, agentGenerationContext);
+            } else if (!run.terminal) {
+                // SillyBunny: the send lock belongs to the run, but its cleanup must not affect the new chat.
+                activateSendButtons({ emitGenerationEnded: false });
             }
         }
         if (isAuxiliaryGeneration && abortController === requestController) {
