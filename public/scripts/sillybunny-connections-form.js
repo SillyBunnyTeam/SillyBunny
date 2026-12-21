@@ -237,7 +237,10 @@ export function applyConnectionsFormPass(block, ctx) {
         const noneLabel = isSelect ? pickerNoneLabel(input, t) : '';
         move(input, holding);
         if (container) move(container, holding);
-        const manager = anchor.querySelector?.('.manage-api-keys');
+        // A field whose heading is separated from it (the Custom key, with the saved-key picker between them) keeps the anchor on
+        // the input, so its key button is looked up beside the input instead.
+        const manager = anchor.querySelector?.('.manage-api-keys')
+            ?? (anchor === input && rowParent.querySelectorAll('input, select').length === 1 ? rowParent.querySelector(':scope > .manage-api-keys') : null);
         const suffix = [...(manager ? [manager] : [])];
         if (isSelect) {
             const tied = {
