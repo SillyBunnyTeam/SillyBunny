@@ -2089,6 +2089,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-05, PR #870 (stand-in expression packs). |
 | Owner | Defaults and release integrator. |
 
+### `public/scripts/extensions/guided-generations/style.css` and `public/css/sillybunny-theme/130-message-cards.css` - flat active Guided Generations toolbar state
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/guided-generations/style.css` [active flush button shadow removed and marked]; `public/css/sillybunny-theme/130-message-cards.css` [shared toolbar active state reset] |
+| Area | Guided Generations toolbar. |
+| Divergence reason | The count badge already communicates the active guide, so the toolbar button follows the Flat Toolbar Rule without an extra Quote-colour ring. TODO(copy) |
+| Target seam | `public/css/sillybunny-theme/130-message-cards.css`. |
+| Adapter shape | The extension keeps its active class and badge; SillyBunny's theme removes only the button's decorative ring. |
+| Protecting tests | `tests/unit/extensions/guided-generations-steering.test.js`. |
+| Validation | TODO(copy) |
+| Rollback path | Restore the active flush button shadow in both stylesheets. TODO(copy) |
+| Last reviewed | TODO(copy) |
+| Owner | TODO(copy) |
+
 ### `public/style.css` and `public/css/sillybunny-theme/150-bubbles-and-reasoning.css` - OOC disclosure styling moved into the SillyBunny theme
 
 | Field | Value |
