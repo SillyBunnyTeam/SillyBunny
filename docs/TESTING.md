@@ -45,9 +45,9 @@ Run these commands inside `tests/`:
 | The WebKit or Firefox suite | `npm run test:e2e:webkit`, `npm run test:e2e:firefox` |
 | The lint of `tests/` | `npm run lint` |
 
-Before the first browser run, run `npm run init` in the repository root, and `npx playwright install chromium` inside `tests/`.
+Before the first browser run, run `npm run init` in the repository root, and `npx playwright install chromium` inside `tests/`. Install `webkit` or `firefox` in the same way before you run their suites.
 
-Playwright starts its own test server on a free port, with a throwaway data root. It never uses your own data. It refuses `http://127.0.0.1:4444` outside CI, because that is the default address of a server that someone uses. `tests/e2e-servers.js` describes the variables that choose another server, the number of servers, the runtime and compression.
+By default, Playwright starts its own test server on a free port, with a throwaway data root, so it does not touch your own data. A base URL variable (`SILLYBUNNY_TEST_BASE_URL`, `ST_BASE_URL` or `PLAYWRIGHT_BASE_URL`) makes it use a server that runs already. `SILLYBUNNY_TEST_SERVERS=0` without a base URL points it at `http://127.0.0.1:4444`, the default address of a server that someone uses, and outside CI it refuses that address unless `SILLYBUNNY_ALLOW_MAINTAINER_SERVER=1` is set. `tests/e2e-servers.js` describes these variables and the ones that choose the number of servers, the runtime and compression.
 
 Run the whole spec file that you changed, not only the tests whose titles you expect to change.
 
@@ -71,7 +71,7 @@ Run the whole spec file that you changed, not only the tests whose titles you ex
 - Start the app with `bootApp(page, options)` from `tests/support/app/boot.js`. It loads the page and returns when the page takes input. Its JSDoc lists every option.
 - `bootApp()` needs `writes`, and it has no default:
   - `'stubbed'` answers every request that writes settings, chats, characters, presets, secrets or agents, and sends none of them to the server. Use it for a spec that changes something.
-  - `'real'` lets writes reach the account of the worker. A spec that uses it leaves the account as it found it.
+  - `'real'` lets writes reach the account of the worker, for a spec that must reload what it saved. The saves stay in the account for the next specs of that worker. `tests/support/app/account.js` gives back only the settings that decide how the app behaves.
 - `bootApp()` closes the Welcome dialog, or answers it on a first run. Give `firstRun: 'show'` only to a spec that tests Welcome.
 - A spec that loads the page itself keeps Welcome closed with the helpers in `tests/support/helpers/welcome-dialog.js`. `testSetup` of `tests/frontend/` calls `keepWelcomeClosed()` for SillyTavern's specs.
 - Open a page of the shell with `openPage(page, id)` from `tests/support/app/open.js`.
