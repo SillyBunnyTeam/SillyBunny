@@ -1275,7 +1275,6 @@
         "public/scripts/secrets.js": {
             "e0a449d80458": "LINKAPI: 'api_key_linkapi',",
             "19ebf68670a4": "[SECRET_KEYS.LINKAPI]: 'LinkAPI',",
-            "c0c1f54f9226": "[SECRET_KEYS.COMFY_RUNPOD]: '#api_key_comfy_runpod',",
             "ef493e3b435c": "- $(document).on('click', '.openrouter_view_credits', async function ("
         },
         "public/scripts/server-history.js": {

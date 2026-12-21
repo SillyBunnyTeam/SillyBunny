@@ -198,9 +198,13 @@ const INPUT_MAP = {
     [SECRET_KEYS.SILICONFLOW]: '#api_key_siliconflow',
     [SECRET_KEYS.COMFY_RUNPOD]: '#api_key_comfy_runpod',
     [SECRET_KEYS.POLLINATIONS]: '#api_key_pollinations',
-    [SECRET_KEYS.MINIMAX]: '#api_key_minimax',
+    // SillyBunny: the Image Generation MiniMax source has a key field of its own for the same key.
+    [SECRET_KEYS.MINIMAX]: '#api_key_minimax, #sd_minimax_api_key',
     [SECRET_KEYS.WORKERS_AI]: '#api_key_workers_ai',
     [SECRET_KEYS.LINKAPI]: '#api_key_linkapi',
+    // SillyBunny: key fields of the Image Generation Custom source and the Fish Audio TTS provider.
+    [SECRET_KEYS.CUSTOM_OPENAI_SD]: '#sd_custom_api_key',
+    [SECRET_KEYS.FISH_AUDIO]: '#fish_audio_api_key',
 };
 
 const getLabel = () => moment().format('L LT');

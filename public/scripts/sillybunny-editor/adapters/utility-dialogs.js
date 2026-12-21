@@ -1,5 +1,5 @@
 import { t } from '../../i18n.js';
-import { createButtonRow, createEntryRow, createPrefGroup, createSpinRow, createTextAreaField, moveCaption, OWN_CONTROL_SELECTOR, releaseRowIds } from '../rows.js';
+import { createButtonRow, createEntryRow, createExpanderRow, createPrefGroup, createRow, createSpinRow, createTextAreaField, moveCaption, OWN_CONTROL_SELECTOR, releaseRowIds } from '../rows.js';
 import { createToggleRow } from '../toggle-row.js';
 import { createProfileRow, createSelectRow } from '../select-row.js';
 import { TOOLTIP_SELECTOR, getActionLabel, getTooltipText } from '../tooltip-text.js';
@@ -789,6 +789,300 @@ export function adoptImageGenerationSettings(root) {
     if (style instanceof HTMLSelectElement && !style.hasAttribute('aria-label')) {
         style.setAttribute('aria-label', t`Preset`);
     }
+    adoptImageSourceRows(root);
+    adoptCustomModelExpander(root);
+}
+
+/** The sources whose own fields follow the Source row in its group. */
+const IMAGE_SOURCES_IN_GROUP = Object.freeze(['custom', 'minimax']);
+
+/**
+ * Puts the fields of the Custom and MiniMax sources in the group of the Source row, right under it. The settings normaliser boxes
+ * only what is on screen when the page opens, so a source block that is hidden then stays outside the group once its source is
+ * picked. In a wrapper with the Source select, it is boxed with it whichever source is on.
+ * @param {HTMLElement} root The extension's container.
+ */
+function adoptImageSourceRows(root) {
+    const select = root.querySelector('#sd_source');
+    if (!(select instanceof HTMLSelectElement) || select.parentElement?.matches('.sb-sd-source')) return;
+    const blocks = IMAGE_SOURCES_IN_GROUP.flatMap(source => [...root.querySelectorAll(`[data-sd-source="${source}"]`)]);
+    const wrapper = document.createElement('div');
+    wrapper.className = 'sb-sd-source';
+    const label = root.querySelector('label[for="sd_source"]');
+    (label ?? select).before(wrapper);
+    wrapper.append(...(label ? [label] : []), select, ...blocks);
+
+    for (const button of wrapper.querySelectorAll('.manage-api-keys')) {
+        // The bar holds the caption and the button and nothing else.
+        const bar = button.parentElement;
+        const caption = bar.querySelector(':scope > strong');
+        const row = keyEntryRow(button, button.id.replace(/_key$/, '_api_key'));
+        if (caption) moveCaption(row.row.querySelector('.ds-row-label'), caption);
+        bar.replaceWith(row.row);
+    }
+
+    const url = wrapper.querySelector('#sd_custom_url');
+    if (url instanceof HTMLInputElement && !url.closest('.ds-row')) {
+        const caption = wrapper.querySelector('label[for="sd_custom_url"]');
+        const hint = url.parentElement?.querySelector(':scope > i[data-i18n="sd_custom_hint"]');
+        const marker = document.createComment('sb-sd-custom-url');
+        url.before(marker);
+        const row = createEntryRow({ label: textOf(caption), subtitle: textOf(hint) || undefined, field: url.id, input: url, floating: true });
+        marker.replaceWith(row.row);
+        moveCaption(row.row.querySelector('.ds-row-label'), caption);
+        const note = row.row.querySelector('.ds-row-entry__caption');
+        if (note && hint) moveCaption(note, hint);
+    }
+}
+
+/**
+ * The optional model id, a disclosure that the browser drew with its own marker, becomes an expander row. The row takes the id and
+ * the `data-sd-source` of the disclosure, so the extension's source switch shows and hides it as before.
+ * @param {HTMLElement} root The extension's container.
+ */
+function adoptCustomModelExpander(root) {
+    const details = root.querySelector('details#sd_model_custom_settings');
+    const summary = details?.querySelector(':scope > summary');
+    if (!(details instanceof HTMLDetailsElement) || !summary) return;
+    const { id } = details;
+    const source = details.getAttribute('data-sd-source');
+    details.removeAttribute('id');
+    const expander = createExpanderRow({ label: textOf(summary), field: 'sd-model-custom', id, open: details.open });
+    moveCaption(expander.toggle.querySelector('.ds-row-label'), summary);
+    if (source) expander.row.setAttribute('data-sd-source', source);
+    if (details.style.display) expander.row.style.display = details.style.display;
+    expander.content.append(...details.childNodes);
+    details.replaceWith(expander.row);
+}
+
+// The Text-to-speech providers that build their settings in code.
+
+/**
+ * Gives a provider's slider the parts of a slider row: a title without the colon and the live value, which the number field
+ * beside the range shows instead, and that number field. The value element stays in the title, hidden, for the provider that
+ * writes it. The settings normaliser builds the row from these parts.
+ * @param {HTMLInputElement} range
+ */
+function prepareProviderSlider(range) {
+    const label = range.labels?.[0];
+    const next = range.nextElementSibling;
+    if (!label || (next instanceof HTMLInputElement && next.type === 'number' && next.dataset.for === range.id)) return;
+    for (const output of label.querySelectorAll(':scope > span[id$="_output"]')) output.hidden = true;
+    for (const node of label.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) node.nodeValue = node.nodeValue.replace(/\s*[:：]\s*$/, '');
+    }
+    const counter = document.createElement('input');
+    counter.type = 'number';
+    counter.className = 'text_pole neo-range-input';
+    counter.id = `${range.id}_counter`;
+    counter.dataset.for = range.id;
+    for (const name of ['min', 'max', 'step']) {
+        const value = range.getAttribute(name);
+        if (value !== null) counter.setAttribute(name, value);
+    }
+    counter.value = range.value;
+    range.after(counter);
+    // The shared counter binding sends `input` to the range, and Fish Audio saves a slider only on the range's `change`. A task, not
+    // a microtask: during a key press the browser runs microtasks between two listeners, before the binding writes the number.
+    const commit = () => setTimeout(() => range.dispatchEvent(new Event('change', { bubbles: true })));
+    counter.addEventListener('change', commit);
+    counter.addEventListener('keydown', event => {
+        if (event.key === 'Enter') commit();
+    });
+}
+
+/**
+ * The key row of a source: a secret entry row as the key rows of Connections build it (a masked text input, Reveal where the
+ * browser can mask, the Caps Lock indicator and the key status), then Apply and the source's own key manager button. Enter or Apply writes the key with `writeSecret()` to the secret of the key manager button, as the key rows of
+ * Connections do, and the field is emptied; the status then shows that a key is stored, from the placeholder that
+ * `updateSecretDisplay()` writes for the field (`INPUT_MAP` in `secrets.js`). A stored key is never read back into the field. An
+ * empty field writes nothing, so a key is deleted only in the key manager, and a key typed and left without Apply is dropped.
+ * @param {HTMLElement} button The `.manage-api-keys` button, whose `data-key` names the secret.
+ * @param {string} id The id of the new field, which `INPUT_MAP` lists.
+ */
+function keyEntryRow(button, id) {
+    const secretKey = button.dataset.key;
+    // A text input, as upstream's `api_key_*` inputs: DESIGN.md Secret fields masks it and never invites a password manager.
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = id;
+    input.name = id;
+    input.className = 'text_pole';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+
+    const apply = document.createElement('button');
+    apply.type = 'button';
+    // Not a `.menu_button`: an icon-only `.menu_button` takes a display at id specificity in the theme, which `[hidden]` loses to.
+    apply.className = 'ds-row-entry__apply';
+    apply.title = t`Apply`;
+    apply.setAttribute('aria-label', t`Apply`);
+    const glyph = document.createElement('i');
+    glyph.className = 'fa-solid fa-check';
+    glyph.setAttribute('aria-hidden', 'true');
+    apply.append(glyph);
+
+    const viewer = document.getElementById('viewSecrets');
+    const row = createEntryRow({
+        label: t`API Key`,
+        field: id,
+        input,
+        floating: true,
+        suffix: [apply, button],
+        capsLockLabel: t`Caps Lock On`,
+        secret: {
+            savedText: viewer?.getAttribute('key_saved_text') ?? '',
+            missingText: viewer?.getAttribute('missing_key_text') ?? '',
+            revealLabel: t`Reveal API Key`,
+        },
+    });
+    row.row.querySelector('.ds-row-label').dataset.i18n = 'API Key';
+
+    apply.hidden = true;
+    const clear = () => {
+        input.value = '';
+        apply.hidden = true;
+    };
+    const save = async () => {
+        const value = input.value.trim();
+        clear();
+        if (!value || !secretKey) return;
+        const { writeSecret } = await import('../../secrets.js');
+        await writeSecret(secretKey, value);
+    };
+    input.addEventListener('input', () => {
+        apply.hidden = !input.value;
+    });
+    input.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        // Enter would also submit the form that a TTS provider's settings sit in.
+        event.preventDefault();
+        void save();
+    });
+    // A press on Apply keeps the focus in the field, so the field does not lose its text to the focusout below before the click.
+    apply.addEventListener('pointerdown', event => event.preventDefault());
+    apply.addEventListener('click', () => void save());
+    row.row.addEventListener('focusout', event => {
+        if (!(event.relatedTarget instanceof Node && row.row.contains(event.relatedTarget))) clear();
+    });
+    // The status reads the placeholder, which secrets.js writes for the fields it knows only when the secret state is read.
+    void import('../../secrets.js').then(({ updateSecretDisplay }) => updateSecretDisplay()).catch(() => {});
+    return row;
+}
+
+/**
+ * A row that opens an address in a new tab, built on the provider's own link, as the About window's link rows.
+ * @param {HTMLAnchorElement} link
+ * @param {string} field
+ */
+function linkRow(link, field) {
+    const { row: template } = createRow({ label: textOf(link), field, activatable: true });
+    link.className = `${template.className} sb-link-row`;
+    link.dataset.sbEditorField = field;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.replaceChildren(...template.childNodes);
+    link.querySelector('.ds-row__chevron').className = 'fa-solid fa-arrow-up-right-from-square ds-row__chevron';
+    return link;
+}
+
+/**
+ * Lays out the Fish Audio settings as two groups. Fish Audio holds the key, a link to the provider's key page, the model, the
+ * latency and the three sliders; Saved Voices holds the voice fields, Add Voice as a button row, the list and the notes. The
+ * controls keep their nodes, ids and handlers; the settings normaliser builds the select, entry and slider rows.
+ * @param {HTMLElement} root `#tts_provider_settings`
+ */
+function adoptFishAudioSettings(root) {
+    const settings = root.querySelector('.fish_audio_tts_settings');
+    const button = settings?.querySelector('#fish_audio_key');
+    if (!(settings instanceof HTMLElement) || !(button instanceof HTMLElement) || settings.querySelector(':scope > .sb-editor-section')) return;
+    const heading = button.parentElement;
+    const link = heading?.querySelector('a[href]');
+    const voices = settings.querySelector('#fish_audio_saved_voices');
+
+    const main = createPrefGroup({ title: 'Fish Audio', field: 'fish-audio' });
+    main.append(keyEntryRow(button, 'fish_audio_api_key'));
+    if (link instanceof HTMLAnchorElement) main.append(linkRow(link, 'fish-audio-key-page'));
+    for (const range of settings.querySelectorAll('input[type="range"]')) prepareProviderSlider(/** @type {HTMLInputElement} */ (range));
+    main.group.append(...[...settings.children].filter(node => node !== heading && node !== voices && !node.matches('hr, #fish_audio_status, small')));
+
+    const sections = [main.section];
+    if (voices instanceof HTMLElement) {
+        const title = voices.querySelector(':scope > span');
+        const hint = voices.querySelector(':scope > small');
+        const group = createPrefGroup({ title: textOf(title), subtitle: textOf(hint) || undefined, field: 'fish-audio-voices' });
+        if (hint) moveCaption(group.section.querySelector('.ds-pref-group-subtitle'), hint);
+        title?.remove();
+        voices.querySelector(':scope > br')?.remove();
+        const add = voices.querySelector('#fish_audio_add_voice');
+        if (add instanceof HTMLElement) createButtonRow({ label: textOf(add), icon: 'plus', field: 'fish-audio-add-voice', button: add });
+        // The list and the notes under it are blocks of the group, as the status line and the note on previews after it.
+        group.group.append(voices, ...[...settings.children].filter(node => node.matches('#fish_audio_status, small')));
+        sections.push(group.section);
+    }
+    for (const rule of settings.querySelectorAll(':scope > hr')) rule.hidden = true;
+    heading?.remove();
+    settings.prepend(...sections);
+}
+
+/**
+ * Lays out the VoxSherpa settings as one group titled by the provider: a status row, whose value the provider writes, then the
+ * endpoint and token entry rows, the two sliders, the language override and the switches. The language override's title ends in
+ * a note in brackets, which becomes its caption so that the title fits a phone.
+ * @param {HTMLElement} root `#tts_provider_settings`
+ */
+function adoptVoxSherpaSettings(root) {
+    const status = root.querySelector('#voxsherpa_tts_status');
+    const fields = root.querySelector('#voxsherpa_tts_endpoint')?.parentElement;
+    const header = status?.parentElement;
+    if (!(status instanceof HTMLElement) || !(fields instanceof HTMLElement) || !(header instanceof HTMLElement) || status.closest('.ds-row')) return;
+    const title = header.querySelector('h4');
+
+    const group = createPrefGroup({ title: textOf(title), field: 'voxsherpa' });
+    group.append(createRow({ label: t`Status`, field: 'voxsherpa-status', suffix: status }));
+
+    const token = fields.querySelector('#voxsherpa_tts_api_key');
+    const tokenLabel = token instanceof HTMLInputElement ? token.labels?.[0] : null;
+    if (token instanceof HTMLInputElement && tokenLabel) {
+        const marker = document.createComment('sb-voxsherpa-token');
+        token.before(marker);
+        const row = createEntryRow({ label: normalizeLabel(tokenLabel), field: token.id, input: token, floating: true });
+        marker.replaceWith(row.row);
+        tokenLabel.remove();
+    }
+
+    const language = fields.querySelector('#voxsherpa_tts_language');
+    const languageLabel = language instanceof HTMLInputElement ? language.labels?.[0] : null;
+    const note = languageLabel ? /^(.*?)\s*\(([^)]+)\)\s*[:：]?\s*$/.exec(textOf(languageLabel)) : null;
+    if (language instanceof HTMLInputElement && languageLabel && note) {
+        const marker = document.createComment('sb-voxsherpa-language');
+        language.before(marker);
+        const caption = note[2].charAt(0).toUpperCase() + note[2].slice(1);
+        const row = createEntryRow({ label: note[1], subtitle: caption, field: language.id, input: language, floating: true });
+        marker.replaceWith(row.row);
+        languageLabel.remove();
+    }
+
+    for (const range of fields.querySelectorAll('input[type="range"]')) prepareProviderSlider(/** @type {HTMLInputElement} */ (range));
+    fields.classList.remove('flex-container', 'flexFlowColumn', 'flexGap5');
+    group.group.append(fields);
+    header.replaceWith(group.section);
+}
+
+/** @param {HTMLElement} label */
+function normalizeLabel(label) {
+    return textOf(label).replace(/\s*[:：]\s*$/, '');
+}
+
+/**
+ * Presents the settings of the TTS provider that `#tts_provider_settings` holds, when it is one that builds its settings in code
+ * without the page's anatomy. Call it once the provider's settings are in the page.
+ * @param {HTMLElement|null|undefined} root `#tts_provider_settings`
+ */
+export function adoptTtsProviderSettings(root) {
+    if (!(root instanceof HTMLElement)) return;
+    adoptFishAudioSettings(root);
+    adoptVoxSherpaSettings(root);
 }
 
 /**

@@ -13,6 +13,7 @@ import { applyLocale, t } from '/scripts/i18n.js';
 import { registerExtensionCapability } from '../../sillybunny-conversation/extension-capabilities.js';
 // SillyBunny: voice previews use shared action rows while preserving upstream TTS controls and IDs.
 import { createButtonRow, createPrefGroup, releaseRowIds } from '../../sillybunny-editor/rows.js';
+import { adoptTtsProviderSettings } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: providers that build their settings in code get the page's groups and rows.
 
 // SillyBunny: lazy dynamic-import registry so startup only loads the active TTS provider instead of all 28 modules.
 const builtinTtsProviderLoaders = Object.freeze({
@@ -1546,6 +1547,8 @@ async function loadTtsProviderInternal(provider) {
 
     // Init provider settings
     $('#tts_provider_settings').append(nextProvider.settingsHtml);
+    // SillyBunny: before the provider loads its settings, so the settings normaliser meets the groups and not the raw form.
+    adoptTtsProviderSettings(document.getElementById('tts_provider_settings'));
     if (!(provider in extension_settings.tts)) {
         console.warn(`Provider ${provider} not in Extension Settings, initiatilizing provider in settings`);
         extension_settings.tts[provider] = {};

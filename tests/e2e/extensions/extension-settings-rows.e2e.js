@@ -158,6 +158,86 @@ test.describe('built-in extension settings rows', () => {
         await expect.poll(() => savedValue(saved, 'sd', 'auto_url')).toBe('http://127.0.0.1:9999');
     });
 
+    test('the Custom image source and the Fish Audio and VoxSherpa providers lay their fields out in groups, and save as before', async ({ page }) => {
+        test.slow();
+        await page.setViewportSize({ width: 1440, height: 900 });
+        const saved = recordSaves(page);
+        await loadApp(page);
+        const panel = await openExtensions(page);
+
+        // The Custom source's fields are rows of the group that holds the Source row, also when another source was on at opening.
+        const sd = await openSubpage(panel, 'Image Generation');
+        await pick(page, sd, 'sd_source', 'Custom (OpenAI-compatible)');
+        const group = sd.locator('.ds-pref-group:has(#sd_source)');
+        await expect(group.locator('.ds-row-entry--floating #sd_custom_url')).toBeVisible();
+        // The key is a secret entry row, a masked text input as in Connections; Enter writes it to the source's secret, empties the field, and the status shows the stored
+        // key from the secret state that secrets.js reads after the write.
+        const writes = [];
+        let stored = {};
+        await page.route('**/api/secrets/write', async route => {
+            const body = route.request().postDataJSON();
+            writes.push({ key: body.key, value: body.value });
+            stored = { [body.key]: [{ id: 'qa', value: 'sk-***', label: 'QA', active: true }] };
+            await route.fulfill({ json: { id: 'qa' } });
+        });
+        await page.route('**/api/secrets/read', route => route.fulfill({ json: stored }));
+        const key = group.locator('.ds-row-entry--floating #sd_custom_api_key');
+        await expect(key).toHaveAttribute('type', 'text');
+        await expect(key).toHaveCSS('-webkit-text-security', 'disc');
+        const keyRow = group.locator('.ds-row-entry--floating:has(#sd_custom_api_key)');
+        await expect(keyRow.locator('.ds-row-entry__reveal')).toBeVisible();
+        await expect(keyRow.locator('.ds-row-entry__apply')).toBeHidden();
+        await expect(key).toHaveAccessibleName('API Key');
+        await expect(group.locator('.ds-row-entry--floating:has(#sd_custom_api_key) .ds-row-suffix > #sd_custom_key')).toHaveCount(1);
+        await key.fill('sk-qa-custom');
+        await expect(keyRow.locator('.ds-row-entry__apply')).toBeVisible();
+        await key.press('Enter');
+        await expect.poll(() => writes).toEqual([{ key: 'api_key_custom_openai_sd', value: 'sk-qa-custom' }]);
+        await expect(key).toHaveValue('');
+        await expect(keyRow.locator('.ds-row-entry__apply')).toBeHidden();
+        await expect(key.locator('xpath=..').locator('.ds-row-entry__status[data-state="saved"]')).toBeVisible();
+        expect(await page.content()).not.toContain('sk-qa-custom');
+        await expect(group.locator('#sd_custom_params')).toBeVisible();
+        await sd.locator('#sd_custom_url').fill('http://127.0.0.1:5001/v1');
+        await expect.poll(() => savedValue(saved, 'sd', 'custom_url')).toBe('http://127.0.0.1:5001/v1');
+        const expander = sd.locator('#sd_model_custom_settings');
+        await expect(sd.locator('details')).toHaveCount(0);
+        await expect(sd.locator('#sd_model_custom')).toBeHidden();
+        await expander.locator('.ds-row-expander__toggle').click();
+        await expect(sd.locator('.ds-row-entry--floating #sd_model_custom')).toBeVisible();
+        await pick(page, sd, 'sd_source', 'Stable Diffusion Web UI (AUTOMATIC1111)');
+        await expect(sd.locator('#sd_custom_url')).toBeHidden();
+        await expect(expander).toBeHidden();
+        await closePage(panel);
+
+        const tts = await openSubpage(panel, 'TTS');
+        const box = tts.locator('.ds-pref-group:has(> #tts_provider_settings)');
+        await pick(page, tts, 'tts_provider', 'Fish Audio');
+        await expect(tts.locator('#tts_provider_settings .sb-editor-section .ds-pref-group-heading')).toHaveText(['Fish Audio', 'Saved Voices']);
+        await expect(box).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        const fishKey = tts.locator('.ds-row-entry--floating #fish_audio_api_key');
+        await fishKey.fill('fa-qa');
+        await fishKey.press('Enter');
+        await expect.poll(() => writes.at(-1)).toEqual({ key: 'api_key_fish_audio', value: 'fa-qa' });
+        await expect(fishKey).toHaveValue('');
+        await expect(fishKey.locator('xpath=..').locator('.ds-row-entry__status[data-state="saved"]')).toBeVisible();
+        const counter = tts.locator('.ds-row-slider #fish_audio_speed_counter');
+        await counter.fill('1.5');
+        await counter.press('Enter');
+        await expect.poll(() => savedValue(saved, 'tts', 'Fish Audio', 'speed')).toBe(1.5);
+        await expect(tts.locator('#fish_audio_speed')).toHaveValue('1.5');
+
+        await pick(page, tts, 'tts_provider', 'VoxSherpa');
+        await expect(tts.locator('#tts_provider_settings .sb-editor-section .ds-pref-group-heading')).toHaveText(['VoxSherpa TTS']);
+        await expect(tts.locator('.ds-row-entry--floating #voxsherpa_tts_api_key')).toHaveAccessibleName('API Token (optional)');
+        await expect(tts.locator('.ds-row:has(> .ds-row-suffix > #voxsherpa_tts_status) .ds-row-label')).toHaveText('Status');
+
+        // A provider that keeps its own markup is one boxed list again.
+        await pick(page, tts, 'tts_provider', 'Azure');
+        await expect(tts.locator('#tts_provider_settings .sb-editor-section')).toHaveCount(0);
+        await expect(box).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    });
+
     test('provider settings that Text-to-speech renders again are presented again, text field by text field', async ({ page }) => {
         test.slow();
         await page.setViewportSize({ width: 1440, height: 900 });

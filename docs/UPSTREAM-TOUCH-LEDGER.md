@@ -5315,6 +5315,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server security integrator. |
 
+### `public/scripts/extensions/tts/index.js` - groups, rows and key fields for the new image sources and TTS providers
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` [`adoptTtsProviderSettings` import; its call in `loadTtsProviderInternal()` after the provider's settings are appended]; `public/scripts/extensions/tts/voxsherpa.js` [`updateStatus()`: `data-state` in place of fixed colours]; `public/scripts/secrets.js` [`INPUT_MAP`: `#sd_minimax_api_key` beside `#api_key_minimax`; `CUSTOM_OPENAI_SD` and `FISH_AUDIO` entries] |
+| Area | Extensions: Image Generation Custom and MiniMax sources; Fish Audio and VoxSherpa TTS settings. |
+| Divergence reason | Fish Audio and VoxSherpa build raw headings, labels and fields that the settings normaliser cannot read as rows; VoxSherpa coloured its status with fixed colours. The key fields that SillyBunny adds need the stored-key placeholder and the clearing that `secrets.js` gives the Connections key fields. |
+| Target seam | `public/scripts/sillybunny-editor/adapters/utility-dialogs.js` (`adoptImageGenerationSettings`, `adoptTtsProviderSettings`, `keyEntryRow`: secret entry rows as in Connections); `public/css/sillybunny-settings/250-extension-provider-groups.css`; `public/css/sillybunny-tabs/200-entry-rows.css` (Apply). |
+| Adapter shape | `index.js` imports `adoptTtsProviderSettings` and calls it on `#tts_provider_settings` right after `append(nextProvider.settingsHtml)`, before `loadSettings()`. `voxsherpa.js` `updateStatus()` sets `data-state` to `success` or `error` on `#voxsherpa_tts_status` instead of an inline colour; the stylesheet draws the glyph. `secrets.js` `INPUT_MAP` lists `#sd_custom_api_key`, `#sd_minimax_api_key` and `#fish_audio_api_key`, so `updateSecretDisplay()` writes their stored-key placeholder and `writeSecret()` clears them. |
+| Protecting tests | `tests/unit/extensions/tts-provider-settings-adapter.test.js` (groups, rows, Fish Audio key saves, status glyphs); `tests/unit/extensions/extension-rest-adapters.test.js` (Custom and MiniMax masked key rows and saves); `tests/unit/settings/provider-status-contrast.test.js` (status text and glyphs in every bundled theme); `tests/e2e/extensions/extension-settings-rows.e2e.js` (masked key field, Apply shown and hidden, stored state after a key write through `INPUT_MAP`). |
+| Validation | 2026-12-21: the four tests above, the TTS and Fish Audio unit suites, root lint, `stamp:css -- --check`, captures at 1280 and 360 px. |
+| Rollback path | Remove the import and the call in `index.js`; restore `el.css('color', ok ? '#4caf50' : '#f44336')` in `voxsherpa.js`; remove the three `INPUT_MAP` selectors. The key fields then show no stored state. No user data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync restyle |
+| Owner | Extensions settings integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
