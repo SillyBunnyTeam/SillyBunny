@@ -22,6 +22,7 @@ function parseColor(value) {
 
 /** `top` painted over an opaque colour. */
 const paint = (top, under) => top.rgb.map((channel, index) => channel * top.alpha + under[index] * (1 - top.alpha));
+const mixColors = (first, second, firstWeight) => first.map((channel, index) => channel * firstWeight + second[index] * (1 - firstWeight));
 
 /**
  * `--sb-page-bg-source`: the blur tint mixed with the body colour (88/12, or 86/14 on a light surface), premultiplied
@@ -138,5 +139,21 @@ describe('bundled theme text contrast', () => {
         const weakPink = { ...themes.find(theme => theme.name === 'Rosé Pine Dawn'), main_text_color: 'rgba(215, 130, 126, 1)' };
 
         expect(weakTextOf(weakPink).some(line => line.includes('main text') && line.includes('page'))).toBe(true);
+    });
+});
+
+describe('open expander arrow contrast', () => {
+    test.each(themes.map(theme => [theme.name, theme]))('%s keeps the arrow at 3:1 against the row fill', (_name, theme) => {
+        const body = parseColor(theme.main_text_color);
+        const quote = parseColor(theme.quote_text_color);
+        const blur = parseColor(theme.blur_tint_color);
+        const chat = parseColor(theme.chat_tint_color);
+        const light = luminance(blur.rgb) > LIGHT_SURFACE_LUMINANCE;
+        const accent = paint({ rgb: mixColors(quote.rgb, body.rgb, 0.62), alpha: quote.alpha * 0.62 + body.alpha * 0.38 }, [0, 0, 0]);
+        const row = light
+            ? paint(chat, [255, 255, 255])
+            : paint({ rgb: mixColors(body.rgb, blur.rgb, 0.08), alpha: body.alpha * 0.08 + blur.alpha * 0.92 }, [0, 0, 0]);
+
+        expect(contrast(accent, row)).toBeGreaterThanOrEqual(3);
     });
 });
