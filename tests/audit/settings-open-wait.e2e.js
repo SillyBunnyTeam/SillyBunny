@@ -30,7 +30,7 @@ const PAGES = [
     { id: 'settings.customize.messages', tab: 'messages', pending: APPEARANCE_PENDING },
     { id: 'settings.backend.formatting', tab: 'context', built: '#AdvancedFormatting[data-sb-formatting-presented="true"]' },
     { id: 'settings.backend.presets', tab: 'prompting', built: '#ai_response_configuration [data-sb-presented="true"]' },
-    { id: 'settings.backend.sampling', tab: 'sampling', built: '[data-sb-panel="sampling"] .sb-sampling-mode-pill' },
+    { id: 'settings.backend.sampling', tab: 'sampling', built: '[data-sb-panel="sampling"] .sb-backend-section-header' },
     { id: 'settings.customize.data-security', tab: 'data-security', built: '[data-sb-panel="data-security"] button:has-text("Usage Stats")' },
     { id: 'settings.customize.logs', tab: 'logs', built: '[data-sb-panel="logs"] .sb-console-log-note' },
 ];

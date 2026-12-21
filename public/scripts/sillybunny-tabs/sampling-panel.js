@@ -635,7 +635,7 @@ export function createSamplingPanelController({
                 },
             });
             section.append(createBackendSectionHeader({
-                title: `Backend: ${backend.title}`,
+                title: backend.title,
                 note: 'Some backends ignore samplers they do not support',
             }));
             for (const group of SB_SAMPLING_GROUPS) {

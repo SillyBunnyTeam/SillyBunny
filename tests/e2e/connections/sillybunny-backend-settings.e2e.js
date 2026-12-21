@@ -214,7 +214,7 @@ async function expectPromptingInsets(prompting) {
 async function readBackendHeaderMetrics(header) {
     return header.evaluate(element => {
         const style = getComputedStyle(element);
-        const titleRow = element.querySelector(':scope > .sb-backend-title-row');
+        const titleRow = element;
         const note = element.querySelector(':scope > p');
         const noteStyle = note ? getComputedStyle(note) : null;
         return {
@@ -309,10 +309,10 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
             ]) {
                 await selectBackend(page, api, source);
                 const prompting = await openPanel(page, 'prompting');
-                await expect(prompting.locator('[data-sb-prompting-mode]')).toHaveText(`Backend: ${label}`);
+                await expect(prompting.locator('[data-sb-prompting-mode] .sb-backend-section-value')).toHaveText(label);
                 const promptingHeader = prompting.locator('#ai_response_configuration > .sb-backend-section-header');
                 await expect(promptingHeader).toBeVisible();
-                await expect(promptingHeader.locator(':scope > .sb-backend-title-row > [data-sb-prompting-mode]')).toBeVisible();
+                await expect(promptingHeader.locator(':scope > .sb-backend-section-value')).toBeVisible();
                 await expect(promptingHeader.locator(':scope > p')).toHaveCount(0);
                 await expect(promptingHeader.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
                 await expect(promptingHeader.locator('.sb-backend-disclaimer, button')).toHaveCount(0);
@@ -375,9 +375,9 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                 await expect(editor.locator('#context_story_string')).toBeHidden();
                 await expectNoOverflow(editor);
                 const sampling = await openPanel(page, 'sampling');
-                await expect(sampling.locator('.sb-sampling-mode-pill:visible')).toHaveText(`Backend: ${label}`);
+                await expect(sampling.locator('[data-sb-sampling-apis]:visible .sb-backend-section-value')).toHaveText(label);
                 await expect(sampling.locator('.sb-backend-section-header:visible')).toHaveCount(1);
-                await expect(sampling.locator('.sb-backend-section-header:visible > .sb-backend-title-row > .sb-sampling-mode-pill')).toBeVisible();
+                await expect(sampling.locator('.sb-backend-section-header:visible .sb-backend-section-value')).toBeVisible();
                 const samplingHeaderMetrics = await readBackendHeaderMetrics(sampling.locator('.sb-backend-section-header:visible'));
                 expect(samplingHeaderMetrics.padding).toBe(promptingHeaderMetrics.padding);
                 expect(samplingHeaderMetrics.rowGap).toBe(promptingHeaderMetrics.rowGap);

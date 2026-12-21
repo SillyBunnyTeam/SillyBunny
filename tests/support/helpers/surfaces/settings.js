@@ -178,7 +178,7 @@ export const surfaces = [
         title: 'Backend: Sampling',
         shell: 'left',
         tab: 'sampling',
-        ready: ctx => modePill('[data-sb-panel="sampling"] .sb-sampling-mode-pill:visible', ctx),
+        ready: ctx => modePill('[data-sb-panel="sampling"] .sb-backend-section-header:visible', ctx),
         upstreamMarkup: true,
         backends: BACKEND_IDS,
         needs: ['logit-bias'],

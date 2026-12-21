@@ -41,6 +41,7 @@ import { initializePresetAutosave } from './sillybunny-preset-autosave.js';
 import { adoptComposerMenus, adoptLegacyPopup } from './sillybunny-editor/sheet-gestures.js';
 import { openAlert } from './sillybunny-editor/dialog.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
+import { createRow } from './sillybunny-editor/rows.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry, focusForTyping, isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
@@ -1032,7 +1033,7 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot6: 'Slot 6 (Desktop)',
 });
 // SillyBunny: the rules that only the settings page needs are one deferred sheet, loaded when the page first opens.
-const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=5be7c2d270', id: 'deferred-settings-css' });
+const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=6cca5c49d2', id: 'deferred-settings-css' });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';
 /**
  * Drawers whose open state is written by their own code rather than by the generic persistence
@@ -6021,15 +6022,16 @@ function syncBackgroundSettingsSection() {
     backendPanelsController?.syncBackgroundSettingsSection();
 }
 
-// SillyBunny: one line under the page header, without a box: the backend label, and a note when the page has one.
 function createBackendSectionHeader({ title = '', modeAttrs = {}, note = '' }) {
-    const header = createElement('div', { className: 'sb-backend-section-header' });
-    const titleRow = createElement('div', { className: 'sb-backend-title-row' });
-    const mode = createElement('span', { className: 'sb-sampling-mode-pill', text: title, attrs: modeAttrs });
-    titleRow.append(mode);
-    header.append(titleRow);
-    if (note) header.append(createElement('p', { className: 'sb-sampling-header-note', text: note, attrs: { 'data-i18n': note } }));
-    return header;
+    const row = createRow({ activatable: true, label: 'Backend', subtitle: note, arrow: true, onActivate: () => openShell('left', 'connections') }).row;
+    row.classList.add('sb-backend-section-header');
+    row.dataset.sbBackendMode = '';
+    Object.entries(modeAttrs).forEach(([name, value]) => row.setAttribute(name, value));
+    const value = createElement('span', { className: 'sb-backend-section-value', text: title });
+    const suffix = createElement('span', { className: 'ds-row-suffix' });
+    suffix.append(value);
+    row.querySelector('.ds-row__chevron')?.before(suffix);
+    return row;
 }
 
 // SillyBunny: manually built Backend groups share the Messages category-heading anatomy.

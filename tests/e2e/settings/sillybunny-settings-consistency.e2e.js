@@ -750,13 +750,14 @@ test.describe('Prompting and Sampling consistency', () => {
         expect(incorrectRows).toEqual([]);
     });
 
-    test('Sampling mode pill uses the Backend label format for every backend', async ({ page }) => {
+    test('Sampling Backend row follows the active backend for every backend', async ({ page }) => {
         for (const backend of BACKENDS) {
             await switchBackend(page, backend);
             const sampling = await openSettingsTab(page, 'sampling');
-            const pill = sampling.locator('.sb-sampling-mode-pill:visible');
-            await expect(pill).toHaveCount(1);
-            await expect(pill).toHaveText(/^Backend: .+$/);
+            const row = sampling.locator('.sb-backend-section-header:visible');
+            await expect(row).toHaveCount(1);
+            await expect(row).toHaveAccessibleName(/Backend/);
+            await expect(row.locator('.sb-backend-section-value')).not.toHaveText('');
         }
     });
 });

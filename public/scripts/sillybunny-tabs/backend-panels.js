@@ -333,7 +333,10 @@ export function createBackendPanelsController({
         const backend = SB_BACKEND_TITLES.find(entry => entry.apiIds.includes(activeApi));
         const mode = root.querySelector('[data-sb-editor-mode]');
         const modeLabel = backend?.title ?? activeApi;
-        if (mode && mode.textContent !== modeLabel) mode.textContent = modeLabel;
+        if (mode) {
+            const value = mode.querySelector('.sb-backend-section-value');
+            if (value && value.textContent !== modeLabel.replace(/^Backend:\s*/, '')) value.textContent = modeLabel.replace(/^Backend:\s*/, '');
+        }
 
         const adoptDocument = (id, groupId, wrapperSelector = null) => {
             const field = document.getElementById(id);
