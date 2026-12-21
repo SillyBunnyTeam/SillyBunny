@@ -215,7 +215,7 @@ async function readBackendHeaderMetrics(header) {
     return header.evaluate(element => {
         const style = getComputedStyle(element);
         const titleRow = element;
-        const note = element.querySelector(':scope > p');
+        const note = element.querySelector('.ds-row-subtitle');
         const noteStyle = note ? getComputedStyle(note) : null;
         return {
             padding: style.padding,
