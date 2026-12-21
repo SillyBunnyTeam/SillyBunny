@@ -168,6 +168,8 @@ test('Additional Parameters puts its warning and hint in the group description a
     expect(reasoningGroup.querySelector(':scope > small')).toBeNull();
     expect(node.querySelectorAll('#custom_reasoning_param_name, #custom_reasoning_enabled_value, #custom_reasoning_disabled_value'))
         .toHaveLength(3);
+    expect([...reasoningBox.querySelectorAll('#custom_reasoning_param_name, #custom_reasoning_enabled_value, #custom_reasoning_disabled_value')]
+        .every(input => input.closest('.ds-row-entry--floating') && input.labels[0]?.htmlFor === input.id)).toBe(true);
     options.onClose();
 });
 

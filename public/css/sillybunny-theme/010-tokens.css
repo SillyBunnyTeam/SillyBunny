@@ -251,7 +251,7 @@
     --sb-transcript-focus-ring: inset 0 0 0 2px var(--sb-accent);
     /* libadwaita entry focus: the 1px border plus a 1px inset in the focus-ring colour read as one 2px accent ring. */
     --sb-entry-focus-border: var(--sb-focus-ring-color);
-    --sb-entry-focus-ring: inset 0 0 0 1px var(--sb-focus-ring-color);
+    --sb-entry-focus-ring: 1px solid var(--sb-entry-focus-border);
     /* libadwaita composer entry: body-colour tint at rest, accent outline on focus. */
     --sb-composer-focus-border: var(--color-primary, var(--sb-accent));
     --sb-composer-focus-ring: 0 0 0 1px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 50%, transparent);

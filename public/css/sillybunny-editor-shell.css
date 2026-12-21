@@ -1810,7 +1810,7 @@ body.reduced-motion [data-selection-mode='true'] button.menu_button.sb-selection
 /* An error keeps the Destructive colour on the border at rest and takes it into the focus ring, as an entry row does. */
 .ds-row-textarea > .ds-row-textarea__input[aria-invalid='true'] {
     --sb-entry-focus-border: var(--sb-color-danger);
-    --sb-entry-focus-ring: inset 0 0 0 1px var(--sb-color-danger);
+    --sb-entry-focus-ring: 1px solid var(--sb-entry-focus-border);
     border-color: var(--sb-color-danger);
 }
 

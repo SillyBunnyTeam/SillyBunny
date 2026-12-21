@@ -76,6 +76,6 @@
 
 ## A theme's focus shadow on a standalone field
 
-- **Rule:** A standalone text field that must keep the shell's ring in every theme draws the inner band of the ring as a `1px` outline inside the focus border (`outline-offset: -2px`), not as `--sb-entry-focus-ring`.
-- **Why:** Bundled themes set `input:focus, textarea:focus { box-shadow: … !important }`, which replaces an inset box-shadow, so the field shows the theme's faint glow and no ring.
-- **Guard:** partial: `tests/unit/dialogs/additional-parameters-focus-ring.test.js` (the YAML text areas of Additional Parameters only)
+- **Rule:** Standalone fields use the shared `--sb-entry-focus-ring` outline with `outline-offset: -2px` and `box-shadow: none`. The outline adds `1px` inside the `1px` focus border. When a wrapper draws the ring, reset the input's outline too.
+- **Why:** A theme's `input:focus, textarea:focus { box-shadow: … !important }` replaces an inset shadow but leaves the outline intact.
+- **Guard:** partial: `tests/unit/dialogs/additional-parameters-focus-ring.test.js` (shared rules and bundled themes), `tests/foundation/shared-ui.e2e.js` (text area and search entry)
