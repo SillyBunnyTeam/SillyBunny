@@ -315,11 +315,11 @@ function adoptDescription(group, source, className) {
     return paragraph;
 }
 
-function createLabeledInputRow(input, label) {
+function createLabeledInputRow(input, label, floating = false) {
     if (!(input instanceof HTMLInputElement) || !label) throw new TypeError('A reasoning parameter needs its source input and label.');
     const field = label.parentElement;
     if (!field) throw new TypeError('A reasoning input needs its source field.');
-    const row = createEntryRow({ label: textOf(label), field: input.id, input });
+    const row = createEntryRow({ label: textOf(label), field: input.id, input, floating });
     moveCaption(row.row.querySelector('.ds-row-label'), label);
     field.replaceWith(row.row);
     return row;
@@ -381,11 +381,11 @@ export function customEndpointParametersOptions(source) {
     const reasoningRows = [
         presetRow,
         formatRow,
-        createLabeledInputRow(parameterName, nameLabel?.querySelector('span')),
+        createLabeledInputRow(parameterName, nameLabel?.querySelector('span'), true),
     ];
     const valueRows = [
-        createLabeledInputRow(enabledValue, enabledValue.closest('label')?.querySelector('span')),
-        createLabeledInputRow(disabledValue, disabledValue.closest('label')?.querySelector('span')),
+        createLabeledInputRow(enabledValue, enabledValue.closest('label')?.querySelector('span'), true),
+        createLabeledInputRow(disabledValue, disabledValue.closest('label')?.querySelector('span'), true),
     ];
     values.replaceChildren(...valueRows.map(row => row.row));
     values.classList.remove('flex-container', 'flexFlowColumn');
