@@ -76,7 +76,7 @@ Run the whole spec file relevant to what you changed, not only the tests whose t
 - Several specs share one server and one account per worker. Read [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) before you let a spec save anything.
 - Check a UI change at a desktop width and at a phone width.
 
-[docs/LESSONS.md](LESSONS.md#when-you-write-or-change-a-test) names all our lesson files for each helper. Read the files for the helpers that you use.
+[docs/LESSONS.md](LESSONS.md#when-you-write-or-change-a-test) names the lesson files for each of our helpers. Read the files for the helpers that you use.
 
 ---
 

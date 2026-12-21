@@ -97,7 +97,6 @@ The sections "Rules" to "Check the Result" are the procedure. The last section, 
 9. Commit the merge. In the message, say which side you kept for each conflicted file.
 10. Open the PR into `staging` with a `sync:` title.
 
-<!-- DRAFT START: an agent wrote this block for the maintainer to edit. -->
 **Upstream agent files.** SillyTavern keeps agent instructions that SillyBunny does not ship as they are. Treat them in step 2 as follows:
 
 - `.agents/skills/st-testing/`, `.agents/skills/st-ui-text/` and `.agents/skills/st-documentation/`: keep them deleted. Git reports a modify/delete conflict when upstream changes one; resolve it with `git rm`. Then read upstream's change, and update `sb-testing`, `sb-ui-text` or `sb-documentation` in `.agents/skills/` when the change applies to SillyBunny.
@@ -106,7 +105,6 @@ The sections "Rules" to "Check the Result" are the procedure. The last section, 
 - `AGENTS.md` of SillyTavern: keep ours. Keep upstream's nested `AGENTS.md` files (`public/`, `src/`, `public/scripts/extensions/`) and `.claude/skills` deleted.
 
 `tests/unit/ci/agent-skills.test.js` fails when a kept file differs from the commit that the README names, or when a dropped skill is back in `.agents/skills/`.
-<!-- DRAFT END -->
 
 ---
 

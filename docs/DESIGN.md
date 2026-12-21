@@ -422,7 +422,6 @@ A layer that names a libadwaita role renders that role's colour on the bundled t
 - Each sentence or counter is one string with placeholders; never build one from several strings or controls, so translations stay intact.
 - Reuse existing upstream strings and keys verbatim, including trailing periods; the punctuation rules apply to new copy.
 - Unsupplied descriptions, help, and dialog bodies use exactly `TODO(copy)`; mark them with `data-sb-copy-placeholder="true"`, report them for maintainer replacement, and do not draft project prose.
-<!-- DRAFT START: an agent wrote the bullets below for the maintainer to edit. -->
 - Say what a control does, then stop. A tooltip, caption or toast is one sentence or a fragment.
 - State what happens, not what does not happen ("nothing else changes", "your chats stay").
 - Add a second sentence only when it states a loss of data, a cost, data that goes to another party, a requirement, or the meaning of a special value ("0 = no limit").
@@ -430,7 +429,6 @@ A layer that names a libadwaita role renders that role's colour on the bundled t
 - Address nobody and give a control no human traits: no "you can", "simply" or "just", and a setting does not "know" or "want".
 - Use the term that the interface already uses for the same thing.
 - Report each new or changed visible string with the place where it shows, so that a maintainer can judge the wording without the code.
-<!-- DRAFT END -->
 
 ## 4. Layout
 
