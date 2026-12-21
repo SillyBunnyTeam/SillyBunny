@@ -114,6 +114,10 @@
     scrollbar-width: none;
 }
 
+#rm_characters_block .sb-character-list #rm_buttons_container[hidden] {
+    display: none !important;
+}
+
 .sb-character-list__extension-slot::-webkit-scrollbar {
     display: none;
 }

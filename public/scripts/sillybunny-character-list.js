@@ -26,7 +26,7 @@ const CHARACTER_LIST_STYLESHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-editor-shell.css?v=1a371fadff', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
-    { href: 'css/sillybunny-character-list.css?v=fcfbdb1d85', id: 'deferred-character-list-css' },
+    { href: 'css/sillybunny-character-list.css?v=a44289a82a', id: 'deferred-character-list-css' },
 ]);
 const DEFAULT_BATCH_SIZE = 50;
 export const CHARACTER_LIST_MAX_MOUNTED_ROWS = 60;
@@ -1289,8 +1289,16 @@ function createCharacterListController(container, dependencies, restoreDOM) {
     function openListMenu(trigger) {
         const filter = selector => document.querySelector(`#rm_characters_block ${selector}`);
         const sections = [];
-        if (overflowed.has('search')) sections.push({ items: [makeMenuItem(t`Search`, 'magnifying-glass', () => search.toggle())] });
-        if (overflowed.has('sort')) sections.push({ items: [makeMenuItem(t`View Options`, 'arrow-down-wide-short', () => openSortMenu(trigger, true))] });
+        if (overflowed.has('extensions') || extensionSlot?.hidden) {
+            const items = [...(extensionItems.size ? extensionItems : extensionSlot?.children ?? [])].map(control => {
+                const label = control.getAttribute('aria-label') || control.getAttribute('title') || control.textContent.trim();
+                const iconClass = [...(control.querySelector('i')?.classList ?? [])].find(className => className.startsWith('fa-') && className !== 'fa-solid' && className !== 'fa-brands');
+                return makeMenuItem(label, iconClass?.slice(3) ?? 'puzzle-piece', () => control.click());
+            }).filter(item => item.label);
+            if (items.length) sections.push({ items });
+        }
+        if (overflowed.has('search') || header.button('search')?.hidden) sections.push({ items: [makeMenuItem(t`Search`, 'magnifying-glass', () => search.toggle())] });
+        if (overflowed.has('sort') || header.button('sort')?.parentElement?.hidden) sections.push({ items: [makeMenuItem(t`View Options`, 'arrow-down-wide-short', () => openSortMenu(trigger, true))] });
         sections.push({ items: [makeMenuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !state.selectableKeys.length })] });
         sections.push({ items: [
             makeMenuItem(t`Manage Tags`, 'tags', () => filter('.manageTags')?.click()),
@@ -1371,6 +1379,8 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         extensionSlot = document.getElementById('rm_buttons_container');
         if (extensionSlot) {
             extensionSlot.classList.add('sb-character-list__extension-slot');
+            extensionSlot.dataset.overflowPriority = '0';
+            extensionSlot.dataset.overflowId = 'extensions';
             header.element.insertBefore(extensionSlot, header.button('sort').parentElement);
         }
         return header.element;
@@ -1602,7 +1612,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         const element = header.element;
         const children = [...element.children].filter(child => !child.matches('.sb-list-header__spacer'));
         let required = children.reduce((sum, child) => sum + headerItemWidth(child), 0) + headerGap * children.length;
-        const candidates = children.filter(child => child.hasAttribute('data-overflow-priority'))
+        const candidates = children.filter(child => child.hasAttribute('data-overflow-priority') && (child !== extensionSlot || extensionItems.size > 0))
             .sort((first, second) => Number(first.dataset.overflowPriority) - Number(second.dataset.overflowPriority));
         const wanted = [];
         for (const button of candidates) {
@@ -1612,6 +1622,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         }
         overflowed = new Set(wanted);
         header.setOverflowed(wanted);
+        if (extensionSlot) extensionSlot.hidden = overflowed.has('extensions');
     }
 
     function finishFirstReveal() {

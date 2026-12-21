@@ -857,7 +857,7 @@ inEngines(() => {
         test(`header controls and Chat Archive fit and View Options stays reachable at ${width}px`, async ({ page }) => {
             await prepareList(page, { width, height: 844 });
             const header = list(page).locator('.sb-character-list__header');
-            await expect(header.locator('#sbca_drawer_button')).toBeVisible();
+            const archive = header.locator('#sbca_drawer_button');
             await expect.poll(() => header.evaluate(element => {
                 const bounds = element.getBoundingClientRect();
                 return [...element.querySelectorAll('button, .menu_button, [role="button"]')]
@@ -871,7 +871,10 @@ inEngines(() => {
             const sort = header.locator('.sb-character-list__sort');
             const folded = !await sort.isVisible();
             await expect(header.locator('[data-action-id="view"]')).toBeVisible({ visible: !folded });
+            const archiveVisible = await archive.isVisible();
+            if (!archiveVisible) await expect(sort).toBeVisible();
             await header.locator('[data-action-id="more"]').click();
+            await expect(page.getByRole('menuitem', { name: 'Chat Archive', exact: true })).toHaveCount(Number(!archiveVisible));
             await expect(page.getByRole('menuitem', { name: 'View Options', exact: true })).toHaveCount(Number(folded));
             await page.keyboard.press('Escape');
             await openHeaderMenu(page, 'sort');

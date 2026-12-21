@@ -623,6 +623,12 @@ describe('shared Characters/Groups list', () => {
     });
 
     test('header actions, menus, overflow order and grid use existing transports', async () => {
+        const archive = document.createElement('button');
+        archive.title = 'Chat Archive';
+        archive.setAttribute('aria-label', 'Chat Archive');
+        const archiveClick = jest.fn();
+        archive.onclick = archiveClick;
+        document.getElementById('rm_buttons_container').append(archive);
         await mount();
         const create = jest.fn();
         document.getElementById('rm_button_create').onclick = create;
@@ -665,16 +671,21 @@ describe('shared Characters/Groups list', () => {
         measure(450);
         expect(split.hidden).toBe(false);
         measure(310);
+        expect(extensions.hidden).toBe(true);
         expect(split.hidden).toBe(true);
         expect(button('search').hidden).toBe(false);
         measure(280);
-        expect(button('search').hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
         measure(240);
         expect(button('search').hidden).toBe(true);
         expect(button('new').hidden).toBe(false);
         const openFolderManager = jest.fn();
         globalThis.SillyBunnyFolderManager = { open: openFolderManager };
         button('more').click();
+        expect(action('Chat Archive')).toBeDefined();
+        action('Chat Archive').onSelect();
+        await settle();
+        expect(archiveClick).toHaveBeenCalledTimes(1);
         expect(action('Show Tag List')).toBeUndefined();
         expect(action('Tags as Folders')).toBeUndefined();
         expect(action('Manage Folders')).toBeDefined();
@@ -697,7 +708,8 @@ describe('shared Characters/Groups list', () => {
         expect(button('search').hidden).toBe(false);
         widths.set(extensions, 220);
         measure(450);
-        expect(button('search').hidden).toBe(true);
+        expect(extensions.hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
     });
 
     test('the header arrow shows a non-default sort, the main icon names the next view and Search shows the field state', async () => {
@@ -751,7 +763,8 @@ describe('shared Characters/Groups list', () => {
         ]);
         expect(button('search').hidden).toBe(true);
         resize([{ target: extensions, borderBoxSize: [{ inlineSize: 40 }] }]);
-        expect(button('search').hidden).toBe(true);
+        expect(extensions.hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
         resize([{ target: archive, borderBoxSize: [{ inlineSize: 84 }] }]);
         expect(button('search').hidden).toBe(true);
         resize([
