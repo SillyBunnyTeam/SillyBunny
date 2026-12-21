@@ -414,7 +414,6 @@
             "4bc950a57275": "image.attr({",
             "fed5e4ba1943": "video.attr({",
             "1622abb4b120": "insertedElement = messageElement[0] ?? null;",
-            "63cae9243584": "insertModelLabel(messageElement, mes.extra);",
             "c540390acd82": "* @param {(entry: {key: string, prompt: object, value: string}) => voi",
             "76818ffdf736": "const promptKeyByValue = new Map(Object.keys(extension_prompts).map(ke",
             "54a53e4b7f57": "if (collectResolvedPrompts) {",

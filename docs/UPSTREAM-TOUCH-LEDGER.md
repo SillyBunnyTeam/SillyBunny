@@ -34,6 +34,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 ## Active Entries
 
+### `public/script.js`, `public/style.css` and `public/index.html` - reasoning token metadata and agent-change control
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`updateMessageMetaBadges()` calls `updateReasoningTokenDisplay()`]; `public/style.css` [removed `.reasoning-tokens-badge` and `.agent-transform-badge` styling]; `public/index.html` [cache-keyed `sillybunny-reasoning.css` link] |
+| Area | Roleplay message reasoning token count and agent-change button. |
+| Divergence reason | The message renderer is upstream-owned, so it delegates this SillyBunny display to its module; SillyBunny replaces the decorative v1.x token pill and the undersized agent-change button with the chat shell's flat styling. |
+| Target seam | `public/scripts/sillybunny-reasoning-tokens.js` (`updateReasoningTokenDisplay`); `public/css/sillybunny-reasoning.css`. |
+| Adapter shape | `script.js` delegates count placement and updates to the SillyBunny module after reasoning UI updates. The old pill is removed from `style.css`; the dedicated stylesheet owns the header count, metadata fallback, agent-change button and reasoning chevron states. |
+| Protecting tests | `tests/unit/chat/sillybunny-reasoning-tokens.test.js` (placement, fallback, accessible name, swipe and stream updates); `tests/e2e/extensions/in-chat-agents-windows.e2e.js` (agent-change button opens its window). |
+| Validation | 2026-12-21: focused count, ledger, design-rule, startup and marker unit tests; root and tests lint; frontend budgets and cache-key check. |
+| Rollback path | Remove the marked delegation in `script.js`, restore the two badge rules from upstream history and remove the stylesheet link, the SillyBunny module, its tests and this ledger entry. |
+| Last reviewed | 2026-12-21, RC2 usability fixes. |
+| Owner | UI shell and message rendering integrator. |
+
 ### `src/endpoints/image-metadata.js` - atomic index replacement on Windows
 
 | Field | Value |

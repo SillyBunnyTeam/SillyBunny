@@ -746,6 +746,7 @@ let dialogueCloseStop = false;
 export let chat_metadata = {};
 /** @type {StreamingProcessor} */
 export let streamingProcessor = null;
+let reasoningTokenDisplayModulePromise = null;
 let crop_data = undefined;
 let is_delete_mode = false;
 let fav_ch_checked = false;
@@ -4660,9 +4661,8 @@ function applyMessageBlockUpdate(messageId, message, { rerenderMessage = true } 
         messageElement.find('.mes_text').html(messageFormatting(text, message.name, message.is_system, message.is_user, messageId, {}, false));
         notifyCardScriptStripped(messageElement, messageId);
     }
-    updateMessageMetaBadges(messageElement, message);
-
     updateReasoningUI(messageElement);
+    updateMessageMetaBadges(messageElement, message);
 
     addCopyToCodeBlocks(messageElement);
     appendMediaToMessage(message, messageElement);
@@ -5560,8 +5560,6 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
     if (tokenCount) {
         messageElement.find('.tokenCounterDisplay').text(`${tokenCount}t`);
     }
-    updateMessageMetaBadges(messageElement, mes);
-
     mes.title && messageElement.attr('title', mes.title);
     timerValue && messageElement.find('.mes_timer').attr('title', timerTitle).text(timerValue);
     bookmarkLink && updateBookmarkDisplay(messageElement);
@@ -5572,6 +5570,8 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
     }
 
     updateReasoningUI(messageElement);
+    // SillyBunny: attach reasoning token display after the reasoning box has its current content state.
+    updateMessageMetaBadges(messageElement, mes);
 
     if (power_user.timestamp_model_icon && mes.extra?.api) {
         insertSVGIcon(messageElement, mes.extra);
@@ -5626,20 +5626,12 @@ export function updateMessageMetaBadges(messageElement, message) {
     const liveStreamingProcessor = Number.isInteger(messageId) && streamingProcessor && Number(streamingProcessor.messageId) === messageId
         ? streamingProcessor
         : null;
-    const persistedReasoningTokens = Number(message?.extra?.reasoning_tokens ?? 0);
     const liveReasoningTokens = Number(liveStreamingProcessor?.reasoningTokens ?? 0);
-    const reasoningTokens = Math.max(persistedReasoningTokens, liveReasoningTokens);
-    if (reasoningTokens > 0) {
-        let badge = $messageElement.find('.reasoning-tokens-badge');
-        if (!badge.length) {
-            // SillyBunny: capitalisation by DESIGN.md
-            badge = $('<span class="reasoning-tokens-badge" title="Thought Tokens"></span>');
-            $tokenCounter.after(badge);
-        }
-        badge.html(`<i class="fa-solid fa-brain" aria-hidden="true"></i><span class="reasoning-tokens-count">${reasoningTokens}</span>`);
-    } else {
-        $messageElement.find('.reasoning-tokens-badge').remove();
-    }
+    // SillyBunny: place the count in visible reasoning, or keep it with the message metadata.
+    reasoningTokenDisplayModulePromise ??= importOrReport(import('./scripts/sillybunny-reasoning-tokens.js'), 'reasoning token display');
+    reasoningTokenDisplayModulePromise.then(module => {
+        module?.updateReasoningTokenDisplay($messageElement[0], message, liveReasoningTokens);
+    });
 
     const hasTransformHistory = hasPromptTransformHistoryForActiveSwipe(message);
     if (hasTransformHistory) {

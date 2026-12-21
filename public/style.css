@@ -6873,58 +6873,7 @@ body:not(.movingUI) .drawer-content.maximized {
     }
 }
 
-.reasoning-tokens-badge {
-    display: inline-flex;
-    align-items: center;
-    vertical-align: middle;
-    gap: 4px;
-    margin-left: 4px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeQuoteColor, #8b8) 34%, transparent);
-    background: color-mix(in srgb, var(--SmartThemeQuoteColor, #8b8) 14%, transparent);
-    color: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 82%, var(--SmartThemeQuoteColor, #8b8) 18%);
-    font-size: 0.75em;
-    font-weight: 600;
-    line-height: 1;
-    cursor: default;
-    white-space: nowrap;
-    box-shadow: 0 1px 3px color-mix(in srgb, #000 12%, transparent);
-}
-
-.reasoning-tokens-badge i {
-    font-size: 0.9em;
-    opacity: 0.85;
-    line-height: 1;
-}
-
-.agent-transform-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    margin-left: 4px;
-    padding: 0;
-    -webkit-appearance: none;
-    appearance: none;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, #555) 50%, transparent);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 36%, transparent);
-    color: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 88%, var(--SmartThemeQuoteColor, #8b8) 12%);
-    font-size: 0.7em;
-    opacity: 0.78;
-    line-height: 1;
-    cursor: pointer;
-    transition: opacity 0.15s, border-color 0.15s, background 0.15s;
-}
-
-.agent-transform-badge:hover {
-    opacity: 1;
-    border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, #8b8) 42%, transparent);
-    background: color-mix(in srgb, var(--SmartThemeQuoteColor, #8b8) 14%, transparent);
-}
-
+/* SillyBunny: reasoning metadata and the agent-change button use the chat shell stylesheet. */
 .popup:has(.ica-transform-history) .popup-content {
     min-height: 0;
     overflow-y: auto;
