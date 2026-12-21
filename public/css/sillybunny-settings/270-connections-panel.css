@@ -449,6 +449,99 @@ body.reduced-motion #sb-settings-page .sb-connections-panel .sb-connections-expa
     }
 }
 
+/* ── Custom provider setup ───────────────────────────────────────────────────────────────── */
+
+/* The card of an extension's provider is a preferences group (sillybunny-connections-form.js); style.css draws it as a
+   bordered box of its own, which the group replaces. */
+#sb-settings-page .sb-connections-panel .sb-connections-provider-card {
+    display: block;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-provider-card #custom_provider_info:empty {
+    display: none;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-provider-card .ds-row-property {
+    gap: 0;
+    opacity: 1;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-provider-card .ds-row-property > .ds-row-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* A row separates itself from the one before it; the first shown row of the group has no line. */
+#sb-settings-page .sb-connections-panel .sb-connections-provider-card .ds-pref-group > :is(.ds-row, .sb-connections-provider-settings) {
+    border-bottom: 0;
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-provider-card .ds-pref-group > :is(.ds-row, .sb-connections-provider-settings):first-child {
+    border-top: 0;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-provider-link {
+    color: var(--sb-shell-text);
+    text-decoration: none;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-provider-settings {
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-provider-settings:empty {
+    display: none;
+}
+
+/* "(Optional)" sits in the key row's title after the title's words. */
+#sb-settings-page .sb-connections-panel .sb-connections-key-optional {
+    margin-inline-start: 0.3em;
+    font-size: inherit;
+}
+
+/* The setup actions are rows of the Connection group. Upstream lays them out as a wrapping line of buttons. */
+#sb-settings-page .sb-connections-panel .sb-connections-provider-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-provider-modified {
+    display: block;
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-provider-modified:empty {
+    display: none;
+}
+
+/* The rows are native buttons, which the theme draws with a border and a radius. The panel's separator rule draws the line
+   above each row. */
+#sb-settings-page .sb-connections-panel .sb-connections-provider-actions > .ds-button-row {
+    margin: 0;
+    border-inline: 0;
+    border-bottom: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-provider-actions > .ds-button-row:disabled {
+    opacity: var(--sb-disabled-opacity);
+    cursor: not-allowed;
+}
+
 /* ── Mobile ──────────────────────────────────────────────────────────────────────────────── */
 
 @media screen and (max-width: 768px) {
