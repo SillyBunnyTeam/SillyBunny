@@ -2949,14 +2949,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Field | Value |
 | --- | --- |
 | File | `public/scripts/welcome-screen.js` [`getRecentChats()` takes an `onRequestFailed` callback; `openWelcomeScreen()` and `sendWelcomePanel()` pass `failed` to the template and `retryRecentChats` to `mountHome()`; the `sillybunnyHome.html` key] |
-| Area | Home's Recent Chats: a failed request is told from an empty list. |
+| Area | Home's Recent Chats: failed requests, empty lists and chats without messages. |
 | Divergence reason | Upstream's request for the recent chats returns no chats both when the list is empty and when the request fails, so Home would say the user has no chats. SillyBunny tells the two apart and shows an error page with Try Again. |
 | Target seam | `mountHome()` in `public/scripts/sillybunny-home/mount.js` (error status page `status.home.recent-failed` with Try Again); `public/scripts/templates/sillybunnyHome.html`. |
-| Adapter shape | Marked hunks. Upstream's request and its empty result are unchanged. `failed` is set only when the request failed and no chat is listed. |
-| Protecting tests | `tests/e2e/home/home-layout.e2e.js` (failed state); `tests/e2e/home/home-windows.e2e.js`; `tests/audit/surface-audit.e2e.js` (the `status.home.recent-failed` surface). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | Marked hunks. Upstream's request and its empty result are unchanged. `failed` is set only when the request failed and no chat is listed. The Home template has upstream's `is_empty` branch for a chat file without messages (#6484), and its key changes with the markup. |
+| Protecting tests | `tests/e2e/home/home-layout.e2e.js` (failed state); `tests/e2e/home/home-windows.e2e.js`; `tests/audit/surface-audit.e2e.js` (the `status.home.recent-failed` surface).; `tests/frontend/EmptyChat.e2e.js` (the preview in the chat files and in Recent Chats). |
+| Validation | 2026-12-21: `EmptyChat`, `home-layout` and `home-windows` pass; root and tests lint. |
 | Rollback path | Remove the `onRequestFailed` parameter and its call in `getRecentChats()`, the `recentChatsFailed` variable, the `failed` option of `sendWelcomePanel()` and `buildWelcomeTemplateData()`, and `retryRecentChats`. Remove the `failed` state from `mountHome()` and the template. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/welcome-screen.js` - Home skeleton adapter and mode switcher resume
