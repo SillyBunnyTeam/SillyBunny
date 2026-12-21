@@ -312,7 +312,7 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                 await expect(prompting.locator('[data-sb-prompting-mode] .sb-backend-section-value')).toHaveText(label);
                 const promptingHeader = prompting.locator('#ai_response_configuration > .sb-backend-section-header');
                 await expect(promptingHeader).toBeVisible();
-                await expect(promptingHeader.locator(':scope > .sb-backend-section-value')).toBeVisible();
+                await expect(promptingHeader.locator('.sb-backend-section-value')).toBeVisible();
                 await expect(promptingHeader.locator(':scope > p')).toHaveCount(0);
                 await expect(promptingHeader.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
                 await expect(promptingHeader.locator('.sb-backend-disclaimer, button')).toHaveCount(0);
