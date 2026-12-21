@@ -159,10 +159,14 @@ describe('the VoxSherpa settings', () => {
         expect(status.dataset.state).toBe('error');
         expect(status.getAttribute('style')).toBeNull();
 
+        // The words keep the text colour; the state's glyph before them takes the theme's status colour.
         const sheet = readFileSync(new URL('../../../public/css/sillybunny-settings/250-extension-provider-groups.css', import.meta.url), 'utf8');
-        const colourOf = state => new RegExp(`#voxsherpa_tts_status\\[data-state='${state}'\\]\\s*\\{\\s*color:\\s*([^;]+);`).exec(sheet)?.[1];
-        expect(colourOf('success')).toBe('var(--sb-color-success)');
-        expect(colourOf('error')).toBe('var(--sb-color-danger)');
+        const glyphOf = state => new RegExp(`#voxsherpa_tts_status\\[data-state='${state}'\\]::before\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? '';
+        expect(glyphOf('success')).toContain('color: var(--sb-color-success);');
+        expect(glyphOf('success')).toContain('content: \'\\f058\' / \'\';');
+        expect(glyphOf('error')).toContain('color: var(--sb-color-danger);');
+        expect(glyphOf('error')).toContain('content: \'\\f06a\' / \'\';');
+        expect(sheet).not.toMatch(/#voxsherpa_tts_status\[data-state='(success|error)'\]\s*\{/);
         const source = readFileSync(new URL('../../../public/scripts/extensions/tts/voxsherpa.js', import.meta.url), 'utf8');
         expect(source).not.toMatch(/#4caf50|#f44336/i);
     });
