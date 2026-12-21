@@ -3608,15 +3608,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`Generate()`: the `coreChat` map `original_mes`; both Continue `continue_mag` assignments; two removed `promptReasoning.removePrefix(continue_mag)` calls] |
-| Area | Continue persistence when prompt-only changes alter the prompt copy. |
+| File | `public/script.js` [`Generate()`: the `coreChat` map `original_mes`; both Continue `continue_mag` assignments; two removed `promptReasoning.removePrefix(continue_mag)` calls; the `!dryRun` condition of the Continue timer rewrite] |
+| Area | Continue persistence when prompt-only changes alter the prompt copy, and the stored generation timer. |
 | Divergence reason | The port of upstream PR #6130 (merge `c39479adc`) differs in one source: `original_mes` is `chatItem.mes`, not the local `message`. The local `message` is the prompt source (substituted first message, empty companion history host, in-chat agent regex output), and saving it would overwrite the stored message on Continue. |
 | Target seam | `Generate()` in `public/script.js`. |
-| Adapter shape | One marked line, `original_mes: chatItem.mes`, in the object that the `coreChat` map returns. The two `continue_mag = coreChat[j].original_mes ?? coreChat[j].mes` assignments and the removal of both `promptReasoning.removePrefix(continue_mag)` calls are upstream's lines and carry no marker. |
-| Protecting tests | `tests/unit/chat/story-mode-request-controls.test.js` (`Continue preserves stored message text`; five cases fail without the change). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove the `original_mes: chatItem.mes` line, restore `continue_mag = coreChat[j].mes` at both sites and the two `promptReasoning.removePrefix(continue_mag)` calls, and remove the five Continue tests. Stored chats stay unchanged. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Adapter shape | One marked line, `original_mes: chatItem.mes`, in the object that the `coreChat` map returns. The two `continue_mag = coreChat[j].original_mes ?? coreChat[j].mes` assignments and the removal of both `promptReasoning.removePrefix(continue_mag)` calls are upstream's lines and carry no marker. The timer rewrite follows upstream's hidden-message refusal and warning (#6361); its marked condition adds `!dryRun`, because a dry run only builds the prompt. |
+| Protecting tests | `tests/unit/chat/story-mode-request-controls.test.js` (`Continue preserves stored message text`; five cases fail without the change); `tests/frontend/ContinueHiddenMessage.e2e.js` (a refused Continue keeps the timer). |
+| Validation | 2026-12-21: `ContinueHiddenMessage` and `story-mode-request-controls` pass; root and tests lint. |
+| Rollback path | Remove the `original_mes: chatItem.mes` line, restore `continue_mag = coreChat[j].mes` at both sites and the two `promptReasoning.removePrefix(continue_mag)` calls, and remove the five Continue tests. Stored chats stay unchanged. Remove `!dryRun` from the timer condition to restore upstream's; keep the refusal before the rewrite. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Core frontend and generation runtime integrator. |
 
 ### `public/scripts/extensions/expressions/index.js` and `public/css/mobile-styles.css` - idle poll caching and simplified icon-control selectors

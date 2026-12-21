@@ -8389,18 +8389,6 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
 
         const isContinue = type == 'continue';
 
-        // Rewrite the generation timer to account for the time passed for all the continuations.
-        if (!dryRun && isContinue && chat.length) {
-            const prevFinished = lastMessage.gen_finished;
-            const prevStarted = lastMessage.gen_started;
-
-            if (prevFinished && prevStarted) {
-                const timePassed = Number(prevFinished) - Number(prevStarted);
-                generation_started = new Date(Date.now() - timePassed);
-                lastMessage.gen_started = generation_started;
-            }
-        }
-
         //*********************************
         //PRE FORMATING STRING
         //*********************************
@@ -8476,9 +8464,24 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             coreChat = coreChat.filter((message, index) => generationChatFilter(message, index, coreChat));
         }
         if (isContinue && !dryRun && coreChat.at(-1) !== chat.at(-1)) {
+            toastr.warning(t`Cannot continue a hidden message. Unhide it first.`, undefined, { preventDuplicates: true });
             unblockGeneration(type);
             return;
         }
+
+        // Rewrite the generation timer to account for the time passed for all the continuations.
+        // SillyBunny: a dry run only builds the prompt, so it must not change the stored timer.
+        if (!dryRun && isContinue && lastMessage) {
+            const prevFinished = lastMessage.gen_finished;
+            const prevStarted = lastMessage.gen_started;
+
+            if (prevFinished && prevStarted) {
+                const timePassed = Number(prevFinished) - Number(prevStarted);
+                generation_started = new Date(Date.now() - timePassed);
+                lastMessage.gen_started = generation_started;
+            }
+        }
+
         // SillyBunny: an extension may hide lines from this speaker (GENERATION_HIDE_MESSAGES) before retained
         // Companion notes are merged below, so a hidden line's notes are never merged and a hidden line never
         // hosts the merge. Dry runs skip the request, as they skip the generate interceptors.
