@@ -13,7 +13,11 @@ test('switching to Google AI Studio finishes the new status check', async ({ pag
         const response = await route.fetch();
         await route.fulfill({ response, json: { ...await response.json(), settings: JSON.stringify(settings) } });
     });
-    await page.route('**/api/settings/save', route => route.fulfill({ json: {} }));
+    // SillyBunny: saveSettings() requires a newer version token even when the write is discarded.
+    await page.route('**/api/settings/save', route => {
+        const { _version = 0 } = route.request().postDataJSON();
+        return route.fulfill({ json: { result: 'ok', version: _version + 1 } });
+    });
     await page.route('**/api/secrets/read', route => route.fulfill({
         json: { api_key_makersuite: [{ id: 'test', label: 'Test key', active: true }] },
     }));

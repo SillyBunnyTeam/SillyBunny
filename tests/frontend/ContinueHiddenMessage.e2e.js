@@ -15,7 +15,11 @@ async function setupContinue(page, hidden = false) {
         data.settings = JSON.stringify(settings);
         await route.fulfill({ response, json: data });
     });
-    await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok' } }));
+    // SillyBunny: saveSettings() requires a newer version token even when the write is discarded.
+    await page.route('**/api/settings/save', route => {
+        const { _version = 0 } = route.request().postDataJSON();
+        return route.fulfill({ json: { result: 'ok', version: _version + 1 } });
+    });
     let requests = 0;
     await page.route('**/api/backends/kobold/generate', route => {
         requests++;
