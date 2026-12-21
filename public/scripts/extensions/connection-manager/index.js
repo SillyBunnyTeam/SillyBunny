@@ -239,7 +239,7 @@ class ConnectionManagerSpinner {
  * SillyBunny: the selection queue runs one apply at a time, so a superseded apply that kept waiting on a command that
  * never settles would hold every later switch. The abandoned command keeps running, as it did before the queue.
  * @template T
- * @param {Promise<T>} promise Command result
+ * @param {T|Promise<T>} promise Command result; /proxy, /service-tier and /model can return a plain value
  * @param {AbortSignal} signal Abort signal of the apply
  * @returns {Promise<T>} The command result
  */
@@ -248,7 +248,7 @@ function untilProfileAbort(promise, signal) {
         const onAbort = () => reject(new Error(PROFILE_APPLICATION_ABORTED));
         if (signal.aborted) onAbort();
         signal.addEventListener('abort', onAbort, { once: true });
-        promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+        Promise.resolve(promise).then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
     });
 }
 

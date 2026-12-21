@@ -101,6 +101,30 @@ describe('connection manager profile save behaviour', () => {
         }
     });
 
+    test('a command that returns a plain value, as /proxy and /service-tier do, lets the profile finish loading', async () => {
+        const profile = { id: 'p1', name: 'Plain Values', mode: 'cc', api: 'openai', preset: 'Default', model: 'gpt-4o', proxy: 'None', 'service-tier': 'auto', exclude: [] };
+        const { eventSource, commandLog } = await importConnectionManagerModule({
+            extension_settings: { connectionManager: { selectedProfile: '', profiles: [profile], folders: [], favorites: [] } },
+            commands: { api: async (_args, value) => value, preset: async (_args, value) => value, model: async (_args, value) => value },
+            syncCommands: { proxy: (_args, value) => value, 'service-tier': (_args, value) => value },
+        });
+        const loaded = [];
+        eventSource.on('connection_profile_loaded', name => loaded.push(name));
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const select = document.getElementById('connection_profiles');
+            select.value = 'p1';
+            select.dispatchEvent(new Event('change'));
+            await settle();
+
+            expect(commandLog.map(entry => entry.command)).toContain('service-tier');
+            expect(loaded).toEqual(['Plain Values']);
+            expect(errorSpy).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ message: expect.stringMatching(/Could not apply profile setting/) }));
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
     test('clears stale api-url, secret-id and custom-endpoint-profile when updating to a provider without values', async () => {
         const profile = {
             id: 'p1',

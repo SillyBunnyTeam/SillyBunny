@@ -165,6 +165,19 @@ export async function importConnectionManagerModule(options = {}) {
         }
     }
 
+    // Some real commands (/proxy, /service-tier, and /model once its list is loaded) return a plain value, not a promise.
+    if (options.syncCommands) {
+        for (const [name, fn] of Object.entries(options.syncCommands)) {
+            commands[name] = {
+                name,
+                callback: jest.fn((args, argument) => {
+                    commandLog.push({ command: name, args, argument });
+                    return fn(args, argument);
+                }),
+            };
+        }
+    }
+
     const addedCommands = new Map();
     const SlashCommandParser = {
         commands,
