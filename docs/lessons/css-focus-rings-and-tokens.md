@@ -73,3 +73,9 @@
 - **Rule:** Every rule that sets the line height of Body text reads `var(--sb-line-body)`; it does not write the number. Monospace and log text keeps its own value (`.sb-server-config-editor`, `.ica-transform-diff`, `.pf--retrieval-log-output, .pf--diagnostics-output`).
 - **Why:** A literal drifts from the Body value when the token changes.
 - **Guard:** partial: `tests/unit/settings/body-line-height-token.test.js` fails on a rule that writes 1.55; another literal, such as 1.4, passes.
+
+## A theme's focus shadow on a standalone field
+
+- **Rule:** A standalone text field that must keep the shell's ring in every theme draws the inner band of the ring as a `1px` outline inside the focus border (`outline-offset: -2px`), not as `--sb-entry-focus-ring`.
+- **Why:** Bundled themes set `input:focus, textarea:focus { box-shadow: … !important }`, which replaces an inset box-shadow, so the field shows the theme's faint glow and no ring.
+- **Guard:** partial: `tests/unit/dialogs/additional-parameters-focus-ring.test.js` (the YAML text areas of Additional Parameters only)
