@@ -150,7 +150,7 @@ test('ordinary metadata/state refreshes keep avatar URLs stable; overwrites inva
 test('connections show the character and group subtitle used by their library rows', () => {
     state.persona_descriptions['first.png'].connections = [{ type: 'character', id: 'alice.png' }, { type: 'group', id: 'group-1' }];
     const { host } = mount();
-        expect([...host.querySelectorAll('.sb-persona-connections .ds-entity-row__subtitle')].map(node => node.textContent)).toEqual(['Navigator', 'Alice, Bob']);
+    expect([...host.querySelectorAll('.sb-persona-connections .ds-entity-row__subtitle')].map(node => node.textContent)).toEqual(['Navigator', 'Alice, Bob']);
 });
 
 test('destroy releases row reservations owned by the Persona detail', () => {
