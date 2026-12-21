@@ -213,7 +213,7 @@
     background: var(--sb-shell-border);
 }
 
-/* The Caps Lock icon follows the text of a masked field, quiet at 30% and 80% under more contrast. */
+/* The Caps Lock icon stays at the readable quiet-mark strength in both contrast modes. */
 .ds-row-entry__caps-lock {
     display: inline-flex;
     flex: 0 0 auto;
@@ -221,18 +221,12 @@
     margin-inline-start: 6px;
     color: var(--sb-shell-text);
     font-size: 16px;
-    opacity: 0.3;
+    opacity: 0.8;
     pointer-events: none;
 }
 
 .ds-row-entry__caps-lock[hidden] {
     display: none;
-}
-
-@media (prefers-contrast: more) {
-    .ds-row-entry__caps-lock {
-        opacity: 0.8;
-    }
 }
 
 .ds-row-entry__status[data-state='saved'] {
