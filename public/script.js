@@ -4547,7 +4547,10 @@ export function createModelIcon(apiName, modelName = '') {
         : apiName;
     const image = new Image();
     image.classList.add('icon-svg');
-    image.src = `/img/${iconName}.svg`;
+    // SillyBunny: LinkAPI icons use inferred names, so validate the resolved path component.
+    if (/^[\w-]+$/.test(iconName)) {
+        image.src = `/img/${iconName}.svg`;
+    }
     image.title = modelName ? `${apiName} - ${modelName}` : apiName;
     return image;
 }
