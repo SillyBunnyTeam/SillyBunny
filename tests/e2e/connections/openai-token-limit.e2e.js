@@ -1,29 +1,22 @@
 import { test, expect } from '@playwright/test';
 import { bootApp } from '../../support/app/boot.js';
-// SillyBunny: this spec serves its own settings, so it keeps Welcome closed itself.
-import { applyWelcomeSettings } from '../../support/helpers/welcome-dialog.js';
 
 test('a preset without connection data preserves the OpenAI token limit parameter', async ({ page }) => {
-    await page.route('**/api/settings/save', route => route.fulfill({ json: {} }));
-    await page.route('**/api/settings/get', async route => {
-        const response = await route.fetch();
-        const data = await response.json();
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings); // SillyBunny: keeps Welcome closed.
-        settings.main_api = 'openai';
-        Object.assign(settings.oai_settings, {
-            chat_completion_source: 'openai',
-            bind_preset_to_connection: true,
-            openai_token_limit_parameter: 'max_completion_tokens',
-            openai_max_tokens: 512,
-        });
-        data.settings = JSON.stringify(settings);
-        data.openai_setting_names.push('No connection data', 'Invalid token key');
-        data.openai_settings.push(JSON.stringify({ openai_max_tokens: 321 }), JSON.stringify({ openai_token_limit_parameter: 'invalid' }));
-        await route.fulfill({ response, json: data });
+    // SillyBunny: bootApp serves the settings, keeps Welcome closed and stubs the saves; the spec only changes the answer.
+    await bootApp(page, {
+        writes: 'stubbed',
+        backend: 'openai',
+        settings: (settings, answer) => {
+            Object.assign(settings.oai_settings, {
+                chat_completion_source: 'openai',
+                bind_preset_to_connection: true,
+                openai_token_limit_parameter: 'max_completion_tokens',
+                openai_max_tokens: 512,
+            });
+            answer.openai_setting_names.push('No connection data', 'Invalid token key');
+            answer.openai_settings.push(JSON.stringify({ openai_max_tokens: 321 }), JSON.stringify({ openai_token_limit_parameter: 'invalid' }));
+        },
     });
-    await bootApp(page);
 
     const applyPreset = name => page.evaluate(async presetName => {
         const { getPresetApplicationPromise, oai_settings } = await import('/scripts/openai.js');
@@ -40,7 +33,7 @@ test('a preset without connection data preserves the OpenAI token limit paramete
 });
 
 test('OpenAI token limits follow the GPT major version unless overridden', async ({ page }) => {
-    await bootApp(page);
+    await bootApp(page, { writes: 'stubbed' }); // SillyBunny: bootApp needs to know whether saves reach the server.
 
     const limits = await page.evaluate(async () => {
         const { createGenerationParameters, oai_settings } = await import('/scripts/openai.js');
