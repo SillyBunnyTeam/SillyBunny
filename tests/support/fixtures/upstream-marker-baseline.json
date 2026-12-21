@@ -2122,10 +2122,6 @@
             "3fd17cbe7f92": "- 'playwright',",
             "1302741ce4c7": "},"
         },
-        "tests/e2e/connections/openai-token-limit.e2e.js": {
-            "105d82c790e1": "await bootApp(page);",
-            "105d82c790e1~2": "await bootApp(page);"
-        },
         "tests/frontend/CustomProviders.e2e.js": {
             "8ed556b3965e": "fs.cpSync(new URL('../support/fixtures/custom-provider-extension', imp"
         },
