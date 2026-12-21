@@ -34,6 +34,13 @@
     border-bottom: 0;
 }
 
+/* The notes of Saved Voices are upstream `<small>` elements, which style.css draws in the body colour at 0.7 opacity. In the
+   group they are captions, so they take the caption ink that `--sb-input-placeholder` holds at 4.5:1 in each theme. */
+#sb-settings-page .fish_audio_tts_settings :is(#fish_audio_saved_voices, .ds-pref-group) > small {
+    color: var(--sb-input-placeholder);
+    opacity: 1;
+}
+
 /* A link row is the provider's own anchor dressed as an activatable row, as the About window's. */
 #sb-settings-page .ds-pref-group a.ds-row.sb-link-row {
     color: inherit;

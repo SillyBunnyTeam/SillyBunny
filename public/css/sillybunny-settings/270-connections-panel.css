@@ -152,6 +152,13 @@
     overflow-wrap: anywhere;
 }
 
+/* Upstream help that became a row caption is often a `<small>`. style.css gives `small` the body colour at 0.7 opacity,
+   so the caption would lose the caption ink that `--sb-input-placeholder` holds at 4.5:1 in each theme. */
+#sb-settings-page .sb-connections-panel .ds-row-entry__caption small {
+    color: inherit;
+    opacity: 1;
+}
+
 .sb-connections-provider .ds-select-row .ds-select-row__native {
     position: absolute !important;
     width: 1px !important;
@@ -465,6 +472,11 @@ body.reduced-motion #sb-settings-page .sb-connections-panel .sb-connections-expa
 
 #sb-settings-page .sb-connections-panel .sb-connections-provider-card #custom_provider_info:empty {
     display: none;
+}
+
+/* The note is a `<small>`, and style.css draws every `small` at 0.7 opacity, which would dim the group description twice. */
+#sb-settings-page .sb-connections-panel .sb-connections-provider-card #custom_provider_info {
+    opacity: 1;
 }
 
 #sb-settings-page .sb-connections-panel .sb-connections-provider-card .ds-row-property {

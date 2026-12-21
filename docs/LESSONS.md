@@ -119,7 +119,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (14): start-up imports, lazy modules, names read from `import()`, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (10): deferred sheets, panel sheets, `media`, when a sheet is in effect, fonts, focus into the held settings body, a style read right after a control is shown
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (17): layout reads, pollers, `:has()`, long lists, containment, animated size containers
-- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (19): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets
+- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (20): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets, adopted `small` text
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (12): focus rings, forced colours, row tokens
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (11): visible viewport, keyboard, touch focus, side panels
