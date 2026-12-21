@@ -442,11 +442,7 @@ function makeSamplerExpander(card) {
         content.append(description);
     }
     if (entry) {
-        const policyHelp = element('div', 'ds-row sb-sampling-wire-help');
-        const policyText = element('small', 'ds-row-subtitle');
-        policyText.textContent = WIRE_HELP;
-        policyHelp.append(policyText);
-        content.append(policyHelp, entry.row);
+        content.append(entry.row);
     }
     card.append(content);
     if (entry) {

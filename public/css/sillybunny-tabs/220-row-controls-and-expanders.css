@@ -133,6 +133,7 @@
 
 .ds-row-expander__toggle {
     display: flex;
+    align-items: center;
     flex: 1 1 var(--sb-row-title-min);
     min-width: 0;
     padding: 0;
