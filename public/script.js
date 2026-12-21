@@ -17902,8 +17902,9 @@ export async function swipe_right(event = null, { source, repeated, message } = 
  * @returns {Promise<string[]>} Avatar file names of the imported characters. Files that could not be imported are left out.
  */
 export async function processDroppedFiles(files, data = new Map()) {
-    // SillyBunny: legacy drops, Assets, welcome and replacements retain select-last.
-    await runCharacterImport({ files, data, source: 'drop', policy: 'select-last' });
+    // SillyBunny: drops select the last card, but extensions need the avatar of each successful import.
+    const results = await runCharacterImport({ files, data, source: 'drop', policy: 'select-last' });
+    return results.filter(result => result.ok).map(result => result.id);
 }
 
 // SillyBunny: one result-bearing operation for the Import tab and upstream transports.

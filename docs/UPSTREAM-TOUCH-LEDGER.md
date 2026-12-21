@@ -3619,6 +3619,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Core frontend and generation runtime integrator. |
 
+### `public/script.js` - dropped character files return their avatars
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`processDroppedFiles()`] |
+| Area | Character import from drops, Assets, Welcome, card replacement and `SillyTavern.getContext().processDroppedFiles`. |
+| Divergence reason | SillyBunny's drops share `runCharacterImport()` with the Import tab, which needs a result row for each file. Upstream's `processDroppedFiles()` returns the avatar file names of the imported characters (#6451), which extensions read. |
+| Target seam | `runCharacterImport()` in `public/script.js`; the Import tab in `public/scripts/sillybunny-character-import.js`. |
+| Adapter shape | A marked hunk. `processDroppedFiles()` calls `runCharacterImport()` with the drop MIME gate, the file name map and `select-last`, and returns the `id` of each successful result in file order. |
+| Protecting tests | `tests/frontend/CharacterCards.e2e.js`; `tests/unit/data/character-import-operation.test.js` (drops return imported avatars). |
+| Validation | 2026-12-21: `CharacterCards` and the import unit suites pass; root and tests lint. |
+| Rollback path | Return nothing from `processDroppedFiles()`. Extensions then cannot tell which characters a drop imported. No stored data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
+| Owner | Character import and extension compatibility integrator. |
+
 ### `public/scripts/extensions/expressions/index.js` and `public/css/mobile-styles.css` - idle poll caching and simplified icon-control selectors
 
 | Field | Value |
