@@ -3,7 +3,8 @@ import { t, translate } from './i18n.js';
 import { getCurrentUserHandle } from './user.js';
 import { getTokenCountAsync } from './tokenizers.js';
 import * as model from './sillybunny-world-info-model.js';
-import { createRow, createSwitchRow, createSpinRow, createEntryRow, createPropertyRow, createExpanderRow, createPrefGroup, releaseRowIds } from './sillybunny-editor/rows.js';
+import { createRow, createSwitchRow, createSpinRow, createEntryRow, createPropertyRow, createExpanderRow, createButtonRow, createPrefGroup, releaseRowIds } from './sillybunny-editor/rows.js';
+import { createToggleRow } from './sillybunny-editor/toggle-row.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createChipEntry } from './sillybunny-editor/chip-entry.js';
 import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, setSummaryText, nameByValue, attachToLabelRow, showDraftRecoveryToast, dismissDraftRecoveryToast } from './sillybunny-editor/chrome.js';
@@ -411,49 +412,80 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         return { ...row, setValue: value => chip.setValues(value) };
     }
 
+    function filterChoices(known, value) {
+        // An item type from a newer version stays as it is and shows under its stored value. The model's migration has
+        // already turned an unknown state into One Of, as upstream's does.
+        return known.some(([choice]) => choice === value) ? known : [...known, [value, String(value ?? '')]];
+    }
+
+    function choiceLabel(choices, value) {
+        return choices.find(([choice]) => choice === value)?.[1] ?? String(value ?? '');
+    }
+
     function createCharacterFilter(field, label) {
         let filter = model.readField(draft, field.id);
-        const children = element('div', 'sb-wi-entry-filter-children');
-        const rows = element('div', 'sb-wi-entry-filter-items');
+        const typeChoices = [['character', t`Character`], ['tag', t`Tag`], ['persona', t`Persona`]];
+        const stateChoices = [['oneOf', t`One Of`], ['required', t`Required`], ['excluded', t`Excluded`]];
+        const list = element('div', 'ds-pref-group sb-wi-entry-filter-list');
+        list.setAttribute('role', 'group');
+        list.setAttribute('aria-label', label);
+        let views = [];
         const update = () => writeField(field, { enabled: true, items: filter.items });
-        const renderItems = () => {
-            rows.replaceChildren();
-            filter.items.forEach((item, index) => {
-                const row = element('div', 'sb-wi-entry-filter-item');
-                const type = element('select', 'text_pole');
-                for (const [value, text] of [['character', t`Character`], ['tag', t`Tag`], ['persona', t`Persona`]]) type.append(new Option(text, value));
-                if (!['character', 'tag', 'persona'].includes(item.type)) type.append(new Option(String(item.type ?? ''), String(item.type ?? '')));
-                type.value = item.type;
-                type.setAttribute('aria-label', t`Filter Item Type`);
-                const name = element('input', 'text_pole');
-                name.value = String(item.name ?? '');
-                name.setAttribute('aria-label', t`Filter Item Name`);
-                const state = element('select', 'text_pole');
-                for (const [value, text] of [['oneOf', t`One Of`], ['required', t`Required`], ['excluded', t`Excluded`]]) state.append(new Option(text, value));
-                if (!['oneOf', 'required', 'excluded'].includes(item.state)) state.append(new Option(String(item.state ?? ''), String(item.state ?? '')));
-                state.value = item.state;
-                state.setAttribute('aria-label', t`Filter Item State`);
-                const changed = () => { filter.items[index] = { ...filter.items[index], type: type.value, name: name.value, state: state.value }; update(); };
-                type.addEventListener('change', changed);
-                name.addEventListener('change', changed);
-                state.addEventListener('change', changed);
-                row.append(type, name, state);
-                rows.append(row);
-            });
+        const patch = (index, change) => {
+            filter.items[index] = { ...filter.items[index], ...change };
+            update();
         };
-        const add = button(t`Add Filter Item`, 'sb-wi-entry-filter-add');
-        add.addEventListener('click', () => { filter.items.push({ type: 'character', name: '', state: 'oneOf' }); renderItems(); update(); });
-        children.append(rows, add);
+        const remove = index => {
+            const open = views.map(view => view.isOpen());
+            open.splice(index, 1);
+            filter.items.splice(index, 1);
+            renderItems(open);
+            update();
+            add.row.focus({ preventScroll: true });
+        };
+
+        const expanderItem = (item, index) => {
+            const types = filterChoices(typeChoices, item.type);
+            let expander;
+            const caption = () => {
+                const current = filter.items[index];
+                expander.toggle.querySelector('.ds-row-label').textContent = String(current.name ?? '') || t`No Name`;
+                expander.toggle.querySelector('.ds-row-subtitle').textContent = t`${choiceLabel(types, current.type)} • ${choiceLabel(stateChoices, current.state)}`;
+            };
+            const type = createToggleRow({ label: t`Type`, field: 'character-filter-type', choices: types, value: item.type, onChange: value => { patch(index, { type: value }); caption(); } });
+            const name = createEntryRow({ label: t`Name`, field: 'character-filter-name', floating: true, value: String(item.name ?? ''), onInput: value => { patch(index, { name: value }); caption(); }, onChange: value => { patch(index, { name: value }); caption(); } });
+            const state = createToggleRow({ label: t`State`, field: 'character-filter-state', choices: stateChoices, value: item.state, onChange: value => { patch(index, { state: value }); caption(); } });
+            const removeRow = createButtonRow({ label: t`Remove Filter Item`, icon: 'trash', field: 'character-filter-remove', danger: true, onActivate: () => remove(index) });
+            expander = createExpanderRow({ label: '', subtitle: ' ', field: 'character-filter-item', children: [type, name, state, removeRow] });
+            caption();
+            return { ...expander, focusTarget: name.control };
+        };
+
+        const renderItems = (open = views.map(view => view.isOpen())) => {
+            for (const view of views) view.destroy();
+            views = filter.items.map(expanderItem);
+            views.forEach((view, index) => { if (open[index]) view.setOpen(true, { animate: false }); });
+            list.prepend(...views.map(view => view.row));
+        };
+        const add = createButtonRow({
+            label: t`Add Filter Item`, icon: 'plus', field: 'character-filter-add',
+            onActivate: () => {
+                filter.items.push({ type: 'character', name: '', state: 'oneOf' });
+                renderItems();
+                update();
+                views.at(-1).setOpen(true, { animate: false });
+                views.at(-1).focusTarget.focus();
+            },
+        });
+        list.append(add.row);
         renderItems();
-        const row = element('div', 'sb-wi-entry-filter');
-        row.dataset.sbEditorField = field.id;
-        row.append(element('span', 'sb-wi-entry-filter-label', label), children);
+        const row = createRow({ field: field.id, label, stacked: true, suffix: list });
+        row.row.classList.add('sb-wi-entry-filter');
         return {
-            row,
-            setVisible: visible => { row.hidden = !visible; },
+            ...row,
             setValue(value) {
                 filter = value;
-                renderItems();
+                renderItems([]);
             },
         };
     }
