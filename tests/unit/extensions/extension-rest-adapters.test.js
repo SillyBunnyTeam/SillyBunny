@@ -18,6 +18,16 @@ jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', ()
     getActionMenuTrigger: () => null,
 }));
 
+// What secrets.js does for a key field it lists in INPUT_MAP: the write clears the field and the placeholder then says a key is stored.
+const writeSecret = jest.fn(async () => {
+    for (const input of document.querySelectorAll('#sd_custom_api_key, #sd_minimax_api_key')) {
+        input.value = '';
+        input.setAttribute('placeholder', '✔️ Key saved (QA)');
+    }
+    return 'id';
+});
+jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({ writeSecret, updateSecretDisplay: jest.fn() }));
+
 const { adoptImageGenerationSettings, adoptQuickReplyRow, adoptQuickReplySetLink, adoptQuickReplySetPicker, adoptSummarizeSettings } = await import('../../../public/scripts/sillybunny-editor/adapters/utility-dialogs.js');
 const { createSelectRow } = await import('../../../public/scripts/sillybunny-editor/select-row.js');
 const { adaptRegexEditor } = await import('../../../public/scripts/extensions/regex/sillybunny-editor.js');
@@ -31,6 +41,7 @@ beforeAll(() => {
 
 afterEach(() => {
     openActionMenu.mockClear();
+    writeSecret.mockClear();
     document.body.replaceChildren();
 });
 
@@ -290,7 +301,7 @@ describe('the Image Generation settings', () => {
 
     /** The extension's own settings template in its container, adopted as the extension does when it starts. */
     function settings() {
-        document.body.innerHTML = `<div id="sd_container">${readFile('extensions/stable-diffusion/settings.html')}</div>`;
+        document.body.innerHTML = `<a id="viewSecrets" missing_key_text="❌ Missing key" key_saved_text="✔️ Key saved"></a><div id="sd_container">${readFile('extensions/stable-diffusion/settings.html')}</div>`;
         const root = document.querySelector('#sd_container');
         adoptImageGenerationSettings(root);
         return root;
@@ -332,6 +343,46 @@ describe('the Image Generation settings', () => {
         expect(key.parentElement.matches('.ds-row-suffix')).toBe(true);
         expect(key.closest('.ds-row').querySelector('.ds-row-label').textContent).toBe('API Key');
         expect(key.closest('[data-sd-source="minimax"]')).not.toBeNull();
+    });
+
+    test.each([
+        ['Custom', 'sd_custom_api_key', 'api_key_custom_openai_sd'],
+        ['MiniMax', 'sd_minimax_api_key', 'api_key_minimax'],
+    ])('the %s key is a password entry row: Enter writes it to its secret, empties the field and shows the stored state', async (_, id, secret) => {
+        const root = settings();
+        const input = root.querySelector(`#${id}`);
+        expect(input.type).toBe('password');
+        const row = input.closest('.ds-row-entry--floating');
+        expect(row.querySelector('.ds-row-suffix > .manage-api-keys').dataset.key).toBe(secret);
+        input.value = 'sk-qa';
+        const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+        input.dispatchEvent(enter);
+        expect(enter.defaultPrevented).toBe(true);
+        expect(input.value).toBe('');
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).toHaveBeenCalledWith(secret, 'sk-qa');
+        expect(root.innerHTML).not.toContain('sk-qa');
+        const status = row.querySelector('.ds-row-entry__status');
+        expect(status.dataset.state).toBe('saved');
+        expect(status.hidden).toBe(false);
+    });
+
+    test.each([['sd_custom_api_key'], ['sd_minimax_api_key']])('%s: Apply writes the key, and an empty Apply or Enter writes nothing', async id => {
+        const root = settings();
+        const input = root.querySelector(`#${id}`);
+        const apply = input.closest('.ds-row-entry--floating').querySelector('.ds-row-entry__apply');
+        apply.click();
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).not.toHaveBeenCalled();
+        input.value = 'sk-apply';
+        input.dispatchEvent(new Event('input'));
+        expect(apply.hidden).toBe(false);
+        apply.click();
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).toHaveBeenCalledTimes(1);
+        expect(writeSecret.mock.calls[0][1]).toBe('sk-apply');
+        expect(input.value).toBe('');
     });
 
     test('the optional model is an expander row that keeps the id and the sources of the disclosure', () => {

@@ -13,9 +13,19 @@ jest.unstable_mockModule('../../../public/script.js', () => ({
     getRequestHeaders: () => ({}),
     saveSettingsDebounced: jest.fn(),
 }));
+// What secrets.js does for a field it lists in INPUT_MAP: the write clears the field and the placeholder then says a key is stored.
+const writeSecret = jest.fn(async () => {
+    for (const input of document.querySelectorAll('#fish_audio_api_key')) {
+        input.value = '';
+        input.setAttribute('placeholder', '✔️ Key saved (QA)');
+    }
+    return 'id';
+});
 jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({
     SECRET_KEYS: { FISH_AUDIO: 'api_key_fish_audio' },
     secret_state: {},
+    writeSecret,
+    updateSecretDisplay: jest.fn(),
 }));
 jest.unstable_mockModule('../../../public/scripts/extensions/tts/index.js', () => ({
     getPreviewString: () => 'Preview line',
@@ -36,11 +46,12 @@ beforeAll(() => {
 
 afterEach(() => {
     document.body.replaceChildren();
+    writeSecret.mockClear();
 });
 
 /** The provider's settings in the TTS page's form, as `loadTtsProviderInternal()` appends them, then adopted. */
 function mount(provider) {
-    document.body.innerHTML = '<div id="tts_container"><form id="tts_provider_settings"></form></div>';
+    document.body.innerHTML = '<a id="viewSecrets" missing_key_text="❌ Missing key" key_saved_text="✔️ Key saved"></a><div id="tts_container"><form id="tts_provider_settings"></form></div>';
     const form = document.querySelector('#tts_provider_settings');
     form.insertAdjacentHTML('beforeend', provider.settingsHtml);
     adoptTtsProviderSettings(form);
@@ -65,17 +76,50 @@ describe('the Fish Audio settings', () => {
         expect([...form.querySelectorAll('hr')].every(rule => rule.hidden)).toBe(true);
     });
 
-    test('the key is a row titled API Key with the key button at its end, and the key page is a link row', () => {
+    test('the key is a password entry row titled API Key with the key button at its end, and the key page is a link row', () => {
         const form = mount(new FishAudioTtsProvider());
-        const key = form.querySelector('#fish_audio_key');
-        const row = key.closest('.ds-row');
-        expect(row.querySelector('.ds-row-label').textContent).toBe('API Key');
-        expect(key.parentElement.matches('.ds-row-suffix')).toBe(true);
+        const input = form.querySelector('#fish_audio_api_key');
+        expect(input.type).toBe('password');
+        const row = input.closest('.ds-row-entry--floating');
+        expect(row.querySelector('.ds-row-entry__title').textContent).toBe('API Key');
+        expect(row.querySelector('.ds-row-suffix > #fish_audio_key')).not.toBeNull();
         const link = form.querySelector('a.ds-row.sb-link-row');
         expect(link.getAttribute('href')).toBe('https://fish.audio/app/api-keys');
         expect(link.target).toBe('_blank');
         expect(link.rel).toBe('noopener noreferrer');
         expect(link.querySelector('.ds-row-label').textContent).toBe('Fish Audio API Key');
+    });
+
+    test('Enter writes the key to the Fish Audio secret, empties the field and shows the stored state', async () => {
+        const form = mount(new FishAudioTtsProvider());
+        const input = form.querySelector('#fish_audio_api_key');
+        input.value = ' fa-secret ';
+        input.dispatchEvent(new Event('input'));
+        const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+        input.dispatchEvent(enter);
+        expect(enter.defaultPrevented).toBe(true);
+        expect(input.value).toBe('');
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).toHaveBeenCalledWith('api_key_fish_audio', 'fa-secret');
+        expect(form.innerHTML).not.toContain('fa-secret');
+        const status = input.closest('.ds-row-entry--floating').querySelector('.ds-row-entry__status');
+        expect(status.dataset.state).toBe('saved');
+        expect(status.hidden).toBe(false);
+    });
+
+    test('an empty Apply writes nothing, and a key left without Apply is dropped', async () => {
+        const form = mount(new FishAudioTtsProvider());
+        const input = form.querySelector('#fish_audio_api_key');
+        const apply = input.closest('.ds-row-entry--floating').querySelector('.ds-row-entry__apply');
+        expect(apply.hidden).toBe(true);
+        apply.click();
+        input.value = '   ';
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+        input.value = 'left-behind';
+        input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).not.toHaveBeenCalled();
+        expect(input.value).toBe('');
     });
 
     test('Saved Voices takes its title and its hint with the link from the provider, and Add Voice is a button row', () => {

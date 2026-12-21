@@ -693,7 +693,8 @@ function floatingEntryRow({ label, subtitle, field, control, suffix, secret, cap
     fieldBox.append(title, control, ...(capsLock ? [capsLock] : []), ...(keyStatus ? [keyStatus.status] : []), createEntryEditIcon());
     line.append(fieldBox);
     const trailing = [];
-    const reveal = secret ? revealToggle(control, secret.revealLabel) : null;
+    // A password input keeps the browser's masking, so it takes the key status and no Reveal (AdwPasswordEntryRow has none of its own).
+    const reveal = secret && control.type !== 'password' ? revealToggle(control, secret.revealLabel) : null;
     if (reveal) trailing.push(reveal);
     if (suffix) trailing.push(...(Array.isArray(suffix) ? suffix : [suffix]));
     if (trailing.length) {
@@ -722,8 +723,9 @@ function floatingEntryRow({ label, subtitle, field, control, suffix, secret, cap
  * @param {string} [options.type='text']  `password` keeps the browser's own masking, with no reveal toggle. An adopted input keeps its type, which must agree.
  * @param {boolean} [options.floating=false]  AdwEntryRow: the row is the field. The title stands where the text goes and moves above it on focus or value; a pencil marks the row as editable while it is not being edited.
  * @param {Node|Node[]} [options.suffix]  Trailing controls; `floating` only.
- * @param {{savedText: string, missingText: string, revealLabel: string}} [options.secret]
- *     Mirrors key status from the placeholder and masks where supported; the input type never changes. `floating` only; not for a password input.
+ * @param {{savedText: string, missingText: string, revealLabel?: string}} [options.secret]
+ *     Mirrors key status from the placeholder and masks where supported; the input type never changes. `floating` only. A password
+ *     input takes the status only, with no Reveal, so it needs no `revealLabel`.
  * @param {string} [options.capsLockLabel='Caps Lock On']  The translated name of the Caps Lock indicator, which a `password` field, a `secret` field and an input with the `masked-secret` class show while Caps Lock is on.
  * @param {(value: string) => void} [options.onInput]
  * @param {(value: string) => void} [options.onChange]
@@ -732,7 +734,6 @@ function floatingEntryRow({ label, subtitle, field, control, suffix, secret, cap
  */
 export function createEntryRow({ label, subtitle, field, id, value, placeholder, maxLength, type, floating = false, suffix, secret, capsLockLabel = 'Caps Lock On', onInput, onChange, input }) {
     if ((secret || suffix) && !floating) throw new TypeError('Secret and suffix options need the floating layout.');
-    if (secret && (type ?? input?.type) === 'password') throw new TypeError('A password input has its own masking and takes no secret option.');
     const control = floating ? prepareFloatingInput(input, id, type) : prepareEntryInput(input, id, type);
     if (value !== undefined) control.value = value;
     if (placeholder !== undefined) control.placeholder = placeholder;

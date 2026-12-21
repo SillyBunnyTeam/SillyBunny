@@ -816,7 +816,7 @@ function adoptImageSourceRows(root) {
         // The bar holds the caption and the button and nothing else.
         const bar = button.parentElement;
         const caption = bar.querySelector(':scope > strong');
-        const row = keyRow(button, button.id);
+        const row = keyEntryRow(button, button.id.replace(/_key$/, '_api_key'));
         if (caption) moveCaption(row.row.querySelector('.ds-row-label'), caption);
         bar.replaceWith(row.row);
     }
@@ -892,13 +892,78 @@ function prepareProviderSlider(range) {
 }
 
 /**
- * The key row of a provider: the title, and the provider's own key button at its end.
- * @param {HTMLElement} button The `.manage-api-keys` button.
- * @param {string} field
+ * The key row of a source: a password entry row that takes a new key, the key status, Apply, and the source's own key manager
+ * button at its end. Enter or Apply writes the key with `writeSecret()` to the secret of the key manager button, as the key rows of
+ * Connections do, and the field is emptied; the status then shows that a key is stored, from the placeholder that
+ * `updateSecretDisplay()` writes for the field (`INPUT_MAP` in `secrets.js`). A stored key is never read back into the field. An
+ * empty field writes nothing, so a key is deleted only in the key manager, and a key typed and left without Apply is dropped.
+ * @param {HTMLElement} button The `.manage-api-keys` button, whose `data-key` names the secret.
+ * @param {string} id The id of the new field, which `INPUT_MAP` lists.
  */
-function keyRow(button, field) {
-    const row = createRow({ label: t`API Key`, field, suffix: button });
+function keyEntryRow(button, id) {
+    const secretKey = button.dataset.key;
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.id = id;
+    input.className = 'text_pole';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+
+    const apply = document.createElement('button');
+    apply.type = 'button';
+    apply.className = 'menu_button menu_button_icon ds-row-entry__apply';
+    apply.title = t`Apply`;
+    apply.setAttribute('aria-label', t`Apply`);
+    const glyph = document.createElement('i');
+    glyph.className = 'fa-solid fa-check';
+    glyph.setAttribute('aria-hidden', 'true');
+    apply.append(glyph);
+
+    const viewer = document.getElementById('viewSecrets');
+    const row = createEntryRow({
+        label: t`API Key`,
+        field: id,
+        input,
+        floating: true,
+        suffix: [apply, button],
+        capsLockLabel: t`Caps Lock On`,
+        secret: { savedText: viewer?.getAttribute('key_saved_text') ?? '', missingText: viewer?.getAttribute('missing_key_text') ?? '' },
+    });
     row.row.querySelector('.ds-row-label').dataset.i18n = 'API Key';
+
+    // Apply shows only while the field holds text. The inline display is what hides it: upstream's `.menu_button` display
+    // outranked a `[hidden]` rule of the settings sheet on this page.
+    const showApply = shown => {
+        apply.hidden = !shown;
+        apply.style.display = shown ? '' : 'none';
+    };
+    showApply(false);
+    const clear = () => {
+        input.value = '';
+        showApply(false);
+    };
+    const save = async () => {
+        const value = input.value.trim();
+        clear();
+        if (!value || !secretKey) return;
+        const { writeSecret } = await import('../../secrets.js');
+        await writeSecret(secretKey, value);
+    };
+    input.addEventListener('input', () => showApply(Boolean(input.value)));
+    input.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        // Enter would also submit the form that a TTS provider's settings sit in.
+        event.preventDefault();
+        void save();
+    });
+    // A press on Apply keeps the focus in the field, so the field does not lose its text to the focusout below before the click.
+    apply.addEventListener('pointerdown', event => event.preventDefault());
+    apply.addEventListener('click', () => void save());
+    row.row.addEventListener('focusout', event => {
+        if (!(event.relatedTarget instanceof Node && row.row.contains(event.relatedTarget))) clear();
+    });
+    // The status reads the placeholder, which secrets.js writes for the fields it knows only when the secret state is read.
+    void import('../../secrets.js').then(({ updateSecretDisplay }) => updateSecretDisplay()).catch(() => {});
     return row;
 }
 
@@ -933,7 +998,7 @@ function adoptFishAudioSettings(root) {
     const voices = settings.querySelector('#fish_audio_saved_voices');
 
     const main = createPrefGroup({ title: 'Fish Audio', field: 'fish-audio' });
-    main.append(keyRow(button, 'fish-audio-key'));
+    main.append(keyEntryRow(button, 'fish_audio_api_key'));
     if (link instanceof HTMLAnchorElement) main.append(linkRow(link, 'fish-audio-key-page'));
     for (const range of settings.querySelectorAll('input[type="range"]')) prepareProviderSlider(/** @type {HTMLInputElement} */ (range));
     main.group.append(...[...settings.children].filter(node => node !== heading && node !== voices && !node.matches('hr, #fish_audio_status, small')));
