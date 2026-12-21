@@ -99,7 +99,7 @@
         },
         "public/css/sillybunny-settings/110-openai-drawer-and-sampling.css": {
             "important": 1,
-            "spacing-off-scale": 4
+            "spacing-off-scale": 2
         },
         "public/css/sillybunny-settings/120-sampling-and-openai-mobile.css": {
             "important": 1,
