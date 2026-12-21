@@ -1,6 +1,6 @@
 ---
 name: sb-generation
-description: Change how SillyBunny builds prompts and talks to model APIs - Generate(), the Prompt Manager, context and instruct templates, presets, Connection Profiles, Chat Completion and Text Completion settings, sampler and parameter rules, Additional Parameters, model lists, streaming, reasoning, tool calls, prompt converters, prompt caching and provider requests. Use for core generation code and for providers that SillyBunny already supports.
+description: Change how SillyBunny builds prompts and talks to model APIs - Generate(), the Prompt Manager, context and instruct templates, presets, Connection Profiles, Chat Completion and Text Completion settings, sampler and parameter rules, Additional Parameters, model lists, streaming, reasoning, tool calls, prompt converters, prompt caching and provider requests. Use for core generation code, and to add or change a provider.
 ---
 
 # Generation and API Connections
@@ -30,7 +30,7 @@ SillyBunny shares this code with SillyTavern. Read the documents below in this o
 6. For in-chat agents and Conversation mode, which also generate: [docs/PRODUCT.md § Program Structure](../../../docs/PRODUCT.md#program-structure).
 7. For a setting that users see: `sb-ui-text`, and [docs/LEXICON.md § When to update it](../../../docs/LEXICON.md#when-to-update-it).
 
-`st-generation` also states SillyTavern's review policy for new providers. SillyBunny's documents state no policy of their own, so ask the maintainer before you add a provider.
+`st-generation` sends new named providers to extensions. That is SillyTavern's review policy, and it does not apply to SillyBunny, which adds providers in core.
 
 ## Steps
 

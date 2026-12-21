@@ -10,16 +10,24 @@ Read each document that matches your task in full before you start. A linked doc
 |---|---|
 | Always | `docs/CONTRIBUTING.md` (workflow, code rules, checks) and `docs/PRODUCT.md` (what SillyBunny is and how its shell is built) |
 | UI, CSS, markup or copy placement | `docs/DESIGN.md`, `docs/DESIGN.json` |
+| Any text that users see | `.agents/skills/sb-ui-text/SKILL.md` |
 | A dialog, menu or sheet | `docs/DIALOGS.md` |
 | A feature that has its own design rules | `docs/FEATURE-DESIGN-RULES.md` |
 | Server routes, file or path handling, updater, launchers, secrets, extensions, sanitisation, remote requests | `docs/SECURITY.md` |
 | Any non-trivial change | `docs/LESSONS.md`, then the lesson files it names for the paths you change |
+| Writing, running or fixing a test | `docs/TESTING.md`, `.agents/skills/sb-testing/SKILL.md` |
+| Prompts, presets, Connection Profiles, model APIs or providers | `.agents/skills/sb-generation/SKILL.md` |
+| World Info | `.agents/skills/sb-world-info/SKILL.md` |
+| Macros | `.agents/skills/sb-macros/SKILL.md` |
+| Slash commands or STscript | `.agents/skills/sb-stscript/SKILL.md` |
+| A UI extension or an in-chat agent template | `.agents/skills/sb-writing-extensions/SKILL.md` |
 | Install, launcher, runtime or update behaviour | `docs/INSTALLATION.md`, and `README.md` when its steps or its feature list change |
 | An upstream-origin file | `docs/UPSTREAM-TOUCH-LEDGER.md` |
 | An upstream SillyTavern sync | `docs/UPSTREAM-SYNC.md` |
 | Build, cache keys or generated assets | `docs/FRONTEND-BUILD.md` |
 | A user-facing feature, setting or Help topic | `docs/LEXICON.md` |
 | Writing, checking or adding a Help topic | `docs/HELP-GUIDE.md` |
+| The records and documents that a change reaches | `.agents/skills/sb-documentation/SKILL.md` |
 | Release, hotfix, tag, APK version or CI workflow work | `docs/RELEASE-PROCESS.md` |
 
 `https://deepwiki.com/SillyBunnyTeam/SillyBunny` is SillyBunny's AI-generated technical wiki. DeepWiki builds it from `release` at the commit that the page shows as last indexed, so it can be older than `staging`. Use it for orientation only: SillyBunny's code and our `docs/` take priority. Read it through the DeepWiki MCP server at `https://mcp.deepwiki.com/mcp`. `.devin/wiki.json` defines its structure.
