@@ -24,6 +24,12 @@ Read each document that matches your task in full before you start. A linked doc
 
 `https://deepwiki.com/SillyBunnyTeam/SillyBunny` is SillyBunny's AI-generated technical wiki. DeepWiki builds it from `release` at the commit that the page shows as last indexed, so it can be older than `staging`. Use it for orientation only: SillyBunny's code and our `docs/` take priority. Read it through the DeepWiki MCP server at `https://mcp.deepwiki.com/mcp`. `.devin/wiki.json` defines its structure.
 
+## Skills
+
+`.agents/skills/` contains SillyBunny's specialised task skills for agents. Each skill is a short entry point into `docs/` that names the task, the required documents and sections, and the order of the steps. Our documents take priority over skills. When a skill and a document disagree, follow the document and fix the skill.
+
+`.agents/sillytavern-skills/` contains upstream SillyTavern's skills, unchanged, for any shared SillyTavern code. Read one when a SillyBunny skill names it. `docs/` and the SillyBunny skills always take priority over these.
+
 ## Hard rules
 
 - Target `staging`. Only `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>` branches of this repository target `release`; CI enforces this. Every change goes through a PR that another maintainer merges. → CONTRIBUTING § Review and Merge
@@ -94,4 +100,4 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 - The user writes the project's prose: documentation, changelogs, release notes, PR titles and bodies, and marketing copy. Ask for it.
 - Where code needs text that the user has not supplied, put `TODO(copy)`; in markup, also add `data-sb-copy-placeholder="true"`.
 - Comments follow CONTRIBUTING § Code Rules, and hold no drafts of documentation.
-- Every root `*.md` file and every file in `docs/` except the agent-maintained ones below is human-written, including this file. Agents write `docs/LESSONS.md`, `docs/lessons/`, `docs/UPSTREAM-TOUCH-LEDGER.md`, `docs/DIALOGS.md` and `docs/FEATURE-DESIGN-RULES.md`. In the others, make only mechanical edits (paths, command names, links, versions) unless a maintainer authorises or supplies the wording.
+- Every root `*.md` file and every file in `docs/` except the agent-maintained ones below is human-written, including this file. Agents write `docs/LESSONS.md`, `docs/lessons/`, `docs/UPSTREAM-TOUCH-LEDGER.md`, `docs/DIALOGS.md`, `docs/FEATURE-DESIGN-RULES.md` and `.agents/skills/`; a maintainer reviews each new or changed skill. In the others, make only mechanical edits (paths, command names, links, versions) unless a maintainer authorises or supplies the wording.
