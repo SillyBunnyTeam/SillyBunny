@@ -904,6 +904,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server and data compatibility integrator. |
 
+### `src/endpoints/chats.js` - a missing group chat opens empty
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/chats.js` [`sendChatLoadResponse()` (`allowMissing`); `POST /group/get`] |
+| Area | Opening a group whose active chat file is missing. |
+| Divergence reason | SillyBunny's load answers a missing chat file with 404 unless the client asks to create it. A failed group open closes the group, so a group whose active file was removed could not open, and its member editor could not either. Upstream answers an empty chat. |
+| Target seam | `sendChatLoadResponse()` in `src/endpoints/chats.js`. |
+| Adapter shape | A marked line. `POST /group/get` passes `allowMissing: true`, so a missing file answers `[]` and no file is written. The client seeds the greetings and saves with `new_chat`, which refuses to replace a file that has messages. Character chats and unreadable files keep their answers. |
+| Protecting tests | `tests/unit/chat/group-stale-chat-recovery.test.js` (a missing active file answers an empty chat and creates no file); `tests/e2e/lists/group-editor-member-lists.e2e.js`. |
+| Validation | 2026-12-21: four focused unit suites; the group editor and group open browser cases; root and tests lint; server types. |
+| Rollback path | Remove `allowMissing` from `POST /group/get`. A group whose active file is missing then fails to open, and its member editor stays closed. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
+| Owner | Server and data compatibility integrator. |
+
 ### `src/endpoints/chats.js`, `public/script.js`, `public/scripts/group-chats.js`, and `public/scripts/extensions.js` - chat save integrity
 
 | Field | Value |

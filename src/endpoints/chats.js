@@ -1162,7 +1162,7 @@ function createChatRecoveryTarget(request, isGroup, fileName) {
     });
 }
 
-async function sendChatLoadResponse(response, target, { allowCreate = false } = {}) {
+async function sendChatLoadResponse(response, target, { allowCreate = false, allowMissing = false } = {}) {
     // SillyBunny: serialize slow-path recovery with active writers through the async lock and never let malformed JSONL fall through.
     const result = isBackupEnabled
         ? await loadActiveChatWithRecoveryAsync(target)
@@ -1181,7 +1181,7 @@ async function sendChatLoadResponse(response, target, { allowCreate = false } = 
         return response.send(result.records);
     }
 
-    if (result.status === 'missing' && allowCreate) {
+    if (result.status === 'missing' && (allowCreate || allowMissing)) {
         return response.send([]);
     }
 
@@ -2430,7 +2430,8 @@ router.post('/group/get', async (request, response) => {
         }
 
         const recoveryTarget = createChatRecoveryTarget(request, true, groupChat.chatFileName);
-        return await sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true });
+        // SillyBunny: upstream opens a removed group's active chat as empty so that its member greetings can seed a replacement.
+        return await sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true, allowMissing: true });
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
