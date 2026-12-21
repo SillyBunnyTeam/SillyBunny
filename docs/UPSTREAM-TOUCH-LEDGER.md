@@ -2089,6 +2089,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-05, PR #870 (stand-in expression packs). |
 | Owner | Defaults and release integrator. |
 
+### `public/style.css` and `public/css/sillybunny-theme/150-bubbles-and-reasoning.css` - OOC disclosure styling moved into the SillyBunny theme
+
+| Field | Value |
+| --- | --- |
+| File | `public/style.css` [OOC disclosure rules removed and marked]; `public/css/sillybunny-theme/150-bubbles-and-reasoning.css` [OOC disclosure rules moved into the SillyBunny theme] |
+| Area | OOC disclosure blocks in chat messages. |
+| Divergence reason | The upstream OOC block styling used a permanent accent frame, wash and divider. SillyBunny keeps the disclosure as a neutral expander row so it follows the reasoning block pattern. TODO(copy) |
+| Target seam | `public/css/sillybunny-theme/150-bubbles-and-reasoning.css`. |
+| Adapter shape | The existing `.ooc_block` markup keeps its native disclosure behavior; the SillyBunny theme owns its frame, row and content spacing. |
+| Protecting tests | `tests/unit/chat/ooc-blocks.test.js`. |
+| Validation | TODO(copy) |
+| Rollback path | Restore the OOC rules in `public/style.css` and remove their SillyBunny theme rules. TODO(copy) |
+| Last reviewed | TODO(copy) |
+| Owner | TODO(copy) |
+
 ### `public/style.css`, `public/css/toggle-dependent.css` and `public/scripts/popup.js` - rules of removed markup, and a popup without an exit animation
 
 | Field | Value |
