@@ -216,10 +216,6 @@
             "b735489fbae7": "color: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 88%, "
         },
         "public/css/streaming-display.css": {
-            "7ddacd3252b7": "-webkit-user-select: none;",
-            "5c781fffefc2": "transition: opacity var(--sb-transition-fast), background-color var(--",
-            "f9c34fb4aa2f": "transition: max-height var(--sb-transition-fast), opacity var(--sb-tra",
-            "d594b3e2cf00": "background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transpar",
             "4a5595af45f6": "}"
         },
         "public/css/tags.css": {

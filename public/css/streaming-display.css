@@ -10,19 +10,20 @@
     right: 20px;
     width: min(550px, calc(100vw - 40px));
     max-height: 70vh;
-    background: var(--SmartThemeBlurTintColor);
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 10px;
-    padding: 14px;
+    /* SillyBunny: keep the floating panel opaque and use the shared overlay layer and shadow. */
+    background: var(--sb-layer-popover);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 50%, transparent);
+    border-radius: var(--sb-radius-overlay);
+    padding: var(--spacing-md);
     z-index: var(--sb-z-streaming);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--spacing-sm);
     opacity: 0;
     transform: translateY(20px);
     transition: opacity var(--sb-transition-fast), transform var(--sb-transition-fast);
     overflow: hidden;
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+    box-shadow: var(--sb-shadow-popover);
     /* SillyBunny: omit backdrop blur on the floating streaming panel to avoid per-frame repaints during token output. */
 }
 
@@ -33,12 +34,12 @@
 
 /* Header label with animated activity indicator */
 .streaming-display-label {
-    font-weight: 600;
-    font-size: 0.95em;
+    font-weight: 700; /* SillyBunny: the floating panel header uses the shared Label role. */
+    font-size: var(--sb-type-caption);
     color: var(--SmartThemeBodyColor);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--spacing-sm);
     -webkit-user-select: none;
     user-select: none;
 }
@@ -49,25 +50,24 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: rgb(225, 138, 36);
+    /* SillyBunny: status colours carry state without decorative LED glows. */
+    background: var(--color-warning);
     animation: streaming-display-pulse 1.5s ease-in-out infinite;
     flex-shrink: 0;
 }
 
 /* Completed state: solid green LED */
 .streaming-display-complete .streaming-display-led {
-    background: #4caf50;
+    background: var(--color-success);
     animation: none;
     opacity: 1;
-    box-shadow: 0 0 8px rgba(76, 175, 80, 0.6);
 }
 
 /* Stopped state: solid red LED */
 .streaming-display-stopped .streaming-display-led {
-    background: #f44336;
+    background: var(--color-danger);
     animation: none;
     opacity: 1;
-    box-shadow: 0 0 8px rgba(244, 67, 54, 0.6);
 }
 
 @keyframes streaming-display-pulse {
@@ -88,20 +88,22 @@
 .streaming-display-controls {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--spacing-xs); /* SillyBunny: header controls follow the spacing scale. */
     margin-left: auto;
     flex-shrink: 0;
 }
 
 /* Window control buttons */
 .streaming-display-btn {
-    width: 22px;
-    height: 22px;
+    width: var(--sb-control-min-height);
+    min-width: var(--sb-control-min-height);
+    height: var(--sb-control-min-height);
+    min-height: var(--sb-control-min-height);
     border: none;
-    border-radius: 4px;
+    border-radius: var(--sb-radius-control);
     background: transparent;
     color: var(--SmartThemeBodyColor);
-    font-size: 14px;
+    font-size: inherit;
     line-height: 1;
     cursor: pointer;
     display: flex;
@@ -111,29 +113,32 @@
     transition: opacity var(--sb-transition-fast), background-color var(--sb-transition-fast);
 }
 
-.streaming-display-btn:hover {
-    opacity: 1;
-    background-color: rgba(255, 255, 255, 0.1);
-}
-
-.streaming-display-btn-close:hover {
-    background-color: rgba(244, 67, 54, 0.2);
+@media (hover: hover) {
+    .streaming-display-btn:hover,
+    .streaming-display-btn-close:hover {
+        opacity: 1;
+        background-color: var(--sb-flat-hover-bg);
+    }
 }
 
 .streaming-display-btn-stop {
-    font-size: 10px;
+    color: var(--color-danger);
 }
 
-.streaming-display-btn-stop:hover {
-    background-color: rgba(244, 150, 36, 0.2);
-    color: rgb(225, 138, 36);
+@media (pointer: coarse) {
+    .streaming-display-btn {
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        min-height: 44px;
+    }
 }
 
 /* Content container - collapsible for minimize */
 .streaming-display-content {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--spacing-sm);
     overflow: hidden;
     transition: max-height var(--sb-transition-fast), opacity var(--sb-transition-fast);
 }
@@ -157,24 +162,22 @@
 
 /* Minimized state adjustments */
 .streaming-display-minimized.streaming-display {
-    padding: 10px 14px;
+    padding: var(--spacing-sm) var(--spacing-md); /* SillyBunny: the minimized panel follows the spacing scale. */
 }
 
 /* Reasoning (thinking) section */
 .streaming-display-reasoning {
     background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent);
-    border-radius: 6px;
-    padding: 8px 10px;
+    border-radius: var(--sb-radius-inner);
+    padding: var(--spacing-sm) var(--spacing-md);
     border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 18%, transparent);
 }
 
 .streaming-display-reasoning-label {
-    font-size: 0.8em;
-    font-weight: 600;
-    opacity: 0.5;
-    margin-bottom: 4px;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
+    font-size: var(--sb-type-caption);
+    font-weight: 700;
+    color: var(--sb-muted-fg);
+    margin-bottom: var(--spacing-xs);
 }
 
 .streaming-display-reasoning-content {
@@ -202,7 +205,7 @@
 /* Main content section */
 .streaming-display-text {
     border-top: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 50%, transparent);
-    padding-top: 8px;
+    padding-top: var(--spacing-sm); /* SillyBunny: the content divider follows the spacing scale. */
     min-height: 1.5em;
 }
 
