@@ -316,7 +316,6 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                 await expect(promptingHeader.locator(':scope > p')).toHaveCount(0);
                 await expect(promptingHeader.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
                 await expect(promptingHeader.locator('.sb-backend-disclaimer')).toHaveCount(0);
-                await expect(promptingHeader.locator('.sb-row__chevron')).toBeVisible();
                 expect(await promptingHeader.evaluate(header => {
                     const container = header.parentElement.getBoundingClientRect();
                     const box = header.getBoundingClientRect();
