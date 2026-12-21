@@ -144,6 +144,33 @@ test('scenario override rows adopt source textareas, headings, and input listene
     options.onClose();
 });
 
+test('Additional Parameters puts its warning and hint in the group description and the YAML fields in text-area rows', () => {
+    const node = root(template('customEndpointAdditionalParameters')).firstElementChild;
+    const options = adapters.customEndpointParametersOptions(node);
+    const [yamlGroup, reasoningGroup] = node.querySelectorAll(':scope > .sb-editor-section');
+
+    const description = [...yamlGroup.querySelectorAll(':scope > .ds-pref-group-header > .ds-pref-group-subtitle')];
+    expect(description.map(paragraph => paragraph.querySelector('[data-i18n]')?.dataset.i18n ?? paragraph.dataset.i18n))
+        .toEqual(['additional_parameters_warning', 'additional_parameters_hint']);
+    expect(description[0].querySelector('.fa-triangle-exclamation')).not.toBeNull();
+    expect(description[1].querySelector('code').textContent).toBe('generationConfig.thinkingConfig');
+    expect(node.querySelector('.neutral_warning')).toBeNull();
+    const box = yamlGroup.querySelector(':scope > .ds-pref-group');
+    expect(box.getAttribute('aria-describedby').split(' ')).toEqual(description.map(paragraph => paragraph.id));
+    expect(box.getAttribute('aria-label')).toBe('Additional Parameters');
+    expect([...box.querySelectorAll(':scope > .ds-row-textarea textarea')].map(textarea => textarea.id))
+        .toEqual(['custom_include_body', 'custom_exclude_body', 'custom_include_headers']);
+    expect(box.querySelectorAll('.ds-row-textarea__expand')).toHaveLength(3);
+
+    const reasoningBox = reasoningGroup.querySelector(':scope > .ds-pref-group');
+    expect(reasoningBox.querySelector(':scope > .sb-custom-reasoning-toggle-values #custom_reasoning_enabled_value')).not.toBeNull();
+    expect(reasoningGroup.querySelector(':scope > .ds-pref-group-header > .ds-pref-group-subtitle').textContent).toMatch(/^Presets fill/);
+    expect(reasoningGroup.querySelector(':scope > small')).toBeNull();
+    expect(node.querySelectorAll('#custom_reasoning_param_name, #custom_reasoning_enabled_value, #custom_reasoning_disabled_value'))
+        .toHaveLength(3);
+    options.onClose();
+});
+
 test('custom endpoint rows preserve YAML strings, native select semantics, and reasoning inputs', () => {
     const node = root(template('customEndpointAdditionalParameters')).firstElementChild;
     const textareas = [...node.querySelectorAll('textarea')];
