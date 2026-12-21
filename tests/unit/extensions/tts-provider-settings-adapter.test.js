@@ -32,11 +32,21 @@ jest.unstable_mockModule('../../../public/scripts/extensions/tts/index.js', () =
     initVoiceMap: jest.fn(async () => {}),
     saveTtsProviderSettings: jest.fn(),
 }));
+jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ getBase64Async: jest.fn(), escapeHtml: text => text }));
+jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ Popup: {} }));
+jest.unstable_mockModule('../../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmVerb: jest.fn() }));
 
 const { adoptTtsProviderSettings } = await import('../../../public/scripts/sillybunny-editor/adapters/utility-dialogs.js');
 const { normalizeExtensionSettings } = await import('../../../public/scripts/sillybunny-settings-presentation.js');
 const { FishAudioTtsProvider } = await import('../../../public/scripts/extensions/tts/fish-audio.js');
 const { VoxSherpaTtsProvider } = await import('../../../public/scripts/extensions/tts/voxsherpa.js');
+const { AzureTtsProvider } = await import('../../../public/scripts/extensions/tts/azure.js');
+const { ElevenLabsTtsProvider } = await import('../../../public/scripts/extensions/tts/elevenlabs.js');
+const { ChutesTtsProvider } = await import('../../../public/scripts/extensions/tts/chutes.js');
+const { ElectronHubTtsProvider } = await import('../../../public/scripts/extensions/tts/electronhub.js');
+const { MiniMaxTtsProvider } = await import('../../../public/scripts/extensions/tts/minimax.js');
+const { OpenAICompatibleTtsProvider } = await import('../../../public/scripts/extensions/tts/openai-compatible.js');
+const { VolcengineTtsProvider } = await import('../../../public/scripts/extensions/tts/volcengine.js');
 
 beforeAll(() => {
     // jsdom has no CSS object; the settings normaliser escapes ids with it.
@@ -61,6 +71,49 @@ function mount(provider) {
 }
 
 const headings = form => [...form.querySelectorAll('.sb-editor-section > .ds-pref-group-header > .ds-pref-group-heading')].map(node => node.textContent);
+
+test.each([
+    ['Azure', 'api_key_azure_tts', AzureTtsProvider, 'azure_tts_api_key'],
+    ['ElevenLabs', 'api_key_elevenlabs', ElevenLabsTtsProvider, 'elevenlabs_tts_api_key'],
+    ['Chutes', 'api_key_chutes', ChutesTtsProvider, 'chutes_tts_api_key'],
+    ['Electron Hub', 'api_key_electronhub', ElectronHubTtsProvider, 'electronhub_tts_api_key'],
+    ['MiniMax', 'api_key_minimax', MiniMaxTtsProvider, 'minimax_tts_api_key'],
+    ['OpenAI Compatible', 'api_key_custom_openai_tts', OpenAICompatibleTtsProvider, 'openai_compatible_tts_api_key'],
+    ['Volcengine', 'volcengine_app_id', VolcengineTtsProvider, 'volcengine_tts_app_id', 'App ID'],
+    ['Volcengine', 'volcengine_access_key', VolcengineTtsProvider, 'volcengine_tts_access_key', 'Access Key'],
+])('%s keeps its controls and writes only %s from a masked key row', async (name, secret, Provider, id, title = 'API Key') => {
+    const provider = new Provider();
+    const original = document.createElement('div');
+    original.innerHTML = provider.settingsHtml;
+    const form = mount(provider);
+    adoptTtsProviderSettings(form);
+    expect(headings(form)[0]).toBe(name);
+    normalizeExtensionSettings(document.querySelector('#tts_container'));
+    for (const control of original.querySelectorAll('[id]')) expect(form.querySelectorAll(`#${control.id}`)).toHaveLength(1);
+    for (const control of form.querySelectorAll('input:not([type="file"]), textarea, select')) {
+        expect(control.closest('.ds-pref-group .ds-row, .ds-pref-group .ds-field')?.contains(control) ?? Boolean(control.closest('[hidden], [style*="display: none"]'))).toBe(true);
+    }
+    const input = form.querySelector('.sb-editor-section > .ds-pref-group').querySelector(`#${id}`);
+    const row = input.closest('.ds-row-entry--floating');
+    expect(input.type).toBe('text');
+    expect(input.classList.contains('is-masked')).toBe(true);
+    expect(row.querySelector('.ds-row-entry__title').textContent).toBe(title);
+    expect(row.querySelector('.ds-row-entry__reveal')).not.toBeNull();
+    expect(row.querySelector('.manage-api-keys').dataset.key).toBe(secret);
+    row.querySelector('.ds-row-entry__apply').click();
+    input.value = '   ';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await new Promise(resolve => setTimeout(resolve));
+    expect(writeSecret).not.toHaveBeenCalled();
+    input.value = ' qa-tts ';
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    input.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(input.value).toBe('');
+    await new Promise(resolve => setTimeout(resolve));
+    expect(writeSecret).toHaveBeenCalledTimes(1);
+    expect(writeSecret).toHaveBeenCalledWith(secret, 'qa-tts');
+});
 
 describe('the Fish Audio settings', () => {
     test('are two groups, Fish Audio and Saved Voices, and keep every control the provider binds by id', () => {

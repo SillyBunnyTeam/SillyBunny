@@ -19,8 +19,8 @@ jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', ()
 }));
 
 // What secrets.js does for a key field it lists in INPUT_MAP: the write clears the field and the placeholder then says a key is stored.
-const writeSecret = jest.fn(async () => {
-    for (const input of document.querySelectorAll('#sd_custom_api_key, #sd_minimax_api_key')) {
+const writeSecret = jest.fn(async secret => {
+    for (const input of document.querySelectorAll(`.ds-row-entry--floating:has([data-key="${secret}"]) input`)) {
         input.value = '';
         input.setAttribute('placeholder', '✔️ Key saved (QA)');
     }
@@ -310,13 +310,44 @@ describe('the Image Generation settings', () => {
         return root;
     }
 
-    test('the Custom and MiniMax fields follow the Source select in one wrapper, so the group that boxes the select boxes them', () => {
+    test('all setup blocks follow the Source select, including the shared OpenAI model controls', () => {
         const root = settings();
         const wrapper = root.querySelector('#sd_source').parentElement;
         expect(wrapper.matches('.sb-sd-source')).toBe(true);
-        expect([...wrapper.children].map(node => node.getAttribute('data-sd-source') ?? node.localName)).toEqual(['label', 'select', 'custom', 'minimax']);
-        // The other sources keep their place.
-        expect(root.querySelector('[data-sd-source="comfy"]').closest('.sb-sd-source')).toBeNull();
+        expect([...wrapper.querySelectorAll(':scope > [data-sd-source]')].map(node => node.dataset.sdSource)).toEqual(['minimax',
+            'auto', 'sdcpp', 'drawthings', 'huggingface', 'chutes', 'electronhub', 'nanogpt', 'vlad', 'horde', 'novel', 'aimlapi', 'zai',
+            'openai,aimlapi,zai', 'comfy', 'custom', 'pollinations', 'stability', 'bfl', 'falai', 'workersai', 'google',
+            'auto,vlad,extras,horde,drawthings', 'auto,vlad', 'novel', 'novel,togetherai,pollinations,comfy,drawthings,vlad,auto,horde,extras,stability,bfl,sdcpp']);
+        expect(wrapper.querySelector('label[for="sd_source"] + small + #sd_source')).not.toBeNull();
+    });
+
+    test.each([
+        ['auto', '#sd_auto_url', '#sd_auto_validate'], ['sdcpp', '#sd_sdcpp_url', '#sd_sdcpp_validate'],
+        ['drawthings', '#sd_drawthings_url', '#sd_drawthings_validate'], ['vlad', '#sd_vlad_url', '#sd_vlad_validate'],
+        ['comfy', '#sd_comfy_url', '#sd_comfy_validate'], ['comfy', '#sd_comfy_runpod_url', '#sd_comfy_runpod_validate'],
+    ])('%s keeps Connect with %s and its server caption', (source, url, connect) => {
+        const root = settings();
+        const input = root.querySelector(`.sb-sd-source [data-sd-source="${source}"] ${url}`);
+        const row = input.closest('.ds-row-entry--floating');
+        expect(row.querySelector(`.ds-row-suffix ${connect}`)).not.toBeNull();
+        const caption = row.querySelector('.ds-row-entry__caption');
+        expect(caption.textContent).toContain('accessible from the SillyTavern host machine');
+        expect(input.getAttribute('aria-describedby')).toContain(caption.id);
+    });
+
+    test.each(['huggingface', 'chutes', 'electronhub', 'nanogpt', 'horde', 'novel', 'zai'])('%s shows the API hint as a caption of Source', source => {
+        const root = settings();
+        normalizeExtensionSettings(root);
+        const row = root.querySelector('#sd_source').closest('.ds-select-row');
+        const hint = row.querySelector(`.ds-row-subtitle [data-sd-source="${source}"]`);
+        expect(hint.textContent).toContain('API');
+        expect(row.querySelector('.ds-select-row__trigger').getAttribute('aria-describedby')).toContain(hint.closest('.ds-row-subtitle').id);
+    });
+
+    test.each([['google', 'sd_google_api'], ['openai,aimlapi,zai', 'sd_openai_style'], ['electronhub', 'sd_electronhub_quality'], ['comfy', 'sd_comfy_workflow']])('%s keeps the gated %s combo in the Source group', (source, id) => {
+        const root = settings();
+        normalizeExtensionSettings(root);
+        expect(root.querySelector(`.sb-sd-source [data-sd-source="${source}"] .ds-select-row #${id}`)).not.toBeNull();
     });
 
     test('the Custom source is an entry row with the hint as its caption, an API Key row and the parameters field', () => {
@@ -351,9 +382,16 @@ describe('the Image Generation settings', () => {
     test.each([
         ['Custom', 'sd_custom_api_key', 'api_key_custom_openai_sd'],
         ['MiniMax', 'sd_minimax_api_key', 'api_key_minimax'],
-    ])('the %s key is a secret entry row: Enter writes it to its secret, empties the field and shows the stored state', async (_, id, secret) => {
+        ['aimlapi', 'sd_aimlapi_api_key', 'api_key_aimlapi'],
+        ['comfy', 'sd_runpod_api_key', 'api_key_comfy_runpod'],
+        ['pollinations', 'sd_pollinations_api_key', 'api_key_pollinations'],
+        ['stability', 'sd_stability_api_key', 'api_key_stability'],
+        ['bfl', 'sd_bfl_api_key', 'api_key_bfl'],
+        ['falai', 'sd_falai_api_key', 'api_key_falai'],
+        ['workersai', 'sd_cf_workers_api_key', 'api_key_workers_ai'],
+    ])('the %s key is a secret entry row: Enter writes it to its secret, empties the field and shows the stored state', async (source, id, secret) => {
         const root = settings();
-        const input = root.querySelector(`#${id}`);
+        const input = root.querySelector(`.sb-sd-source [data-sd-source="${source.toLowerCase()}"] #${id}`);
         expect(input.type).toBe('text');
         expect(input.classList.contains('is-masked')).toBe(true);
         const row = input.closest('.ds-row-entry--floating');
@@ -361,6 +399,9 @@ describe('the Image Generation settings', () => {
         expect(row.querySelector('.ds-row-entry__caps-lock')).not.toBeNull();
         expect(row.querySelector('.ds-row-entry__apply').matches('.menu_button')).toBe(false);
         expect(row.querySelector('.ds-row-suffix > .manage-api-keys').dataset.key).toBe(secret);
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).not.toHaveBeenCalled();
         input.value = 'sk-qa';
         const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
         input.dispatchEvent(enter);

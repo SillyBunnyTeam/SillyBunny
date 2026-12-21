@@ -853,46 +853,85 @@ function adoptSwitchNotes(root) {
     }
 }
 
-/** The sources whose own fields follow the Source row in its group. */
-const IMAGE_SOURCES_IN_GROUP = Object.freeze(['custom', 'minimax']);
-
-/**
- * Puts the fields of the Custom and MiniMax sources in the group of the Source row, right under it. The settings normaliser boxes
- * only what is on screen when the page opens, so a source block that is hidden then stays outside the group once its source is
- * picked. In a wrapper with the Source select, it is boxed with it whichever source is on.
- * @param {HTMLElement} root The extension's container.
- */
+// The normaliser boxes only visible siblings. Keep the whole run up to Style together, including the shared model gates and
+// the source-specific sampling controls that would otherwise appear outside the box after switching sources.
 function adoptImageSourceRows(root) {
     const select = root.querySelector('#sd_source');
-    if (!(select instanceof HTMLSelectElement) || select.parentElement?.matches('.sb-sd-source')) return;
-    const blocks = IMAGE_SOURCES_IN_GROUP.flatMap(source => [...root.querySelectorAll(`[data-sd-source="${source}"]`)]);
+    if (!(select instanceof HTMLSelectElement) || select.closest('.sb-sd-source')) return;
     const wrapper = document.createElement('div');
     wrapper.className = 'sb-sd-source';
     const label = root.querySelector('label[for="sd_source"]');
     (label ?? select).before(wrapper);
-    wrapper.append(...(label ? [label] : []), select, ...blocks);
+    while (wrapper.nextElementSibling && !wrapper.nextElementSibling.matches('hr')) wrapper.append(wrapper.nextElementSibling);
+    const minimax = wrapper.querySelector(':scope > [data-sd-source="minimax"]');
+    if (minimax) select.after(minimax);
+
+    // The generic combo row takes the small element before its select as a caption. The extension's own source switch
+    // then shows only the hint for the current source, even when the hint is the source's only setting.
+    const hints = document.createElement('small');
+    for (const hint of wrapper.querySelectorAll(':scope > [data-sd-source] > :is(i[data-i18n^="Hint:"], b)')) {
+        const note = document.createElement('span');
+        note.dataset.sdSource = hint.parentElement.dataset.sdSource;
+        hint.parentElement.classList.add('sb-settings-row-wrapper');
+        moveCaption(note, hint);
+        hints.append(note);
+    }
+    if (hints.childElementCount) select.before(hints);
+
+    const comfyHint = wrapper.querySelector('[data-sd-source="comfy"] > p');
+    for (const url of wrapper.querySelectorAll('input[id$="_url"]')) {
+        const block = url.closest('[data-sd-source]');
+        const hint = url.closest('[data-sd-comfy-type]') ? comfyHint?.cloneNode(true) : block.querySelector(':scope > i[data-i18n="sd_custom_hint"]');
+        const note = document.createElement('span');
+        if (hint) moveCaption(note, hint);
+        else note.append(...block.querySelectorAll(':scope > i'));
+        const bar = url.parentElement;
+        const connect = bar.querySelector('[id$="_validate"]');
+        if (connect) connect.querySelector('i')?.remove();
+        const caption = url.labels[0];
+        const row = createEntryRow({ label: textOf(caption), subtitle: textOf(note), field: url.id, input: url, floating: true, suffix: connect });
+        caption.after(row.row);
+        moveCaption(row.row.querySelector('.ds-row-label'), caption);
+        if (textOf(note)) moveCaption(row.row.querySelector('.ds-row-entry__caption'), note);
+        if (connect) bar.remove();
+    }
+    comfyHint?.remove();
 
     for (const button of wrapper.querySelectorAll('.manage-api-keys')) {
-        // The bar holds the caption and the button and nothing else.
         const bar = button.parentElement;
         const caption = bar.querySelector(':scope > strong');
-        const row = keyEntryRow(button, button.id.replace(/_key$/, '_api_key'));
+        const link = bar.querySelector('a[href]');
+        const hint = bar.nextElementSibling?.querySelector(':scope > i[data-i18n], :scope > small[data-i18n]');
+        const row = keyEntryRow(button, button.id.replace(/_key$/, '_api_key'), { hint });
         if (caption) moveCaption(row.row.querySelector('.ds-row-label'), caption);
-        bar.replaceWith(row.row);
+        bar.replaceWith(row.row, ...(link ? [linkRow(link, `${button.id}-page`)] : []));
     }
+    for (const link of wrapper.querySelectorAll('[data-sd-source] > a[href]:not(.ds-row)')) linkRow(link, `${link.parentElement.dataset.sdSource}-page`);
+    const anlas = wrapper.querySelector('#sd_novel_view_anlas');
+    if (anlas) createButtonRow({ label: textOf(anlas), field: anlas.id, button: anlas });
+    adoptProviderPicker(wrapper.querySelector('#sd_comfy_workflow'), [
+        ['#sd_comfy_open_workflow_editor', 'pen-to-square'], ['#sd_comfy_new_workflow', 'plus'], ['#sd_comfy_rename_workflow', 'pencil'],
+    ], '#sd_comfy_delete_workflow');
+}
 
-    const url = wrapper.querySelector('#sd_custom_url');
-    if (url instanceof HTMLInputElement && !url.closest('.ds-row')) {
-        const caption = wrapper.querySelector('label[for="sd_custom_url"]');
-        const hint = url.parentElement?.querySelector(':scope > i[data-i18n="sd_custom_hint"]');
-        const marker = document.createComment('sb-sd-custom-url');
-        url.before(marker);
-        const row = createEntryRow({ label: textOf(caption), subtitle: textOf(hint) || undefined, field: url.id, input: url, floating: true });
-        marker.replaceWith(row.row);
-        moveCaption(row.row.querySelector('.ds-row-label'), caption);
-        const note = row.row.querySelector('.ds-row-entry__caption');
-        if (note && hint) moveCaption(note, hint);
-    }
+// One menu beside the picker leaves room for the value. Its actions still run the extension's own buttons.
+function adoptProviderPicker(select, actions, remove) {
+    if (!(select instanceof HTMLSelectElement)) return;
+    const bar = select.parentElement;
+    const label = bar.previousElementSibling;
+    const title = normalizeLabel(label);
+    const picker = createProfileRow({
+        select, label: title, field: select.id, searchLabel: t`Search`, emptyText: t`No Results`, menuLabel: t`Actions`,
+        async onMenu(trigger) {
+            const { openActionMenu } = await import('../../sillybunny-action-menu.js');
+            openActionMenu({ trigger, title, sections: [quickReplyMenuSection(bar, actions), quickReplyMenuSection(bar, [[remove, 'trash']], true)], bounds: trigger.closest('#sb-settings-page') });
+        },
+    });
+    label.after(picker.row);
+    moveCaption(picker.row.querySelector('.ds-row-label'), label, { stripColon: true });
+    bar.classList.add('sb-legacy-search-hidden');
+    for (const [selector] of actions) bar.querySelector(selector)?.classList.add('sb-legacy-search-hidden');
+    if (remove) bar.querySelector(remove)?.classList.add('sb-legacy-search-hidden');
 }
 
 /**
@@ -959,8 +998,9 @@ function prepareProviderSlider(range) {
  * empty field writes nothing, so a key is deleted only in the key manager, and a key typed and left without Apply is dropped.
  * @param {HTMLElement} button The `.manage-api-keys` button, whose `data-key` names the secret.
  * @param {string} id The id of the new field, which `INPUT_MAP` lists.
+ * @param {{label?: string, revealLabel?: string, hint?: HTMLElement}} [options]
  */
-function keyEntryRow(button, id) {
+function keyEntryRow(button, id, { label = t`API Key`, revealLabel = t`Reveal API Key`, hint } = {}) {
     const secretKey = button.dataset.key;
     // A text input, as upstream's `api_key_*` inputs: DESIGN.md Secret fields masks it and never invites a password manager.
     const input = document.createElement('input');
@@ -993,7 +1033,8 @@ function keyEntryRow(button, id) {
 
     const viewer = document.getElementById('viewSecrets');
     const row = createEntryRow({
-        label: t`API Key`,
+        label,
+        subtitle: textOf(hint) || undefined,
         field: id,
         input,
         floating: true,
@@ -1002,10 +1043,15 @@ function keyEntryRow(button, id) {
         secret: {
             savedText: viewer?.getAttribute('key_saved_text') ?? '',
             missingText: viewer?.getAttribute('missing_key_text') ?? '',
-            revealLabel: t`Reveal API Key`,
+            revealLabel,
         },
     });
-    row.row.querySelector('.ds-row-label').dataset.i18n = 'API Key';
+    if (label === t`API Key`) row.row.querySelector('.ds-row-label').dataset.i18n = 'API Key';
+    if (hint) {
+        const container = hint.parentElement;
+        moveCaption(row.row.querySelector('.ds-row-entry__caption'), hint);
+        container.remove();
+    }
 
     apply.hidden = true;
     const clear = () => {
@@ -1046,6 +1092,8 @@ function keyEntryRow(button, id) {
  */
 function linkRow(link, field) {
     const { row: template } = createRow({ label: textOf(link), field, activatable: true });
+    const title = link.querySelector('strong[data-i18n]');
+    if (title) moveCaption(template.querySelector('.ds-row-label'), title);
     link.className = `${template.className} sb-link-row`;
     link.dataset.sbEditorField = field;
     link.target = '_blank';
@@ -1143,13 +1191,96 @@ function normalizeLabel(label) {
     return textOf(label).replace(/\s*[:：]\s*$/, '');
 }
 
+const TTS_KEY_PROVIDERS = new Map([
+    ['azure_tts_key', 'Azure'], ['elevenlabs_tts_key', 'ElevenLabs'], ['chutes_tts_key', 'Chutes'],
+    ['electronhub_tts_key', 'Electron Hub'], ['api_key_minimax', 'MiniMax'],
+    ['openai_compatible_tts_key', 'OpenAI Compatible'], ['volcengine-tts-app-id', 'Volcengine'],
+]);
+
+function adoptProviderGroups(root, button, title) {
+    const settings = button.closest('.azure_tts_settings, .elevenlabs_tts_settings, .minimax_tts_settings') ?? root;
+    const bar = button.parentElement;
+    const link = bar.querySelector('a[href]');
+    const notes = document.createElement('span');
+    if (title === 'Chutes') notes.append(...bar.firstElementChild.childNodes);
+    if (title === 'Electron Hub' || title === 'Volcengine') {
+        for (const note of [...settings.children]) {
+            if (note === bar) break;
+            notes.append(...note.childNodes, ' ');
+            note.remove();
+        }
+    }
+    const main = createPrefGroup({ title, field: `${button.id}-settings`, subtitle: textOf(notes) || undefined });
+    if (notes.hasChildNodes()) moveCaption(main.section.querySelector('.ds-pref-group-subtitle'), notes);
+    if (title === 'Volcengine') {
+        const access = bar.querySelector('#volcengine-tts-access-key');
+        main.append(keyEntryRow(button, 'volcengine_tts_app_id', { label: textOf(button), revealLabel: t`Reveal App ID` }));
+        main.append(keyEntryRow(access, 'volcengine_tts_access_key', { label: textOf(access), revealLabel: t`Reveal Access Key` }));
+        adoptProviderPicker(settings.querySelector('#volcengine-tts-voice-select'), [['#volcengine-tts-add-voice', 'plus']], '#volcengine-tts-delete-voice');
+        // Volcengine binds both halves of its slider. Keep that counter instead of making another one.
+        const speed = settings.querySelector('#volcengine-tts-speed');
+        const counter = settings.querySelector('#volcengine-tts-speed_counter');
+        counter.classList.add('text_pole', 'neo-range-input');
+        speed.labels[0].textContent = normalizeLabel(speed.labels[0]);
+        speed.closest('.flex-container').replaceWith(speed, counter);
+    } else {
+        const id = title === 'MiniMax' ? 'minimax_tts_api_key' : button.id.replace(/_key$/, '_api_key');
+        main.append(keyEntryRow(button, id));
+    }
+    if (link) main.append(linkRow(link, `${button.id}-page`));
+    // OpenAI Compatible shares its key bar with the endpoint field.
+    if (bar.querySelector('input')) bar.replaceWith(bar.querySelector('input'));
+    else bar.remove();
+
+    const sections = [main.section];
+    for (const block of settings.querySelectorAll('#elevenlabs_tts_voice_cloning, #minimax_custom_voice_cloning, #minimax_custom_model_management')) {
+        const heading = block.firstElementChild;
+        const group = createPrefGroup({ title: textOf(heading), field: `${block.id}-settings` });
+        heading.remove();
+        block.querySelector(':scope > br')?.remove();
+        group.group.append(block);
+        sections.push(group.section);
+    }
+    for (const rule of settings.querySelectorAll(':scope > hr')) rule.hidden = true;
+    main.group.append(...[...settings.children].filter(node => !node.matches('hr') && !node.matches('#elevenlabs_tts_v2_options, #minimax_custom_voice_cloning, #minimax_custom_model_management')));
+    settings.prepend(...sections);
+
+    for (const block of settings.querySelectorAll('.tts_block, .flex-container')) block.classList.remove('tts_block', 'flex-container');
+    for (const range of settings.querySelectorAll('input[type="range"]')) prepareProviderSlider(/** @type {HTMLInputElement} */ (range));
+    // These native input buttons render their value instead of child nodes. The provider also owns their display state.
+    for (const action of settings.querySelectorAll('input[type="button"]')) {
+        action.classList.remove('menu_button', 'menu_button_icon');
+        action.classList.add('ds-row', 'ds-button-row');
+    }
+    const upload = settings.querySelector('#upload_audio_file');
+    if (upload) createButtonRow({ label: textOf(upload), field: upload.id, button: upload });
+    const speaker = settings.querySelector('#elevenlabs_tts_speaker_boost');
+    if (speaker) {
+        const label = speaker.labels[0];
+        label.textContent = normalizeLabel(label);
+        speaker.style.removeProperty('display');
+        label.prepend(speaker);
+    }
+    settings.querySelector('#minimax_custom_voice_lang')?.setAttribute('aria-label', t`Language`);
+    for (const input of settings.querySelectorAll('#minimax_tts_custom_voice_id, #openai_compatible_tts_voices')) {
+        const label = input.labels[0];
+        const parts = /^(.*?)\s*\((.+)\)$/.exec(normalizeLabel(label));
+        if (!parts) continue;
+        const row = createEntryRow({ label: parts[1], subtitle: parts[2], field: input.id, input, floating: true });
+        label.replaceWith(row.row);
+    }
+}
+
 /**
  * Presents the settings of the TTS provider that `#tts_provider_settings` holds, when it is one that builds its settings in code
  * without the page's anatomy. Call it once the provider's settings are in the page.
  * @param {HTMLElement|null|undefined} root `#tts_provider_settings`
  */
 export function adoptTtsProviderSettings(root) {
-    if (!(root instanceof HTMLElement)) return;
+    if (!(root instanceof HTMLElement) || root.querySelector('.sb-editor-section')) return;
+    const button = root.querySelector('.manage-api-keys');
+    const provider = TTS_KEY_PROVIDERS.get(button?.id);
+    if (provider) return adoptProviderGroups(root, button, provider);
     adoptFishAudioSettings(root);
     adoptVoxSherpaSettings(root);
 }
