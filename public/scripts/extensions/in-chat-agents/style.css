@@ -449,9 +449,9 @@ dialog.popup.sb-dialog--window .pf--settings:not(.pf--settings-embedded) {
 .ica--companion-ledger {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--spacing-sm);
     width: min(100%, 74ch);
-    margin-top: 10px;
+    margin-top: var(--spacing-md);
     font-size: calc(var(--mainFontSize) * 0.9);
 }
 
@@ -471,9 +471,9 @@ dialog.popup.sb-dialog--window .pf--settings:not(.pf--settings-embedded) {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
-    min-height: 40px;
-    padding: 8px 10px;
+    gap: var(--spacing-sm);
+    min-height: var(--sb-density-row-min-height);
+    padding: var(--spacing-sm) var(--spacing-md);
     cursor: pointer;
     -webkit-user-select: none;
     user-select: none;
@@ -491,7 +491,7 @@ dialog.popup.sb-dialog--window .pf--settings:not(.pf--settings-embedded) {
 .ica--companion-title {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--spacing-xs);
     min-width: 0;
     font-weight: 700;
 }
@@ -519,11 +519,19 @@ dialog.popup.sb-dialog--window .pf--settings:not(.pf--settings-embedded) {
 
 .ica--companion-status {
     flex: 0 0 auto;
-    padding: 2px 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-2xs) var(--spacing-sm);
     border-radius: var(--sb-radius-pill);
     background: var(--sb-flat-selected-bg);
     color: var(--sb-muted-fg);
-    font-size: var(--sb-type-meta);
+    font-size: var(--sb-type-caption);
+}
+
+.ica--companion-card--done .ica--companion-status {
+    background: color-mix(in srgb, var(--color-success) 16%, transparent);
+    color: var(--color-success);
 }
 
 .ica--companion-actions {
