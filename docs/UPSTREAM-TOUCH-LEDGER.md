@@ -5300,6 +5300,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server security integrator. |
 
+### `public/scripts/extensions/tts/index.js` - groups and rows for TTS providers that build their settings in code
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` [`adoptTtsProviderSettings` import; its call in `loadTtsProviderInternal()` after the provider's settings are appended]; `public/scripts/extensions/tts/voxsherpa.js` [`updateStatus()`: `data-state` in place of fixed colours] |
+| Area | Extensions › TTS: the Fish Audio and VoxSherpa provider settings. |
+| Divergence reason | Fish Audio and VoxSherpa build their settings as raw headings, labels and fields that the settings normaliser cannot read as rows, and VoxSherpa coloured its status with fixed colours that bypass the theme. |
+| Target seam | `public/scripts/sillybunny-editor/adapters/utility-dialogs.js` (`adoptTtsProviderSettings`, `adoptFishAudioSettings`, `adoptVoxSherpaSettings`); `public/css/sillybunny-settings/250-extension-provider-groups.css`. |
+| Adapter shape | `index.js` imports `adoptTtsProviderSettings` and calls it on `#tts_provider_settings` right after `append(nextProvider.settingsHtml)`, before `loadSettings()`. `voxsherpa.js` `updateStatus()` sets `data-state` to `success` or `error` on `#voxsherpa_tts_status` instead of an inline colour; the stylesheet colours it. |
+| Protecting tests | `tests/unit/extensions/tts-provider-settings-adapter.test.js` (groups, rows, kept ids, slider counters, status state and its theme colours); `tests/unit/settings/provider-status-contrast.test.js` (status colours on a group in every bundled theme). |
+| Validation | 2026-12-21: the two tests above, the TTS and Fish Audio unit suites, root lint, `stamp:css -- --check`, captures at 1280 and 360 px. |
+| Rollback path | Remove the import and the call in `index.js`; restore `el.css('color', ok ? '#4caf50' : '#f44336')` in `voxsherpa.js`. The providers then show their raw markup in one boxed list. No user data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync restyle |
+| Owner | Extensions settings integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?

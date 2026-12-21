@@ -72,7 +72,8 @@ export class VoxSherpaTtsProvider {
     updateStatus(text, ok) {
         const el = $('#voxsherpa_tts_status');
         el.text(text);
-        el.css('color', ok ? '#4caf50' : '#f44336');
+        // SillyBunny: the stylesheet colours the state with the theme's success and error colours, which follow the light and dark tones.
+        el.attr('data-state', ok ? 'success' : 'error');
     }
 
     onSettingsChange() {

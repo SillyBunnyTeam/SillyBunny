@@ -1974,6 +1974,9 @@ export function normalizeExtensionSettings(scope) {
 
     adoptWrappedButtonRows(scope);
     adoptLooseButtonRows(scope);
+    // The row pass bound the counters of the slider rows it found; the slider rows built above have theirs bound here, as the
+    // observer drops the records of this pass and no second pass follows.
+    if (report.sliders > 0) bindCustomizeSliderCounters(scope);
 
     return report;
 }

@@ -288,6 +288,78 @@ describe('the Image Generation settings', () => {
         expect(root.querySelector('#sd_style').getAttribute('aria-label')).toBe('Preset');
     });
 
+    /** The extension's own settings template in its container, adopted as the extension does when it starts. */
+    function settings() {
+        document.body.innerHTML = `<div id="sd_container">${readFile('extensions/stable-diffusion/settings.html')}</div>`;
+        const root = document.querySelector('#sd_container');
+        adoptImageGenerationSettings(root);
+        return root;
+    }
+
+    test('the Custom and MiniMax fields follow the Source select in one wrapper, so the group that boxes the select boxes them', () => {
+        const root = settings();
+        const wrapper = root.querySelector('#sd_source').parentElement;
+        expect(wrapper.matches('.sb-sd-source')).toBe(true);
+        expect([...wrapper.children].map(node => node.getAttribute('data-sd-source') ?? node.localName)).toEqual(['label', 'select', 'custom', 'minimax']);
+        // The other sources keep their place.
+        expect(root.querySelector('[data-sd-source="comfy"]').closest('.sb-sd-source')).toBeNull();
+    });
+
+    test('the Custom source is an entry row with the hint as its caption, an API Key row and the parameters field', () => {
+        const root = settings();
+        const url = root.querySelector('#sd_custom_url');
+        const row = url.closest('.ds-row-entry--floating');
+        expect(row.querySelector('.ds-row-entry__title').textContent).toBe('Endpoint Base URL');
+        expect(row.querySelector('.ds-row-entry__title').dataset.i18n).toBe('Endpoint Base URL');
+        const caption = row.querySelector('.ds-row-entry__caption');
+        expect(caption.dataset.i18n).toBe('sd_custom_hint');
+        expect(caption.textContent).toMatch(/^Hint: Works with any server/);
+        expect(url.getAttribute('aria-describedby')).toContain(caption.id);
+        expect(root.querySelector('i[data-i18n="sd_custom_hint"]')).toBeNull();
+
+        const key = root.querySelector('#sd_custom_key');
+        expect(key.parentElement.matches('.ds-row-suffix')).toBe(true);
+        expect(key.dataset.key).toBe('api_key_custom_openai_sd');
+        const title = key.closest('.ds-row').querySelector('.ds-row-label');
+        expect([title.textContent, title.dataset.i18n]).toEqual(['API Key', 'API Key']);
+        expect(root.querySelector('[data-sd-source="custom"] strong')).toBeNull();
+        expect(root.querySelector('[data-sd-source="custom"] #sd_custom_params')).not.toBeNull();
+    });
+
+    test('the MiniMax key button is at the end of an API Key row', () => {
+        const root = settings();
+        const key = root.querySelector('#sd_minimax_key');
+        expect(key.parentElement.matches('.ds-row-suffix')).toBe(true);
+        expect(key.closest('.ds-row').querySelector('.ds-row-label').textContent).toBe('API Key');
+        expect(key.closest('[data-sd-source="minimax"]')).not.toBeNull();
+    });
+
+    test('the optional model is an expander row that keeps the id and the sources of the disclosure', () => {
+        const root = settings();
+        expect(root.querySelector('details')).toBeNull();
+        const expander = root.querySelector('#sd_model_custom_settings');
+        expect(expander.matches('.ds-row-expander')).toBe(true);
+        expect(expander.getAttribute('data-sd-source').split(',')).toEqual(expect.arrayContaining(['custom', 'minimax', 'novel']));
+        const toggle = expander.querySelector('.ds-row-expander__toggle');
+        expect(toggle.querySelector('.ds-row-label').dataset.i18n).toBe('Custom model (optional)');
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        const content = expander.querySelector('.ds-row-expander-content');
+        expect(content.querySelector('#sd_model_custom')).not.toBeNull();
+        expect(content.hidden).toBe(true);
+        toggle.click();
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        // The extension's source switch shows and hides it by its `data-sd-source`.
+        $(expander).toggle(false);
+        expect(expander.style.display).toBe('none');
+    });
+
+    test('adopting the settings twice leaves them as they are', () => {
+        const root = settings();
+        const html = root.innerHTML;
+        adoptImageGenerationSettings(root);
+        expect(root.innerHTML).toBe(html);
+    });
+
     test('adopts the swap button when tooltips move title to data-sttt--title', () => {
         document.body.innerHTML = '<div id="sd_container"><div id="sd_swap_dimensions" class="right_menu_button" data-sttt--title="Swap width and height" data-i18n="[title]Swap width and height"><i class="fa-solid fa-arrow-right-arrow-left"></i></div><select id="sd_style" class="text_pole"></select></div>';
         const root = document.querySelector('#sd_container');

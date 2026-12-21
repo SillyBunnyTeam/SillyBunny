@@ -1,0 +1,56 @@
+/* ── Groups of an extension's provider settings ─────────────────────────── */
+
+/* The TTS provider form and the Available Voices button share one boxed list for the providers that keep their own markup. A
+   provider that the adapter lays out in groups of its own (adoptTtsProviderSettings) holds boxed lists, and a boxed list inside
+   a boxed list would read as a card in a card, so that box then draws nothing: the groups stand apart as groups do, and the
+   button stands under them as a button under a list. */
+#sb-settings-page .ds-pref-group:has(> #tts_provider_settings > .sb-editor-section, > #tts_provider_settings > * > .sb-editor-section) {
+    overflow: visible;
+    background: transparent;
+    box-shadow: none;
+    contain: none;
+}
+
+#sb-settings-page :is(#tts_provider_settings, #tts_provider_settings > .fish_audio_tts_settings):has(> .sb-editor-section) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xl);
+}
+
+/* These groups sit in that box, where a heading reads as a subsection heading and takes a row's inset; a group heading has none. */
+#sb-settings-page #tts_provider_settings .sb-editor-section > .ds-pref-group-header > .ds-pref-group-heading {
+    padding: 0;
+}
+
+/* The TTS page draws its own switch labels as small cards; in a group a switch is a row like the others. */
+#sb-settings-page #tts_provider_settings .sb-editor-section .ds-row.checkbox_label {
+    border: 0;
+    border-bottom: 1px solid var(--sb-shell-border);
+    border-radius: 0;
+    background: transparent;
+}
+
+#sb-settings-page #tts_provider_settings .sb-editor-section .ds-pref-group > :last-child > .ds-row:last-child {
+    border-bottom: 0;
+}
+
+/* A link row is the provider's own anchor dressed as an activatable row, as the About window's. */
+#sb-settings-page .ds-pref-group a.ds-row.sb-link-row {
+    color: inherit;
+    text-decoration: none;
+}
+
+/* The status of a provider's connection is the row's value: Body text, dim until the provider sets its success or error colour. */
+#sb-settings-page .ds-row[data-sb-editor-field='voxsherpa-status'] > .ds-row-suffix > small {
+    font-size: var(--sb-type-body);
+    color: var(--sb-muted-fg);
+    text-align: end;
+}
+
+#sb-settings-page #voxsherpa_tts_status[data-state='success'] {
+    color: var(--sb-color-success);
+}
+
+#sb-settings-page #voxsherpa_tts_status[data-state='error'] {
+    color: var(--sb-color-danger);
+}

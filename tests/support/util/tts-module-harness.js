@@ -338,6 +338,10 @@ export async function loadTtsModule(options = {}) {
         t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
     }));
 
+    await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({
+        adoptTtsProviderSettings: () => {},
+    }));
+
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/rows.js'), () => ({
         createButtonRow: ({ label, field, onActivate }) => {
             const row = document.createElement('div');
