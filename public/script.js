@@ -18785,21 +18785,19 @@ jQuery(async function () {
         $('#option_continue').trigger('click');
     });
 
-    const userInputGenerateMutex = new SimpleMutex(sendTextareaMessage);
     const sendButtonElement = document.getElementById('send_but');
+    // SillyBunny: Send has this one binding. Upstream's sendChatInput() runs behind the offline check and the iOS click
+    // suppression; a second click listener would send twice and send offline.
     bindIOSFastTapSendButton(sendButtonElement, async () => {
         // SillyBunny: the offline Send control stays visible; reject activation before draft or chat mutation.
         if (online_status === 'no_connection' || online_status === undefined) {
             notifyNotConnected();
             return;
         }
-        await userInputGenerateMutex.update();
+        await sendChatInput();
     }, { isIOS: isIOSFocusSensitiveBrowser });
     // SillyBunny: on Android a tap moves the focus to the Send control and closes the keyboard; the tap keeps it in the textarea instead.
     sendButtonElement?.addEventListener('mousedown', event => keepTextareaFocusOnPress(event, document.getElementById('send_textarea'), { isTouchDevice: isCoarseTouchDevice }));
-    $('#send_but').on('click', async function () {
-        await sendChatInput();
-    });
 
     //menu buttons setup
 
