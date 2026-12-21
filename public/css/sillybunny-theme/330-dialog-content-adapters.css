@@ -102,14 +102,6 @@ dialog.popup.sb-dialog .ds-row--stacked.sb-window-stacked-textarea textarea {
     min-height: 8lh;
 }
 
-/* The field's ring: the focus border and a 1px band inside it. Several themes set `textarea:focus { box-shadow: … !important }`,
-   which replaces the inset ring of `--sb-entry-focus-ring`, so the band is an outline, which those rules leave alone. */
-dialog.popup.sb-dialog .ds-row--stacked.sb-window-stacked-textarea textarea:focus:not([disabled]):not([readonly]) {
-    box-shadow: none;
-    outline: 1px solid var(--sb-entry-focus-border);
-    outline-offset: -2px;
-}
-
 /* Additional Parameters: the warning is the first paragraph of the group's description, with its glyph inline. */
 .sb-dialog .sb-additional-parameters-warning > i {
     margin-inline-end: 6px;
