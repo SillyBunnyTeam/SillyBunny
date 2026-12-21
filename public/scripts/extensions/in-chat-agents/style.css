@@ -13,7 +13,8 @@
 
 .ica--card-pill--tokens {
     font-variant-numeric: tabular-nums;
-    background: color-mix(in srgb, var(--SmartThemeQuoteColor) 13%, var(--SmartThemeBorderColor) 18%, transparent);
+    background: var(--sb-flat-selected-bg);
+    color: var(--sb-muted-fg);
     opacity: 0.86;
 }
 
