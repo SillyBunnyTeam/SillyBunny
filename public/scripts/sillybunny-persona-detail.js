@@ -510,17 +510,24 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
                     avatar, suffix: [remove], activation: 'navigate',
                     attributes: { 'data-sb-editor-field': 'connection' },
                 });
-                connectionViews.set(view.row, view);
+                const hint = connection.type === 'character' ? element('span', '', t`Opens the character and its chat`) : null;
+                if (hint) {
+                    hint.id = `${instanceId}-connection-${++nextConnectionId}`;
+                    view.row.setAttribute('aria-describedby', hint.id);
+                }
+                connectionViews.set(view.row, { view, hint });
                 return view.row;
             },
             update: (row, connection) => {
-                const view = connectionViews.get(row);
+                const { view, hint } = connectionViews.get(row);
                 const group = connection.type === 'group';
                 const target = connectionTarget(connection);
                 const detail = target ? (group ? getGroupSubtitle(target) : getCharacterSubtitle(target)) : '';
-                const subtitle = detail;
-                view.update({ label: target?.name || String(connection.id), subtitle: subtitle || null });
-                if (view.slots.subtitle) {
+                view.update({ label: target?.name || String(connection.id), subtitle: detail || hint });
+                if (hint) {
+                    hint.hidden = Boolean(detail);
+                    if (!hint.parentNode) view.slots.text.append(hint);
+                } else if (view.slots.subtitle) {
                     view.slots.subtitle.id ||= `${instanceId}-connection-${++nextConnectionId}`;
                     row.setAttribute('aria-describedby', view.slots.subtitle.id);
                 } else row.removeAttribute('aria-describedby');

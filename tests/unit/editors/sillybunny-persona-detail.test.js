@@ -153,6 +153,29 @@ test('connections show the character and group subtitle used by their library ro
     expect([...host.querySelectorAll('.sb-persona-connections .ds-entity-row__subtitle')].map(node => node.textContent)).toEqual(['Navigator', 'Alice, Bob']);
 });
 
+test('a character connection keeps its chat-switch description as its library subtitle changes', async () => {
+    const { characters } = await import('../../../public/script.js');
+    const card = { name: 'Alice', avatar: 'other-alice.png', creatorNotes: '' };
+    characters.push(card);
+    try {
+        state.persona_descriptions['first.png'].connections = [{ type: 'character', id: card.avatar }];
+        const { host, controller } = mount();
+        const row = host.querySelector('[data-sb-editor-field="connection"]');
+        const description = () => document.getElementById(row.getAttribute('aria-describedby'));
+        const hint = 'Opens the character and its chat';
+        for (const notes of ['', 'Navigator', '']) {
+            card.creatorNotes = notes;
+            controller.refresh('states');
+            expect(row.querySelector('.ds-entity-row__subtitle').textContent).toBe(notes || hint);
+            expect(description().textContent).toBe(hint);
+            expect(description().hidden).toBe(Boolean(notes));
+            expect(row.contains(description())).toBe(true);
+        }
+    } finally {
+        characters.pop();
+    }
+});
+
 test('destroy releases row reservations owned by the Persona detail', () => {
     const { host, controller } = mount();
     const marker = createEntryRow({ label: 'Marker', field: 'marker' });
