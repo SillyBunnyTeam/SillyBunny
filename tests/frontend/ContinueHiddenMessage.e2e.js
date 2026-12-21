@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { testSetup } from './frontent-test-utils.js';
 // SillyBunny: this spec serves its own settings, so the context route of `keepWelcomeClosed` never answers; it keeps Welcome closed itself.
 import { applyWelcomeSettings } from '../support/helpers/welcome-dialog.js';
+import { GETTING_STARTED_KEY, gettingStartedValue } from '../support/helpers/getting-started-state.js';
 
 async function setupContinue(page, hidden = false) {
     await page.route('**/api/settings/get', async route => {
@@ -10,6 +11,8 @@ async function setupContinue(page, hidden = false) {
         const settings = JSON.parse(data.settings);
         settings.firstRun = false;
         applyWelcomeSettings(settings); // SillyBunny: keeps Welcome closed.
+        // SillyBunny: opening the chat can put a Getting Started notification over Confirm.
+        settings.accountStorage[GETTING_STARTED_KEY] = gettingStartedValue({ hidden: true, hiddenBy: 'account' });
         settings.main_api = 'kobold';
         settings.kai_settings = { ...settings.kai_settings, streaming_kobold: false };
         data.settings = JSON.stringify(settings);

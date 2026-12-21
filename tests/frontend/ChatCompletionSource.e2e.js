@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import { testSetup } from './frontent-test-utils.js';
 // SillyBunny: this spec serves its own settings, so the context route of `keepWelcomeClosed` never answers; it keeps Welcome closed itself.
 import { applyWelcomeSettings } from '../support/helpers/welcome-dialog.js';
+import { openPage } from '../support/app/open.js';
 
 test('switching to Google AI Studio finishes the new status check', async ({ page }) => {
     const settings = JSON.parse(readFileSync(new URL('../../default/content/settings.json', import.meta.url), 'utf8'));
@@ -26,7 +27,8 @@ test('switching to Google AI Studio finishes the new status check', async ({ pag
     }));
 
     await testSetup.awaitST({ page });
-    await page.locator('#API-status-top').click();
+    // SillyBunny: Backend opens Connections in place of the hidden upstream drawer.
+    await openPage(page, 'left:connections');
     const source = page.locator('#chat_completion_source');
     await expect(source).toHaveValue('openai');
     await source.selectOption('makersuite');

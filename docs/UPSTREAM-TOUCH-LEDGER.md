@@ -4699,6 +4699,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, Phase 10 preparation. |
 | Owner | Test and release integrator. |
 
+### `tests/frontend/ChatCompletionSource.e2e.js`, `ContinueHiddenMessage.e2e.js`, `DefaultOpenAIModel.e2e.js` and `MessageEditSource.e2e.js` - specs that serve their own settings
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/ChatCompletionSource.e2e.js` [settings routes; `openPage(page, 'left:connections')`]; `tests/frontend/ContinueHiddenMessage.e2e.js` [`setupContinue()` settings routes; Getting Started hidden]; `tests/frontend/DefaultOpenAIModel.e2e.js` and `tests/frontend/MessageEditSource.e2e.js` [settings routes] |
+| Area | Test infrastructure: upstream browser tests that answer `/api/settings/get` and `/api/settings/save` themselves. |
+| Divergence reason | These routes bypass the context route of `keepWelcomeClosed`, so Welcome opens. `saveSettingsInner()` throws on a save answer without a newer version, and its toast covers controls. The shell hides upstream's connection drawer, and the Getting Started notification can cover Confirm. |
+| Target seam | `tests/support/helpers/welcome-dialog.js` (`applyWelcomeSettings`); `tests/support/app/open.js` (`openPage`); `tests/support/helpers/getting-started-state.js`. |
+| Adapter shape | Marked lines. Each settings route calls `applyWelcomeSettings()`, and each save stub answers `version: _version + 1`. `ChatCompletionSource` opens Connections with `openPage()`. `ContinueHiddenMessage` stores Getting Started as hidden by the account. |
+| Protecting tests | The four specs; `tests/unit/ci/welcome-helper-coverage.test.js`. |
+| Validation | 2026-12-21: the four specs pass with one Chromium worker; root and tests lint. |
+| Rollback path | Remove the marked lines. The specs then meet Welcome, the save error toast, the hidden drawer and the Getting Started notification. No app data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
+| Owner | Test and release integrator. |
+
 ### `tests/frontend/DeleteToolCalls.e2e.js` - Delete messages through the selection mode
 
 | Field | Value |
