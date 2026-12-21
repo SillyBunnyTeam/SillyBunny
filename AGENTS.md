@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Never ignore, delete or rename `AGENTS.md` or the `CLAUDE.md` symlink that points to it.
+Never ignore, delete or rename `AGENTS.md` or `CLAUDE.md`, which imports it with `@AGENTS.md`.
 
 ## Required reading
 

@@ -37,8 +37,8 @@ const BINARY_PROBE_BYTES = 8000;
 export function isExcluded(file) {
     if (INCLUDED_TOOLING.some(prefix => file.startsWith(prefix))) return false;
     if (EXCLUDED_FOLDERS.some(prefix => file.startsWith(prefix))) return true;
-    // AGENTS.md and its CLAUDE.md symlink describe the placeholder rule; README.md and NOTICE stay checked.
-    return file === 'AGENTS.md' || file === 'CLAUDE.md';
+    // AGENTS.md describes the placeholder rule; README.md and NOTICE stay checked.
+    return file === 'AGENTS.md';
 }
 
 /**
