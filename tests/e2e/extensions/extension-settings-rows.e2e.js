@@ -233,7 +233,7 @@ test.describe('built-in extension settings rows', () => {
         await expect(tts.locator('.ds-row:has(> .ds-row-suffix > #voxsherpa_tts_status) .ds-row-label')).toHaveText('Status');
 
         // A provider that keeps its own markup is one boxed list again.
-        await pick(page, tts, 'tts_provider', 'Azure');
+        await pick(page, tts, 'tts_provider', 'System');
         await expect(tts.locator('#tts_provider_settings .sb-editor-section')).toHaveCount(0);
         await expect(box).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     });
@@ -403,6 +403,29 @@ test.describe('the source key rows on a 360px phone', () => {
         const typing = await readKeyRow(content, id);
         expect(typing.field, `${id} while typing`).toBeGreaterThanOrEqual(USABLE_FIELD_WIDTH);
         expect(typing.titleCut, `${id} title while typing`).toBe(false);
+    }
+
+    for (const [title, select, choice, group, id, secret] of [
+        ['Image Generation', 'sd_source', 'Stability AI', '.ds-pref-group:has(#sd_source) [data-sd-source="stability"]', 'sd_stability_api_key', 'api_key_stability'],
+        ['TTS', 'tts_provider', 'Azure', '#tts_provider_settings .sb-editor-section:has(.ds-pref-group-heading:text-is("Azure")) > .ds-pref-group', 'azure_tts_api_key', 'api_key_azure_tts'],
+    ]) {
+        test(`save ${choice} in its group without cutting the key title`, async ({ page }) => {
+            await loadApp(page);
+            const content = await openSubpage(await openExtensions(page), title);
+            await pick(page, content, select, choice);
+            const block = content.locator(group);
+            const input = block.locator(`#${id}`);
+            await expect(input).toBeVisible();
+            await expect(input).toHaveCSS('-webkit-text-security', 'disc');
+            await expectUsableAtRestAndTyping(block, id);
+            await page.route('**/api/secrets/write', route => route.fulfill({ json: { id: 'qa' } }));
+            await page.route('**/api/secrets/read', route => route.fulfill({ json: { [secret]: [{ id: 'qa', active: true, label: 'QA', value: 'sk-***' }] } }));
+            const write = page.waitForRequest('**/api/secrets/write');
+            await input.press('Enter');
+            expect((await write).postDataJSON()).toMatchObject({ key: secret, value: 'sk-qa-typed-key' });
+            await expect(input).toHaveValue('');
+            await expect(block.locator('.ds-row-entry__status[data-state="saved"]')).toBeVisible();
+        });
     }
 
     test('keep a usable field beside Reveal, Apply and the icon-only key manager, at rest and while typing', async ({ page }) => {
