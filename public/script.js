@@ -12900,7 +12900,8 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
             console.warn('Ignored an error from a chat load that is out of date:', error);
             return;
         }
-        return await reloadAfterChatLoadError(error);
+        // SillyBunny: a failed open closes the chat and returns false instead of reloading the page, so the caller can reopen its list.
+        return await closeChatAfterLoadError(error);
     }
 
     if (isStale()) {
@@ -12944,10 +12945,8 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
         return true;
     } catch (error) {
         if (isStale()) return false;
-        setChatLoading(false);
-        // SillyBunny: a failed strict load must not be replaced with a newly saved greeting.
-        console.log(error);
-        await reloadAfterChatLoadError(error);
+        // SillyBunny: a failed strict load must not be replaced with a newly saved greeting, so the chat closes and stays marked as loading.
+        return await closeChatAfterLoadError(error);
     }
 }
 
@@ -13074,6 +13073,30 @@ export async function reloadAfterChatLoadError(error) {
     }
     window.location.reload();
     return new Promise(() => { });
+}
+
+// SillyBunny: a failed chat open closes the chat in place of reloadAfterChatLoadError(), whose promise never settles, so the code that opened it can reopen its list.
+/**
+ * Tells the user that a chat could not be loaded, and closes the chat. No character stays selected, and the visible
+ * panel and the focus do not move. The chat stays marked as loading until the next load succeeds, so that no save
+ * can replace the chat file with the empty chat. A group caller deselects the group first.
+ * @param {unknown} error The load error
+ * @returns {Promise<false>}
+ */
+export async function closeChatAfterLoadError(error) {
+    console.error('Chat could not be loaded:', error);
+    toastr.error(t`Could not load chat data. Try reloading the page.`);
+    // clearChat() saves the itemized prompts under the current chat ID. With the failed chat still selected, it would write an empty list over the stored prompts of that chat.
+    setCharacterId(undefined);
+    setCharacterName('');
+    setActiveCharacter(null);
+    setActiveGroup(null);
+    this_edit_mes_id = undefined;
+    await clearChat({ clearData: true });
+    chat_metadata = {};
+    $('#rm_button_selected_ch').children('h2').text('');
+    await eventSource.emit(event_types.CHAT_CHANGED, getCurrentChatId());
+    return false;
 }
 
 // SillyBunny: emitCreated says that this load created the chat file, so only then may a message-less chat be saved and

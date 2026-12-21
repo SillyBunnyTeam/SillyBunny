@@ -94,6 +94,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/script.js` and `public/scripts/group-chats.js` - a failed chat open closes the chat without a page reload
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`getChat()` (both failure paths), `closeChatAfterLoadError()`]; `public/scripts/group-chats.js` [`closeChatAfterLoadError` import; `getGroupChat()` failure path] |
+| Area | Opening a character or group chat whose file cannot be read. |
+| Divergence reason | Upstream's `reloadAfterChatLoadError()` shows a modal and reloads the page, and its promise never settles. Then `selectCharacterById()` and `openGroupById()` never return, and the Characters list cannot reopen. SillyBunny shows a toast, closes the chat and returns `false`. |
+| Target seam | `none: permanent hook` (the failure branches of the upstream load functions). |
+| Adapter shape | A current failed load in `getChat()` (fetch, HTTP or after the data arrives) and in `getGroupChat()` returns `closeChatAfterLoadError(error)`; `getGroupChat()` calls `resetSelectedGroup()` first. The helper toasts "Could not load chat data. Try reloading the page.", deselects the character before `clearChat({ clearData: true })` (so the itemized prompts of the failed chat stay), keeps `isChatLoading` true, sets no `chatLoadFailed`, emits `CHAT_CHANGED` and moves no panel or focus. `reloadAfterChatLoadError()` stays for the chat-list failure and the `newChat` refusals. |
+| Protecting tests | `tests/unit/chat/chat-integrity-save-queue.test.js` (failed open: false, nothing selected, saves refused); `tests/unit/chat/group-chats-failure-guards.test.js` (failed group open); `tests/e2e/lists/character-list.e2e.js` (failed loading keeps the list open; delayed failure keeps newer navigation); `tests/e2e/extensions/sillybunny-chats-archive.e2e.js` (Open chat failure). |
+| Validation | 2026-12-21: root lint; `unit/chat`, `unit/conversation`; `character-list` and `sillybunny-chats-archive` e2e specs. |
+| Rollback path | Call `reloadAfterChatLoadError(error)` again in the three failure branches and remove `closeChatAfterLoadError()` and its import. The Characters list then stays closed after a failed open, until the page reloads. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync |
+| Owner | Chat and media integrator. |
+
 ### `public/script.js` - the focus step of a surface waits for an inert ancestor
 
 | Field | Value |

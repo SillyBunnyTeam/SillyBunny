@@ -87,6 +87,8 @@ import {
     incrementChatGeneration,
     getChatGeneration,
     reloadAfterChatLoadError,
+    // SillyBunny: a failed group chat open closes the chat instead of reloading the page.
+    closeChatAfterLoadError,
     chatLoadFailed,
     isChatLoading,
     setChatLoading,
@@ -990,8 +992,9 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
             console.warn('Ignored an error from a group chat load that is out of date:', error);
             return false;
         }
-        await reloadAfterChatLoadError(error);
-        return false;
+        // SillyBunny: a failed open closes the chat and returns false instead of reloading the page, so the caller can reopen its list. The group is deselected first, so that closing the chat touches no data of this group chat.
+        resetSelectedGroup();
+        return await closeChatAfterLoadError(error);
     }
 
     if (!isLoadCurrent()) {

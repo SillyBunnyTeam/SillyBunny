@@ -308,6 +308,35 @@ describe('group-chats.js fixes', () => {
         expect(state.chat_metadata.integrity).toBe('int-race-2');
     });
 
+    test('a failed group open returns false, deselects the group, closes the chat without a reload, and starts no group reply', async () => {
+        const fetchMock = jest.fn(async (url) => {
+            if (url === '/api/chats/group/get') return { ok: false, status: 500, json: async () => ({}) };
+            if (url === '/api/chats/group/info') {
+                return { ok: true, status: 200, json: async () => ({ file_name: 'broken.jsonl' }) };
+            }
+            return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        });
+        const { groupChats, mocks } = await importGroupChatsModule({ fetch: fetchMock });
+        mountGroupDom();
+        groupChats.groups.push({ id: 'g-fail', name: 'Broken', chat_id: 'broken', chats: ['broken'], members: ['alice.png'] });
+        const settled = Symbol('not settled');
+
+        const opening = groupChats.openGroupById('g-fail', { switchMenu: false });
+        await expect(Promise.race([opening, new Promise(resolve => setTimeout(resolve, 1000, settled))])).resolves.toBe(false);
+
+        expect(groupChats.selected_group).toBeNull();
+        expect(mocks.script.closeChatAfterLoadError).toHaveBeenCalledTimes(1);
+        expect(mocks.script.closeChatAfterLoadError.mock.calls[0][0]).toBeInstanceOf(Error);
+        expect(mocks.script.reloadAfterChatLoadError).not.toHaveBeenCalled();
+        // The chat stays marked as loading, so that saveGroupChat() refuses until the next load succeeds.
+        expect(mocks.script.setChatLoading).not.toHaveBeenCalledWith(false);
+        expect(mocks.script.syncCharacterMenuActiveEntity).not.toHaveBeenCalled();
+
+        await groupChats.generateGroupWrapper(false);
+        expect(mocks.script.Generate).not.toHaveBeenCalled();
+        expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/chats/group/save');
+    });
+
     test('runWithGroupMemberModelOverride supports MINIMAX, WORKERS_AI, LINKAPI, skips KOBOLDCPP, and restores oai_settings on error', async () => {
         jest.resetModules();
         mountGroupDom();

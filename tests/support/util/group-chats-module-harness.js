@@ -239,6 +239,7 @@ export async function importGroupChatsModule(options = {}) {
         startChatOpen: jest.fn(() => jest.fn(() => false)),
         watchChatLoads: jest.fn(() => jest.fn(() => false)),
         reloadAfterChatLoadError: jest.fn(),
+        closeChatAfterLoadError: jest.fn(async () => false),
         ...(options.script ?? {}),
     };
 

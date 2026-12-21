@@ -378,4 +378,61 @@ describe('public/script.js chat integrity, save queue, and navigation', () => {
         expect(navDone).toBe(true);
         expect(String(runtime.script.this_chid)).toBe('1');
     });
+
+    for (const [failure, answer] of [
+        ['the request fails', () => ({ ok: false, status: 500, json: async () => ({}), text: async () => '' })],
+        ['the data cannot be shown', () => ({ ok: true, status: 200, json: async () => [{ chat_metadata: {} }, null], text: async () => '' })],
+    ]) {
+        test(`a failed open when ${failure} returns false, closes the chat, and saves nothing over its file`, async () => {
+            const fetchMock = jest.fn(async (url) => {
+                const target = String(url);
+                if (target === '/api/chats/get') return answer();
+                if (target === '/api/chats/save') {
+                    return { ok: true, status: 200, json: async () => ({ integrity: 'saved' }), text: async () => '' };
+                }
+                return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+            });
+            const loaded = await importScriptModule({
+                fetch: fetchMock,
+                keepReal: ['scripts/chat-save-guard.js', 'scripts/chat-backup-sequence.js'],
+            });
+            activeRuntime = loaded;
+            // Start-up runs before the characters exist, so that it opens no chat of its own.
+            await loaded.runReady();
+            loaded.$('#main_api').val('openai').trigger('change');
+            const runtime = loaded;
+            runtime.script.characters.push(
+                { name: 'Bunny', avatar: 'bunny.png', chat: 'active-chat', first_mes: 'Hello', data: { extensions: {} } },
+                { name: 'Fox', avatar: 'fox.png', chat: 'fox-chat', first_mes: 'Hi', data: { extensions: {} } },
+            );
+            runtime.script.setCharacterId(0);
+            runtime.script.setCharacterName('Bunny');
+            runtime.script.setOnlineStatus('connected');
+            const saveBodies = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/chats/save');
+            const sendOpenAIRequest = runtime.mocks['scripts/openai.js'].sendOpenAIRequest;
+            const settled = Symbol('not settled');
+
+            const opening = runtime.script.selectCharacterById(1, { switchMenu: false });
+            await expect(Promise.race([opening, new Promise(resolve => setTimeout(resolve, 1000, settled))])).resolves.toBe(false);
+
+            expect(runtime.script.this_chid).toBeUndefined();
+            expect(runtime.script.getCurrentChatId()).toBeUndefined();
+            expect(runtime.script.chat).toEqual([]);
+            expect(runtime.script.isChatLoading).toBe(true);
+            expect(runtime.script.chatLoadFailed).toBe(false);
+            expect(runtime.toastr.error).toHaveBeenCalledWith('Could not load chat data. Try reloading the page.');
+            expect(runtime.mocks['scripts/itemized-prompts.js'].saveItemizedPrompts.mock.calls.map(([chatId]) => chatId)).not.toContain(runtime.script.characters[1].chat);
+
+            await expect(runtime.script.saveChat()).resolves.toBe(false);
+            await expect(Promise.race([runtime.script.saveChatConditional(), new Promise(resolve => setTimeout(resolve, 1000, settled))])).resolves.not.toBe(settled);
+            // A generation after the close has no character and no chat file, so nothing of it reaches the file that failed to load.
+            runtime.$('#send_textarea').val('Lost message');
+            await runtime.script.Generate('normal');
+            expect(sendOpenAIRequest).toHaveBeenCalledTimes(1);
+            expect(runtime.script.this_chid).toBeUndefined();
+            expect(runtime.script.getCurrentChatId()).toBeUndefined();
+            await runtime.script.saveChatConditional();
+            expect(saveBodies()).toEqual([]);
+        });
+    }
 });

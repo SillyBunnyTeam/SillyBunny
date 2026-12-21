@@ -46,6 +46,7 @@ exports[`public/script.js named export surface matches the parser-derived export
   "clearFrontendCache",
   "clearItemizedPrompts",
   "clearPendingFileAttachments",
+  "closeChatAfterLoadError",
   "closeCurrentChat",
   "closeMessageEditor",
   "comment_avatar",
