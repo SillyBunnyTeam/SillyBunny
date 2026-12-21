@@ -2431,7 +2431,9 @@ router.post('/group/get', async (request, response) => {
 
         const recoveryTarget = createChatRecoveryTarget(request, true, groupChat.chatFileName);
         // SillyBunny: upstream opens a removed group's active chat as empty so that its member greetings can seed a replacement.
-        return await sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true, allowMissing: true });
+        // Only an id that is already a valid file name opens empty; an id that sanitising changed still answers 404.
+        const allowMissing = sanitize(groupChat.id) === groupChat.id && groupChat.chatFileName === `${groupChat.id}.jsonl`;
+        return await sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true, allowMissing });
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
