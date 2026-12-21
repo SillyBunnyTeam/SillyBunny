@@ -1,9 +1,10 @@
 import { t } from './i18n.js';
 import { loadStylesheetAsync } from './dynamic-styles.js';
-import { createRow, createSwitchRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
+import { adoptExpanderRow, createRow, createSwitchRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createToggleRow } from './sillybunny-editor/toggle-row.js';
 import { adoptSamplingFieldRows, bindDependentSets, carryGatingAttributes, readLabelI18nKey, readRowTitle } from './sillybunny-settings-presentation.js';
+import { samplingWireSubtitle } from './sillybunny-sampling-wire.js';
 
 /**
  * Backend ▸ Sampling rows. The page keeps the upstream sampler nodes (ids, listeners and the backends'
@@ -348,7 +349,7 @@ const WIRE_CHOICES = Object.freeze([
     ['omit', 'Omit', 'Omit: Completely delete this setting from the request to prevent crashes'],
 ]);
 
-/** @type {WeakMap<HTMLElement, ReturnType<typeof createToggleRow>>} */
+/** @type {WeakMap<HTMLElement, {row: HTMLElement, toggle: ReturnType<typeof createToggleRow>, wire: WireSource, updateSubtitle?: (view: object, restricted: boolean) => void}>} */
 const wireRows = new WeakMap();
 
 /**
@@ -403,9 +404,70 @@ function addWireRow(card, wire) {
     badge.hidden = view.reason !== 'capability-forbidden';
     row.querySelector(':scope > .ds-row-suffix')?.prepend(badge);
 
-    wireRows.set(row, toggle);
+    wireRows.set(card, { row, toggle, wire });
     slider.after(row);
     syncWireRow(card, view);
+}
+
+function makeSamplerExpander(card) {
+    if (card.matches('.ds-row-expander')) return;
+    const slider = card.querySelector(':scope > .ds-row-slider');
+    const text = slider?.querySelector(':scope > .ds-row-text');
+    const label = text?.querySelector(':scope > .ds-row-label');
+    const help = text?.querySelector(':scope > .ds-row-subtitle');
+    const entry = wireRows.get(card);
+    if (!slider || !text || !label || (!help && !entry)) return;
+
+    const control = slider.querySelector('input[type="range"][id]');
+    const key = control?.id || card.dataset.sbSamplerId || 'sampler';
+    const toggle = element('button', 'ds-row-expander__toggle');
+    toggle.type = 'button';
+    text.replaceWith(toggle);
+    toggle.append(text);
+    if (help) {
+        help.classList.add('sb-sampling-help');
+        help.hidden = false;
+        help.remove();
+    }
+    const arrow = element('span', 'ds-row-expander__arrow');
+    arrow.setAttribute('aria-hidden', 'true');
+    slider.classList.add('ds-row-expander__header');
+    slider.append(arrow);
+    card.classList.add('ds-row-expander');
+
+    const content = element('div', 'ds-row-expander-content');
+    if (help) {
+        const description = element('div', 'ds-row');
+        description.append(help);
+        content.append(description);
+    }
+    if (entry) {
+        const policyHelp = element('div', 'ds-row sb-sampling-wire-help');
+        const policyText = element('small', 'ds-row-subtitle');
+        policyText.textContent = WIRE_HELP;
+        policyHelp.append(policyText);
+        content.append(policyHelp, entry.row);
+    }
+    card.append(content);
+    if (entry) {
+        const sliderLabelId = label.id || (label.id = `sb-sampler-${key}-label`);
+        entry.toggle.group.setAttribute('aria-labelledby', `${sliderLabelId} ${entry.row.querySelector('.ds-row-label')?.id ?? ''}`.trim());
+    }
+    const expander = adoptExpanderRow(card);
+    if (entry) {
+        const subtitle = element('small', 'ds-row-subtitle');
+        text.append(subtitle);
+        entry.updateSubtitle = (view, restricted) => {
+            subtitle.textContent = samplingWireSubtitle(view, restricted
+                ? entry.row.querySelector('.sb-capability-forbidden-badge')?.textContent ?? '' : '', {
+                omitted: t`Omitted`, sent: t`Sent`,
+            });
+            subtitle.hidden = !subtitle.textContent;
+        };
+        entry.expander = expander;
+        const view = entry.wire.read();
+        entry.updateSubtitle(view, view.reason === 'capability-forbidden');
+    }
 }
 
 /**
@@ -414,14 +476,15 @@ function addWireRow(card, wire) {
  * @param {{storedState: string, targetKey?: unknown, reason?: string}} view
  */
 export function syncWireRow(card, view) {
-    const row = card.querySelector(':scope > .sb-sampling-wire');
-    const toggle = row instanceof HTMLElement ? wireRows.get(row) : null;
-    if (!(row instanceof HTMLElement) || !toggle) return;
+    const entry = wireRows.get(card);
+    if (!entry) return;
+    const { row, toggle, updateSubtitle } = entry;
     toggle.setValue(view.storedState);
     const slider = card.querySelector(':scope > .ds-row-slider input[type="range"]');
     toggle.setDisabled(!view.targetKey || (slider instanceof HTMLInputElement && slider.disabled));
     const badge = row.querySelector('.sb-capability-forbidden-badge');
     if (badge instanceof HTMLElement) badge.hidden = view.reason !== 'capability-forbidden';
+    updateSubtitle?.(view, view.reason === 'capability-forbidden');
 }
 
 /**
@@ -439,6 +502,7 @@ export function finishSamplingCard(card, { wire = null } = {}) {
     }
     adoptSamplingFieldRows(card);
     bindDependentSets(card);
+    makeSamplerExpander(card);
 }
 
 /** Looks again at every dependent set of the page; other code changes a switch without an event. */

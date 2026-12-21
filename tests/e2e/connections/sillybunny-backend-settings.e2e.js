@@ -861,8 +861,10 @@ test('Sampling keeps live nodes, provider visibility, numeric handlers and trans
     await sampling.locator('#temp_counter_openai').press('Enter');
     await expect(sampling.locator('#temp_openai')).toHaveValue('0.73');
     const temperature = sampling.locator('[data-sb-sampling-control="#temp_openai"]');
-    // The wire control is a toggle row of its own after the slider row, in the same box.
-    await expect(temperature.locator(':scope > .ds-row-slider + .ds-toggle-row.sb-sampling-wire')).toHaveCount(1);
+    // The wire control lives inside its sampler expander.
+    await expect(temperature.locator(':scope > .ds-row-expander-content > .sb-sampling-wire')).toHaveCount(1);
+    const samplerToggle = temperature.locator(':scope > .ds-row-expander__header > .ds-row-expander__toggle');
+    await samplerToggle.click();
     const wire = temperature.getByRole('radiogroup', { name: 'Temperature Sent to the AI', exact: true });
     await expect(wire.getByRole('radio')).toHaveCount(3);
     // It is shown and hidden by the same provider gating as the slider row.
@@ -870,6 +872,7 @@ test('Sampling keeps live nodes, provider visibility, numeric handlers and trans
     expect(await gating(temperature.locator('.sb-sampling-wire'))).toEqual(await gating(temperature.locator(':scope > .ds-row-slider')));
     await expect(wire.getByRole('radio', { name: 'Auto', exact: true })).toBeChecked();
     await wire.getByRole('radio', { name: 'Omit', exact: true }).click();
+    await expect(temperature.locator('.ds-row-subtitle').first()).toHaveText('Omitted');
     await expect(wire.getByRole('radio', { name: 'Omit', exact: true })).toBeChecked();
     await expect(wire.getByRole('radio', { name: 'Auto', exact: true })).not.toBeChecked();
     await expect(temperature.locator('#temp_openai')).toHaveCSS('opacity', '0.35');

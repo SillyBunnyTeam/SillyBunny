@@ -122,10 +122,10 @@
 }
 
 #sb-settings-page .sb-sampling-panel .sb-capability-forbidden-badge {
-    padding: 3px 6px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeQuoteColor) 35%, transparent);
-    border-radius: var(--sb-radius-inner);
-    background: color-mix(in srgb, var(--SmartThemeQuoteColor) 12%, transparent);
+    padding: 3px 9px;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
     color: var(--SmartThemeBodyColor);
     font-size: var(--sb-type-meta);
     font-weight: 600;

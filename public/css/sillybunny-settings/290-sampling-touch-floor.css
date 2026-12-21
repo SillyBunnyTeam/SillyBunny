@@ -1,8 +1,5 @@
 @media (pointer: coarse) {
-    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-help-toggle {
-        width: 44px;
-        min-width: 44px;
-        height: 44px;
-        flex-basis: 44px;
+    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .ds-row-expander__header {
+        min-height: 44px;
     }
 }

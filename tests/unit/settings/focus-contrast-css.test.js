@@ -184,7 +184,6 @@ describe('focus outlines', () => {
     test.each([
         ['sillybunny-message-actions.css', '#chat .mes :is(.mes_buttons .mes_button, .extraMesButtons > div):focus-visible', 'opacity: 1; ' + ring],
         ['sillybunny-tabs.css', '.sb-subpage-back:focus-visible', ring],
-        ['sillybunny-settings.css', '#sb-settings-page .sb-sampling-panel .sb-sampling-help-toggle:focus-visible', ring],
     ])('%s: %s draws the inset ring and no outline', (name, selector, expected) => {
         expect(declarationsOf(sheet(name), selector)).toBe(expected);
     });

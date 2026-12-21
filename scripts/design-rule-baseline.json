@@ -140,7 +140,7 @@
         },
         "public/css/sillybunny-settings/240-settings-categories-and-rows.css": {
             "important": 1,
-            "spacing-off-scale": 9
+            "spacing-off-scale": 7
         },
         "public/css/sillybunny-settings/260-subpage-hosts.css": {
             "important": 1
