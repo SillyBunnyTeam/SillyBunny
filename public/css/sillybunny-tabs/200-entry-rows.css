@@ -213,7 +213,7 @@
     background: var(--sb-shell-border);
 }
 
-/* The Caps Lock icon stays at the readable quiet-mark strength in both contrast modes. */
+/* We draw the Caps Lock icon at 80% in both contrast modes because 30% falls below 3:1 against the row's background. */
 .ds-row-entry__caps-lock {
     display: inline-flex;
     flex: 0 0 auto;
