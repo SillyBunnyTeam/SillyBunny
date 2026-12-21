@@ -197,6 +197,7 @@
 .ds-row-expander-content {
     min-width: 0;
     border-top: 1px solid var(--sb-shell-border);
+    background: var(--sb-nested-list-bg);
 }
 
 .ds-row-expander-content[hidden] {

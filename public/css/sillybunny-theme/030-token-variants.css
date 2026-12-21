@@ -93,6 +93,7 @@
     --sb-sidebar-bg-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 93%, var(--SmartThemeBodyColor) 7%);
     --sb-dialog-backdrop-alpha: 0.14;
     --sb-card-fill: var(--sb-layer-view);
+    --sb-card-shade: rgb(0 0 6 / 7%);
     --sb-shadow-dialog-highlight: 0 0 #0000;
     --sb-muted-fg: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
     --sb-toggle-raised-bg: #fff;
