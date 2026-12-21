@@ -666,11 +666,11 @@ export async function refinePromptWithAI(currentPrompt, category, phase, connect
         }
 
         const diffHtml = $(`
-            <div>
+            <div class="ica--prompt-preview">
                 <h4>Original</h4>
-                <pre style="white-space:pre-wrap;max-height:200px;overflow-y:auto;padding:8px;border:1px solid var(--SmartThemeBorderColor);border-radius:4px;">${escapeHtml(currentPrompt)}</pre>
+                <pre>${escapeHtml(currentPrompt)}</pre>
                 <h4>Refined</h4>
-                <pre style="white-space:pre-wrap;max-height:200px;overflow-y:auto;padding:8px;border:1px solid var(--SmartThemeBorderColor);border-radius:4px;">${escapeHtml(refined.trim())}</pre>
+                <pre>${escapeHtml(refined.trim())}</pre>
             </div>
         `);
 
