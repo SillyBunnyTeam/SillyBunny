@@ -288,6 +288,52 @@ test.describe('built-in extension settings rows', () => {
         expect(lines.below).toBe(true);
     });
 
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 780 }]) {
+        test(`a third-party extension separates boxes split by a rule at ${viewport.width}px`, async ({ page }) => {
+            test.slow();
+            await page.setViewportSize(viewport);
+            await loadApp(page);
+            await page.evaluate(() => {
+                const container = document.createElement('div');
+                container.className = 'extension_container';
+                container.innerHTML = `<div class="inline-drawer">
+                    <div class="inline-drawer-toggle inline-drawer-header"><b>QA Rule Groups</b></div>
+                    <div class="inline-drawer-content">
+                        <label class="checkbox_label"><input type="checkbox">A</label><hr>
+                        <label class="checkbox_label"><input type="checkbox">B</label>
+                        <div class="ds-pref-group">P</div>
+                        <label class="checkbox_label"><input type="checkbox">C</label><hr>
+                        <label class="checkbox_label"><input type="checkbox">D</label>
+                        <div class="ds-pref-group">Q</div><hr>
+                        <label class="checkbox_label"><input type="checkbox">E</label><hr>
+                    </div>
+                </div>`;
+                document.getElementById('extensions_settings2').append(container);
+            });
+            const panel = await openExtensions(page);
+            const content = await openSubpage(panel, 'QA Rule Groups');
+            const body = content.locator('.inline-drawer-content');
+            await expect(body.locator(':scope > hr[hidden]')).toHaveCount(4);
+            await expect(body.locator(':scope > hr:visible')).toHaveCount(0);
+            const groups = await body.locator(':scope > .ds-pref-group').evaluateAll(boxes => boxes.map((box, index) => ({
+                row: box.textContent.trim(),
+                marked: box.hasAttribute('data-sb-group-gap'),
+                gap: index ? box.getBoundingClientRect().top - boxes[index - 1].getBoundingClientRect().bottom : null,
+            })));
+            expect(groups.slice(0, 2)).toEqual([
+                { row: 'A', marked: false, gap: null },
+                { row: 'B', marked: true, gap: 24 },
+            ]);
+            expect(groups.slice(2)).toEqual([
+                { row: 'P', marked: false, gap: 0 },
+                { row: 'C', marked: false, gap: 0 },
+                { row: 'D', marked: true, gap: 24 },
+                { row: 'Q', marked: false, gap: 0 },
+                { row: 'E', marked: true, gap: 24 },
+            ]);
+        });
+    }
+
     test('provider settings that Text-to-speech renders again are presented again, text field by text field', async ({ page }) => {
         test.slow();
         await page.setViewportSize({ width: 1440, height: 900 });
