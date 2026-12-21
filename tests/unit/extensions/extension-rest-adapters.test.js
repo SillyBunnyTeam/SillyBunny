@@ -36,6 +36,9 @@ const { normalizeExtensionSettings } = await import('../../../public/scripts/sil
 const readFile = path => readFileSync(new URL(`../../../public/scripts/${path}`, import.meta.url), 'utf8');
 
 beforeAll(() => {
+    // A browser that can mask a text input, where the secret row offers Reveal.
+    window.CSS ??= { escape: value => String(value).replace(/([^\w-])/g, '\\$1') };
+    window.CSS.supports = () => true;
     new Function(readFileSync(new URL('../../../public/lib/jquery-3.5.1.min.js', import.meta.url), 'utf8')).call(window);
 });
 
@@ -348,11 +351,15 @@ describe('the Image Generation settings', () => {
     test.each([
         ['Custom', 'sd_custom_api_key', 'api_key_custom_openai_sd'],
         ['MiniMax', 'sd_minimax_api_key', 'api_key_minimax'],
-    ])('the %s key is a password entry row: Enter writes it to its secret, empties the field and shows the stored state', async (_, id, secret) => {
+    ])('the %s key is a secret entry row: Enter writes it to its secret, empties the field and shows the stored state', async (_, id, secret) => {
         const root = settings();
         const input = root.querySelector(`#${id}`);
-        expect(input.type).toBe('password');
+        expect(input.type).toBe('text');
+        expect(input.classList.contains('is-masked')).toBe(true);
         const row = input.closest('.ds-row-entry--floating');
+        expect(row.querySelector('.ds-row-suffix > .ds-row-entry__reveal')).not.toBeNull();
+        expect(row.querySelector('.ds-row-entry__caps-lock')).not.toBeNull();
+        expect(row.querySelector('.ds-row-entry__apply').matches('.menu_button')).toBe(false);
         expect(row.querySelector('.ds-row-suffix > .manage-api-keys').dataset.key).toBe(secret);
         input.value = 'sk-qa';
         const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });

@@ -1285,13 +1285,9 @@ describe('createEntryRow password', () => {
         expect(() => createEntryRow({ label: 'Count', field: 'count', floating: true, type: 'number' })).toThrow(TypeError);
     });
 
-    test('a password input takes the secret status mirror and keeps its own masking, with no Reveal', () => {
-        const secret = { savedText: 'saved', missingText: 'missing' };
-        const { row, control } = createEntryRow({ label: 'Password', field: 'password', floating: true, type: 'password', placeholder: 'saved (QA)', secret });
-        expect(control.type).toBe('password');
-        expect(row.querySelector('.ds-row-entry__status').dataset.state).toBe('saved');
-        expect(row.querySelector('.ds-row-entry__reveal')).toBeNull();
-        expect(control.classList.contains('is-masked')).toBe(false);
+    test('a secret status mirror does not apply to a password input', () => {
+        const secret = { savedText: 'saved', missingText: 'missing', revealLabel: 'Show' };
+        expect(() => createEntryRow({ label: 'Password', field: 'password', floating: true, type: 'password', secret })).toThrow(TypeError);
     });
 
     test('error and disabled states work on a password row', () => {

@@ -41,6 +41,8 @@ const { VoxSherpaTtsProvider } = await import('../../../public/scripts/extension
 beforeAll(() => {
     // jsdom has no CSS object; the settings normaliser escapes ids with it.
     window.CSS ??= { escape: value => String(value).replace(/([^\w-])/g, '\\$1') };
+    // A browser that can mask a text input, where the secret row offers Reveal.
+    window.CSS.supports = () => true;
     new Function(readFileSync(new URL('../../../public/lib/jquery-3.5.1.min.js', import.meta.url), 'utf8')).call(window);
 });
 
@@ -76,13 +78,19 @@ describe('the Fish Audio settings', () => {
         expect([...form.querySelectorAll('hr')].every(rule => rule.hidden)).toBe(true);
     });
 
-    test('the key is a password entry row titled API Key with the key button at its end, and the key page is a link row', () => {
+    test('the key is a secret entry row titled API Key, as the Connections key rows, with the key button at its end, and the key page is a link row', () => {
         const form = mount(new FishAudioTtsProvider());
         const input = form.querySelector('#fish_audio_api_key');
-        expect(input.type).toBe('password');
         const row = input.closest('.ds-row-entry--floating');
+        expect(input.type).toBe('text');
+        expect(input.classList.contains('is-masked')).toBe(true);
+        expect(input.autocomplete).toBe('off');
         expect(row.querySelector('.ds-row-entry__title').textContent).toBe('API Key');
-        expect(row.querySelector('.ds-row-suffix > #fish_audio_key')).not.toBeNull();
+        expect([...row.querySelector('.ds-row-suffix').children].map(node => node.className || node.id)).toEqual(['ds-row-entry__reveal', 'ds-row-entry__apply', expect.stringContaining('manage-api-keys')]);
+        expect(row.querySelector('.ds-row-entry__reveal').getAttribute('aria-label')).toBe('Reveal API Key');
+        expect(row.querySelector('.ds-row-entry__caps-lock')).not.toBeNull();
+        expect(row.querySelector('.ds-row-entry__field > .ds-row-entry__status + .ds-row-entry__edit')).not.toBeNull();
+        expect(row.querySelector('.ds-row-entry__apply').matches('.menu_button')).toBe(false);
         const link = form.querySelector('a.ds-row.sb-link-row');
         expect(link.getAttribute('href')).toBe('https://fish.audio/app/api-keys');
         expect(link.target).toBe('_blank');

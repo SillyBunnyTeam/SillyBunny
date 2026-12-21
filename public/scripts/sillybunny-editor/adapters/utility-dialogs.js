@@ -892,8 +892,8 @@ function prepareProviderSlider(range) {
 }
 
 /**
- * The key row of a source: a password entry row that takes a new key, the key status, Apply, and the source's own key manager
- * button at its end. Enter or Apply writes the key with `writeSecret()` to the secret of the key manager button, as the key rows of
+ * The key row of a source: a secret entry row as the key rows of Connections build it (a masked text input, Reveal where the
+ * browser can mask, the Caps Lock indicator and the key status), then Apply and the source's own key manager button. Enter or Apply writes the key with `writeSecret()` to the secret of the key manager button, as the key rows of
  * Connections do, and the field is emptied; the status then shows that a key is stored, from the placeholder that
  * `updateSecretDisplay()` writes for the field (`INPUT_MAP` in `secrets.js`). A stored key is never read back into the field. An
  * empty field writes nothing, so a key is deleted only in the key manager, and a key typed and left without Apply is dropped.
@@ -902,16 +902,19 @@ function prepareProviderSlider(range) {
  */
 function keyEntryRow(button, id) {
     const secretKey = button.dataset.key;
+    // A text input, as upstream's `api_key_*` inputs: DESIGN.md Secret fields masks it and never invites a password manager.
     const input = document.createElement('input');
-    input.type = 'password';
+    input.type = 'text';
     input.id = id;
+    input.name = id;
     input.className = 'text_pole';
     input.autocomplete = 'off';
     input.spellcheck = false;
 
     const apply = document.createElement('button');
     apply.type = 'button';
-    apply.className = 'menu_button menu_button_icon ds-row-entry__apply';
+    // Not a `.menu_button`: an icon-only `.menu_button` takes a display at id specificity in the theme, which `[hidden]` loses to.
+    apply.className = 'ds-row-entry__apply';
     apply.title = t`Apply`;
     apply.setAttribute('aria-label', t`Apply`);
     const glyph = document.createElement('i');
@@ -927,20 +930,18 @@ function keyEntryRow(button, id) {
         floating: true,
         suffix: [apply, button],
         capsLockLabel: t`Caps Lock On`,
-        secret: { savedText: viewer?.getAttribute('key_saved_text') ?? '', missingText: viewer?.getAttribute('missing_key_text') ?? '' },
+        secret: {
+            savedText: viewer?.getAttribute('key_saved_text') ?? '',
+            missingText: viewer?.getAttribute('missing_key_text') ?? '',
+            revealLabel: t`Reveal API Key`,
+        },
     });
     row.row.querySelector('.ds-row-label').dataset.i18n = 'API Key';
 
-    // Apply shows only while the field holds text. The inline display is what hides it: upstream's `.menu_button` display
-    // outranked a `[hidden]` rule of the settings sheet on this page.
-    const showApply = shown => {
-        apply.hidden = !shown;
-        apply.style.display = shown ? '' : 'none';
-    };
-    showApply(false);
+    apply.hidden = true;
     const clear = () => {
         input.value = '';
-        showApply(false);
+        apply.hidden = true;
     };
     const save = async () => {
         const value = input.value.trim();
@@ -949,7 +950,9 @@ function keyEntryRow(button, id) {
         const { writeSecret } = await import('../../secrets.js');
         await writeSecret(secretKey, value);
     };
-    input.addEventListener('input', () => showApply(Boolean(input.value)));
+    input.addEventListener('input', () => {
+        apply.hidden = !input.value;
+    });
     input.addEventListener('keydown', event => {
         if (event.key !== 'Enter' || event.isComposing) return;
         // Enter would also submit the form that a TTS provider's settings sit in.
