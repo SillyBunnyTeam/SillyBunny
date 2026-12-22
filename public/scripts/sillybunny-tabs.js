@@ -41,7 +41,6 @@ import { initializePresetAutosave } from './sillybunny-preset-autosave.js';
 import { adoptComposerMenus, adoptLegacyPopup } from './sillybunny-editor/sheet-gestures.js';
 import { openAlert } from './sillybunny-editor/dialog.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
-import { createRow } from './sillybunny-editor/rows.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry, focusForTyping, isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
@@ -146,11 +145,11 @@ const samplingPanelLoader = createLazyController(new URL('./sillybunny-tabs/samp
     samplingPanelController = module.createSamplingPanelController({
         createElement,
         createShellPanel,
-        createBackendSectionHeader,
         createBackendGroupHeader,
         getCurrentMainApiValue,
         isShellTabOpen,
         loadSamplingModule,
+        openShell,
         hideEmptyGroupedSettingsDrawers: () => backendPanelsController?.hideEmptyGroupedSettingsDrawers(),
     });
     return samplingPanelController;
@@ -163,7 +162,6 @@ function loadSamplingPanelController() {
 const backendPanelsLoader = createLazyController(new URL('./sillybunny-tabs/backend-panels.js', import.meta.url), module => {
     backendPanelsController = module.createBackendPanelsController({
         createElement,
-        createBackendSectionHeader,
         createBackendGroupHeader,
         createBackendPromptGroup,
         getShellState,
@@ -6020,20 +6018,6 @@ function prepareEmbeddedDrawer(drawerId, root = document) {
 
 function syncBackgroundSettingsSection() {
     backendPanelsController?.syncBackgroundSettingsSection();
-}
-
-function createBackendSectionHeader({ title = '', modeAttrs = {}, note = '' }) {
-    const row = createRow({ activatable: true, label: 'Backend', subtitle: note, onActivate: () => openShell('left', 'connections') }).row;
-    row.classList.add('sb-backend-context-row');
-    row.setAttribute('aria-label', `Backend: ${title}`);
-    Object.entries(modeAttrs).forEach(([name, value]) => row.setAttribute(name, value));
-    const value = createElement('span', { className: 'sb-backend-section-value', text: title });
-    const suffix = createElement('span', { className: 'ds-row-suffix' });
-    suffix.append(value);
-    row.querySelector('.ds-row__chevron')?.before(suffix);
-    const group = createElement('div', { className: 'ds-pref-group sb-backend-section-header' });
-    group.append(row);
-    return group;
 }
 
 // SillyBunny: manually built Backend groups share the Messages category-heading anatomy.

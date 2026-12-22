@@ -15,6 +15,7 @@ import {
     flattenNestedSettingsDrawers,
 } from '../sillybunny-settings-content.js';
 import { normalizeBackendSettingsRows } from '../sillybunny-settings-presentation.js';
+import { createBackendRow, setBackendRowValue } from './backend-row.js';
 
 const SB_BACKEND_TITLES = Object.freeze([
     { apiIds: ['openai'], title: 'Chat Completions' },
@@ -163,7 +164,6 @@ function hideEmptyGroupedSettingsDrawers() {
 
 export function createBackendPanelsController({
     createElement,
-    createBackendSectionHeader,
     createBackendGroupHeader,
     createBackendPromptGroup,
     getShellState,
@@ -333,11 +333,7 @@ export function createBackendPanelsController({
         const backend = SB_BACKEND_TITLES.find(entry => entry.apiIds.includes(activeApi));
         const mode = root.querySelector('[data-sb-editor-mode]');
         const modeLabel = backend?.title ?? activeApi;
-        if (mode) {
-            if (!mode.querySelector('.sb-backend-section-value')) mode.textContent = modeLabel;
-            const value = mode.querySelector('.sb-backend-section-value');
-            if (value && value.textContent !== modeLabel.replace(/^Backend:\s*/, '')) value.textContent = modeLabel.replace(/^Backend:\s*/, '');
-        }
+        if (mode && mode.textContent !== modeLabel) mode.textContent = modeLabel;
 
         const adoptDocument = (id, groupId, wrapperSelector = null) => {
             const field = document.getElementById(id);
@@ -418,7 +414,7 @@ export function createBackendPanelsController({
         const configuration = root.querySelector('#ai_response_configuration');
         if (!(configuration instanceof HTMLElement)) return;
 
-        configuration.prepend(createBackendSectionHeader({ modeAttrs: { 'data-sb-prompting-mode': '' } }));
+        configuration.prepend(createBackendRow({ attrs: { 'data-sb-prompting-mode': '' }, onActivate: () => openShell('left', 'connections') }));
         const presetsContainer = configuration.querySelector('#respective-presets-block');
 
         for (const { id, title, description } of SB_PROMPTING_BASE_GROUPS) {
@@ -489,13 +485,7 @@ export function createBackendPanelsController({
         const activeApi = getCurrentMainApiValue();
         const backend = SB_BACKEND_TITLES.find(entry => entry.apiIds.includes(activeApi));
         const mode = root.querySelector('[data-sb-prompting-mode]');
-        const modeLabel = `Backend: ${backend?.title ?? activeApi}`;
-        if (mode?.matches('.sb-backend-context-row')) {
-            const value = mode.querySelector('.sb-backend-section-value');
-            const label = modeLabel.replace(/^Backend:\s*/, '');
-            if (value && value.textContent !== label) value.textContent = label;
-            mode.setAttribute('aria-label', `Backend: ${label}`);
-        }
+        if (mode instanceof HTMLElement) setBackendRowValue(mode, backend?.title ?? activeApi);
         const bindModelPresetBlock = root.querySelector('[name="bindModelPresetBlock"]') ?? document.querySelector('[name="bindModelPresetBlock"]');
         if (bindModelPresetBlock instanceof HTMLElement && bindModelPresetBlock.hidden !== (activeApi === 'openai')) bindModelPresetBlock.hidden = activeApi === 'openai';
 

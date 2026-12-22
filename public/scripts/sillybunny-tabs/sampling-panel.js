@@ -10,6 +10,7 @@ import {
 } from '../textgen-settings.js';
 import { createExpanderRow, createRow } from '../sillybunny-editor/rows.js';
 import { normalizeBackendSettingsRows } from '../sillybunny-settings-presentation.js';
+import { createBackendRow } from './backend-row.js';
 
 const SB_SAMPLING_BACKENDS = Object.freeze([
     {
@@ -319,11 +320,11 @@ function resyncUngatedSamplerVisibility(section, backendId) {
 export function createSamplingPanelController({
     createElement,
     createShellPanel,
-    createBackendSectionHeader,
     createBackendGroupHeader,
     getCurrentMainApiValue,
     isShellTabOpen,
     loadSamplingModule,
+    openShell,
     hideEmptyGroupedSettingsDrawers,
 }) {
     let samplingModule = null;
@@ -660,9 +661,10 @@ export function createSamplingPanelController({
                     'data-sb-sampling-apis': backend.apiIds.join(','),
                 },
             });
-            section.append(createBackendSectionHeader({
+            section.append(createBackendRow({
                 title: backend.title,
                 note: 'Some backends ignore samplers they do not support',
+                onActivate: () => openShell('left', 'connections'),
             }));
             for (const group of SB_SAMPLING_GROUPS) {
                 const category = createElement('section', {
