@@ -133,14 +133,9 @@
 }
 
 #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .ds-row-expander-content > .ds-row:has(> .sb-sampling-help),
-#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .ds-row-expander-content > .sb-sampling-wire-help {
-    display: block;
-    min-height: 0;
-    padding: 9px 12px;
-}
-
 #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-help,
-#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire-help > .ds-row-subtitle {
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire > .ds-row-text,
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire > .ds-row-text > .ds-row-subtitle {
     display: block;
     flex: 0 0 100%;
     width: 100%;
@@ -150,12 +145,15 @@
     font-weight: 400;
 }
 
-#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire-help > .ds-row-subtitle {
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire {
+    flex-wrap: wrap;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire > .ds-row-text > .ds-row-subtitle {
     white-space: pre-line;
 }
 
-#sb-settings-page .sb-sampling-panel .sb-sampling-help[hidden],
-#sb-settings-page .sb-sampling-panel .sb-sampling-wire-help[hidden] {
+#sb-settings-page .sb-sampling-panel .sb-sampling-help[hidden] {
     display: none;
 }
 

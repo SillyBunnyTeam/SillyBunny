@@ -865,6 +865,17 @@ test('Sampling keeps live nodes, provider visibility, numeric handlers and trans
     await expect(temperature.locator(':scope > .ds-row-expander-content > .sb-sampling-wire')).toHaveCount(1);
     const samplerToggle = temperature.locator(':scope > .ds-row-expander__header > .ds-row-expander__toggle');
     await samplerToggle.click();
+    const wireHelp = temperature.locator('.sb-sampling-wire > .ds-row-text > .ds-row-subtitle');
+    await expect(wireHelp).toBeVisible();
+    await expect(wireHelp).toHaveCSS('white-space', 'pre-line');
+    await expect.poll(() => wireHelp.evaluate(help => {
+        const rowElement = help.closest('.sb-sampling-wire');
+        const row = rowElement.getBoundingClientRect();
+        const style = getComputedStyle(rowElement);
+        const inlinePadding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
+        const text = help.getBoundingClientRect();
+        return Math.abs(text.width - (row.width - inlinePadding));
+    })).toBeLessThanOrEqual(1);
     const wire = temperature.getByRole('radiogroup', { name: 'Temperature Sent to the AI', exact: true });
     await expect(wire.getByRole('radio')).toHaveCount(3);
     // It is shown and hidden by the same provider gating as the slider row.
