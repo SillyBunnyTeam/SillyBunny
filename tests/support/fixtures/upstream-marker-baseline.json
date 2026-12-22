@@ -2173,7 +2173,6 @@
             "7be964d6307b": "const response = await fetch(`http://${mockServer.host}:${mockServer.p"
         },
         "tests/unit/connections/additional-parameters.test.js": {
-            "ed9838ad6c10": "import { setConfigFilePath } from '../../../src/util.js';",
             "b778b402336f": "test('a single key removes that field, by name or by dotted path', () ",
             "18b8e80722f1": "const { router: chat } = await import('../../../src/endpoints/backends",
             "c74f342709ce": "// SillyBunny drops temperature for GPT-6.1 Terra with reasoning on, s"
@@ -2214,9 +2213,6 @@
             "791182d2f4ab": "test('none returns null', () => expect(mod.calculateGoogleBudgetTokens",
             "715e6e84bc3a": "test('strips name from example dialogue system messages', () => {",
             "b65b74300982": "});"
-        },
-        "tests/unit/connections/provider-request.test.js": {
-            "d6180e928828": "import { setConfigFilePath } from '../../../src/util.js';"
         },
         "tests/unit/connections/reasoning-signature.test.js": {
             "7490d93f5299": "['../../../public/lib.js', stub(['moment'])],"
@@ -2284,9 +2280,6 @@
             "30a65de95812": "jest.unstable_mockModule('../../../src/util.js', () => ({ ...util, get",
             "b31579249009": "const { router } = await import('../../../src/endpoints/openai.js');"
         },
-        "tests/unit/extensions/novelai-voice.test.js": {
-            "9c94e7c7f091": "import { setConfigFilePath } from '../../../src/util.js';"
-        },
         "tests/unit/extensions/sprite-urls.test.js": {
             "13bc5ee22c55": "import { setConfigFilePath } from '../../../src/util.js';",
             "53f757672973": "const { router: spritesRouter } = await import('../../../src/endpoints"
@@ -2298,15 +2291,10 @@
             "3e2da58fe170": "jest.unstable_mockModule('../../../public/scripts/constants.js', () =>",
             "aa8e231bd430": "const { init } = await import('../../../public/scripts/extensions/vect"
         },
-        "tests/unit/server/asset-file-name.test.js": {
-            "096807ddf6e8": "import { setConfigFilePath } from '../../../src/util.js';"
-        },
         "tests/unit/server/backend-route-headers.test.js": {
-            "4d7f79de449c": "import { setConfigFilePath } from '../../../src/util.js';",
             "4e17374438f8": "const { router: caption } = await import('../../../src/endpoints/opena"
         },
         "tests/unit/server/custom-auth.test.js": {
-            "afca2e2b1ae9": "import { setConfigFilePath } from '../../../src/util.js';",
             "6f1bd041b8d5": "const { router: chat } = await import('../../../src/endpoints/backends",
             "ac5ef0bfe37e": "const { CHAT_COMPLETION_SOURCES } = await import('../../../src/constan",
             "6668404b9eb8": "expect(text.includes('[redacted key]')).toBe(true);"
@@ -2335,9 +2323,6 @@
         },
         "tests/unit/server/route-errors.test.js": {
             "d8aab43f6255": "import { afterAll, afterEach, beforeAll, beforeEach, describe, expect,"
-        },
-        "tests/unit/server/sanitize-file-name.test.js": {
-            "3b1fbb4585ec": "import { sanitizeFileName, sanitizeSafeCharacterReplacements, setConfi"
         },
         "tests/unit/server/search-visit.test.js": {
             "d06efc56303d": "({ router } = await import('../../../src/endpoints/search.js'));"

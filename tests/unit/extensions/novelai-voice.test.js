@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals';
 import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { setConfigFilePath } from '../../../src/util.js';
 
-setConfigFilePath(new URL('../default/config.yaml', import.meta.url).pathname.replace(/^\/([A-Z]:)/i, '$1'));
+// SillyBunny: fileURLToPath() decodes the path, so a checkout whose path has a space finds config.yaml.
+setConfigFilePath(fileURLToPath(new URL('../../../default/config.yaml', import.meta.url)));
 
 const upstream = jest.fn();
 jest.unstable_mockModule('node-fetch', () => ({ default: upstream }));
