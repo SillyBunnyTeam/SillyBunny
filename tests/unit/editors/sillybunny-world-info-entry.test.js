@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
+/* global globalThis */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 const translate = jest.fn((text, key) => key ? `translated:${key}` : text);
@@ -928,6 +929,91 @@ describe('external changes and character filters', () => {
         name.dispatchEvent(new Event('change', { bubbles: true }));
         await harness.controller.save();
         expect(harness.data.entries[0].characterFilter).toEqual([{ ...filter[0], name: 'renamed', state: 'oneOf' }]);
+    });
+});
+
+describe('the names of character filter items', () => {
+    const context = {
+        characters: [{ name: 'Alice', avatar: 'Alice.png' }, { name: 'Alice', avatar: 'Alice_2.png' }, { name: 'Bob', avatar: 'bob-card.webp' }],
+        tags: [{ id: 'tag-1', name: 'Fantasy' }, { id: 'tag-2', name: 'Dark Fantasy' }],
+        powerUserSettings: { personas: { 'user-default.png': 'User' } },
+    };
+    const title = item => item.querySelector('.ds-row-expander__toggle .ds-row-label').textContent;
+    const choose = item => item.querySelector('[data-sb-editor-field="character-filter-name"] .ds-row-entry__choose');
+    const mountFilter = filter => mount({ data: { entries: { 0: entry({ characterFilter: filter }) } } });
+
+    beforeEach(() => {
+        globalThis.SillyTavern = { getContext: () => context };
+        Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: jest.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) });
+    });
+
+    afterEach(() => {
+        delete globalThis.SillyTavern;
+        delete window.matchMedia;
+        document.querySelectorAll('.sb-picker, .sb-action-popover').forEach(node => node.remove());
+    });
+
+    test('the field and the title show the name of the stored value, and a typed name is stored as its value', async () => {
+        const harness = mountFilter([{ type: 'tag', name: 'tag-1', state: 'required' }]);
+        const [item] = filterItems(harness.host);
+        const { name } = filterControls(item);
+        expect(name.value).toBe('Fantasy');
+        expect(title(item)).toBe('Fantasy');
+        name.value = 'dark fantasy';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(title(item)).toBe('Dark Fantasy');
+        name.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(name.value).toBe('Dark Fantasy');
+        await harness.controller.save();
+        expect(harness.data.entries[0].characterFilter).toEqual([{ type: 'tag', name: 'tag-2', state: 'required' }]);
+    });
+
+    test('a name that names no item, or two, is stored as typed, and a stored value that no longer exists shows as it is', async () => {
+        const harness = mountFilter([{ type: 'tag', name: 'gone-id', state: 'oneOf' }, { type: 'character', name: 'Alice_2', state: 'oneOf' }]);
+        const [missing, alice] = filterItems(harness.host);
+        expect(filterControls(missing).name.value).toBe('gone-id');
+        expect(title(missing)).toBe('gone-id');
+        // Two characters with one name stay apart: each shows its file name after the name.
+        expect(filterControls(alice).name.value).toBe('Alice (Alice_2)');
+        expect(title(alice)).toBe('Alice (Alice_2)');
+        const { name } = filterControls(alice);
+        name.value = 'alice';
+        name.dispatchEvent(new Event('change', { bubbles: true }));
+        await harness.controller.save();
+        expect(harness.data.entries[0].characterFilter[1]).toEqual({ type: 'character', name: 'alice', state: 'oneOf' });
+    });
+
+    test('a change of Type empties the name, so no value of the other type is kept', async () => {
+        const harness = mountFilter([{ type: 'tag', name: 'tag-1', state: 'oneOf' }]);
+        const [item] = filterItems(harness.host);
+        expect(choose(item).getAttribute('aria-label')).toBe('Tags');
+        pickFilterChoice(item, 'type', 'persona');
+        expect(filterControls(item).name.value).toBe('');
+        expect(title(item)).toBe('No Name');
+        expect(choose(item).getAttribute('aria-label')).toBe('Personas');
+        // An item without a name is not written.
+        await harness.controller.save();
+        expect(harness.data.entries[0].characterFilter ?? []).toEqual([]);
+    });
+
+    test('the list of the type offers its names, and the one picked is stored as its value', async () => {
+        const harness = mountFilter([{ type: 'character', name: '', state: 'oneOf' }]);
+        const [item] = filterItems(harness.host);
+        choose(item).click();
+        const options = [...document.querySelectorAll('.sb-picker__option:not(.sb-picker__more)')];
+        expect(options.map(option => option.querySelector('.sb-picker__label')?.textContent)).toEqual(['Alice (Alice_2)', 'Alice (Alice)', 'Bob']);
+        options[2].click();
+        expect(filterControls(item).name.value).toBe('Bob');
+        expect(title(item)).toBe('Bob');
+        await harness.controller.save();
+        expect(harness.data.entries[0].characterFilter).toEqual([{ type: 'character', name: 'bob-card', state: 'oneOf' }]);
+    });
+
+    test('an item type from a newer version has no list, and its name stays as stored', () => {
+        const harness = mountFilter([{ type: 'future-type', name: 'kept', state: 'oneOf' }]);
+        const [item] = filterItems(harness.host);
+        expect(choose(item).hidden).toBe(true);
+        expect(filterControls(item).name.value).toBe('kept');
     });
 });
 

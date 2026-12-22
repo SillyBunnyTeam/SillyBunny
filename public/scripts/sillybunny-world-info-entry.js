@@ -7,6 +7,8 @@ import { createRow, createSwitchRow, createSpinRow, createEntryRow, createProper
 import { createToggleRow } from './sillybunny-editor/toggle-row.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createChipEntry } from './sillybunny-editor/chip-entry.js';
+import { openPicker } from './sillybunny-editor/picker.js';
+import { filterNameLabel, filterNameValue, filterTargets } from './sillybunny-world-info-filter-names.js';
 import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, setSummaryText, nameByValue, attachToLabelRow, showDraftRecoveryToast, dismissDraftRecoveryToast } from './sillybunny-editor/chrome.js';
 import { createEditorSession } from './sillybunny-editor/session.js';
 import { createEditorDraftStore } from './sillybunny-editor/drafts.js';
@@ -426,6 +428,8 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         let filter = model.readField(draft, field.id);
         const typeChoices = [['character', t`Character`], ['tag', t`Tag`], ['persona', t`Persona`]];
         const stateChoices = [['oneOf', t`One Of`], ['required', t`Required`], ['excluded', t`Excluded`]];
+        // The list of each type's names, named as upstream's filter list names its groups, with upstream's icon of the type.
+        const typeLists = { character: [t`Characters`, 'fa-address-card'], tag: [t`Tags`, 'fa-tags'], persona: [t`Personas`, 'fa-face-smile'] };
         const list = element('div', 'ds-pref-group sb-wi-entry-filter-list');
         list.setAttribute('role', 'group');
         list.setAttribute('aria-label', label);
@@ -447,13 +451,57 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         const expanderItem = (item, index) => {
             const types = filterChoices(typeChoices, item.type);
             let expander;
+            // The item stores what the scan compares; the field, the title and the list show the names of those values.
+            const targets = () => filterTargets(filter.items[index].type);
             const caption = () => {
                 const current = filter.items[index];
-                expander.toggle.querySelector('.ds-row-label').textContent = String(current.name ?? '') || t`No Name`;
+                expander.toggle.querySelector('.ds-row-label').textContent = filterNameLabel(current.name, targets()) || t`No Name`;
                 expander.toggle.querySelector('.ds-row-subtitle').textContent = t`${choiceLabel(types, current.type)} • ${choiceLabel(stateChoices, current.state)}`;
             };
-            const type = createToggleRow({ label: t`Type`, field: 'character-filter-type', choices: types, value: item.type, onChange: value => { patch(index, { type: value }); caption(); } });
-            const name = createEntryRow({ label: t`Name`, field: 'character-filter-name', floating: true, value: String(item.name ?? ''), onInput: value => { patch(index, { name: value }); caption(); }, onChange: value => { patch(index, { name: value }); caption(); } });
+            const choose = element('button', 'ds-row-entry__choose');
+            choose.type = 'button';
+            const glyph = element('i');
+            glyph.setAttribute('aria-hidden', 'true');
+            choose.append(glyph);
+            const syncChoose = () => {
+                const [listLabel, icon] = typeLists[filter.items[index].type] ?? [];
+                choose.hidden = !listLabel;
+                choose.title = listLabel ?? '';
+                choose.setAttribute('aria-label', listLabel ?? '');
+                glyph.className = `fa-solid ${icon ?? ''}`;
+            };
+            syncChoose();
+            const name = createEntryRow({
+                label: t`Name`, field: 'character-filter-name', floating: true, suffix: choose,
+                value: filterNameLabel(item.name, filterTargets(item.type)),
+                onInput: text => { patch(index, { name: filterNameValue(text, targets()) }); caption(); },
+                // A committed field shows the name of the stored value, such as a tag in the case of its own name.
+                onChange: text => {
+                    patch(index, { name: filterNameValue(text, targets()) });
+                    name.control.value = filterNameLabel(filter.items[index].name, targets());
+                    caption();
+                },
+            });
+            choose.addEventListener('click', () => {
+                const list = targets();
+                openPicker({
+                    trigger: choose, title: typeLists[filter.items[index].type]?.[0] ?? t`Name`, pageSize: 50,
+                    items: list.map(target => ({ value: target.value, label: target.label })),
+                    selected: filter.items[index].name,
+                    onSelect: value => {
+                        patch(index, { name: value });
+                        name.control.value = filterNameLabel(value, list);
+                        caption();
+                    },
+                });
+            });
+            const type = createToggleRow({ label: t`Type`, field: 'character-filter-type', choices: types, value: item.type, onChange: value => {
+                // A value names a character, a tag or a persona, so it does not carry over to another type.
+                patch(index, { type: value, name: '' });
+                name.control.value = '';
+                syncChoose();
+                caption();
+            } });
             const state = createToggleRow({ label: t`State`, field: 'character-filter-state', choices: stateChoices, value: item.state, onChange: value => { patch(index, { state: value }); caption(); } });
             const removeRow = createButtonRow({ label: t`Remove Filter Item`, icon: 'trash', field: 'character-filter-remove', danger: true, onActivate: () => remove(index) });
             expander = createExpanderRow({ label: '', subtitle: ' ', field: 'character-filter-item', children: [type, name, state, removeRow] });

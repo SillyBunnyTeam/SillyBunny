@@ -5367,12 +5367,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/world-info.js` [`characterFilter` migration, `migrateWorldInfoData()`, editor handlers, filter option list and scan evaluator] |
 | Area | World Info character, tag and persona filters. |
 | Divergence reason | SillyBunny's entry editor and card-book bridge must read and write upstream 1.20.0's `characterFilter` array, while preserving legacy filters through the upstream migration. Conversation scans also evaluate the target character, tags and persona. |
-| Target seam | `public/scripts/sillybunny-world-info-model.js`, `public/scripts/sillybunny-world-info-entry.js` and `public/scripts/world-info-character-book.js`. |
-| Adapter shape | Migrate legacy filters on load; keep array items with type, name and state; write the array to `character_filter`; preserve unknown items and remove empty editor rows; pass target character, tags and persona to the evaluator during Conversation scans. `migrateWorldInfoData()` saves a book only when an entry had a filter to migrate. The filter option list takes a character without an avatar and unset personas. |
-| Protecting tests | `tests/unit/editors/world-info-editor-model.test.js`; `tests/unit/editors/sillybunny-world-info-entry.test.js`; `tests/unit/editors/world-info-character-book.test.js`; `tests/unit/editors/world-info-scan-target.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Target seam | `public/scripts/sillybunny-world-info-model.js`, `public/scripts/sillybunny-world-info-entry.js`, `public/scripts/sillybunny-world-info-filter-names.js` and `public/scripts/world-info-character-book.js`. |
+| Adapter shape | Migrate legacy filters on load; keep array items with type, name and state; write the array to `character_filter`; preserve unknown items and drop empty editor rows; give Conversation scans the target character, tags and persona. `migrateWorldInfoData()` saves a book only when a filter was migrated. The filter option list takes a character without an avatar and unset personas. The entry editor stores what that list stores (avatar file name without extension, tag ID, persona avatar ID) and shows the name; a typed name of one item, ignoring case, is stored as that item, and a type change empties the name. |
+| Protecting tests | `tests/unit/editors/world-info-editor-model.test.js`; `tests/unit/editors/sillybunny-world-info-entry.test.js`; `tests/unit/editors/world-info-filter-names.test.js` (names both ways, a real scan per type and state); `tests/unit/editors/world-info-character-book.test.js`; `tests/unit/editors/world-info-scan-target.test.js`; `tests/e2e/editors/world-info-editor.e2e.js` (a tag filter typed by name, saved, reopened and scanned). |
+| Validation | 2026-12-22: lint; World Info unit suites; the World Info editor spec in Chromium and WebKit; a list of 600 characters and a phone sheet checked by hand. |
 | Rollback path | Restore the legacy filter object editor only with a migration that preserves current arrays; do not write arrays through the old object fields. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1196 review fixes |
 | Owner | World Info and shell integrator. |
 
 ### `src/endpoints/backends/chat-completions.js` - request controls of in-chat agent and Story mode requests on Custom

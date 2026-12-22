@@ -237,9 +237,11 @@
     color: var(--sb-color-danger);
 }
 
-/* Reveal and Apply are the entry row's own icon buttons after the field (AdwEntryRow's apply button). */
+/* Reveal, Apply and Choose (a list of names to pick from) are the entry row's own icon buttons after the field
+   (AdwEntryRow's apply button). */
 .ds-row-entry__reveal,
-.ds-row-entry__apply {
+.ds-row-entry__apply,
+.ds-row-entry__choose {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -257,13 +259,16 @@
 }
 
 .ds-row-entry__reveal:focus-visible,
-.ds-row-entry__apply:focus-visible {
+.ds-row-entry__apply:focus-visible,
+.ds-row-entry__choose:focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);
 }
 
-/* Apply shows only while the field holds text; the class's own display would otherwise outrank the browser's `[hidden]`. */
-.ds-row-entry__apply[hidden] {
+/* Apply shows only while the field holds text, and Choose only where there is a list; the class's own display would
+   otherwise outrank the browser's `[hidden]`. */
+.ds-row-entry__apply[hidden],
+.ds-row-entry__choose[hidden] {
     display: none;
 }
 
@@ -273,13 +278,15 @@
 
 @media (hover: hover) {
     .ds-row-entry__reveal:hover,
-    .ds-row-entry__apply:hover {
+    .ds-row-entry__apply:hover,
+    .ds-row-entry__choose:hover {
         background: var(--sb-flat-hover-bg);
     }
 }
 
 .ds-row-entry__reveal:active,
-.ds-row-entry__apply:active {
+.ds-row-entry__apply:active,
+.ds-row-entry__choose:active {
     background: var(--sb-flat-active-bg);
 }
 
@@ -321,7 +328,8 @@
 
 @media (pointer: coarse) {
     .ds-row-entry__reveal,
-    .ds-row-entry__apply {
+    .ds-row-entry__apply,
+    .ds-row-entry__choose {
         width: 44px;
         height: 44px;
     }
@@ -338,12 +346,13 @@
     .ds-row.ds-row-entry--floating,
     .ds-row-entry--floating .ds-row-entry__title,
     .ds-row-entry__reveal,
-    .ds-row-entry__apply {
+    .ds-row-entry__apply,
+    .ds-row-entry__choose {
         transition: none;
     }
 }
 
-body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating .ds-row-entry__title, .ds-row-entry__reveal, .ds-row-entry__apply) {
+body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating .ds-row-entry__title, .ds-row-entry__reveal, .ds-row-entry__apply, .ds-row-entry__choose) {
     transition: none;
 }
 
