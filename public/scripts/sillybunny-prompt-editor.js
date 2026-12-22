@@ -255,7 +255,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         if (statesLine.textContent !== states) statesLine.textContent = states;
         const moved = narrow && Boolean(presetsButton) && !listActionsButton.hidden;
         if (presetsButton && presetsButton.hidden !== moved) presetsButton.hidden = moved;
-        sortButton.hidden = narrow && !textCompletion;
+        sortButton.hidden = textCompletion || narrow;
     }
     function scheduleFit() {
         if (fitFrame) return;

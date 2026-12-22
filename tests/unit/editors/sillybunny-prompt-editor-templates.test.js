@@ -59,6 +59,7 @@ const { initializePromptEditor } = await import('../../../public/scripts/sillybu
 await import('../../../public/lib/jquery-3.5.1.min.js');
 
 const flush = () => jest.advanceTimersByTimeAsync(0);
+let resizeObservers;
 
 async function mountEditor() {
     const column = document.createElement('div');
@@ -110,7 +111,16 @@ beforeEach(() => {
     ];
     global.structuredClone ??= value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
     window.matchMedia = jest.fn(() => ({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() }));
-    window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+    resizeObservers = [];
+    window.ResizeObserver = class {
+        constructor(callback) {
+            this.callback = callback;
+            resizeObservers.push(this);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    };
     window.CSS = { escape: value => String(value).replace(/["\\]/g, '\\$&') };
     window.SillyBunnyAssets = { loadStylesheetAsync: async () => {} };
     HTMLElement.prototype.scrollTo ??= () => {};
@@ -127,6 +137,13 @@ beforeEach(() => {
     global.$.fn = {};
     global.toastr = { error: jest.fn(), clear: jest.fn(), info: jest.fn(() => ({ find: () => ({ on: jest.fn() }) })) };
 });
+
+function resizePromptHeader(column, width) {
+    const header = column.querySelector('.sb-prompt-list-header');
+    Object.defineProperty(header, 'clientWidth', { configurable: true, value: width });
+    Object.defineProperty(header.querySelector('button[aria-label="Search Prompts"]'), 'offsetWidth', { configurable: true, value: 20 });
+    for (const observer of resizeObservers) observer.callback([{ target: header, contentRect: { width } }]);
+}
 
 afterEach(() => {
     jest.restoreAllMocks();
@@ -158,6 +175,12 @@ describe('Text Completion template list', () => {
         expect(column.querySelector('.sb-prompt-list-header .sb-prompt-sort-button').hidden).toBe(true);
         expect(column.querySelector('button[aria-label="Search Prompts"]').getAttribute('aria-pressed')).toBe('false');
         expect([...column.querySelectorAll('.sb-prompt-tc-instruct .sb-prompt-row')].map(row => row.dataset.promptId)).toEqual(['tc-user', 'tc-system']);
+    });
+
+    test('keeps Sort hidden when a narrow Text Completion header is measured', async () => {
+        const column = await mountEditor();
+        resizePromptHeader(column, 1);
+        expect(column.querySelector('.sb-prompt-list-header .sb-prompt-sort-button').hidden).toBe(true);
     });
 
     test('a template that is not in use says so in words in its subtitle', async () => {
