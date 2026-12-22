@@ -1,6 +1,6 @@
 # Provider connections and requests
 
-**Read this when you change:** `public/script.js` (`cancelStatusCheck`, `startStatusLoading`, `stopStatusLoading`, `changeMainAPI`), `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-koboldcpp-models.js`, `public/scripts/sillybunny-connection-state.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/extensions/connection-manager/index.js`, `src/util.js` (`forwardFetchResponse`), `src/endpoints/backends/**`, `src/server-main.js`, `src/outbound-keep-alive.js`, `src/request-proxy.js`, `src/private-request-filter.js`.
+**Read this when you change:** `public/script.js` (`cancelStatusCheck`, `startStatusLoading`, `stopStatusLoading`, `changeMainAPI`), `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-koboldcpp-models.js`, `public/scripts/sillybunny-connection-state.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/connection-manager/profile-status-checks.js`, `src/util.js` (`forwardFetchResponse`), `src/endpoints/backends/**`, `src/server-main.js`, `src/outbound-keep-alive.js`, `src/request-proxy.js`, `src/private-request-filter.js`.
 
 ## Cancelling a status check ends the loading state
 
@@ -12,7 +12,7 @@
 
 - **Rule:** A surface that reacts to "offline" reads `data-sb-connection` on `<html>` (`connecting`, `offline`, `online`) in CSS, not `online_status`. Every code path that starts a check ends the pending state, or leaves it to the check that replaces it.
 - **Why:** `online_status` is `no_connection` from boot until the first check ends, so a panel shows "offline" too early, and a pending state that nothing ends hides the button for good.
-- **Guard:** partial: `tests/unit/connections/sillybunny-connection-state.test.js` (state rule; no listener) and `tests/e2e/home/home-offline-link.e2e.js` (held, failed and superseded checks). A superseded Text Completion, Kobold or Novel check clears the pending state early; no test covers it.
+- **Guard:** partial: `tests/unit/connections/sillybunny-connection-state.test.js` (state rule; no listener), `tests/e2e/home/home-offline-link.e2e.js` (held, failed and superseded checks) and `tests/unit/connections/textgen-status-check.test.js` (a canceled check). A superseded Kobold or Novel check clears the pending state early; no test covers it.
 
 ## Server state and the URL that reported it
 
@@ -70,6 +70,6 @@
 
 ## A request takes its server URL and its key together
 
-- **Rule:** Read the server URL and the key ID of a request in one synchronous step. A profile rollback restores them together: the server's active key, the selected Custom endpoint profile and the URL fields.
-- **Why:** An await or a partial rollback between the two sends one server's key to another server's address.
-- **Guard:** partial: `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (Custom, KoboldCpp and Text Completion rollbacks, a profile switch during a held logit bias request); other request builders are not checked.
+- **Rule:** Read the server URL and the key ID of a request in one synchronous step. Code that sets the URL, the key and the request headers one by one holds the status checks until all are set (`holdStatusChecks()`, which also cancels the running check). A profile rollback restores them together.
+- **Why:** An await, a status check or a partial rollback between them sends one server's credentials to another server.
+- **Guard:** partial: `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (switches, rollbacks, a switch during a held logit bias request); other request builders, and a generation that starts during a switch, are not checked.

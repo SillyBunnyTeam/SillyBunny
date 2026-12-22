@@ -502,6 +502,8 @@ export async function importScriptModule(options = {}) {
         'scripts/sillybunny-chat-dialogs.js': { openChatHistoryDialog: jest.fn(async () => {}) },
         'scripts/sillybunny-connection-notices.js': { notifyNotConnected: jest.fn() },
         'scripts/sillybunny-connection-state.js': {
+            deferStatusCheck: jest.fn(() => false),
+            isStatusCheckDue: jest.fn(() => false),
             setConnectionStatus: jest.fn(),
             setStatusCheckPending: jest.fn(),
         },

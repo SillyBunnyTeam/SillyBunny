@@ -216,6 +216,77 @@ describe('the connection reflection', () => {
     });
 });
 
+describe('held status checks', () => {
+    const attributeOf = root => root.getAttribute(CONNECTION_ATTRIBUTE);
+
+    test('a check that asks to start during a hold waits, reads as connecting, and is due once at the end', () => {
+        const root = document.createElement('div');
+        const reflection = createConnectionReflection(() => root);
+        reflection.setStatus('no_connection');
+
+        const release = reflection.hold(() => {});
+        expect(reflection.isDue()).toBe(false);
+        expect(attributeOf(root)).toBe('offline');
+
+        expect(reflection.defer()).toBe(true);
+        expect(reflection.defer()).toBe(true);
+        // The app ends the loading state of an older check while the new one waits.
+        reflection.setPending(false);
+        expect(reflection.isDue()).toBe(true);
+        expect(attributeOf(root)).toBe('connecting');
+
+        expect(release()).toBe(true);
+        expect(reflection.isDue()).toBe(false);
+        expect(attributeOf(root)).toBe('offline');
+        expect(release()).toBe(false);
+    });
+
+    test('a check starts at once with no hold open, and a hold that no check met has none due', () => {
+        const reflection = createConnectionReflection(() => document.createElement('div'));
+
+        expect(reflection.defer()).toBe(false);
+        expect(reflection.isDue()).toBe(false);
+
+        const release = reflection.hold(() => {});
+        expect(release()).toBe(false);
+        expect(reflection.defer()).toBe(false);
+    });
+
+    test('a check that becomes due cancels the one that runs, and still reads as connecting', () => {
+        const root = document.createElement('div');
+        const reflection = createConnectionReflection(() => root);
+        const states = [];
+        // As in the app, the cancel reports that there is no connection.
+        const cancelRunning = jest.fn(() => {
+            reflection.setStatus('no_connection');
+            states.push(attributeOf(root));
+        });
+
+        const release = reflection.hold(cancelRunning);
+        expect(cancelRunning).not.toHaveBeenCalled();
+        reflection.defer();
+        reflection.defer();
+        expect(states).toEqual(['connecting', 'connecting']);
+
+        release();
+        reflection.defer();
+        expect(cancelRunning).toHaveBeenCalledTimes(2);
+    });
+
+    test('a check waits for the last of several holds', () => {
+        const reflection = createConnectionReflection(() => document.createElement('div'));
+        const releaseFirst = reflection.hold(() => {});
+        const releaseSecond = reflection.hold(() => {});
+        reflection.defer();
+
+        expect(releaseFirst()).toBe(false);
+        expect(releaseFirst()).toBe(false);
+        expect(reflection.defer()).toBe(true);
+        expect(releaseSecond()).toBe(true);
+        expect(reflection.defer()).toBe(false);
+    });
+});
+
 describe('the app-wide hooks', () => {
     afterEach(() => {
         setStatusCheckPending(false);

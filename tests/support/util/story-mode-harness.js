@@ -93,6 +93,8 @@ function buildStoryModeMocks({
             parseChatCompletionLogprobs: jest.fn(() => null),
         }),
         'scripts/sillybunny-connection-state.js': {
+            deferStatusCheck: jest.fn(() => false),
+            isStatusCheckDue: jest.fn(() => false),
             setConnectionStatus: jest.fn(),
             setStatusCheckPending: jest.fn(),
         },

@@ -101,6 +101,7 @@ import { hasTextOrArrayPayload, shouldRetainContextAtDepth, stripHtmlTagsFromCon
 import { checkPostInterceptChatBudget, shouldCheckPostInterceptChatBudget } from './openai-prompt-budget.js';
 // SillyBunny: Connect with an empty key marks the key field and says what is missing.
 import { flagMissingKey } from './sillybunny-connection-notices.js';
+import { deferStatusCheck } from './sillybunny-connection-state.js'; // SillyBunny: a connection profile holds status checks until its server URL and key are set.
 // SillyBunny: keep Chat Completion preset, endpoint profile, favorites, and model search logic out of this upstream-origin file.
 import {
     buildChatCompletionPresetForSave,
@@ -6181,6 +6182,7 @@ function setAutoAppendReasoningTagControls() {
 
 async function getStatusOpen() {
     if (customConnectionTransition) return;
+    if (deferStatusCheck()) return; // SillyBunny: no check starts between the server URL and the key of a connection profile.
     // SillyBunny: only the latest connection attempt may update status or provider models.
     cancelStatusCheck('New Chat Completion status check');
     const revision = customConnectionRevision;
@@ -8177,6 +8179,7 @@ function onReverseProxyInput() {
 async function onConnectButtonClick(e) {
     e.stopPropagation();
     if (customConnectionTransition) return;
+    if (deferStatusCheck()) return; // SillyBunny: a held Connect starts no loading state and saves no typed key.
 
     /** @type {Object.<string, {key: string, selector: string, proxy?: boolean, keyless?: boolean}>} */
     const apiSourceConfig = {
