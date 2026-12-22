@@ -129,7 +129,7 @@ describe('Google model request compatibility', () => {
         const response = await makeRequest('gemini-4-argon', { reasoning_effort: 'medium' });
 
         expect(response.status).toBe(200);
-        expect(capturedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'medium' });
+        expect(capturedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'MEDIUM' });
     });
 
     test.each([undefined, '', 'auto'])('treats a missing or empty reasoning effort (%p) as auto', async (reasoningEffort) => {
@@ -146,7 +146,7 @@ describe('Google model request compatibility', () => {
         const response = await makeRequest('gemini-4-argon', { reasoning_effort: 'max' });
 
         expect(response.status).toBe(200);
-        expect(capturedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'high' });
+        expect(capturedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'HIGH' });
     });
 
     test('turns off the fetch idle timeout so a long thinking pass can stay silent', async () => {
@@ -846,6 +846,25 @@ describe('Google model request compatibility', () => {
                 expect(requestUrl(1)).toContain('/v1beta1/');
                 expect(json.choices[0].message.content).toBe('one two');
             });
+        });
+
+        test('Gemini 4 Carbon keeps the full limit past the first request, with and without streaming, on AI Studio and Vertex AI', async () => {
+            replyWithHops(
+                jsonHop([{ text: 'one ' }], { finishReason: 'MAX_TOKENS', continuationToken: 'token-1' }),
+                jsonHop([{ text: 'two' }], { finishReason: 'STOP' }),
+                sseHop(candidate([{ text: 'ok' }], { finishReason: 'STOP' })),
+                jsonHop([{ text: 'ok' }], { finishReason: 'STOP' }),
+            );
+
+            const json = await (await makeRequest('gemini-4-carbon', { max_tokens: 100000 })).json();
+            await (await makeRequest('gemini-4-carbon', { stream: true, max_tokens: 100000 })).text();
+            await (await makeRequest('gemini-4-carbon', { chat_completion_source: CHAT_COMPLETION_SOURCES.VERTEXAI, vertexai_auth_mode: 'express', vertexai_region: 'us-central1', max_tokens: 100000 })).json();
+
+            expect(requestBody(0).generationConfig.maxOutputTokens).toBe(32768);
+            expect(requestBody(1)).toMatchObject({ continuationToken: 'token-1', generationConfig: { maxOutputTokens: 100000 } });
+            expect(json.choices[0].message.content).toBe('one two');
+            expect(requestBody(2).generationConfig.maxOutputTokens).toBe(100000);
+            expect(requestUrl(3)).toContain('/v1beta1/publishers/google/models/gemini-4-carbon:generateContent');
         });
     });
 

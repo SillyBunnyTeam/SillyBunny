@@ -7,6 +7,9 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
+// The group load goes through fetchWithCsrfRetry too. It must succeed, because a failed open deselects the group.
+const loadedGroupChat = () => ({ ok: true, status: 200, json: async () => [{ chat_metadata: { tainted: true } }, { mes: 'original', extra: {} }] });
+
 describe('strict group chat persistence', () => {
     test.each(['group', 123])('waits for group metadata and rejects its HTTP failure instead of scheduling success: %s', async (id) => {
         const fetchMock = jest.fn(async (url) => {
@@ -23,7 +26,8 @@ describe('strict group chat persistence', () => {
             fetch: fetchMock,
             chat: [{ mes: 'original', extra: {} }],
             chat_metadata: {},
-            fetchWithCsrfRetry: jest.fn(async (_url, build) => {
+            fetchWithCsrfRetry: jest.fn(async (url, build) => {
+                if (url === '/api/chats/group/get') return loadedGroupChat();
                 if (typeof build === 'function') await build();
                 return { ok: true, json: async () => ({ integrity: 'saved' }) };
             }),
@@ -54,7 +58,7 @@ describe('strict group chat persistence', () => {
             fetch: fetchMock,
             chat: [{ mes: 'original', extra: {} }],
             chat_metadata: {},
-            fetchWithCsrfRetry: jest.fn(async () => ({
+            fetchWithCsrfRetry: jest.fn(async url => (url === '/api/chats/group/get' ? loadedGroupChat() : {
                 ok: false,
                 status: 412,
                 json: async () => ({ error: 'integrity' }),

@@ -673,6 +673,21 @@ describe('convertCharacterBook', () => {
         expect(result.entries[0].characterFilter).toEqual(characterFilter);
     });
 
+    test('keeps the current CharacterBook filter array unchanged in both directions', () => {
+        const characterFilter = [
+            { type: 'character', name: 'Alice', state: 'oneOf' },
+            { type: 'tag', name: 'tag', state: 'required' },
+            { type: 'persona', name: 'me.png', state: 'excluded' },
+            { type: 'extension-kind', name: 'future', state: 'custom' },
+        ];
+        const result = worldInfo.convertCharacterBook({ entries: [{ id: 74, content: 'Entry', character_filter: characterFilter }] });
+        expect(result.entries[0].characterFilter).toEqual(characterFilter);
+        expect(result.originalData.entries[0].character_filter).toEqual(characterFilter);
+        result.entries[0].characterFilter[0].state = 'required';
+        worldInfo.syncWIOriginalDataEntry(result, 0);
+        expect(result.originalData.entries[0].character_filter).toEqual(result.entries[0].characterFilter);
+    });
+
     test('real import, resync, create, duplicate and cross-book append keep distinct original card IDs', async () => {
         jest.spyOn(console, 'log').mockImplementation(() => {});
         const native = worldInfo.convertCharacterBook({ entries: [

@@ -61,7 +61,7 @@ function presentCustomizePages() {
 const OWNED_BY_ANOTHER_PRESENTER = {
     appearance: [
         '#background_blur', '#background_blur_counter', '#background_opacity', '#background_opacity_counter',
-        '#enableZenSliders', '#enableLabMode', '#bogus_folders',
+        '#enableZenSliders', '#enableLabMode', '#bogus_folders', '#customCSSEnabled',
     ],
     interface: [],
     messages: [],

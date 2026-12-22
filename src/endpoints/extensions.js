@@ -8,13 +8,15 @@ import sanitize from 'sanitize-filename';
 import { CheckRepoActions, simpleGit } from 'simple-git';
 
 import { PUBLIC_DIRECTORIES } from '../constants.js';
-import { color, getConfigValue, isValidUrl } from '../util.js';
+import { color, getConfigValue, isValidUrl, resolveFileInDirectory } from '../util.js';
 import { createGitClient } from '../git/client.js';
 // SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
 import { getAndroidAppGitOptions } from '../android-app-gate.js';
 import { createFileStamp, isFileStampCurrent } from '../file-stamp.js'; // SillyBunny: the manifest cache validates against a stamp, not (mtime, size)
 // SillyBunny: advance the content-mode cache-clear generation after in-process extension mutations.
 import { bumpRestartCacheGeneration } from '../server-boot-marker.js';
+import { getGitRemoteConfig, GitRemoteNotAllowedError, prepareGitRemoteUrl } from '../git/remote-access.js';
+import { isPrivateRequestFilterEnabled } from '../private-request-filter.js';
 
 const gitBackend = getConfigValue('git.backend', 'auto');
 const CORE_EXTENSIONS = new Set([
@@ -57,6 +59,48 @@ function invalidateBrowserCaches(request, isGlobal) {
 }
 
 /**
+ * Opens the git repository of an extension with the system git binary.
+ * @param {string} extensionPath Path of the extension folder
+ * @returns {import('simple-git').SimpleGit} Git instance
+ */
+function openRepository(extensionPath) {
+    return simpleGit({ baseDir: extensionPath, ...OPTIONS, config: getGitRemoteConfig() });
+}
+
+/**
+ * Prepares the origin remote of an extension repository before it is fetched or pulled:
+ * refuses it if the private request filter does not allow it, and updates it to the URL it redirects to.
+ * @param {import('simple-git').SimpleGit} git Git instance of the extension repository
+ * @returns {Promise<void>}
+ */
+async function prepareOriginRemote(git) {
+    if (!isPrivateRequestFilterEnabled()) {
+        return;
+    }
+    const remoteUrl = String(await git.remote(['get-url', 'origin'])).trim();
+    const preparedUrl = await prepareGitRemoteUrl(remoteUrl);
+    if (preparedUrl !== remoteUrl) {
+        console.info(`Updating the remote of the extension to ${getDisplayRemoteUrl(preparedUrl)}, where ${getDisplayRemoteUrl(remoteUrl)} redirects to`);
+        await git.remote(['set-url', 'origin', preparedUrl]);
+    }
+}
+
+/**
+ * Sends the response for a failed extension git operation.
+ * @param {import('express').Response} response Response object
+ * @param {string} logMessage Message to log with the error
+ * @param {unknown} error The error
+ */
+function sendGitError(response, logMessage, error) {
+    if (error instanceof GitRemoteNotAllowedError) {
+        console.warn(logMessage, error.reason);
+        return response.status(403).send(error.message);
+    }
+    console.error(logMessage, error);
+    return response.status(500).send('Internal Server Error. Check the server logs for more details.');
+}
+
+/**
  * This function extracts the extension information from the manifest file.
  * @param {string} extensionPath - The path of the extension folder
  * @returns {Promise<Object>} - Returns the manifest data as an object
@@ -64,15 +108,19 @@ function invalidateBrowserCaches(request, isGlobal) {
 async function getManifest(extensionPath) {
     const manifestPath = path.join(extensionPath, 'manifest.json');
 
-    // Check if manifest.json exists
-    if (!fs.existsSync(manifestPath)) {
+    // Check if manifest.json exists as a file of the extension
+    const resolved = resolveFileInDirectory(extensionPath, 'manifest.json');
+    if (!resolved) {
         throw new Error(`Manifest file not found at ${manifestPath}`);
     }
 
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const manifest = JSON.parse(fs.readFileSync(path.join(resolved.root, resolved.file), 'utf8'));
     return manifest;
 }
 
+// SillyBunny: a global extension can ship without `.git`. ensureExtensionRepo() makes it a shallow checkout of its manifest
+// homepage and commits the shipped files on top, so that the git routes can read it. The routes refuse to update, switch,
+// move or delete a bundled third-party extension.
 function getManifestRepoUrl(manifest) {
     const candidate = manifest?.homepage || manifest?.homePage;
 
@@ -143,7 +191,7 @@ async function getRemoteDefaultBranch(git) {
 }
 
 async function ensureExtensionRepo(extensionPath, isGlobal = false) {
-    const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+    const git = openRepository(extensionPath);
     try {
         const isRepo = await git.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
         if (isRepo) {
@@ -171,6 +219,7 @@ async function ensureExtensionRepo(extensionPath, isGlobal = false) {
         await git.init();
         await git.addRemote('origin', repoUrl);
         clearDirectoryContents(extensionPath, new Set(['.git']));
+        await prepareOriginRemote(git);
         await git.raw(['fetch', '--depth', '1', 'origin']);
 
         const defaultBranch = await getRemoteDefaultBranch(git);
@@ -219,6 +268,26 @@ export function rejectBundledThirdPartyExtension(extensionName, response, action
 }
 
 /**
+ * Gets the remote URL of a repository in a form that can be shown: without a user name or access token in it.
+ * @param {string} remoteUrl Remote URL as configured in the repository
+ * @returns {string} Remote URL without credentials
+ */
+function getDisplayRemoteUrl(remoteUrl) {
+    try {
+        const url = new URL(remoteUrl);
+        if (!url.username && !url.password) {
+            return remoteUrl;
+        }
+        url.username = '';
+        url.password = '';
+        return url.toString();
+    } catch {
+        // Not a URL, like the "git@host:owner/repo.git" form
+        return remoteUrl;
+    }
+}
+
+/**
  * This function checks if the local repository is up-to-date with the remote repository.
  * @param {string} extensionPath - The path of the extension folder
  * @param {object} [options] - Optional pre-created git client and branch summary to avoid duplicate git calls
@@ -228,7 +297,8 @@ export function rejectBundledThirdPartyExtension(extensionName, response, action
  */
 // SillyBunny: accepts an existing git instance and branch summary so callers do not fetch or query branches twice.
 async function checkIfRepoIsUpToDate(extensionPath, { git: existingGit, currentBranch: existingBranch } = {}) {
-    const git = existingGit ?? simpleGit({ baseDir: extensionPath, ...OPTIONS });
+    const git = existingGit ?? openRepository(extensionPath);
+    await prepareOriginRemote(git);
     await git.fetch('origin');
     const currentBranch = existingBranch ?? await git.branch();
 
@@ -246,7 +316,7 @@ async function checkIfRepoIsUpToDate(extensionPath, { git: existingGit, currentB
     if (!trackingBranch) {
         return {
             isUpToDate: true,
-            remoteUrl: remotes[0].refs.fetch,
+            remoteUrl: getDisplayRemoteUrl(remotes[0].refs.fetch),
             currentBranch,
         };
     }
@@ -261,7 +331,7 @@ async function checkIfRepoIsUpToDate(extensionPath, { git: existingGit, currentB
 
     return {
         isUpToDate,
-        remoteUrl: remotes[0].refs.fetch, // URL of the remote repository
+        remoteUrl: getDisplayRemoteUrl(remotes[0].refs.fetch), // URL of the remote repository
         currentBranch,
     };
 }
@@ -310,7 +380,7 @@ router.post('/install', async (request, response) => {
             return response.status(400).send('Bad Request: Only HTTP and HTTPS protocols are supported for the Extension URL.');
         }
 
-        const git = createGitClient({ backend: gitBackend });
+        const git = createGitClient({ backend: gitBackend, config: getGitRemoteConfig() });
 
         // make sure the third-party directory exists
         if (!fs.existsSync(path.join(request.user.directories.extensions))) {
@@ -338,8 +408,9 @@ router.post('/install', async (request, response) => {
         if (branch) {
             cloneOptions.branch = branch;
         }
-        await git.clone(parsedUrl.href, extensionPath, cloneOptions);
-        console.info(`Extension has been cloned to ${extensionPath} from ${parsedUrl.href} at ${branch || '(default)'} branch`);
+        const cloneUrl = await prepareGitRemoteUrl(parsedUrl.href);
+        await git.clone(cloneUrl, extensionPath, cloneOptions);
+        console.info(`Extension has been cloned to ${extensionPath} from ${getDisplayRemoteUrl(cloneUrl)} at ${branch || '(default)'} branch`);
 
         try {
             const manifest = await getManifest(extensionPath);
@@ -355,8 +426,7 @@ router.post('/install', async (request, response) => {
             throw manifestError;
         }
     } catch (error) {
-        console.error('Importing extension failed', error);
-        return response.status(500).send('Internal Server Error. Check the server logs for more details.');
+        return sendGitError(response, 'Importing extension failed', error);
     }
 });
 
@@ -401,12 +471,11 @@ router.post('/update', async (request, response) => {
         await ensureExtensionRepo(extensionPath, global);
 
         // SillyBunny: reuse one git client and avoid a duplicate fetch after update.
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+        const git = openRepository(extensionPath);
         const isRepo = await git.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
         if (!isRepo) {
             throw new Error(`Directory is not a Git repository at ${extensionPath}`);
         }
-
         const { isUpToDate, remoteUrl, currentBranch } = await checkIfRepoIsUpToDate(extensionPath, { git });
 
         const autoStash = getConfigValue('autoStashBeforePull', false, 'boolean');
@@ -448,8 +517,7 @@ router.post('/update', async (request, response) => {
 
         return response.send({ shortCommitHash, extensionPath, isUpToDate, remoteUrl, stashed, stashPopWarning });
     } catch (error) {
-        console.error('Updating extension failed', error);
-        return response.status(500).send('Internal Server Error. Check the server logs for more details.');
+        return sendGitError(response, 'Updating extension failed', error);
     }
 });
 
@@ -482,16 +550,19 @@ router.post('/branches', async (request, response) => {
 
         await ensureExtensionRepo(extensionPath, global);
 
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+        const git = openRepository(extensionPath);
+        await prepareOriginRemote(git);
         // Unshallow the repository if it is shallow
         const isShallow = await git.revparse(['--is-shallow-repository']) === 'true';
         if (isShallow) {
             console.info(`Unshallowing the repository at ${extensionPath}`);
+            await prepareOriginRemote(git);
             await git.fetch('origin', ['--unshallow']);
         }
 
         // Fetch all branches
         await git.remote(['set-branches', 'origin', '*']);
+        await prepareOriginRemote(git);
         await git.fetch('origin');
         const localBranches = await git.branchLocal();
         const remoteBranches = await git.branch(['-r', '--list', 'origin/*']);
@@ -502,8 +573,7 @@ router.post('/branches', async (request, response) => {
 
         return response.send(result);
     } catch (error) {
-        console.error('Getting branches failed', error);
-        return response.status(500).send('Internal Server Error. Check the server logs for more details.');
+        return sendGitError(response, 'Getting branches failed', error);
     }
 });
 
@@ -538,7 +608,8 @@ router.post('/switch', async (request, response) => {
 
         await ensureExtensionRepo(extensionPath, global);
 
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+        const git = openRepository(extensionPath);
+        await prepareOriginRemote(git);
         const branches = await git.branchLocal();
 
         if (String(branch).startsWith('origin/')) {
@@ -671,7 +742,7 @@ router.post('/version', async (request, response) => {
 
         await ensureExtensionRepo(extensionPath, global);
 
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+        const git = openRepository(extensionPath);
         let currentCommitHash;
         try {
             const isRepo = await git.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
@@ -694,8 +765,7 @@ router.post('/version', async (request, response) => {
 
         return response.send({ currentBranchName, currentCommitHash, isUpToDate, remoteUrl });
     } catch (error) {
-        console.error('Getting extension version failed', error);
-        return response.status(500).send('Internal Server Error. Check the server logs for more details.');
+        return sendGitError(response, 'Getting extension version failed', error);
     }
 });
 

@@ -63,7 +63,7 @@
 }
 
 #options a#option_delete_mes {
-    color: var(--sb-color-danger);
+    color: var(--sb-color-danger-text);
 }
 
 @media (pointer: coarse) {

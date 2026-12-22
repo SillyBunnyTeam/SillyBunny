@@ -554,7 +554,8 @@ I | begin`;
 
         script.setSendButtonState(false);
         const retry = guidedImpersonate();
-        await jest.advanceTimersByTimeAsync(200);
+        // The reply's chat save first polls for a running save every 100 ms, so the retry spans several ticks.
+        await jest.advanceTimersByTimeAsync(1000);
         await retry;
         expect(sendOpenAIRequest).toHaveBeenCalledTimes(1);
         expect(textarea.value).toBe('Generated reply');

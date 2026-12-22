@@ -3,8 +3,6 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import yaml from 'yaml';
-import { excludeKeysByYaml } from '../../../src/util.js';
 
 import {
     POLICY_SCHEMA_VERSION,
@@ -439,7 +437,7 @@ describe('Chat Completion request assembly', () => {
             [sources.CUSTOM, 'temperature: true\nreasoning_effort: null', ['reasoning_effort']],
             [sources.CUSTOM, 'temperature', []],
             [sources.KOBOLDCPP, '- temperature\n- reasoning_effort', ['reasoning_effort']],
-        ])('%s forwards all exclusions except a sent key in %j', async (source, list, remaining) => {
+        ])('%s keeps the user exclusion list unchanged when Send includes a key in %j', async (source, list) => {
             const field = `${source}_exclude_body`;
             const settings = { [field]: list };
             const model = 'my-model';
@@ -453,11 +451,7 @@ describe('Chat Completion request assembly', () => {
             sendParameters(source, model, ['temperature']);
             const sent = await buildRequest(source, model, settings);
             expect(sent.temperature).toBe(0.7);
-            expect(sent[field] === '').toBe(remaining.length === 0);
-            expect(yaml.parse(sent[field] || '[]')).toEqual(remaining);
-            const body = { temperature: sent.temperature, ...Object.fromEntries(remaining.map(key => [key, true])) };
-            excludeKeysByYaml(body, sent[field]);
-            expect(body).toEqual({ temperature: 0.7 });
+            expect(sent[field]).toBe(list);
         });
 
         test('Send preserves invalid YAML and exclusions for other keys byte for byte', async () => {

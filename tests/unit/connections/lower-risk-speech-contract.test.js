@@ -489,7 +489,8 @@ describe('Speech and TTS endpoint contract matrix', () => {
             expect(pcmRes.buffer.subarray(8, 12).toString('ascii')).toBe('WAVE');
             expect(pcmRes.buffer.readUInt32LE(24)).toBe(24000);
             expect(pcmRes.buffer.subarray(44).equals(rawPcm)).toBe(true);
-            expect(fakeServer.requests[0].originalUrl).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent');
+            // The Gemini API retired gemini-2.5-flash-preview-tts, so the route sends its Gemini 3.8 replacement.
+            expect(fakeServer.requests[0].originalUrl).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent');
             expect(fakeServer.requests[0].headers['x-goog-api-key']).toBe('test-makersuite-key');
             expect(fakeServer.requests[0].json.generationConfig).toEqual({
                 responseModalities: ['AUDIO'],
@@ -728,7 +729,7 @@ describe('Speech and TTS endpoint contract matrix', () => {
     });
 
     describe('NovelAI TTS (/api/novelai/generate-voice)', () => {
-        test('requests GET /ai/generate-voice with query params and returns audio/mpeg', async () => {
+        test('posts /ai/generate-voice to text.novelai.net with a JSON body and returns audio/mpeg', async () => {
             fakeServer.enqueue(binaryReply(SAMPLE_AUDIO_BUFFER, 'audio/mpeg'));
 
             const res = await app.postJson('/api/novelai/generate-voice', {
@@ -740,14 +741,14 @@ describe('Speech and TTS endpoint contract matrix', () => {
             expect(res.headers.get('content-type')).toContain('audio/mpeg');
             expect(res.buffer.equals(SAMPLE_AUDIO_BUFFER)).toBe(true);
             const [req] = fakeServer.requests;
-            expect(req.method).toBe('GET');
-            expect(req.originalHost).toBe('api.novelai.net');
+            expect(req.method).toBe('POST');
+            expect(req.originalHost).toBe('text.novelai.net');
             expect(req.pathname).toBe('/ai/generate-voice');
-            expect(req.query).toEqual({
+            expect(req.json).toEqual({
                 text: 'Hello NovelAI!',
-                voice: '-1',
+                voice: -1,
                 seed: 'Aini',
-                opus: 'false',
+                opus: false,
                 version: 'v2',
             });
             expect(req.headers.authorization).toBe('Bearer test-novelai-key');

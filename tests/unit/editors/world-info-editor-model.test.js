@@ -245,26 +245,20 @@ describe('legacy originalData mirroring', () => {
         expect(data.entries[0]).toMatchObject({ position: 0, role: null });
     });
 
-    test('characterFilter is mirrored when populated and becomes undefined when cleared', () => {
+    test('characterFilter arrays are mirrored without losing item types, states, or unknown items', () => {
         const data = importedBook();
-        applyField(data, 0, 'characterFilter', {
-            enabled: true,
-            isExclude: false,
-            names: ['Alice'],
-            tags: ['friends'],
-        }, setOriginal);
-        expect(data.originalData.entries[0].character_filter).toEqual({
-            isExclude: false,
-            names: ['Alice'],
-            tags: ['friends'],
-        });
+        const filter = [
+            { type: 'character', name: 'Alice', state: 'oneOf' },
+            { type: 'tag', name: 'friends', state: 'required' },
+            { type: 'persona', name: 'me.png', state: 'excluded' },
+            { type: 'extension-kind', name: 'future', state: 'future-state', extension: { keep: true } },
+            { type: 'future-kind', state: 'future-state' },
+        ];
+        applyField(data, 0, 'characterFilter', { enabled: true, items: filter }, setOriginal);
+        expect(data.entries[0].characterFilter).toEqual(filter);
+        expect(data.originalData.entries[0].character_filter).toEqual(filter);
 
-        applyField(data, 0, 'characterFilter', {
-            enabled: false,
-            isExclude: false,
-            names: [],
-            tags: [],
-        }, setOriginal);
+        applyField(data, 0, 'characterFilter', { enabled: true, items: [{ type: 'character', name: '', state: 'oneOf' }] }, setOriginal);
         expect(data.entries[0]).not.toHaveProperty('characterFilter');
         expect(data.originalData.entries[0].character_filter).toBeUndefined();
     });
@@ -406,22 +400,31 @@ describe('draft tracking and field writers', () => {
         expect(model.readField({ delayUntilRecursion: 3 }, 'recursionLevel')).toBe('3');
     });
 
-    test('groups and character filters use chip-compatible values and empty-filter rules', () => {
+    test('groups and character filters use chip-compatible values and drop empty filters', () => {
         const entry = {};
         model.writeField(entry, 'group', ['a', ' b ', '']);
         expect(entry.group).toBe('a, b');
         expect(model.readField({ group: 'a,b, c' }, 'group')).toEqual(['a', 'b', 'c']);
 
-        model.writeField(entry, 'characterFilter', { enabled: false, names: ['A'] });
+        model.writeField(entry, 'characterFilter', { enabled: false, items: [{ type: 'character', name: 'A', state: 'oneOf' }] });
         expect(entry).not.toHaveProperty('characterFilter');
-        model.writeField(entry, 'characterFilter', { enabled: true, isExclude: false, names: [], tags: [] });
+        model.writeField(entry, 'characterFilter', { enabled: true, items: [{ type: 'character', name: '', state: 'oneOf' }] });
         expect(entry).not.toHaveProperty('characterFilter');
-        model.writeField(entry, 'characterFilter', { enabled: true, isExclude: true, names: [], tags: [] });
-        expect(entry.characterFilter).toEqual({ isExclude: true, names: [], tags: [] });
-        model.writeField(entry, 'characterFilter', { enabled: true, names: ['A'], tags: ['friend'] });
-        expect(entry.characterFilter).toEqual({ isExclude: false, names: ['A'], tags: ['friend'] });
-        expect(model.readField({ characterFilter: { isExclude: false, names: [], tags: [] } }, 'characterFilter').enabled)
-            .toBe(false);
+        model.writeField(entry, 'characterFilter', { enabled: true, items: [{ type: 'tag', name: 'friend', state: 'excluded' }] });
+        expect(entry.characterFilter).toEqual([{ type: 'tag', name: 'friend', state: 'excluded' }]);
+        expect(model.readField({ characterFilter: [{ type: 'persona', name: 'me.png', state: 'required' }] }, 'characterFilter'))
+            .toEqual({ enabled: true, items: [{ type: 'persona', name: 'me.png', state: 'required' }] });
+    });
+
+    test('legacy characterFilter objects use the upstream migration helper when read', () => {
+        const entry = { characterFilter: { isExclude: false, names: ['A'], tags: ['friend'] } };
+        const migrated = model.readField(entry, 'characterFilter');
+        expect(migrated).toEqual({ enabled: true, items: [
+            { type: 'character', name: 'A', state: 'oneOf' },
+            { type: 'tag', name: 'friend', state: 'required' },
+        ] });
+        model.writeField(entry, 'characterFilter', migrated);
+        expect(entry.characterFilter).toEqual(migrated.items);
     });
 
     test('unknown field IDs and the read-only UID fail with RangeError', () => {

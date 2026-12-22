@@ -18,6 +18,16 @@ jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', ()
     getActionMenuTrigger: () => null,
 }));
 
+// What secrets.js does for a key field it lists in INPUT_MAP: the write clears the field and the placeholder then says a key is stored.
+const writeSecret = jest.fn(async secret => {
+    for (const input of document.querySelectorAll(`.ds-row-entry--floating:has([data-key="${secret}"]) input`)) {
+        input.value = '';
+        input.setAttribute('placeholder', '✔️ Key saved (QA)');
+    }
+    return 'id';
+});
+jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({ writeSecret, updateSecretDisplay: jest.fn() }));
+
 const { adoptImageGenerationSettings, adoptQuickReplyRow, adoptQuickReplySetLink, adoptQuickReplySetPicker, adoptSummarizeSettings } = await import('../../../public/scripts/sillybunny-editor/adapters/utility-dialogs.js');
 const { createSelectRow } = await import('../../../public/scripts/sillybunny-editor/select-row.js');
 const { adaptRegexEditor } = await import('../../../public/scripts/extensions/regex/sillybunny-editor.js');
@@ -26,11 +36,15 @@ const { normalizeExtensionSettings } = await import('../../../public/scripts/sil
 const readFile = path => readFileSync(new URL(`../../../public/scripts/${path}`, import.meta.url), 'utf8');
 
 beforeAll(() => {
+    // A browser that can mask a text input, where the secret row offers Reveal.
+    window.CSS ??= { escape: value => String(value).replace(/([^\w-])/g, '\\$1') };
+    window.CSS.supports = () => true;
     new Function(readFileSync(new URL('../../../public/lib/jquery-3.5.1.min.js', import.meta.url), 'utf8')).call(window);
 });
 
 afterEach(() => {
     openActionMenu.mockClear();
+    writeSecret.mockClear();
     document.body.replaceChildren();
 });
 
@@ -286,6 +300,281 @@ describe('the Image Generation settings', () => {
         swap.click();
         expect(onSwap).toHaveBeenCalledTimes(1);
         expect(root.querySelector('#sd_style').getAttribute('aria-label')).toBe('Preset');
+    });
+
+    /** The extension's own settings template in its container, adopted as the extension does when it starts. */
+    function settings() {
+        document.body.innerHTML = `<a id="viewSecrets" missing_key_text="❌ Missing key" key_saved_text="✔️ Key saved"></a><div id="sd_container">${readFile('extensions/stable-diffusion/settings.html')}</div>`;
+        const root = document.querySelector('#sd_container');
+        adoptImageGenerationSettings(root);
+        return root;
+    }
+
+    test('all setup blocks follow the Source select, including the shared OpenAI model controls', () => {
+        const root = settings();
+        const wrapper = root.querySelector('#sd_source').parentElement;
+        expect(wrapper.matches('.sb-sd-source')).toBe(true);
+        expect([...wrapper.querySelectorAll(':scope > [data-sd-source]')].map(node => node.dataset.sdSource)).toEqual(['minimax',
+            'auto', 'sdcpp', 'drawthings', 'huggingface', 'chutes', 'electronhub', 'nanogpt', 'vlad', 'horde', 'novel', 'aimlapi', 'zai',
+            'openai,aimlapi,zai', 'comfy', 'custom', 'pollinations', 'stability', 'bfl', 'falai', 'workersai', 'google',
+            'auto,vlad,extras,horde,drawthings', 'auto,vlad', 'novel', 'novel,togetherai,pollinations,comfy,drawthings,vlad,auto,horde,extras,stability,bfl,sdcpp']);
+        expect(wrapper.querySelector('label[for="sd_source"] + small + #sd_source')).not.toBeNull();
+    });
+
+    test.each([
+        ['auto', '#sd_auto_url', '#sd_auto_validate'], ['sdcpp', '#sd_sdcpp_url', '#sd_sdcpp_validate'],
+        ['drawthings', '#sd_drawthings_url', '#sd_drawthings_validate'], ['vlad', '#sd_vlad_url', '#sd_vlad_validate'],
+        ['comfy', '#sd_comfy_url', '#sd_comfy_validate'], ['comfy', '#sd_comfy_runpod_url', '#sd_comfy_runpod_validate'],
+    ])('%s keeps Connect with %s and its server caption', (source, url, connect) => {
+        const root = settings();
+        const input = root.querySelector(`.sb-sd-source [data-sd-source="${source}"] ${url}`);
+        const row = input.closest('.ds-row-entry--floating');
+        expect(row.querySelector(`.ds-row-suffix ${connect}`)).not.toBeNull();
+        const caption = row.querySelector('.ds-row-entry__caption');
+        expect(caption.textContent).toContain('accessible from the SillyTavern host machine');
+        expect(input.getAttribute('aria-describedby')).toContain(caption.id);
+    });
+
+    test.each(['huggingface', 'chutes', 'electronhub', 'nanogpt', 'horde', 'novel', 'zai'])('%s shows the API hint as a caption of Source', source => {
+        const root = settings();
+        normalizeExtensionSettings(root);
+        const row = root.querySelector('#sd_source').closest('.ds-select-row');
+        const hint = row.querySelector(`.ds-row-subtitle [data-sd-source="${source}"]`);
+        expect(hint.textContent).toContain('API');
+        expect(row.querySelector('.ds-select-row__trigger').getAttribute('aria-describedby')).toContain(hint.closest('.ds-row-subtitle').id);
+    });
+
+    test.each([['google', 'sd_google_api'], ['openai,aimlapi,zai', 'sd_openai_style'], ['electronhub', 'sd_electronhub_quality'], ['comfy', 'sd_comfy_workflow']])('%s keeps the gated %s combo in the Source group', (source, id) => {
+        const root = settings();
+        normalizeExtensionSettings(root);
+        expect(root.querySelector(`.sb-sd-source [data-sd-source="${source}"] .ds-select-row #${id}`)).not.toBeNull();
+    });
+
+    test('the Custom source is an entry row with the hint as its caption, an API Key row and the parameters field', () => {
+        const root = settings();
+        const url = root.querySelector('#sd_custom_url');
+        const row = url.closest('.ds-row-entry--floating');
+        expect(row.querySelector('.ds-row-entry__title').textContent).toBe('Endpoint Base URL');
+        expect(row.querySelector('.ds-row-entry__title').dataset.i18n).toBe('Endpoint Base URL');
+        const caption = row.querySelector('.ds-row-entry__caption');
+        expect(caption.dataset.i18n).toBe('sd_custom_hint');
+        expect(caption.textContent).toMatch(/^Hint: Works with any server/);
+        expect(url.getAttribute('aria-describedby')).toContain(caption.id);
+        expect(root.querySelector('i[data-i18n="sd_custom_hint"]')).toBeNull();
+
+        const key = root.querySelector('#sd_custom_key');
+        expect(key.parentElement.matches('.ds-row-suffix')).toBe(true);
+        expect(key.dataset.key).toBe('api_key_custom_openai_sd');
+        const title = key.closest('.ds-row').querySelector('.ds-row-label');
+        expect([title.textContent, title.dataset.i18n]).toEqual(['API Key', 'API Key']);
+        expect(root.querySelector('[data-sd-source="custom"] strong')).toBeNull();
+        expect(root.querySelector('[data-sd-source="custom"] #sd_custom_params')).not.toBeNull();
+    });
+
+    test('the MiniMax key button is at the end of an API Key row', () => {
+        const root = settings();
+        const key = root.querySelector('#sd_minimax_key');
+        expect(key.parentElement.matches('.ds-row-suffix')).toBe(true);
+        expect(key.closest('.ds-row').querySelector('.ds-row-label').textContent).toBe('API Key');
+        expect(key.closest('[data-sd-source="minimax"]')).not.toBeNull();
+    });
+
+    test.each([
+        ['Custom', 'sd_custom_api_key', 'api_key_custom_openai_sd'],
+        ['MiniMax', 'sd_minimax_api_key', 'api_key_minimax'],
+        ['aimlapi', 'sd_aimlapi_api_key', 'api_key_aimlapi'],
+        ['comfy', 'sd_runpod_api_key', 'api_key_comfy_runpod'],
+        ['pollinations', 'sd_pollinations_api_key', 'api_key_pollinations'],
+        ['stability', 'sd_stability_api_key', 'api_key_stability'],
+        ['bfl', 'sd_bfl_api_key', 'api_key_bfl'],
+        ['falai', 'sd_falai_api_key', 'api_key_falai'],
+        ['workersai', 'sd_cf_workers_api_key', 'api_key_workers_ai'],
+    ])('the %s key is a secret entry row: Enter writes it to its secret, empties the field and shows the stored state', async (source, id, secret) => {
+        const root = settings();
+        const input = root.querySelector(`.sb-sd-source [data-sd-source="${source.toLowerCase()}"] #${id}`);
+        expect(input.type).toBe('text');
+        expect(input.classList.contains('is-masked')).toBe(true);
+        const row = input.closest('.ds-row-entry--floating');
+        expect(row.querySelector('.ds-row-suffix > .ds-row-entry__reveal')).not.toBeNull();
+        expect(row.querySelector('.ds-row-entry__caps-lock')).not.toBeNull();
+        expect(row.querySelector('.ds-row-entry__apply').matches('.menu_button')).toBe(false);
+        expect(row.querySelector('.ds-row-suffix > .manage-api-keys').dataset.key).toBe(secret);
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).not.toHaveBeenCalled();
+        input.value = 'sk-qa';
+        const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+        input.dispatchEvent(enter);
+        expect(enter.defaultPrevented).toBe(true);
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).toHaveBeenCalledWith(secret, 'sk-qa');
+        expect(input.value).toBe('');
+        expect(root.innerHTML).not.toContain('sk-qa');
+        const status = row.querySelector('.ds-row-entry__status');
+        expect(status.dataset.state).toBe('saved');
+        expect(status.hidden).toBe(false);
+    });
+
+    test.each([['sd_custom_api_key'], ['sd_minimax_api_key']])('%s: Apply writes the key, and an empty Apply or Enter writes nothing', async id => {
+        const root = settings();
+        const input = root.querySelector(`#${id}`);
+        const apply = input.closest('.ds-row-entry--floating').querySelector('.ds-row-entry__apply');
+        apply.click();
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).not.toHaveBeenCalled();
+        input.value = 'sk-apply';
+        input.dispatchEvent(new Event('input'));
+        expect(apply.hidden).toBe(false);
+        apply.click();
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).toHaveBeenCalledTimes(1);
+        expect(writeSecret.mock.calls[0][1]).toBe('sk-apply');
+        expect(input.value).toBe('');
+    });
+
+    test('a key that the focus leaves keeps its text and Apply, and nothing is written', async () => {
+        const root = settings();
+        const outside = document.createElement('button');
+        document.body.append(outside);
+        const input = root.querySelector('#sd_custom_api_key');
+        const apply = input.closest('.ds-row-entry--floating').querySelector('.ds-row-entry__apply');
+        input.focus();
+        input.value = 'sk-typed';
+        input.dispatchEvent(new Event('input'));
+        outside.focus();
+        input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: outside }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(input.value).toBe('sk-typed');
+        expect(apply.hidden).toBe(false);
+        expect(writeSecret).not.toHaveBeenCalled();
+    });
+
+    test('a failed write keeps the typed key, says so under the field, and a new edit takes the error away', async () => {
+        const root = settings();
+        const input = root.querySelector('#sd_custom_api_key');
+        const row = input.closest('.ds-row-entry--floating');
+        writeSecret.mockImplementationOnce(async () => null);
+        input.value = 'sk-refused';
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).toHaveBeenCalledWith('api_key_custom_openai_sd', 'sk-refused');
+        expect(input.value).toBe('sk-refused');
+        expect(row.querySelector('.ds-row-entry__apply').hidden).toBe(false);
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(row.textContent).toContain('Could not save the connection key.');
+        input.value = 'sk-refused2';
+        input.dispatchEvent(new Event('input'));
+        expect(input.hasAttribute('aria-invalid')).toBe(false);
+        expect(row.textContent).not.toContain('Could not save the connection key.');
+    });
+
+    test('another source empties a typed key and its error, as the picker changes the source', async () => {
+        const root = settings();
+        const input = root.querySelector('#sd_custom_api_key');
+        const row = input.closest('.ds-row-entry--floating');
+        writeSecret.mockImplementationOnce(async () => null);
+        input.value = 'sk-typed';
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        const source = root.querySelector('#sd_source');
+        source.value = source.options[0].value;
+        source.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(input.value).toBe('');
+        expect(row.querySelector('.ds-row-entry__apply').hidden).toBe(true);
+        expect(input.hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    test('a field that another write of the same secret empties hides its Apply', () => {
+        const root = settings();
+        const input = root.querySelector('#sd_minimax_api_key');
+        const apply = input.closest('.ds-row-entry--floating').querySelector('.ds-row-entry__apply');
+        input.value = 'sk-typed';
+        input.dispatchEvent(new Event('input'));
+        expect(apply.hidden).toBe(false);
+        // What writeSecret() does to every field of the secret after a write from Connections.
+        window.jQuery(input).val('').trigger('input');
+        expect(apply.hidden).toBe(true);
+    });
+
+    test('the optional model is an expander row that keeps the id and the sources of the disclosure', () => {
+        const root = settings();
+        expect(root.querySelector('details')).toBeNull();
+        const expander = root.querySelector('#sd_model_custom_settings');
+        expect(expander.matches('.ds-row-expander')).toBe(true);
+        expect(expander.getAttribute('data-sd-source').split(',')).toEqual(expect.arrayContaining(['custom', 'minimax', 'novel']));
+        const toggle = expander.querySelector('.ds-row-expander__toggle');
+        expect(toggle.querySelector('.ds-row-label').dataset.i18n).toBe('Custom model (optional)');
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        const content = expander.querySelector('.ds-row-expander-content');
+        expect(content.querySelector('#sd_model_custom')).not.toBeNull();
+        expect(content.hidden).toBe(true);
+        toggle.click();
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        // The extension's source switch shows and hides it by its `data-sd-source`.
+        $(expander).toggle(false);
+        expect(expander.style.display).toBe('none');
+    });
+
+    /** The group that holds `#id`: its section, its heading and description, and its boxed list. */
+    function groupOf(root, id) {
+        const section = root.querySelector(`#${id}`).closest('.sb-editor-section');
+        const list = section.querySelector(':scope > .ds-pref-group');
+        const heading = section.querySelector(':scope > .ds-pref-group-header > .ds-pref-group-heading');
+        const description = section.querySelector(':scope > .ds-pref-group-header > .ds-pref-group-subtitle');
+        return { section, list, heading, description };
+    }
+
+    test('Chat Message Visibility is a group whose heading and description sit above its list of four switches', () => {
+        const root = settings();
+        normalizeExtensionSettings(root);
+        const { list, heading, description } = groupOf(root, 'sd_wand_visible');
+        expect([heading.localName, heading.textContent.trim(), heading.dataset.i18n]).toEqual(['h4', 'Chat Message Visibility (by source)', 'Chat Message Visibility (by source)']);
+        expect([description.textContent.trim(), description.dataset.i18n]).toEqual(['Uncheck to hide the extension\'s messages in chat prompts.', 'Uncheck to hide the extension\'s messages in chat prompts.']);
+        expect(list.contains(heading) || list.contains(description)).toBe(false);
+        expect(list.getAttribute('aria-labelledby')).toBe(heading.id);
+        expect(list.getAttribute('aria-describedby')).toContain(description.id);
+        const switches = [...list.querySelectorAll('.ds-row-switch input[type="checkbox"]')].map(input => input.id);
+        expect(switches).toEqual(['sd_wand_visible', 'sd_command_visible', 'sd_interactive_visible', 'sd_tool_visible']);
+        expect([...list.querySelectorAll('.ds-row-label')].map(label => label.textContent.trim())).toEqual(['Extensions Menu', 'Slash Command', 'Interactive Mode', 'Function Tool']);
+    });
+
+    test('the Style heading and description sit above the list of the preset, the prompt prefixes and Shareable', () => {
+        const root = settings();
+        normalizeExtensionSettings(root);
+        const { list, heading, description } = groupOf(root, 'sd_style');
+        expect(heading.textContent.trim()).toBe('Style');
+        expect(heading.querySelector('[data-i18n="Style"]')).not.toBeNull();
+        expect(description.dataset.i18n).toBe('Choose or save prompt prefixes and negative prompts for image generation.');
+        expect(list.contains(heading) || list.contains(description)).toBe(false);
+        for (const id of ['sd_style', 'sd_prompt_prefix', 'sd_negative_prompt', 'sd_character_prompt_share']) expect(list.contains(root.querySelector(`#${id}`))).toBe(true);
+        expect(list.contains(root.querySelector('#sd_wand_visible'))).toBe(false);
+        expect(root.querySelector('.sb-settings-flat-header')).toBeNull();
+    });
+
+    test('Shareable is a switch row titled Shareable with the explanation as its subtitle', () => {
+        const root = settings();
+        normalizeExtensionSettings(root);
+        const row = root.querySelector('#sd_character_prompt_share').closest('.ds-row');
+        expect(row.matches('label.ds-row-switch')).toBe(true);
+        const title = row.querySelector('.ds-row-text > .ds-row-label');
+        const subtitle = row.querySelector('.ds-row-text > .ds-row-subtitle');
+        expect(title.textContent.trim()).toBe('Shareable');
+        expect([subtitle.textContent.trim(), subtitle.dataset.i18n]).toEqual(['When checked, character-specific prompts will be saved with the character card data.', 'When checked, character-specific prompts will be saved with the character card data.']);
+        expect(title.contains(subtitle)).toBe(false);
+        // A bracketed note qualifies its title and stays in it; the tooltip remains that row's subtitle.
+        const extend = root.querySelector('#sd_free_extend').closest('.ds-row');
+        expect(extend.querySelector('.ds-row-label').textContent.replace(/\s+/g, ' ').trim()).toBe('Extend free mode prompts (interactive/commands)');
+    });
+
+    test('adopting the settings twice leaves them as they are', () => {
+        const root = settings();
+        const html = root.innerHTML;
+        adoptImageGenerationSettings(root);
+        expect(root.innerHTML).toBe(html);
     });
 
     test('adopts the swap button when tooltips move title to data-sttt--title', () => {

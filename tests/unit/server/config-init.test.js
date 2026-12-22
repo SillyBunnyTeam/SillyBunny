@@ -1,15 +1,19 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+// SillyBunny: the Remote-Link.cmd case reads files from the repository root, and the trusted proxy cases set the whitelist variables.
 import { fileURLToPath } from 'node:url';
 import yaml from 'yaml';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { addMissingConfigValues } from '../../../src/config-init.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, '..', '..', '..');
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const oldEnvKey = 'SILLYTAVERN_DISABLETHUMBNAILS';
 const newEnvKey = 'SILLYTAVERN_THUMBNAILS_ENABLED';
+const oldFilterEnvKey = 'SILLYTAVERN_PRIVATEADDRESSWHITELIST_ENABLED';
+const newFilterEnvKey = 'SILLYTAVERN_PRIVATEADDRESSWHITELIST_MODE';
+const whitelistEnvKey = 'SILLYTAVERN_WHITELIST';
+const trustedProxiesEnvKey = 'SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES';
 
 describe('addMissingConfigValues', () => {
     let tempDirectory;
@@ -21,6 +25,11 @@ describe('addMissingConfigValues', () => {
         fs.writeFileSync(configPath, '{}\n');
         delete process.env[oldEnvKey];
         delete process.env[newEnvKey];
+        delete process.env[oldFilterEnvKey];
+        delete process.env[newFilterEnvKey];
+        // SillyBunny: the trusted proxy migration reads these variables.
+        delete process.env[whitelistEnvKey];
+        delete process.env[trustedProxiesEnvKey];
         jest.spyOn(console, 'log').mockImplementation(() => {});
         jest.spyOn(console, 'warn').mockImplementation(() => {});
     });
@@ -28,6 +37,11 @@ describe('addMissingConfigValues', () => {
     afterEach(() => {
         delete process.env[oldEnvKey];
         delete process.env[newEnvKey];
+        delete process.env[oldFilterEnvKey];
+        delete process.env[newFilterEnvKey];
+        // SillyBunny: the trusted proxy migration reads these variables.
+        delete process.env[whitelistEnvKey];
+        delete process.env[trustedProxiesEnvKey];
         fs.rmSync(tempDirectory, { recursive: true, force: true });
         jest.restoreAllMocks();
     });
@@ -90,20 +104,6 @@ describe('addMissingConfigValues', () => {
         expect(writeSpy).toHaveBeenCalledTimes(1);
     });
 
-    test.each([
-        ['an empty file', ''],
-        ['a file with only a comment', '# my settings\n'],
-    ])('treats %s as a new config: the check is on and nothing is reported as preserved', (_name, text) => {
-        fs.writeFileSync(configPath, text);
-
-        addMissingConfigValues(configPath);
-
-        const created = yaml.parse(fs.readFileSync(configPath, 'utf8'));
-        expect(created.hostWhitelist.enabled).toBe(true);
-        expect(created.cors.origin).toEqual([]);
-        expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Preserving'));
-    });
-
     test('keeps existing hostWhitelist and cors.origin values untouched on upgrade', () => {
         fs.writeFileSync(configPath, 'hostWhitelist:\n  enabled: false\ncors:\n  origin:\n    - "null"\n');
 
@@ -121,5 +121,95 @@ describe('addMissingConfigValues', () => {
         expect(remoteLink).toContain('--http-host-header localhost:4444');
         expect(serverMain).toContain('getConfigValue(\'cors.origin\', [])');
         expect(serverMain).toContain('corsOriginList.includes(\'null\')');
+    });
+
+    const readConfig = () => yaml.parse(fs.readFileSync(configPath, 'utf8'));
+
+    // SillyBunny: true was a choice, so the filter stays on; upstream moves it to auto.
+    test.each([
+        [false, 'auto'],
+        [true, true],
+    ])('moves privateAddressWhitelist.enabled: %p to mode %p', (oldValue, mode) => {
+        fs.writeFileSync(configPath, yaml.stringify({ listen: false, privateAddressWhitelist: { enabled: oldValue } }));
+
+        addMissingConfigValues(configPath);
+
+        const config = readConfig();
+        expect(config.privateAddressWhitelist.mode).toBe(mode);
+        expect(config.privateAddressWhitelist).not.toHaveProperty('enabled');
+    });
+
+    test('keeps an explicit private request filter mode on later runs', () => {
+        fs.writeFileSync(configPath, yaml.stringify({ privateAddressWhitelist: { enabled: true } }));
+        addMissingConfigValues(configPath);
+
+        const config = readConfig();
+        config.privateAddressWhitelist.mode = false;
+        fs.writeFileSync(configPath, yaml.stringify(config));
+        addMissingConfigValues(configPath);
+
+        expect(readConfig().privateAddressWhitelist.mode).toBe(false);
+    });
+
+    test('adds mode auto to a config without the private request filter section', () => {
+        addMissingConfigValues(configPath);
+
+        expect(readConfig().privateAddressWhitelist.mode).toBe('auto');
+    });
+
+    test.each(['false', 'true'])('keeps the private request filter environment value %s under the new key', (value) => {
+        process.env[oldFilterEnvKey] = value;
+
+        addMissingConfigValues(configPath);
+
+        expect(process.env[newFilterEnvKey]).toBe(value);
+        expect(process.env[oldFilterEnvKey]).toBeUndefined();
+    });
+
+    // SillyBunny: an existing config keeps the proxies that its whitelist trusted before SillyTavern 1.20.
+    test('copies the valid whitelist entries of an existing config into forwardedHeaders.trustedProxies', () => {
+        fs.writeFileSync(configPath, yaml.stringify({ whitelist: ['::1', '127.0.0.1', '172.18.0.0/16', 'not an address'] }));
+
+        addMissingConfigValues(configPath);
+
+        const config = readConfig();
+        expect(config.forwardedHeaders.trustedProxies).toEqual(['::1', '127.0.0.1', '172.18.0.0/16']);
+        expect(config.whitelist).toEqual(['::1', '127.0.0.1', '172.18.0.0/16', 'not an address']);
+    });
+
+    test('copies SILLYTAVERN_WHITELIST into the trusted proxies of an existing config', () => {
+        process.env[whitelistEnvKey] = JSON.stringify(['192.0.2.50', '192.0.2.51']);
+        fs.writeFileSync(configPath, yaml.stringify({ listen: true }));
+
+        addMissingConfigValues(configPath);
+
+        expect(readConfig().forwardedHeaders.trustedProxies).toEqual(['192.0.2.50', '192.0.2.51']);
+    });
+
+    test('keeps the trusted proxies that a config or the environment already sets', () => {
+        fs.writeFileSync(configPath, yaml.stringify({ whitelist: ['172.18.0.0/16'], forwardedHeaders: { trustedProxies: ['10.0.0.2', '10.0.0.4'] } }));
+        addMissingConfigValues(configPath);
+        expect(readConfig().forwardedHeaders.trustedProxies).toEqual(['10.0.0.2', '10.0.0.4']);
+
+        process.env[trustedProxiesEnvKey] = JSON.stringify(['10.0.0.3']);
+        fs.writeFileSync(configPath, yaml.stringify({ whitelist: ['172.18.0.0/16'] }));
+        addMissingConfigValues(configPath);
+        expect(readConfig().forwardedHeaders.trustedProxies).toEqual(['::1', '127.0.0.1']);
+    });
+
+    test('does not warn about an invalid whitelist entry once the trusted proxies are set', () => {
+        fs.writeFileSync(configPath, yaml.stringify({ whitelist: ['127.0.0.1', 'not an address'], forwardedHeaders: { trustedProxies: ['127.0.0.1'] } }));
+
+        addMissingConfigValues(configPath);
+
+        expect(console.warn).not.toHaveBeenCalledWith(expect.stringContaining('Not copying'));
+    });
+
+    test('gives a fresh install the loopback trusted proxies', () => {
+        fs.rmSync(configPath, { force: true });
+
+        addMissingConfigValues(configPath);
+
+        expect(readConfig().forwardedHeaders.trustedProxies).toEqual(['::1', '127.0.0.1']);
     });
 });

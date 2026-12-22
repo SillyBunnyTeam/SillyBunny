@@ -7,6 +7,7 @@ import { checkRow, hashTree, inputsForRow, OUTSIDE_FILE_TEXT, USER_HANDLE } from
 import { ROW_TIMEOUT_MS, useRouteTable } from '../../support/util/hostile-file-names-suite.js';
 
 const fetchMock = jest.fn();
+process.env.SILLYTAVERN_WHITELISTIMPORTDOMAINS = JSON.stringify(['localhost', '127.0.0.1']);
 const nodeFetch = await import('node-fetch');
 jest.unstable_mockModule('node-fetch', () => ({ ...nodeFetch, default: fetchMock }));
 jest.unstable_mockModule('../../../src/vectors/embedding.js', () => ({

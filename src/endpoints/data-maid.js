@@ -559,6 +559,8 @@ export class DataMaidService {
      * Collects loose user images from the provided directories.
      * Images are considered loose if they exist in the user images directory
      * but are not referenced in any chat messages.
+     * SillyBunny: the caller collects both sets in its single streaming scan, so this method parses no chat again. A chat
+     * can name an image with a value that is not a string, so such a value is skipped.
      * @param {Set<string>} knownImages
      * @param {Set<string>} namedExternalMedia
      * @returns {Promise<string[]>} List of paths to loose user images
@@ -573,6 +575,15 @@ export class DataMaidService {
                     return; // Skip URLs and data URIs
                 }
                 knownImageFullPaths.add(path.normalize(path.join(this.directories.root, image)));
+                // Uploaded image paths are stored URL-encoded, the files on disk are not
+                try {
+                    const decodedImage = decodeURIComponent(image);
+                    if (decodedImage !== image) {
+                        knownImageFullPaths.add(path.normalize(path.join(this.directories.root, decodedImage)));
+                    }
+                } catch {
+                    // Not a valid encoded path, the as-is variant is enough
+                }
             });
             // SillyBunny: a file that an external media import stored is named by card and lorebook text, which the chat scan above cannot see.
             const keptExternalMedia = await getKeptExternalMediaPaths(this.directories, namedExternalMedia);

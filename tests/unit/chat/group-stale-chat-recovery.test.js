@@ -70,6 +70,11 @@ async function postJson(endpoint, body = {}) {
     return { status: response.status, text, json };
 }
 
+async function getGroupChatRecoveryPaths(id) {
+    const { createGroupChatTarget, getChatRecoveryPaths } = await import('../../../src/chat-recovery.js');
+    return getChatRecoveryPaths(createGroupChatTarget({ groupChatsDirectory: directories.groupChats, backupDirectory: directories.backups, filename: `${id}.jsonl` }));
+}
+
 function writeFile(targetPath, contents, mtimeMs = null) {
     fs.mkdirSync(path.dirname(targetPath), { recursive: true });
     fs.writeFileSync(targetPath, contents, 'utf8');
@@ -119,6 +124,38 @@ describe('stale group chat ID recovery (1527a1d29)', () => {
 
         expect(result.status).toBe(404);
         expect(result.json).toEqual({ error: 'not_found' });
+    });
+
+    test('POST /api/chats/group/get returns an empty chat when its active file is missing', async () => {
+        const result = await postJson('/api/chats/group/get', { id: 'missing-group-chat', allow_create: false });
+
+        expect(result.status).toBe(200);
+        expect(result.json).toEqual([]);
+        expect(fs.existsSync(path.join(directories.groupChats, 'missing-group-chat.jsonl'))).toBe(false);
+    });
+
+    test('POST /api/chats/group/get answers 404 and keeps the snapshot when the active file is missing and its snapshot is unreadable', async () => {
+        const id = 'snapshot-group-chat';
+        const { latestPath } = await getGroupChatRecoveryPaths(id);
+        const unreadable = '{"user_name": "User"\n';
+        writeFile(latestPath, unreadable);
+
+        const result = await postJson('/api/chats/group/get', { id, allow_create: false });
+
+        expect(result.status).toBe(404);
+        expect(fs.readFileSync(latestPath, 'utf8')).toBe(unreadable);
+        expect(fs.existsSync(path.join(directories.groupChats, `${id}.jsonl`))).toBe(false);
+    });
+
+    test('POST /api/chats/group/get returns an empty chat for a deleted chat', async () => {
+        const id = 'deleted-group-chat';
+        const { tombstonePath } = await getGroupChatRecoveryPaths(id);
+        writeFile(tombstonePath, `${id}\n`);
+
+        const result = await postJson('/api/chats/group/get', { id, allow_create: false });
+
+        expect(result.status).toBe(200);
+        expect(result.json).toEqual([]);
     });
 
     test('getChatData stays quiet for a missing chat file and warns only when an existing file is empty', () => {

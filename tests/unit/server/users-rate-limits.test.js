@@ -76,15 +76,25 @@ describe('login limiter', () => {
         expect(response.status).toBe(403);
     });
 
-    test('clears the count after a successful login', async () => {
+    test('keeps earlier failed attempts after a successful login', async () => {
         const client = clientWithOwnAddress();
         await repeat(MAX_ATTEMPTS - 1, () => failLogin(client));
 
         const success = await client.login(OPEN_MEMBER.handle);
-        const statuses = await repeat(MAX_ATTEMPTS, () => failLogin(client));
+        const lastFailure = await failLogin(client);
+        const limited = await client.login(OPEN_MEMBER.handle);
 
         expect(success.status).toBe(200);
-        expect(statuses).toEqual(Array(MAX_ATTEMPTS).fill(403));
+        expect(lastFailure.status).toBe(403);
+        expect(limited.status).toBe(429);
+    });
+
+    test('a success alone does not use up a point', async () => {
+        const client = clientWithOwnAddress();
+
+        const statuses = await repeat(MAX_ATTEMPTS, () => client.login(OPEN_MEMBER.handle));
+
+        expect(statuses).toEqual(Array(MAX_ATTEMPTS).fill(200));
     });
 
     test('does not count a request without a handle', async () => {

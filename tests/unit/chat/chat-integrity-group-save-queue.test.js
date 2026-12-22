@@ -94,6 +94,54 @@ describe('public/scripts/group-chats.js integrity, save queue, navigation, and C
         expect(state.chat_metadata.integrity).toBe('group-int-3');
     });
 
+    test('a hung group save is abandoned after the hard timeout, and its late response changes no integrity', async () => {
+        let saveAttempt = 0;
+        let releaseFirstSave = null;
+        let firstSignal = null;
+        const fetchMock = jest.fn(async (url, init) => {
+            const target = String(url);
+            if (target === '/api/chats/group/get') {
+                return { ok: true, status: 200, json: async () => [{ chat_metadata: { integrity: 'group-initial' } }, { name: 'Alice', is_user: false, mes: 'hello' }], text: async () => '' };
+            }
+            if (target === '/api/chats/group/save') {
+                saveAttempt++;
+                if (saveAttempt === 1) {
+                    firstSignal = init.signal;
+                    await new Promise(resolve => { releaseFirstSave = resolve; });
+                    return { ok: true, status: 200, json: async () => ({ integrity: 'group-stale' }), text: async () => '' };
+                }
+                return { ok: true, status: 200, json: async () => ({ integrity: `group-fresh-${saveAttempt}` }), text: async () => '' };
+            }
+            return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+        });
+
+        const { groupChats, state } = await importGroupChatsModule({ fetch: fetchMock });
+        groupChats.groups.push({ id: 'group-1', name: 'Group One', chat_id: 'chat-1', chats: ['chat-1'], members: ['alice.png'] });
+        await groupChats.openGroupById('group-1');
+        state.chat_metadata.integrity = 'group-initial';
+
+        jest.useFakeTimers();
+        try {
+            const hung = groupChats.saveGroupChat('group-1', false, false, false, {});
+            hung.catch(() => {});
+            await jest.advanceTimersByTimeAsync(100);
+            const next = groupChats.saveGroupChat('group-1', false, false, false, {});
+            await jest.advanceTimersByTimeAsync(1_000);
+            expect(saveAttempt).toBe(1);
+
+            await jest.advanceTimersByTimeAsync(60_000);
+            expect(firstSignal.aborted).toBe(true);
+            await expect(next).resolves.toBe(true);
+            expect(state.chat_metadata.integrity).toBe('group-fresh-2');
+
+            releaseFirstSave();
+            await expect(hung).rejects.toThrow(/timed out/);
+            expect(state.chat_metadata.integrity).toBe('group-fresh-2');
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     test('openGroupById waits for flushPendingChatSavesForNavigation instead of refusing during an active save', async () => {
         let releaseFlush = null;
         const flushPendingChatSavesForNavigation = jest.fn(() => new Promise(resolve => { releaseFlush = resolve; }));
