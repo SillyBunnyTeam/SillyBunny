@@ -152,6 +152,13 @@ function itemHaystack(item) {
     return `${item.label} ${item.subtitle ?? (item.details ? detailsToText(item.details) : '')} ${item.group ?? ''}`.toLocaleLowerCase();
 }
 
+function itemRankKeys(item) {
+    return {
+        labelKey: String(item.label ?? '').toLocaleLowerCase(),
+        subtitleKey: String(item.subtitle ?? (item.details ? detailsToText(item.details) : '')).toLocaleLowerCase(),
+    };
+}
+
 function resetEntryOption(entry) {
     entry.option?.remove();
     entry.option = null;
@@ -171,7 +178,7 @@ function setItems(state, items) {
     const entryByValue = new Map();
     let grouped = false;
     for (const item of items) {
-        const entry = previous.get(item) ?? { item, key: itemHaystack(item), index: 0, option: null, check: null, excluded: null, stateKey: '', visible: false, lastShown: 0 };
+        const entry = previous.get(item) ?? { item, key: itemHaystack(item), ...itemRankKeys(item), index: 0, option: null, check: null, excluded: null, stateKey: '', visible: false, lastShown: 0 };
         entry.index = entries.length;
         entries.push(entry);
         if (!entryByValue.has(item.value)) entryByValue.set(item.value, entry);
@@ -188,7 +195,7 @@ function setItems(state, items) {
     state.entryByValue = entryByValue;
     state.grouped = grouped;
     // Rows are retained and hidden only in a list that is not grouped and has no create item, which shows its matches in
-    // item order, so that a row never has to move.
+    // item order, so that a row moves only under a ranked query.
     state.paged = Number.isFinite(state.pageSize) && !grouped && !state.create;
     state.built = state.paged ? state.built.filter(entry => kept.has(entry)) : [];
     if (state.built.some((entry, position) => position > 0 && state.built[position - 1].index > entry.index)) {
@@ -582,6 +589,19 @@ function matchEntries(state, query) {
     return state.entries.filter(entry => (!query || entry.key.includes(query)) && (!filter || filter(entry.item, state.filterSelected)));
 }
 
+/**
+ * With a query, the matches whose label holds it come before the ones that match only through their subtitle, each part in
+ * item order, so that a name match stays in the first batch when many subtitles hold the query. Groups keep their order
+ * and are ranked inside.
+ */
+function rankMatches(state, query, matches) {
+    if (!query) return matches;
+    const late = entry => !entry.labelKey.includes(query) && entry.subtitleKey.includes(query);
+    if (!matches.some(late)) return matches;
+    const rank = entries => [...entries.filter(entry => !late(entry)), ...entries.filter(late)];
+    return state.grouped ? groupBuckets(matches).flatMap(([, entries]) => rank(entries)) : rank(matches);
+}
+
 function renderOptions(state) {
     clearTimeout(state.searchTimer);
     state.searchTimer = 0;
@@ -599,7 +619,7 @@ function renderOptions(state) {
         if (state.multiple && state.surface) state.surface.scrollTop = 0;
     }
 
-    const matches = matchEntries(state, query);
+    const matches = rankMatches(state, query, matchEntries(state, query));
     if (state.paged) {
         renderPagedOptions(state, matches);
         return;
@@ -702,6 +722,24 @@ function insertFreshRows(state, fresh) {
     state.built = [...state.built, ...fresh].sort((a, b) => a.index - b.index);
 }
 
+/**
+ * Moves the rows that are shown into the order of `shown`. Only a ranked query (`rankMatches()`) makes that order differ
+ * from the order of the rows, so most renders move nothing. A hidden row can stay anywhere.
+ */
+function placeShownRows(state, shown) {
+    let moved = false;
+    // From the end, so that a match that a query ranks up moves once, before the row that now follows it.
+    for (let position = shown.length - 2; position >= 0; position -= 1) {
+        const option = shown[position].option;
+        const next = shown[position + 1].option;
+        if (!(option.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+            next.before(option);
+            moved = true;
+        }
+    }
+    if (moved) pruneEmptyPages(state);
+}
+
 /** A list that keeps many hidden rows costs memory and style work, so the rows that were shown longest ago are removed. */
 function evictRetainedRows(state) {
     if (state.built.length <= RETAINED_ROWS_LIMIT) return;
@@ -731,7 +769,7 @@ function getPagedEmptyState(state, searched) {
  * The render of a list that is paged: the first `pageSize` matches, and a Show More row for the next batch. A row that
  * was built stays in the list, hidden when it is not shown, because adding or removing a node restyles the page and a
  * change of a class does not. Filtering and clearing the search therefore touch no node of the tree except for rows that
- * were never built.
+ * were never built and rows that a ranked query moves.
  */
 function renderPagedOptions(state, matches) {
     state.renderCount += 1;
@@ -763,6 +801,7 @@ function renderPagedOptions(state, matches) {
             setHidden(entry.option, !visible);
         }
     }
+    placeShownRows(state, shown);
     setHidden(more, !hasMore);
     const noMatch = shown.length === 0;
     const searched = state.items.length > 0;
@@ -1142,6 +1181,7 @@ export function mountPicker(host, options) {
  *     A disabled item cannot be chosen, except that a selected one in a `multiple` picker can be removed.
  *     An `icon` function is called once, when the row is first built, so a long list does not make an element per item up front.
  *     `searchText`, in lower case, is what a query is matched against instead of the label, subtitle and group.
+ *     With a query, the items whose label holds it come first, then the ones that match only through their subtitle.
  * @param {unknown} [options.selected=null]
  * @param {boolean} [options.multiple=false] Toggle values without closing or changing search focus.
  * @param {(value: unknown) => 'selected'|'excluded'|null} [options.getItemState=null]
