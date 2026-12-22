@@ -330,7 +330,9 @@ function normalizeExtrasOrder(extras) {
 
 /** Places dividers between non-empty sections and hides them once the row wraps. */
 function layoutExpandedRows(messages) {
-    // Separate DOM writes and geometry reads across the whole batch to avoid per-row reflows.
+    // Separate DOM writes and geometry reads across the whole batch to avoid per-row reflows. Read which actions show
+    // before the dividers are removed: a layout without them can put the actions beside the name and make the message
+    // shorter. At the bottom of #chat the browser then lowers scrollTop, and it stays lower when the dividers come back.
     const entries = [];
     for (const mes of messages) {
         if (!mes.isConnected) {
@@ -340,23 +342,25 @@ function layoutExpandedRows(messages) {
         if (!row || !isRowExpanded(mes)) {
             continue;
         }
-        row.querySelectorAll(`.${DIVIDER_CLASS}`).forEach(divider => divider.remove());
         const extras = row.querySelector(':scope > .extraMesButtons');
-        if (extras) {
-            normalizeExtrasOrder(extras);
-        }
-        entries.push({ row, extras, items: [] });
+        const shown = new Set([...(extras ? [...extras.children] : []), ...row.children]
+            .filter(element => element instanceof HTMLElement && !element.classList.contains(DIVIDER_CLASS) && element.getClientRects().length > 0));
+        entries.push({ row, extras, shown, items: [] });
     }
     if (!entries.length) {
         return;
     }
 
     for (const entry of entries) {
-        const { row, extras } = entry;
+        const { row, extras, shown } = entry;
+        row.querySelectorAll(`.${DIVIDER_CLASS}`).forEach(divider => divider.remove());
+        if (extras) {
+            normalizeExtrasOrder(extras);
+        }
         entry.items = [
             ...(extras ? [...extras.children] : []),
             ...[...row.children].filter(child => child !== extras),
-        ].filter(element => element instanceof HTMLElement && element.getClientRects().length > 0);
+        ].filter(element => shown.has(element));
     }
 
     for (const { row, items } of entries) {

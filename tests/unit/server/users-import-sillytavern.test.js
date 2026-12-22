@@ -123,8 +123,25 @@ async function contentsOnceEmpty(folder) {
     return fs.readdirSync(folder);
 }
 
+const IMPORT_LINE = /^(?:Importing a SillyTavern |SillyTavern import for ")/;
+const PROGRESS_LINE = / imported so far\.$/;
+
+function importLines() {
+    return console.info.mock.calls.map(([line]) => String(line)).filter(line => IMPORT_LINE.test(line));
+}
+
+// Progress lines depend on the speed of the machine, so these checks leave them out.
+function startAndEndLines() {
+    return importLines().filter(line => !PROGRESS_LINE.test(line));
+}
+
+function endLine(files) {
+    return new RegExp(`^SillyTavern import for "${DEFAULT_USER.handle}" finished: ${files} files in (?:under 1 s|\\d+ s|\\d+ min \\d+ s)\\.$`);
+}
+
 beforeEach(async () => {
     await harness.reset();
+    console.info.mockClear();
     fs.rmSync(sourceBase, { recursive: true, force: true, maxRetries: 5 });
     admin = await harness.loginAs(DEFAULT_USER);
 });
@@ -198,6 +215,25 @@ describe('POST /api/users/import-sillytavern/folder', () => {
 
         expect(reply).toEqual({ status: 400, body: { error: 'That SillyTavern path does not exist or is not a folder.' } });
         expect(readTargetJson('settings.json')).toEqual({ imported: false });
+    });
+
+    test('writes a start line and an end line with the number of copied files to the server console', async () => {
+        writeTree(sourceBase, {
+            'settings.json': '{"imported":true}',
+            'characters/Ada.png': 'card',
+            'chats/Ada/first.jsonl': '{}',
+            ...IMPORTED_METADATA,
+        });
+
+        const { status, body } = await readReply(await importFolder(sourceBase));
+
+        expect(status).toBe(200);
+        // The two metadata files merge into the files of the account, so they count as data sections and not as copied files.
+        expect(body.copiedEntries).toBe(5);
+        expect(startAndEndLines()).toEqual([
+            `Importing a SillyTavern folder for "${DEFAULT_USER.handle}". Keep SillyBunny running until the import finishes.`,
+            expect.stringMatching(endLine(3)),
+        ]);
     });
 });
 
@@ -316,6 +352,19 @@ describe('POST /api/users/import-sillytavern/extensions', () => {
 
         expect(reply).toEqual({ status: 400, body: { error: 'No third-party extensions folder was found in that SillyTavern account.' } });
     });
+
+    test('writes no import line to the server console', async () => {
+        writeTree(extensionRoot, {
+            'sample/manifest.json': JSON.stringify({ js: 'index.js' }),
+            'sample/index.js': 'export {};',
+        });
+
+        const { status } = await readReply(await syncExtensions(sourceBase));
+
+        expect(status).toBe(200);
+        expect(console.info).toHaveBeenCalledWith(expect.stringMatching(/^Synced third-party extension "sample"/));
+        expect(importLines()).toEqual([]);
+    });
 });
 
 describe('POST /api/users/import-sillytavern/zip', () => {
@@ -416,5 +465,32 @@ describe('POST /api/users/import-sillytavern/zip', () => {
         const reply = await readReply(await admin.post('/api/users/import-sillytavern/zip'));
 
         expect(reply).toEqual({ status: 400, body: { error: 'A SillyTavern backup ZIP is required.' } });
+    });
+
+    test('writes a start line and an end line with the number of imported files to the server console', async () => {
+        const response = await importZip({
+            'settings.json': '{"imported":true}',
+            'characters/Ada.png': 'card',
+            'chats/Ada/first.jsonl': '{}',
+            ...IMPORTED_METADATA,
+        });
+
+        const { status, body } = await readReply(response);
+
+        expect(status).toBe(200);
+        expect(body.importedFiles).toBe(5);
+        expect(startAndEndLines()).toEqual([
+            `Importing a SillyTavern backup ZIP for "${DEFAULT_USER.handle}". Keep SillyBunny running until the import finishes.`,
+            expect.stringMatching(endLine(5)),
+        ]);
+    });
+
+    test('writes no end line when the import fails', async () => {
+        const { status } = await readReply(await importZip({ 'notes.txt': 'not account data' }));
+
+        expect(status).toBe(400);
+        expect(importLines()).toEqual([
+            `Importing a SillyTavern backup ZIP for "${DEFAULT_USER.handle}". Keep SillyBunny running until the import finishes.`,
+        ]);
     });
 });
