@@ -101,7 +101,7 @@ import { applyEmojiFont } from './emoji/emoji-font.js';
 import { insertEmojiAtCaret } from './emoji/emoji-insert.js';
 import { hasNativeEmojiPicker, isEmojiShortcut } from './emoji/emoji-shortcut.js';
 
-const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=cfa73467a1';
+const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=b2665d6d69';
 const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=ef2bed58a4';
 const EDITOR_SHELL_STYLESHEET_ID = 'deferred-editor-shell-css';
 

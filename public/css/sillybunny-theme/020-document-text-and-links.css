@@ -94,10 +94,6 @@ a[href]:not([class], [role], [href^='#'], [href^='javascript:'])[aria-disabled='
 }
 
 .zoomed_avatar > .panelControlBar .dragClose {
-    /* The OSD ring of the Conversation toolbar (`.sb-conversation-message-actions`): a ring outside the button, in the theme's
-       focus colour, can match the picture around it. */
-    --sb-osd-focus-color: color-mix(in srgb, var(--sb-accent) 50%, white);
-    --sb-osd-focus-ring: inset 0 0 0 2px var(--sb-osd-focus-color);
     display: inline-flex;
     align-items: center;
     justify-content: center;
