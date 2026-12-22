@@ -2558,11 +2558,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/style.css` [`:root` variable swaps including `--sb-line-body`; checkbox rule block; `sb-chat-disclosure-in` keyframe with its two selectors] |
+| File | `public/style.css` [`:root` variable swaps including `--sb-line-body`; checkbox rule block; `sb-chat-disclosure-in` keyframe and the reasoning reveal that plays it] |
 | Area | Shell typography, status colors, controls, and chat disclosures. |
-| Divergence reason | The libadwaita shell needs root-level defaults that load before fork sheets: Adwaita Sans and Mono font stacks, libadwaita dark status colours, the 1.81 display step, libadwaita check buttons, the Body line height token and short reasoning and OOC disclosure reveals. |
+| Divergence reason | The libadwaita shell needs root-level defaults that load before fork sheets: Adwaita Sans and Mono font stacks, libadwaita dark status colours, the 1.81 display step, libadwaita check buttons, the Body line height token and a short reasoning disclosure reveal. |
 | Target seam | `public/css/sillybunny-theme.css` owns layer, radius, motion and light-tone tokens; `style.css` keeps only root defaults and base control styling. |
-| Adapter shape | Variable value swaps in `:root`, the checkbox rule block, and one `sb-chat-disclosure-in` keyframe with its two selectors. The status-colour and checkbox blocks carry inline `SillyBunny` comments. |
+| Adapter shape | Variable value swaps in `:root`, the checkbox rule block, and one `sb-chat-disclosure-in` keyframe with the reasoning reveal that plays it; theme part 150 plays it for OOC blocks. The status-colour, checkbox, reveal and keyframe blocks carry inline `SillyBunny` comments. |
 | Protecting tests | `tests/unit/settings/ui-motion-css-compliance.test.js`; `tests/unit/ci/mobile-css-budgets.test.js`; `tests/unit/server/frontend-assets.test.js`; `tests/unit/settings/body-line-height-token.test.js` (Body line height token and its readers); `tests/e2e/editors/field-height-body-line.e2e.js`. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Revert the variable values, checkbox block and disclosure keyframe. Persisted themes and user CSS are unaffected. |
