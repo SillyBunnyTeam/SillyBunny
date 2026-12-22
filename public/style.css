@@ -18,7 +18,7 @@
 @import url(css/backgrounds.css?v=13f0e89b9c);
 @import url(css/chat-backups.css?v=aabccdae8f);
 @import url(css/spacing-system.css?v=c5c6c073c6);
-@import url(css/streaming-display.css?v=1b8b250a81);
+@import url(css/streaming-display.css?v=f4c9876dc0);
 
 :root {
     /* SillyBunny: removed upstream interpolate-size: allow-keywords from :root to avoid whole-document keyword-interpolation invalidation. */

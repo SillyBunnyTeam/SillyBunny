@@ -96,9 +96,7 @@
 /* Window control buttons */
 .streaming-display-btn {
     width: var(--sb-control-min-height);
-    min-width: var(--sb-control-min-height);
     height: var(--sb-control-min-height);
-    min-height: var(--sb-control-min-height);
     border: none;
     border-radius: var(--sb-radius-control);
     background: transparent;
@@ -114,8 +112,7 @@
 }
 
 @media (hover: hover) {
-    .streaming-display-btn:hover,
-    .streaming-display-btn-close:hover {
+    .streaming-display-btn:hover {
         opacity: 1;
         background-color: var(--sb-flat-hover-bg);
     }
@@ -123,15 +120,6 @@
 
 .streaming-display-btn-stop {
     color: var(--color-danger);
-}
-
-@media (pointer: coarse) {
-    .streaming-display-btn {
-        width: 44px;
-        min-width: 44px;
-        height: 44px;
-        min-height: 44px;
-    }
 }
 
 /* Content container - collapsible for minimize */
