@@ -20,6 +20,9 @@ document.body.replaceChildren();
 const ALLOW_EMPTY = [
     'stop-strings',
     'start-reply-with',
+    // A profile without additional parameters has to remove the ones of the previous connection
+    'additional-parameters',
+    'prompt-post-processing',
     'request-image-resolution',
     'request-image-aspect-ratio',
     'custom-reasoning-param-name',
@@ -42,6 +45,7 @@ const CC_COMMANDS = [
     'api-url',
     'model',
     'service-tier',
+    'openrouter-providers',
     'proxy',
     'stop-strings',
     'start-reply-with',
@@ -63,6 +67,7 @@ const CC_COMMANDS = [
     'custom-exclude-body',
     'custom-include-headers',
     'prompt-post-processing',
+    'additional-parameters',
     'regex-preset',
 ];
 
@@ -121,7 +126,8 @@ describe('command classification', () => {
         expect(ALLOW_EMPTY).toEqual(LIVE_CM_TABLES.allowEmpty);
     });
     test('every CC and TC id is classified as a connection field or an expected override', () => {
-        const runtimeIds = new Set([...LIVE_CM_TABLES.ccCommands, ...LIVE_CM_TABLES.tcCommands]);
+        // The atomic Custom connection of #6101 is a profile field without a command of its own.
+        const runtimeIds = new Set([...LIVE_CM_TABLES.ccCommands, ...LIVE_CM_TABLES.tcCommands, 'custom-connection']);
         expect(new Set(EXPECTED_OVERRIDES).size).toBe(18);
         expect(EXPECTED_OVERRIDES.filter(id => PROFILE_CONNECTION_COMMANDS.has(id))).toEqual([]);
         expect([...runtimeIds].sort()).toEqual([...PROFILE_CONNECTION_COMMANDS, ...EXPECTED_OVERRIDES].sort());
@@ -171,7 +177,7 @@ describe('command classification', () => {
         });
     });
     test('the connection field set is pinned in brief order', () => {
-        expect([...PROFILE_CONNECTION_COMMANDS]).toEqual(['api', 'api-url', 'model', 'secret-id', 'proxy', 'service-tier', 'custom-endpoint-profile', 'custom-include-body', 'custom-exclude-body', 'custom-include-headers', 'prompt-post-processing', 'custom-reasoning-preset', 'custom-reasoning-param-format', 'custom-reasoning-param-name', 'custom-reasoning-enabled-value', 'custom-reasoning-disabled-value']);
+        expect([...PROFILE_CONNECTION_COMMANDS]).toEqual(['custom-connection', 'additional-parameters', 'openrouter-providers', 'api', 'api-url', 'model', 'secret-id', 'proxy', 'service-tier', 'custom-endpoint-profile', 'custom-include-body', 'custom-exclude-body', 'custom-include-headers', 'prompt-post-processing', 'custom-reasoning-preset', 'custom-reasoning-param-format', 'custom-reasoning-param-name', 'custom-reasoning-enabled-value', 'custom-reasoning-disabled-value']);
     });
     test('FANCY_NAMES labels are unique and the snapshot labels moved out', () => {
         const labels = Object.values(LIVE_CM_TABLES.fancyNames);

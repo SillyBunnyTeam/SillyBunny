@@ -1,6 +1,6 @@
 # Lists, row handlers and editors
 
-**Read this when you change:** `public/scripts/sillybunny-editor/object-navigation.js`, `public/scripts/sillybunny-editor/navigation.js`, `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/list-rows.js`, `public/scripts/sillybunny-editor/list-focus.js`, `public/scripts/sillybunny-editor/selection-mode.js`, `public/scripts/sillybunny-character-list.js`, `public/scripts/sillybunny-editor/list-search.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-character-editor.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-tag-manager.js`, `public/scripts/sillybunny-folder-manager.js`, `tests/support/helpers/parity/`.
+**Read this when you change:** `public/scripts/sillybunny-editor/object-navigation.js`, `public/scripts/sillybunny-editor/navigation.js`, `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/list-rows.js`, `public/scripts/sillybunny-editor/list-focus.js`, `public/scripts/sillybunny-editor/list-show-more.js`, `public/scripts/sillybunny-editor/selection-mode.js`, `public/scripts/sillybunny-character-list.js`, `public/scripts/sillybunny-editor/list-search.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-character-editor.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-world-info-entry.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-tag-manager.js`, `public/scripts/sillybunny-folder-manager.js`, `tests/support/helpers/parity/`.
 
 ## Row-background click handlers
 
@@ -115,3 +115,15 @@
 - **Rule:** A `keydown` handler that moves focus by rows (`bindListFocus()`, `attachSortableKeys()`, a windowed list) does not return on `shiftKey`. A handler that takes the key in the capture phase sits inside the `root` of the mode, where the mode reads the key first.
 - **Why:** Selection mode reads a range from the `focusin` that the move causes, so a guard or an earlier handler that hides the key leaves the range out.
 - **Guard:** `tests/e2e/lists/selection-mode-modifiers.e2e.js` (Persona, World Info, and the windowed lists of World Info and Characters), `tests/unit/lists/sillybunny-list-focus.test.js`, `tests/unit/lists/sillybunny-sortable-keys.test.js`
+
+## Show More and the Tab stop of `bindListFocus()`
+
+- **Rule:** A list whose Show More draws the new rows within its click focuses the first added row itself: a capture click listener on the Show More element notes `detail === 0`, then `focusRow()` (`createBatchedList()`). A row that is a native button carries a `tabindex` attribute.
+- **Why:** The observer records the new rows between the two click listeners, so its own growth focus never fires, and `bindListFocus()` moves only `tabindex` attributes.
+- **Guard:** `tests/e2e/extensions/tts-voices-dialog.e2e.js`
+
+## A field set again after a save
+
+- **Rule:** A field whose `setValue()` runs after each save, Cancel or reload keeps its rows when the value is unchanged. A rebuild reopens the open items and puts the focus back on the same control by item key, as `createCharacterFilter()` in `public/scripts/sillybunny-world-info-entry.js` does.
+- **Why:** `restoreSnapshot()` sets every field after a save, and a rebuild closes the open items and drops the focus to the page.
+- **Guard:** partial: `tests/unit/editors/sillybunny-world-info-entry.test.js`, `tests/e2e/editors/world-info-editor.e2e.js` (Ctrl+S and Save); a field of another editor has no test.

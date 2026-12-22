@@ -1148,31 +1148,10 @@ describe('external media import (#952)', () => {
                 import_external_media: 'true',
             });
 
-            // Card name '..' sanitizes to empty, so getPngName falls back to 'character'
-            expect(answer).toEqual({ status: 200, body: { file_name: 'character' } });
-            // 127.0.0.1 was rejected before fetch; redirect hop to 127.0.0.1 was rejected before following
-            expect(fetchMock.mock.calls.map(call => call[0]).sort()).toEqual([
-                'https://files.catbox.moe/disguised-html.png',
-                'https://files.catbox.moe/disguised-svg.png',
-                'https://files.catbox.moe/missing.png',
-                'https://files.catbox.moe/redirect-to-local.png',
-                'https://files.catbox.moe/valid.png',
-            ]);
-
-            const expectedValid = `/user/images/character/valid-${hash16(PNG_SCENE)}.png`;
-            const saved = readStoredCard('character');
-            expect(saved.first_mes).toBe([
-                '![local](http://127.0.0.1/private.png)',
-                '![redir](https://files.catbox.moe/redirect-to-local.png)',
-                '![html](https://files.catbox.moe/disguised-html.png)',
-                '![svg](https://files.catbox.moe/disguised-svg.png)',
-                '![missing](https://files.catbox.moe/missing.png)',
-                `![valid](${expectedValid})`,
-            ].join('\n'));
-            expect(fs.readdirSync(path.join(directories.userImages, 'character')).sort()).toEqual([
-                '.external-media.json',
-                `valid-${hash16(PNG_SCENE)}.png`,
-            ]);
+            expect(answer).toEqual({ status: 400, body: 'Bad Request' });
+            expect(fetchMock).not.toHaveBeenCalled();
+            expect(() => readStoredCard('character')).toThrow();
+            expect(fs.existsSync(path.join(directories.userImages, 'character'))).toBe(false);
         });
 
         test('requestWithNodeHttp enforces getUntrustedRequestAgent() and does not follow redirects', async () => {

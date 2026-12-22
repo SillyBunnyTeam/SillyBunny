@@ -8,11 +8,9 @@ import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
 import { SlashCommandEnumValue, enumTypes } from '../../slash-commands/SlashCommandEnumValue.js';
 import { enumIcons } from '../../slash-commands/SlashCommandCommonEnumsProvider.js';
-import { POPUP_TYPE, callGenericPopup } from '../../popup.js';
 import { applyLocale, t } from '/scripts/i18n.js';
 import { registerExtensionCapability } from '../../sillybunny-conversation/extension-capabilities.js';
-// SillyBunny: voice previews use shared action rows while preserving upstream TTS controls and IDs.
-import { createButtonRow, createPrefGroup, releaseRowIds } from '../../sillybunny-editor/rows.js';
+import { adoptTtsProviderSettings } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: providers that build their settings in code get the page's groups and rows.
 
 // SillyBunny: lazy dynamic-import registry so startup only loads the active TTS provider instead of all 28 modules.
 const builtinTtsProviderLoaders = Object.freeze({
@@ -25,6 +23,7 @@ const builtinTtsProviderLoaders = Object.freeze({
     Edge: () => import('./edge.js').then(m => m.EdgeTtsProvider),
     ElevenLabs: () => import('./elevenlabs.js').then(m => m.ElevenLabsTtsProvider),
     'Electron Hub': () => import('./electronhub.js').then(m => m.ElectronHubTtsProvider),
+    'Fish Audio': () => import('./fish-audio.js').then(m => m.FishAudioTtsProvider),
     'Google Translate': () => import('./google-translate.js').then(m => m.GoogleTranslateTtsProvider),
     'Google Gemini TTS': () => import('./google-native.js').then(m => m.GoogleNativeTtsProvider),
     GSVI: () => import('./gsvi.js').then(m => m.GSVITtsProvider),
@@ -42,6 +41,7 @@ const builtinTtsProviderLoaders = Object.freeze({
     System: () => import('./system.js').then(m => m.SystemTtsProvider),
     'TTS WebUI': () => import('./tts-webui.js').then(m => m.TtsWebuiProvider),
     VITS: () => import('./vits.js').then(m => m.VITSTtsProvider),
+    VoxSherpa: () => import('./voxsherpa.js').then(m => m.VoxSherpaTtsProvider),
     XTTSv2: () => import('./xtts.js').then(m => m.XTTSTtsProvider),
     Volcengine: () => import('./volcengine.js').then(m => m.VolcengineTtsProvider),
 });
@@ -196,9 +196,13 @@ export function registerTtsProvider(name, provider) {
     ttsProviders[name] = provider;
     console.info(`Registered TTS provider: ${name}`);
     $('#tts_provider').append($('<option />').val(name).text(name));
+    if (extension_settings.tts.currentProvider === name) {
+        $('#tts_provider').val(name);
+    }
 
     // Load if it was previously selected
     if (extension_settings.tts.currentProvider === name) {
+        // SillyBunny: Provider registration must not wait on the lazy load queue.
         void loadTtsProvider(name).catch(error => console.error(error));
     }
 }
@@ -254,11 +258,45 @@ const ttsProviders = new Proxy({}, {
         return undefined;
     },
 });
+
+/**
+ * Removes a TTS provider that was added with registerTtsProvider, e.g. when its extension is disabled.
+ * @param {string} name Name of the TTS provider to remove.
+ */
+export function unregisterTtsProvider(name) {
+    if (!Object.hasOwn(resolvedTtsProviders, name) || Object.hasOwn(builtinTtsProviderLoaders, name)) {
+        return;
+    }
+    delete resolvedTtsProviders[name];
+    $('#tts_provider option').filter((_, option) => $(option).val() === name).remove();
+    console.info(`Unregistered TTS provider: ${name}`);
+
+    // Stop using the provider, but keep it selected in the settings: it is loaded again if it comes back.
+    if (ttsProviderName === name) {
+        if (typeof ttsProvider?.dispose === 'function') {
+            ttsProvider.dispose();
+        }
+        showProviderUnavailable(name);
+    }
+}
+
+/**
+ * Leaves the TTS extension without an active provider and says so in the status line.
+ * @param {string} name Name of the provider that is not available
+ */
+function showProviderUnavailable(name) {
+    ttsProvider = undefined;
+    ttsProviderName = undefined;
+    $('#tts_provider_settings').html('');
+    setTtsStatus(t`TTS provider "${name}" is not available. It is added by an extension that is not loaded.`, false);
+}
+
 let ttsProvider;
 let ttsProviderName;
 
 
 async function onNarrateOneMessage() {
+    // SillyBunny: A second press cancels both queued and playing narration.
     if (isTtsProcessing()) {
         resetTtsPlayback();
         resetNarrateButtonIcon();
@@ -639,68 +677,29 @@ globalThis.tts_preview = function (id) {
     }
 };
 
-function cleanupVoicePreviewContent(content) {
-    content.querySelectorAll('audio').forEach(audio => {
-        audio.pause();
-        audio.currentTime = 0;
-        audio.removeAttribute('src');
-        audio.load?.();
-    });
-    releaseRowIds(content);
-}
+// SillyBunny: a press while the voices load would fetch them again and open a second window over the first.
+let ttsVoicesLoading = false;
 
 async function onTtsVoicesClick() {
-    let voiceIds = [];
-    let error = null;
-
+    if (ttsVoicesLoading) return;
+    ttsVoicesLoading = true;
     try {
-        voiceIds = await ttsProvider.fetchTtsVoiceObjects();
-    } catch {
-        error = t`Could not load voices list. Check your API key.`;
-    }
+        let voiceIds = [];
+        let error = null;
 
-    const content = document.createElement('div');
-    content.className = 'sb-dialog-rows';
-    if (error) {
-        content.textContent = error;
-    } else {
-        const rows = voiceIds.map((voice, index) => {
-            const row = createButtonRow({
-                label: voice.name || voice.voice_id || String(index + 1),
-                icon: 'play',
-                start: true, // SillyBunny: a voice is one choice of the list, so its name starts the row.
-                field: `tts-voice-${index}`,
-                onActivate: () => globalThis.tts_preview?.(voice.voice_id),
-            });
-            row.row.classList.add('voice_preview');
-            const label = row.row.querySelector('.ds-row-label');
-            const language = document.createElement('span');
-            language.className = 'voice_lang';
-            language.textContent = voice.lang || '';
-            const name = document.createElement('b');
-            name.className = 'voice_name';
-            name.textContent = voice.name || voice.voice_id || '';
-            label.replaceChildren(language, name);
-            if (voice.preview_url) {
-                const audio = document.createElement('audio');
-                audio.id = voice.voice_id;
-                audio.src = voice.preview_url;
-                audio.dataset.disabled = String(voice.preview_url == false);
-                audio.hidden = true;
-                row.row.append(audio);
-            }
-            return row;
-        });
-        content.append(createPrefGroup({ field: 'tts-voices', rows }).section);
+        try {
+            voiceIds = await ttsProvider.fetchTtsVoiceObjects();
+        } catch {
+            error = t`Could not load voices list. Check your API key.`;
+        }
+
+        // SillyBunny: a searchable voice window that builds its rows in batches, so a provider with thousands of voices opens at
+        // once. It loads on first use, and it replaces upstream's popup.js import.
+        const { openTtsVoicesDialog } = await import('../../sillybunny-editor/adapters/tts-voices-dialog.js');
+        openTtsVoicesDialog({ voices: voiceIds ?? [], error, onPreview: id => globalThis.tts_preview?.(id) });
+    } finally {
+        ttsVoicesLoading = false;
     }
-    // SillyBunny: keep preview audio from playing after the voice Dialog closes.
-    void callGenericPopup(content, POPUP_TYPE.TEXT, '', {
-        tier: 'dialog',
-        // SillyBunny: capitalisation by DESIGN.md
-        title: t`Available Voices`,
-        allowVerticalScrolling: true,
-        onClose: () => cleanupVoicePreviewContent(content),
-    });
 }
 
 function updateUiAudioPlayState() {
@@ -831,9 +830,11 @@ const ttsJobQueue = [];
 /** @type {TtsMessage|null} */
 let currentTtsJob = null; // Null if nothing is currently being processed
 
-// SillyBunny: longest time processTtsQueue() keeps a job queued for an in-flight voice map init.
-const VOICE_MAP_HOLD_TIMEOUT = 10000;
+// SillyBunny: Many worker ticks can see the same pending voice map.
 const voiceMapWakeupAttachedPromises = new WeakSet();
+// SillyBunny: set when the voice map initialization that held the queue failed, so the held jobs are dropped
+// instead of being spoken with the previous chat's voices (upstream lets their voice lookup throw).
+let heldJobsVoiceMapFailed = false;
 
 function scheduleTtsQueueWakeup() {
     // SimpleMutex releases isBusy inside a `finally`; a microtask can run before
@@ -1009,26 +1010,25 @@ async function processTtsQueue() {
         return;
     }
 
-    // SillyBunny: keep a job whose speaker has no voice yet in the queue while a voice map init runs. moduleWorker() awaits
-    // this function under a SimpleMutex, so awaiting the init here would stop processAudioJobQueue(), and a chat switch
-    // during the wait would narrate the old chat's job in the new chat.
-    const nextJob = ttsJobQueue[0];
+    // SillyBunny: the previous chat can have the same speakers. Leave every job queued
+    // without holding the worker mutex that also drives audio playback.
     const pendingVoiceMapInit = requestVoiceMapInitialization.pending();
-    if (nextJob && pendingVoiceMapInit && !hasVoiceMapForSpeaker(nextJob.name)) {
-        const now = Date.now();
-        if (typeof nextJob._voiceMapWaitStartedAt !== 'number') {
-            nextJob._voiceMapWaitStartedAt = now;
+    if (pendingVoiceMapInit) {
+        if (!voiceMapWakeupAttachedPromises.has(pendingVoiceMapInit)) {
+            voiceMapWakeupAttachedPromises.add(pendingVoiceMapInit);
+            pendingVoiceMapInit.then(
+                () => { heldJobsVoiceMapFailed = false; },
+                () => { heldJobsVoiceMapFailed = true; },
+            ).finally(scheduleTtsQueueWakeup);
         }
-        if (now - nextJob._voiceMapWaitStartedAt < VOICE_MAP_HOLD_TIMEOUT) {
-            if (!voiceMapWakeupAttachedPromises.has(pendingVoiceMapInit)) {
-                voiceMapWakeupAttachedPromises.add(pendingVoiceMapInit);
-                pendingVoiceMapInit.catch(() => {}).finally(() => {
-                    scheduleTtsQueueWakeup();
-                });
-            }
-            return;
-        }
-        console.warn(`TTS: voice map initialisation exceeded ${VOICE_MAP_HOLD_TIMEOUT}ms; proceeding with narration`);
+        return;
+    }
+
+    if (heldJobsVoiceMapFailed) {
+        heldJobsVoiceMapFailed = false;
+        const dropped = ttsJobQueue.splice(0, ttsJobQueue.length);
+        console.warn(`TTS: dropped ${dropped.length} queued job(s) because the voice map failed to load.`);
+        return;
     }
 
     console.debug('New message found, running TTS');
@@ -1043,6 +1043,7 @@ async function processTtsQueue() {
         console.log(`TTS (${segmentType}): ${segmentText}`);
 
         try {
+            // SillyBunny: The queue holds jobs before dequeue so the audio worker never awaits voice initialization.
             let voiceMapKey = char;
 
             // If multi-voice is enabled, modify the voice map key based on segment type
@@ -1277,7 +1278,7 @@ async function playFullConversation() {
     resetTtsPlayback();
 
     if (!extension_settings.tts.enabled) {
-        return toastr.warning('TTS is disabled. Please enable it in the extension settings.');
+        return toastr.warning(t`TTS is disabled. Please enable it in the extension settings.`);
     }
 
     const context = getContext();
@@ -1289,7 +1290,7 @@ async function playFullConversation() {
     });
 
     if (ttsJobQueue.length === 0) {
-        return toastr.info('No messages to narrate.');
+        return toastr.info(t`No messages to narrate.`);
     }
 }
 
@@ -1358,6 +1359,9 @@ function setTtsStatus(status, success) {
 }
 
 function onRefreshClick() {
+    if (!ttsProvider) {
+        return;
+    }
     Promise.all([
         ttsProvider.onRefreshClick(),
         // updateVoiceMap()
@@ -1481,6 +1485,7 @@ function updateRegexPatternWarning() {
 // TTS Provider //
 //##############//
 
+// SillyBunny: only the load queue can publish a lazily resolved provider.
 async function loadTtsProviderInternal(provider) {
     //Clear the current config and add new config
     $('#tts_provider_settings').html('');
@@ -1491,13 +1496,22 @@ async function loadTtsProviderInternal(provider) {
 
     const Provider = await resolveTtsProviderClass(provider);
     if (typeof Provider !== 'function') {
-        throw new Error(`TTS provider ${provider} is unavailable.`);
+        showProviderUnavailable(provider);
+        return;
     }
 
     const nextProvider = new Provider();
+    setTtsStatus('', true);
 
     // Init provider settings
     $('#tts_provider_settings').append(nextProvider.settingsHtml);
+    // SillyBunny: before the provider loads its settings, so the settings normaliser meets the groups and not the raw form. A
+    // layout that throws must not stop the load, or the previous provider would keep speaking under this one's form.
+    try {
+        adoptTtsProviderSettings(document.getElementById('tts_provider_settings'));
+    } catch (error) {
+        console.error('Could not lay out the TTS provider settings', error);
+    }
     if (!(provider in extension_settings.tts)) {
         console.warn(`Provider ${provider} not in Extension Settings, initiatilizing provider in settings`);
         extension_settings.tts[provider] = {};
@@ -1939,6 +1953,7 @@ class VoiceMapEntry {
  * @param {boolean} unrestricted - If true, will include all characters in voiceMapEntries, even if they are not in the current chat.
  * @returns {Promise} A promise that resolves when the initialization is complete.
  */
+// SillyBunny: Conversation can request voices for speakers outside the current chat.
 export function initVoiceMap(unrestricted = false, speakers = []) {
     return requestVoiceMapInitialization(unrestricted, speakers);
 }
@@ -1956,8 +1971,14 @@ async function initVoiceMapInternal(unrestricted, speakers, provider, providerNa
         throw new Error(`TTS provider ${providerName || ''} did not initialize.`);
     }
 
+    // No provider is loaded, e.g. its extension is missing. The status line already says so.
+    if (!ttsProvider) {
+        return;
+    }
+
     // Keep errors inside extension UI rather than toastr. Toastr errors for TTS are annoying.
     try {
+        // SillyBunny: A provider switch can race this asynchronous refresh.
         await provider.checkReady();
     } catch (error) {
         const message = `TTS Provider not ready. ${error}`;
@@ -1984,7 +2005,7 @@ async function initVoiceMapInternal(unrestricted, speakers, provider, providerNa
     try {
         voiceIdsFromProvider = await provider.fetchTtsVoiceObjects();
     } catch (error) {
-        toastr.error('TTS Provider failed to return voice ids.');
+        toastr.error(t`TTS Provider failed to return voice ids.`);
         throw error;
     }
     if (!Array.isArray(voiceIdsFromProvider)) {

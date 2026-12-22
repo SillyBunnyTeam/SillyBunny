@@ -24,6 +24,7 @@ scripts/RossAscends-mods.js
 scripts/a11y.js
 scripts/action-loader-slashcommands.js
 scripts/action-loader.js
+scripts/actions.js
 scripts/audio-player.js
 scripts/authors-note.js
 scripts/auto-fix-markdown.js
@@ -76,6 +77,8 @@ scripts/chats.js
 scripts/constants.js
 scripts/conversation-commit-plan.js
 scripts/csrf-token-refresh.js
+scripts/custom-connection.js
+scripts/custom-providers.js
 scripts/custom-request.js
 scripts/data-maid.js
 scripts/deferred-module.js
@@ -309,6 +312,7 @@ scripts/preset-manager.js
 scripts/preset-select-touch-guard.js
 scripts/prompt-manager-lifecycle/index.js
 scripts/prompt-token-counts.js
+scripts/provider-requests.js
 scripts/quick-context-size-enhancer.js
 scripts/reasoning-token-accounting.js
 scripts/reasoning.js
@@ -540,6 +544,7 @@ scripts/viewport-coordinator.js
 scripts/welcome-screen.js
 scripts/world-info-batch-helpers.js
 scripts/world-info-character-book.js
+scripts/world-info-character-filter.js
 scripts/world-info-scan-chat.js
 scripts/world-info-scan-core.js
 scripts/world-info.js

@@ -20,6 +20,8 @@ const LIST_METADATA_KEY = 'chat_backgrounds';
 let folderIndex = { folders: [], imageFolderMap: {} };
 /** @type {{render: () => void, setQuery: (value: string) => void, setIndex: (index: object) => void, filesRemoved: (files: string[]) => void}|null} */
 let galleryHost = null;
+/** @type {string|null} CSS url() of the background currently shown */
+let shownBackgroundUrl = null;
 
 // A single transparent PNG pixel used as a placeholder for errored backgrounds
 const PNG_PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -28,6 +30,7 @@ const PLACEHOLDER_IMAGE = `url('data:image/png;base64,${PNG_PIXEL}')`;
 
 const THUMBNAIL_COLUMNS_MIN = 2;
 const THUMBNAIL_COLUMNS_MAX = 8;
+// SillyBunny: on a phone width the zoom stops at three columns, so that each thumbnail stays large enough to tap.
 const THUMBNAIL_COLUMNS_MAX_MOBILE = 3;
 const THUMBNAIL_COLUMNS_DEFAULT_DESKTOP = 5;
 const THUMBNAIL_COLUMNS_DEFAULT_MOBILE = 3;
@@ -456,7 +459,7 @@ export function loadBackgroundSettings(settings) {
  */
 async function forceSetBackground(backgroundInfo) {
     saveBackgroundMetadata(backgroundInfo.url);
-    $('#bg1').css('background-image', backgroundInfo.url);
+    showBackgroundImage(backgroundInfo.url);
 
     const list = chat_metadata[LIST_METADATA_KEY] || [];
     const bg = backgroundInfo.path;
@@ -468,10 +471,22 @@ async function forceSetBackground(backgroundInfo) {
     highlightLockedBackground();
 }
 
+/**
+ * Shows a background image and tells listeners when the visible background changes.
+ * @param {string} url CSS `url()` value of the background
+ */
+function showBackgroundImage(url) {
+    $('#bg1').css('background-image', url);
+    if (url !== shownBackgroundUrl) {
+        shownBackgroundUrl = url;
+        eventSource.emit(event_types.BACKGROUND_CHANGED, url);
+    }
+}
+
 async function onChatChanged() {
     const lockedUrl = chat_metadata[BG_METADATA_KEY];
 
-    $('#bg1').css('background-image', lockedUrl || background_settings.url);
+    showBackgroundImage(lockedUrl || background_settings.url);
 
     renderChatBackgrounds();
     highlightLockedBackground();
@@ -522,7 +537,7 @@ function onLockBackgroundClick(event = null) {
  */
 function lockBackgroundUrl(urlToLock) {
     saveBackgroundMetadata(urlToLock);
-    $('#bg1').css('background-image', urlToLock);
+    showBackgroundImage(urlToLock);
 
     // Update UI states to reflect the new lock.
     highlightLockedBackground();
@@ -538,7 +553,7 @@ function onUnlockBackgroundClick(_event = null) {
     removeBackgroundMetadata();
 
     // Revert the view to the current global background.
-    $('#bg1').css('background-image', background_settings.url);
+    showBackgroundImage(background_settings.url);
 
     // Update UI states to reflect the removal of the lock.
     highlightLockedBackground();
@@ -582,7 +597,7 @@ function applyBackgroundChoice({ bgFile, isCustom, backgroundCssUrl, bypassGloba
     if ((isChatBackgroundLocked() || isCustom) && !bypassGlobalLock) {
         // If a background is locked, update the locked background directly
         saveBackgroundMetadata(backgroundCssUrl);
-        $('#bg1').css('background-image', backgroundCssUrl);
+        showBackgroundImage(backgroundCssUrl);
     } else {
         // Otherwise, update the global background setting
         setBackground(bgFile, backgroundCssUrl);
@@ -604,7 +619,7 @@ async function onCopyToSystemBackgroundClick(e) {
     const bgFile = await fetch(bgNames.oldBg);
 
     if (!bgFile.ok) {
-        toastr.warning('Failed to copy background');
+        toastr.warning(t`Failed to copy background`);
         return;
     }
 
@@ -739,7 +754,7 @@ async function renameBackgroundFile(bgNames) {
         await getBackgrounds();
         highlightNewBackground(bgNames.newBg);
     } else {
-        toastr.warning('Failed to rename background');
+        toastr.warning(t`Failed to rename background`);
     }
 }
 
@@ -911,7 +926,7 @@ async function autoBackgroundCommand() {
         .map(img => ({ element: { click: () => selectSystemBackground(img.filename) }, text: getFriendlyBackgroundTitle(img.filename).trim() }))
         .filter(x => x.text.length > 0);
     if (options.length == 0) {
-        toastr.warning('No backgrounds to choose from. Please upload some images to the "backgrounds" folder.');
+        toastr.warning(t`No backgrounds to choose from. Please upload some images to the "backgrounds" folder.`);
         return '';
     }
 
@@ -930,7 +945,7 @@ async function autoBackgroundCommand() {
             }
         }
 
-        toastr.warning('No match found. Please try again.');
+        toastr.warning(t`No match found. Please try again.`);
         return '';
     }
 
@@ -1257,7 +1272,7 @@ async function resolveImageUrl(bg, isCustom, isAnimated = null) {
 async function setBackground(bg, url) {
     // Only change the visual background if one is not locked for the current chat.
     if (!isChatBackgroundLocked()) {
-        $('#bg1').css('background-image', url);
+        showBackgroundImage(url);
     }
     background_settings.name = bg;
     background_settings.url = url;

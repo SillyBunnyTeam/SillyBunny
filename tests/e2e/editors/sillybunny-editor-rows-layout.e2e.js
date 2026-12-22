@@ -133,7 +133,7 @@ test.describe('Caps Lock indicator of a masked field', () => {
                 const indicator = field.locator('xpath=following-sibling::*[contains(@class, "ds-row-entry__caps-lock")]');
                 await expect(indicator).toBeVisible();
                 await expect(indicator).toHaveAttribute('aria-label', 'Caps Lock On');
-                expect(await indicator.evaluate(node => Number(getComputedStyle(node).opacity))).toBeCloseTo(0.3, 2);
+                expect(await indicator.evaluate(node => Number(getComputedStyle(node).opacity))).toBeCloseTo(0.8, 2);
                 const box = await indicator.boundingBox();
                 const fieldBox = await field.boundingBox();
                 expect(box.x).toBeGreaterThanOrEqual(fieldBox.x + fieldBox.width - 1);

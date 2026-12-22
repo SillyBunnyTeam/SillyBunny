@@ -35,11 +35,14 @@
 
 .sb-search-entry:focus-within {
     border-color: var(--sb-entry-focus-border);
-    box-shadow: var(--sb-entry-focus-ring);
+    box-shadow: none;
+    outline: var(--sb-entry-focus-ring);
+    outline-offset: -2px;
 }
 
 .sb-search-entry[data-variant='bar']:focus-within {
     border-color: transparent;
+    outline: none;
     box-shadow: var(--sb-focus-ring-inset);
 }
 
@@ -85,6 +88,7 @@
 
 .sb-search-entry > input.sb-search-entry__input[type='search']:is(:focus, :focus-visible):not([disabled]):not([readonly]) {
     border-color: transparent;
+    outline: none;
     background: transparent;
     box-shadow: none;
 }

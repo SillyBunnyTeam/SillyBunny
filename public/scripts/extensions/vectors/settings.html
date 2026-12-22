@@ -228,7 +228,6 @@
                     <input type="number" id="vectors_query" class="text_pole" min="1" max="99" />
                 </div>
                 <div class="flex-container flex1 flexFlowColumn" title="Cut-off score for relevance. Helps to filter out irrelevant data.">
-                    <!-- SillyBunny: the label named the query field, so the score field had no label of its own. -->
                     <label for="vectors_score_threshold">
                         <small data-i18n="Score threshold">Score threshold</small>
                     </label>
@@ -379,6 +378,10 @@
                     <textarea id="vectors_file_template_db" class="margin0 text_pole textarea_compact" rows="3" placeholder="Use &lcub;&lcub;text&rcub;&rcub; macro to specify the position of retrieved text."></textarea>
                     <label for="vectors_file_position_db" data-i18n="Injection Position">Injection Position</label>
                     <div class="radio_group">
+                        <label>
+                            <input type="radio" name="vectors_file_position_db" value="-1" />
+                            <span data-i18n="None">None</span>
+                        </label>
                         <label>
                             <input type="radio" name="vectors_file_position_db" value="2" />
                             <span data-i18n="Before Main Prompt / Story String">Before Main Prompt / Story String</span>
