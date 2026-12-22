@@ -42,6 +42,7 @@ import { adoptComposerMenus, adoptLegacyPopup, FOCUSABLE_SELECTOR } from './sill
 import { openAlert } from './sillybunny-editor/dialog.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
+import { isVisibleFocusTarget } from './sillybunny-editor/selection-mode.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry, focusForTyping, isCoarseTouchDevice, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
 import {
@@ -6552,7 +6553,7 @@ async function revealSearchMatch(shellKey, match) {
  */
 function focusFirstControlOf(panel, tabId) {
     for (const control of panel.querySelectorAll(FOCUSABLE_SELECTOR)) {
-        if (control instanceof HTMLElement && control.getClientRects().length > 0 && getComputedStyle(control).visibility === 'visible' && !shouldSkipAutoFocus(control)) {
+        if (isVisibleFocusTarget(control) && !shouldSkipAutoFocus(control)) {
             control.focus({ preventScroll: true });
             return;
         }

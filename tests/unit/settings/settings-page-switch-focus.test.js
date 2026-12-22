@@ -1,9 +1,12 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
-import { describe, expect, test } from '@jest/globals';
+import { describe, expect, jest, test } from '@jest/globals';
 import vm from 'node:vm';
 import { FOCUSABLE_SELECTOR } from '../../../public/scripts/sillybunny-editor/sheet-gestures.js';
 import { loadDeclarations } from '../../support/util/load-declarations.js';
+
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings[0], translate: value => value }));
+const { isVisibleFocusTarget } = await import('../../../public/scripts/sillybunny-editor/selection-mode.js');
 
 /**
  * The page that a control inside the old page opens: `focusFirstControlOf()` of sillybunny-tabs.js, run against a settings page
@@ -17,11 +20,12 @@ function setup({ touchWithoutKeyboard = false } = {}) {
         </nav>
         <button id="sb-settings-close">Close Settings</button>
         <div id="panel"></div>`;
+    document.body.getClientRects = () => [{ width: 1440, height: 900 }];
     const context = vm.createContext({
         document,
         HTMLElement,
-        getComputedStyle: element => window.getComputedStyle(element),
         FOCUSABLE_SELECTOR,
+        isVisibleFocusTarget,
         shouldSkipAutoFocus: element => touchWithoutKeyboard && element.matches('textarea, input:not([type]), input[type="text"]'),
     });
     loadDeclarations(context, 'scripts/sillybunny-tabs.js', ['restoreSettingsFocus', 'focusFirstControlOf']);
