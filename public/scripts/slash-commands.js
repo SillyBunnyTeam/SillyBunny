@@ -81,6 +81,7 @@ import { findGroupMemberId, groups, is_group_generating, openGroupById, regenera
 import { chat_completion_sources, isCustomConnectionTransition, MINIMAX_ENDPOINT, oai_settings, POLLINATIONS_ENDPOINT, promptManager, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT, getAdditionalParameters, setAdditionalParameters } from './openai.js';
 import { LINKAPI_ENDPOINT } from './linkapi-utils.js'; // SillyBunny: validate LinkAPI region values in /api-url.
 import { getInputOptionsFromSelect } from './sillybunny-model-options.js'; // SillyBunny: /model suggestions for inputs that list their models in a select.
+import { isStatusCheckDue } from './sillybunny-connection-state.js'; // SillyBunny: a connection profile connects after its own commands.
 import { user_avatar } from './personas.js';
 import { addEphemeralStoppingString, chat_styles, context_presets, flushEphemeralStoppingStrings, playMessageSound, power_user } from './power-user.js';
 import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from './textgen-settings.js';
@@ -326,7 +327,8 @@ export function initDefaultSlashCommands() {
             const toast = quiet ? jQuery() : toastr.info(t`API set to ${text}, trying to connect..`);
 
             try {
-                if (connectionRequired) {
+                // SillyBunny: a held check starts after this command returns, so there is no connection to wait for.
+                if (connectionRequired && !isStatusCheckDue()) {
                     await waitUntilCondition(() => online_status !== 'no_connection', 5000, 100);
                 }
                 console.log('Connection successful');
