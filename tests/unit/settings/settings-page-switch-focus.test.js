@@ -7,11 +7,14 @@ import { loadDeclarations } from '../../support/util/load-declarations.js';
 
 /**
  * The page that a control inside the old page opens: `focusFirstControlOf()` of sillybunny-tabs.js, run against a settings page
- * with a sidebar tab and a Close button. jsdom lays nothing out, so a control counts as shown only when the test gives it a box.
+ * with two sidebar tabs and a Close button. jsdom lays nothing out, so a control counts as shown only when the test gives it a box.
  */
 function setup({ touchWithoutKeyboard = false } = {}) {
     document.body.innerHTML = `
-        <nav id="sidebar"><button class="sb-settings-tab" aria-selected="true">Connections</button></nav>
+        <nav id="sidebar">
+            <button class="sb-settings-tab" data-sb-settings-tab="sampling" aria-selected="true">Sampling</button>
+            <button class="sb-settings-tab" data-sb-settings-tab="connections" aria-selected="false">Connections</button>
+        </nav>
         <button id="sb-settings-close">Close Settings</button>
         <div id="panel"></div>`;
     const context = vm.createContext({
@@ -38,7 +41,7 @@ describe('focus after a control opens another settings page', () => {
         control(panel, '<input type="file">', { shown: false });
         const row = control(panel, '<button>Connection Profile</button>');
         control(panel, '<button>Second</button>');
-        focusFirstControlOf(panel);
+        focusFirstControlOf(panel, 'connections');
         expect(document.activeElement).toBe(row);
     });
 
@@ -46,7 +49,7 @@ describe('focus after a control opens another settings page', () => {
         const { focusFirstControlOf, panel } = setup();
         control(panel, '<button style="visibility: hidden">Held</button>');
         const next = control(panel, '<button>Shown</button>');
-        focusFirstControlOf(panel);
+        focusFirstControlOf(panel, 'connections');
         expect(document.activeElement).toBe(next);
     });
 
@@ -54,7 +57,7 @@ describe('focus after a control opens another settings page', () => {
         const { focusFirstControlOf, panel } = setup({ touchWithoutKeyboard: true });
         control(panel, '<input type="text" aria-label="Search">');
         const button = control(panel, '<button>Profile</button>');
-        focusFirstControlOf(panel);
+        focusFirstControlOf(panel, 'connections');
         expect(document.activeElement).toBe(button);
     });
 
@@ -62,18 +65,18 @@ describe('focus after a control opens another settings page', () => {
         const { focusFirstControlOf, panel } = setup();
         const entry = control(panel, '<input type="text" aria-label="Search">');
         control(panel, '<button>Profile</button>');
-        focusFirstControlOf(panel);
+        focusFirstControlOf(panel, 'connections');
         expect(document.activeElement).toBe(entry);
     });
 
-    test('keeps the focus in the settings page when the new page shows no control yet', () => {
+    test('keeps the focus in the settings page on the tab of the new page when that page shows no control yet', () => {
         const { focusFirstControlOf, panel } = setup();
         control(panel, '<button>Not laid out</button>', { shown: false });
-        focusFirstControlOf(panel);
-        expect(document.activeElement).toBe(document.querySelector('.sb-settings-tab'));
+        focusFirstControlOf(panel, 'connections');
+        expect(document.activeElement).toBe(document.querySelector('[data-sb-settings-tab="connections"]'));
 
         document.getElementById('sidebar').setAttribute('inert', '');
-        focusFirstControlOf(panel);
+        focusFirstControlOf(panel, 'connections');
         expect(document.activeElement).toBe(document.getElementById('sb-settings-close'));
     });
 });

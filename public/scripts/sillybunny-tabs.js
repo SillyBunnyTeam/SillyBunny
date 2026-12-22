@@ -6550,18 +6550,21 @@ async function revealSearchMatch(shellKey, match) {
 }
 
 /**
- * Focuses the first control of `panel` that is shown, or the settings page's own focus target when it has none yet. A page that is
- * still being built is hidden, and a text entry would open the on-screen keyboard of a touch device.
+ * Focuses the first control of `panel` that is shown, or the sidebar tab of its page when it has none yet. A page that is still
+ * being built is hidden, and a text entry would open the on-screen keyboard of a touch device.
  * @param {HTMLElement} panel
+ * @param {string} tabId The page of `panel`. The sidebar marks its tab selected only after `setActiveTab()` has run.
  */
-function focusFirstControlOf(panel) {
+function focusFirstControlOf(panel, tabId) {
     for (const control of panel.querySelectorAll(FOCUSABLE_SELECTOR)) {
         if (control instanceof HTMLElement && control.getClientRects().length > 0 && getComputedStyle(control).visibility === 'visible' && !shouldSkipAutoFocus(control)) {
             control.focus({ preventScroll: true });
             return;
         }
     }
-    restoreSettingsFocus();
+    const tab = [...document.querySelectorAll('.sb-settings-tab')].find(node => node instanceof HTMLElement && node.dataset.sbSettingsTab === tabId);
+    if (tab instanceof HTMLElement && !tab.closest('[inert]')) tab.focus({ preventScroll: true });
+    else restoreSettingsFocus();
 }
 
 function setActiveTab(shellKey, tabId) {
@@ -6616,7 +6619,7 @@ function setActiveTab(shellKey, tabId) {
         queueMobileShellActivationRefresh();
         // A focus left in the page that has just been hidden falls to the document, where Escape no longer reaches the settings page.
         if (previousTab?.panel.contains(previousFocus) && !activeTab.panel.contains(previousFocus)) {
-            focusFirstControlOf(activeTab.panel);
+            focusFirstControlOf(activeTab.panel, tabId);
         }
     }
 }
