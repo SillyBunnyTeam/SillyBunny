@@ -239,8 +239,8 @@ describe('public/script.js chat integrity, save queue, and navigation', () => {
         });
 
         const first = runtime.script.saveChatConditional();
-        for (let i = 0; i < 30 && !releaseFirst; i++) {
-            await Promise.resolve();
+        for (let i = 0; i < 100 && !releaseFirst; i++) {
+            await new Promise(resolve => setTimeout(resolve, 5));
         }
         runtime.script.chat[0].mes = 'updated while slow save runs';
         const second = runtime.script.saveChatConditional();
@@ -250,6 +250,86 @@ describe('public/script.js chat integrity, save queue, and navigation', () => {
 
         expect(runtime.saveBodies()).toHaveLength(2);
         expect(runtime.saveBodies()[1].chat[1].mes).toBe('updated while slow save runs');
+    });
+
+    test('a hung save does not block the next save after the hard timeout', async () => {
+        let saveCount = 0;
+        const firstSignal = { current: null };
+        const runtime = await createIntegrityScriptRuntime({
+            fetchImpl: jest.fn(async (url, init) => {
+                if (String(url) === '/api/chats/save') {
+                    saveCount++;
+                    if (saveCount === 1) {
+                        firstSignal.current = init.signal;
+                        // A request that never settles, not even on abort.
+                        return await new Promise(() => {});
+                    }
+                    return { ok: true, status: 200, json: async () => ({ integrity: `int-${saveCount}` }), text: async () => '' };
+                }
+                return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+            }),
+        });
+        jest.useFakeTimers();
+
+        try {
+            const timedOutSave = runtime.script.saveChatConditional();
+            await jest.advanceTimersByTimeAsync(100);
+            expect(runtime.saveBodies()).toHaveLength(1);
+
+            runtime.script.chat[0].mes = 'written after the hung save';
+            const nextSave = runtime.script.saveChat();
+            await jest.advanceTimersByTimeAsync(1_000);
+            expect(runtime.saveBodies()).toHaveLength(1);
+
+            await jest.advanceTimersByTimeAsync(60_000);
+            await expect(timedOutSave).resolves.toBe(false);
+            expect(firstSignal.current.aborted).toBe(true);
+            await expect(nextSave).resolves.toBe(true);
+            expect(runtime.saveBodies()).toHaveLength(2);
+            expect(runtime.saveBodies()[1].chat[1].mes).toBe('written after the hung save');
+            expect(runtime.script.isChatSaving).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test('a late response of an abandoned save does not overwrite the integrity of a newer save', async () => {
+        let saveCount = 0;
+        let releaseFirst = null;
+        const runtime = await createIntegrityScriptRuntime({
+            fetchImpl: jest.fn(async (url) => {
+                if (String(url) === '/api/chats/save') {
+                    saveCount++;
+                    if (saveCount === 1) {
+                        // The response arrives only after the queue abandoned the save, and ignores the abort.
+                        await new Promise(resolve => { releaseFirst = resolve; });
+                        return { ok: true, status: 200, json: async () => ({ integrity: 'stale-integrity' }), text: async () => '' };
+                    }
+                    return { ok: true, status: 200, json: async () => ({ integrity: `fresh-${saveCount}` }), text: async () => '' };
+                }
+                return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+            }),
+        });
+        jest.useFakeTimers();
+
+        try {
+            const abandoned = runtime.script.saveChat();
+            await jest.advanceTimersByTimeAsync(100);
+            const newer = runtime.script.saveChat();
+            await jest.advanceTimersByTimeAsync(60_000);
+            await expect(newer).resolves.toBe(true);
+            expect(runtime.script.chat_metadata.integrity).toBe('fresh-2');
+
+            releaseFirst();
+            await expect(abandoned).resolves.toBe(false);
+            expect(runtime.script.chat_metadata.integrity).toBe('fresh-2');
+
+            await expect(runtime.script.saveChat()).resolves.toBe(true);
+            const bodies = runtime.saveBodies();
+            expect(bodies.map(body => body.chat[0].chat_metadata.integrity)).toEqual(['initial-integrity', 'initial-integrity', 'fresh-2']);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     test('navigation flushes pending saves and awaits in-flight solo and group queues instead of refusing', async () => {
@@ -298,4 +378,61 @@ describe('public/script.js chat integrity, save queue, and navigation', () => {
         expect(navDone).toBe(true);
         expect(String(runtime.script.this_chid)).toBe('1');
     });
+
+    for (const [failure, answer] of [
+        ['the request fails', () => ({ ok: false, status: 500, json: async () => ({}), text: async () => '' })],
+        ['the data cannot be shown', () => ({ ok: true, status: 200, json: async () => [{ chat_metadata: {} }, null], text: async () => '' })],
+    ]) {
+        test(`a failed open when ${failure} returns false, closes the chat, and saves nothing over its file`, async () => {
+            const fetchMock = jest.fn(async (url) => {
+                const target = String(url);
+                if (target === '/api/chats/get') return answer();
+                if (target === '/api/chats/save') {
+                    return { ok: true, status: 200, json: async () => ({ integrity: 'saved' }), text: async () => '' };
+                }
+                return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+            });
+            const loaded = await importScriptModule({
+                fetch: fetchMock,
+                keepReal: ['scripts/chat-save-guard.js', 'scripts/chat-backup-sequence.js'],
+            });
+            activeRuntime = loaded;
+            // Start-up runs before the characters exist, so that it opens no chat of its own.
+            await loaded.runReady();
+            loaded.$('#main_api').val('openai').trigger('change');
+            const runtime = loaded;
+            runtime.script.characters.push(
+                { name: 'Bunny', avatar: 'bunny.png', chat: 'active-chat', first_mes: 'Hello', data: { extensions: {} } },
+                { name: 'Fox', avatar: 'fox.png', chat: 'fox-chat', first_mes: 'Hi', data: { extensions: {} } },
+            );
+            runtime.script.setCharacterId(0);
+            runtime.script.setCharacterName('Bunny');
+            runtime.script.setOnlineStatus('connected');
+            const saveBodies = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/chats/save');
+            const sendOpenAIRequest = runtime.mocks['scripts/openai.js'].sendOpenAIRequest;
+            const settled = Symbol('not settled');
+
+            const opening = runtime.script.selectCharacterById(1, { switchMenu: false });
+            await expect(Promise.race([opening, new Promise(resolve => setTimeout(resolve, 1000, settled))])).resolves.toBe(false);
+
+            expect(runtime.script.this_chid).toBeUndefined();
+            expect(runtime.script.getCurrentChatId()).toBeUndefined();
+            expect(runtime.script.chat).toEqual([]);
+            expect(runtime.script.isChatLoading).toBe(true);
+            expect(runtime.script.chatLoadFailed).toBe(false);
+            expect(runtime.toastr.error).toHaveBeenCalledWith('Could not load chat data. Try reloading the page.');
+            expect(runtime.mocks['scripts/itemized-prompts.js'].saveItemizedPrompts.mock.calls.map(([chatId]) => chatId)).not.toContain(runtime.script.characters[1].chat);
+
+            await expect(runtime.script.saveChat()).resolves.toBe(false);
+            await expect(Promise.race([runtime.script.saveChatConditional(), new Promise(resolve => setTimeout(resolve, 1000, settled))])).resolves.not.toBe(settled);
+            // A generation after the close has no character and no chat file, so nothing of it reaches the file that failed to load.
+            runtime.$('#send_textarea').val('Lost message');
+            await runtime.script.Generate('normal');
+            expect(sendOpenAIRequest).toHaveBeenCalledTimes(1);
+            expect(runtime.script.this_chid).toBeUndefined();
+            expect(runtime.script.getCurrentChatId()).toBeUndefined();
+            await runtime.script.saveChatConditional();
+            expect(saveBodies()).toEqual([]);
+        });
+    }
 });

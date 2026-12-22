@@ -135,13 +135,6 @@ export function markScriptedProfileSwitch(options) {
 }
 
 /**
- * Clears a scripted mark that no listener consumed.
- */
-export function clearProfileSwitchOrigin() {
-    switchOrigin = null;
-}
-
-/**
  * Whether a value is a non-null object.
  * @param {unknown} value Value
  * @returns {value is Record<string, any>} True for objects

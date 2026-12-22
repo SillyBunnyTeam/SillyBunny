@@ -5,7 +5,10 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/adapte
     adoptQuickReplyRow: () => {},
     adoptQuickReplySetLink: () => {},
     adoptQuickReplySetPicker: () => {},
+    quickReplyTransferOptions: () => ({ onClose() {} }),
 }));
+
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (strings, ...values) => String.raw({ raw: strings }, ...values) }));
 
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     getRequestHeaders: jest.fn(() => ({})),
@@ -44,6 +47,7 @@ await jest.unstable_mockModule('../../../public/scripts/extensions/quick-reply/s
 
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({
     debounceAsync: fn => fn,
+    escapeHtml: value => value,
     getSortableDelay: jest.fn(() => 0),
 }));
 

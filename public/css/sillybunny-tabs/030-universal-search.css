@@ -42,7 +42,7 @@
     height: auto !important;
 }
 
-.sb-universal-search-field input:focus {
+:is(.sb-universal-search-field, .sb-bottom-chat-search-field) input:focus:not([disabled]):not([readonly]) {
     outline: none;
 }
 

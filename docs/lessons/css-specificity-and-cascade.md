@@ -115,3 +115,9 @@
 - **Rule:** Put a rule in the part of its concept, numbered after the rules it must beat. Before you move a rule to another part, compare the computed styles of the surfaces it styles.
 - **Why:** The parts join in number order, and a rule of equal specificity wins by coming later, so a moved rule can win or lose against a rule it tied with.
 - **Guard:** partial: `tests/unit/ci/compose-stylesheets.test.js` (the join keeps the order); no test compares computed styles.
+
+## An upstream `<small>` that becomes shell text
+
+- **Rule:** When an adapter gives an upstream `<small>` a shell text class or puts it inside a row caption, also reset its `opacity` to 1, and in a caption set `color: inherit`.
+- **Why:** `style.css` draws every `small` in the body colour at 0.7 opacity, so the text is dimmed twice and falls under 4.5:1 in most themes.
+- **Guard:** partial: `tests/unit/settings/adopted-small-text-contrast.test.js` (the provider note and help captions of Connections and the Fish Audio notes only)

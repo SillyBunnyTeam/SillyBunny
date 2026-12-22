@@ -3,10 +3,6 @@ export function getNonSystemMessageDepth(messages, messageId) {
         return undefined;
     }
 
-    if (messages[messageId]?.is_system) {
-        return undefined;
-    }
-
     let depth = 0;
 
     for (let index = messages.length - 1; index > messageId; index--) {

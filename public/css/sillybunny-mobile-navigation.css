@@ -339,7 +339,7 @@ html[data-sb-mobile-ui] .sb-dialog.sb-bottom-chat-sheet .sb-bottom-chat-sheet-ac
 
 html[data-sb-mobile-ui] .sb-dialog.sb-bottom-chat-sheet .sb-bottom-chat-sheet-actions .sb-bottom-chat-btn:has(> .fa-trash):not(#sb-specificity) {
     grid-column: 1 / -1;
-    color: var(--sb-color-danger);
+    color: var(--sb-color-danger-text);
     border-color: color-mix(in srgb, var(--sb-color-danger) 32%, transparent);
 }
 

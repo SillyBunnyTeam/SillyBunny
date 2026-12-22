@@ -15,8 +15,9 @@ const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-whitelisted-private-'));
 const configPath = path.join(tempRoot, 'config.yaml');
-// The shipped config lists localhost in whitelistImportDomains and leaves the private request filter off.
+// This suite whitelists localhost and keeps the private request filter off.
 fs.writeFileSync(configPath, fs.readFileSync(path.join(repoRoot, 'default', 'config.yaml'), 'utf8'));
+process.env.SILLYTAVERN_WHITELISTIMPORTDOMAINS = JSON.stringify(['localhost']);
 setConfigFilePath(configPath);
 
 const { fetchUntrustedUrl } = await import('../../../src/provider-url-validation.js');

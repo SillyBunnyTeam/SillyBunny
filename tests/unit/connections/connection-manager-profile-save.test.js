@@ -22,6 +22,7 @@ await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({
 }));
 await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: s => s.join('') }));
 await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({
+    isCustomConnectionTransition: jest.fn(() => false),
     chat_completion_sources: { CUSTOM: 'custom' },
     custom_endpoint_presets: [],
     oai_settings: {},
@@ -100,6 +101,30 @@ describe('connection manager profile save behaviour', () => {
         }
     });
 
+    test('a command that returns a plain value, as /proxy and /service-tier do, lets the profile finish loading', async () => {
+        const profile = { id: 'p1', name: 'Plain Values', mode: 'cc', api: 'openai', preset: 'Default', model: 'gpt-4o', proxy: 'None', 'service-tier': 'auto', exclude: [] };
+        const { eventSource, commandLog } = await importConnectionManagerModule({
+            extension_settings: { connectionManager: { selectedProfile: '', profiles: [profile], folders: [], favorites: [] } },
+            commands: { api: async (_args, value) => value, preset: async (_args, value) => value, model: async (_args, value) => value },
+            syncCommands: { proxy: (_args, value) => value, 'service-tier': (_args, value) => value },
+        });
+        const loaded = [];
+        eventSource.on('connection_profile_loaded', name => loaded.push(name));
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const select = document.getElementById('connection_profiles');
+            select.value = 'p1';
+            select.dispatchEvent(new Event('change'));
+            await settle();
+
+            expect(commandLog.map(entry => entry.command)).toContain('service-tier');
+            expect(loaded).toEqual(['Plain Values']);
+            expect(errorSpy).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ message: expect.stringMatching(/Could not apply profile setting/) }));
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
     test('clears stale api-url, secret-id and custom-endpoint-profile when updating to a provider without values', async () => {
         const profile = {
             id: 'p1',
@@ -164,6 +189,17 @@ describe('connection manager profile save behaviour', () => {
             selected_custom_endpoint_preset: { name: 'My Endpoint', secretId: '  preset-secret-42  ' },
             commands: {
                 'secret-id': secretCommandSpy,
+            },
+            // The first Update completes the profile, so the second one records #6101's atomic snapshot, whose key is the live Custom key.
+            openai: {
+                captureCurrentCustomConnection: jest.fn(() => ({
+                    version: 1,
+                    settings: { custom_url: 'https://custom.example/v1', custom_model: 'custom-model', custom_include_headers: '', custom_include_body: '', custom_exclude_body: '', custom_prompt_post_processing: '' },
+                    provider: null,
+                    models: { mode: 'discover', suggestions: [] },
+                    auth: { mode: 'bearer', required: false },
+                    credential: { mode: 'legacy-custom', id: 'fallback-active-secret' },
+                })),
             },
             commandValues: {
                 api: 'custom',
@@ -289,6 +325,8 @@ describe('connection manager profile save behaviour', () => {
                     favorites: [],
                 },
             },
+            // Update records the Custom YAML only while Custom (or KoboldCpp) is the live source, which /api reports here.
+            oai_settings: { chat_completion_source: 'custom' },
             commandValues: {
                 api: 'custom',
                 'custom-include-body': '',
@@ -449,17 +487,18 @@ describe('connection manager profile save behaviour', () => {
             },
         });
 
+        // #6101: each apply first reads the live API ('api:'), so a failed apply can switch back to it.
         const select = document.getElementById('connection_profiles');
         select.value = 'p-ok';
         select.dispatchEvent(new Event('change'));
         await settle();
-        expect(order).toEqual(['begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:big-200k', 'end:ok']);
+        expect(order).toEqual(['api:', 'begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:big-200k', 'end:ok']);
 
         order.length = 0;
         select.value = 'p-fail';
         select.dispatchEvent(new Event('change'));
         await settle();
-        expect(order).toEqual(['begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:missing', 'end:fallback']);
+        expect(order).toEqual(['api:', 'begin', 'api:openrouter', 'preset:Long', 'api:openrouter', 'model:missing', 'end:fallback']);
     });
 
     test('releases unbound preset deferral synchronously on abort before a superseding profile runs', async () => {
@@ -532,5 +571,47 @@ describe('connection manager profile save behaviour', () => {
         await settle();
         expect(depth).toBe(0);
         expect(events.filter(e => e.startsWith('end:'))).toHaveLength(2);
+    });
+
+    test('a Custom profile from before Custom providers takes the URL and key of its endpoint profile when a Manual connection is active', async () => {
+        const liveUrl = 'http://127.0.0.1:5000/v1';
+        const endpointUrl = 'http://127.0.0.1:6000/v1';
+        const profile = { id: 'legacy', name: 'Legacy', mode: 'cc', api: 'custom', 'secret-id': 'remote-id', 'custom-endpoint-profile': 'Remote', exclude: ['api-url'], 'api-url': liveUrl };
+        const { mocks } = await importConnectionManagerModule({
+            oai_settings: {
+                chat_completion_source: 'custom',
+                custom_url: liveUrl,
+                custom_model: 'live-model',
+                custom_include_headers: '',
+                custom_include_body: '',
+                custom_exclude_body: '',
+                custom_prompt_post_processing: '',
+                custom_provider_state: {
+                    version: 1,
+                    active: { provider: null, models: { mode: 'discover', suggestions: [] }, auth: { mode: 'bearer', required: false }, credential: { mode: 'legacy-custom', id: 'live-id' } },
+                    manual: null,
+                    drafts: {},
+                },
+            },
+            extension_settings: { connectionManager: { selectedProfile: '', profiles: [profile], folders: [], favorites: [] } },
+            commands: { api: async (_args, value) => value || 'custom' },
+            openai: {
+                beginCustomConnectionTransition: jest.fn(() => () => {}),
+                custom_endpoint_presets: [
+                    { name: 'None', url: '', key: '', model: '', secretId: '' },
+                    { name: 'Remote', url: endpointUrl, key: '', model: 'remote-model', secretId: 'remote-id' },
+                ],
+            },
+        });
+
+        const select = document.getElementById('connection_profiles');
+        select.value = 'legacy';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+
+        expect(mocks.openai.restoreCustomConnection).toHaveBeenCalledTimes(1);
+        const restored = mocks.openai.restoreCustomConnection.mock.calls[0][0];
+        expect(restored.settings).toMatchObject({ custom_url: endpointUrl, custom_model: 'remote-model' });
+        expect(restored.credential).toEqual({ mode: 'legacy-custom', id: 'remote-id' });
     });
 });

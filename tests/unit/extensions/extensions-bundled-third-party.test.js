@@ -4,6 +4,7 @@ jest.unstable_mockModule('../../../src/util.js', () => ({
     color: { yellow: text => text },
     getConfigValue: jest.fn((_, fallback) => fallback),
     isValidUrl: jest.fn(() => true),
+    resolveFileInDirectory: jest.fn(),
 }));
 
 const { isBundledThirdPartyExtension, rejectBundledThirdPartyExtension } = await import('../../../src/endpoints/extensions.js');

@@ -28,15 +28,31 @@ async function expectOneWindowScroller(popup, { textareaOwnsScroll = false } = {
     }, textareaOwnsScroll)).toBe(true);
 }
 
+function entryRowLayoutIsValid(layout) {
+    return Boolean(layout && layout.titleClearOfValue && (!layout.floating || (layout.titleInsideRow && layout.valueInsideRow)));
+}
+
 async function expectTrailingEntryRows(root) {
-    expect(await root.locator('.ds-row-entry').evaluateAll(rows => rows.every(row => {
+    const layouts = await root.locator('.ds-row-entry').evaluateAll(rows => rows.map(row => {
         const label = row.querySelector('.ds-row-label');
         const control = row.querySelector('input, textarea');
-        if (!label || !control) return false;
+        if (!label || !control) return null;
+        const rowRect = row.getBoundingClientRect();
         const labelRect = label.getBoundingClientRect();
         const controlRect = control.getBoundingClientRect();
-        return controlRect.left >= labelRect.right - 1 || controlRect.top >= labelRect.bottom - 1;
-    }))).toBe(true);
+        if (row.classList.contains('ds-row-entry--floating')) {
+            const valueTop = controlRect.top + Number.parseFloat(getComputedStyle(control).paddingTop);
+            return {
+                floating: true,
+                titleInsideRow: labelRect.top >= rowRect.top - 1 && labelRect.bottom <= rowRect.bottom + 1,
+                valueInsideRow: valueTop >= rowRect.top - 1 && controlRect.bottom <= rowRect.bottom + 1,
+                titleClearOfValue: labelRect.bottom <= valueTop + 1,
+            };
+        }
+        return { floating: false, titleClearOfValue: controlRect.left >= labelRect.right - 1 || controlRect.top >= labelRect.bottom - 1 };
+    }));
+    expect(layouts.every(entryRowLayoutIsValid)).toBe(true);
+    return layouts;
 }
 
 async function expectNoTrailingColonInRowTitles(root) {
@@ -497,7 +513,10 @@ inEngines(() => {
             await popup.locator('#custom_reasoning_disabled_value').fill('disabled');
             await expect(popup.locator('#custom_include_body')).toHaveValue(CUSTOM_BODY_YAML);
             await expect(popup.locator('.ds-row--stacked')).toHaveCount(3);
-            await expectTrailingEntryRows(popup);
+            const layouts = await expectTrailingEntryRows(popup);
+            expect(layouts.filter(layout => layout.floating)).toHaveLength(3);
+            expect(entryRowLayoutIsValid({ floating: true, titleInsideRow: true, valueInsideRow: true, titleClearOfValue: false }),
+                'the floating-row check rejects a title overlapping its typed value').toBe(false);
             await expect(popup.locator('.popup-content')).toHaveCSS('overflow-y', 'auto');
             await popup.locator('.popup-content').evaluate(node => { node.scrollTop = node.scrollHeight; });
             await expect(popup.locator('#custom_reasoning_disabled_value')).toBeInViewport();

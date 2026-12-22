@@ -925,7 +925,7 @@ inEngines(() => {
                 await addSecretAndDismiss(page, manager, viewport, state, exit);
             }
             await expect.poll(() => rows.count()).toBe(SECRET_COUNT + 1);
-            expect(state.secrets.filter(request => request.endpoint === 'write')).toEqual([{ endpoint: 'write', key: 'api_key_openai', value: SECRET_SENTINEL, label: 'Added fixture' }]);
+            expect(state.secrets.filter(request => request.endpoint === 'write')).toEqual([{ endpoint: 'write', key: 'api_key_openai', value: SECRET_SENTINEL, label: 'Added fixture', activate: true }]);
             for (const exit of ['cancel', 'escape', 'save']) {
                 await renameSecretAndDismiss(page, manager, viewport, state, exit);
             }
