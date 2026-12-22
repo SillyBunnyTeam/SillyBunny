@@ -5589,14 +5589,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/css/streaming-display.css` [`streaming-display surface, status LED and controls`] |
+| File | `public/css/streaming-display.css` [`.streaming-display` surface, `.streaming-display-led` states, `.streaming-display-btn` rules] |
 | Area | Floating generation stream panel. |
 | Divergence reason | SillyBunny's floating panel is an opaque Popover layer with the shared overlay radius and shadow. Its status colours and flat controls follow the shell tokens. |
-| Target seam | `public/css/streaming-display.css` (surface presentation). |
-| Adapter shape | The panel keeps upstream generation, stop, minimize and close behaviour. CSS consumes layer, status, spacing, radius, shadow and flat-fill tokens. |
-| Protecting tests | `tests/unit/settings/streaming-display-surface.test.js` (Popover layer, radius and shadow; status lights without glows; hover fill only with a hover pointer; press fill). |
-| Validation | 2026-12-22: `streaming-display-surface`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; Chromium captures at 1440 and 390 px in both tones. |
-| Rollback path | Restore the marked token rules in `public/css/streaming-display.css`. Streaming state, generation requests and saved settings remain unchanged. |
+| Target seam | `none: permanent hook` (the panel's look is CSS of the upstream sheet); `public/css/sillybunny-theme/350-dialog-states-and-forced-colours.css` draws its edge under forced colours. |
+| Adapter shape | The panel keeps upstream generation, stop, minimize and close behaviour. `.streaming-display` takes the Popover layer, overlay radius and Popover Shadow and has no border, because the shadow's ring is its edge. The lights take `--color-warning`, `--color-success` and `--color-danger` with no glow. Buttons are flat, sized by `--sb-control-min-height`, with a hover fill only under `(hover: hover)` and a press fill; Stop keeps the body colour, so upstream's 10px size and orange hover stay out. Gaps and padding use the spacing scale. |
+| Protecting tests | `tests/unit/settings/streaming-display-surface.test.js` (Popover layer, radius and shadow; no border and the forced-colours edge; status lights without glows; hover fill only with a hover pointer; press fill); `tests/unit/settings/focus-contrast-css.test.js` (a ring surface without a border is in the forced-colours edge list). |
+| Validation | 2026-12-22: `streaming-display-surface`, `focus-contrast-css`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; Chromium captures at 1440 and 390 px in both tones. |
+| Rollback path | Restore upstream's tint, border, light colours, glows and button rules in `public/css/streaming-display.css`, and remove `.streaming-display` from the forced-colours edge list. Streaming state, generation requests and saved settings remain unchanged. |
 | Last reviewed | 2026-12-22, PR #1205 review fixes |
 | Owner | UI shell and streaming integrator. |
 
