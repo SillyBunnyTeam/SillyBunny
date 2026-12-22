@@ -5597,7 +5597,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/unit/settings/streaming-display-surface.test.js` (Popover layer, radius and shadow; status lights without glows; hover fill only with a hover pointer; press fill). |
 | Validation | 2026-12-22: `streaming-display-surface`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; Chromium captures at 1440 and 390 px in both tones. |
 | Rollback path | Restore the marked token rules in `public/css/streaming-display.css`. Streaming state, generation requests and saved settings remain unchanged. |
-| Last reviewed | 2026-12-21, RC2 v1-style audit. |
+| Last reviewed | 2026-12-22, PR #1205 review fixes |
 | Owner | UI shell and streaming integrator. |
 
 ## Review Checklist
