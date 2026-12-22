@@ -4234,6 +4234,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server runtime and security integrator. |
 
+### `src/config-init.js` - settings of a config from before SillyTavern 1.20
+
+| Field | Value |
+| --- | --- |
+| File | `src/config-init.js` [`getWhitelistToTrust()`; the `forwardedHeaders.trustedProxies` copy in `addMissingConfigValues()`; import of `filterValidIpPatterns()`] |
+| Area | Config upgrade: which proxies an existing install trusts. |
+| Divergence reason | Before SillyTavern 1.20, SillyBunny believed the forwarded headers of every whitelisted address. Upstream's new `forwardedHeaders.trustedProxies` defaults to loopback, so an install behind a proxy on another host would lose `requireHttps`, the `Secure` cookie flag and the client addresses of its rate limits. |
+| Target seam | `none: permanent hook` (the copy runs where upstream migrates keys, before the defaults fill the config). |
+| Adapter shape | `addMissingConfigValues()` copies the valid entries of the config's `whitelist`, or of `SILLYTAVERN_WHITELIST` when it is set, into `forwardedHeaders.trustedProxies` when neither the config nor `SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES` sets it, and lists the copy with the migrated keys. An empty config and a fresh install get the loopback default. `getWhitelistToTrust()` reads the list, and `filterValidIpPatterns()` from `src/express-common.js` drops invalid entries. |
+| Protecting tests | `tests/unit/server/config-init.test.js` (the copy, the variable, a list that is already set, a fresh install); `tests/unit/server/require-https-client-address.test.js` (a config from before SillyTavern 1.20). |
+| Validation | 2026-12-22: `config-init` and `require-https-client-address` unit tests, each new case also run against the code without the copy. |
+| Rollback path | Remove `getWhitelistToTrust()`, its import and the copy block. A config that it already changed keeps its `trustedProxies`; delete the key by hand to return to the loopback default. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
+| Owner | Server runtime and security integrator. |
+
 ### `public/script.js`, `public/scripts/extensions.js`, and `public/scripts/browser-fixes.js` - mobile 60 FPS drawer, menu-sheet, and viewport-reset fast paths
 
 | Field | Value |

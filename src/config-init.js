@@ -5,6 +5,8 @@ import color from 'chalk';
 import _ from 'lodash';
 import { serverDirectory } from './server-directory.js';
 import { keyToEnv, setConfigFilePath, stringToBool } from './util.js';
+// SillyBunny: the whitelist entries that an existing config trusted as proxies are checked before they are copied.
+import { filterValidIpPatterns } from './express-common.js';
 
 const keyMigrationMap = [
     {
@@ -146,6 +148,32 @@ function getAllKeys(obj, prefix = '') {
 }
 
 /**
+ * SillyBunny: gets the whitelist entries that a config from before SillyTavern 1.20 trusted as proxies.
+ * The environment variable wins over the file, as it does for `getConfigValue('whitelist')`.
+ * @param {any} config Parsed config.yaml
+ * @returns {string[]|null} Valid IP patterns, or null for a config without settings or without a whitelist
+ */
+function getWhitelistToTrust(config) {
+    if (!_.isPlainObject(config) || Object.keys(config).length === 0) {
+        return null;
+    }
+
+    let entries = _.get(config, 'whitelist');
+    const envValue = process.env[keyToEnv('whitelist')];
+    if (envValue) {
+        try {
+            entries = JSON.parse(envValue);
+        } catch {
+            entries = [];
+        }
+    }
+
+    return Array.isArray(entries)
+        ? filterValidIpPatterns(entries, (entry, message) => `Warning: Not copying the invalid whitelist entry ${entry} to forwardedHeaders.trustedProxies - ${message}`)
+        : null;
+}
+
+/**
  * Compares the current config.yaml with the default config.yaml and adds any missing values.
  * @param {string} configPath Path to config.yaml
  */
@@ -207,6 +235,20 @@ export function addMissingConfigValues(configPath) {
                     newValue,
                 });
             }
+        }
+
+        // SillyBunny: before SillyTavern 1.20, SillyBunny believed the forwarded headers of every whitelisted address. An existing
+        // config keeps those proxies, or a reverse proxy on another host loses requireHttps, the Secure cookie flag and the client
+        // address of rate limits. A fresh install gets the loopback default.
+        const trustedProxiesKey = 'forwardedHeaders.trustedProxies';
+        const whitelistToTrust = _.has(config, trustedProxiesKey) || process.env[keyToEnv(trustedProxiesKey)] ? null : getWhitelistToTrust(config);
+        if (whitelistToTrust) {
+            _.set(config, trustedProxiesKey, whitelistToTrust);
+            migratedKeys.push({
+                oldKey: 'whitelist',
+                newKey: trustedProxiesKey,
+                newValue: whitelistToTrust,
+            });
         }
 
         // Get all keys from the original config

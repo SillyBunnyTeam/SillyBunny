@@ -2306,7 +2306,6 @@
             "4e17374438f8": "const { router: caption } = await import('../../../src/endpoints/opena"
         },
         "tests/unit/server/config-init.test.js": {
-            "a45aa54a5a82": "import { fileURLToPath } from 'node:url';",
             "3e1c191043cf": "});"
         },
         "tests/unit/server/custom-auth.test.js": {
