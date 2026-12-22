@@ -29,8 +29,12 @@ test.describe('Original prompt macro', () => {
                 }
 
                 let messages;
-                eventSource.once(event_types.GENERATE_AFTER_DATA, data => { messages = data.prompt; });
-                await Generate('normal', {}, true);
+                // SillyBunny: the top bar counts the context with a dry run of its own, shortly after the start-up and after a chat change. That run can read the card before the overrides are set and still end first, so the cache scope tells this run's data apart.
+                const cacheScope = 'original-prompt-macro-test';
+                eventSource.on(event_types.GENERATE_AFTER_DATA, data => {
+                    if (data.cacheScope === cacheScope) messages = data.prompt;
+                });
+                await Generate('normal', { cacheScope }, true);
                 return messages.map(message => message.content);
             }, hasBasePrompt);
 
