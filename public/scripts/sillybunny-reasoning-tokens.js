@@ -3,11 +3,17 @@ function positiveCount(value) {
     return Number.isFinite(count) && count > 0 ? count : 0;
 }
 
+function setCountName(element, count) {
+    const name = `${count} Thought Tokens`;
+    element.setAttribute('aria-label', name);
+    element.title = name;
+}
+
 function makeCountElement(count) {
     const element = document.createElement('span');
     element.className = 'sb-reasoning-token-count';
     element.setAttribute('role', 'img');
-    element.setAttribute('aria-label', `${count} Thought Tokens`);
+    setCountName(element, count);
 
     const visibleCount = document.createElement('span');
     visibleCount.className = 'sb-reasoning-token-count__visible';
@@ -18,7 +24,7 @@ function makeCountElement(count) {
 }
 
 function updateCount(element, count) {
-    element.setAttribute('aria-label', `${count} Thought Tokens`);
+    setCountName(element, count);
     const visibleCount = element.querySelector('.sb-reasoning-token-count__visible');
     if (visibleCount) {
         visibleCount.textContent = `${count}t`;

@@ -38,6 +38,7 @@ describe('SillyBunny reasoning token display', () => {
         const count = messageElement.querySelector('.mesAvatarWrapper > .sb-reasoning-token-count');
         expect(count).not.toBeNull();
         expect(count.getAttribute('aria-label')).toBe('12345 Thought Tokens');
+        expect(count.getAttribute('title')).toBe('12345 Thought Tokens');
         expect(count.firstElementChild.className).toContain('fa-brain');
         expect(count.lastElementChild.textContent).toBe('12345t');
         expect(count.lastElementChild.getAttribute('aria-hidden')).toBe('true');
@@ -69,9 +70,11 @@ describe('SillyBunny reasoning token display', () => {
         const messageElement = mountMessage({ hasContent: true, reasoningState: 'thinking' });
         const message = { extra: { reasoning_tokens: 500 } };
 
+        updateReasoningTokenDisplay(messageElement, message);
         updateReasoningTokenDisplay(messageElement, message, 12345);
         const count = messageElement.querySelector('.mesAvatarWrapper > .sb-reasoning-token-count');
         expect(count.getAttribute('aria-label')).toBe('12345 Thought Tokens');
+        expect(count.getAttribute('title')).toBe('12345 Thought Tokens');
         expect(count.querySelector('.sb-reasoning-token-count__visible').textContent).toBe('12345t');
     });
 });
