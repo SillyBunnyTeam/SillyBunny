@@ -11,6 +11,7 @@ const SECRET_NAMES = {
     FALAI: 'api_key_falai',
     AIMLAPI: 'api_key_aimlapi',
     ZAI: 'api_key_zai',
+    CUSTOM_OPENAI_SD: 'api_key_custom_openai_sd',
 };
 const API_KEY = 'provider-secret-key';
 const actualUtil = await import('../../../src/util.js');
@@ -191,6 +192,49 @@ describe('Image URLs that a provider returns are downloaded through the image do
             expect(response.headers.get('content-type')).toContain('text/plain');
             const requested = fetchMock.mock.calls.map(call => String(call[0]));
             expect(requested.filter(url => url.includes('127.0.0.1:8000'))).toEqual([]);
+        });
+    });
+
+    // Custom keeps plain HTTP links, as upstream does, so it does not use the image download helper.
+    describe('Custom OpenAI-compatible', () => {
+        const customBody = { url: 'http://127.0.0.1:5001/v1', prompt: 'a rabbit', model: 'image-model' };
+        const bytes = Buffer.from([7, 8, 9]);
+
+        /**
+         * Builds an image answer that a plain arrayBuffer() read could take too.
+         * @param {object} [overrides] Fields that replace the defaults
+         * @returns {object} Response
+         */
+        function customImageResponse(overrides = {}) {
+            return imageResponse(bytes, { arrayBuffer: async () => Uint8Array.from(bytes).buffer, ...overrides });
+        }
+
+        test('downloads an image link to another host through the strict agent without the API key', async () => {
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ data: [{ url: 'http://cdn.example.com/out.png' }] }))
+                .mockResolvedValueOnce(customImageResponse());
+
+            const response = await post('/custom-openai/generate', customBody);
+
+            expect(response.status).toBe(200);
+            expect(await response.json()).toEqual({ format: 'png', data: 'BwgJ' });
+            expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe(`Bearer ${API_KEY}`);
+            expectStrictDownload(fetchMock.mock.calls[1], 'http://cdn.example.com/out.png');
+        });
+
+        test('refuses an image from another host that is larger than 25 MiB', async () => {
+            const contentLength = String(25 * 1024 * 1024 + 1);
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse({ data: [{ url: 'https://cdn.example.com/out.png' }] }))
+                .mockResolvedValueOnce(customImageResponse({ headers: { get: (/** @type {string} */ name) => name.toLowerCase() === 'content-length' ? contentLength : null } }));
+            const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+            try {
+                const response = await post('/custom-openai/generate', customBody);
+                expect(response.status).toBe(500);
+            } finally {
+                consoleError.mockRestore();
+            }
         });
     });
 

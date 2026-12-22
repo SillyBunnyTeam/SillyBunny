@@ -3075,24 +3075,25 @@ router.post('/chats', validateAvatarUrlMiddleware, async function (request, resp
  */
 export function getPngName(file, directories) {
     // SillyBunny: sanitise on every platform, so that a caller that skips sanitising still gets a single file name.
-    file = sanitizeFileName(file);
-    if (!file) {
-        return '';
-    }
-    file = sanitize(file, { replacement: sanitizeSafeCharacterReplacements });
+    // The name keeps SillyBunny's `_` in place of each character that a file name cannot hold, so that card files keep
+    // the names they had. Whether anything is left is decided without them, so such a name is refused, as upstream refuses it.
+    let stem = sanitizeFileName(file);
+    let name = sanitizeFileName(file, { replacement: sanitizeSafeCharacterReplacements });
     // SillyBunny: reject names that sanitize to nothing before and after extension removal.
-    while (file.toLowerCase().endsWith('.png')) {
-        file = file.slice(0, -'.png'.length);
+    while (stem.toLowerCase().endsWith('.png')) {
+        stem = stem.slice(0, -'.png'.length);
+    }
+    while (name.toLowerCase().endsWith('.png')) {
+        name = name.slice(0, -'.png'.length);
     }
     // SillyBunny: stripping .png can expose dots, spaces, or reserved stems such as .. from ...png, so sanitise again.
-    if (!file || file === '.' || file === '..' || !sanitizeFileName(file)) {
+    if (!stem || stem === '.' || stem === '..' || !sanitizeFileName(stem)) {
         return '';
     }
-    file = sanitizeFileName(file);
+    file = sanitizeFileName(name, { replacement: sanitizeSafeCharacterReplacements });
     if (!file) {
         return '';
     }
-    file = sanitize(file, { replacement: sanitizeSafeCharacterReplacements });
     return getUniqueName(file, name => fs.existsSync(path.join(directories.characters, `${name}.png`)), {
         nameBuilder: (base, index) => index === 0 ? base : `${base}${index}`,
         startIndex: 0,

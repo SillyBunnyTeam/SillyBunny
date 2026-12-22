@@ -113,15 +113,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`getChat()` (both failure paths), `closeChatAfterLoadError()`]; `public/scripts/group-chats.js` [`closeChatAfterLoadError` import; `getGroupChat()` failure path] |
-| Area | Opening a character or group chat whose file cannot be read. |
-| Divergence reason | Upstream's `reloadAfterChatLoadError()` shows a modal and reloads the page, and its promise never settles. Then `selectCharacterById()` and `openGroupById()` never return, and the Characters list cannot reopen. SillyBunny shows a toast, closes the chat and returns `false`. |
+| File | `public/script.js` [`getChat()` (both failure paths, `undefined` from every stale exit), `closeChatAfterLoadError()`, `beginChatName()`, `endChatName()` and `restoreChatNameAfterFailedOpen()` in `openCharacterChat()` and `doNewChat()`]; `public/scripts/group-chats.js` [`closeChatAfterLoadError` import; `getGroupChat()` failure path]; `public/scripts/welcome-screen.js` [`openRecentCharacterChat()`, `openRecentGroupChat()`] |
+| Area | Opening a chat whose file cannot be read, or that a newer open overtakes. |
+| Divergence reason | Upstream's `reloadAfterChatLoadError()` shows a modal and reloads the page, and its promise never settles. Then `selectCharacterById()` and `openGroupById()` never return, and the Characters list cannot reopen. SillyBunny shows a toast, closes the chat and returns `false`. A load that a newer one overtook returns `undefined`, so its caller restores nothing. |
 | Target seam | `none: permanent hook` (the failure branches of the upstream load functions). |
-| Adapter shape | A current failed load in `getChat()` (fetch, HTTP or after the data arrives) and in `getGroupChat()` returns `closeChatAfterLoadError(error)`; `getGroupChat()` calls `resetSelectedGroup()` first. The helper toasts "Could not load chat data. Try reloading the page.", deselects the character before `clearChat({ clearData: true })` (so the itemized prompts of the failed chat stay), keeps `isChatLoading` true, sets no `chatLoadFailed`, emits `CHAT_CHANGED` and moves no panel or focus. `reloadAfterChatLoadError()` stays for the chat-list failure and the `newChat` refusals. |
-| Protecting tests | `tests/unit/chat/chat-integrity-save-queue.test.js` (failed open: false, nothing selected, saves refused); `tests/unit/chat/group-chats-failure-guards.test.js` (failed group open); `tests/e2e/lists/character-list.e2e.js` (failed loading keeps the list open; delayed failure keeps newer navigation); `tests/e2e/extensions/sillybunny-chats-archive.e2e.js` (Open chat failure). |
-| Validation | 2026-12-21: root lint; `unit/chat`, `unit/conversation`; `character-list` and `sillybunny-chats-archive` e2e specs. |
-| Rollback path | Call `reloadAfterChatLoadError(error)` again in the three failure branches and remove `closeChatAfterLoadError()` and its import. The Characters list then stays closed after a failed open, until the page reloads. |
-| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync |
+| Adapter shape | A current failed load in `getChat()` and `getGroupChat()` returns `closeChatAfterLoadError(error)`; `getGroupChat()` calls `resetSelectedGroup()` first. It toasts, deselects the character before `clearChat({ clearData: true })`, keeps `isChatLoading` true and emits `CHAT_CHANGED`. `reloadAfterChatLoadError()` stays for the chat-list failure and `newChat` refusals. A stale load returns `undefined`. `openCharacterChat()` and `doNewChat()` give the earlier chat name back only on `false`, and only while the card still names that chat (`restoreChatNameAfterFailedOpen()`). `beginChatName()` keeps the name before an open in progress. Home warns about a false open only while the open chat is unchanged. |
+| Protecting tests | `tests/unit/chat/chat-integrity-save-queue.test.js` (failed open: false, nothing selected, saves refused); `tests/unit/chat/chat-open-overtaken.test.js` (an overtaken open, also of the same chat, keeps the newer chat name and records it once; a failed open restores); `tests/unit/chat/group-chats-failure-guards.test.js` (failed group open); `tests/e2e/lists/character-list.e2e.js` (failed loading keeps the list open; delayed failure keeps newer navigation); `tests/e2e/extensions/sillybunny-chats-archive.e2e.js` (Open chat failure). |
+| Validation | 2026-12-22: root and tests lint; `unit/chat`, `unit/conversation`; a throwaway browser spec of an overtaken open; `e2e/chat` open and switch specs. |
+| Rollback path | Call `reloadAfterChatLoadError(error)` again in the three failure branches and remove `closeChatAfterLoadError()` and its import. The Characters list then stays closed after a failed open, until the page reloads. Removing `restoreChatNameAfterFailedOpen()` lets an overtaken open name the wrong chat file. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
 | Owner | Chat and media integrator. |
 
 ### `public/script.js` - the focus step of a surface waits for an inert ancestor
@@ -889,6 +889,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Generation lifecycle owner. |
 
+### `public/script.js` - Stop during the final token count of a streamed reply
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`updateMessageTokenAccounting()` `countTokens` option; final tick of `StreamingProcessor.onProgressStreaming()`] |
+| Area | Generation lifecycle and message token counts. |
+| Divergence reason | SillyBunny counts output and reasoning tokens apart through `updateMessageTokenAccounting()`, so upstream's `#getTokenCount()` (Stop ends a pending count) is passed in as its counter. Without it, Stop during a pending count left `Generate()` unsettled and the Send mutex busy. |
+| Target seam | `public/scripts/reasoning-token-accounting.js` (the accounting); `none: permanent hook` (the private counter of `StreamingProcessor`). |
+| Adapter shape | `updateMessageTokenAccounting()` takes an optional `countTokens`, defaulting to `getTokenCountAsync(text, 0)`. The final tick of `onProgressStreaming()` passes `text => this.#getTokenCount(text)`, which gives 0 when the abort signal fires while a count is pending. |
+| Protecting tests | `tests/unit/chat/streaming-final-token-count-stop.test.js` (Stop settles `Generate()`; a normal reply keeps its count); `tests/unit/chat/reasoning-token-accounting.test.js`. |
+| Validation | 2026-12-22: root and tests lint; `unit/chat`. |
+| Rollback path | Drop the `countTokens` argument of the final tick. Stop then cannot end a reply whose final count hangs. No stored data changes. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
+| Owner | Generation lifecycle owner. |
+
 ### `public/script.js` - temporary response lengths
 
 | Field | Value |
@@ -953,15 +968,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/chats.js` [`sendChatLoadResponse()` (`allowMissing`); `POST /group/get`] |
+| File | `src/endpoints/chats.js` [`sendChatLoadResponse()` (`allowMissing`, `nothingToRestore`); `POST /group/get`] |
 | Area | Opening a group whose active chat file is missing. |
 | Divergence reason | SillyBunny's load answers a missing chat file with 404 unless the client asks to create it. A failed group open closes the group, so a group whose active file was removed could not open, and its member editor could not either. Upstream answers an empty chat. |
 | Target seam | `sendChatLoadResponse()` in `src/endpoints/chats.js`. |
-| Adapter shape | A marked hunk. `POST /group/get` passes `allowMissing` when sanitising left the id unchanged, so a missing file answers `[]` and no file is written; any other id still answers 404. The client seeds the greetings and saves with `new_chat`, which refuses to replace a file that has messages. Character chats and unreadable files keep their answers. |
-| Protecting tests | `tests/unit/chat/group-stale-chat-recovery.test.js` (a missing active file answers an empty chat and creates no file); `tests/unit/server/hostile-file-names-chats.test.js` (hostile ids are refused); `tests/e2e/lists/group-editor-member-lists.e2e.js`. |
-| Validation | 2026-12-21: four focused unit suites; the group editor and group open browser cases; root and tests lint; server types. |
-| Rollback path | Remove `allowMissing` from `POST /group/get`. A group whose active file is missing then fails to open, and its member editor stays closed. |
-| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
+| Adapter shape | Two marked hunks. `POST /group/get` passes `allowMissing` when sanitising left the id unchanged; `sendChatLoadResponse()` honours it only when nothing can restore the chat (no backups, recovery reason `no-snapshot` or `tombstoned`). Then a missing file answers `[]` and no file is written; an unreadable snapshot and any other id still answer 404. The client seeds the greetings and saves with `new_chat`, which refuses to replace a file that has messages. Character chats and unreadable files keep their answers. |
+| Protecting tests | `tests/unit/chat/group-stale-chat-recovery.test.js` (a missing active file answers an empty chat and creates no file; an unreadable snapshot answers 404 and stays; a deleted chat opens empty); `tests/unit/server/hostile-file-names-chats.test.js` (hostile ids are refused); `tests/e2e/lists/group-editor-member-lists.e2e.js`. |
+| Validation | 2026-12-22: `group-stale-chat-recovery` unit test, also against the old route; the route on Bun and Node.js scratch servers with an unreadable snapshot and without one. |
+| Rollback path | Remove `allowMissing` from `POST /group/get` and `nothingToRestore` from `sendChatLoadResponse()`. A group whose active file is missing then fails to open, and its member editor stays closed. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/chats.js`, `public/script.js`, `public/scripts/group-chats.js`, and `public/scripts/extensions.js` - chat save integrity
@@ -1378,10 +1393,10 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | Model catalogues are untrusted. SillyBunny escapes every catalogue field that a select2 model template interpolates, and reduces Horde fields to text, so a hostile name, description or link cannot inject markup. Upstream sanitises some fields with DOMPurify or interpolates them unescaped. |
 | Target seam | `escapeHtml()` in `public/scripts/utils.js` and `plainText()` in `public/scripts/sillybunny-model-details.js`. No SillyBunny module owns the templates. |
 | Adapter shape | Under a `// SillyBunny:` marker in each template, every interpolated catalogue field (names, ids, descriptions, prices, context sizes, worker figures, `title` and `href` attributes) goes through `escapeHtml()`, not `DOMPurify.sanitize()` or no escaping. `textgen-models.js` has no `DOMPurify` import. `horde.js` reduces each field with `plainText()` instead of the `innerHTML`-based `strip()`, escapes it where it is interpolated, and links only an `http(s)` address. `getNanoGptModelTemplate` builds text nodes and is unchanged. |
-| Protecting tests | `tests/unit/connections/select2-model-templates.test.js` (every template, hostile fields); `tests/unit/connections/sillybunny-request-error-sites.test.js` (loads `horde.js`); `tests/e2e/connections/nanogpt-controls.e2e.js`, `tests/e2e/connections/horde-model-links.e2e.js`, `tests/e2e/connections/openrouter-providers.e2e.js` |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Protecting tests | `tests/unit/connections/select2-model-templates.test.js` (every template, hostile fields, the Horde worker line escaped once); `tests/unit/connections/sillybunny-request-error-sites.test.js` (loads `horde.js`); `tests/e2e/connections/nanogpt-controls.e2e.js`, `tests/e2e/connections/horde-model-links.e2e.js`, `tests/e2e/connections/openrouter-providers.e2e.js` |
+| Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts. |
 | Rollback path | Restore the twelve templates of the three files from `refs/remotes/upstream/release`, with the imports they need, such as `DOMPurify` in `textgen-models.js` and `strip()` in `horde.js`. This reopens markup injection from catalogue fields. Delete `tests/unit/connections/select2-model-templates.test.js` with them. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/openai.js` - impersonate first-person defaults
@@ -1489,6 +1504,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | In-Chat Agents maintainer and generation/provider owner. |
 
+### `public/script.js` - Continue on a hidden Companion host
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`Generate()`: the Continue guard after `coreChat`] |
+| Area | Continue, hidden messages and In-Chat Agents Companion notes. |
+| Divergence reason | Upstream refuses Continue when the last chat message is not the last prompt message. SillyBunny's `coreChat` also keeps a hidden message that hosts a kept Companion note, so the guard also refuses a hidden last message that is no tool message. |
+| Target seam | `none: permanent hook` (the Continue guard inside `Generate()`). |
+| Adapter shape | Beside upstream's `coreChat.at(-1) !== chat.at(-1)`, the guard refuses a last message with `is_system` and no `extra.tool_invocations`, with upstream's warning. |
+| Protecting tests | `tests/unit/chat/continue-hidden-companion-host.test.js` (hidden host refused; visible host continues; a hidden tool message keeps upstream's path); `tests/frontend/ContinueHiddenMessage.e2e.js`. |
+| Validation | 2026-12-22: root and tests lint; `unit/chat`; `ContinueHiddenMessage` in Chromium. |
+| Rollback path | Remove `isHiddenLastMessage` from the guard. Continue then appends to a hidden Companion host. No stored data changes. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
+| Owner | In-Chat Agents maintainer and generation owner. |
+
 ### `public/scripts/group-chats.js`, `public/script.js`, `public/scripts/st-context.js`, and `public/scripts/events.js` - group speaker control and extension turn routing
 
 | Field | Value |
@@ -1542,11 +1572,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Settings and generation lifecycle (Google model pickers and Gemini request builders). |
 | Divergence reason | The newest Google models appear in the AI Studio, Vertex AI and caption pickers with the parameters they accept, ahead of upstream's catalogue. Models with an announced retirement date are labelled deprecated. Saved AI Studio IDs that AI Studio routes elsewhere move to the model that answers. |
 | Target seam | `none: permanent hook` (entries in upstream's per-model option lists and regex patterns). |
-| Adapter shape | Static `<option>` entries and `(deprecated)` labels in both pickers and the caption list. Two AI Studio entries in `migrateChatCompletionSettings`. Context, vision, video and audio list entries in `openai.js`. Regex alternations and list entries in `getGeminiBody`, `convertGooglePrompt` and `calculateGoogleBudgetTokens`. |
+| Adapter shape | Static `<option>` entries, `gemini-4-argon` among them, and `(deprecated)` labels in both pickers and the caption list. On Vertex AI, Argon has a group without `data-mode`, because upstream's Gemini 4 group shows only with a service account. Two AI Studio entries in `migrateChatCompletionSettings`. Context, vision, video and audio list entries in `openai.js`. Regex alternations and list entries in `getGeminiBody`, `convertGooglePrompt` and `calculateGoogleBudgetTokens`. |
 | Protecting tests | `tests/unit/connections/openai-static-models.test.js`, `tests/unit/connections/google-model-request.test.js`, `tests/unit/connections/prompt-converters.test.js`, `tests/unit/chat/story-mode-request-controls.test.js` |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-22: focused unit tests run. |
 | Rollback path | Revert the option entries, the two AI Studio migration entries and the regex alternations. No data cleanup is needed; a saved `gemini-3.8-flash` or `gemini-3.6-flash` selection stays valid. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | Bugfix integrator. |
 
 ### `public/scripts/tool-calling.js` and `public/scripts/openai.js` - GPT-6 Sol and Luna reasoning off
@@ -1613,15 +1643,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/express-common.js` [`getForwardedIps()`, `isIpInPatterns()`, `normalizeIpAddress()`, `getTrustedProxies()`, `getIpAddress()`, `isTrustedProxy()`, `getRealOrForwardedIp()`]; `src/middleware/whitelist.js` [forwarded-address check; Docker host names resolved once: `resolveDockerHosts()`, `addDockerHostsToWhitelist()`]; `src/middleware/basicAuth.js` [`matchesConfiguredUser()`]; `src/middleware/hostWhitelist.js` [`hostWhitelist.enabled` read]; `default/config.yaml` [comments of `rateLimiting.preferRealIpHeader`, `forwardedHeaders`, `forwardedHeaders.xForwardedFor`] |
+| File | `src/express-common.js` [`getForwardedIps()`, `readForwardedIps()` (`everyClient`), `getClaimedForwardedIp()`, `isIpInPatterns()`, `normalizeIpAddress()`, `getTrustedProxies()`, `getIpAddress()`, `isTrustedProxy()`, `getRealOrForwardedIp()`]; `src/middleware/whitelist.js` [forwarded-address check; Docker host names resolved once: `resolveDockerHosts()`, `addDockerHostsToWhitelist()`]; `src/middleware/basicAuth.js` [`matchesConfiguredUser()`]; `src/middleware/hostWhitelist.js` [`hostWhitelist.enabled` read]; `default/config.yaml` [comments of `rateLimiting.preferRealIpHeader`, `forwardedHeaders`, `forwardedHeaders.xForwardedFor`] |
 | Area | Access control: IP whitelist, rate-limit keys, basic auth and host whitelist. |
-| Divergence reason | A forwarded client address counts only when it comes through a proxy listed in `forwardedHeaders.trustedProxies`; the IP whitelist is a separate access check. Basic auth refuses empty or non-string configured credentials. |
+| Divergence reason | A forwarded client address counts only when it comes through a proxy listed in `forwardedHeaders.trustedProxies`; the IP whitelist is a separate access check, which rejects a request when any forwarded entry that is not a trusted proxy is unlisted, whoever sent it. Basic auth refuses empty or non-string configured credentials. |
 | Target seam | `none yet`: the forwarded-address logic in `src/express-common.js` (`compileIpPatterns`, `isIpInPatterns`, `getForwardedIps`, `getTrustedProxies`, `getTrustedForwardedIp`; about 180 lines) is inline. Open question: move it into its own `src/` module? Other guards: `none: permanent hook` (upstream middleware checks). |
-| Adapter shape | `getTrustedProxies()` reads only `forwardedHeaders.trustedProxies` with loopback defaults; the whitelist is separate. `getForwardedIps()` uses the trusted chain. `isIpInPatterns()` uses the strict `normalizeIpAddress()`. `getIpAddress()` adds a forwarded address only when the socket is a trusted hop and every enabled header names the same valid address. `whitelist.js` blocks unless every `getForwardedIps()` address is listed, and resolves the Docker host names once per process: `addDockerHostsToWhitelist()` keeps the promise of `resolveDockerHosts()`, upstream's function under a new name. `basicAuth.js`: `matchesConfiguredUser()` refuses empty or non-string credentials and compares SHA-256 digests with `crypto.timingSafeEqual()`. `hostWhitelist.js` reads `hostWhitelist.enabled` with the `'boolean'` converter. `getRealOrForwardedIp()` hints only for an untrusted sender. |
-| Protecting tests | `tests/unit/server/forwarded-client-address.test.js`, `tests/unit/server/middleware-whitelist.test.js` (Docker host names resolved once), `tests/unit/server/basic-auth-configured-credentials.test.js`, `tests/unit/server/host-whitelist-enabled-switch.test.js`, `tests/unit/server/require-https-client-address.test.js` (`src/middleware/requireHttps.js`, which uses `getTrustedProxies()` and `isIpInPatterns()`) |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Revert the five commits `1b127a865` (whitelist), `06dc7a6e0` (rate-limit keys), `e059e5d23` (`requireHttps`), `0a836ed40` (basic auth) and `30ecce06d` (host whitelist switch) and the Docker host wrapper, or the hunks of each file. `src/middleware/requireHttps.js` imports `getTrustedProxies()` and `isIpInPatterns()`, so it reverts with them. Restore the three `default/config.yaml` comments to upstream text. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Adapter shape | `getTrustedProxies()` reads only `forwardedHeaders.trustedProxies` with loopback defaults. `isIpInPatterns()` uses the strict `normalizeIpAddress()`. `getIpAddress()` adds a forwarded address only when the socket is a trusted hop and every enabled header names the same valid address. `whitelist.js` blocks unless every claim of `getClaimedForwardedIp()` is listed: each enabled header and each X-Forwarded-For entry that is not a trusted proxy (`everyClient`). It resolves the Docker host names once per process (`addDockerHostsToWhitelist()`, upstream's function renamed). `basicAuth.js`: `matchesConfiguredUser()` refuses empty or non-string credentials and compares SHA-256 digests with `crypto.timingSafeEqual()`. `hostWhitelist.js` reads `hostWhitelist.enabled` with the `'boolean'` converter. `getRealOrForwardedIp()` hints only for an untrusted sender. |
+| Protecting tests | `tests/unit/server/forwarded-client-address.test.js` (whitelisted proxies that are not trusted proxies), `tests/unit/server/middleware-whitelist.test.js` (Docker host names resolved once), `tests/unit/server/basic-auth-configured-credentials.test.js`, `tests/unit/server/host-whitelist-enabled-switch.test.js`, `tests/unit/server/require-https-client-address.test.js` (`src/middleware/requireHttps.js`, which uses `getTrustedProxies()` and `isIpInPatterns()`) |
+| Validation | 2026-12-22: `forwarded-client-address` and the server unit tests; the whitelist cases on Node.js and Bun against a config from before SillyTavern 1.20. |
+| Rollback path | Revert the commits `1b127a865` (whitelist), `06dc7a6e0` (rate-limit keys), `e059e5d23` (`requireHttps`), `0a836ed40` (basic auth), `30ecce06d` (host whitelist switch), the `everyClient` claims and the Docker host wrapper, or their hunks. `src/middleware/requireHttps.js` reverts with `getTrustedProxies()`. Restore the three `default/config.yaml` comments. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server runtime integrator. |
 
 ### `src/transformers.js` - caption image decoding
@@ -1645,13 +1675,13 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `src/endpoints/characters.js` [`getPngName()`; `writeCharacterData()`; `importFromJson()` V2/V3 branch; `getPreservedName()`; `POST /create`] |
 | Area | Character import, create and rename file names. |
-| Divergence reason | Character file names must be sanitised on every platform, and a card must be written only as a PNG directly inside the characters folder. A name that sanitises to nothing or loses its extension to the 255-byte cut would otherwise decide where the card is written. |
+| Divergence reason | Character file names must be sanitised on every platform, keep SillyBunny's `_` replacements, and a card must be written only as a PNG directly inside the characters folder. A name that sanitises to nothing or loses its extension to the 255-byte cut would otherwise decide where the card is written. |
 | Target seam | `none: permanent hook` (file name guards inside upstream character functions). |
-| Adapter shape | `getPngName()` sanitises on every platform with `sanitizeSafeCharacterReplacements` (empty becomes `character`) and drops a trailing `.png`. `writeCharacterData()` fails when `resolveCharacterAvatarPath()` rejects the target. The V2/V3 JSON branch of `importFromJson()` sanitises `data.name` and `name` before `readFromV2()`. `getPreservedName()` keeps `sanitiseFilenameForWindows()`. `POST /create` answers 400 when `sanitize()` turns a given `file_name` into an empty string. |
-| Protecting tests | `tests/unit/data/character-card-metadata-preservation.test.js`, `tests/unit/data/entity-date-added-endpoints.test.js`, `tests/unit/chat/entity-last-chat-endpoints.test.js` (create, edit, rename through `getPngName()`, `writeCharacterData()`); `tests/unit/server/character-route-names.test.js` (empty-sanitised `file_name`) |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | `getPngName()` refuses a name whose stem is empty after the default sanitiser and the `.png` strip, as upstream refuses it; any other name is sanitised on every platform with `sanitizeSafeCharacterReplacements` (`_` for each character that a file name cannot hold), and a trailing `.png` is dropped. `writeCharacterData()` fails when `resolveCharacterAvatarPath()` rejects the target. The V2/V3 JSON branch of `importFromJson()` sanitises `data.name` and `name` before `readFromV2()`. `getPreservedName()` keeps `sanitiseFilenameForWindows()`. `POST /create` answers 400 when `sanitize()` turns a given `file_name` into an empty string. |
+| Protecting tests | `tests/unit/server/security-path-and-auth-limits.test.js` (`getPngName()`: refused names, also before `.png`; `_` replacements); `tests/unit/data/character-card-metadata-preservation.test.js`, `tests/unit/data/entity-date-added-endpoints.test.js`, `tests/unit/chat/entity-last-chat-endpoints.test.js` (create, edit, rename through `getPngName()`, `writeCharacterData()`); `tests/unit/server/character-route-names.test.js` (empty-sanitised `file_name`) |
+| Validation | 2026-12-22: `security-path-and-auth-limits` unit test, its new rows also against the code without the replacement. |
 | Rollback path | Revert the `getPngName()`, `writeCharacterData()` and `importFromJson()` hunks and the `file_name` check in `POST /create`. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js` - archive card assets and import formats
@@ -1928,15 +1958,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/world-info.js` [fork shell layout and auxiliary lorebook sources]; `public/css/world-info.css` [fork shell layout]; `src/endpoints/worldinfo.js` [UTF-8 filename bounds and atomic writes] |
+| File | `public/scripts/world-info.js` [fork shell layout and auxiliary lorebook sources; `convertCharacterFilters()` in `migrateWorldInfoData()`, `saveWorldInfo()`, `replaceWorldInfoData()` and `importWorldInfo()`]; `public/css/world-info.css` [fork shell layout]; `src/endpoints/worldinfo.js` [UTF-8 filename bounds and atomic writes] |
 | Area | World Info, lorebooks, and settings UI. |
-| Divergence reason | SillyBunny integrates World Info with the fork shell and auxiliary lorebook sources, and bounds UTF-8 filenames before atomic writes. |
+| Divergence reason | SillyBunny integrates World Info with the fork shell and auxiliary lorebook sources, and bounds UTF-8 filenames before atomic writes. A book that enters the cache without a load (import, embedded lorebook, save) still needs upstream's filter conversion, because the scan reads only the list format. |
 | Target seam | `public/scripts/world-info-scan-core.js`, `public/scripts/world-info-batch-helpers.js`, and the World Info endpoint filename helpers. |
-| Adapter shape | Upstream scan and persistence entry points stay stable. Fork shell layout, source discovery, canonical naming, atomic-write details and the upstream character-filter array migration go through narrow helpers. The editor preserves the migrated array format. |
-| Protecting tests | `tests/unit/editors/world-info-scan-core.test.js`; `tests/unit/editors/world-info-scan-chat.test.js`; `tests/unit/editors/world-info-endpoint-utils.test.js`; `tests/unit/editors/world-info-character-book.test.js`; `tests/unit/editors/world-info-batch-helpers.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | Upstream scan and persistence entry points stay stable. Fork shell layout, source discovery, canonical naming, atomic-write details and the upstream character-filter array migration go through narrow helpers. The editor preserves the migrated array format. `convertCharacterFilters()` converts 1.19 filters before every `worldInfoCache` write; only `migrateWorldInfoData()` (a load) saves the result. |
+| Protecting tests | `tests/unit/editors/world-info-scan-core.test.js`; `tests/unit/editors/world-info-scan-chat.test.js`; `tests/unit/editors/world-info-endpoint-utils.test.js`; `tests/unit/editors/world-info-character-book.test.js`; `tests/unit/editors/world-info-batch-helpers.test.js`; `tests/unit/editors/world-info-cached-filter.test.js` (a saved book and an embedded lorebook are scanned with their 1.19 filters). |
+| Validation | 2026-12-22: root and tests lint; World Info unit suites of `unit/editors`. |
 | Rollback path | Revert shell and source integration and filename normalisation independently. The upstream World Info data format stays. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
 | Owner | World Info and shell integrator. |
 
 ### `public/scripts/world-info.js` - scan target for Conversation lorebooks
@@ -2442,11 +2472,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Appearance: palette presets, accent contrast inks, surface tone, accent profiles. |
 | Divergence reason | SillyBunny writes `--sb-on-accent`, `--sb-on-solid-accent`, the landing inks and `data-sb-surface-tone` from the quote and blur tint colours, offers three palette presets, and keeps accent profiles. Upstream has none of these. |
 | Target seam | `public/scripts/sillybunny-theme-css.js`: `computeAccentInks()`, `computeSurfaceTone()`, `PALETTE_PRESETS`, `THEME_COLOR_PROPERTIES`, `ACCENT_PROFILE_SEED_VERSION`, `normalizeAccentProfiles()`, `getSeedAccentProfiles()`. |
-| Adapter shape | The two apply functions pass the saved colours to the theme module and write the returned inks, tone and landing inks to `document.documentElement`, and do nothing when the result is `null`. `applyThemeColor()` calls both apply functions. The picker, preset, `applyThemeColors()` and `getThemePaletteObject()` loops read `THEME_COLOR_PROPERTIES` and `PALETTE_PRESETS`. The load step stores the profiles and seed version that `normalizeAccentProfiles()` returns, and saves when `changed` is true. The `power_user` defaults take the seeds from `getSeedAccentProfiles()`. |
-| Protecting tests | `tests/unit/settings/sillybunny-theme-css.test.js`; `tests/unit/settings/sillybunny-accent-profiles.test.js`; `tests/unit/settings/bundled-theme-text-contrast.test.js`; `tests/unit/settings/bundled-theme-message-contrast.test.js`; `tests/unit/dialogs/toast-theme-contrast.test.js`; `tests/e2e/home/home-contrast.e2e.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | The two apply functions pass the saved colours to the theme module and write the returned inks, tone and landing inks to `document.documentElement`, and do nothing when the result is `null`. `applyThemeColor()` calls both apply functions after upstream's `emitThemeUpdated()`, which stays its last upstream line. The picker, preset, `applyThemeColors()` and `getThemePaletteObject()` loops read `THEME_COLOR_PROPERTIES` and `PALETTE_PRESETS`. The load step stores the profiles and seed version that `normalizeAccentProfiles()` returns, and saves when `changed` is true. The `power_user` defaults take the seeds from `getSeedAccentProfiles()`. |
+| Protecting tests | `tests/unit/settings/sillybunny-theme-css.test.js`; `tests/unit/settings/sillybunny-accent-profiles.test.js`; `tests/unit/settings/bundled-theme-text-contrast.test.js`; `tests/unit/settings/bundled-theme-message-contrast.test.js`; `tests/unit/dialogs/toast-theme-contrast.test.js`; `tests/e2e/home/home-contrast.e2e.js`; `tests/unit/settings/theme-updated-event.test.js` (one `THEME_UPDATED` for a colour change). |
+| Validation | 2026-12-22: root and tests lint; `unit/settings/`; marker, ledger and source size checks. |
 | Rollback path | Remove the two apply functions and their `applyThemeColor()` calls, `applySillyBunnyPalettePreset()` and its handler, `sb_accent_profiles` defaults, `hasAccentProfileSeedVersion` and normalise call; restore inline colour loops in `applyThemeColors()`, `getThemePaletteObject()` and `syncThemeColorPickersFromState()`, then drop those names from the import. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/power-user.js` - Reset Theme to Default Libadwaita Dark
@@ -3454,19 +3484,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Preset/API sync owner. |
 
-### `src/private-request-filter.js` - addresses that reach a private host in another form
+### `src/private-request-filter.js` and `default/config.yaml` - addresses that reach a private host in another form, and Tailscale
 
 | Field | Value |
 | --- | --- |
-| File | `src/private-request-filter.js` [import; `privateIpRanges`; `#isPrivateIp()`; `#isAllowedPrivateAddress()`] |
+| File | `src/private-request-filter.js` [import; `privateIpRanges`; `#isPrivateIp()`; `#isAllowedPrivateAddress()`]; `default/config.yaml` [comment under `privateAddressWhitelist.allowedRanges`] |
 | Area | Outbound request filtering (SSRF protection). |
-| Divergence reason | An unspecified address (`0.0.0.0`, `::`) and an IPv4-mapped IPv6 address (`::ffff:127.0.0.1`) reach a host service, so SillyBunny blocks them as it blocks the plain form. Upstream compares the address as written and lets both pass. |
+| Divergence reason | An unspecified address (`0.0.0.0`, `::`) and an IPv4-mapped IPv6 address (`::ffff:127.0.0.1`) reach a host service, so SillyBunny blocks them as it blocks the plain form; upstream lets both pass. Upstream blocks `100.64.0.0/10`, where users reach their own backends over Tailscale; SillyBunny keeps it open. |
 | Target seam | `src/private-address-forms.js` (`unmapIpv4Address()`). |
-| Adapter shape | One import, two added ranges (`0.0.0.0/8`, `::/128`) in `privateIpRanges`, and one `unmapIpv4Address()` call each in `#isPrivateIp()` and `#isAllowedPrivateAddress()`, each under a marker. The socket still connects to the address as resolved. |
-| Protecting tests | `tests/unit/server/private-request-filter.test.js` (addresses that reach a private host in another form); `tests/unit/server/search-visit.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove the import, the two ranges and the two `unmapIpv4Address()` calls, then delete `src/private-address-forms.js` and the test block. No stored data changes: `privateAddressWhitelist` keeps its format. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Adapter shape | One import, two added ranges (`0.0.0.0/8`, `::/128`) in `privateIpRanges`, and one `unmapIpv4Address()` call each in `#isPrivateIp()` and `#isAllowedPrivateAddress()`, each under a marker. `privateIpRanges` has no `100.64.0.0/10` entry; a marker stands where upstream has it, and the `allowedRanges` comment of `default/config.yaml` says that the range needs no entry. The socket still connects to the address as resolved. |
+| Protecting tests | `tests/unit/server/private-request-filter.test.js` (addresses that reach a private host in another form; the shared address space of Tailscale stays open); `tests/unit/server/search-visit.test.js`. |
+| Validation | 2026-12-22: `private-request-filter` unit tests, the Tailscale cases also against the code with the range; `100.100.50.100` connects on Node.js and Bun with the filter on. |
+| Rollback path | Remove the import, the two ranges and the two `unmapIpv4Address()` calls, then delete `src/private-address-forms.js` and the test block. To follow upstream on Tailscale, add `100.64.0.0/10` back, drop its test and restore upstream's example in `default/config.yaml`. No stored data changes. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server runtime integrator. |
 
 ### `public/scripts/chats.js` - message style blocks under @adobe/css-tools 4.5
@@ -4049,9 +4079,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `lazyRouter()` (also exported as `createLazyRouter`) in `src/server-startup.js`; deferred `simple-git` and `command-exists` imports in `updatePlugins()` in `src/plugin-loader.js`. |
 | Adapter shape | `server-startup.js`: 21 optional routers (`novelai`, `chat-archive`, `stable-diffusion`, `horde`, `vectors`, `translate`, `classify`, `caption`, `search`, `openrouter`, `nanogpt`, `backends/kobold`, `backends/text-completions`, `speech`, `azure`, `minimax`, `data-maid`, `volcengine`, three `sillybunny-*`) mount through `lazyRouter(() => import(...))`; it caches the module and passes a synchronous throw or a load failure to `next(error)`. Core routers keep static imports; mount paths are unchanged. `plugin-loader.js`: three reserved names inlined; `simple-git` and `command-exists` imported inside `updatePlugins()`. `loadPlugins()` stays static in `src/server-main.js`. `initPlugin()` records the plugin folder with `realpathSyncWithFallback()`, as the plugin manager does. |
 | Protecting tests | `tests/unit/server/lazy-router-deferred-loading.test.js` (`createLazyRouter` defers loading; answers through `next(error)`); `tests/unit/extensions/plugin-loader.test.js`; `tests/unit/conversation/conversation-mode-scoped-profile.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-22: `plugin-loader`, `android-app-git-environment` and `lazy-router-deferred-loading` unit tests after the plugin update lost its private request filter checks, which never ran. |
 | Rollback path | Restore static imports of the 21 routers in `src/server-startup.js` and top-level `simple-git` and `command-exists` imports in `src/plugin-loader.js`, and `fs.realpathSync()` in `initPlugin()` (which drops the EISDIR fallback). Mount paths and plugin contracts stay the same. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server runtime integrator. |
 
 ### `src/endpoints/groups.js`, `src/endpoints/sprites.js`, and `src/endpoints/assets.js` - bounded file-stamp read caches
@@ -4152,11 +4182,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | TTS auto narration after a chat switch while a slow provider's voice map initialises. |
 | Divergence reason | Upstream's `processTtsQueue()` awaits the in-flight voice map initialisation. Here that await stops the audio queue under its mutex and could narrate the old job in the new chat. SillyBunny holds the job in `ttsJobQueue` instead, and has no `currentInitVoiceMapPromise`. |
 | Target seam | `requestVoiceMapInitialization.pending()` and the hold at the top of `processTtsQueue()`. |
-| Adapter shape | `createTtsVoiceMapInitializer()` returns a named function with a `pending()` property that reads the in-flight promise. `processTtsQueue()` returns before it shifts the head job while `pending()` is set and `hasVoiceMapForSpeaker()` is false, for the pending initialization; if initialization rejects, every held job is dropped and the queue does not play against the stale voice map. `scheduleTtsQueueWakeup()` runs once per promise when it settles. `VOICE_MAP_HOLD_TIMEOUT` is a separate name from upstream's `VOICE_MAP_INIT_TIMEOUT`. At a sync, drop upstream's `if (currentInitVoiceMapPromise)` hunk in `processTtsQueue()`: it merges cleanly and then throws a `ReferenceError`. |
-| Protecting tests | `tests/unit/conversation/tts-conversation-integration.test.js` (`pending()`, the hold, the wake-up, the hold timeout, `onChatChanged()` with a hung initialization, and rejection drops for every held job). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove `requestVoiceMapInitialization.pending`, `VOICE_MAP_HOLD_TIMEOUT`, `voiceMapWakeupAttachedPromises` and the hold in `processTtsQueue()`; restore `return function requestVoiceMapInitialization(...)`; remove the hold tests. Saved TTS settings and voice maps are unaffected. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Adapter shape | `createTtsVoiceMapInitializer()` returns a named function with a `pending()` property that reads the in-flight promise. While `pending()` is set, `processTtsQueue()` returns before it shifts any job, with no time limit (D11). When that initialization rejects, `heldJobsVoiceMapFailed` makes the next pass drop every held job, so nothing plays against the stale voice map. `scheduleTtsQueueWakeup()` runs once per promise when it settles (`voiceMapWakeupAttachedPromises`). `onChatChanged()` keeps upstream's `waitForVoiceMapInit()`. At a sync, drop upstream's `if (currentInitVoiceMapPromise)` hunk in `processTtsQueue()`: it merges cleanly and then throws a `ReferenceError`. |
+| Protecting tests | `tests/unit/conversation/tts-conversation-integration.test.js` (`pending()`, the hold of every job, the wake-up, `onChatChanged()` with a hung initialization, and the drop of every held job on rejection). |
+| Validation | 2026-12-22: `tts-conversation-integration` passes; the cells describe the code after the SillyTavern 1.20.1 sync. |
+| Rollback path | Remove `requestVoiceMapInitialization.pending`, `voiceMapWakeupAttachedPromises`, `heldJobsVoiceMapFailed` and the hold in `processTtsQueue()`; restore `return function requestVoiceMapInitialization(...)`; remove the hold tests. Saved TTS settings and voice maps are unaffected. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
 | Owner | Built-in extensions and TTS integrator. |
 
 ### `public/scripts/openai.js` and `src/endpoints/backends/chat-completions.js` - Claude Sonnet 5.5 and Haiku 5.5
@@ -4212,11 +4242,26 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Server security defaults: host header validation, default CORS origins, config upgrade, Cloudflare Quick Tunnel launcher. |
 | Divergence reason | Early port of upstream SillyTavern PR #6162 (still open upstream). SillyBunny adds three things: an existing `config.yaml` without `hostWhitelist.enabled` keeps the check off; `Remote-Link.cmd` passes `--http-host-header localhost:4444` so a Quick Tunnel passes the check; the `'boolean'` converter lets the environment variable turn the check off. |
 | Target seam | `addMissingConfigValues()` in `src/config-init.js`; `hostWhitelistMiddleware` in `src/middleware/hostWhitelist.js`; CORS setup in `src/server-main.js`; `Remote-Link.cmd`. |
-| Adapter shape | `default/config.yaml` sets `hostWhitelist.enabled: true` and `cors.origin: []`. `hostWhitelist.js` falls back to `true` with the `'boolean'` converter. `config-init.js` sets `hostWhitelist.enabled: false` before `_.defaultsDeep` for an existing object config without the key; an empty or comment-only file gets the defaults. `server-main.js` defaults `cors.origin` to `[]`, normalises it to an array and warns when it lists `"null"`. `Remote-Link.cmd` appends `--http-host-header localhost:4444`. Environment variables `SILLYTAVERN_HOSTWHITELIST_ENABLED` and `SILLYTAVERN_HOSTWHITELIST_HOSTS` override the file. `config-init.js` also sets `privateAddressWhitelist.mode: auto` in an existing config without it, and a key migration keeps a new key that is already set. |
+| Adapter shape | `default/config.yaml` sets `hostWhitelist.enabled: true` and `cors.origin: []`. `hostWhitelist.js` falls back to `true` with the `'boolean'` converter. `config-init.js` sets `hostWhitelist.enabled: false` before `_.defaultsDeep` for an existing object config without the key; an empty or comment-only file gets the defaults. `server-main.js` defaults `cors.origin` to `[]`, normalises it to an array and warns when it lists `"null"`. `Remote-Link.cmd` appends `--http-host-header localhost:4444`. Environment variables `SILLYTAVERN_HOSTWHITELIST_ENABLED` and `SILLYTAVERN_HOSTWHITELIST_HOSTS` override the file. `config-init.js` also sets `privateAddressWhitelist.mode: auto` in an existing config without it or the old key, and a key migration keeps a new key that is already set. |
 | Protecting tests | `tests/unit/server/config-init.test.js`; `tests/unit/server/config-key-migration.test.js`; `tests/unit/server/middleware-host-whitelist.test.js`; `tests/unit/server/host-whitelist-enabled-switch.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-22: `config-init` and `config-key-migration` unit tests, the `mode: auto` pre-step with and without the old key. |
 | Rollback path | Restore `hostWhitelist.enabled: false` and `cors.origin: ["null"]` in `default/config.yaml`, remove the preservation block, restore `false` in `hostWhitelist.js` and `getConfigValue('cors.origin', 'null')` without the warning, remove the `Remote-Link.cmd` flag, revert the tests. At the sync that brings ST #6162, keep the preservation block, the flag and the `'boolean'` converter. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1195 server review |
+| Owner | Server runtime and security integrator. |
+
+### `src/config-init.js` - settings of a config from before SillyTavern 1.20
+
+| Field | Value |
+| --- | --- |
+| File | `src/config-init.js` [`getWhitelistToTrust()`; the `forwardedHeaders.trustedProxies` copy in `addMissingConfigValues()`; import of `filterValidIpPatterns()`; `migrate` of the `privateAddressWhitelist.enabled` entry of `keyMigrationMap`] |
+| Area | Config upgrade: trusted proxies and the private request filter of an existing install. |
+| Divergence reason | Before SillyTavern 1.20, SillyBunny believed the forwarded headers of every whitelisted address; upstream's new `trustedProxies` defaults to loopback, which breaks `requireHttps` behind a proxy on another host. Upstream also moves `privateAddressWhitelist.enabled: true` to `auto`, which turns the filter off for a local server. |
+| Target seam | `none: permanent hook` (the copy runs where upstream migrates keys, before the defaults fill the config). |
+| Adapter shape | `addMissingConfigValues()` copies the valid entries of the config's `whitelist`, or of `SILLYTAVERN_WHITELIST` when it is set, into `forwardedHeaders.trustedProxies` when neither the config nor `SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES` sets it, and lists the copy with the migrated keys. An empty config and a fresh install get the loopback default. `getWhitelistToTrust()` reads the list, and `filterValidIpPatterns()` from `src/express-common.js` drops invalid entries. The key migration moves `enabled: true` to `mode: true` and every other value to `auto`; the `mode: auto` default before the migrations skips a config that has the old key. |
+| Protecting tests | `tests/unit/server/config-init.test.js` (the copy, the variable, a list that is already set, a fresh install; `enabled: true` and `false`); `tests/unit/server/require-https-client-address.test.js` (a config from before SillyTavern 1.20). |
+| Validation | 2026-12-22: `config-init` and `require-https-client-address` unit tests, each new case also run against the code before its fix. |
+| Rollback path | Remove `getWhitelistToTrust()`, its import and the copy block, and restore upstream's `migrate: () => 'auto'` and the pre-step condition. A migrated config keeps its `trustedProxies` and `mode`; edit them by hand to return to the defaults. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server runtime and security integrator. |
 
 ### `public/script.js`, `public/scripts/extensions.js`, and `public/scripts/browser-fixes.js` - mobile 60 FPS drawer, menu-sheet, and viewport-reset fast paths
@@ -4454,10 +4499,70 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/extensions/connection-manager/profile-dirty-state.js`; `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; `public/scripts/utils.js`. |
 | Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from the delete helper so events emit only when the active profile was removed, forward `signal` to the `/profile-genstream` fallback request and `onStop` to the display of its result. Inside upstream's apply queue (#6101), `selectProfile()` reads the selection before it queues, Reload reads its Undo values before it is queued, and `untilProfileAbort()` ends a superseded apply's wait on its command. |
 | Protecting tests | `tests/unit/connections/connection-manager-dialog-cleanup.test.js`; `tests/unit/connections/connection-manager-profile-races.test.js`; `tests/unit/connections/connection-profile-kept-values-apply.test.js`; `tests/unit/connections/connection-profile-dirty-state-reads.test.js`; `tests/unit/connections/connection-profile-change-notice-reporting.test.js`; `tests/unit/connections/connection-manager-dialogs.test.js`; `tests/unit/connections/connection-manager-profile-save.test.js`; `tests/unit/server/startup-module-graph.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts. |
 | Rollback path | Revert the marked `// SillyBunny:` blocks in `public/scripts/extensions/connection-manager/index.js`. No saved profile format changes. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | Built-in extensions and UI overhaul integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/openai.js` - active key and endpoint profile in a profile rollback
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`rollback` in `applyConnectionProfile()`, from a first-use import; `noteKeyCommand()` in the command loop; `restorePrevious()`; abort toast in the `catch`]; `public/scripts/openai.js` [`restoreCustomEndpointPresetSelection()`] |
+| Area | Connection profile rollback after a failed or overtaken apply. |
+| Divergence reason | Upstream's rollback restores the Chat Completion settings fields and the API only. Profile commands also change the server's active key, the selected Custom endpoint profile and Text Completion server URLs, so the restored URL went out with the profile's key. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-connection-rollback.js` (`captureProfileConnection()`). |
+| Adapter shape | `applyConnectionProfile()` captures the connection before its commands and notes each `secret-id` and `custom-endpoint-profile` command. `restorePrevious()` restores the keys inside `beginCustomConnectionTransition()` before `/api`, the endpoint profile after the fields, and calls `connectChatCompletion()` once after an ordinary Chat Completion apply that switched no API. When a key stays changed, the transition covers the whole rollback, `clearUnpinnedUrls()` empties the URL of each source that sends that key without its ID, the status check is cancelled, and an overtaken apply shows the error toast. `restoreCustomEndpointPresetSelection()` selects without a key rotation, key write or reconnect. |
+| Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (Custom, KoboldCpp and Text Completion rollbacks, held rotation, failed restore, Update); `tests/unit/connections/connection-profile-connection-rollback.test.js`; `tests/unit/connections/connection-manager-profile-races.test.js` (rollback order, overtaken apply). |
+| Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts; key pair spec. |
+| Rollback path | Remove the `rollback` capture and the `noteKeyCommand()` hook, restore upstream's `restorePrevious()` and `catch`, and delete `restoreCustomEndpointPresetSelection()`, the module and its tests. A rolled-back apply then sends the profile's key to the restored URL again. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Owner | Built-in extensions and API compatibility integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/extensions/shared.js` - endpoint profile of an old Custom profile in mixed mode
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`resolveNamedCustomEndpointProfile` and `custom_endpoint_presets` imports; `legacyProfile` and `unbound` in `applyConnectionProfile()`]; `public/scripts/extensions/shared.js` [`resolveNamedCustomEndpointProfile` import; legacy Custom branch of `ConnectionManagerRequestService.sendRequest()`] |
+| Area | Custom profiles saved before Custom providers, applied or sent while a Manual connection is active. |
+| Divergence reason | Such a profile can name its Custom endpoint profile instead of recording a URL. Upstream's resolver reads only the profile's fields and paired its key with the live URL. SillyBunny takes the endpoint profile's URL, key, model and Additional Parameters, and unbinds the key when that profile is gone. |
+| Target seam | `public/scripts/openai-preset-utils.js` (`resolveNamedCustomEndpointProfile()`). |
+| Adapter shape | Both sites pass the profile through `resolveNamedCustomEndpointProfile()` before `resolveLegacyCustomConnection()` and set the credential to `{ mode: 'unbound' }` when it reports `unbound`. `applyConnectionProfile()` also reads `changesLegacyRoot` and the included YAML from the resolved profile. `public/scripts/custom-providers.js` stays equal to upstream. |
+| Protecting tests | `tests/unit/connections/openai-preset-utils.test.js` (resolution cases); `tests/unit/connections/connection-manager-profile-save.test.js` (apply); `tests/unit/connections/connection-profile-request-fields.test.js` (background requests). |
+| Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts. |
+| Rollback path | Pass the profile itself to `resolveLegacyCustomConnection()` at both sites, drop the unbound override, and delete the helper and its tests. Such profiles then send their key to the live URL in mixed mode again. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Owner | Built-in extensions and API compatibility integrator. |
+
+### `public/index.html` - Claude Opus 4.1 picker options
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#model_claude_select` options `claude-opus-4-1` and `claude-opus-4-1-20250805`] |
+| Area | Connections: the Claude model picker. |
+| Divergence reason | SillyTavern 1.20 dropped the Claude Opus 4.1 options. The picker turns a saved model that it does not list into the default when settings load, and the next save stores that, so a saved Opus 4.1 choice would become Claude Sonnet 5.5. |
+| Target seam | none: permanent hook (static options of upstream markup). |
+| Adapter shape | Two `<option>` lines at the end of the Versions optgroup of `#model_claude_select`, under a `SillyBunny:` comment. |
+| Protecting tests | `tests/e2e/connections/claude-saved-model.e2e.js` (both ids stay after a load). |
+| Validation | 2026-12-22: tests lint; Claude saved model spec; `npm run check:frontend-budgets`. |
+| Rollback path | Remove the two options and their comment. A saved Opus 4.1 choice then becomes the default Claude model at the next load. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Owner | API compatibility integrator. |
+
+### `public/scripts/openai.js` - Custom endpoint profile key read with the URL
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [Custom block of `createGenerationParameters()`: `secret_id` from `selected_custom_endpoint_preset`] |
+| Area | Chat Completion requests of a Custom connection with an endpoint profile. |
+| Divergence reason | A Custom endpoint profile binds each request to its saved secret, which upstream does not have. The secret is read with the URL, because bias and tool preparation can await, and a profile switch in between paired one endpoint's key with the other endpoint's URL. |
+| Target seam | none: permanent hook (upstream's `createGenerationParameters()` builds the request body). |
+| Adapter shape | Right after `custom_auth`, the Custom block sets `generate_data.secret_id` to the selected endpoint profile's `secretId` when the settings are the live `oai_settings` and no managed `custom_auth` applies. `sendOpenAIRequest()` sets no `secret_id` of its own. |
+| Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (a profile switch during a held logit bias request). |
+| Validation | 2026-12-22: root and tests lint; key pair spec; request-building unit suites. |
+| Rollback path | Remove the `secret_id` line, so that requests use the active Custom key. Do not read the secret before the awaits again: that pairs the old key with the new URL after a profile switch. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Owner | API compatibility integrator. |
 
 ### `package.json` - security dependency floors and top-level Zod v4 override
 
@@ -4508,16 +4613,31 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/content-manager.js` [`ImportUserError`, `parseChubUrl()`, Chub/Pygmalion/AICC/Perchance ID checks, `downloadGenericPng()`, `isHostMatchingDomain()`, hostname check, safe error reply]; `src/endpoints/search.js` [`assertValidVisitUrl()`, `/visit` `fetchUntrustedUrl()`]; `src/endpoints/assets.js` [`/download` `fetchUntrustedUrl()`]; `src/middleware/corsProxy.js` [HTTP(S) parse, `unmapIpv4Address()`, and normalized circular-origin guard] |
+| File | `src/endpoints/content-manager.js` [`ImportUserError`, `parseChubUrl()`, Chub/Pygmalion/AICC/Perchance ID checks, `downloadGenericPng()` and its comment, `fetchCardAvatar()` and the type of its Perchance answer, `isHostMatchingDomain()`, hostname check, safe error reply]; `src/endpoints/search.js` [`assertValidVisitUrl()`, `/visit` `fetchUntrustedUrl()`]; `src/endpoints/assets.js` [`/download` `fetchUntrustedUrl()`]; `src/middleware/corsProxy.js` [HTTP(S) parse, `unmapIpv4Address()`, and normalized circular-origin guard] |
 | Area | Untrusted outbound URL fetches, content-import routing, asset downloads, and opt-in CORS proxy boundary. |
 | Divergence reason | Under Bun, `node-fetch` aliases built-in `fetch()` and ignores `options.agent`, bypassing `/visit`'s private-IP filter. Asset and generic card downloads fetched without redirect-hop checks, and substring host checks accepted lookalike domains. |
 | Target seam | `fetchUntrustedUrl()` and `isHostMatchingDomain()` in `src/provider-url-validation.js`; `requestWithNodeHttp()` in `src/external-media-import.js`; `getUntrustedRequestAgent()` in `src/private-request-filter.js`. |
-| Adapter shape | `search.js`, `assets.js`, and `content-manager.js` call `fetchUntrustedUrl()` so Bun routes through `requestWithNodeHttp()` and every redirect hop is validated. `search.js` keeps the strict `getUntrustedRequestAgent()`. `assets.js` and `downloadGenericPng()` in `content-manager.js` pass `allowPrivateAddresses: true`, because the operator whitelists their hosts (the shipped list has `localhost`) and the per-hop `isHostWhitelisted()` check is the boundary. `content-manager.js` validates Chub, Pygmalion, AICC, and Perchance IDs, checks domains with `isHostMatchingDomain()`, and returns generic plain text on unexpected errors via `ImportUserError`. `corsProxy.js` parses `new URL()`, requires `http:` or `https:`, and compares normalized origins including loopback aliases. |
-| Protecting tests | `tests/unit/server/security-ssrf-and-provider-urls.test.js` (Bun/Node `fetchUntrustedUrl`, redirect hops, import IDs, CORS proxy); `tests/unit/server/whitelisted-private-host-downloads.test.js` (whitelisted private host, redirect and non-whitelisted refusal, strict default); `tests/unit/server/search-visit.test.js`; `tests/unit/server/route-guards-scenarios.test.js`; `tests/unit/server/hostile-file-names-content.test.js`; `tests/unit/data/file-stamp-caches.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Restore prior `fetch()` calls, substring checks, error forwarding, and `corsProxy.js` prefix check in the four files, and remove `tests/unit/server/whitelisted-private-host-downloads.test.js`. Keep `src/provider-url-validation.js` while other routes use it. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Adapter shape | `search.js`, `assets.js`, and `content-manager.js` call `fetchUntrustedUrl()` so Bun routes through `requestWithNodeHttp()` and every redirect hop is validated. `search.js` and `fetchCardAvatar()` (card avatars) keep the strict agent. `assets.js` and `downloadGenericPng()` pass `allowPrivateAddresses: true`, because the operator whitelists their hosts and the per-hop `isHostWhitelisted()` check is the boundary. Upstream's `fetchFromWhitelistedHost()` has no caller; `tests/unit/server/whitelisted-download.test.js` tests only it. `content-manager.js` validates Chub, Pygmalion, AICC, and Perchance IDs, checks domains with `isHostMatchingDomain()`, and returns generic text on unexpected errors via `ImportUserError`. `corsProxy.js` parses `new URL()`, requires `http:` or `https:`, and compares normalized origins including loopback aliases. |
+| Protecting tests | `tests/unit/server/security-ssrf-and-provider-urls.test.js` (Bun/Node `fetchUntrustedUrl`, redirect hops, import IDs, the strict agent on each hop of a Pygmalion avatar, CORS proxy); `tests/unit/server/whitelisted-private-host-downloads.test.js` (whitelisted private host, redirect and non-whitelisted refusal, strict default); `tests/unit/server/search-visit.test.js`; `tests/unit/server/route-guards-scenarios.test.js`; `tests/unit/server/hostile-file-names-content.test.js`; `tests/unit/data/file-stamp-caches.test.js`. |
+| Validation | 2026-12-22: `security-ssrf-and-provider-urls` unit tests, the avatar case also against `fetch()` with the agent; `whitelisted-download` and `whitelisted-private-host-downloads` unit tests. |
+| Rollback path | Restore prior `fetch()` calls (for `fetchCardAvatar()`, upstream's `node-fetch` call with the agent and its import), substring checks, error forwarding, and `corsProxy.js` prefix check in the four files, and remove `tests/unit/server/whitelisted-private-host-downloads.test.js`. Keep `src/provider-url-validation.js` while other routes use it. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server security integrator. |
+
+### `src/endpoints/provider-request.js` - private request filter on Bun
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/provider-request.js` [import of `checkPrivateRequestUrl()`; the call before the fetch in `POST /send`] |
+| Area | Provider requests that the server sends with a saved key. |
+| Divergence reason | SillyBunny runs on Bun, where `node-fetch` does not use the agents that the private request filter installs, so on Bun the relay would reach a blocked private address. |
+| Target seam | `none: permanent hook` (the check must run in the route, before the fetch that carries the key). |
+| Adapter shape | One import and one `await checkPrivateRequestUrl(url)` after the key is read and before the fetch, under a marker. A blocked address falls into the route's general error branch: 502 "The provider could not be reached." and a log line, which is what the agent gives on Node.js. The check does nothing while the filter is off. |
+| Protecting tests | `tests/unit/connections/provider-request.test.js` (a blocked address gets nothing; the check is mocked, because on Node.js the agent blocks too). |
+| Validation | 2026-12-22: `provider-request` unit test, also against the code without the check; a Bun scratch server blocks a LAN address with the filter on. |
+| Rollback path | Remove the import and the call. On Node.js nothing changes; on Bun the relay then reaches private addresses while the filter is on. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
+| Owner | Server runtime and security integrator. |
 
 ### `src/endpoints/chats.js` - Windows retry recovery preservation, delete locking, and import hardening
 
@@ -4954,6 +5074,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server and image-generation provider integrator. |
 
+### `src/endpoints/stable-diffusion.js` - Custom image links to another host
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/stable-diffusion.js` [`downloadCustomImage()`, `downloadCustomImageFromOtherHost()`, `CUSTOM_IMAGE_MAX_BYTES`, `CUSTOM_IMAGE_TIMEOUT_MS`; imports of `fetchUntrustedUrl()`, `discardUntrustedResponseBody()` and `readResponseBufferBounded()` in place of `getUntrustedRequestAgent()`] |
+| Area | Image Generation backend: image links that a Custom OpenAI-compatible endpoint returns. |
+| Divergence reason | Upstream passes its untrusted agent to `node-fetch`, which Bun ignores, so on Bun a Custom endpoint's link reached loopback and private addresses, and the answer came back as the image. Upstream also reads any size, for any time, through unchecked redirects. |
+| Target seam | `fetchUntrustedUrl()` in `src/provider-url-validation.js`; `readResponseBufferBounded()` in `src/external-media-import.js`. |
+| Adapter shape | A link to the endpoint's own host keeps upstream's plain `fetch()`. A link to another host goes to `downloadCustomImageFromOtherHost()`: `fetchUntrustedUrl()` (strict agent, every redirect hop checked, `http:` still allowed as upstream allows it), then `readResponseBufferBounded()` with 25 MiB, and a timer that destroys the body when 30 s from the start have passed. |
+| Protecting tests | `tests/unit/connections/provider-image-url-downloads.test.js` (Custom: strict agent, manual redirects, no key; refuses more than 25 MiB). |
+| Validation | 2026-12-22: unit tests, also against upstream's call; Bun scratch server: a link to `127.0.0.2` answers 500 instead of the loopback service's bytes. |
+| Rollback path | Restore upstream's `fetch(imageUrl, isSameHost ? {} : { agent: getUntrustedRequestAgent() })` and its import, and remove the helper, the two constants and the two imports. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
+| Owner | Server and image-generation provider integrator. |
+
 ### `src/endpoints/stable-diffusion.js` - failed backend answers, last Fal.ai page and job time-outs
 
 | Field | Value |
@@ -5231,12 +5366,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/openai.js` [YAML and policy imports; `getReasoningEffort()` `none` case; `createGenerationParameters()`: GPT-5.x block, Sonnet and Haiku 4.5 call, legacy and forwarded exclusions; `getSamplingParameterViewModel()`]; `src/endpoints/backends/chat-completions.js` [`constants.js` import without the effort maps; `sendClaudeRequest()` disable order; `sendMakerSuiteRequest()` and `sendGeminiInteractionsRequest()` missing effort; AIMLAPI, ElectronHub and Chutes builders; Azure OpenAI, OpenAI Responses, OpenRouter, Perplexity, Fireworks, Pollinations and LinkAPI effort lines; default OpenAI effort block]; `src/constants.js` [`OPENAI_REASONING_EFFORT_MAP`, `OPENAI_FIXED_REASONING_EFFORT` and `NANOGPT_REASONING_EFFORT_MAP` removed]; `src/prompt-converters.js` [`xhigh` cases of `calculateClaudeBudgetTokens()` and of the three budget functions of `calculateGoogleBudgetTokens()`] |
 | Area | Chat Completion sampler rules, Sampling badges, forwarded exclusions and wire `reasoning_effort`. |
 | Divergence reason | Send must override model rules and source-specific Custom and KoboldCpp exclusions. Proxies can reject Claude penalties, Opus 4.7 samplers and simultaneous Sonnet 4.5 samplers. Providers must not receive literal `'auto'` or `'min'`. Builders must retain length limits and Gemini must not receive `'undefined'`. |
-| Target seam | `public/scripts/sampling-parameter-policy.js` (`resolveEffectiveParameterDecision`, `getChatLegacyExclusions`, `createSamplingTargetKey`, `removeSentKeysFromExclusions`); `public/scripts/openai-model-capabilities.js` (`applyClaude45SamplerExclusion`); `src/reasoning-effort.js` (`toOptionalWireReasoningEffort`). |
-| Adapter shape | `openai.js` keeps upstream model blocks. GPT-5.x drops `temperature` and `top_p` at a set effort except `none` or `auto`. Both request and badge read `getChatLegacyExclusions()`. Pass policy decisions and `yaml.parse` to `removeSentKeysFromExclusions()`, then apply `applyClaude45SamplerExclusion()` except on Claude. In `chat-completions.js`, effort lines use `toOptionalWireReasoningEffort()`, `claude_disable_*` precedes limited sampling, three builders read `max_tokens ?? max_completion_tokens`, and missing Gemini effort means `'auto'`. Send cannot change server rules: GPT-6 dispatch guard, Kimi K3, LinkAPI Grok, Claude no-sampling and limited-sampling, Gemini no-sampling. `constants.js` has no effort maps. `prompt-converters.js` budgets `xhigh` as `max`. |
+| Target seam | `public/scripts/sampling-parameter-policy.js` (`resolveEffectiveParameterDecision`, `getChatLegacyExclusions`, `createSamplingTargetKey`); `public/scripts/openai-model-capabilities.js` (`applyClaude45SamplerExclusion`); `src/reasoning-effort.js` (`toOptionalWireReasoningEffort`). |
+| Adapter shape | `openai.js` keeps upstream model blocks. GPT-5.x drops `temperature` and `top_p` at a set effort except `none` or `auto`. Both request and badge read `getChatLegacyExclusions()`. `applyClaude45SamplerExclusion()` applies except on Claude. The user's Custom and KoboldCpp exclude lists go out unchanged. In `chat-completions.js`, effort lines use `toOptionalWireReasoningEffort()`, `claude_disable_*` precedes limited sampling, three builders read `max_tokens ?? max_completion_tokens`, and missing Gemini effort means `'auto'`. Send cannot change server rules: GPT-6 dispatch guard, Kimi K3, LinkAPI Grok, Claude no-sampling and limited-sampling, Gemini no-sampling. `constants.js` has no effort maps. `prompt-converters.js` budgets `xhigh` as `max`. |
 | Protecting tests | `tests/unit/connections/chat-completion-sampling-exclusions.test.js` (Claude penalties, Send, exclusion scope); `tests/unit/connections/upstream-provider-parity.test.js` (profile forwarding); `tests/unit/connections/sampling-parameter-policy.test.js`; `tests/unit/connections/openai-model-capabilities.test.js`; `tests/unit/connections/provider-contract-chat-completions.test.js` (wire exclusions); `tests/unit/connections/claude-sonnet5.test.js`; `tests/unit/connections/google-model-request.test.js`; `tests/unit/connections/gemini-interactions.test.js`; `tests/unit/chat/reasoning-effort-none.test.js`; `tests/unit/connections/prompt-converters.test.js` (`xhigh` budgets). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts. |
 | Rollback path | Remove the YAML and exclusion imports and calls, the GPT-5.x effort check, the `applyClaude45SamplerExclusion()` call, the OpenRouter `none` case, the `toOptionalWireReasoningEffort()` lines in `chat-completions.js` and the `xhigh` cases in `prompt-converters.js`. Restore the base `max_tokens`, effort and Claude lines. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | Chat Completion and server API compatibility integrator. |
 
 ### `src/util.js`, `src/additional-parameters.js` - Exclude Body Parameters as a plain list
@@ -5323,11 +5458,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Express route rejection and error responses. |
 | Divergence reason | SillyBunny's route-error module also handles error-handler rejections, benign stream aborts, started responses and client-safe CSRF messages. The upstream middleware remains unused because it does not provide those fork guarantees. |
 | Target seam | `src/route-errors.js` (`forwardAsyncRouteErrors`, `handleRouteError`, `answerWithErrorMessage`). |
-| Adapter shape | `src/server-main.js` imports and registers `src/route-errors.js`; it does not import or call `src/middleware/routeErrors.js`. Keep the upstream file unused until a later replacement preserves the complete seam. |
+| Adapter shape | `src/server-main.js` imports and registers `src/route-errors.js`; it does not import or call `src/middleware/routeErrors.js`. Keep the upstream file unused until a later replacement preserves the complete seam. `tests/unit/server/route-errors-middleware.test.js` tests only the unused file, not the mounted handler. |
 | Protecting tests | `tests/unit/server/route-errors.test.js`; `tests/unit/server/csrf-refusal-retry.test.js`; `tests/unit/server/server-main-route-order.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-22: no `src/` file imports `src/middleware/routeErrors.js`; `route-errors` and `route-errors-middleware` unit tests. |
 | Rollback path | Switch `src/server-main.js` to the upstream middleware only after its missing error-handler, abort and CSRF behavior is ported; otherwise delete the unused upstream file in a later sync. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server runtime integrator. |
 
 ### `src/endpoints/backups.js` - canonical inspected chat backups
@@ -5349,16 +5484,31 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/index.html` [`#customCSSEnabled` hidden compatibility input]; `public/scripts/sillybunny-appearance.js` [Custom CSS Window switch row]; `public/scripts/power-user.js` [`custom_css_enabled`, `applyCustomCSS`, switch handler] |
+| File | `public/index.html` [`#customCSSEnabled` hidden compatibility input; marker where upstream's second-column `#CustomCSS-block` is dropped]; `public/scripts/sillybunny-appearance.js` [Custom CSS Window switch row]; `public/scripts/power-user.js` [`custom_css_enabled`, `applyCustomCSS`, switch handler] |
 | Area | Appearance Custom CSS enable state and per-theme saved CSS. |
 | Divergence reason | SillyBunny stores CSS per theme but needs upstream's global enable state. The Appearance Window exposes one switch while preserving the hidden `#customCSSEnabled` element for extensions and upstream handlers. |
 | Target seam | `public/scripts/sillybunny-appearance.js` and `public/scripts/power-user.js`. |
-| Adapter shape | Keep `power_user.custom_css_enabled` defaulting to true. The Appearance adapter moves `#customCSSEnabled` into the Window switch row; `applyCustomCSS()` applies saved theme CSS only when enabled and keeps it when disabled. |
-| Protecting tests | `tests/unit/settings/theme-custom-css-import.test.js`; `tests/e2e/dialogs/custom-css-window.e2e.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | Keep `power_user.custom_css_enabled` defaulting to true. The Appearance adapter moves `#customCSSEnabled` into the Window switch row, which stays in the hidden home beside the `#customCSS` row while the Window is closed, so `applyCustomCSS()` keeps it current; `applyCustomCSS()` applies saved theme CSS only when enabled and keeps it when disabled. `index.html` drops upstream's `#CustomCSS-block` at the end of the second User Settings column, where the marker stands. |
+| Protecting tests | `tests/unit/settings/theme-custom-css-import.test.js`; `tests/e2e/dialogs/custom-css-window.e2e.js` (the switch after `/custom-css` and a theme switch while the Window is closed). |
+| Validation | 2026-12-22: root and tests lint; `custom-css-window`, `toast-surface` and `sillybunny-theme-text-repair` specs at 1440 and 390 width. |
 | Rollback path | Remove the switch row and handler while retaining per-theme CSS; restore the compatibility input to its prior hidden stub location. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
 | Owner | UI and settings integrator. |
+
+### `public/scripts/extensions/caption/settings.html` - Claude Opus 4.1 ids in the Caption model picker
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/caption/settings.html` [`claude-opus-4-1` and `claude-opus-4-1-20250805` options of `#caption_multimodal_model`] |
+| Area | Caption extension: multimodal model picker. |
+| Divergence reason | Upstream lists no Claude Opus 4.1 ids, but SillyBunny's Claude picker keeps them. The caption extension shows a saved model with `.val()` and never writes it back, so a saved Opus 4.1 caption model without its option shows a blank picker. |
+| Target seam | `none: permanent hook` (the option list is markup of the upstream template). |
+| Adapter shape | Two `<option data-type="anthropic">` rows for the Opus 4.1 ids after `claude-haiku-4-5-20251001`, under a `SillyBunny:` comment. |
+| Protecting tests | `tests/unit/extensions/caption-model-options.test.js` (both options exist). |
+| Validation | 2026-12-22: root and tests lint; caption options, static model and marker tests. |
+| Rollback path | Remove the two options and their comment, together with the Opus 4.1 rows of the main Claude picker. Saved settings keep their model. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
+| Owner | Built-in extensions integrator. |
 
 ### World Info character filters use the upstream array format
 

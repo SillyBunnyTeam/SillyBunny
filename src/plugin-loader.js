@@ -375,11 +375,9 @@ async function updatePlugins(pluginsPath) {
     console.log(color.blue('Auto-updating server plugins... Set'), color.yellow('enableServerPluginsAutoUpdate: false'), color.blue('in config.yaml to disable this feature.'));
 
     // SillyBunny: lazy-load simple-git and command-exists only when plugin auto-updates actually run.
-    const [{ simpleGit: git, CheckRepoActions }, { sync: commandExistsSync }, { getGitRemoteConfig, prepareGitRemoteUrl }, { isPrivateRequestFilterEnabled }] = await Promise.all([
+    const [{ simpleGit: git, CheckRepoActions }, { sync: commandExistsSync }] = await Promise.all([
         import('simple-git'),
         import('command-exists'),
-        import('./git/remote-access.js'),
-        import('./private-request-filter.js'),
     ]);
 
     if (!commandExistsSync('git')) {
@@ -399,21 +397,13 @@ async function updatePlugins(pluginsPath) {
             }
 
             // SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
-            const pluginRepo = git(pluginPath, { ...getAndroidAppGitOptions(), config: getGitRemoteConfig() });
+            const pluginRepo = git(pluginPath, getAndroidAppGitOptions());
 
             const isRepo = await pluginRepo.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
             if (!isRepo) {
                 continue;
             }
 
-            // SillyBunny: plugin git requests must pass the private request filter before system git connects.
-            if (isPrivateRequestFilterEnabled()) {
-                const remoteUrl = String(await pluginRepo.remote(['get-url', 'origin'])).trim();
-                const preparedUrl = await prepareGitRemoteUrl(remoteUrl);
-                if (preparedUrl !== remoteUrl) {
-                    await pluginRepo.remote(['set-url', 'origin', preparedUrl]);
-                }
-            }
             await pluginRepo.fetch();
             const commitHash = await pluginRepo.revparse(['HEAD']);
             const trackingBranch = await pluginRepo.revparse(['--abbrev-ref', '@{u}']);
@@ -427,14 +417,6 @@ async function updatePlugins(pluginsPath) {
             }
 
             pluginsToUpdate++;
-            // SillyBunny: check again because the update can take time after the initial fetch.
-            if (isPrivateRequestFilterEnabled()) {
-                const remoteUrl = String(await pluginRepo.remote(['get-url', 'origin'])).trim();
-                const preparedUrl = await prepareGitRemoteUrl(remoteUrl);
-                if (preparedUrl !== remoteUrl) {
-                    await pluginRepo.remote(['set-url', 'origin', preparedUrl]);
-                }
-            }
             await pluginRepo.pull();
             const latestCommit = await pluginRepo.revparse(['HEAD']);
             console.log(`Plugin ${color.green(directory)} updated to commit ${color.cyan(latestCommit)}`);

@@ -30,8 +30,7 @@ const privateIpRanges = [
     ipMatch.getMatch('192.168.0.0/16'),
     // Link-local address (IPv4)
     ipMatch.getMatch('169.254.0.0/16'),
-    // Shared address space, used by carrier-grade NAT and overlay networks
-    ipMatch.getMatch('100.64.0.0/10'),
+    // SillyBunny: no entry for the shared address space 100.64.0.0/10, because users reach their own backends over Tailscale there.
     // Unspecified address, reaches the local machine on most systems (IPv6)
     ipMatch.getMatch('::/128'),
     // Loopback (IPv6)

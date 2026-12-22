@@ -670,6 +670,28 @@ describe('Tier 2: provider path traversal, linear parsing, and safe response typ
             expect(fetchMock.mock.calls[0][0]).toBe('https://api.chub.ai/api/lorebooks/creator/my-book');
         }
     });
+
+    test('Content Manager requests the avatar that a Pygmalion card names with the strict agent on every redirect hop', async () => {
+        fetchMock.mockReset();
+        const card = { character: { data: { name: 'Bot', avatar: 'https://avatars.example.com/bot.png' } } };
+        fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify(card), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        fetchMock.mockResolvedValueOnce(makeMockResponse(302, '', { location: 'http://127.0.0.1:9/internal.png' }));
+        fetchMock.mockResolvedValueOnce(makeMockResponse(404));
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        try {
+            await postJson('/api/content/importURL', { url: 'https://pygmalion.chat/character/12345678-1234-1234-1234-1234567890ab' });
+        } finally {
+            consoleError.mockRestore();
+        }
+
+        const avatarRequests = fetchMock.mock.calls.slice(1);
+        expect(avatarRequests.map(([url]) => String(url))).toEqual(['https://avatars.example.com/bot.png', 'http://127.0.0.1:9/internal.png']);
+        for (const [, options] of avatarRequests) {
+            expect(options.agent).toBe(getUntrustedRequestAgent());
+            expect(options.redirect).toBe('manual');
+        }
+    });
 });
 
 describe('Tier 3: /visit redirect parity, assets SSRF and JSON responses, and corsProxy origin normalization', () => {

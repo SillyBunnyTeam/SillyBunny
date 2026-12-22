@@ -2634,21 +2634,27 @@ function addMissingWorldInfoFields(data) {
  * @param {any[]} data WI entries
  */
 function migrateWorldInfoData(name, data) {
-    let migrated = false;
-
-    // Migrate characterFilter format for all entries on load
-    if (data?.entries) {
-        for (const entry of Object.values(data.entries)) {
-            // SillyBunny: an entry without a filter is not a reason to write the book. migrateCharacterFilter() gives it an
-            // empty array and reports a migration, so every load of such a book would save it.
-            if (Object.hasOwn(entry, 'characterFilter') && migrateCharacterFilter(entry))
-                migrated = true;
-        }
-    }
-
-    if (migrated) {
+    // SillyBunny: the conversion is shared with the writers that put a book into the cache without a load.
+    if (convertCharacterFilters(data)) {
         saveWorldInfo(name, data);
     }
+}
+
+// SillyBunny: the scan reads only the list format of a character filter, so a book gets this conversion before every write to
+// worldInfoCache: a load, an import, an embedded lorebook and a save. Only a load also saves the converted book.
+/**
+ * Converts the 1.19 character filters of a book to the current format, in place.
+ * @param {any} data World Info data
+ * @returns {boolean} Whether an entry changed
+ */
+function convertCharacterFilters(data) {
+    let converted = false;
+    for (const entry of Object.values(data?.entries ?? {})) {
+        // An entry without a filter is not a reason to write the book. migrateCharacterFilter() gives it an empty array and
+        // reports a migration, so every load of such a book would save it.
+        if (entry && Object.hasOwn(entry, 'characterFilter') && migrateCharacterFilter(entry)) converted = true;
+    }
+    return converted;
 }
 
 /**
@@ -5339,6 +5345,7 @@ export async function saveWorldInfo(name, data, immediately = false) {
     if (!data) return null;
     // SillyBunny: a writer can add an entry without a card record, which the card would leave out.
     repairCardRecords(data, createCardRecord);
+    convertCharacterFilters(data); // SillyBunny: an extension can still save a 1.19 filter.
     const pending = cancelPendingWorldInfoSave(name);
     if (pending && pending.snapshot.source !== source) {
         // Another writer's draft must reach disk even if this replacement snapshot fails.
@@ -5380,6 +5387,7 @@ async function replaceWorldInfoData(name, data) {
     // SillyBunny: clone and repair before acquiring the save block so an invalid payload cannot wedge future saves.
     data = cloneWorldInfoData(data, new Map());
     repairCardRecords(data, createCardRecord); // SillyBunny: an entry without a card record is left out of the card.
+    convertCharacterFilters(data); // SillyBunny: an embedded lorebook of a 1.19 card holds 1.19 filters.
     const releaseSaveBlock = blockWorldInfoSaves(name);
     let saveTarget = name;
     let savedName;
@@ -7596,6 +7604,7 @@ export async function importWorldInfo(file, { returnResult = false } = {}) {
             const sourceWorldData = data.data ?? (formData.has('convertedData') ? JSON.parse(String(formData.get('convertedData'))) : jsonData);
             importedData = cloneWorldInfoData(sourceWorldData, new Map());
             repairCardRecords(importedData, createCardRecord); // SillyBunny: an entry without a card record is left out of the card.
+            convertCharacterFilters(importedData); // SillyBunny: a 1.19 book holds 1.19 filters.
             worldInfoCommittedEntryInstances.set(data.name, worldInfoEntryInstances.get(importedData));
             invalidateWorldInfoCache(data.name);
             worldInfoCache.set(data.name, importedData);

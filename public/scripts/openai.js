@@ -3860,6 +3860,10 @@ export async function createGenerationParameters(settings, model, type, messages
         generate_data.custom_exclude_body = substituteParams(settings.custom_exclude_body);
         generate_data.custom_include_headers = substituteParams(settings.custom_include_headers);
         generate_data.custom_auth = getCustomAuth(settings);
+        // SillyBunny: a Custom endpoint profile binds the request to its saved secret, not to the last active CUSTOM key. The secret
+        // is read here with the URL, because a profile switch while bias or tools are awaited would pair one endpoint's key with the
+        // other endpoint's URL.
+        if (settings === oai_settings && !generate_data.custom_auth && selected_custom_endpoint_preset?.secretId) generate_data.secret_id = selected_custom_endpoint_preset.secretId;
         generate_data.custom_reasoning_preset = settings.custom_reasoning_preset;
         generate_data.custom_reasoning_param_name = settings.custom_reasoning_param_name;
         generate_data.custom_reasoning_param_format = settings.custom_reasoning_param_format;
@@ -4177,8 +4181,6 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, ca
     }
 
     const model = getChatCompletionModel(oai_settings);
-    // SillyBunny: an extension can change the selected endpoint while preparing the request.
-    const endpointSecret = selected_custom_endpoint_preset?.secretId;
     let { generate_data, stream, canMultiSwipe, customProviderId } = await createGenerationParameters(oai_settings, model, type, messages, { jsonSchema, cacheScope });
     // The second argument tells a provider extension whose request this is. The selected provider may have changed since.
     await eventSource.emit(event_types.CHAT_COMPLETION_SETTINGS_READY, generate_data, { customProviderId });
@@ -4192,11 +4194,6 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, ca
         }
     } else {
         generate_data = applyGenerationRequestControls(generate_data, requestControls);
-    }
-
-    if (generate_data.chat_completion_source === chat_completion_sources.CUSTOM && !generate_data.custom_auth && endpointSecret) {
-        // SillyBunny: Custom endpoint profiles bind chat requests to their saved secret, not the last active CUSTOM key.
-        generate_data.secret_id = endpointSecret;
     }
 
     console.log(`[OpenAI frontend] sendOpenAIRequest: type=${type} source=${generate_data.chat_completion_source} model=${generate_data.model} stream=${generate_data.stream}`);
@@ -9298,6 +9295,18 @@ export function syncCustomEndpointPresetSelectionBySecretId(secretId) {
         renderAdditionalParametersSummary();
     }
     return true;
+}
+
+/**
+ * SillyBunny: a profile rollback selects the endpoint profile of the restored tuple again. The endpoint setter would rotate or
+ * write its key and reconnect while the rollback still restores the rest.
+ * @param {object|null} preset Endpoint profile that was selected before the profile applied
+ */
+export function restoreCustomEndpointPresetSelection(preset) {
+    selected_custom_endpoint_preset = preset;
+    $('#custom_endpoint_preset').val(preset?.name || 'None');
+    $('#custom_endpoint_preset_name').val(preset && preset.name !== 'None' ? preset.name : '');
+    updateCustomEndpointKeyInput(preset, preset?.key ?? '');
 }
 
 /** SillyBunny: endpoint setters also rotate keys and replace live fields, which are already resolved in a snapshot. */

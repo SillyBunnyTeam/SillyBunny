@@ -22,10 +22,10 @@ const CLIENT = '203.0.113.9';
 const OTHER_CLIENT = '203.0.113.10';
 const PREFER_REAL_IP = { SILLYTAVERN_RATELIMITING_PREFERREALIPHEADER: 'true' };
 
+// The trusted proxies stay at their loopback default unless a test sets them, so a whitelisted host is not a trusted proxy by accident.
 async function loadWhitelist(entries, env = {}) {
     await resetServerModules({
         SILLYTAVERN_WHITELIST: JSON.stringify(entries),
-        SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(entries),
         SILLYTAVERN_ENABLEFORWARDEDWHITELIST: 'true',
         SILLYTAVERN_WHITELISTDOCKERHOSTS: 'false',
         ...env,
@@ -104,6 +104,62 @@ describe('whitelist with forwarded headers', () => {
 
         expect(result.status).toBe(403);
         expect(result.body).toBe('blocked: unknown');
+    }, MODULE_RELOAD_TIMEOUT_MS);
+});
+
+describe('whitelist with a whitelisted proxy that is not a trusted proxy', () => {
+    const TRUSTED_ONLY = '198.51.100.5';
+    let dataRoot;
+    let app;
+    let middleware;
+
+    beforeAll(async () => {
+        dataRoot = createTempDirectory('sillybunny-untrusted-proxy-whitelist-');
+        writeErrorPage(dataRoot, 'forbidden-by-whitelist.html', 'blocked: {{ipDetails}}');
+        globalThis.DATA_ROOT = dataRoot;
+        middleware = await loadWhitelist([LOCAL, LISTED]);
+        app = await startApp(middleware);
+    }, MODULE_RELOAD_TIMEOUT_MS);
+
+    beforeEach(() => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    afterAll(async () => {
+        await closeApps();
+        removeTempDirectory(dataRoot);
+    });
+
+    test('blocks a client that names a listed address through a listed proxy that is not trusted', async () => {
+        const result = await callMiddleware(middleware, { socket: { remoteAddress: LISTED }, headers: { 'x-forwarded-for': `${LOCAL}, ${CLIENT}` }, path: '/' });
+
+        expect(result.status).toBe(403);
+        expect(result.body).toBe(`blocked: ${LISTED} (forwarded from ${CLIENT})`);
+    });
+
+    test('blocks a client behind a listed outer proxy and a trusted inner proxy', async () => {
+        const response = await fetch(app.url, { headers: { 'X-Forwarded-For': `${CLIENT}, ${LISTED}` } });
+
+        expect(response.status).toBe(403);
+        expect(await response.text()).toBe(`blocked: ${LOCAL} (forwarded from ${CLIENT})`);
+    });
+
+    test('lets through a listed client of a listed proxy that is not trusted', async () => {
+        const result = await callMiddleware(middleware, { socket: { remoteAddress: LISTED }, headers: { 'x-forwarded-for': LISTED }, path: '/' });
+
+        expect(result.passed).toBe(true);
+    });
+
+    test('does not need a trusted proxy in the whitelist', async () => {
+        const separateLists = await loadWhitelist([LOCAL, LISTED], { SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify([LOCAL, TRUSTED_ONLY]) });
+
+        const result = await callMiddleware(separateLists, { socket: { remoteAddress: LOCAL }, headers: { 'x-forwarded-for': `${LISTED}, ${TRUSTED_ONLY}` }, path: '/' });
+
+        expect(result.passed).toBe(true);
     }, MODULE_RELOAD_TIMEOUT_MS);
 });
 

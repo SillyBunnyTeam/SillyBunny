@@ -572,4 +572,46 @@ describe('connection manager profile save behaviour', () => {
         expect(depth).toBe(0);
         expect(events.filter(e => e.startsWith('end:'))).toHaveLength(2);
     });
+
+    test('a Custom profile from before Custom providers takes the URL and key of its endpoint profile when a Manual connection is active', async () => {
+        const liveUrl = 'http://127.0.0.1:5000/v1';
+        const endpointUrl = 'http://127.0.0.1:6000/v1';
+        const profile = { id: 'legacy', name: 'Legacy', mode: 'cc', api: 'custom', 'secret-id': 'remote-id', 'custom-endpoint-profile': 'Remote', exclude: ['api-url'], 'api-url': liveUrl };
+        const { mocks } = await importConnectionManagerModule({
+            oai_settings: {
+                chat_completion_source: 'custom',
+                custom_url: liveUrl,
+                custom_model: 'live-model',
+                custom_include_headers: '',
+                custom_include_body: '',
+                custom_exclude_body: '',
+                custom_prompt_post_processing: '',
+                custom_provider_state: {
+                    version: 1,
+                    active: { provider: null, models: { mode: 'discover', suggestions: [] }, auth: { mode: 'bearer', required: false }, credential: { mode: 'legacy-custom', id: 'live-id' } },
+                    manual: null,
+                    drafts: {},
+                },
+            },
+            extension_settings: { connectionManager: { selectedProfile: '', profiles: [profile], folders: [], favorites: [] } },
+            commands: { api: async (_args, value) => value || 'custom' },
+            openai: {
+                beginCustomConnectionTransition: jest.fn(() => () => {}),
+                custom_endpoint_presets: [
+                    { name: 'None', url: '', key: '', model: '', secretId: '' },
+                    { name: 'Remote', url: endpointUrl, key: '', model: 'remote-model', secretId: 'remote-id' },
+                ],
+            },
+        });
+
+        const select = document.getElementById('connection_profiles');
+        select.value = 'legacy';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+
+        expect(mocks.openai.restoreCustomConnection).toHaveBeenCalledTimes(1);
+        const restored = mocks.openai.restoreCustomConnection.mock.calls[0][0];
+        expect(restored.settings).toMatchObject({ custom_url: endpointUrl, custom_model: 'remote-model' });
+        expect(restored.credential).toEqual({ mode: 'legacy-custom', id: 'remote-id' });
+    });
 });

@@ -337,6 +337,25 @@ describe('group-chats.js fixes', () => {
         expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/chats/group/save');
     });
 
+    test('a group whose active chat file is missing, which the server answers with an empty list, opens as a new chat', async () => {
+        const fetchMock = jest.fn(async (url) => {
+            if (url === '/api/chats/group/get') return { ok: true, status: 200, json: async () => [] };
+            if (url === '/api/chats/group/info') {
+                return { ok: true, status: 200, json: async () => ({ file_name: 'gone.jsonl' }) };
+            }
+            return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        });
+        const { groupChats, mocks } = await importGroupChatsModule({ fetch: fetchMock });
+        mountGroupDom();
+        groupChats.groups.push({ id: 'g-gone', name: 'Gone', chat_id: 'gone', chats: ['gone'], members: ['alice.png'] });
+
+        await expect(groupChats.openGroupById('g-gone', { switchMenu: false })).resolves.toBe(true);
+
+        expect(groupChats.selected_group).toBe('g-gone');
+        expect(mocks.script.closeChatAfterLoadError).not.toHaveBeenCalled();
+        expect(fetchMock.mock.calls.filter(([url]) => url === '/api/chats/group/save')).toHaveLength(1);
+    });
+
     test('runWithGroupMemberModelOverride supports MINIMAX, WORKERS_AI, LINKAPI, skips KOBOLDCPP, and restores oai_settings on error', async () => {
         jest.resetModules();
         mountGroupDom();

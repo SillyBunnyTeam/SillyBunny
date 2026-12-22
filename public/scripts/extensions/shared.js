@@ -3,7 +3,7 @@ import { extension_settings, openThirdPartyExtensionMenu } from '../extensions.j
 import { t } from '../i18n.js';
 // SillyBunny: profile requests read the Additional Parameters that a Custom endpoint profile stores.
 import { chat_completion_sources, custom_endpoint_presets, oai_settings, proxies, isCustomConnectionTransition, ZAI_ENDPOINT, POLLINATIONS_ENDPOINT } from '../openai.js';
-import { getCustomEndpointProfileRequestOverrides } from '../openai-preset-utils.js';
+import { getCustomEndpointProfileRequestOverrides, resolveNamedCustomEndpointProfile } from '../openai-preset-utils.js';
 import { SECRET_KEYS, secret_state } from '../secrets.js';
 import { getCustomAuth, getProfileCustomConnection, resolveLegacyCustomConnection } from '../custom-providers.js';
 import { getPresetManager } from '../preset-manager.js';
@@ -624,7 +624,10 @@ export class ConnectionManagerRequestService {
                         customConnection = overridePayload.custom_connection;
                     } else if (customConnection === undefined && selectedApiMap.source === 'custom') {
                         const preset = includePreset ? getPresetManager('openai')?.getCompletionPresetByName(profile.preset) : {};
-                        customConnection = resolveLegacyCustomConnection(oai_settings, profile, preset ?? {}, secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
+                        // SillyBunny: a profile from before Custom providers can name its endpoint profile instead of recording a URL.
+                        const { profile: legacyProfile, unbound } = resolveNamedCustomEndpointProfile(profile, custom_endpoint_presets);
+                        customConnection = resolveLegacyCustomConnection(oai_settings, legacyProfile, preset ?? {}, secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
+                        if (customConnection && unbound) customConnection.credential = { mode: 'unbound' };
                     }
                     if (customConnection) {
                         // SillyBunny: retain profile behaviour, but compatibility projections cannot replace the tuple.
