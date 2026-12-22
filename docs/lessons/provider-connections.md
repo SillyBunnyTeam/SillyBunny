@@ -1,6 +1,6 @@
 # Provider connections and requests
 
-**Read this when you change:** `public/script.js` (`cancelStatusCheck`, `startStatusLoading`, `stopStatusLoading`, `changeMainAPI`), `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-koboldcpp-models.js`, `public/scripts/sillybunny-connection-state.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/connection-manager/profile-status-checks.js`, `src/util.js` (`forwardFetchResponse`), `src/endpoints/backends/**`, `src/server-main.js`, `src/outbound-keep-alive.js`, `src/request-proxy.js`, `src/private-request-filter.js`.
+**Read this when you change:** `public/script.js` (`cancelStatusCheck`, `startStatusLoading`, `stopStatusLoading`, `changeMainAPI`), `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-koboldcpp-models.js`, `public/scripts/sillybunny-connection-state.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/connection-manager/profile-server-credentials.js`, `public/scripts/extensions/connection-manager/profile-status-checks.js`, `src/util.js` (`forwardFetchResponse`), `src/endpoints/backends/**`, `src/server-main.js`, `src/outbound-keep-alive.js`, `src/request-proxy.js`, `src/private-request-filter.js`.
 
 ## Cancelling a status check ends the loading state
 
@@ -73,3 +73,9 @@
 - **Rule:** Read the server URL and the key ID of a request in one synchronous step. Code that sets the URL, the key and the request headers one by one holds the status checks until all are set (`holdStatusChecks()`, which also cancels the running check). A profile rollback restores them together.
 - **Why:** An await, a status check or a partial rollback between them sends one server's credentials to another server.
 - **Guard:** partial: `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (switches, rollbacks, a switch during a held logit bias request); other request builders, and a generation that starts during a switch, are not checked.
+
+## A request without a key ID gets the active key
+
+- **Rule:** The servers of one source share one stored key. A request to a connection profile's server takes its URL, key ID and headers from `getRequestConnection()`, also when the profile records none. A switch to a server without a key makes the empty key active (`dropKey()`) and drops the headers that the profile does not record.
+- **Why:** The new server gets the key or the token of the server used before.
+- **Guard:** partial: `tests/e2e/connections/connection-profile-key-pairs.e2e.js`, `tests/unit/connections/connection-profile-server-credentials.test.js`; a new request builder is not found.
