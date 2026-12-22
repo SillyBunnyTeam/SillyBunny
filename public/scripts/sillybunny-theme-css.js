@@ -244,6 +244,8 @@ const DESTRUCTIVE_RED = Object.freeze({ dark: [255, 147, 140], light: [195, 0, 0
 const CARD_FILL_BODY_SHARE = 0.08;
 /** The share of the body colour that `--sb-layer-popover-source` mixes into the blur tint on the dark tone. */
 const POPOVER_BODY_SHARE = 0.082;
+/** `--sb-raised-bg`, the resting fill of a secondary button such as the Discard response of an Alert. */
+const RAISED_BODY_SHARE = 0.1;
 /** libadwaita's `list.nested`: half the card shade, the ink `#000006` at 36% on the dark tone and 7% on the light tone. */
 const NESTED_LIST_SHADE = Object.freeze({ dark: 0.18, light: 0.035 });
 const SHADE_INK = [0, 0, 6];
@@ -257,8 +259,9 @@ function layerMix(first, second, share) {
 
 /**
  * The fills that a row's text sits on, from the layers of `sillybunny-theme.css`: a group's card fill on the View (pages and
- * editors) and on the Window (dialogs); the Popover, under a menu item; and, in an expander row on each of those rows, the
- * nested shade, a boxed list inside it and the nested shade again.
+ * editors) and on the Window (dialogs); the Popover, under a menu item; on the light tone, the Alert layer (the blur tint) and a
+ * secondary button's raised fill on it, under a response drawn as a label; and, in an expander row on each of the group's rows,
+ * the nested shade, a boxed list inside it and the nested shade again.
  */
 function rowFillsOf(body, blur, chat, tone) {
     const over = (top, alpha, under) => [0, 1, 2].map(index => top[index] * alpha + under[index] * (1 - alpha));
@@ -266,14 +269,17 @@ function rowFillsOf(body, blur, chat, tone) {
     const card = under => (tone === 'light' ? view : over(body, CARD_FILL_BODY_SHARE * (body[3] ?? 1), under));
     const shade = under => over(SHADE_INK, NESTED_LIST_SHADE[tone], under);
     const popover = tone === 'light' ? view : layerMix(blur, body, POPOVER_BODY_SHARE);
+    const alert = blur.slice(0, 3);
+    const alerts = tone === 'light' ? [alert, over(body, RAISED_BODY_SHARE * (body[3] ?? 1), alert)] : [];
     const rows = [view, blur.slice(0, 3)].map(card);
-    return [popover, ...rows.flatMap(row => [row, shade(row), shade(card(shade(row)))])];
+    return [popover, ...alerts, ...rows.flatMap(row => [row, shade(row), shade(card(shade(row)))])];
 }
 
 /**
  * The share of white (dark tone) or black (light tone) that `--sb-color-danger-text` mixes into Destructive Red, as a CSS
- * percentage: 0% where the red reaches 4.5:1 on every row fill that the theme's tints make, and else the smallest share that
- * does. Mixing toward white or black keeps the hue, where a mix toward a coloured body colour would not.
+ * percentage: 0% where the red reaches 4.5:1 on every row fill that the theme's tints make, else the smallest share that
+ * does, and where no share does (tints of mixed tones), the share whose lowest contrast is highest, so the text never reads
+ * worse than the red itself. Mixing toward white or black keeps the hue, where a mix toward a coloured body colour would not.
  * @param {string} mainTextColor Body colour of the theme, as `rgba(r, g, b, a)`.
  * @param {string} blurTintColor Blur tint of the theme.
  * @param {string} chatTintColor Chat tint of the theme.
@@ -292,13 +298,18 @@ export function getDestructiveTextShare(mainTextColor, blurTintColor, chatTintCo
     const round = channels => channels.map(Math.round);
     const fills = rowFillsOf(body, blur, chat, tone).map(round);
     const target = tone === 'light' ? [0, 0, 0] : [255, 255, 255];
-    for (let percent = 0; percent < 100; percent++) {
+    let best = { percent: 0, lowest: -1 };
+    for (let percent = 0; percent <= 100; percent++) {
         const ink = round(mixChannels(target, DESTRUCTIVE_RED[tone], percent / 100));
-        if (fills.every(fill => contrastOf(ink, fill) >= PLACEHOLDER_CONTRAST)) {
+        const lowest = Math.min(...fills.map(fill => contrastOf(ink, fill)));
+        if (lowest >= PLACEHOLDER_CONTRAST) {
             return `${percent}%`;
         }
+        if (lowest > best.lowest) {
+            best = { percent, lowest };
+        }
     }
-    return '100%';
+    return `${best.percent}%`;
 }
 
 /**

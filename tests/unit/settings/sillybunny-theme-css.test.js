@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { contrastRatio } from '../../support/helpers/css-colour.js';
+
 import {
     ACCENT_PRESET_COLORS,
     ACCENT_PROFILE_SEED_VERSION,
@@ -297,6 +299,23 @@ describe('getDestructiveTextShare', () => {
     test('mixes toward white on a dark tone whose rows are light enough to weaken the red', () => {
         const lime = readBundledTheme('Lime');
         expect(parseInt(getDestructiveTextShare(lime.main_text_color, lime.blur_tint_color, lime.chat_tint_color), 10)).toBeGreaterThan(0);
+    });
+
+    test('never draws the text with less contrast than the red itself where no share reaches 4.5:1', () => {
+        // A light blur tint over a dark chat tint, and tints that are transparent: a mix toward black or white only lowers the
+        // contrast on some of their rows.
+        expect(getDestructiveTextShare('rgba(20, 20, 20, 1)', 'rgba(235, 235, 235, 1)', 'rgba(30, 30, 30, 1)')).toBe('0%');
+        expect(getDestructiveTextShare('rgba(220, 220, 210, 1)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)')).toBe('0%');
+    });
+
+    test('holds 4.5:1 on the Alert layer of a light theme whose blur tint is darker than its chat tint', () => {
+        // The Discard response of an Alert sits on the blur tint, under a raised fill of 10% of the body colour.
+        const [body, blur] = [[40, 30, 20], [200, 185, 160]];
+        const share = parseInt(getDestructiveTextShare('rgba(40, 30, 20, 1)', 'rgba(200, 185, 160, 1)', 'rgba(225, 210, 185, 1)'), 10);
+        const ink = [195, 0, 0].map(channel => Math.round(channel * (1 - share / 100)));
+        const raised = blur.map((channel, index) => Math.round(body[index] * 0.1 + channel * 0.9));
+        expect(contrastRatio(ink, blur)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(ink, raised)).toBeGreaterThanOrEqual(4.5);
     });
 
     test('gives null for a colour that cannot be read, so the stylesheet\'s 0% holds', () => {
