@@ -228,18 +228,18 @@ describe('Data Bank dialog adapter', () => {
         });
 
         test('the toggle is no label, so that WebKit cannot lose its focus to the hidden input, and a click on it starts and ends the mode', () => {
-        const { popup, bulkInput, frame, lists, makeBankRow } = framedManager();
-        makeBankRow(lists[0], '/a.txt');
-        expect(popup.dlg.querySelector('.sb-data-bank-sort').hidden).toBe(false);
-        const toggle = popup.dlg.querySelector('.attachmentsBulkEditButton');
+            const { popup, bulkInput, frame, lists, makeBankRow } = framedManager();
+            makeBankRow(lists[0], '/a.txt');
+            expect(popup.dlg.querySelector('.sb-data-bank-sort').hidden).toBe(false);
+            const toggle = popup.dlg.querySelector('.attachmentsBulkEditButton');
 
             expect(toggle.localName).toBe('div');
             expect(toggle.closest('.sb-dialog__header')).not.toBeNull();
             expect(popup.dlg.querySelectorAll('.attachmentsBulkEditButton')).toHaveLength(1);
             toggle.click();
             expect(bulkInput.checked).toBe(true);
-        expect(popup.dlg.dataset.selectionMode).toBe('true');
-        expect(popup.dlg.querySelector('.sb-data-bank-sort').hidden).toBe(true);
+            expect(popup.dlg.dataset.selectionMode).toBe('true');
+            expect(popup.dlg.querySelector('.sb-data-bank-sort').hidden).toBe(true);
             popup.dlg.querySelector('.sb-dialog__selection-cancel').click();
             expect(bulkInput.checked).toBe(false);
             expect(toggle.getAttribute('aria-pressed')).toBe('false');
