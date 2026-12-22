@@ -3469,19 +3469,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Preset/API sync owner. |
 
-### `src/private-request-filter.js` - addresses that reach a private host in another form
+### `src/private-request-filter.js` and `default/config.yaml` - addresses that reach a private host in another form, and Tailscale
 
 | Field | Value |
 | --- | --- |
-| File | `src/private-request-filter.js` [import; `privateIpRanges`; `#isPrivateIp()`; `#isAllowedPrivateAddress()`] |
+| File | `src/private-request-filter.js` [import; `privateIpRanges`; `#isPrivateIp()`; `#isAllowedPrivateAddress()`]; `default/config.yaml` [comment under `privateAddressWhitelist.allowedRanges`] |
 | Area | Outbound request filtering (SSRF protection). |
-| Divergence reason | An unspecified address (`0.0.0.0`, `::`) and an IPv4-mapped IPv6 address (`::ffff:127.0.0.1`) reach a host service, so SillyBunny blocks them as it blocks the plain form. Upstream compares the address as written and lets both pass. |
+| Divergence reason | An unspecified address (`0.0.0.0`, `::`) and an IPv4-mapped IPv6 address (`::ffff:127.0.0.1`) reach a host service, so SillyBunny blocks them as it blocks the plain form; upstream lets both pass. Upstream blocks `100.64.0.0/10`, where users reach their own backends over Tailscale; SillyBunny keeps it open. |
 | Target seam | `src/private-address-forms.js` (`unmapIpv4Address()`). |
-| Adapter shape | One import, two added ranges (`0.0.0.0/8`, `::/128`) in `privateIpRanges`, and one `unmapIpv4Address()` call each in `#isPrivateIp()` and `#isAllowedPrivateAddress()`, each under a marker. The socket still connects to the address as resolved. |
-| Protecting tests | `tests/unit/server/private-request-filter.test.js` (addresses that reach a private host in another form); `tests/unit/server/search-visit.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove the import, the two ranges and the two `unmapIpv4Address()` calls, then delete `src/private-address-forms.js` and the test block. No stored data changes: `privateAddressWhitelist` keeps its format. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Adapter shape | One import, two added ranges (`0.0.0.0/8`, `::/128`) in `privateIpRanges`, and one `unmapIpv4Address()` call each in `#isPrivateIp()` and `#isAllowedPrivateAddress()`, each under a marker. `privateIpRanges` has no `100.64.0.0/10` entry; a marker stands where upstream has it, and the `allowedRanges` comment of `default/config.yaml` says that the range needs no entry. The socket still connects to the address as resolved. |
+| Protecting tests | `tests/unit/server/private-request-filter.test.js` (addresses that reach a private host in another form; the shared address space of Tailscale stays open); `tests/unit/server/search-visit.test.js`. |
+| Validation | 2026-12-22: `private-request-filter` unit tests, the Tailscale cases also against the code with the range; `100.100.50.100` connects on Node.js and Bun with the filter on. |
+| Rollback path | Remove the import, the two ranges and the two `unmapIpv4Address()` calls, then delete `src/private-address-forms.js` and the test block. To follow upstream on Tailscale, add `100.64.0.0/10` back, drop its test and restore upstream's example in `default/config.yaml`. No stored data changes. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server runtime integrator. |
 
 ### `public/scripts/chats.js` - message style blocks under @adobe/css-tools 4.5
