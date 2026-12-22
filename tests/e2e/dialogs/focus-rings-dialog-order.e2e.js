@@ -165,6 +165,31 @@ for (const forcedColors of ['none', 'active']) {
     });
 }
 
+for (const theme of ['libadwaita', 'libadwaita-light']) {
+    for (const forcedColors of ['none', 'active']) {
+        test(`the pressed accent preset looks different while it has the keyboard focus, ${theme}, forced colours ${forcedColors}`, async ({ browser, baseURL, locale, timezoneId }) => {
+            const { context, page } = await openAt(browser, { baseURL, locale, timezoneId }, 'settings.customize.appearance', { viewport: '1440x900', theme, forcedColors });
+            try {
+                const red = page.locator('.sb-accent-preset[data-accent="red"]');
+                await red.click();
+                await page.mouse.move(1, 1);
+                await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+                const look = () => red.evaluate(node => {
+                    const style = getComputedStyle(node);
+                    return { pressed: node.getAttribute('aria-pressed'), focused: node.matches(':focus-visible'), ring: [style.outlineStyle, style.outlineColor, style.outlineOffset, style.boxShadow].join(' | ') };
+                });
+                const atRest = await look();
+                await focusByKey(page, red);
+                const focused = await look();
+                expect([atRest.pressed, atRest.focused, focused.pressed, focused.focused]).toEqual(['true', false, 'true', true]);
+                expect(focused.ring).not.toBe(atRest.ring);
+            } finally {
+                await context.close();
+            }
+        });
+    }
+}
+
 for (const viewport of ['1440x900', '390x844']) {
     test(`inline drawers have one Tab stop, their header, at ${viewport}`, async ({ browser, baseURL, locale, timezoneId }) => {
         const { context, page } = await openAt(browser, { baseURL, locale, timezoneId }, 'settings.backend.connections', { viewport });
