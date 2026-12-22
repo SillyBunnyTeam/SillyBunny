@@ -83,17 +83,20 @@ export async function updateReasoningTokenAccounting(
     return { outputTokens, reasoningTokens: countedReasoningTokens };
 }
 
-function setCountName(element, count) {
+const SIX_DIGIT_COUNT = 100000;
+
+function describeCount(element, count) {
     const name = `${count} Thought Tokens`;
     element.setAttribute('aria-label', name);
     element.title = name;
+    element.classList.toggle('sb-reasoning-token-count--long', count >= SIX_DIGIT_COUNT);
 }
 
 function makeCountElement(count) {
     const element = document.createElement('span');
     element.className = 'sb-reasoning-token-count';
     element.setAttribute('role', 'img');
-    setCountName(element, count);
+    describeCount(element, count);
 
     const visibleCount = document.createElement('span');
     visibleCount.className = 'sb-reasoning-token-count__visible';
@@ -104,7 +107,7 @@ function makeCountElement(count) {
 }
 
 function updateCount(element, count) {
-    setCountName(element, count);
+    describeCount(element, count);
     const visibleCount = element.querySelector('.sb-reasoning-token-count__visible');
     if (visibleCount) {
         visibleCount.textContent = `${count}t`;

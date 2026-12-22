@@ -66,6 +66,17 @@ describe('SillyBunny reasoning token display', () => {
         expect(visible()).toBe('500t');
     });
 
+    test('marks a count of six digits or more as long, also when a stream crosses it', () => {
+        const messageElement = mountMessage({ hasContent: true });
+        const count = () => messageElement.querySelector('.mesAvatarWrapper > .sb-reasoning-token-count');
+
+        updateReasoningTokenDisplay(messageElement, { extra: { reasoning_tokens: 99999 } });
+        expect(count().classList.contains('sb-reasoning-token-count--long')).toBe(false);
+
+        updateReasoningTokenDisplay(messageElement, { extra: { reasoning_tokens: 99999 } }, 128000);
+        expect(count().classList.contains('sb-reasoning-token-count--long')).toBe(true);
+    });
+
     test('updates the centred metadata count during streaming', () => {
         const messageElement = mountMessage({ hasContent: true, reasoningState: 'thinking' });
         const message = { extra: { reasoning_tokens: 500 } };
