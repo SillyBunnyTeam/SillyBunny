@@ -39,13 +39,27 @@ export function foldHeaderControl(control, folded, menu) {
 }
 
 /**
+ * The width of the name in one line. A wider subtitle stretches the title's box, so `scrollWidth` is the width of the name only while the
+ * name is cut, and the text itself is measured otherwise. A window opens scaled down, and the box is scaled with its text, so the ratio of
+ * the two does not depend on the animation.
+ */
+function textWidth(title) {
+    if (title.scrollWidth > title.clientWidth) return title.scrollWidth;
+    const box = title.getBoundingClientRect().width;
+    if (!box) return 0;
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    return range.getBoundingClientRect().width / box * title.offsetWidth;
+}
+
+/**
  * The width that the bar's item for `title` needs to show the whole name: the name's natural width, and the padding, borders and
  * row siblings (a chevron) on the way up to the bar. None of them depends on the room that the item gets.
  */
 function nameWidth(bar, title) {
     const px = value => parseFloat(value) || 0;
-    // scrollWidth is a whole number of pixels, and a name that is a fraction wider would still end in an ellipsis.
-    let width = title.scrollWidth + 1;
+    // Widths of boxes are whole numbers of pixels, and a name that is a fraction wider would still end in an ellipsis.
+    let width = textWidth(title) + 1;
     for (let node = title; node.parentElement && node.parentElement !== bar; node = node.parentElement) {
         const style = getComputedStyle(node.parentElement);
         width += px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth);

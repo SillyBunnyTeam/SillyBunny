@@ -121,7 +121,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (18): layout reads, pollers, `:has()`, long lists, containment, animated size containers
 - [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (20): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets, adopted `small` text
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (13): focus rings, forced colours, row tokens, theme focus shadows
-- [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls
+- [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (8): measuring fit, folded forms, top bar controls
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (12): visible viewport, keyboard, touch focus, side panels, a button that keeps the focus in a field
 - [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) (16): Popup adapters, dialog pages, Window rows, a disabled opener
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (11): popovers, pickers, glyph boxes, context-menu key, secondary click, clicks that a control stops, a press on a popover trigger, arrow keys, a first focus that a frame delays, a field for a stored ID

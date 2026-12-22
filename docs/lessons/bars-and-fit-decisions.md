@@ -8,6 +8,12 @@
 - **Why:** A label's width follows `--fontScale` and the translation. A verdict that reads its own result flips between states or loops the `ResizeObserver`.
 - **Guard:** `tests/unit/home/sillybunny-home-footer-fit.test.js`, `tests/unit/home/sillybunny-home-header-fit.test.js`, `tests/e2e/chat/composer-bar-fold.e2e.js` (bottom bar: one row at every width, folds in order)
 
+## The natural width of a title above a subtitle
+
+- **Rule:** Do not read `scrollWidth` for the width of a name that shares a column with other text. While the name is whole, measure its text with a `Range`, as `textWidth()` in `list-header.js` does.
+- **Why:** A wider subtitle stretches the title's box, and then `scrollWidth` is the width of the subtitle. The Agents list hid its Filter button with 30px to spare.
+- **Guard:** `tests/unit/lists/sillybunny-list-header.test.js` ("a subtitle that is wider than the name takes no room from the button"), `tests/e2e/extensions/in-chat-agents-editor.e2e.js` ("every ordered header popup pair replaces the previous surface")
+
 ## The width that a folded form needs
 
 - **Rule:** Compute the minimum width of a folded form (a stacked footer needs the widest label, the buttons, the padding and the borders) from the labels and computed style alone. Publish it as a custom property (`--sb-home-card-need`) that the grid uses as its minimum track.

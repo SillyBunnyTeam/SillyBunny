@@ -133,6 +133,28 @@ describe('createListHeader', () => {
         }
     });
 
+    test.each([1, 0.96])('a subtitle that is wider than the name takes no room from the button (window at scale %p)', scale => {
+        const previous = window.ResizeObserver;
+        const previousRect = Range.prototype.getBoundingClientRect;
+        try {
+            const header = createListHeader({ title: 'List', subtitle: '1 on · 14 tokens', actions: actions() });
+            const { title, measure, stop } = watchSort(header);
+            // The subtitle stretches the box of the title to 120px, and the name in it is 40px wide.
+            for (const property of ['scrollWidth', 'clientWidth', 'offsetWidth']) Object.defineProperty(title, property, { configurable: true, value: 120 });
+            title.getBoundingClientRect = () => ({ width: 120 * scale });
+            Range.prototype.getBoundingClientRect = () => ({ width: 40 * scale });
+            // The name needs 41px, and the three buttons 132px.
+            measure([{ target: header.element, contentRect: { width: 174 } }]);
+            expect(header.button('sort').hidden).toBe(false);
+            measure([{ target: header.element, contentRect: { width: 172 } }]);
+            expect(header.button('sort').hidden).toBe(true);
+            stop();
+        } finally {
+            window.ResizeObserver = previous;
+            Range.prototype.getBoundingClientRect = previousRect;
+        }
+    });
+
     test('a title button counts its padding and the chevron beside the name', () => {
         const previous = window.ResizeObserver;
         try {
