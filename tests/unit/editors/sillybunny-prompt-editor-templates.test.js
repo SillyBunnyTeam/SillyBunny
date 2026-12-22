@@ -177,9 +177,10 @@ describe('Text Completion template list', () => {
         expect([...column.querySelectorAll('.sb-prompt-tc-instruct .sb-prompt-row')].map(row => row.dataset.promptId)).toEqual(['tc-user', 'tc-system']);
     });
 
-    test('keeps Sort hidden when a narrow Text Completion header is measured', async () => {
+    test('keeps Sort hidden when a Text Completion header with room to spare is measured', async () => {
         const column = await mountEditor();
-        resizePromptHeader(column, 1);
+        // Wide enough that nothing folds, so only the Text Completion rule can hide Sort.
+        resizePromptHeader(column, 1000);
         await jest.advanceTimersByTimeAsync(20);
         expect(column.querySelector('.sb-prompt-list-header .sb-prompt-sort-button').hidden).toBe(true);
     });
