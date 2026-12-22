@@ -2,6 +2,8 @@ import { pipeline } from 'node:stream/promises';
 import express from 'express';
 import fetch from 'node-fetch';
 import { getHostSecretKey, readSecret } from './secrets.js';
+// SillyBunny: on Bun, node-fetch bypasses the agents of the private request filter, so the relay checks its address with it.
+import { checkPrivateRequestUrl } from '../private-request-filter.js';
 
 export const router = express.Router();
 
@@ -161,6 +163,9 @@ router.post('/send', async (request, response) => {
         if (!key) {
             throw new ProviderRequestError(`No key is saved for ${url.host}.`);
         }
+
+        // SillyBunny: a blocked address gets the answer that a socket blocked by the filter's agent gets on Node.js.
+        await checkPrivateRequestUrl(url);
 
         console.debug(`Provider request: ${method} ${url.origin}${url.pathname}`);
 

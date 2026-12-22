@@ -1,7 +1,9 @@
 import { describe, test, expect } from '@jest/globals';
+import { fileURLToPath } from 'node:url';
 import { setConfigFilePath } from '../../../src/util.js';
 
-setConfigFilePath(new URL('../../../default/config.yaml', import.meta.url).pathname.replace(/^\/([A-Z]:)/i, '$1'));
+// SillyBunny: fileURLToPath() decodes the path, so a checkout whose path has a space finds config.yaml.
+setConfigFilePath(fileURLToPath(new URL('../../../default/config.yaml', import.meta.url)));
 const { validateAssetFileName } = await import('../../../src/endpoints/assets.js');
 
 describe('validateAssetFileName', () => {

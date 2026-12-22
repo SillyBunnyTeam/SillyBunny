@@ -1,6 +1,8 @@
-import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals';
+import fs from 'node:fs';
+import path from 'node:path';
 
-import { callMiddleware, closeApps, resetServerModules, sendRequest, startApp } from '../../support/util/middleware-harness.js';
+import { callMiddleware, closeApps, createTempDirectory, removeTempDirectory, resetServerModules, sendRequest, startApp } from '../../support/util/middleware-harness.js';
 import { MODULE_RELOAD_TIMEOUT_MS } from '../../support/util/module-reload-timeout.js';
 
 const REMOTE = '198.51.100.20';
@@ -78,4 +80,35 @@ describe('requireHttps client address', () => {
 
         expect(response.status).toBe(403);
     });
+});
+
+describe('requireHttps with a config from before SillyTavern 1.20', () => {
+    let tempDirectory;
+
+    beforeAll(() => {
+        tempDirectory = createTempDirectory('sillybunny-old-proxy-config-');
+    });
+
+    afterAll(() => {
+        removeTempDirectory(tempDirectory);
+    });
+
+    test('lets through X-Forwarded-Proto from a proxy that the old config lists only in its whitelist', async () => {
+        const configPath = path.join(tempDirectory, 'config.yaml');
+        fs.writeFileSync(configPath, `requireHttps: true\nwhitelist:\n  - ::1\n  - 127.0.0.1\n  - ${LISTED_PROXY}\n  - 10.9.0.0/16\n`);
+        await resetServerModules({}, configPath);
+        const { addMissingConfigValues } = await import('../../../src/config-init.js');
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+        try {
+            addMissingConfigValues(configPath);
+        } finally {
+            jest.restoreAllMocks();
+        }
+        await resetServerModules({}, configPath);
+        const { default: middleware } = await import('../../../src/middleware/requireHttps.js');
+
+        const result = await callMiddleware(middleware, fromAddress(LISTED_PROXY, 'app.example', { 'x-forwarded-proto': 'https', 'x-forwarded-for': CLIENT }));
+
+        expect(result.passed).toBe(true);
+    }, MODULE_RELOAD_TIMEOUT_MS);
 });

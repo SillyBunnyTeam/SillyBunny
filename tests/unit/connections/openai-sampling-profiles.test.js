@@ -199,7 +199,8 @@ describe('OpenAI sampling profile behaviour', () => {
         const select = document.getElementById('connection_profiles');
         select.value = 'p-claude';
         select.dispatchEvent(new Event('change'));
-        for (let i = 0; i < 20; i++) await Promise.resolve();
+        // The apply loads its rollback module on first use, which takes more than a fixed number of microtasks.
+        await new Promise(resolve => setTimeout(resolve, 0));
 
         expect(typeof openai.maybeApplyModelSamplingProfile).toBe('function');
         expect(cmMocks.openai.maybeApplyModelSamplingProfile).toHaveBeenCalledTimes(1);

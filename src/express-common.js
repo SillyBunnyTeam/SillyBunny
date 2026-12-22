@@ -110,6 +110,8 @@ export { isIpInPatterns as ipMatchesAny };
  * @property {boolean} xForwardedFor Read the X-Forwarded-For header
  * @property {boolean} requireTrustedProxy Only read the headers of a request that a trusted proxy sent
  * @property {string[]} trustedProxies IP patterns of the trusted proxies. A single '*' trusts everyone.
+ * @property {boolean} [everyClient] Read every X-Forwarded-For entry that is not a trusted proxy, instead of one client address
+ * SillyBunny: `everyClient` serves the IP whitelist, which rejects a request when one of the entries is not listed.
  */
 
 /**
@@ -238,10 +240,16 @@ function readForwardedIps(headers, options) {
 
     if (headers['x-forwarded-for'] && options.xForwardedFor) {
         const ipList = headers['x-forwarded-for'].toString().split(',').map(ip => ip.trim()).filter(Boolean);
-        const clientIp = options.requireTrustedProxy
-            ? ipList.findLast(ip => !isTrustedProxy(ip, options.trustedProxies)) ?? ipList[0]
-            : ipList[0];
-        forwardedIps.push(clientIp ?? '');
+        // SillyBunny: a proxy that is not trusted can pass on any entry that a client wrote, so a check that rejects reads them all.
+        const clients = options.everyClient ? ipList.filter(ip => !isTrustedProxy(ip, options.trustedProxies)) : [];
+        if (clients.length > 0) {
+            forwardedIps.push(...clients);
+        } else {
+            const clientIp = options.requireTrustedProxy
+                ? ipList.findLast(ip => !isTrustedProxy(ip, options.trustedProxies)) ?? ipList[0]
+                : ipList[0];
+            forwardedIps.push(clientIp ?? '');
+        }
     }
 
     return forwardedIps;
@@ -338,12 +346,9 @@ export function getRealOrForwardedIp(req) {
  * @returns {string|undefined} The claimed client IP address
  */
 export function getClaimedForwardedIp(req, matches = () => true) {
-    // SillyBunny: check all claims, even when they disagree or fail strict address parsing.
-    const options = getForwardedIpOptions();
-    if (req.socket?.remoteAddress && !isTrustedProxy(getIpFromRequest(req), options.trustedProxies)) {
-        options.requireTrustedProxy = false;
-    }
-    return readForwardedIps(req.headers, options).find(matches);
+    // SillyBunny: check all claims, even when they disagree or fail strict address parsing, from a trusted sender too,
+    // because a proxy in front of the trusted one can be a whitelisted host that is not a trusted proxy.
+    return readForwardedIps(req.headers, getForwardedIpOptions({ everyClient: true })).find(matches);
 }
 
 /**

@@ -1162,7 +1162,7 @@ function createChatRecoveryTarget(request, isGroup, fileName) {
     });
 }
 
-async function sendChatLoadResponse(response, target, { allowCreate = false } = {}) {
+async function sendChatLoadResponse(response, target, { allowCreate = false, allowMissing = false } = {}) {
     // SillyBunny: serialize slow-path recovery with active writers through the async lock and never let malformed JSONL fall through.
     const result = isBackupEnabled
         ? await loadActiveChatWithRecoveryAsync(target)
@@ -1181,7 +1181,10 @@ async function sendChatLoadResponse(response, target, { allowCreate = false } = 
         return response.send(result.records);
     }
 
-    if (result.status === 'missing' && allowCreate) {
+    // SillyBunny: a missing chat opens empty only when no snapshot could restore it, because the greetings that fill an empty
+    // chat are saved over the snapshot. Without backups there are no snapshots.
+    const nothingToRestore = !isBackupEnabled || result.recoveryReason === 'no-snapshot' || result.recoveryReason === 'tombstoned';
+    if (result.status === 'missing' && (allowCreate || (allowMissing && nothingToRestore))) {
         return response.send([]);
     }
 
@@ -2430,7 +2433,10 @@ router.post('/group/get', async (request, response) => {
         }
 
         const recoveryTarget = createChatRecoveryTarget(request, true, groupChat.chatFileName);
-        return await sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true });
+        // SillyBunny: upstream opens a removed group's active chat as empty so that its member greetings can seed a replacement.
+        // Only an id that is already a valid file name opens empty; an id that sanitising changed still answers 404.
+        const allowMissing = sanitize(groupChat.id) === groupChat.id && groupChat.chatFileName === `${groupChat.id}.jsonl`;
+        return await sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true, allowMissing });
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);

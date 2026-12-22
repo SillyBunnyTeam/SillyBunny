@@ -10,7 +10,6 @@ import sanitize from 'sanitize-filename';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 
 import { getConfigValue, color, recoverFileWriteSync, setPermissionsSync, isValidUrl, sanitizeFileName } from '../util.js';
-import { getUntrustedRequestAgent } from '../private-request-filter.js';
 import { write } from '../character-card-parser.js';
 import { serverDirectory } from '../server-directory.js';
 import { DEFAULT_AVATAR_PATH } from '../constants.js';
@@ -1854,7 +1853,7 @@ function parseAICC(url) {
 async function downloadGenericPng(url) {
     try {
         // SillyBunny: fetch generic card URLs through fetchUntrustedUrl so redirect hops stay inside whitelistImportDomains on both Node and Bun.
-        // The operator lists these hosts on purpose, so one may be local or on the LAN (the shipped list has localhost). The per-hop whitelist check is the boundary, not the private-address agent.
+        // The operator lists these hosts on purpose, so one may be local or on the LAN. The per-hop whitelist check is the boundary, not the private-address agent.
         const result = await fetchUntrustedUrl(url, {
             validateUrl: nextUrl => isHostWhitelisted(nextUrl.hostname),
             allowPrivateAddresses: true,
@@ -2063,14 +2062,15 @@ async function extractPerchanceCharacterFromGz(result) {
  * The URL is written by whoever made the card, so only public web addresses are requested.
  * @param {string} avatarUrl URL of the avatar
  * @param {Record<string, string>} [headers] Request headers
- * @returns {Promise<import('node-fetch').Response>} Response of the image host
+ * @returns {ReturnType<typeof fetchUntrustedUrl>} Response of the image host
  */
 async function fetchCardAvatar(avatarUrl, headers = {}) {
     const url = new URL(avatarUrl);
     if (!['http:', 'https:'].includes(url.protocol)) {
         throw new Error(`Avatar URL has an unsupported protocol: ${url.protocol}`);
     }
-    return await fetch(url, { headers, agent: getUntrustedRequestAgent() });
+    // SillyBunny: fetchUntrustedUrl() refuses private addresses on Node.js and Bun and checks every redirect hop.
+    return await fetchUntrustedUrl(url, { headers });
 }
 
 /** * Fetches the avatar from Perchance URL or uses a default avatar if not available.
@@ -2105,7 +2105,8 @@ async function fetchPerchanceAvatar(avatarUrl, isAvatarBase64) {
 
     // Fetch avatar from URL
     console.log('Fetching Perchance avatar from URL:', avatarUrl);
-    /** @type {import('node-fetch').Response} */
+    // SillyBunny: fetchCardAvatar() answers with the response of fetchUntrustedUrl().
+    /** @type {Awaited<ReturnType<typeof fetchUntrustedUrl>>} */
     let avatarResponse;
     try {
         avatarResponse = await fetchCardAvatar(avatarUrl, { 'User-Agent': USER_AGENT });

@@ -413,7 +413,7 @@ function getHordeModelTemplate(option) {
     const url = plainText(model.url);
     const style = plainText(model.style);
 
-    const workerInfo = escapeHtml(hordeModelQueueStateString(model));
+    const workerInfo = hordeModelQueueStateString(model);
     const isPopular = model.tags?.includes('popular');
     const descriptionDiv = description ? `<div class="horde-model-description">${escapeHtml(description)}</div>` : '';
     const tagSpans = tags.length > 0 &&

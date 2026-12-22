@@ -13,7 +13,11 @@ test('a fresh profile selects a non-deprecated OpenAI model', async ({ page }) =
         const data = await response.json();
         await route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
     });
-    await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok' } }));
+    // SillyBunny: saveSettings() requires a newer version token even when the write is discarded.
+    await page.route('**/api/settings/save', route => {
+        const { _version = 0 } = route.request().postDataJSON();
+        return route.fulfill({ json: { result: 'ok', version: _version + 1 } });
+    });
     await testSetup.awaitST({ page });
 
     const selectedModel = page.locator('#model_openai_select option:checked');

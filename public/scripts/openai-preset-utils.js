@@ -536,6 +536,46 @@ export function getCustomEndpointProfileRequestOverrides({ profile, endpointProf
 }
 
 /**
+ * Fills a Custom connection profile that names an endpoint profile and records no URL of its own with the URL, the key, the
+ * model and the Additional Parameters of that endpoint profile. Applying such a profile ran /custom-endpoint-profile, which
+ * set them together, but resolveLegacyCustomConnection() reads only the fields of the profile, so it paired the profile's key
+ * with the live URL. A field that the profile records and includes wins, as its command ran after the endpoint profile.
+ *
+ * @param {Record<string, any>} profile Connection profile
+ * @param {CustomEndpointPreset[]|null|undefined} endpointProfiles Custom endpoint profiles
+ * @returns {{ profile: Record<string, any>, unbound: boolean }} The profile to resolve, and whether its key must stay unbound
+ *   because the endpoint profile is gone or stores no key
+ */
+export function resolveNamedCustomEndpointProfile(profile, endpointProfiles) {
+    const name = profile?.['custom-endpoint-profile'];
+    const excluded = Array.isArray(profile?.exclude) ? profile.exclude : [];
+    const included = command => profile[command] !== undefined && !excluded.includes(command);
+    if (!name || String(name).toLowerCase() === 'none' || excluded.includes('custom-endpoint-profile') || included('api-url')) {
+        return { profile, unbound: false };
+    }
+
+    const endpoint = findCustomEndpointPresetByName(endpointProfiles ?? [], String(name));
+    if (!endpoint) {
+        return { profile, unbound: true };
+    }
+
+    const stored = normalizeCustomEndpointPreset(endpoint);
+    const resolved = { ...profile, 'api-url': stored.url, 'secret-id': stored.secretId };
+    const taken = ['api-url', 'secret-id'];
+    if (!included('model')) {
+        resolved.model = stored.model;
+        taken.push('model');
+    }
+    for (const [command, field] of Object.entries(CUSTOM_ENDPOINT_PARAMETER_REQUEST_FIELDS)) {
+        if (included(command) || stored[field] === undefined) continue;
+        resolved[command] = stored[field];
+        taken.push(command);
+    }
+    resolved.exclude = excluded.filter(command => !taken.includes(command));
+    return { profile: resolved, unbound: !stored.secretId };
+}
+
+/**
  * Builds the storage key for model favorites, scoping Custom endpoint favorites by URL.
  *
  * @param {string} source Chat Completion source

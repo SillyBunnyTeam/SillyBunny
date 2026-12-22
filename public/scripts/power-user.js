@@ -1444,6 +1444,7 @@ function applyThemeColor(type) {
     if (type === 'border') {
         document.documentElement.style.setProperty('--SmartThemeBorderColor', power_user.border_color);
     }
+    emitThemeUpdated();
 
     // SillyBunny: the contrast inks follow the colours they derive from.
     if (!type || type === 'main' || type === 'blurTint') {

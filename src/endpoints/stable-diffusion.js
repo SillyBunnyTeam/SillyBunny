@@ -18,9 +18,10 @@ import { router as imageModelsRouter } from './image-models.js';
 import { getPollinationsImageModels } from '../../public/scripts/image-model-catalogs.js';
 // SillyBunny: downloads a provider's image URL with HTTPS only, the strict agent, and size and time limits.
 import { downloadProviderImage } from '../provider-image-download.js';
-// SillyBunny: validate provider model paths and account segments before building outbound API URLs.
-import { encodeSafePathSegment, isProviderJobUrl, isSafePathSegment, normalizeSafeMultiSegmentPath } from '../provider-url-validation.js';
-import { getUntrustedRequestAgent } from '../private-request-filter.js';
+// SillyBunny: validate provider model paths and account segments before building outbound API URLs, and fetch a
+// Custom image link to another host with fetchUntrustedUrl() instead of upstream's agent, which Bun ignores.
+import { discardUntrustedResponseBody, encodeSafePathSegment, fetchUntrustedUrl, isProviderJobUrl, isSafePathSegment, normalizeSafeMultiSegmentPath } from '../provider-url-validation.js';
+import { readResponseBufferBounded } from '../external-media-import.js';
 
 /**
  * Gets the comfy workflows.
@@ -2045,13 +2046,42 @@ async function downloadCustomImage(imageUrl, endpointUrl) {
     }
 
     const isSameHost = new URL(imageUrl).host === new URL(endpointUrl).host;
-    const imageResponse = await fetch(imageUrl, isSameHost ? {} : { agent: getUntrustedRequestAgent() });
+    if (!isSameHost) {
+        return await downloadCustomImageFromOtherHost(imageUrl);
+    }
+    const imageResponse = await fetch(imageUrl);
 
     if (!imageResponse.ok) {
         throw new Error('Failed to fetch generated image.');
     }
 
     return Buffer.from(await imageResponse.arrayBuffer());
+}
+
+// SillyBunny: the limits of the other provider images. Unlike downloadProviderImage(), plain HTTP stays allowed, as upstream allows it.
+const CUSTOM_IMAGE_MAX_BYTES = 25 * 1024 * 1024;
+const CUSTOM_IMAGE_TIMEOUT_MS = 30_000;
+
+/**
+ * Downloads a Custom image link to another host than the endpoint. fetchUntrustedUrl() refuses private addresses on
+ * Node.js and Bun and checks every redirect hop; the read stops at the size limit and when the time is up.
+ * @param {string} imageUrl Address of the image
+ * @returns {Promise<Buffer>} Image data
+ */
+async function downloadCustomImageFromOtherHost(imageUrl) {
+    const deadline = Date.now() + CUSTOM_IMAGE_TIMEOUT_MS;
+    const imageResponse = await fetchUntrustedUrl(imageUrl, { timeoutMs: CUSTOM_IMAGE_TIMEOUT_MS });
+    if (!imageResponse.ok) {
+        discardUntrustedResponseBody(imageResponse);
+        throw new Error('Failed to fetch generated image.');
+    }
+
+    const timer = setTimeout(() => discardUntrustedResponseBody(imageResponse), Math.max(0, deadline - Date.now()));
+    try {
+        return await readResponseBufferBounded(imageResponse, CUSTOM_IMAGE_MAX_BYTES);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 customOpenai.post('/models', async (request, response) => {
