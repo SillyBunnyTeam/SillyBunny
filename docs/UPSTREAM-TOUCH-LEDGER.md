@@ -638,15 +638,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/tts/index.js` [`onTtsVoicesClick`: hands the provider's voices, the error text and `tts_preview` to `openTtsVoicesDialog()`, loaded with `import()` on first use; the upstream `popup.js` import and the HTML string of rows are gone] |
+| File | `public/scripts/extensions/tts/index.js` [`onTtsVoicesClick`: hands the provider's voices, the error text and `tts_preview` to `openTtsVoicesDialog()`, loaded with `import()` on first use; the upstream `popup.js` import and the HTML string of rows are gone; `ttsVoicesLoading` ignores a press while the voices load] |
 | Area | TTS extension settings, the Available voices button (`#tts_voices`). |
 | Divergence reason | Upstream builds a row for every voice at once in a generic popup, with no search; with thousands of voices it opens slowly. SillyBunny opens a content-sized Window with the header search (name, ID, language) and builds rows 50 at a time behind Show More. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/tts-voices-dialog.js` (`openTtsVoicesDialog`), on `openDialog` (`sillybunny-editor/dialog.js`), `createListShowMore`, `bindListFocus` and the shared rows. |
-| Adapter shape | `fetchTtsVoiceObjects()`, the error string, `tts_preview(voice_id)` and the upstream row classes (`voice_preview`, `voice_lang`, `voice_name`) and preview `<audio id="voice_id">` stay. The window stops every built row's sample when it closes. |
-| Protecting tests | `tests/e2e/extensions/tts-voices-dialog.e2e.js`; `tests/unit/extensions/tts-voices-window.test.js`; `tests/unit/extensions/tts-voices-dialog.test.js`; `tests/e2e/dialogs/dialog-initial-focus.e2e.js` (`dialog.window.tts-voices`). |
-| Validation | 2026-12-21: root and tests lint; focused and full unit suites; related browser specs; open time measured with 2,000 voices. |
+| Adapter shape | `fetchTtsVoiceObjects()`, the error string, `tts_preview(voice_id)` and the upstream row classes (`voice_preview`, `voice_lang`, `voice_name`) and preview `<audio id="voice_id">` stay. The window stops every built row's sample when it closes. A press while the voices load does nothing, so one press opens one window. |
+| Protecting tests | `tests/e2e/extensions/tts-voices-dialog.e2e.js`; `tests/unit/extensions/tts-voices-window.test.js`; `tests/unit/extensions/tts-voices-dialog.test.js`; `tests/unit/extensions/tts-voices-press.test.js`; `tests/e2e/dialogs/dialog-initial-focus.e2e.js` (`dialog.window.tts-voices`). |
+| Validation | 2026-12-22: root and tests lint; the voices unit suites; the voices browser spec; open time measured with 2,000 voices. |
 | Rollback path | Restore upstream's `onTtsVoicesClick` and its `popup.js` import in `tts/index.js`; delete `sillybunny-editor/adapters/tts-voices-dialog.js`, its unit test and browser spec, and its source in `tests/support/helpers/surfaces/dialog-extensions.js`; put the `rows.js` mock back in `tests/support/util/tts-module-harness.js` in place of the adapter's. |
-| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1196 review fixes |
 | Owner | UI overhaul integrator. |
 
 ### Tag Manager deletion alert and member callbacks

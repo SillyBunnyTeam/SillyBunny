@@ -677,20 +677,29 @@ globalThis.tts_preview = function (id) {
     }
 };
 
+// SillyBunny: a press while the voices load would fetch them again and open a second window over the first.
+let ttsVoicesLoading = false;
+
 async function onTtsVoicesClick() {
-    let voiceIds = [];
-    let error = null;
-
+    if (ttsVoicesLoading) return;
+    ttsVoicesLoading = true;
     try {
-        voiceIds = await ttsProvider.fetchTtsVoiceObjects();
-    } catch {
-        error = t`Could not load voices list. Check your API key.`;
-    }
+        let voiceIds = [];
+        let error = null;
 
-    // SillyBunny: a searchable voice window that builds its rows in batches, so a provider with thousands of voices opens at
-    // once. It loads on first use, and it replaces upstream's popup.js import.
-    const { openTtsVoicesDialog } = await import('../../sillybunny-editor/adapters/tts-voices-dialog.js');
-    openTtsVoicesDialog({ voices: voiceIds ?? [], error, onPreview: id => globalThis.tts_preview?.(id) });
+        try {
+            voiceIds = await ttsProvider.fetchTtsVoiceObjects();
+        } catch {
+            error = t`Could not load voices list. Check your API key.`;
+        }
+
+        // SillyBunny: a searchable voice window that builds its rows in batches, so a provider with thousands of voices opens at
+        // once. It loads on first use, and it replaces upstream's popup.js import.
+        const { openTtsVoicesDialog } = await import('../../sillybunny-editor/adapters/tts-voices-dialog.js');
+        openTtsVoicesDialog({ voices: voiceIds ?? [], error, onPreview: id => globalThis.tts_preview?.(id) });
+    } finally {
+        ttsVoicesLoading = false;
+    }
 }
 
 function updateUiAudioPlayState() {
