@@ -126,7 +126,7 @@
     border: 0;
     border-radius: var(--sb-radius-pill);
     background: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
-    color: var(--SmartThemeBodyColor);
+    color: var(--sb-contrast-strong, var(--SmartThemeBodyColor));
     font-size: var(--sb-type-meta);
     font-weight: 600;
 }

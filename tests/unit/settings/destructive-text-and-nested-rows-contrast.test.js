@@ -1,11 +1,12 @@
 import { describe, expect, test } from '@jest/globals';
 import { readdirSync, readFileSync } from 'node:fs';
 
-import { colourOf, contrastRatio, declaredValue, displayed, paint, parseStylesheet } from '../../support/helpers/css-colour.js';
+import { colourOf, contrastRatio, createScope, declaredValue, displayed, paint, parseStylesheet } from '../../support/helpers/css-colour.js';
 import { rootScopeOf } from '../../support/helpers/toast-theme-colours.js';
-import { getDestructiveTextShare } from '../../../public/scripts/sillybunny-theme-css.js';
+import { computeSurfaceTone, getDestructiveTextShare } from '../../../public/scripts/sillybunny-theme-css.js';
 
-// Destructive text on a row's own fill, the nested rows of an expander row and the arrow of an open one, in every bundled theme. The fills are read from
+// Destructive text on a row's own fill, the nested rows of an expander row, the arrow of an open one and the restriction badge in a
+// sampler's open row, in every bundled theme. The fills are read from
 // `sillybunny-theme.css` and the theme file: a group's card fill on the View, the Window and the Popover, and inside an expander
 // row the nested shade (libadwaita's `list.nested`), a boxed list in it and the nested shade again. The share that power-user.js
 // sets for the destructive ink comes from `getDestructiveTextShare()`, as on the page (`rootScopeOf()`).
@@ -13,6 +14,7 @@ const themesDirectory = new URL('../../../default/content/themes/', import.meta.
 const themes = readdirSync(themesDirectory).filter(file => file.endsWith('.json')).sort()
     .map(file => JSON.parse(readFileSync(new URL(file, themesDirectory), 'utf8')));
 const TABS = [parseStylesheet(readFileSync(new URL('../../../public/css/sillybunny-tabs.css', import.meta.url), 'utf8'))];
+const SETTINGS = [parseStylesheet(readFileSync(new URL('../../../public/css/sillybunny-settings.css', import.meta.url), 'utf8'))];
 
 const TEXT_CONTRAST = 4.5;
 /** WCAG 2.2 SC 1.4.11, for a glyph that shows a state: the arrow of an open expander row. */
@@ -90,5 +92,17 @@ describe('the arrow of an open expander row', () => {
         const { root, fills } = fillsOf(theme);
         const arrow = declaredValue(TABS, { selector: '.ds-row-expander.is-open:not(.is-insensitive) .ds-row-expander__arrow', property: 'color' });
         expect(below(colourOf(arrow, root), fills, GRAPHIC_CONTRAST)).toEqual([]);
+    });
+});
+
+describe('the provider restriction badge of a sampler', () => {
+    test.each(themes.map(theme => [theme.name, theme]))('%s keeps its text at 4.5:1 on its tint in the open sampler row', (_name, theme) => {
+        const { root, fills } = fillsOf(theme);
+        // power-user.js sets the strong contrast ink on the root element from the theme's blur tint.
+        const page = createScope(new Map([['--sb-contrast-strong', computeSurfaceTone(theme.blur_tint_color).strong]]), root);
+        const badge = '#sb-settings-page .sb-sampling-panel .sb-capability-forbidden-badge';
+        const chip = paint(colourOf(declaredValue(SETTINGS, { selector: badge, property: 'background' }), page), fills['view nested']);
+        const ink = colourOf(declaredValue(SETTINGS, { selector: badge, property: 'color' }), page);
+        expect(contrastRatio(paint(ink, chip), chip)).toBeGreaterThanOrEqual(TEXT_CONTRAST);
     });
 });
