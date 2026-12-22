@@ -7005,8 +7005,6 @@ body:not(.movingUI) .drawer-content.maximized {
     background: color-mix(in srgb, var(--SmartThemeQuoteColor, #8b8) 14%, transparent);
 }
 
-/* SillyBunny: View Agent Changes styles live in the extension stylesheet so this upstream sheet stays mergeable. */
-
 
 /* SillyBunny: speaker bar on the Bottom bar layer, chips and buttons at the Control radius. */
 .group_speaker_controls {

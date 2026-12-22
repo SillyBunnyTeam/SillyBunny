@@ -5585,21 +5585,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-22, PR #1196 extension key rows (review fixes) |
 | Owner | Extensions settings integrator. |
 
-### `public/style.css` - View Agent Changes presentation moved to the extension sheet
-
-| Field | Value |
-| --- | --- |
-| File | `public/style.css` [`View Agent Changes rules removed near the agent transform history selectors`] |
-| Area | View Agent Changes Window presentation. |
-| Divergence reason | SillyBunny's agent history surface follows the shared Window, card, code and chip vocabulary. Its rules live with the extension so an upstream style sync does not overwrite the surface. |
-| Target seam | `public/scripts/extensions/in-chat-agents/style.css` (agent history surface rules). |
-| Adapter shape | `style.css` keeps a marked seam where the fork rules were removed. The extension stylesheet owns the history Window overflow, headings, card and diff surfaces, action spacing, pre-intercept chips and notices. |
-| Protecting tests | `tests/unit/ci/upstream-touch-ledger-format.test.js` (ledger shape); `tests/unit/settings/density-tokens-css.test.js` (shared spacing and radius tokens). |
-| Validation | 2026-12-21: root lint and frontend budget checks; Chromium surface captures at desktop and phone sizes in dark and light tones. |
-| Rollback path | Restore the marked block in `public/style.css` and remove the matching agent history block from the extension stylesheet. No saved data changes. |
-| Last reviewed | 2026-12-21, RC2 v1-style audit. |
-| Owner | UI overhaul integrator. |
-
 ### `public/css/streaming-display.css` - generation stream floating panel vocabulary
 
 | Field | Value |
