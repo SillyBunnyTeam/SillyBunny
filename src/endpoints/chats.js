@@ -1181,7 +1181,10 @@ async function sendChatLoadResponse(response, target, { allowCreate = false, all
         return response.send(result.records);
     }
 
-    if (result.status === 'missing' && (allowCreate || allowMissing)) {
+    // SillyBunny: a missing chat opens empty only when no snapshot could restore it, because the greetings that fill an empty
+    // chat are saved over the snapshot. Without backups there are no snapshots.
+    const nothingToRestore = !isBackupEnabled || result.recoveryReason === 'no-snapshot' || result.recoveryReason === 'tombstoned';
+    if (result.status === 'missing' && (allowCreate || (allowMissing && nothingToRestore))) {
         return response.send([]);
     }
 

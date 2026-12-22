@@ -953,15 +953,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/chats.js` [`sendChatLoadResponse()` (`allowMissing`); `POST /group/get`] |
+| File | `src/endpoints/chats.js` [`sendChatLoadResponse()` (`allowMissing`, `nothingToRestore`); `POST /group/get`] |
 | Area | Opening a group whose active chat file is missing. |
 | Divergence reason | SillyBunny's load answers a missing chat file with 404 unless the client asks to create it. A failed group open closes the group, so a group whose active file was removed could not open, and its member editor could not either. Upstream answers an empty chat. |
 | Target seam | `sendChatLoadResponse()` in `src/endpoints/chats.js`. |
-| Adapter shape | A marked hunk. `POST /group/get` passes `allowMissing` when sanitising left the id unchanged, so a missing file answers `[]` and no file is written; any other id still answers 404. The client seeds the greetings and saves with `new_chat`, which refuses to replace a file that has messages. Character chats and unreadable files keep their answers. |
-| Protecting tests | `tests/unit/chat/group-stale-chat-recovery.test.js` (a missing active file answers an empty chat and creates no file); `tests/unit/server/hostile-file-names-chats.test.js` (hostile ids are refused); `tests/e2e/lists/group-editor-member-lists.e2e.js`. |
-| Validation | 2026-12-21: four focused unit suites; the group editor and group open browser cases; root and tests lint; server types. |
-| Rollback path | Remove `allowMissing` from `POST /group/get`. A group whose active file is missing then fails to open, and its member editor stays closed. |
-| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
+| Adapter shape | Two marked hunks. `POST /group/get` passes `allowMissing` when sanitising left the id unchanged; `sendChatLoadResponse()` honours it only when nothing can restore the chat (no backups, recovery reason `no-snapshot` or `tombstoned`). Then a missing file answers `[]` and no file is written; an unreadable snapshot and any other id still answer 404. The client seeds the greetings and saves with `new_chat`, which refuses to replace a file that has messages. Character chats and unreadable files keep their answers. |
+| Protecting tests | `tests/unit/chat/group-stale-chat-recovery.test.js` (a missing active file answers an empty chat and creates no file; an unreadable snapshot answers 404 and stays; a deleted chat opens empty); `tests/unit/server/hostile-file-names-chats.test.js` (hostile ids are refused); `tests/e2e/lists/group-editor-member-lists.e2e.js`. |
+| Validation | 2026-12-22: `group-stale-chat-recovery` unit test, also against the old route; the route on Bun and Node.js scratch servers with an unreadable snapshot and without one. |
+| Rollback path | Remove `allowMissing` from `POST /group/get` and `nothingToRestore` from `sendChatLoadResponse()`. A group whose active file is missing then fails to open, and its member editor stays closed. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/chats.js`, `public/script.js`, `public/scripts/group-chats.js`, and `public/scripts/extensions.js` - chat save integrity
