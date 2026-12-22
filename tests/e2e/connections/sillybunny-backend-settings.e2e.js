@@ -637,17 +637,17 @@ test('Backend row moves focus into Connections so Escape closes Settings', async
     await expect(page.locator('#sb-settings-page')).toBeHidden();
 });
 
-// The first focusable control of the Prompt Editor's page is a hidden upstream button, so the focus must pass over it.
-test('Edit Prompts moves focus into the Prompt Editor so Escape closes Settings', async ({ page, baseURL }) => {
+// The Prompt Editor's page is built when it first opens, and its first focusable control is a hidden upstream button, so the focus
+// must stay in Settings past both.
+test('Edit Prompts keeps the focus in Settings so Escape closes them', async ({ page, baseURL }) => {
     await loadSettings(page, baseURL);
     await selectBackend(page, 'openai', 'openrouter');
     const prompting = await openPanel(page, 'prompting');
     await prompting.locator('[data-sb-edit-prompts]').focus();
     await page.keyboard.press('Enter');
 
-    const editor = page.locator('[data-sb-panel="editor"]');
-    await expect(editor).toHaveAttribute('aria-hidden', 'false');
-    await expect(editor.locator(':focus')).toBeVisible();
+    await expect(page.locator('[data-sb-panel="editor"]')).toHaveAttribute('aria-hidden', 'false');
+    await expect(page.locator('#sb-settings-page :focus')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#sb-settings-page')).toBeHidden();
 });
