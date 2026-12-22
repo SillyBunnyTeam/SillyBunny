@@ -134,11 +134,22 @@
     color: var(--sb-input-placeholder) !important;
 }
 
+/* `:not([hidden])` keeps the row hidden while no import runs, because a class that sets `display` beats the `hidden`
+   attribute. */
+.sbWelcomeImportProgress:not([hidden]) {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--spacing-xs);
+}
+
 .sbWelcomeImportStatus {
     margin: 0;
-    color: var(--sb-color-danger);
     font-size: var(--sb-type-meta);
     overflow-wrap: anywhere;
+}
+
+.sbWelcomeImportStatus[data-sb-tone='danger'] {
+    color: var(--sb-color-danger);
 }
 
 .sbWelcomeSteps {
