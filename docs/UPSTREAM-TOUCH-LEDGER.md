@@ -5594,8 +5594,8 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | SillyBunny's floating panel is an opaque Popover layer with the shared overlay radius and shadow. Its status colours and flat controls follow the shell tokens. |
 | Target seam | `public/css/streaming-display.css` (surface presentation). |
 | Adapter shape | The panel keeps upstream generation, stop, minimize and close behaviour. CSS consumes layer, status, spacing, radius, shadow and flat-fill tokens. |
-| Protecting tests | `tests/unit/settings/css-diet.test.js` (streaming panel blur diet); `tests/unit/chat/smooth-streaming-and-observer-firewalls.test.js` (streaming display module contract); `tests/unit/server/stylesheet-cache-keys.test.js` (stylesheet key). |
-| Validation | 2026-12-21: root lint and frontend budget checks; Chromium surface captures at desktop and phone sizes in dark and light tones. |
+| Protecting tests | `tests/unit/settings/streaming-display-surface.test.js` (Popover layer, radius and shadow; status lights without glows; hover fill only with a hover pointer; press fill). |
+| Validation | 2026-12-22: `streaming-display-surface`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; Chromium captures at 1440 and 390 px in both tones. |
 | Rollback path | Restore the marked token rules in `public/css/streaming-display.css`. Streaming state, generation requests and saved settings remain unchanged. |
 | Last reviewed | 2026-12-21, RC2 v1-style audit. |
 | Owner | UI shell and streaming integrator. |
