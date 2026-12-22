@@ -4549,6 +4549,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server security integrator. |
 
+### `src/endpoints/provider-request.js` - private request filter on Bun
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/provider-request.js` [import of `checkPrivateRequestUrl()`; the call before the fetch in `POST /send`] |
+| Area | Provider requests that the server sends with a saved key. |
+| Divergence reason | SillyBunny runs on Bun, where `node-fetch` does not use the agents that the private request filter installs, so on Bun the relay would reach a blocked private address. |
+| Target seam | `none: permanent hook` (the check must run in the route, before the fetch that carries the key). |
+| Adapter shape | One import and one `await checkPrivateRequestUrl(url)` after the key is read and before the fetch, under a marker. A blocked address falls into the route's general error branch: 502 "The provider could not be reached." and a log line, which is what the agent gives on Node.js. The check does nothing while the filter is off. |
+| Protecting tests | `tests/unit/connections/provider-request.test.js` (a blocked address gets nothing; the check is mocked, because on Node.js the agent blocks too). |
+| Validation | 2026-12-22: `provider-request` unit test, also against the code without the check; a Bun scratch server blocks a LAN address with the filter on. |
+| Rollback path | Remove the import and the call. On Node.js nothing changes; on Bun the relay then reaches private addresses while the filter is on. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
+| Owner | Server runtime and security integrator. |
+
 ### `src/endpoints/chats.js` - Windows retry recovery preservation, delete locking, and import hardening
 
 | Field | Value |

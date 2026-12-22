@@ -11,6 +11,9 @@ import { setConfigFilePath } from '../../../src/util.js';
 // SillyBunny: fileURLToPath() decodes the path, so a checkout whose path has a space finds config.yaml.
 setConfigFilePath(fileURLToPath(new URL('../../../default/config.yaml', import.meta.url)));
 jest.unstable_mockModule('../../../src/users.js', () => ({ getCookieSecret: () => 'synthetic-cookie' }));
+// SillyBunny: the relay checks its address with the private request filter, which this mock stands in for.
+const checkPrivateRequestUrl = jest.fn(async () => {});
+jest.unstable_mockModule('../../../src/private-request-filter.js', () => ({ checkPrivateRequestUrl }));
 const { SecretManager, getHostSecretKey, HOST_SECRET_PREFIX } = await import('../../../src/endpoints/secrets.js');
 const { router, parseProviderRequest, ProviderRequestError } = await import('../../../src/endpoints/provider-request.js');
 
@@ -142,5 +145,22 @@ describe('POST /send', () => {
         expect(response.headers.get('x-provider-status')).toBeNull();
         expect(seen.length).toBe(count + 1);
         expect(seen.at(-1).url).toBe('/moved');
+    });
+
+    // SillyBunny: on Bun, node-fetch bypasses the agents of the private request filter, so the route checks the address itself.
+    test('sends nothing to an address that the private request filter blocks', async () => {
+        const count = seen.length;
+        checkPrivateRequestUrl.mockRejectedValueOnce(new Error('Blocked request to private IP address: 127.0.0.1 (127.0.0.1).'));
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const response = await send({ url: `${providerUrl}/audio`, auth: { mode: 'header', name: 'x-api-key' }, body: {} });
+            expect(response.status).toBe(502);
+            expect(response.headers.get('x-provider-status')).toBeNull();
+            expect((await response.json()).error).toBe('The provider could not be reached.');
+        } finally {
+            consoleError.mockRestore();
+        }
+        expect(String(checkPrivateRequestUrl.mock.calls.at(-1)[0])).toBe(`${providerUrl}/audio`);
+        expect(seen.length).toBe(count);
     });
 });
