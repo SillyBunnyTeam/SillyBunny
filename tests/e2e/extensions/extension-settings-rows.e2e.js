@@ -238,6 +238,26 @@ test.describe('built-in extension settings rows', () => {
         await expect(box).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     });
 
+    test('a link row of a TTS provider group draws the focus ring in the focus colour, as every other row does', async ({ page }) => {
+        await loadApp(page);
+        const tts = await openSubpage(await openExtensions(page), 'TTS');
+        await pick(page, tts, 'tts_provider', 'Fish Audio');
+        const link = tts.locator('#tts_provider_settings a.sb-link-row').first();
+        await link.focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        await expect(link).toBeFocused();
+        const ring = () => link.evaluate(element => {
+            const probe = document.createElement('span');
+            probe.style.color = 'var(--sb-focus-ring-color)';
+            element.append(probe);
+            const color = getComputedStyle(probe).color;
+            probe.remove();
+            return getComputedStyle(element).boxShadow === `${color} 0px 0px 0px 2px inset`;
+        });
+        await expect.poll(ring).toBe(true);
+    });
+
     test('Image Generation draws its group headings above their boxed lists, and Shareable as a switch row with a subtitle', async ({ page }) => {
         test.slow();
         await page.setViewportSize({ width: 1440, height: 900 });

@@ -36,13 +36,6 @@
     color: var(--sb-input-placeholder);
 }
 
-#sb-settings-page #tts_provider_settings .sb-editor-section a:focus-visible {
-    --sb-focus-ring-inset: inset 0 0 0 2px var(--sb-shell-text);
-    outline: 2px solid transparent;
-    outline-offset: 2px;
-    box-shadow: var(--sb-focus-ring-inset);
-}
-
 /* The reference editor already has a box when it stands alone. Here it shares the source's box. */
 #sb-settings-page .sb-sd-source #sd_novel_precise_reference .ds-pref-group {
     background: transparent;
