@@ -533,8 +533,6 @@ function waitForDomContentLoaded() {
     });
 }
 
-await waitForDomContentLoaded();
-
 // Configure toast library:
 toastr.options = {
     positionClass: 'toast-top-center',
@@ -681,31 +679,14 @@ let characterMenuEntityView = 'characters';
 let characterListRenderer = null;
 export const default_avatar = 'img/ai4.png';
 
-// SillyBunny: state accessors let the shared renderer use per-view sorting and
-// paging without changing power-user's persisted character settings
-registerCharacterListSortAccessors({
-    read: () => ({ field: power_user.sort_field, order: power_user.sort_order, rule: power_user.sort_rule }),
-    write: sort => {
-        power_user.sort_field = sort.field;
-        power_user.sort_order = sort.order;
-        power_user.sort_rule = sort.rule;
-        saveSettingsDebounced();
-    },
-});
-registerCharacterListStateRenderer(() => printCharacters(false));
-
 // SillyBunny: narrator and tool messages show the SillyBunny logo.
 export const system_avatar = 'img/sillybunny/logo-64.png';
 export const comment_avatar = 'img/quill.png';
 export const default_user_avatar = 'img/user-default.png';
 export let CLIENT_VERSION = 'SillyBunny:v2.0.0-rc.1'; // For Horde header
 
-let optionsPopper = Popper.createPopper(document.getElementById('options_button'), document.getElementById('options'), {
-    placement: 'top-start',
-});
-let exportPopper = Popper.createPopper(document.getElementById('export_button'), document.getElementById('export_format_popup'), {
-    placement: 'left',
-});
+let optionsPopper;
+let exportPopper;
 let isExportPopupOpen = false;
 
 // Saved here for performance reasons
@@ -4547,7 +4528,10 @@ export function createModelIcon(apiName, modelName = '') {
         : apiName;
     const image = new Image();
     image.classList.add('icon-svg');
-    image.src = `/img/${iconName}.svg`;
+    // SillyBunny: LinkAPI icons use inferred names, so validate the resolved path component.
+    if (/^[\w-]+$/.test(iconName)) {
+        image.src = `/img/${iconName}.svg`;
+    }
     image.title = modelName ? `${apiName} - ${modelName}` : apiName;
     return image;
 }
@@ -8166,7 +8150,10 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         try {
             const result = await ToolManager.invokeFunctionTools(data, {
                 reasoningText,
-                isCurrent,
+                // SillyBunny: Stop aborts the request, but the same run still needs a result for each call.
+                isCurrent: () => toolAbortController.signal.aborted
+                    ? activeGenerationRun === (run ?? parentRun) && getCurrentChatId() === originChatId && chatGeneration === originChatGeneration
+                    : isCurrent(),
                 signal: toolAbortController.signal,
             });
             return { ...result, isStopped: toolAbortController.signal.aborted };
@@ -8389,18 +8376,6 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
 
         const isContinue = type == 'continue';
 
-        // Rewrite the generation timer to account for the time passed for all the continuations.
-        if (!dryRun && isContinue && chat.length) {
-            const prevFinished = lastMessage.gen_finished;
-            const prevStarted = lastMessage.gen_started;
-
-            if (prevFinished && prevStarted) {
-                const timePassed = Number(prevFinished) - Number(prevStarted);
-                generation_started = new Date(Date.now() - timePassed);
-                lastMessage.gen_started = generation_started;
-            }
-        }
-
         //*********************************
         //PRE FORMATING STRING
         //*********************************
@@ -8476,9 +8451,24 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             coreChat = coreChat.filter((message, index) => generationChatFilter(message, index, coreChat));
         }
         if (isContinue && !dryRun && coreChat.at(-1) !== chat.at(-1)) {
+            toastr.warning(t`Cannot continue a hidden message. Unhide it first.`, undefined, { preventDuplicates: true });
             unblockGeneration(type);
             return;
         }
+
+        // Rewrite the generation timer to account for the time passed for all the continuations.
+        // SillyBunny: a dry run only builds the prompt, so it must not change the stored timer.
+        if (!dryRun && isContinue && lastMessage) {
+            const prevFinished = lastMessage.gen_finished;
+            const prevStarted = lastMessage.gen_started;
+
+            if (prevFinished && prevStarted) {
+                const timePassed = Number(prevFinished) - Number(prevStarted);
+                generation_started = new Date(Date.now() - timePassed);
+                lastMessage.gen_started = generation_started;
+            }
+        }
+
         // SillyBunny: an extension may hide lines from this speaker (GENERATION_HIDE_MESSAGES) before retained
         // Companion notes are merged below, so a hidden line's notes are never merged and a hidden line never
         // hosts the merge. Dry runs skip the request, as they skip the generate interceptors.
@@ -9970,6 +9960,9 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             if (!run.terminal && getCurrentChatId() === originChatId && chatGeneration === originChatGeneration) {
                 unblockGeneration(type, { emitGenerationEnded: false, force: true });
                 await eventSource.emit(event_types.GENERATION_ENDED, chat.length, agentGenerationContext);
+            } else if (!run.terminal) {
+                // SillyBunny: the send lock belongs to the run, but its cleanup must not affect the new chat.
+                activateSendButtons({ emitGenerationEnded: false });
             }
         }
         if (isAuxiliaryGeneration && abortController === requestController) {
@@ -17899,8 +17892,9 @@ export async function swipe_right(event = null, { source, repeated, message } = 
  * @returns {Promise<string[]>} Avatar file names of the imported characters. Files that could not be imported are left out.
  */
 export async function processDroppedFiles(files, data = new Map()) {
-    // SillyBunny: legacy drops, Assets, welcome and replacements retain select-last.
-    await runCharacterImport({ files, data, source: 'drop', policy: 'select-last' });
+    // SillyBunny: drops select the last card, but extensions need the avatar of each successful import.
+    const results = await runCharacterImport({ files, data, source: 'drop', policy: 'select-last' });
+    return results.filter(result => result.ok).map(result => result.id);
 }
 
 // SillyBunny: one result-bearing operation for the Import tab and upstream transports.
@@ -18699,22 +18693,31 @@ function initCharacterSearch() {
 }
 
 // MARK: DOM Handlers Start
-function waitForPageLoad() {
-    return new Promise(resolve => {
-        if (document.readyState === 'complete') {
-            resolve();
-        } else {
-            window.addEventListener('load', resolve, { once: true });
-        }
-    });
-}
-
 jQuery(async function () {
     // SillyBunny: the group editor's sections are always open in the scrolling
     // sheet, so the upstream "expand the drawers on open" pre-clicks have no
     // place here: the drawer markup they click does not exist.
     eventSource.on(event_types.CHAT_CHANGED, chatId => chatElement.toggleClass('chat_opened', !!chatId));
-    await waitForPageLoad();
+    // SillyBunny: jQuery ready runs at DOMContentLoaded, so boot does not wait for window.load.
+    await waitForDomContentLoaded();
+
+    // SillyBunny: register callbacks after the import cycle initializes power_user and the DOM.
+    registerCharacterListSortAccessors({
+        read: () => ({ field: power_user.sort_field, order: power_user.sort_order, rule: power_user.sort_rule }),
+        write: sort => {
+            power_user.sort_field = sort.field;
+            power_user.sort_order = sort.order;
+            power_user.sort_rule = sort.rule;
+            saveSettingsDebounced();
+        },
+    });
+    registerCharacterListStateRenderer(() => printCharacters(false));
+    optionsPopper = Popper.createPopper(document.getElementById('options_button'), document.getElementById('options'), {
+        placement: 'top-start',
+    });
+    exportPopper = Popper.createPopper(document.getElementById('export_button'), document.getElementById('export_format_popup'), {
+        placement: 'left',
+    });
 
     $(document).on('click', '.api_loading', () => {
         cancelStatusCheck('Canceled because connecting was manually canceled');
@@ -20155,10 +20158,10 @@ jQuery(async function () {
             } break;
             case 'character_source': {
                 const source = getCharacterSource(this_chid);
-                if (source && isValidUrl(source)) {
-                    const url = new URL(source);
+                const url = source && isValidUrl(source) ? new URL(source) : null;
+                if (url && ['http:', 'https:'].includes(url.protocol)) {
                     // SillyBunny: source confirmation names the open action.
-                    const confirm = await Popup.show.confirm('Open Source', `<span>Do you want to open the link to ${url.hostname} in a new tab?</span><var>${url}</var>`, { okButton: t`Open` });
+                    const confirm = await Popup.show.confirm('Open Source', `<span>Do you want to open the link to ${escapeHtml(url.hostname)} in a new tab?</span><var>${escapeHtml(url.href)}</var>`, { okButton: t`Open` });
                     if (confirm) {
                         window.open(url.href, '_blank');
                     }

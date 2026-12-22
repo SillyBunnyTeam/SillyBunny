@@ -94,6 +94,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/script.js` - character source link handling
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`character_source` menu case] |
+| Area | Open Source action in the character editor. |
+| Divergence reason | SillyBunny keeps its translated Open button label in the upstream confirmation popup. |
+| Target seam | `character_source` menu case in `public/script.js` (upstream hook). |
+| Adapter shape | Open Source accepts only HTTP and HTTPS URLs and escapes the host and href in popup HTML. The translated affirmative label stays under a `SillyBunny:` marker. |
+| Protecting tests | `tests/e2e/editors/character-source.e2e.js` (scheme, popup text and open URL). |
+| Validation | 2026-12-21: character-source browser spec, root and tests lint, frontend budgets and server types passed. |
+| Rollback path | Restore source interpolation and remove the scheme, popup text and open URL assertions. No stored data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 security fixes |
+| Owner | UI shell and security integrator. |
+
 ### `public/script.js` and `public/scripts/group-chats.js` - a failed chat open closes the chat without a page reload
 
 | Field | Value |
@@ -273,6 +288,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the marked description, caption and subtitle elements in `public/index.html` and move `id="group_join_templates"` back to `.ds-inline-controls`. No saved data changes. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Feature maintainer. |
+
+### `public/script.js` - safe model icon paths
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`createModelIcon()` resolved icon path] |
+| Area | Icons shown beside chat messages. |
+| Divergence reason | LinkAPI chooses an icon from its model name, so validation must check the inferred name and keep valid provider inference. |
+| Target seam | `createModelIcon()` in `public/script.js` (upstream hook). |
+| Adapter shape | `src` is set only when the resolved icon name matches the word-and-hyphen pattern; LinkAPI model-name inference remains intact. |
+| Protecting tests | `tests/unit/chat/message-model-icon-label.test.js` (path guard and LinkAPI inference). |
+| Validation | 2026-12-21: model-icon unit test, root and tests lint, frontend budgets and server types passed. |
+| Rollback path | Restore direct icon path assignment and remove the path assertions. No stored data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 security fixes |
+| Owner | UI shell and security integrator. |
 
 ### `public/script.js` - keyboard moves for upstream sortable lists
 
@@ -848,15 +878,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`stopGeneration()`; `StreamingProcessor.finalizeStoppedMessage()`; `#isOriginMessage()` split from `#isCurrent()`; the `#isCurrent()` guard in the `generate()` loop; `pagehide` handler; origin-chat guards of `followUpToolCalls()` in `Generate()`] |
-| Area | Generation lifecycle and chat persistence. |
-| Divergence reason | SillyBunny finishes and saves a reply that Stop interrupts. Stop clears `streamingProcessor` before `Generate()` reaches `onFinishStreaming()`, so a reply stopped in reasoning would stay on Thinking, and one stopped in its text would be lost on reload. A replaced stream, or a stopped tool run, writes nothing into another chat. |
-| Target seam | `none: permanent hook` (the steps use private `StreamingProcessor` state). `public/scripts/generation-lifecycle/` keeps the stop decision. |
-| Adapter shape | `stopGeneration()` calls `finalizeStoppedMessage()` after `onStopStreaming()`, without awaiting. The method removes `extra[GENERATION_PLACEHOLDER_KEY]`, applies pending reasoning, calls `reasoningHandler.finish()`, then `syncMesToSwipe()`, `updateMessageBlock()` and `saveChatConditional()`. It does not emit `MESSAGE_RECEIVED`. `#isOriginMessage()` stops it when the chat or the message changes. The `generate()` loop returns when `#isCurrent()` fails, not only on `isStopped` or an abort. `pagehide` calls only `onStopStreaming()`. `followUpToolCalls()` returns before it saves tool results when the chat changed, and saves a stopped run only in its own chat. |
-| Protecting tests | `tests/unit/chat/story-mode-request-controls.test.js` (Stop during reasoning or a non-streamed tool run; chat change after Stop); `tests/e2e/chat/server-generation-commit.e2e.js` (Stop during reasoning); `tests/unit/chat/generation-lifecycle-stop-and-intercept.test.js`; `tests/unit/extensions/pathfinder-streaming-origin.test.js`; `tests/unit/chat/resumable-generation-frontend.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove the `finalizeStoppedMessage()` call from `stopGeneration()` and the method. A stopped reply is then unsaved and stays in the thinking state. `#isOriginMessage()` can stay. Without the first guard of `followUpToolCalls()`, a stopped tool run writes into the next chat. Saved chats need no change. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| File | `public/script.js` [`stopGeneration()`; `StreamingProcessor.finalizeStoppedMessage()`; `#isOriginMessage()` split from `#isCurrent()`; the `#isCurrent()` guard in the `generate()` loop; `pagehide` handler; `runTools()`, `followUpToolCalls()` and `finally` in `Generate()`] |
+| Area | Generation lifecycle, send controls and chat persistence. |
+| Divergence reason | Stop clears the stream before normal completion. The reply must not stay on Thinking or disappear on reload. The model needs results even for skipped calls. A chat switch must not leave Send locked or let the old run write to the new chat. |
+| Target seam | `none: permanent hook` (private stream state and the active run in `Generate()`). `public/scripts/generation-lifecycle/` keeps the stop decision. |
+| Adapter shape | `stopGeneration()` calls `finalizeStoppedMessage()` after `onStopStreaming()` without awaiting it. It removes `extra[GENERATION_PLACEHOLDER_KEY]`, finishes reasoning, syncs the swipe, renders and saves without `MESSAGE_RECEIVED`. `#isOriginMessage()` guards that save. The stream loop checks `#isCurrent()`. `pagehide` calls only `onStopStreaming()`. After Stop, `runTools()` checks the chat ID, chat generation and active run instead of the aborted request. `followUpToolCalls()` saves only in the original chat. Only the active run can unlock Send in `finally`. After a chat switch it calls `activateSendButtons()` without `GENERATION_ENDED` or chat cleanup. |
+| Protecting tests | `tests/frontend/ToolCallSwipe.e2e.js`; `tests/frontend/SwipeChatChange.e2e.js`; `tests/unit/chat/story-mode-request-controls.test.js` (Stop during reasoning or a non-streamed tool run; chat change after Stop); `tests/e2e/chat/server-generation-commit.e2e.js` (Stop during reasoning); `tests/unit/chat/generation-lifecycle-stop-and-intercept.test.js`; `tests/unit/extensions/pathfinder-streaming-origin.test.js`; `tests/unit/chat/resumable-generation-frontend.test.js`. |
+| Validation | 2026-12-21: root lint, generation unit tests, `ToolCallSwipe` and `SwipeChatChange` in Chromium. |
+| Rollback path | Removing `finalizeStoppedMessage()` and its call loses interrupted replies. Removing the `followUpToolCalls()` guard risks writes to another chat. Restoring `isCurrent` alone discards stopped calls. Removing the send reset leaves Send locked after a chat switch. No data migration. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Generation lifecycle owner. |
 
 ### `public/script.js` - temporary response lengths
@@ -917,6 +947,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Roll back the "chat OOM guards" entry first. Revert the marked hunks in `chats.js` (with the `trySaveChatLocked()` pre-write calls) and `writeLatestChatSnapshotTrusted()` in `chat-recovery.js`; delete `src/chat-io-fastpath.js`, `src/chat-save-comparison.js`, `src/chat-backup-store.js`, `src/chat-search-matcher.js`, `tests/unit/chat/chat-save-fastpath-differential.test.js` and `tests/unit/data/chat-backup-ring-prune.test.js`. Chat, `.latest.jsonl` and backup formats match upstream: no migration. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Owner | Server and data compatibility integrator. |
+
+### `src/endpoints/chats.js` - a missing group chat opens empty
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/chats.js` [`sendChatLoadResponse()` (`allowMissing`); `POST /group/get`] |
+| Area | Opening a group whose active chat file is missing. |
+| Divergence reason | SillyBunny's load answers a missing chat file with 404 unless the client asks to create it. A failed group open closes the group, so a group whose active file was removed could not open, and its member editor could not either. Upstream answers an empty chat. |
+| Target seam | `sendChatLoadResponse()` in `src/endpoints/chats.js`. |
+| Adapter shape | A marked hunk. `POST /group/get` passes `allowMissing` when sanitising left the id unchanged, so a missing file answers `[]` and no file is written; any other id still answers 404. The client seeds the greetings and saves with `new_chat`, which refuses to replace a file that has messages. Character chats and unreadable files keep their answers. |
+| Protecting tests | `tests/unit/chat/group-stale-chat-recovery.test.js` (a missing active file answers an empty chat and creates no file); `tests/unit/server/hostile-file-names-chats.test.js` (hostile ids are refused); `tests/e2e/lists/group-editor-member-lists.e2e.js`. |
+| Validation | 2026-12-21: four focused unit suites; the group editor and group open browser cases; root and tests lint; server types. |
+| Rollback path | Remove `allowMissing` from `POST /group/get`. A group whose active file is missing then fails to open, and its member editor stays closed. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/chats.js`, `public/script.js`, `public/scripts/group-chats.js`, and `public/scripts/extensions.js` - chat save integrity
@@ -1737,11 +1782,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Account routes: request fields, password attempts, user folders and the user lookup for a session. |
 | Divergence reason | Account routes check request fields, handles and user folders before they act, and limit password attempts per account. `toKey()` reads an array as a handle and `getUserDirectories()` joins a handle into a path as it is, so a crafted request could reach a folder outside the data root. |
 | Target seam | `none: permanent hook` (security guards inside upstream account routes). |
-| Adapter shape | Each route checks that a handle is a non-empty string before `toKey()` or `getUserDirectories()`, and that password, new password and avatar fields are strings; `/login` hashes a missing password as empty. `/create` caps a slug at 255 less the settings backup name and undoes the account when the folder fails. `users-private.js` adds `passwordLimiter` (60 s, keyed by handle) and `checkAccountPassword()`; limits answer 429 with Retry-After. `isUserRootInsideDataRoot()` guards `/delete` with `purge` and `/backup`. Disabling ends sessions and revokes Bearer sessions, deletion revokes Bearer sessions, and role changes end none. |
-| Protecting tests | `tests/unit/server/users-request-fields.test.js`, `tests/unit/server/users-password-attempts.test.js`, `tests/unit/server/users-folder-guards.test.js`, `tests/unit/server/users-session-read-failure.test.js`, `tests/unit/server/users-admin-routes.test.js`, `tests/unit/server/hostile-file-names-users.test.js` |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Revert the hunks marked `SillyBunny:` in the four files. This removes `passwordLimiter`, `checkAccountPassword()`, `isUserRootInsideDataRoot()` and `MAX_HANDLE_LENGTH` with their calls. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Adapter shape | Each route checks that a handle is a non-empty string before `toKey()` or `getUserDirectories()`, and that password, new password and avatar fields are strings; `/login` hashes a missing password as empty. A successful login rewards one point, retaining earlier failures from its address. `/create` caps a slug at 255 less the settings backup name and undoes the account when the folder fails. `users-private.js` adds `passwordLimiter` (60 s, keyed by handle) and `checkAccountPassword()`; limits answer 429 with Retry-After. `isUserRootInsideDataRoot()` guards `/delete` with `purge` and `/backup`. Disabling ends sessions and revokes Bearer sessions, deletion revokes Bearer sessions, and role changes end none. |
+| Protecting tests | `tests/unit/server/users-rate-limits.test.js` (failed login points survive success); `tests/unit/server/users-request-fields.test.js`, `tests/unit/server/users-password-attempts.test.js`, `tests/unit/server/users-folder-guards.test.js`, `tests/unit/server/users-session-read-failure.test.js`, `tests/unit/server/users-admin-routes.test.js`, `tests/unit/server/hostile-file-names-users.test.js` |
+| Validation | 2026-12-21: user rate-limit unit test, root and tests lint, and server types passed. |
+| Rollback path | Restore `loginLimiter.delete(ip)` and its SillyBunny comment to clear earlier failed login attempts. Revert the other marked hunks in the four files to remove `passwordLimiter`, `checkAccountPassword()`, `isUserRootInsideDataRoot()` and `MAX_HANDLE_LENGTH` with their calls. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 security fixes |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js` and `src/server-main.js` - character card index
@@ -2964,14 +3009,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Field | Value |
 | --- | --- |
 | File | `public/scripts/welcome-screen.js` [`getRecentChats()` takes an `onRequestFailed` callback; `openWelcomeScreen()` and `sendWelcomePanel()` pass `failed` to the template and `retryRecentChats` to `mountHome()`; the `sillybunnyHome.html` key] |
-| Area | Home's Recent Chats: a failed request is told from an empty list. |
+| Area | Home's Recent Chats: failed requests, empty lists and chats without messages. |
 | Divergence reason | Upstream's request for the recent chats returns no chats both when the list is empty and when the request fails, so Home would say the user has no chats. SillyBunny tells the two apart and shows an error page with Try Again. |
 | Target seam | `mountHome()` in `public/scripts/sillybunny-home/mount.js` (error status page `status.home.recent-failed` with Try Again); `public/scripts/templates/sillybunnyHome.html`. |
-| Adapter shape | Marked hunks. Upstream's request and its empty result are unchanged. `failed` is set only when the request failed and no chat is listed. |
-| Protecting tests | `tests/e2e/home/home-layout.e2e.js` (failed state); `tests/e2e/home/home-windows.e2e.js`; `tests/audit/surface-audit.e2e.js` (the `status.home.recent-failed` surface). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | Marked hunks. Upstream's request and its empty result are unchanged. `failed` is set only when the request failed and no chat is listed. The Home template has upstream's `is_empty` branch for a chat file without messages (#6484), and its key changes with the markup. |
+| Protecting tests | `tests/e2e/home/home-layout.e2e.js` (failed state); `tests/e2e/home/home-windows.e2e.js`; `tests/audit/surface-audit.e2e.js` (the `status.home.recent-failed` surface).; `tests/frontend/EmptyChat.e2e.js` (the preview in the chat files and in Recent Chats). |
+| Validation | 2026-12-21: `EmptyChat`, `home-layout` and `home-windows` pass; root and tests lint. |
 | Rollback path | Remove the `onRequestFailed` parameter and its call in `getRecentChats()`, the `recentChatsFailed` variable, the `failed` option of `sendWelcomePanel()` and `buildWelcomeTemplateData()`, and `retryRecentChats`. Remove the `failed` state from `mountHome()` and the template. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/welcome-screen.js` - Home skeleton adapter and mode switcher resume
@@ -3623,16 +3668,31 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`Generate()`: the `coreChat` map `original_mes`; both Continue `continue_mag` assignments; two removed `promptReasoning.removePrefix(continue_mag)` calls] |
-| Area | Continue persistence when prompt-only changes alter the prompt copy. |
+| File | `public/script.js` [`Generate()`: the `coreChat` map `original_mes`; both Continue `continue_mag` assignments; two removed `promptReasoning.removePrefix(continue_mag)` calls; the `!dryRun` condition of the Continue timer rewrite] |
+| Area | Continue persistence when prompt-only changes alter the prompt copy, and the stored generation timer. |
 | Divergence reason | The port of upstream PR #6130 (merge `c39479adc`) differs in one source: `original_mes` is `chatItem.mes`, not the local `message`. The local `message` is the prompt source (substituted first message, empty companion history host, in-chat agent regex output), and saving it would overwrite the stored message on Continue. |
 | Target seam | `Generate()` in `public/script.js`. |
-| Adapter shape | One marked line, `original_mes: chatItem.mes`, in the object that the `coreChat` map returns. The two `continue_mag = coreChat[j].original_mes ?? coreChat[j].mes` assignments and the removal of both `promptReasoning.removePrefix(continue_mag)` calls are upstream's lines and carry no marker. |
-| Protecting tests | `tests/unit/chat/story-mode-request-controls.test.js` (`Continue preserves stored message text`; five cases fail without the change). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove the `original_mes: chatItem.mes` line, restore `continue_mag = coreChat[j].mes` at both sites and the two `promptReasoning.removePrefix(continue_mag)` calls, and remove the five Continue tests. Stored chats stay unchanged. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Adapter shape | One marked line, `original_mes: chatItem.mes`, in the object that the `coreChat` map returns. The two `continue_mag = coreChat[j].original_mes ?? coreChat[j].mes` assignments and the removal of both `promptReasoning.removePrefix(continue_mag)` calls are upstream's lines and carry no marker. The timer rewrite follows upstream's hidden-message refusal and warning (#6361); its marked condition adds `!dryRun`, because a dry run only builds the prompt. |
+| Protecting tests | `tests/unit/chat/story-mode-request-controls.test.js` (`Continue preserves stored message text`; five cases fail without the change); `tests/frontend/ContinueHiddenMessage.e2e.js` (a refused Continue keeps the timer). |
+| Validation | 2026-12-21: `ContinueHiddenMessage` and `story-mode-request-controls` pass; root and tests lint. |
+| Rollback path | Remove the `original_mes: chatItem.mes` line, restore `continue_mag = coreChat[j].mes` at both sites and the two `promptReasoning.removePrefix(continue_mag)` calls, and remove the five Continue tests. Stored chats stay unchanged. Remove `!dryRun` from the timer condition to restore upstream's; keep the refusal before the rewrite. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Core frontend and generation runtime integrator. |
+
+### `public/script.js` - dropped character files return their avatars
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`processDroppedFiles()`] |
+| Area | Character import from drops, Assets, Welcome, card replacement and `SillyTavern.getContext().processDroppedFiles`. |
+| Divergence reason | SillyBunny's drops share `runCharacterImport()` with the Import tab, which needs a result row for each file. Upstream's `processDroppedFiles()` returns the avatar file names of the imported characters (#6451), which extensions read. |
+| Target seam | `runCharacterImport()` in `public/script.js`; the Import tab in `public/scripts/sillybunny-character-import.js`. |
+| Adapter shape | A marked hunk. `processDroppedFiles()` calls `runCharacterImport()` with the drop MIME gate, the file name map and `select-last`, and returns the `id` of each successful result in file order. |
+| Protecting tests | `tests/frontend/CharacterCards.e2e.js`; `tests/unit/data/character-import-operation.test.js` (drops return imported avatars). |
+| Validation | 2026-12-21: `CharacterCards` and the import unit suites pass; root and tests lint. |
+| Rollback path | Return nothing from `processDroppedFiles()`. Extensions then cannot tell which characters a drop imported. No stored data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
+| Owner | Character import and extension compatibility integrator. |
 
 ### `public/scripts/extensions/expressions/index.js` and `public/css/mobile-styles.css` - idle poll caching and simplified icon-control selectors
 
@@ -3842,6 +3902,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Revert the marked `SillyBunny:` hunks in the nine files and the companion updates in `sillybunny-splash.js`, `sillybunny-conversation/context.js` and `in-chat-agents/index.js`. Remove `tests/unit/connections/tokenizer-cache-and-boot-waterfall.test.js`. No settings schema changes; the `sillybunny_conv_unread_cleaned_v1` `localStorage` flag is harmless. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Owner | Frontend runtime integrator. |
+
+### `public/script.js` - synchronous module evaluation and DOMContentLoaded boot
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`waitForDomContentLoaded()` and its jQuery ready-handler call; character-list sort callback registration; `optionsPopper` and `exportPopper` initialization] |
+| Area | Browser module evaluation and initial app boot. |
+| Divergence reason | A top-level await makes `script.js` asynchronous and can defer modules in its import cycle until after the jQuery ready handler runs in WebKit. Startup must begin at DOMContentLoaded and must not wait for `window.load`. |
+| Target seam | `waitForDomContentLoaded()` remains in `public/script.js`; start-up callbacks and DOM objects initialize in its jQuery ready handler. |
+| Adapter shape | Remove the top-level await and `waitForPageLoad()`. The ready handler awaits `waitForDomContentLoaded()`, then registers character-list callbacks and creates the two Popper instances after the import cycle and DOM are ready. |
+| Protecting tests | `tests/unit/connections/script-startup-order.test.js` (no top-level await; the ready handler waits for DOMContentLoaded); `tests/unit/connections/tokenizer-cache-and-boot-waterfall.test.js` (DOMContentLoaded gate); `tests/e2e/home/splash.e2e.js` (preloader clears after boot). |
+| Validation | 2026-12-21: focused checks pass; full suite has an unrelated hostile-path failure; browser checks waited in the shared queue over 20 minutes. |
+| Rollback path | Restore the top-level `await waitForDomContentLoaded()`, `waitForPageLoad()` and its ready-handler call; move sort callback and Popper initialization back to module scope. Remove the startup-order unit test and restore the prior gate slice. No saved data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.0 startup-order repair. |
 | Owner | Frontend runtime integrator. |
 
 ### `src/middleware/webpack-serve.js` and `webpack.config.js` - prebuilt vendor bundle seeding
@@ -4712,6 +4787,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-11: root and `tests/` lint; `MacroEnvBuilder`, `MacrosParser` and `MessageFormatter` on a fresh data root. |
 | Rollback path | Delete the SillyBunny import, `keepWelcomeClosed` calls, `waitForAppReady` and its call, and restore the `8000` default of `baseURL`. The upstream specs then meet Welcome on a fresh profile. No app data changes. |
 | Last reviewed | 2026-12-11, Phase 10 preparation. |
+| Owner | Test and release integrator. |
+
+### `tests/frontend/ChatCompletionSource.e2e.js`, `ContinueHiddenMessage.e2e.js`, `DefaultOpenAIModel.e2e.js` and `MessageEditSource.e2e.js` - specs that serve their own settings
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/ChatCompletionSource.e2e.js` [settings routes; `openPage(page, 'left:connections')`]; `tests/frontend/ContinueHiddenMessage.e2e.js` [`setupContinue()` settings routes; Getting Started hidden]; `tests/frontend/DefaultOpenAIModel.e2e.js` and `tests/frontend/MessageEditSource.e2e.js` [settings routes] |
+| Area | Test infrastructure: upstream browser tests that answer `/api/settings/get` and `/api/settings/save` themselves. |
+| Divergence reason | These routes bypass the context route of `keepWelcomeClosed`, so Welcome opens. `saveSettingsInner()` throws on a save answer without a newer version, and its toast covers controls. The shell hides upstream's connection drawer, and the Getting Started notification can cover Confirm. |
+| Target seam | `tests/support/helpers/welcome-dialog.js` (`applyWelcomeSettings`); `tests/support/app/open.js` (`openPage`); `tests/support/helpers/getting-started-state.js`. |
+| Adapter shape | Marked lines. Each settings route calls `applyWelcomeSettings()`, and each save stub answers `version: _version + 1`. `ChatCompletionSource` opens Connections with `openPage()`. `ContinueHiddenMessage` stores Getting Started as hidden by the account. |
+| Protecting tests | The four specs; `tests/unit/ci/welcome-helper-coverage.test.js`. |
+| Validation | 2026-12-21: the four specs pass with one Chromium worker; root and tests lint. |
+| Rollback path | Remove the marked lines. The specs then meet Welcome, the save error toast, the hidden drawer and the Getting Started notification. No app data changes. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Test and release integrator. |
 
 ### `tests/frontend/DeleteToolCalls.e2e.js` - Delete messages through the selection mode

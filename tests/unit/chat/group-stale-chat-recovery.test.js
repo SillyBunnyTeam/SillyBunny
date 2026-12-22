@@ -121,6 +121,14 @@ describe('stale group chat ID recovery (1527a1d29)', () => {
         expect(result.json).toEqual({ error: 'not_found' });
     });
 
+    test('POST /api/chats/group/get returns an empty chat when its active file is missing', async () => {
+        const result = await postJson('/api/chats/group/get', { id: 'missing-group-chat', allow_create: false });
+
+        expect(result.status).toBe(200);
+        expect(result.json).toEqual([]);
+        expect(fs.existsSync(path.join(directories.groupChats, 'missing-group-chat.jsonl'))).toBe(false);
+    });
+
     test('getChatData stays quiet for a missing chat file and warns only when an existing file is empty', () => {
         const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
         try {
