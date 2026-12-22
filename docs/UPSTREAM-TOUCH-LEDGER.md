@@ -4229,9 +4229,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `addMissingConfigValues()` in `src/config-init.js`; `hostWhitelistMiddleware` in `src/middleware/hostWhitelist.js`; CORS setup in `src/server-main.js`; `Remote-Link.cmd`. |
 | Adapter shape | `default/config.yaml` sets `hostWhitelist.enabled: true` and `cors.origin: []`. `hostWhitelist.js` falls back to `true` with the `'boolean'` converter. `config-init.js` sets `hostWhitelist.enabled: false` before `_.defaultsDeep` for an existing object config without the key; an empty or comment-only file gets the defaults. `server-main.js` defaults `cors.origin` to `[]`, normalises it to an array and warns when it lists `"null"`. `Remote-Link.cmd` appends `--http-host-header localhost:4444`. Environment variables `SILLYTAVERN_HOSTWHITELIST_ENABLED` and `SILLYTAVERN_HOSTWHITELIST_HOSTS` override the file. `config-init.js` also sets `privateAddressWhitelist.mode: auto` in an existing config without it or the old key, and a key migration keeps a new key that is already set. |
 | Protecting tests | `tests/unit/server/config-init.test.js`; `tests/unit/server/config-key-migration.test.js`; `tests/unit/server/middleware-host-whitelist.test.js`; `tests/unit/server/host-whitelist-enabled-switch.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-22: `config-init` and `config-key-migration` unit tests, the `mode: auto` pre-step with and without the old key. |
 | Rollback path | Restore `hostWhitelist.enabled: false` and `cors.origin: ["null"]` in `default/config.yaml`, remove the preservation block, restore `false` in `hostWhitelist.js` and `getConfigValue('cors.origin', 'null')` without the warning, remove the `Remote-Link.cmd` flag, revert the tests. At the sync that brings ST #6162, keep the preservation block, the flag and the `'boolean'` converter. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server runtime and security integrator. |
 
 ### `src/config-init.js` - settings of a config from before SillyTavern 1.20
