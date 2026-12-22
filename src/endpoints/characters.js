@@ -12,8 +12,8 @@ import _ from 'lodash';
 import mime from 'mime-types';
 
 import { AVATAR_WIDTH, AVATAR_HEIGHT, DEFAULT_AVATAR_PATH } from '../constants.js';
-import { default as validateAvatarUrlMiddleware, getFileNameValidationFunction } from '../middleware/validateFileName.js';
-import { deepMerge, humanizedDateTime, tryParse, MemoryLimitedMap, getConfigValue, mutateJsonString, clientRelativePath, getUniqueName, recoverFileWritesInDirectorySync, recoverFileWriteSync, sanitizeSafeCharacterReplacements, getArrayBufferSlice, tryWriteFileSync } from '../util.js';
+import { default as validateAvatarUrlMiddleware, getFileNameValidationFunction, forbiddenRegExp } from '../middleware/validateFileName.js';
+import { deepMerge, humanizedDateTime, tryParse, MemoryLimitedMap, getConfigValue, mutateJsonString, clientRelativePath, getUniqueName, recoverFileWritesInDirectorySync, recoverFileWriteSync, sanitizeSafeCharacterReplacements, sanitizeFileName, getArrayBufferSlice, tryWriteFileSync, getImportImageExtension } from '../util.js';
 import { TavernCardValidator } from '../validator/TavernCardValidator.js';
 import { parse, read, write } from '../character-card-parser.js';
 // SillyBunny: fast PNG tEXt extraction for bulk directory reads walks the chunk headers and does not copy multi-MB IDAT chunks.
@@ -810,6 +810,7 @@ async function mergeCharacterUpdate(avatarPath, avatar, updateData, request, sho
             if (!writeSucceeded) {
                 return { ok: false, error: 'Failed to write character data.' };
             }
+            invalidateThumbnail(request.user.directories, 'avatar', avatar);
             return { ok: true };
         }, { createDirectory: false });
     } catch (error) {
@@ -1513,6 +1514,9 @@ async function importFromYaml(uploadPath, context, preservedFileName) {
     }
     yamlData.name = sanitize(yamlData.name);
     const fileName = preservedFileName || getPngName(yamlData.name, context.request.user.directories);
+    if (!fileName) {
+        return '';
+    }
     let char = convertToV2({
         'name': yamlData.name,
         'description': yamlData.context ?? '',
@@ -1574,12 +1578,16 @@ async function importFromCharX(uploadPath, { request }, preservedFileName) {
     processedCard.name = typeof processedCard.name === 'string' ? sanitize(processedCard.name) : '';
 
     const fileName = preservedFileName || getPngName(processedCard.name, request.user.directories);
+    if (!fileName) {
+        return '';
+    }
     // Use the actual character name for asset folders, not the unique filename
     // ST's sprite system looks up by character name, not PNG filename
     // SillyBunny: a name that sanitizes to nothing would make the characters folder itself the asset folder, so the file name names the folder then.
     const characterFolder = getCardAssetFolder(processedCard.name, fileName, request.user.directories);
     // SillyBunny: assets keep their archive extension, which decides how the server serves them, so store only images of that type.
-    const imageAssets = auxiliaryAssets.filter(asset => isArchiveImage(`.${asset.ext}`, extractedBuffers.get(asset.zipPath), asset.zipPath));
+    const imageAssets = auxiliaryAssets.filter(asset => getImportImageExtension(`asset.${asset.ext}`, null)
+        && isArchiveImage(`.${asset.ext}`, extractedBuffers.get(asset.zipPath), asset.zipPath));
 
     if (imageAssets.length > 0 && characterFolder) {
         try {
@@ -1613,6 +1621,9 @@ async function importFromByaf(uploadPath, { request }, preservedFileName) {
         ? byafData.character.displayName
         : (typeof card.name === 'string' ? card.name : '');
     const fileName = preservedFileName || getPngName(sanitize(rawByafName, { replacement: sanitizeSafeCharacterReplacements }), request.user.directories);
+    if (!fileName) {
+        return '';
+    }
     // SillyBunny: optionally download external media on import before scenario chats and card data are persisted.
     await localizeCharacterExternalMedia(card, {
         request,
@@ -1649,9 +1660,14 @@ async function importFromByaf(uploadPath, { request }, preservedFileName) {
 
         // Upload backgrounds
         // SillyBunny: backgrounds keep their archive extension, which decides how the server serves them, so drop those that are not images of that type before the chats refer to them.
-        byafData.chatBackgrounds = byafData.chatBackgrounds.filter(bg => isArchiveImage(path.extname(bg.paths?.[0]) || '.png', bg.data, bg.paths?.[0]));
+        byafData.chatBackgrounds = byafData.chatBackgrounds.filter(bg => getImportImageExtension(bg.paths?.[0], null)
+            && isArchiveImage(path.extname(bg.paths?.[0]) || '.png', bg.data, bg.paths?.[0]));
         for (const bg of byafData.chatBackgrounds) {
-            const extension = path.extname(bg.paths?.[0]) || '.png';
+            const extension = getImportImageExtension(bg.paths?.[0], null);
+            if (!extension) {
+                console.warn(`Skipped background ${bg.paths?.[0]} from BYAF import: not a supported image type`);
+                continue;
+            }
             const baseName = `${path.basename(fileName)}_bg`;
             if (!fs.existsSync(byafImagesDir)) fs.mkdirSync(byafImagesDir, { recursive: true });
             const file = getUniqueName(baseName, (name) => fs.existsSync(path.join(byafImagesDir, `${name}${extension}`)));
@@ -1682,7 +1698,8 @@ async function importFromByaf(uploadPath, { request }, preservedFileName) {
 
         // Save alternate icons for the character.
         // SillyBunny: icons keep their archive extension, which decides how the server serves them, so skip those that are not images of that type.
-        for (const icon of byafData.images.slice(1).filter(icon => isArchiveImage(path.extname(icon.filename) || '.png', icon.image, icon.filename))) {
+        for (const icon of byafData.images.slice(1).filter(icon => getImportImageExtension(icon.filename, null)
+            && isArchiveImage(path.extname(icon.filename) || '.png', icon.image, icon.filename))) {
             // BYAF does not support character expressions, so using the same structure will not result in conflicts,
             // even if the expression system did not tolerate additional icons that are not mapped to expressions.
             // This will not yet allow changing icons within the UI but at least the icons will be available for manual selection, rather than being lost.
@@ -1747,6 +1764,9 @@ async function importFromJson(uploadPath, { request }, preservedFileName) {
         jsonData = readFromV2(jsonData);
         jsonData.create_date = new Date().toISOString();
         const pngName = preservedFileName || getPngName(jsonData.name, request.user.directories);
+        if (!pngName) {
+            return '';
+        }
         // SillyBunny: optionally download external media on import and rewrite URLs to local paths.
         await localizeCharacterExternalMedia(jsonData, { request, fileName: pngName });
         const char = JSON.stringify(jsonData);
@@ -1762,6 +1782,9 @@ async function importFromJson(uploadPath, { request }, preservedFileName) {
             jsonData.creator_notes = jsonData.creator_notes.replace('Creator\'s notes go here.', '');
         }
         const pngName = preservedFileName || getPngName(jsonData.name, request.user.directories);
+        if (!pngName) {
+            return '';
+        }
         let char = {
             'name': jsonData.name,
             'description': jsonData.description ?? '',
@@ -1794,6 +1817,9 @@ async function importFromJson(uploadPath, { request }, preservedFileName) {
             jsonData.creator_notes = jsonData.creator_notes.replace('Creator\'s notes go here.', '');
         }
         const pngName = preservedFileName || getPngName(jsonData.char_name, request.user.directories);
+        if (!pngName) {
+            return '';
+        }
         let char = {
             'name': jsonData.char_name,
             'description': jsonData.char_persona ?? '',
@@ -1848,6 +1874,9 @@ async function importFromPng(uploadPath, { request }, preservedFileName) {
     }
     jsonData.name = sanitize(rawPngName);
     const pngName = preservedFileName || getPngName(jsonData.name, request.user.directories);
+    if (!pngName) {
+        return '';
+    }
 
     if (jsonData.spec !== undefined) {
         console.info(`Found a ${jsonData.spec} character file.`);
@@ -1911,7 +1940,7 @@ router.post('/create', getFileNameValidationFunction('file_name'), async functio
             const rawFileName = request.body.file_name;
             const rawAvatarName = getPngFileName(rawFileName);
             if (
-                !sanitize(rawFileName)
+                !sanitizeFileName(rawFileName)
                 || !resolveCharacterAvatarPath(request.user.directories.characters, rawAvatarName)
                 || !resolveCharacterChatsPath(request.user.directories.chats, rawAvatarName)
             ) {
@@ -1979,7 +2008,10 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
     }
 
     const oldAvatarName = request.body.avatar_url;
-    const newName = sanitize(request.body.new_name);
+    const newName = sanitizeFileName(request.body.new_name);
+    if (!newName) {
+        return response.sendStatus(400);
+    }
     // SillyBunny: validate both source and target avatar and chat paths before reading, copying, or deleting anything.
     const oldAvatarPath = resolveCharacterAvatarPath(request.user.directories.characters, oldAvatarName);
     const oldChatsPath = resolveCharacterChatsPath(request.user.directories.chats, oldAvatarName);
@@ -2330,7 +2362,7 @@ router.post('/edit', validateAvatarUrlMiddleware, async function (request, respo
             throw lockError;
         }
 
-        if (outcome.updatedImage) {
+        if (outcome.status === 200) {
             invalidateThumbnail(request.user.directories, 'avatar', request.body.avatar_url);
         }
         if (outcome.body !== undefined) {
@@ -2512,6 +2544,9 @@ router.post('/edit-attribute', validateAvatarUrlMiddleware, async function (requ
             throw lockError;
         }
 
+        if (outcome.status === 200) {
+            invalidateThumbnail(request.user.directories, 'avatar', request.body.avatar_url);
+        }
         if (outcome.body !== undefined) {
             return response.status(outcome.status).send(outcome.body);
         }
@@ -2548,7 +2583,8 @@ router.post('/merge-attributes', getFileNameValidationFunction('avatar'), async 
             let targetAvatars;
             if (avatars.length > 0) {
                 for (const avatar of avatars) {
-                    if (!resolveCharacterAvatarPath(request.user.directories.characters, avatar)) {
+                    if (typeof avatar !== 'string' || forbiddenRegExp.test(avatar) || path.extname(avatar).toLowerCase() !== '.png'
+                        || !resolveCharacterAvatarPath(request.user.directories.characters, avatar)) {
                         return response.status(400).send({ message: `Invalid avatar filename: ${avatar}` });
                     }
                 }
@@ -3035,28 +3071,34 @@ router.post('/chats', validateAvatarUrlMiddleware, async function (request, resp
  * Gets the name for the uploaded PNG file.
  * @param {string} file File name
  * @param {import('../users.js').UserDirectoryList} directories User directories
- * @returns {string} - The name for the uploaded PNG file
+ * @returns {string} - The name for the uploaded PNG file, or an empty string if the name is empty after sanitizing
  */
 export function getPngName(file, directories) {
     // SillyBunny: sanitise on every platform, so that a caller that skips sanitising still gets a single file name.
-    file = (typeof file === 'string' ? sanitize(file, { replacement: sanitizeSafeCharacterReplacements }) : '') || 'character';
-    // SillyBunny: drop trailing .png suffixes via endsWith() so bare ".png" and dot stems fall back to "character".
-    while (file.toLowerCase().endsWith('.png')) {
-        file = file.slice(0, -'.png'.length);
+    // The name keeps SillyBunny's `_` in place of each character that a file name cannot hold, so that card files keep
+    // the names they had. Whether anything is left is decided without them, so such a name is refused, as upstream refuses it.
+    let stem = sanitizeFileName(file);
+    let name = sanitizeFileName(file, { replacement: sanitizeSafeCharacterReplacements });
+    // SillyBunny: reject names that sanitize to nothing before and after extension removal.
+    while (stem.toLowerCase().endsWith('.png')) {
+        stem = stem.slice(0, -'.png'.length);
+    }
+    while (name.toLowerCase().endsWith('.png')) {
+        name = name.slice(0, -'.png'.length);
     }
     // SillyBunny: stripping .png can expose dots, spaces, or reserved stems such as .. from ...png, so sanitise again.
-    if (!file || file === '.' || file === '..' || !sanitize(file)) {
-        file = 'character';
-    } else {
-        file = sanitize(file, { replacement: sanitizeSafeCharacterReplacements }) || 'character';
+    if (!stem || stem === '.' || stem === '..' || !sanitizeFileName(stem)) {
+        return '';
     }
-    let i = 1;
-    const baseName = file;
-    while (fs.existsSync(path.join(directories.characters, `${file}.png`))) {
-        file = baseName + i;
-        i++;
+    file = sanitizeFileName(name, { replacement: sanitizeSafeCharacterReplacements });
+    if (!file) {
+        return '';
     }
-    return file;
+    return getUniqueName(file, name => fs.existsSync(path.join(directories.characters, `${name}.png`)), {
+        nameBuilder: (base, index) => index === 0 ? base : `${base}${index}`,
+        startIndex: 0,
+        maxTries: 10000,
+    }) ?? file;
 }
 
 /**
@@ -3094,6 +3136,19 @@ function getPreservedName(request) {
         return undefined;
     }
     return safePreserved;
+}
+
+/**
+ * Gets the name of the chats folder for a character avatar file name.
+ * @param {unknown} avatarUrl Avatar file name of the character
+ * @returns {string} Folder name, or an empty string if the avatar file name is not a usable file name
+ */
+export function getCharacterChatsFolder(avatarUrl) {
+    const avatarName = sanitizeFileName(avatarUrl);
+    if (!avatarName || avatarName !== avatarUrl) {
+        return '';
+    }
+    return sanitizeFileName(avatarName.replace('.png', ''));
 }
 
 router.post('/import', async function (request, response) {

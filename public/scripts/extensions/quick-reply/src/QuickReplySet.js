@@ -6,6 +6,7 @@ import { SlashCommandParser } from '../../../slash-commands/SlashCommandParser.j
 import { debounceAsync, warn } from './shared.js';
 import { QuickReply } from './QuickReply.js';
 import { getQuickReplySetNameKey, getUniqueQuickReplySetsByName } from './quick-reply-set-list.js';
+import { t } from '../../../i18n.js';
 
 export class QuickReplySet {
     /**@type {QuickReplySet[]}*/ static list = [];
@@ -239,7 +240,7 @@ export class QuickReplySet {
                 // JSON data
                 if (data.label === undefined || data.message === undefined) {
                     // not a QR
-                    toastr.error('Not a QR.');
+                    toastr.error(t`Not a QR.`);
                     return;
                 }
             } else {

@@ -3,7 +3,7 @@ import { createDetailsMapper } from './sillybunny-editor/option-details.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { NOTICE_NODES } from './sillybunny-connections-groups.js';
 
-const GATES = '[data-source], [data-tg-type], [data-tg-type-mode], [data-source-mode], [data-mode], [data-cc-type], #openai_external_category, #pollinations_key_section, #oai_max_context_unlocked_block, .reverse_proxy_warning, .displayNone';
+const GATES = '#custom_provider_card, #custom_provider_advanced, #custom_credential_binding, #custom_key_block, #custom_endpoint_block, #custom_model_id_block, #custom_model_select_block, [data-source], [data-tg-type], [data-tg-type-mode], [data-source-mode], [data-mode], [data-cc-type], #openai_external_category, #pollinations_key_section, #oai_max_context_unlocked_block, .reverse_proxy_warning, .displayNone';
 const TITLES = 'h4, label, .range-block-title';
 const INTERACTIVE = 'a, button, .menu_button, .right_menu_button, i, .displayNone';
 const MODEL_IDS = 'input[id$="_model_id"], #generic_model_textgenerationwebui';
@@ -186,6 +186,7 @@ export function applyConnectionsFormPass(block, ctx) {
     };
 
     for (const input of block.querySelectorAll(MODEL_IDS)) {
+        if (input.closest('#custom_provider_extension_settings')) continue;
         const upstreamRow = input.parentElement;
         const { title } = fieldContext(upstreamRow, block);
         if (!title || !canMove(upstreamRow, upstreamRow.parentElement)) continue;
@@ -213,14 +214,17 @@ export function applyConnectionsFormPass(block, ctx) {
     }
 
     for (const input of block.querySelectorAll('input, select')) {
+        if (input.closest('#custom_provider_extension_settings')) continue;
         const isSelect = input instanceof HTMLSelectElement;
         if ((!isSelect && !['text', 'url', 'search', 'email', 'tel'].includes(input.type))
             || input.matches(`${MODEL_IDS}, #featherless_model_search_bar, select[id^="featherless_"], select.displayNone, select[hidden], #chat_completion_source, #textgen_type`)
             || input.closest('.ds-row-entry--floating, .ds-select-row')) continue;
         const context = fieldContext(input, block);
         const { title, anchor } = context;
-        const label = input.id === 'custom_model_textgenerationwebui' ? t`Custom Model`
-            : input.matches('select[id$="_sort_models"]') ? t`Sort Models` : title ? titleText(title) : '';
+        const label = input.id === 'api_key_custom' ? t`Custom API Key`
+            : input.id === 'custom_credential_select' ? t`Choose a saved key`
+                : input.id === 'custom_model_textgenerationwebui' ? t`Custom Model`
+                    : input.matches('select[id$="_sort_models"]') ? t`Sort Models` : title ? titleText(title) : '';
         if (!label || !canMove(input, anchor.parentElement)) continue;
         const rowParent = anchor.parentElement;
         const help = [...context.help];
@@ -233,7 +237,10 @@ export function applyConnectionsFormPass(block, ctx) {
         const noneLabel = isSelect ? pickerNoneLabel(input, t) : '';
         move(input, holding);
         if (container) move(container, holding);
-        const manager = anchor.querySelector?.('.manage-api-keys');
+        // A field whose heading is separated from it (the Custom key, with the saved-key picker between them) keeps the anchor on
+        // the input, so its key button is looked up beside the input instead.
+        const manager = anchor.querySelector?.('.manage-api-keys')
+            ?? (anchor === input && rowParent.querySelectorAll('input, select').length === 1 ? rowParent.querySelector(':scope > .manage-api-keys') : null);
         const suffix = [...(manager ? [manager] : [])];
         if (isSelect) {
             const tied = {
@@ -298,6 +305,7 @@ export function applyConnectionsFormPass(block, ctx) {
     // A heading left inside a box names a form whose rows already carry its name. A heading with a link keeps its words and the
     // link as the caption of the row that follows; one without is dropped from view.
     for (const heading of block.querySelectorAll('h4:not(.sb-connections-field-title, .sb-connections-source-label, :has(+ #chat_completion_source, + #textgen_type))')) {
+        if (heading.closest('#custom_provider_extension_settings')) continue;
         const scope = heading.closest(GATES) ?? block;
         const row = [...scope.querySelectorAll('.ds-row')].find(candidate => heading.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING);
         const control = row?.querySelector('input, select');
@@ -396,6 +404,8 @@ export function applyConnectionsFormPass(block, ctx) {
         body.append(wrapper);
         generated.push(wrapper);
         move(parameters, wrapper);
+        const summary = block.querySelector('#additional_parameters_summary');
+        if (summary) move(summary, wrapper);
         presentButtonRow(parameters, { moveNode, snapshotAttributes, addLegacyClass, generated, controllers });
     }
 }

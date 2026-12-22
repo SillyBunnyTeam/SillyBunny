@@ -20,6 +20,7 @@ jest.unstable_mockModule('../../../public/scripts/templates.js', () => ({
     renderTemplateAsync: async name => readFileSync(new URL(`../../../public/scripts/templates/${name}.html`, import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim(),
 }));
 jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({
+    escapeHtml: value => String(value),
     ensureImageFormatSupported: async file => file,
     getBase64Async: async () => '',
     humanFileSize: size => String(size),

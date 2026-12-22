@@ -8,14 +8,14 @@ const MIRROR_ATTRIBUTES = ['data-source', 'data-source-mode', 'data-tg-type', 'd
 export const NOTICE_NODES = '.neutral_warning, .info-block';
 const FIXED_GATES = '[data-mode], [data-cc-type], #openai_external_category, #pollinations_key_section, #oai_max_context_unlocked_block, .reverse_proxy_warning, .displayNone, [data-for]';
 const SKIP = '.sb-connections-field-title, .sb-connections-source-label, .sb-connections-empty, .sb-connections-legacy, #chat_completion_source, #textgen_type, h4:has(+ #chat_completion_source), h4:has(+ #textgen_type), datalist, br, hr';
-const ATOMIC = `${NOTICE_NODES}, .ds-row, .checkbox_label, .inline-drawer, .sb-connections-connect, .sb-connections-status-extra, #vertexai_form, ${FIXED_GATES}, .flexGap10:has(#featherless_model_search_bar)`;
+const ATOMIC = `.sb-connections-parameters, #custom_provider_card, #custom_provider_error, #custom_provider_advanced, #custom_endpoint_block, #custom_key_block, #custom_model_id_block, #custom_model_select_block, #additional_parameters_summary, ${NOTICE_NODES}, .ds-row, .checkbox_label, .inline-drawer, .sb-connections-connect, .sb-connections-status-extra, #vertexai_form, ${FIXED_GATES}, .flexGap10:has(#featherless_model_search_bar)`;
 
 // Ordered: indivisible units win over their descendants; unknown upstream fields remain reachable in Advanced.
 const GROUP_RULES = [
-    ['connection', '.sb-connections-connect, .sb-connections-status-extra, #vertexai_form, #pollinations_key_section, #ReverseProxyWarningMessage, #ReverseProxyWarningMessage2, #openai_proxy_preset, #custom_endpoint_preset'],
+    ['connection', '#custom_provider_card, #custom_provider_error, #custom_provider_advanced, .sb-connections-connect, .sb-connections-status-extra, #vertexai_form, #pollinations_key_section, #ReverseProxyWarningMessage, #ReverseProxyWarningMessage2, #openai_proxy_preset, #custom_endpoint_preset'],
     ['providers', '.openrouter_providers, .openrouter_quantizations, [id^="openrouter_service_tier"], #openrouter_allow_fallbacks, #openrouter_allow_fallbacks_textgenerationwebui, #nanogpt_allowed_providers, #nanogpt_ignored_providers, #nanogpt_billing_warning, #nanogpt_provider_warning, #nanogpt_payg_override, #nanogpt_service_tier'],
     ['connection', 'input[id^="api_key_"], #horde_api_key, input[data-server-history], #custom_api_url_text, #azure_base_url, #azure_deployment_name, #azure_api_version, #workers_ai_account_id, select[id$="_endpoint"]'],
-    ['model', '.sb-connections-model-row, select[id^="model_"], select[id$="_model"], #generic_model_select, #custom_model_textgenerationwebui, #azure_openai_model, #openai_show_external_models, #openrouter_use_fallback, [id$="_sort_models"], [id$="_group_models"], #featherless_model_search_bar'],
+    ['model', '#openai_token_limit_parameter, #custom_model_id_block, #custom_model_select_block, .sb-connections-model-row, select[id^="model_"], select[id$="_model"], #generic_model_select, #custom_model_textgenerationwebui, #azure_openai_model, #openai_show_external_models, #openrouter_use_fallback, [id$="_sort_models"], [id$="_group_models"], #featherless_model_search_bar'],
 ];
 
 function matchesUnit(node, selector) {

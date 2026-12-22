@@ -13,12 +13,15 @@ import { getLocalPromptCacheValue, isLikelyLocalServerUrl } from '../../../publi
 import { getLinkApiBaseUrl, getLinkApiRequestFormat } from '../../../public/scripts/linkapi-utils.js';
 import { applyGrokModelParameterConstraints, applyKimiK3ModelParameterConstraints, isKimiK3Model, zaiSupportsReasoningEffort } from '../../../public/scripts/openai-model-capabilities.js';
 import { applyGenerationRequestControls, requestUsesReasoning } from '../../../public/scripts/generation-request-controls.js';
+import { CustomAuthError, redactCustomKey, resolveCustomAuth } from '../../custom-auth.js';
+import { applyAdditionalBodyParameters, getAdditionalHeaders, getAdditionalParameters } from '../../additional-parameters.js';
 
 import {
     AIMLAPI_HEADERS,
     AZURE_OPENAI_KEYS,
     CHAT_COMPLETION_SOURCES,
     GEMINI_SAFETY,
+    // SillyBunny: no reasoning effort maps, because toWireReasoningEffort() in src/reasoning-effort.js spells every effort.
     OPENAI_REASONING_EFFORT_MODELS,
     OPENAI_VERBOSITY_MODELS,
     OPENROUTER_HEADERS,
@@ -38,11 +41,12 @@ import {
     tryParse,
     uuidv4,
     mergeObjectWithYaml,
-    excludeKeysByYaml,
     color,
     trimTrailingSlash,
     flattenSchema,
     summarizeLlmPayloadForLog,
+    isValidHostLabel,
+    excludeKeysByYaml,
 } from '../../util.js';
 import { isRequestCancellationError } from '../../request-cancellation.js';
 import { getResumableGeneration } from '../../resumable-generations.js';
@@ -90,6 +94,7 @@ import {
 } from '../../gemini-long-decode.js';
 
 import { readSecret, SECRET_KEYS } from '../secrets.js';
+import { NANOGPT_HOST } from '../../nanogpt-host.js';
 import {
     getTokenizerModel,
     getSentencepiceTokenizer,
@@ -108,6 +113,7 @@ import { finalizeKoboldCppChatBody, getKoboldCppChatConnection, getKoboldCppChat
 import { extractProviderMessage } from '../../../public/scripts/sillybunny-provider-message.js';
 // SillyBunny: validate Vertex, Azure, and Workers AI URL segments before sending provider credentials.
 import { encodeSafePathSegment, isSafeVertexRegion } from '../../provider-url-validation.js';
+import { addClientNameHeaders } from '../../additional-headers.js';
 
 const API_OPENAI = 'https://api.openai.com/v1';
 const API_CLAUDE = 'https://api.anthropic.com/v1';
@@ -121,7 +127,7 @@ const API_VERTEX_AI = 'https://us-central1-aiplatform.googleapis.com';
 const API_AI21 = 'https://api.ai21.com/studio/v1';
 const API_CHUTES = 'https://llm.chutes.ai/v1';
 const API_ELECTRONHUB = 'https://api.electronhub.ai/v1';
-const API_NANOGPT = 'https://nano-gpt.com/api/v1';
+const API_NANOGPT = `${NANOGPT_HOST}/api/v1`;
 const API_DEEPSEEK = 'https://api.deepseek.com/beta';
 const API_XAI = 'https://api.x.ai/v1';
 const API_AIMLAPI = 'https://api.aimlapi.com/v1';
@@ -530,12 +536,13 @@ async function sendClaudeRequest(request, response) {
         const requestOptions = {
             method: 'POST',
             signal: controller.signal,
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             headers: {
                 'Content-Type': 'application/json',
                 'anthropic-version': '2023-06-01',
                 'x-api-key': apiKey,
                 ...additionalHeaders,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
         };
         // SillyBunny: node-fetch's stream pipeline leaks Bun timeout rejections; direct HTTPS preserves global agents.
@@ -633,6 +640,8 @@ async function sendMakerSuiteRequest(request, response) {
     const imageSize = String(request.body.request_image_resolution);
     const isGemma = model.includes('gemma');
     const isLearnLM = model.includes('learnlm');
+    const isGemini4Model = m => typeof m === 'string' && /^gemini-(?:4|helium)(?:-|$)/.test(m);
+    const isGemini4 = isGemini4Model(model);
 
     const responseMimeType = request.body.responseMimeType ?? (request.body.json_schema ? 'application/json' : undefined);
     const responseSchema = request.body.responseSchema ?? (request.body.json_schema ? request.body.json_schema.value : undefined);
@@ -663,10 +672,11 @@ async function sendMakerSuiteRequest(request, response) {
             'gemini-nano-banana-2.1', // SillyBunny: Nano Banana 2.1 image output
         ];
 
-        const isThinkingConfigModel = m => (/^gemini-2.5-(flash|pro)/.test(m) && !/-image(-preview)?$/.test(m)) || (/^gemini-3[.\d]*-(flash|pro)/.test(m)) || /^gemini-(?:4|nano-banana)/.test(m); // SillyBunny: Gemini 4 and Nano Banana take thinkingLevel
+        const isGemini4Model = m => typeof m === 'string' && /^gemini-(?:4|helium)(?:-|$)/.test(m);
+        const isThinkingConfigModel = m => isGemini4Model(m) || (/^gemini-2.5-(flash|pro)/.test(m) && !/-image(-preview)?$/.test(m)) || (/^gemini-3[.\d]*-(flash|pro)/.test(m)) || /^gemini-nano-banana/.test(m); // SillyBunny: Gemini 4 and Nano Banana take thinkingLevel
         const isImageSizeModel = m => /^gemini-(?:3|nano-banana)/.test(m) && !/flash-lite-image/.test(m); // SillyBunny: Nano Banana takes imageSize, and gemini-3.1-flash-lite-image renders only at 1K, so it gets none
         // https://ai.google.dev/gemini-api/docs/latest-model#api-changes-and-parameter-updates
-        const noSamplingModel = /gemini-3\.[678]-flash|gemini-3\.5-flash-lite|gemini-4|gemini-nano-banana/.test(model); // SillyBunny: Gemini 4 and Nano Banana ignore sampling parameters
+        const noSamplingModel = isGemini4Model(model) || /gemini-3\.[678]-flash|gemini-3\.5-flash-lite|gemini-nano-banana/.test(model); // SillyBunny: Gemini 4 and Nano Banana ignore sampling parameters
 
         const noSearchModels = [
             'gemini-2.0-flash-lite',
@@ -687,6 +697,10 @@ async function sendMakerSuiteRequest(request, response) {
             delete generationConfig.topK;
             delete generationConfig.candidateCount;
         }
+
+        // SillyBunny: no per-request output cap here for Gemini 4. gemini-long-decode.js lowers the limit of the first non-streaming
+        // request only and sends the full limit with each continuation token, so the reply can reach the user's limit.
+        // A cap on this body would end the reply at the cap, and the Vertex URL would use v1, which has no continuation tokens.
 
         const enableImageModality = requestImages && imageGenerationModels.includes(model);
         const enableImageConfig = enableImageModality && (aspectRatio || imageSize);
@@ -751,7 +765,7 @@ async function sendMakerSuiteRequest(request, response) {
             }
 
             if (typeof thinkingBudget === 'string' && thinkingBudget.length > 0) {
-                thinkingConfig.thinkingLevel = thinkingBudget;
+                thinkingConfig.thinkingLevel = isGemini4 ? thinkingBudget.toUpperCase() : thinkingBudget;
             }
 
             // Vertex doesn't allow mixing disabled thinking with includeThoughts
@@ -838,7 +852,8 @@ async function sendMakerSuiteRequest(request, response) {
                 // For Express mode (API key authentication), use the key parameter
                 const keyParam = authHeader.replace('Bearer ', '');
                 const region = request.body.vertexai_region || 'us-central1';
-                if (!isSafeVertexRegion(region)) {
+                if (!isSafeVertexRegion(region) || !isValidHostLabel(region)) {
+                    console.warn('Vertex AI region is not valid');
                     return response.status(400).send({ error: true });
                 }
                 const projectId = request.body.vertexai_express_project_id;
@@ -874,7 +889,8 @@ async function sendMakerSuiteRequest(request, response) {
                 }
                 const region = request.body.vertexai_region || 'us-central1';
                 const encodedProjectId = encodeSafePathSegment(projectId);
-                if (!isSafeVertexRegion(region) || !encodedProjectId) {
+                if (!isSafeVertexRegion(region) || !isValidHostLabel(region) || !encodedProjectId) {
+                    console.warn('Vertex AI region or project ID is not valid');
                     return response.status(400).send({ error: true });
                 }
                 // Handle global region differently - no region prefix in hostname
@@ -895,14 +911,18 @@ async function sendMakerSuiteRequest(request, response) {
             url = `${baseUrl}/models/${encodedModel}:${responseType}?key=${apiKey}${stream ? '&alt=sse' : ''}`;
         }
 
-        const sendRequest = requestBody => fetch(url, {
-            body: JSON.stringify(requestBody),
-            method: 'POST',
-            headers: headers,
-            signal: controller.signal,
-            // SillyBunny: long thinking can send no bytes for longer than Bun's default fetch idle timeout, and 0 turns that timeout off.
-            timeout: 0,
-        });
+        const sendRequest = requestBody => {
+            const bodyWithParameters = applyAdditionalBodyParameters(structuredClone(requestBody), getAdditionalParameters(request.body));
+            if (Object.hasOwn(requestBody, 'continuationToken')) bodyWithParameters.continuationToken = requestBody.continuationToken;
+            return fetch(url, {
+                body: JSON.stringify(bodyWithParameters),
+                method: 'POST',
+                headers: { ...headers, ...getAdditionalHeaders(getAdditionalParameters(request.body)) },
+                signal: controller.signal,
+                // SillyBunny: long thinking can send no bytes for longer than Bun's default fetch idle timeout, and 0 turns that timeout off.
+                timeout: 0,
+            });
+        };
 
         // SillyBunny: Gemini 4 can split one reply across requests, so gemini-long-decode.js asks for the rest and joins it.
         const firstBody = capFirstGenerateContentBody(body, model, stream);
@@ -1022,8 +1042,9 @@ async function sendAI21Request(request, response) {
             accept: 'application/json',
             'content-type': 'application/json',
             Authorization: `Bearer ${apiKey}`,
+            ...getAdditionalHeaders(getAdditionalParameters(request.body)),
         },
-        body: JSON.stringify(body),
+        body: JSON.stringify(applyAdditionalBodyParameters(body, getAdditionalParameters(request.body))),
         signal: controller.signal,
     };
 
@@ -1119,8 +1140,9 @@ async function sendMistralAIRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
             timeout: 0,
         };
@@ -1218,8 +1240,9 @@ async function sendCohereRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
             timeout: 0,
         };
@@ -1338,8 +1361,9 @@ async function sendDeepSeekRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
@@ -1442,8 +1466,9 @@ async function sendXaiRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
@@ -1557,8 +1582,9 @@ async function sendAimlapiRequest(request, response) {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
                 ...AIMLAPI_HEADERS,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
@@ -1665,8 +1691,9 @@ async function sendElectronHubRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
@@ -1769,8 +1796,9 @@ async function sendChutesRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
@@ -1847,8 +1875,9 @@ async function sendMinimaxRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
@@ -1965,8 +1994,9 @@ async function sendAzureOpenAIRequest(request, response) {
         headers: {
             'Content-Type': 'application/json',
             'api-key': apiKey,
+            ...getAdditionalHeaders(getAdditionalParameters(request.body)),
         },
-        body: JSON.stringify(apiRequestBody),
+        body: JSON.stringify(applyAdditionalBodyParameters(apiRequestBody, getAdditionalParameters(request.body))),
         signal: controller.signal,
     };
 
@@ -2002,6 +2032,8 @@ export const router = express.Router();
 router.post('/status', async function (request, statusResponse) {
     try {
         if (!request.body) return statusResponse.sendStatus(400);
+        const customAuth = request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM
+            ? resolveCustomAuth(request.user.directories, request.body) : undefined;
 
         let apiUrl = '';
         let apiKey = '';
@@ -2063,10 +2095,11 @@ router.post('/status', async function (request, statusResponse) {
             apiKey = request.body.reverse_proxy ? request.body.proxy_password : readSecret(request.user.directories, SECRET_KEYS.MISTRALAI);
             headers = {};
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
-            apiUrl = request.body.custom_url;
-            apiKey = readSecret(request.user.directories, SECRET_KEYS.CUSTOM, request.body.secret_id);
+            apiUrl = customAuth?.endpoint ?? request.body.custom_url;
+            apiKey = customAuth?.key ?? readSecret(request.user.directories, SECRET_KEYS.CUSTOM, request.body.secret_id);
             headers = {};
             mergeObjectWithYaml(headers, request.body.custom_include_headers);
+            addClientNameHeaders(headers);
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.COHERE) {
             apiUrl = API_COHERE_V1;
             apiKey = readSecret(request.user.directories, SECRET_KEYS.COHERE);
@@ -2142,21 +2175,30 @@ router.post('/status', async function (request, statusResponse) {
                             }))
                         : [];
 
-                    // Add fast router versions for models that have them
-                    const fastRouters = {
-                        'accounts/fireworks/models/glm-5p2': 'accounts/fireworks/routers/glm-5p2-fast',
-                        'accounts/fireworks/models/kimi-k2p6': 'accounts/fireworks/routers/kimi-k2p6-fast',
-                        'accounts/fireworks/models/kimi-k2p7-code': 'accounts/fireworks/routers/kimi-k2p7-code-fast',
-                        'accounts/fireworks/models/kimi-k3': 'accounts/fireworks/routers/kimi-k3-fast',
+                    // Add router versions (fast, ultrafast) for models that have them
+                    const routerVariants = {
+                        fast: {
+                            'accounts/fireworks/models/glm-5p2': 'accounts/fireworks/routers/glm-5p2-fast',
+                            'accounts/fireworks/models/kimi-k2p6': 'accounts/fireworks/routers/kimi-k2p6-fast',
+                            'accounts/fireworks/models/kimi-k2p7-code': 'accounts/fireworks/routers/kimi-k2p7-code-fast',
+                            'accounts/fireworks/models/glm-5p3': 'accounts/fireworks/routers/glm-5p3-fast',
+                            'accounts/fireworks/models/kimi-k3': 'accounts/fireworks/routers/kimi-k3-fast',
+                        },
+                        ultrafast: {
+                            'accounts/fireworks/models/deepseek-v4p1-flash-1017': 'accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast',
+                            'accounts/fireworks/models/kimi-k3p1-pro': 'accounts/fireworks/routers/kimi-k3p1-pro-ultrafast',
+                        },
                     };
-                    for (const [standardId, fastId] of Object.entries(fastRouters)) {
-                        const standard = models.find(m => m.id === standardId);
-                        if (standard) {
-                            models.push({
-                                ...standard,
-                                id: fastId,
-                                name: standard.name + ' (fast)',
-                            });
+                    for (const [variant, routers] of Object.entries(routerVariants)) {
+                        for (const [standardId, routerId] of Object.entries(routers)) {
+                            const standard = models.find(m => m.id === standardId);
+                            if (standard) {
+                                models.push({
+                                    ...standard,
+                                    id: routerId,
+                                    name: `${standard.name} (${variant})`,
+                                });
+                            }
                         }
                     }
 
@@ -2462,9 +2504,10 @@ router.post('/status', async function (request, statusResponse) {
         const response = await fetch(modelsUrl, {
             method: 'GET',
             headers: {
-                'Authorization': 'Bearer ' + apiKey,
+                ...(customAuth ? customAuth.headers : { Authorization: 'Bearer ' + apiKey }),
                 ...headers,
             },
+            redirect: customAuth?.redirect,
         });
 
         if (response.ok) {
@@ -2531,6 +2574,7 @@ router.post('/status', async function (request, statusResponse) {
             statusResponse.send({ error: true, data: { data: [] } });
         }
     } catch (e) {
+        if (e instanceof CustomAuthError) return statusResponse.status(400).send({ error: { message: e.message, code: e.code } });
         console.error(e);
 
         if (!statusResponse.headersSent) {
@@ -3615,8 +3659,11 @@ async function sendGeminiInteractionsRequest(request, response) {
 }
 
 async function handleChatCompletionsGenerate(request, response) {
+    let customAuth;
     try {
         if (!request.body) return response.status(400).send({ error: true });
+        customAuth = request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM
+            ? resolveCustomAuth(request.user.directories, request.body) : undefined;
 
         // SillyBunny divergence: normalize here, before the source switch, so every provider
         // branch below inherits it. Extensions and hand-edited connection profiles can supply a
@@ -3830,8 +3877,8 @@ async function handleChatCompletionsGenerate(request, response) {
                 bodyParams['safety_settings'] = GEMINI_SAFETY;
             }
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
-            apiUrl = request.body.custom_url;
-            apiKey = readSecret(request.user.directories, SECRET_KEYS.CUSTOM, request.body.secret_id);
+            apiUrl = customAuth?.endpoint ?? request.body.custom_url;
+            apiKey = customAuth?.key ?? readSecret(request.user.directories, SECRET_KEYS.CUSTOM, request.body.secret_id);
             headers = {};
             bodyParams = {
                 logprobs: request.body.logprobs,
@@ -3847,6 +3894,7 @@ async function handleChatCompletionsGenerate(request, response) {
             applyCustomReasoningParameters(bodyParams, request.body);
             mergeObjectWithYaml(bodyParams, request.body.custom_include_body);
             mergeObjectWithYaml(headers, request.body.custom_include_headers);
+            addClientNameHeaders(headers);
             embedOpenRouterMedia(request.body.messages, { audio: true, video: false });
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.PERPLEXITY) {
             apiUrl = API_PERPLEXITY;
@@ -3970,13 +4018,7 @@ async function handleChatCompletionsGenerate(request, response) {
             }
 
             // SillyBunny: apply Claude system prompt and depth cache markers on NanoGPT.
-            applyNanoGptRequestCaching({
-                requestBody: request.body,
-                messages: request.body.messages,
-                tools: request.body.tools,
-                bodyParams,
-                model: request.body.model,
-            });
+            applyNanoGptRequestCaching({ requestBody: request.body, messages: request.body.messages, tools: request.body.tools, bodyParams, model: request.body.model });
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.POLLINATIONS) {
             const isAnonymous = request.body.pollinations_endpoint === POLLINATIONS_ENDPOINT.ANONYMOUS;
             apiUrl = isAnonymous ? API_POLLINATIONS_ANON : API_POLLINATIONS;
@@ -4195,45 +4237,40 @@ async function handleChatCompletionsGenerate(request, response) {
             ...bodyParams,
         };
 
-        // LinkAPI relays Grok verbatim, so penalty samplers reach a reasoning model and error the
-        // request. Stripped here rather than frontend-side to also cover requests that skip the frontend builder.
-        if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.LINKAPI) {
-            applyGrokModelParameterConstraints(requestBody);
-        }
-
-        const isKimiK3Request = !isTextCompletion
-            && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.MOONSHOT, CHAT_COMPLETION_SOURCES.NANOGPT, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source)
-            && isKimiK3Model(requestBody.model);
-
-        if (isKimiK3Request) {
-            applyKimiK3ModelParameterConstraints(requestBody);
-        }
-
-        // SillyBunny: Claude models that require adaptive thinking reject legacy thinking types supplied by Custom endpoint settings.
+        // LinkAPI relays Grok verbatim, so penalty samplers reach a reasoning model and error the request.
+        if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.LINKAPI) applyGrokModelParameterConstraints(requestBody);
+        const isKimiK3Request = !isTextCompletion && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.MOONSHOT, CHAT_COMPLETION_SOURCES.NANOGPT, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source) && isKimiK3Model(requestBody.model);
+        if (isKimiK3Request) applyKimiK3ModelParameterConstraints(requestBody);
         if (!isTextCompletion && request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
             const customModel = String(requestBody.model);
             if (/claude-(?:fable-5(?:-1|\.1)|opus-5-5)(?:[-/:]|$)/i.test(customModel)) {
-                if (requestBody.thinking?.type !== 'adaptive') {
-                    requestBody.thinking = { type: 'adaptive' };
-                }
+                if (requestBody.thinking?.type !== 'adaptive') requestBody.thinking = { type: 'adaptive' };
                 delete requestBody.thinking.budget_tokens;
             } else if (/claude-sonnet-5-5(?:[-/:]|$)/i.test(customModel)) {
-                if (!['adaptive', 'between_tools'].includes(requestBody.thinking?.type)) {
-                    requestBody.thinking = { type: 'adaptive' };
-                }
+                if (!['adaptive', 'between_tools'].includes(requestBody.thinking?.type)) requestBody.thinking = { type: 'adaptive' };
                 delete requestBody.thinking.budget_tokens;
             } else if (/claude-haiku-5-5(?:[-/:]|$)/i.test(customModel) && requestBody.thinking) {
-                if (requestBody.thinking.type === 'enabled' || requestBody.thinking.budget_tokens !== undefined) {
-                    requestBody.thinking = { type: 'adaptive' };
-                }
+                if (requestBody.thinking.type === 'enabled' || requestBody.thinking.budget_tokens !== undefined) requestBody.thinking = { type: 'adaptive' };
                 delete requestBody.thinking.budget_tokens;
             }
         }
-
         if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
             excludeKeysByYaml(requestBody, request.body.custom_exclude_body);
+        }
+        if (isKimiK3Request) {
+            const responseFormatType = requestBody.response_format?.type;
+            const usesStructuredOutput = Boolean(request.body.json_schema) || Boolean(requestBody.response_format && responseFormatType !== 'text');
+            if (!usesStructuredOutput && Array.isArray(requestBody.messages)) {
+                if ([CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.NANOGPT, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source)) addAssistantPrefix(requestBody.messages, [], 'partial');
+                seedKimiK3PartialReasoning(requestBody.messages);
+            }
+        }
+        // Additional parameters are last, so the user's values win over generated sampler constraints.
+        applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body));
+        // SillyBunny: the budget of an in-chat agent or Story mode request caps that request after the user's parameters; the user's values win for every other key.
+        if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
+            // The host's annotation never reaches the provider, also when the user's YAML names it.
             delete requestBody.request_controls;
-            // SillyBunny: enforce owned controls after custom body overrides, never on helper requests.
             let reasoning;
             if (hasCustomReasoningParamConfig(request.body)) {
                 const value = requestBody[request.body.custom_reasoning_param_name.trim()];
@@ -4247,55 +4284,44 @@ async function handleChatCompletionsGenerate(request, response) {
             }
             requestBody = applyGenerationRequestControls(requestBody, { ...request.body.request_controls, reasoning });
         }
-
-        // SillyBunny: like Custom, KoboldCpp applies its exclude list and the response limits to the final body.
-        if (koboldCppRequest) {
-            requestBody = finalizeKoboldCppChatBody(requestBody, request.body);
-        }
-
-        if (isKimiK3Request) {
-            const responseFormatType = requestBody.response_format?.type;
-            const usesStructuredOutput = Boolean(request.body.json_schema)
-                || Boolean(requestBody.response_format && responseFormatType !== 'text');
-            if (!usesStructuredOutput && Array.isArray(requestBody.messages)) {
-                if ([CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.NANOGPT, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source)) {
-                    addAssistantPrefix(requestBody.messages, [], 'partial');
-                }
-                seedKimiK3PartialReasoning(requestBody.messages);
-            }
-        }
+        if (koboldCppRequest) requestBody = finalizeKoboldCppChatBody(requestBody, request.body);
 
         /** @type {import('node-fetch').RequestInit} */
         const config = {
             method: 'post',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + apiKey,
+                ...(customAuth ? customAuth.headers : { Authorization: 'Bearer ' + apiKey }),
                 ...headers,
+                // Custom merged its own headers above: a Manual connection may set any header.
+                ...(request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM ? {} : getAdditionalHeaders(getAdditionalParameters(request.body))),
             },
             body: JSON.stringify(requestBody),
             signal: controller.signal,
-            // SillyBunny: KoboldCpp sends no bytes while it processes a long prompt or writes a non-streamed reply. That can outlast Bun's default fetch idle timeout, and 0 turns that timeout off.
             ...(koboldCppRequest ? { timeout: 0 } : {}),
+            redirect: customAuth?.redirect,
         };
-
-        logVerboseGenerationRequest('Chat Completion', request, requestBody);
+        logVerboseGenerationRequest('Chat Completion', request, redactCustomKey(customAuth, requestBody));
 
         const fetchResponse = await fetch(endpointUrl, config);
 
         if (request.body.stream) {
             console.info('Streaming request in progress');
-            // SillyBunny: the stream can see the client leave before the request closes, so it also sends KoboldCpp the abort by key.
-            const onDisconnect = koboldCppRequest
-                ? () => koboldCppRequest.abort().finally(() => controller.abort())
-                : () => controller.abort();
-            return forwardFetchResponse(fetchResponse, response, request, onDisconnect);
+            if (customAuth?.key && !fetchResponse.ok) {
+                const errorText = redactCustomKey(customAuth, await fetchResponse.text());
+                return response.status(getRelayedStatus(response, fetchResponse.status)).send(errorText || 'Unknown error occurred');
+            }
+            const onDisconnect = koboldCppRequest ? () => koboldCppRequest.abort().finally(() => controller.abort()) : () => controller.abort();
+            // SillyBunny: a streamed provider error can include the saved Custom key in its body.
+            return forwardFetchResponse(fetchResponse, response, request, onDisconnect, {
+                transformErrorText: text => redactCustomKey(customAuth, text),
+            });
         }
 
         if (fetchResponse.ok) {
             /** @type {any} */
             const json = await fetchResponse.json();
-            console.debug('Chat Completion response:', summarizeLlmPayloadForLog(json));
+            console.debug('Chat Completion response:', summarizeLlmPayloadForLog(redactCustomKey(customAuth, json)));
             return response.send(json);
         } else {
             const responseText = await fetchResponse.text();
@@ -4303,12 +4329,12 @@ async function handleChatCompletionsGenerate(request, response) {
 
             const message = fetchResponse.statusText || 'Unknown error occurred';
             const quota_error = fetchResponse.status === 429 && errorData?.error?.type === 'insufficient_quota';
-            console.error('Chat completion request error: ', message, responseText);
+            console.error('Chat completion request error: ', message, redactCustomKey(customAuth, responseText));
 
             if (!response.headersSent) {
                 // SillyBunny: the client has no other way to learn what the provider said, because it only sees this body.
                 const providerMessage = extractProviderMessage(responseText);
-                response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(fetchResponse.status))).send({ error: { message: providerMessage || message }, quota_error: quota_error });
+                response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(fetchResponse.status))).send({ error: { message: redactCustomKey(customAuth, providerMessage || message) }, quota_error: quota_error });
             } else if (!response.writableEnded) {
                 response.write(responseText);
             } else {
@@ -4316,26 +4342,17 @@ async function handleChatCompletionsGenerate(request, response) {
             }
         }
     } catch (error) {
+        if (error instanceof CustomAuthError) return response.status(400).send({ error: { message: error.message, code: error.code } });
         if (isExpectedStreamAbort(error) || request.socket.destroyed) {
-            if (!response.headersSent && !response.writableEnded) {
-                response.status(499).end();
-            } else if (!response.writableEnded) {
-                response.end();
-            }
-
+            if (!response.headersSent && !response.writableEnded) response.status(499).end();
+            else if (!response.writableEnded) response.end();
             return;
         }
-
-        console.error('Generation failed', error);
-        const message = error.code === 'ECONNREFUSED'
-            ? `Connection refused: ${error.message}`
-            : error.message || 'Unknown error occurred';
-
-        if (!response.headersSent) {
-            response.status(502).send({ error: { message, ...error } });
-        } else {
-            response.end();
-        }
+        const errorMessage = redactCustomKey(customAuth, String(error.message ?? ''));
+        console.error('Generation failed', customAuth?.key ? errorMessage : error);
+        const message = error.code === 'ECONNREFUSED' ? `Connection refused: ${errorMessage}` : errorMessage || 'Unknown error occurred';
+        if (!response.headersSent) response.status(502).send({ error: customAuth?.key ? { message, code: error.code } : { message, ...error } });
+        else response.end();
     }
 }
 
@@ -4394,7 +4411,7 @@ multimodalModels.post('/aimlapi', async (_req, res) => {
 
 multimodalModels.post('/nanogpt', async (_req, res) => {
     try {
-        const response = await fetch('https://nano-gpt.com/api/v1/models?detailed=true');
+        const response = await fetch(`${NANOGPT_HOST}/api/v1/models?detailed=true`);
 
         if (!response.ok) {
             return res.json([]);

@@ -536,10 +536,12 @@ describe('explicit save and drafts', () => {
     test('failed save rollback preserves later writers and restores deleted nested values', async () => {
         let finish;
         const saveWorldInfo = jest.fn(() => new Promise(resolve => { finish = resolve; }));
-        const filter = { names: ['Alice'], tags: ['tag-1'], isExclude: false };
+        const filter = [{ type: 'persona', name: 'me.png', state: 'required' }, { type: 'tag', name: 'tag-1', state: 'excluded' }];
         const harness = mount({ data: { entries: { 0: entry({ characterFilter: filter }) } }, deps: { saveWorldInfo } });
         edit(harness.host, 'content', 'Submitted');
-        edit(harness.host, 'characterFilter', false, 'change');
+        const filterName = row(harness.host, 'characterFilter').querySelector('input');
+        filterName.value = 'edited';
+        filterName.dispatchEvent(new Event('change', { bubbles: true }));
         edit(harness.host, 'key', 'submitted');
         const saving = harness.controller.save();
         await Promise.resolve();
@@ -650,10 +652,10 @@ describe('explicit save and drafts', () => {
     });
 
     test('fingerprints ignore object-key order and non-editable imported metadata', () => {
-        const first = mount({ data: { entries: { 0: entry({ characterFilter: { names: ['Alice'], tags: ['tag-1'], isExclude: false }, extension: 1 }) } } });
+        const first = mount({ data: { entries: { 0: entry({ characterFilter: [{ type: 'character', name: 'Alice', state: 'oneOf' }], extension: 1 }) } } });
         edit(first.host, 'content', 'Recovered');
         first.controller.destroy({ keepDraft: true });
-        mount({ data: { entries: { 0: entry({ extension: 2, characterFilter: { isExclude: false, tags: ['tag-1'], names: ['Alice'] } }) } } });
+        mount({ data: { entries: { 0: entry({ extension: 2, characterFilter: [{ type: 'character', name: 'Alice', state: 'oneOf' }] }) } } });
         expect(global.toastr.info).toHaveBeenCalledTimes(1);
     });
 
@@ -781,32 +783,30 @@ describe('external changes and character filters', () => {
         expect(harness.deps.setOriginal).not.toHaveBeenCalledWith(harness.data, 0, 'enabled', expect.anything());
     });
 
-    test('character-filter switch round-trips names, tag IDs and exclusion losslessly', async () => {
-        const harness = mount({ data: { entries: { 0: entry({ characterFilter: { names: ['Alice'], tags: ['tag-1'], isExclude: true } }) } } });
-        const names = control(harness.host, 'characterFilterNames');
-        names.focus();
-        expect([...names.list.options].map(option => option.value)).toEqual(['Alice', 'Bob']);
-        expect(row(harness.host, 'characterFilterTags').textContent).toContain('Fantasy');
-        edit(harness.host, 'characterFilter', false, 'change');
-        expect(harness.host.querySelector('.sb-wi-entry-filter-children').hidden).toBe(true);
-        edit(harness.host, 'characterFilter', true, 'change');
-        expect(harness.host.querySelector('.sb-wi-entry-filter-children').hidden).toBe(false);
-        expect(harness.controller.isDirty()).toBe(false);
+    test('character filter rows preserve all types, states, and unknown items on Save', async () => {
+        const filter = [
+            { type: 'character', name: 'Alice', state: 'oneOf' },
+            { type: 'tag', name: 'tag-1', state: 'required' },
+            { type: 'persona', name: 'me.png', state: 'excluded' },
+            { type: 'future-type', name: 'kept', state: 'excluded', extra: 1 },
+        ];
+        const harness = mount({ data: { entries: { 0: entry({ characterFilter: filter }) } } });
+        const controls = row(harness.host, 'characterFilter').querySelectorAll('select, input');
+        expect([...controls].map(control => control.value)).toEqual([
+            'character', 'Alice', 'oneOf', 'tag', 'tag-1', 'required', 'persona', 'me.png', 'excluded',
+            'future-type', 'kept', 'excluded',
+        ]);
         edit(harness.host, 'content', 'Save filter');
         await harness.controller.save();
-        expect(harness.data.entries[0].characterFilter).toEqual({ names: ['Alice'], tags: ['tag-1'], isExclude: true });
+        expect(harness.data.entries[0].characterFilter).toEqual(filter);
     });
 
-    test('a blank character filter can be enabled and new tag suggestions store IDs', async () => {
-        const harness = mount();
-        edit(harness.host, 'characterFilter', true, 'change');
-        expect(harness.host.querySelector('.sb-wi-entry-filter-children').hidden).toBe(false);
-        const input = control(harness.host, 'characterFilterTags');
-        input.focus();
-        input.value = 'Fantasy';
-        input.dispatchEvent(new InputEvent('input', { inputType: 'insertReplacementText' }));
+    test('empty filter rows are dropped on Save', async () => {
+        const harness = mount({ data: { entries: { 0: entry({ characterFilter: [{ type: 'character', name: '', state: 'oneOf' }] }) } } });
+        row(harness.host, 'characterFilter').querySelector('select:nth-of-type(2)').value = 'required';
+        row(harness.host, 'characterFilter').querySelector('select:nth-of-type(2)').dispatchEvent(new Event('change', { bubbles: true }));
         await harness.controller.save();
-        expect(harness.data.entries[0].characterFilter).toEqual({ names: [], tags: ['tag-1'], isExclude: false });
+        expect(harness.data.entries[0]).not.toHaveProperty('characterFilter');
     });
 });
 

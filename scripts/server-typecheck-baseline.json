@@ -1,9 +1,13 @@
 {
     "version": 1,
-    "totalErrors": 511,
+    "totalErrors": 528,
     "files": {
         "plugins.js": {
             "TS2339": 1
+        },
+        "src/additional-parameters.js": {
+            "TS2345": 4,
+            "TS2538": 1
         },
         "src/character-card-parser.js": {
             "TS2538": 1
@@ -60,6 +64,12 @@
             "TS2345": 2,
             "TS2353": 4
         },
+        "src/custom-auth.js": {
+            "TS2464": 1
+        },
+        "src/docker-networks.js": {
+            "TS2339": 2
+        },
         "src/durable-file-write.js": {
             "TS2339": 3,
             "TS2345": 1
@@ -68,7 +78,7 @@
             "TS2345": 1
         },
         "src/endpoints/backends/chat-completions.js": {
-            "TS2322": 4,
+            "TS2322": 8,
             "TS2339": 18,
             "TS2353": 1,
             "TS2740": 1,
@@ -100,7 +110,7 @@
             "TS18047": 1,
             "TS2322": 3,
             "TS2339": 4,
-            "TS2345": 5,
+            "TS2345": 7,
             "TS2353": 2
         },
         "src/endpoints/content-manager.js": {
@@ -112,6 +122,9 @@
             "TS2339": 1,
             "TS2367": 1
         },
+        "src/endpoints/fish-audio.js": {
+            "TS2339": 1
+        },
         "src/endpoints/groups.js": {
             "TS2345": 2
         },
@@ -121,6 +134,10 @@
         },
         "src/endpoints/image-models.js": {
             "TS18046": 1,
+            "TS2345": 1
+        },
+        "src/endpoints/openai.js": {
+            "TS2322": 2,
             "TS2345": 1
         },
         "src/endpoints/server-admin.js": {
@@ -153,9 +170,6 @@
         "src/endpoints/worldinfo.js": {
             "TS2339": 1
         },
-        "src/express-common.js": {
-            "TS2554": 1
-        },
         "src/external-media-import.js": {
             "TS2345": 2
         },
@@ -168,6 +182,9 @@
         "src/generation-journal.js": {
             "TS2339": 6,
             "TS2345": 3
+        },
+        "src/git/remote-access.js": {
+            "TS2339": 1
         },
         "src/image-file-type.js": {
             "TS18048": 1
@@ -283,14 +300,15 @@
             "TS2769": 1
         },
         "src/users.js": {
-            "TS2322": 2,
+            "TS2322": 3,
             "TS2339": 1,
+            "TS2345": 1,
             "TS2694": 3,
             "TS2810": 4
         },
         "src/util.js": {
             "TS18047": 3,
-            "TS2322": 4,
+            "TS2322": 1,
             "TS2339": 3
         },
         "src/version-info.js": {

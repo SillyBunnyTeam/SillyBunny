@@ -12,6 +12,7 @@ import {
     getBase64Async,
     resetScrollHeight,
     initScrollHeight,
+    waitUntilCondition,
     uuidv4,
 } from './utils.js';
 import { RA_CountCharTokens, humanizedDateTime, dragElement, favsToHotswap, getMessageTimeStamp } from './RossAscends-mods.js';
@@ -67,6 +68,7 @@ import {
     getCurrentChatId,
     setCharacterSettingsOverrides,
     system_avatar,
+    isChatSaving,
     getRequestHeaders,
     refreshCsrfToken,
     setExternalAbortController,
@@ -80,11 +82,22 @@ import {
     unshallowCharacter,
     chatElement,
     ensureMessageMediaIsArray,
+    // SillyBunny: navigation and queued saves share the active entity and chat generation.
     syncCharacterMenuActiveEntity,
     incrementChatGeneration,
     getChatGeneration,
+    reloadAfterChatLoadError,
+    // SillyBunny: a failed group chat open closes the chat instead of reloading the page.
+    closeChatAfterLoadError,
+    chatLoadFailed,
+    isChatLoading,
+    setChatLoading,
+    startChatLoad,
+    startChatOpen,
+    watchChatLoads,
 } from '../script.js';
-import { getQueuedChatSaveAbortReason } from './chat-save-guard.js';
+// SillyBunny: enqueueChatSave bounds each queued group chat save by upstream's hard timeout.
+import { enqueueChatSave, getQueuedChatSaveAbortReason } from './chat-save-guard.js';
 import { getChatBackupSaveOptions } from './chat-backup-sequence.js';
 import { printTagList, getTagsList, createTagMapFromList, applyTagsOnCharacterSelect, tag_map, applyTagsOnGroupSelect, printTagFilters, tag_filter_type } from './tags.js';
 import { FILTER_TYPES, FilterHelper } from './filters.js';
@@ -420,8 +433,6 @@ const MAX_QUEUED_GROUP_CHAT_INTEGRITY_ENTRIES = 64;
 const queuedGroupChatIntegrityByFile = new Map();
 // SillyBunny: cap concurrent /api/chats/group/info checks during group validation.
 const MAX_GROUP_CHAT_INFO_CONCURRENCY = 4;
-// SillyBunny: monotonic token to discard superseded getGroupChat loads.
-let groupChatLoadGeneration = 0;
 
 const GROUP_MEMBER_MODELS_KEY = 'member_models';
 const ENTITY_SELECTION_PULSE_CLEANUP_MS = 900;
@@ -763,24 +774,28 @@ export async function resumeGroupRound(avatars) {
 /**
  * Loads group chat messages from the server.
  * @param {string} chatId Chat ID
- * @param {boolean} allowCreate Whether a missing file is an explicitly new chat
+ * @param {boolean} [throwOnError] Throw if the server answered with an error, instead of returning an empty chat
+ * @param {boolean} [allowCreate] Whether a missing file is an explicitly new chat
  * @returns {Promise<ChatFile>} Array of chat messages
  */
-async function loadGroupChat(chatId, allowCreate = false) {
+async function loadGroupChat(chatId, throwOnError = false, allowCreate = false) {
+    // SillyBunny: only an explicit new branch can create a missing file, including after a CSRF refresh.
     const response = await fetchWithCsrfRetry('/api/chats/group/get', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({ id: chatId, allow_create: allowCreate }),
     }), { refreshCsrfToken });
 
-    // SillyBunny: fail closed instead of replacing missing or corrupt persisted chat data with a greeting.
     if (!response.ok) {
-        throw new Error(`Could not load group chat ${chatId}.`);
+        if (throwOnError) throw new Error(`Could not load group chat ${chatId}.`);
+        return [];
     }
 
     const data = await response.json();
+    // SillyBunny: a malformed response must not seed a greeting over persisted chat data.
     if (!Array.isArray(data)) {
-        throw new Error(`Invalid group chat data for ${chatId}.`);
+        if (throwOnError) throw new Error(`Invalid group chat data for ${chatId}.`);
+        return [];
     }
     return data;
 }
@@ -940,52 +955,50 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
         return false;
     }
 
-    // SillyBunny: bump generation only for an existing group and reject stale completions after every await.
+    // An open that was overtaken before its load started must not make the newer load look out of date.
+    if (selected_group !== groupId) {
+        return false;
+    }
+    const isOutdated = startChatLoad();
+    // SillyBunny: direct loads also invalidate queued saves and pending greeting events.
+    setChatLoading(true);
     incrementChatGeneration();
     const loadGeneration = getChatGeneration();
-    const loadToken = ++groupChatLoadGeneration;
-    const expectedSelectedGroup = selected_group;
-    const isLoadCurrent = () => loadToken === groupChatLoadGeneration
+    let chat_id;
+    const isLoadCurrent = () => !isOutdated() && selected_group === groupId
         && getChatGeneration() === loadGeneration
-        && selected_group === expectedSelectedGroup;
-
-    // Run validation before any loading
-    await validateGroup(group, { trustActiveChat: newlyCreated, shouldContinue: isLoadCurrent });
-    if (!isLoadCurrent()) {
-        return false;
-    }
-    await unshallowGroupMembers(groupId);
-    if (!isLoadCurrent()) {
-        return false;
-    }
-
-    let createdChat = false;
-    if (!group.chat_id) {
-        const freshChatId = humanizedDateTime();
-        group.chat_id = freshChatId;
-        group.chats = Array.isArray(group.chats) ? group.chats : [];
-        group.chats.push(freshChatId);
-        await editGroup(group.id, true, false);
-        if (!isLoadCurrent()) {
-            return false;
-        }
-        createdChat = true;
-    }
-
-    const chat_id = group.chat_id;
+        && (chat_id === undefined || group.chat_id === chat_id);
     let data;
     try {
-        data = await loadGroupChat(chat_id, newlyCreated || createdChat);
+        // SillyBunny: validation can repair the active ID before we bind the load to it.
+        await validateGroup(group, { trustActiveChat: newlyCreated, shouldContinue: isLoadCurrent });
+        if (!isLoadCurrent()) return false;
+        chat_id = group.chat_id;
+        await unshallowGroupMembers(groupId);
+        if (!isLoadCurrent()) return false;
+
+        // SillyBunny: a group with no chat needs an ID before its first JSONL can be created.
+        if (!chat_id) {
+            chat_id = humanizedDateTime();
+            group.chat_id = chat_id;
+            group.chats.push(chat_id);
+            await editGroup(group.id, true, false);
+            if (!isLoadCurrent()) return false;
+            newlyCreated = true;
+        }
+        data = await loadGroupChat(chat_id, true, newlyCreated);
     } catch (error) {
         if (!isLoadCurrent()) {
+            console.warn('Ignored an error from a group chat load that is out of date:', error);
             return false;
         }
-        console.error(error);
-        toastr.error(t`Could not load chat data. Try reloading the page.`);
-        // SillyBunny: callers must distinguish a failed load from a successful selection.
-        return false;
+        // SillyBunny: a failed open closes the chat and returns false instead of reloading the page, so the caller can reopen its list. The group is deselected first, so that closing the chat touches no data of this group chat.
+        resetSelectedGroup();
+        return await closeChatAfterLoadError(error);
     }
+
     if (!isLoadCurrent()) {
+        console.warn('Ignored a group chat load that is out of date');
         return false;
     }
     const metadata = data?.[0]?.chat_metadata ?? {};
@@ -1009,46 +1022,53 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
 
     if (group && Array.isArray(group.members) && freshChat) {
         chat.splice(0, chat.length);
+        updateChatMetadata(metadata, true);
         chatElement.find('.mes').remove();
-        // SillyBunny: seed one opening greeting and abort the stale load when the user switched chats while an extension held the event.
-        freshGreeting = await groupSpeakerControls.seedFreshGreeting(group);
+        // SillyBunny: keep saves blocked while an extension chooses the opening speaker's greeting.
+        try {
+            freshGreeting = await groupSpeakerControls.seedFreshGreeting(group);
+        } finally {
+            if (isLoadCurrent()) {
+                setChatLoading(false);
+            }
+        }
         if (freshGreeting.aborted || !isLoadCurrent()) {
             return false;
         }
-        metadata.tainted = true;
-        updateChatMetadata(metadata, true);
-        const savedFreshGroupChat = await saveGroupChat(groupId, false);
-        if (!isLoadCurrent()) {
-            return false;
-        }
-        if (savedFreshGroupChat && chat_metadata.integrity) {
-            metadata.integrity = chat_metadata.integrity;
-        }
+        // SillyBunny: an empty greeting must not trigger a second seed on the next open.
+        updateChatMetadata({ tainted: true });
+        await saveGroupChat(groupId, false, false, false, { newChat: true });
+        if (!isLoadCurrent()) return false;
         await printMessages();
-        if (!isLoadCurrent()) {
-            return false;
-        }
     } else if (Array.isArray(data) && data.length) {
         chat.splice(0, chat.length, ...data);
         chat.forEach(ensureMessageMediaIsArray);
+        updateChatMetadata(metadata, true);
+        setChatLoading(false);
         chatElement.find('.mes').remove();
         await printMessages();
-        if (!isLoadCurrent()) {
-            return false;
-        }
+    } else {
+        updateChatMetadata(metadata, true);
+        setChatLoading(false);
     }
 
-    updateChatMetadata(metadata, true);
+    if (!isLoadCurrent()) {
+        return false;
+    }
 
     if (reload && switchMenu) {
         select_group_chats(groupId, true);
     }
 
     await eventSource.emit(event_types.CHAT_CHANGED, getCurrentChatId());
-    if (freshChat) await eventSource.emit(event_types.GROUP_CHAT_CREATED);
+    if (!isLoadCurrent()) return false;
+    if (freshChat) {
+        await eventSource.emit(event_types.GROUP_CHAT_CREATED);
+        if (!isLoadCurrent()) return false;
+    }
     // SillyBunny: emit greeting lifecycle events after the chat and group creation events finish.
     if (freshGreeting) await freshGreeting.emitEvents();
-    return true;
+    return isLoadCurrent();
 }
 
 /**
@@ -1352,37 +1372,53 @@ function enqueueGroupChatSaveTask(task) {
  * @param {boolean} throwOnError Rethrow save errors after notifying the user
  * @param {object} [options] Additional save options
  * @param {boolean} [options.deferBackup] Save chat data without creating a regular chat backup yet
+ * @param {boolean} [options.newChat] The chat was just started, so it must not replace a chat file that has messages
  * @returns {Promise<boolean>} A promise that resolves when the group chat has been saved.
  */
 function saveGroupChat(groupId, shouldSaveGroup, force = false, throwOnError = false, options = {}) {
+    // SillyBunny: strict callers need a false result when a load prevents the save.
+    if (chatLoadFailed) {
+        return Promise.resolve(false);
+    }
+
+    // The chat in memory is incomplete while a chat loads.
+    if (isChatLoading) {
+        console.warn('saveGroupChat skipped: the chat is still loading');
+        return Promise.resolve(false);
+    }
+
     const group = groups.find(x => x.id == groupId);
     if (!group) {
         console.warn('Group not found', groupId);
         return Promise.resolve(false);
     }
 
+    // SillyBunny: bind the load watcher to the snapshot, not the time its queued write starts.
+    const isLoadStarted = watchChatLoads();
     const chatSnapshot = cloneGroupChatSavePayload(chat);
     const metadataSnapshot = structuredClone(chat_metadata);
     const chatIdSnapshot = group.chat_id;
     const currentGeneration = getChatGeneration();
     options = getChatBackupSaveOptions(options, JSON.stringify([groupId, chatIdSnapshot, currentGeneration]), uuidv4);
-    const saveTask = groupChatSaveQueue
-        .catch(error => console.warn('Previous group chat save failed before queued save.', error))
-        .then(() => saveGroupChatImmediately({
-            groupId,
-            shouldSaveGroup,
-            force,
-            throwOnError,
-            chatId: chatIdSnapshot,
-            chatData: chatSnapshot,
-            metadata: metadataSnapshot,
-            deferBackup: Boolean(options.deferBackup),
-            deferSequenceId: options.deferSequenceId,
-            allowShrink: Boolean(options.allowShrink),
-            scheduledGeneration: currentGeneration,
-        }));
+    // SillyBunny: a save that never settles must not block later saves, as upstream's hard timeout intends (#5983).
+    const { task: saveTask, next } = enqueueChatSave(groupChatSaveQueue, signal => saveGroupChatImmediately({
+        signal,
+        groupId,
+        shouldSaveGroup,
+        force,
+        throwOnError,
+        newChat: Boolean(options.newChat),
+        isLoadStarted,
+        chatId: chatIdSnapshot,
+        chatData: chatSnapshot,
+        metadata: metadataSnapshot,
+        deferBackup: Boolean(options.deferBackup),
+        deferSequenceId: options.deferSequenceId,
+        allowShrink: Boolean(options.allowShrink),
+        scheduledGeneration: currentGeneration,
+    }), { label: 'Group chat save' });
 
-    groupChatSaveQueue = saveTask.catch(() => {});
+    groupChatSaveQueue = next;
     return saveTask;
 }
 
@@ -1401,25 +1437,26 @@ export async function waitForQueuedGroupChatSaves() {
     }
 }
 
-async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = false, throwOnError = false, chatId, chatData, metadata, deferBackup = false, deferSequenceId, allowShrink = false, scheduledGeneration }) {
+async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = false, throwOnError = false, newChat, isLoadStarted, chatId, chatData, metadata, deferBackup = false, deferSequenceId, allowShrink = false, scheduledGeneration, signal }) {
     const group = groups.find(x => x.id == groupId);
     if (!group) {
         console.warn('Group not found', groupId);
         return false;
     }
 
-    // SillyBunny: abort saves whose identity or generation changed while queued to prevent chat cloning.
-    const abortReason = getQueuedChatSaveAbortReason({
+    // SillyBunny: the group list can refresh while a snapshot waits in the queue or for confirmation.
+    // SillyBunny: an abandoned save counts as changed, because a newer save may already hold a newer integrity slug.
+    const isChatChanged = () => Boolean(signal?.aborted) || chatLoadFailed || isChatLoading || isLoadStarted() || Boolean(getQueuedChatSaveAbortReason({
         scheduledGroupId: groupId,
         currentGroupId: selected_group,
         scheduledChatId: chatId,
-        currentChatId: group.chat_id,
+        currentChatId: groups.find(x => x.id === groupId)?.chat_id,
         scheduledGeneration,
         currentGeneration: getChatGeneration(),
-    });
+    }));
 
-    if (abortReason) {
-        console.warn(`saveGroupChatImmediately aborted, but ${abortReason} changed while queued.`);
+    if (isChatChanged()) {
+        console.warn('saveGroupChatImmediately aborted: the chat changed while queued.');
         return false;
     }
 
@@ -1428,9 +1465,8 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
         shouldSaveGroup = true;
     }
     group.date_last_chat = Date.now();
-    const isActiveGroupChatSave = selected_group === groupId && group.chat_id === chatId;
     const metadataForSave = structuredClone(metadata || chat_metadata);
-    applyQueuedGroupChatIntegrity(metadataForSave, chatId, isActiveGroupChatSave);
+    applyQueuedGroupChatIntegrity(metadataForSave, chatId, true);
     /** @type {ChatHeader} */
     const chatHeader = {
         chat_metadata: metadataForSave,
@@ -1438,14 +1474,16 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
         character_name: 'unused',
     };
     const chatMessages = Array.isArray(chatData) ? chatData : cloneGroupChatSavePayload(chat);
-    const savePayload = JSON.stringify({ id: chatId, chat: [chatHeader, ...chatMessages], force: force, deferBackup: Boolean(deferBackup), deferSequenceId, allowShrink: Boolean(allowShrink) });
+    const savePayload = JSON.stringify({ id: chatId, chat: [chatHeader, ...chatMessages], force, new_chat: newChat, deferBackup: Boolean(deferBackup), deferSequenceId, allowShrink: Boolean(allowShrink) });
     const buildSaveGroupChatRequest = () => compressRequest({
         method: 'POST',
         headers: getRequestHeaders(),
         body: savePayload,
+        signal,
     });
     // SillyBunny: rebuild compressed save requests after refreshing a stale CSRF token.
     const response = await fetchWithCsrfRetry('/api/chats/group/save', buildSaveGroupChatRequest, { refreshCsrfToken });
+    if (signal?.aborted) throw signal.reason;
 
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -1457,6 +1495,11 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
                 throw new Error('Group chat could not be saved');
             }
             return false;
+        }
+
+        // A new chat is refused when the chat file has messages that were not loaded.
+        if (newChat) {
+            return await reloadAfterChatLoadError(new Error('A new chat would replace an existing chat file'));
         }
 
         const popupResult = await Popup.show.input(
@@ -1475,12 +1518,21 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
             return false;
         }
 
-        return await saveGroupChatImmediately({ groupId, shouldSaveGroup, force: true, throwOnError, chatId, chatData: chatMessages, metadata: metadataForSave, deferBackup, deferSequenceId, allowShrink, scheduledGeneration });
+        // Another chat may have been opened or this one reloaded while the popup was up. The retry must not save that chat here.
+        if (isChatChanged()) {
+            console.warn('The chat changed before the overwrite was confirmed. Reloading the page.');
+            window.location.reload();
+            return false;
+        }
+
+        // SillyBunny: requeueing here would wait on this task and capture a different snapshot.
+        return await saveGroupChatImmediately({ groupId, shouldSaveGroup, force: true, throwOnError, newChat, isLoadStarted, chatId, chatData: chatMessages, metadata: metadataForSave, deferBackup, deferSequenceId, allowShrink, scheduledGeneration, signal });
     }
 
     const responseData = await response.json().catch(() => ({}));
+    if (signal?.aborted) throw signal.reason;
     rememberQueuedGroupChatIntegrity(chatId, responseData?.integrity);
-    if (isActiveGroupChatSave && typeof responseData?.integrity === 'string' && responseData.integrity) {
+    if (!isChatChanged() && typeof responseData?.integrity === 'string' && responseData.integrity) {
         chat_metadata.integrity = responseData.integrity;
     }
 
@@ -1493,7 +1545,7 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
     }
 
     // SillyBunny: notify Recent Chats only after group chat persistence completes so previews stay current.
-    if (isActiveGroupChatSave && typeof globalThis.window?.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+    if (!isChatChanged() && typeof globalThis.window?.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
         globalThis.window.dispatchEvent(new globalThis.CustomEvent('sb:chat-saved'));
     }
 
@@ -1654,6 +1706,8 @@ async function getGroups() {
     if (response.ok) {
         /** @type {Group[]} */
         const data = await response.json();
+        // The open chat is the client's to change, as in getOneCharacter.
+        const openChatId = groups.find(x => x.id === selected_group)?.chat_id;
         groups = data.slice();
 
         // Convert groups to new format
@@ -1678,6 +1732,11 @@ async function getGroups() {
             if (Array.isArray(group.chats) && group.chats.some(x => typeof x === 'number')) {
                 group.chats = group.chats.map(x => String(x));
             }
+        }
+
+        const openGroup = groups.find(x => x.id === selected_group);
+        if (openGroup && openChatId) {
+            openGroup.chat_id = openChatId;
         }
     }
 }
@@ -3928,6 +3987,7 @@ export async function openGroupById(groupId, { switchMenu = true, onAccepted } =
     if (is_send_press || is_group_generating) {
         return false;
     }
+    const isOpenOutdated = startChatOpen();
 
     if (switchMenu) {
         select_group_chats(groupId, false);
@@ -3937,6 +3997,7 @@ export async function openGroupById(groupId, { switchMenu = true, onAccepted } =
         // SillyBunny: opt-in acceptance preserves save-before-dismissal order.
         if (onAccepted) {
             if (!await flushPendingChatSavesForNavigation()) return false;
+            if (isOpenOutdated()) return false;
             onAccepted();
         }
         syncCharacterMenuActiveEntity();
@@ -3946,6 +4007,7 @@ export async function openGroupById(groupId, { switchMenu = true, onAccepted } =
     if (!await flushPendingChatSavesForNavigation()) {
         return false;
     }
+    if (isOpenOutdated()) return false;
 
     // SillyBunny: notify the list before fetching or printing the new chat.
     onAccepted?.();
@@ -3954,12 +4016,14 @@ export async function openGroupById(groupId, { switchMenu = true, onAccepted } =
     setCharacterName('');
     resetSelectedGroup();
     await clearChat({ clearData: true });
+    if (isOpenOutdated()) return false;
     cancelTtsPlay();
     selected_group = groupId;
     setEditedMessageId(undefined);
     updateChatMetadata({}, true);
     // SillyBunny: do not dismiss the list when the selected group's chat could not load.
     if (!await getGroupChat(groupId, false, { switchMenu })) return false;
+    if (isOpenOutdated()) return false;
     syncCharacterMenuActiveEntity();
     return true;
 }
@@ -4370,10 +4434,17 @@ export async function createNewGroupChat(groupId, { chatAlreadyPrepared = false 
         if (!await flushPendingChatSavesForNavigation()) {
             return;
         }
-
+    }
+    if (selected_group !== groupId) {
+        return;
+    }
+    const isOpenOutdated = startChatOpen();
+    if (!chatAlreadyPrepared) {
         await clearChat({ clearData: true });
     }
-
+    if (isOpenOutdated() || selected_group !== groupId) {
+        return;
+    }
     const newChatName = humanizedDateTime();
     group.chats = Array.isArray(group.chats) ? group.chats : [];
     group.chats.push(newChatName);
@@ -4381,6 +4452,9 @@ export async function createNewGroupChat(groupId, { chatAlreadyPrepared = false 
     updateChatMetadata({ integrity: uuidv4() }, true);
 
     await editGroup(group.id, true, false);
+    if (isOpenOutdated() || selected_group !== groupId || group.chat_id !== newChatName) {
+        return;
+    }
     await getGroupChat(group.id, false, { newlyCreated: true });
 }
 
@@ -4423,23 +4497,42 @@ export async function getGroupPastChats(groupId) {
  * @returns {Promise<void>}
  */
 export async function openGroupChat(groupId, chatId) {
+    if (selected_group !== groupId || !groups.find(x => x.id === groupId)?.chats.includes(chatId)) {
+        return;
+    }
+    const isOpenOutdated = startChatOpen();
+    // Once another chat, group or character is opened, this open stops, so that it doesn't clear that chat or make its own chat the group's chat again.
+    const isOutdated = () => isOpenOutdated() || selected_group !== groupId;
+
+    await waitUntilCondition(() => !isChatSaving, debounce_timeout.extended, 10);
     const group = groups.find(x => x.id === groupId);
 
-    if (!group || !group.chats.includes(chatId)) {
+    if (!group || !group.chats.includes(chatId) || isOutdated()) {
         return;
     }
 
+    // SillyBunny: a pending save of the open chat lands before clearChat() empties it. A save that fails keeps the open chat.
     if (!await flushPendingChatSavesForNavigation()) {
         return;
     }
+    if (isOutdated()) return;
 
     await clearChat({ clearData: true });
+    if (isOutdated()) {
+        return;
+    }
     group.chat_id = chatId;
     group.date_last_chat = Date.now();
     updateChatMetadata({}, true);
 
+    // Save the group after the chat loads, so that a chat that can't be loaded doesn't become the group's chat.
+    // SillyBunny: getGroupChat() returns false for a load that failed or that a newer load replaced, so the group file is not saved then.
+    const loaded = await getGroupChat(groupId);
+    if (!loaded) return;
+    if (isOutdated() || group.chat_id !== chatId) {
+        return;
+    }
     await editGroup(groupId, true, false);
-    await getGroupChat(groupId);
 }
 
 /**

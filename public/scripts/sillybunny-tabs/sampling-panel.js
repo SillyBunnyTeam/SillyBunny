@@ -80,12 +80,16 @@ const SB_SAMPLER_REGISTRY = Object.freeze([
     // Algorithms
     { id: 'adaptive_p', group: 'algorithms', textgenerationwebui: '#adaptive_p_block', expander: true, description: 'Adjust token choices toward your chosen level of predictability' },
     { id: 'smoothing', group: 'algorithms', textgenerationwebui: '#smoothingBlock', expander: true },
+    // Kobold's smoothing and dynamic temperature are bare sliders with no block to expand, so they take their own slider entries beside the Text Completions expanders.
+    { id: 'smoothing_factor', group: 'algorithms', kobold: '#smoothing_factor' },
     { id: 'math1_temp', group: 'algorithms', novel: '#math1_temp_novel' },
     { id: 'math1_quad', group: 'algorithms', novel: '#math1_quad_novel' },
     { id: 'math1_quad_entropy_scale', group: 'algorithms', novel: '#math1_quad_entropy_scale_novel' },
     { id: 'xtc', group: 'algorithms', textgenerationwebui: '#xtc_block', expander: true, description: 'Exclude top token choices to encourage more varied replies' },
     { id: 'dry', group: 'algorithms', textgenerationwebui: '#dryBlock', expander: true },
     { id: 'dynatemp', group: 'algorithms', textgenerationwebui: '#dynatemp_block_ooba', expander: true },
+    { id: 'dynatemp_range', group: 'algorithms', kobold: '#dynatemp_range' },
+    { id: 'dynatemp_exponent', group: 'algorithms', kobold: '#dynatemp_exponent' },
     { id: 'mirostat', group: 'algorithms', textgenerationwebui: '#mirostat_block_ooba', kobold: '[name="miroStatBlock-kobold"]', expander: true, subtitleSource: '[data-sb-sampling-control="#mirostat_block_ooba"] .ds-row-subtitle' },
     { id: 'mirostat_tau', group: 'algorithms', novel: '#mirostat_tau_novel' },
     { id: 'mirostat_lr', group: 'algorithms', novel: '#mirostat_lr_novel' },
@@ -107,6 +111,7 @@ const SB_SAMPLER_REGISTRY = Object.freeze([
     { id: 'skip_special_tokens', group: 'output', textgenerationwebui: '#skip_special_tokens_textgenerationwebui', gated: true },
     { id: 'ignore_eos_token', group: 'output', textgenerationwebui: '#ignore_eos_token_textgenerationwebui', gated: true },
     { id: 'use_default_badwordsids', group: 'output', kobold: '#use_default_badwordsids', gated: true },
+    { id: 'singleline', group: 'output', kobold: '#singleline', gated: true },
     { id: 'temperature_last', group: 'output', textgenerationwebui: '#temperature_last_textgenerationwebui', gated: true },
     { id: 'include_reasoning', group: 'output', textgenerationwebui: '#include_reasoning_textgenerationwebui', gated: true },
     { id: 'speculative_ngram', group: 'output', textgenerationwebui: '#speculative_ngram_textgenerationwebui', gated: true },
@@ -217,6 +222,22 @@ function getSamplingControlBlock(selector) {
     return input.closest('.range-block')
         ?? input.closest('[data-tg-samplers]')
         ?? input.parentElement;
+}
+
+/**
+ * Hides the upstream wrappers that a moved control leaves empty, so the Presets page, which shows the rest of the
+ * backend's settings, keeps no empty box or gap of a sampler that now lives on Sampling. The walk stops at an element
+ * with an id, because upstream code and extensions find their containers by id and may fill them again.
+ * @param {Element|null} source The parent the control block had before it moved.
+ */
+function hideVacatedSamplingWrappers(source) {
+    for (let wrapper = source; wrapper instanceof HTMLElement && !wrapper.id && !wrapper.closest('[data-sb-sampling-control]'); wrapper = wrapper.parentElement) {
+        const holdsContent = [...wrapper.childNodes].some(node => node instanceof Element
+            ? !node.classList.contains('sb-legacy-search-hidden')
+            : node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== '');
+        if (holdsContent) return;
+        wrapper.classList.add('sb-legacy-search-hidden');
+    }
 }
 
 /** Gives the card's title row another backend's subtitle (text and i18n key) when this card's native markup has none. */
@@ -400,6 +421,7 @@ export function createSamplingPanelController({
             return null;
         }
 
+        const source = controlBlock.parentElement;
         const entry = SB_SAMPLER_ENTRY_BY_SELECTOR.get(selector);
         const isExpander = Boolean(entry?.expander);
         let card;
@@ -421,6 +443,7 @@ export function createSamplingPanelController({
             card = createElement('div', { className: 'sb-sampling-row' });
             card.appendChild(controlBlock);
         }
+        hideVacatedSamplingWrappers(source);
         card.classList.add('sb-sampling-control-card');
         card.dataset.sbSamplingControl = selector;
         if (entry) card.dataset.sbSamplerId = entry.id;

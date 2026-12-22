@@ -180,14 +180,14 @@ export function scraperDialogOptions(source, kind) {
 
 /**
  * The TabbyAPI model downloader keeps its inputs, names and values: the caller reads them by `name` from the template root after
- * the popup closes. The captions come from the template, so the Repo ID text node and the translated labels stay as written.
+ * the popup closes. The captions come from the template, so the Repo ID caption and the translated labels keep their `data-i18n` keys.
  */
 export function tabbyDownloaderOptions(source) {
     const root = asElement(source);
     const content = root.firstElementChild;
     const control = name => content?.querySelector(`[name="${name}"]`);
     const [repo, revision, folder, token, include, exclude] = ['hf_repo_id', 'revision', 'folder_name', 'hf_token', 'tabby_download_include', 'tabby_download_exclude'].map(control);
-    const repoCaption = [...content?.childNodes ?? []].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+    const repoCaption = content?.querySelector(':scope > span');
     if (![repo, revision, folder, token, include, exclude].every(Boolean) || !repoCaption) {
         throw new TypeError('The Tabby downloader needs its six source fields and the Repo ID caption.');
     }
@@ -197,9 +197,8 @@ export function tabbyDownloaderOptions(source) {
     const helpOf = title => getTooltipText(title.querySelector(TOOLTIP_SELECTOR)).replace(/\s+/g, ' ').trim();
     const captionOf = input => input.parentElement.querySelector('label small');
 
-    const caption = document.createElement('span');
-    caption.textContent = repoCaption.textContent.trim();
-    const repoRow = entryRow(repo, caption);
+    repoCaption.textContent = repoCaption.textContent.trim();
+    const repoRow = entryRow(repo, repoCaption);
     const optionRows = [revision, folder, token].map(input => entryRow(input, captionOf(input)));
     const patternRows = [[include, includeTitle], [exclude, excludeTitle]].map(([input, title]) => entryRow(input, title.querySelector('span'), helpOf(title)));
 

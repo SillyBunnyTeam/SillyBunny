@@ -3387,11 +3387,12 @@
                 "host whitelist",
                 "android data folder",
                 "android file manager",
-                "android storage"
+                "android storage",
+                "private address filter"
             ],
             "keysecondary": [],
             "comment": "A66 Data folder, accounts and secrets",
-            "content": "User data is under dataRoot (default ./data), in one folder per user; single-user mode uses default-user. Conversation mode keeps its conversations in a conversations folder there. The --global flag uses OS app-data paths instead. Docker maps ./docker/data. Multi-user accounts are off by default (enableUserAccounts: false in config.yaml, editable in Customize ▸ Data & Security ▸ config.yaml Editor; restart after). With accounts on, Data & Security shows Account, Admin Panel (admins only) and Logout. API keys entered in Connections go to secrets.json in the user's folder; the field is blank after saving, and reading values back needs allowKeysExposure: true (default false). By default the server does not listen on the network (listen: false) and uses a whitelist (whitelistMode: true). A new install also checks the host name in the address (hostWhitelist.enabled: true): localhost, names that end in .localhost and IP addresses always pass, and any other name must be listed in hostWhitelist.hosts. A config.yaml from an older install keeps its own hostWhitelist.enabled value. In the Android app, SillyBunny keeps its checkout and default data folder in app-private storage and exposes only data and config.yaml to file managers through Android's document provider; the local server binds to loopback only and authenticates browser requests with a per-launch cookie. If config.yaml points dataRoot elsewhere, Settings ▸ Maintenance shows a notice and Android file managers show data/ only.",
+            "content": "User data is under dataRoot (default ./data), in one folder per user; single-user mode uses default-user. Conversation mode keeps its conversations in a conversations folder there. The --global flag uses OS app-data paths instead. Docker maps ./docker/data. Multi-user accounts are off by default (enableUserAccounts: false in config.yaml, editable in Customize ▸ Data & Security ▸ config.yaml Editor; restart after). With accounts on, Data & Security shows Account, Admin Panel (admins only) and Logout, which signs the account out on every device. API keys entered in Connections go to secrets.json in the user's folder; the field is blank after saving, and reading values back needs allowKeysExposure: true (default false). By default the server does not listen on the network (listen: false) and uses a whitelist (whitelistMode: true). A new install also checks the host name in the address (hostWhitelist.enabled: true): localhost, names that end in .localhost and IP addresses always pass, and any other name must be listed in hostWhitelist.hosts. A config.yaml from an older install keeps its own hostWhitelist.enabled value. When the server listens on the network or user accounts are on, a private address filter (privateAddressWhitelist.mode: auto) can refuse requests from the server to other machines on a private network. The computer that runs SillyBunny always passes, and other addresses or ranges are listed in privateAddressWhitelist.allowedRanges. In the Android app, SillyBunny keeps its checkout and default data folder in app-private storage and exposes only data and config.yaml to file managers through Android's document provider; the local server binds to loopback only and authenticates browser requests with a per-launch cookie. If config.yaml points dataRoot elsewhere, Settings ▸ Maintenance shows a notice and Android file managers show data/ only.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -3568,11 +3569,13 @@
                 "insufficient_quota",
                 "out of credits",
                 "fix a connection problem",
-                "host whitelist"
+                "host whitelist",
+                "blocked request to private ip address",
+                "backend on another computer"
             ],
             "keysecondary": [],
             "comment": "A69 Troubleshooting: connection errors (401, 403, 404, 429, 5xx)",
-            "content": "The error toast shows the provider's own message, under titles such as \"Chat Completion API\", \"Text Completion API\" and \"Text generation error\". For a 401, 403, 404, 429 or 5xx it adds one line on what to try: for 401 or 403, check the API key in Backend ▸ Connections; for 404, check the model and address there; for 429, wait or check your credits with the provider; for 5xx, try again in a few minutes. When the provider sent no text, the toast shows the HTTP reason phrase (for example \"Unauthorized\"); the full provider text is also in Customize ▸ Logs. A 401 may appear as 400. General meanings: 401 or 403, a bad, missing or expired key, wrong permissions or a region or IP block; 404, a wrong Custom endpoint URL, missing /v1 or an unavailable model; 429, a rate limit or no credits; 5xx or 502, the provider is down or unreachable. Test Message is the best first check. A 403 \"Forbidden\" page can come from SillyBunny's own IP whitelist, or from its host whitelist when the address uses a host name that hostWhitelist.hosts does not list.",
+            "content": "The error toast shows the provider's own message, under titles such as \"Chat Completion API\", \"Text Completion API\" and \"Text generation error\". For a 401, 403, 404, 429 or 5xx it adds one line on what to try: for 401 or 403, check the API key in Backend ▸ Connections; for 404, check the model and address there; for 429, wait or check your credits with the provider; for 5xx, try again in a few minutes. When the provider sent no text, the toast shows the HTTP reason phrase (for example \"Unauthorized\"); the full provider text is also in Customize ▸ Logs. A 401 may appear as 400. General meanings: 401 or 403, a bad, missing or expired key, wrong permissions or a region or IP block; 404, a wrong Custom endpoint URL, missing /v1 or an unavailable model; 429, a rate limit or no credits; 5xx or 502, the provider is down or unreachable. Test Message is the best first check. A 403 \"Forbidden\" page can come from SillyBunny's own IP whitelist, or from its host whitelist when the address uses a host name that hostWhitelist.hosts does not list. When a model backend runs on another computer in the home network and Customize ▸ Logs says \"Blocked request to private IP address\", the private address filter refused it: add the address or its range to privateAddressWhitelist.allowedRanges in config.yaml and restart.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -4075,13 +4078,13 @@
             "extensions": {
                 "sb_topic": []
             },
-            "characterFilter": {
-                "isExclude": true,
-                "names": [
-                    "default_AssistantReisen"
-                ],
-                "tags": []
-            }
+            "characterFilter": [
+                {
+                    "type": "character",
+                    "name": "default_AssistantReisen",
+                    "state": "excluded"
+                }
+            ]
         },
         "79": {
             "uid": 79,
@@ -4127,13 +4130,13 @@
             "extensions": {
                 "sb_topic": []
             },
-            "characterFilter": {
-                "isExclude": true,
-                "names": [
-                    "default_AssistantTewi"
-                ],
-                "tags": []
-            }
+            "characterFilter": [
+                {
+                    "type": "character",
+                    "name": "default_AssistantTewi",
+                    "state": "excluded"
+                }
+            ]
         },
         "80": {
             "uid": 80,

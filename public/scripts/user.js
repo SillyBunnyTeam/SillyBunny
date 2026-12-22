@@ -2,10 +2,10 @@ import { getRequestHeaders } from '../script.js';
 import { POPUP_RESULT, POPUP_TYPE, callGenericPopup } from './popup.js';
 import { canViewSecrets } from './secrets.js';
 import { renderTemplateAsync } from './templates.js';
-import { ensureImageFormatSupported, getBase64Async, humanFileSize } from './utils.js';
-import { t } from './i18n.js';
+import { ensureImageFormatSupported, escapeHtml, getBase64Async, humanFileSize } from './utils.js';
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
+import { t } from './i18n.js';
 
 /**
  * @type {import('../../src/users.js').UserViewModel} Logged in user
@@ -270,7 +270,7 @@ async function backupUserData(handle, callback) {
     // SillyBunny: every failure shows one toast, whatever the server answered or whenever the download broke off.
     let reported = false;
     try {
-        toastr.info('Please wait for the download to start.', 'Backup Requested');
+        toastr.info(t`Please wait for the download to start.`, 'Backup Requested');
         const response = await fetch('/api/users/backup', {
             method: 'POST',
             headers: getRequestHeaders(),
@@ -289,7 +289,7 @@ async function backupUserData(handle, callback) {
 
         const includesSecrets = await canViewSecrets();
         if (includesSecrets === false) {
-            toastr.warning('The backup will not include secrets due to a server configuration.', 'Secrets Not Included');
+            toastr.warning(t`The backup will not include secrets due to a server configuration.`, 'Secrets Not Included');
         }
 
         const blob = await response.blob();
@@ -347,7 +347,7 @@ async function changePassword(handle, callback) {
         }
 
         if (newPassword !== confirmPassword) {
-            toastr.error('Passwords do not match', 'Failed to change password');
+            toastr.error(t`Passwords do not match`, 'Failed to change password');
             throw new Error('Passwords do not match');
         }
 
@@ -363,7 +363,7 @@ async function changePassword(handle, callback) {
             throw new Error('Failed to change password');
         }
 
-        toastr.success('Password changed successfully', 'Password Changed');
+        toastr.success(t`Password changed successfully`, 'Password Changed');
         callback();
     } catch (error) {
         console.error('Error changing password:', error);
@@ -378,7 +378,7 @@ async function changePassword(handle, callback) {
 async function deleteUser(handle, callback) {
     try {
         if (handle === currentUser.handle) {
-            toastr.error('Cannot delete yourself', 'Failed to delete user');
+            toastr.error(t`Cannot delete yourself`, 'Failed to delete user');
             throw new Error('Cannot delete yourself');
         }
 
@@ -416,7 +416,7 @@ async function deleteUser(handle, callback) {
         }
 
         if (handle !== confirmHandle) {
-            toastr.error('Handles do not match', 'Failed to delete user');
+            toastr.error(t`Handles do not match`, 'Failed to delete user');
             throw new Error('Handles do not match');
         }
 
@@ -432,7 +432,7 @@ async function deleteUser(handle, callback) {
             throw new Error('Failed to delete user');
         }
 
-        toastr.success('User deleted successfully', 'User Deleted');
+        toastr.success(t`User deleted successfully`, 'User Deleted');
         callback();
     } catch (error) {
         console.error('Error deleting user:', error);
@@ -477,7 +477,7 @@ async function resetSettings(handle, callback) {
             throw new Error('Failed to reset settings');
         }
 
-        toastr.success('Settings reset successfully', 'Settings Reset');
+        toastr.success(t`Settings reset successfully`, 'Settings Reset');
         callback();
     } catch (error) {
         console.error('Error resetting settings:', error);
@@ -513,7 +513,7 @@ async function changeName(handle, name, callback) {
             throw new Error('Failed to change name');
         }
 
-        toastr.success('Name changed successfully', 'Name Changed');
+        toastr.success(t`Name changed successfully`, 'Name Changed');
         callback();
     } catch (error) {
         console.error('Error changing name:', error);
@@ -528,7 +528,7 @@ async function changeName(handle, name, callback) {
 async function restoreSnapshot(name, callback) {
     try {
         const confirm = await callGenericPopup(
-            `Are you sure you want to restore the settings from "${name}"?`,
+            `Are you sure you want to restore the settings from "${escapeHtml(name)}"?`,
             POPUP_TYPE.CONFIRM,
             '',
             // SillyBunny: restoring a settings snapshot is destructive; Return must not confirm it.
@@ -637,7 +637,7 @@ async function makeSnapshot(callback) {
             throw new Error('Failed to make snapshot');
         }
 
-        toastr.success('Snapshot created successfully', 'Snapshot Created');
+        toastr.success(t`Snapshot created successfully`, 'Snapshot Created');
         callback();
     } catch (error) {
         console.error('Error making snapshot:', error);
@@ -747,7 +747,7 @@ async function resetEverything(callback) {
             throw new Error('Failed to reset everything');
         }
 
-        toastr.success('Everything reset successfully', 'Reset Everything');
+        toastr.success(t`Everything reset successfully`, 'Reset Everything');
         callback();
     } catch (error) {
         console.error('Error resetting everything:', error);

@@ -777,7 +777,7 @@ describe('proxied outbound keep-alive idle timeout', () => {
         const httpsUpstream = await listenHttps((_req, res) => res.end('tls-secret-ok'));
         initPrivateRequestFilter({
             listen: false,
-            enabled: true,
+            mode: 'true',
             privateAddressWhitelist: ['127.0.0.1'],
             logBlocked: false,
             logAllowed: false,
@@ -887,7 +887,7 @@ describe('proxied outbound keep-alive idle timeout', () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
         initPrivateRequestFilter({
             listen: false,
-            enabled: true,
+            mode: 'true',
             privateAddressWhitelist: [],
             logBlocked: false,
             logAllowed: false,
@@ -960,7 +960,7 @@ describe('proxied outbound keep-alive idle timeout', () => {
 
         initPrivateRequestFilter({
             listen: false,
-            enabled: true,
+            mode: 'true',
             privateAddressWhitelist: [],
             logBlocked: false,
             logAllowed: false,

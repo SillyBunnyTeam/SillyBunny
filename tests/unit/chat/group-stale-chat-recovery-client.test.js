@@ -58,7 +58,7 @@ describe('stale group chat ID client recovery (1527a1d29)', () => {
         };
         groupChats.groups.push(staleGroup, numericGroup);
 
-        await groupChats.getGroupChat('grp-stale', false, { switchMenu: false });
+        await groupChats.openGroupById('grp-stale', { switchMenu: false });
 
         expect(staleGroup.chats).not.toContain('stale-old');
         expect(staleGroup.chats).toContain('101');
@@ -67,7 +67,7 @@ describe('stale group chat ID client recovery (1527a1d29)', () => {
         expect(editedGroupPayloads.some(payload => payload.id === 'grp-stale' && payload.chat_id === '101')).toBe(true);
 
         editedGroupPayloads.length = 0;
-        await groupChats.getGroupChat('grp-num', false, { switchMenu: false });
+        await groupChats.openGroupById('grp-num', { switchMenu: false });
 
         expect(numericGroup.chat_id).toBe('101');
         expect(numericGroup.chats).toEqual(['101']);

@@ -7,7 +7,7 @@ import mime from 'mime-types';
 import sanitize from 'sanitize-filename';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 
-import { getImageBuffers } from '../util.js';
+import { clientRelativeUrl, getImageBuffers } from '../util.js';
 import { getImageExtension, isImageFile, readImageSignature } from '../image-file-type.js';
 // SillyBunny: validate cached sprite listings against settled file stamps so same-tick directory updates miss the cache.
 import { isFileStampCurrent, statFileStamp } from '../file-stamp.js';
@@ -204,7 +204,7 @@ router.get('/get', function (request, response) {
 
                         return {
                             label: label,
-                            path: `/characters/${name}/${file}` + (mtime ? `?t=${mtime}` : ''),
+                            path: clientRelativeUrl(request.user.directories.root, pathToSprite) + (mtime ? `?t=${mtime}` : ''),
                         };
                     });
 

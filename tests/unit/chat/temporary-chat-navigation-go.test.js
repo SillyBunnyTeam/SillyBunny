@@ -47,10 +47,12 @@ async function loadGoCommand({ flushResult = true } = {}) {
     await jest.unstable_mockModule(pub('lib.js'), () => ({
         Fuse: class {},
         DOMPurify: { sanitize: v => String(v ?? '') },
+        sha256: jest.fn(value => `sha256:${value}`),
     }));
     await jest.unstable_mockModule(pub('script.js'), () => ({
         Generate: jest.fn(),
         activateSendButtons: jest.fn(),
+        setChatSavesPaused: jest.fn(),
         addOneMessage: jest.fn(),
         characters,
         chat: [],
@@ -190,10 +192,13 @@ async function loadGoCommand({ flushResult = true } = {}) {
     }));
     await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({
         chat_completion_sources: {},
+        getAdditionalParameters: jest.fn(() => ({})),
+        isCustomConnectionTransition: jest.fn(() => false),
         MINIMAX_ENDPOINT: {},
         oai_settings: {},
         POLLINATIONS_ENDPOINT: {},
         promptManager: {},
+        setAdditionalParameters: jest.fn(),
         SILICONFLOW_ENDPOINT: {},
         ZAI_ENDPOINT: {},
     }));
