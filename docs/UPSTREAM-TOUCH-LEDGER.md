@@ -1489,6 +1489,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | In-Chat Agents maintainer and generation/provider owner. |
 
+### `public/script.js` - Continue on a hidden Companion host
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`Generate()`: the Continue guard after `coreChat`] |
+| Area | Continue, hidden messages and In-Chat Agents Companion notes. |
+| Divergence reason | Upstream refuses Continue when the last chat message is not the last prompt message. SillyBunny's `coreChat` also keeps a hidden message that hosts a kept Companion note, so the guard also refuses a hidden last message that is no tool message. |
+| Target seam | `none: permanent hook` (the Continue guard inside `Generate()`). |
+| Adapter shape | Beside upstream's `coreChat.at(-1) !== chat.at(-1)`, the guard refuses a last message with `is_system` and no `extra.tool_invocations`, with upstream's warning. |
+| Protecting tests | `tests/unit/chat/continue-hidden-companion-host.test.js` (hidden host refused; visible host continues; a hidden tool message keeps upstream's path); `tests/frontend/ContinueHiddenMessage.e2e.js`. |
+| Validation | 2026-12-22: root and tests lint; `unit/chat`; `ContinueHiddenMessage` in Chromium. |
+| Rollback path | Remove `isHiddenLastMessage` from the guard. Continue then appends to a hidden Companion host. No stored data changes. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
+| Owner | In-Chat Agents maintainer and generation owner. |
+
 ### `public/scripts/group-chats.js`, `public/script.js`, `public/scripts/st-context.js`, and `public/scripts/events.js` - group speaker control and extension turn routing
 
 | Field | Value |

@@ -8454,7 +8454,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         if (generationChatFilter) {
             coreChat = coreChat.filter((message, index) => generationChatFilter(message, index, coreChat));
         }
-        if (isContinue && !dryRun && coreChat.at(-1) !== chat.at(-1)) {
+        // SillyBunny: coreChat also keeps a hidden message that hosts a kept Companion note, so a hidden last message that is no tool
+        // message is refused as well.
+        const lastChatMessage = chat.at(-1);
+        const isHiddenLastMessage = Boolean(lastChatMessage?.is_system) && !Array.isArray(lastChatMessage?.extra?.tool_invocations);
+        if (isContinue && !dryRun && (coreChat.at(-1) !== lastChatMessage || isHiddenLastMessage)) {
             toastr.warning(t`Cannot continue a hidden message. Unhide it first.`, undefined, { preventDuplicates: true });
             unblockGeneration(type);
             return;
