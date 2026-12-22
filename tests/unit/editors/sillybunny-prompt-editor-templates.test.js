@@ -180,6 +180,7 @@ describe('Text Completion template list', () => {
     test('keeps Sort hidden when a narrow Text Completion header is measured', async () => {
         const column = await mountEditor();
         resizePromptHeader(column, 1);
+        await jest.advanceTimersByTimeAsync(20);
         expect(column.querySelector('.sb-prompt-list-header .sb-prompt-sort-button').hidden).toBe(true);
     });
 
