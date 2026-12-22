@@ -237,10 +237,6 @@
             "b735489fbae7": "color: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 88%, "
         },
         "public/css/streaming-display.css": {
-            "7ddacd3252b7": "-webkit-user-select: none;",
-            "5c781fffefc2": "transition: opacity var(--sb-transition-fast), background-color var(--",
-            "f9c34fb4aa2f": "transition: max-height var(--sb-transition-fast), opacity var(--sb-tra",
-            "d594b3e2cf00": "background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transpar",
             "4a5595af45f6": "}"
         },
         "public/css/tags.css": {
@@ -733,7 +729,6 @@
             "a505486479ee": "<option data-type=\"zai\" value=\"glm-5.3-flash\">glm-5.3-flash</option>"
         },
         "public/scripts/extensions/connection-manager/index.js": {
-            "e737622c3aa0": "'service-tier',",
             "2fd8fc2533c5": "* @property {string} [custom-endpoint-profile] Custom endpoint profile",
             "251ac6cbf61e": "if (command === 'secret-id') {",
             "f3bf857744a5": "detailsContent.innerHTML = await buildProfileDetailsContent(profile);",
@@ -1146,7 +1141,6 @@
             "7103d9310770~4": "if (maxContextUnlocked) {",
             "3d58ad41907e": "const maxContext = getMoonshotMaxContext(oai_settings.moonshot_model, ",
             "988e4585caac": "const maxContext = getFireworksMaxContext(oai_settings.fireworks_model",
-            "53b4d0e624d4": "[chat_completion_sources.GEMINI_INTERACTIONS]: { key: SECRET_KEYS.MAKE",
             "f38e0ef3caef": "export function reconnectOpenAi() {",
             "9e027262191a~2": "case chat_completion_sources.OPENAI_RESPONSES:",
             "759bbb290914": "case chat_completion_sources.GEMINI_INTERACTIONS:",
@@ -1434,7 +1428,6 @@
             "b1d6ad11ae8d": "saveSettings,",
             "24b8e739768b": "openrouter_service_tier: '',",
             "666fd3f0a42a": "await applyPresetSamplerVisibility(preset);",
-            "0eb672064bb9": "export async function getStatusTextgen() {",
             "2a7154bb6a37": "if (typeof chat_template === 'string' && (wantsContextDerivation || wa",
             "bf63b06839c4": "}",
             "146786f4472f": "initSamplerOrderLock('#koboldcpp_order');",

@@ -74,6 +74,10 @@ Examples import from a file in `public/scripts/`. `openDialog(options)` returns 
 `'scrim'`, `'swipe'` and `'programmatic'`. While an async check is pending, other close attempts are
 ignored. For a frame that must never end on a swipe, set `swipeToDismiss: false`. Refusing `'swipe'`
 in `canClose` also keeps the frame open, but the drag springs back and the handle still invites it.
+A frame that must stay open until the user acts refuses `'close'` as well as `'escape'` and `'scrim'`,
+because the Close of every page pushed into it, and a chain Close from a level above, ask its root
+(see [Stacking and Pages](#stacking-and-pages)). Hide the Close of each page that it pushes (`closeButton` of the page
+handle), because a Close that the root refuses does nothing.
 
 `initialFocus` is `() => HTMLElement`. Without it, focus goes to the search field or toggle, the
 first focusable body control, Cancel, Close, and finally the first focusable header control.

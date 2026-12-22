@@ -34,6 +34,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 ## Active Entries
 
+### `public/script.js` - reasoning token metadata and agent-change control
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [import of `updateReasoningTokenDisplay()`; `updateMessageMetaBadges()` calls it] |
+| Area | Roleplay message reasoning token count and agent-change button. |
+| Divergence reason | The message renderer is upstream-owned, so it delegates this SillyBunny display to a SillyBunny module; SillyBunny replaces the decorative v1.x token pill and the undersized agent-change button with the chat shell's flat styling. |
+| Target seam | `public/scripts/reasoning-token-accounting.js` (`updateReasoningTokenDisplay`); `public/css/sillybunny-theme/150-bubbles-and-reasoning.css`; `public/css/sillybunny-chat-styles.css` (metadata lists of Echo, Whisper, Hush and Tide). |
+| Adapter shape | `script.js` imports `updateReasoningTokenDisplay()` with the other accounting helpers and calls it in `updateMessageMetaBadges()`. Theme part 150 styles the count, the agent-change button and the reasoning chevron states. |
+| Protecting tests | `tests/unit/chat/reasoning-token-display.test.js` (placement, name and tooltip, shown swipe, long counts, stream updates); `tests/e2e/chat/reasoning-token-count.e2e.js` (a six-digit count shows whole in its column in every chat style at 1440 and 390); `tests/e2e/extensions/in-chat-agents-windows.e2e.js` (the button opens its window). |
+| Validation | 2026-12-22: lint, cache keys, budgets, design rules, contracts, copy placeholders, 25 related unit suites, and reasoning, metadata, chat-style and agent-window e2e specs. |
+| Rollback path | Remove the marked import and call in `script.js`, and remove `updateReasoningTokenDisplay()`, its rules in theme part 150 and `sillybunny-chat-styles.css`, its tests and this entry. |
+| Last reviewed | 2026-12-22, PR #1200 review. |
+| Owner | UI shell and message rendering integrator. |
+
 ### `src/endpoints/image-metadata.js` - atomic index replacement on Windows
 
 | Field | Value |
@@ -1937,6 +1952,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Revert the fork metadata branches; keep upstream archive validation. To let any user import server folders, remove `requireAdminMiddleware` from the two routes and `updateFolderImportVisibility()` with its call and `SETTINGS_LOADED` listener in `public/scripts/sillybunny-tabs/importer-ui.js`. Undo ZIP handling: remove `hasPortableNames()`, the `try` around `createWriteStream()`, the `zipfile.close()`, the temporary file, the sweep (`src/import-partial-files.js`), the `syscall` branch. Undo the read check: remove both helpers and their calls. Undo the swap: restore the `rm()` before the `rename()`. No stored data changes. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Owner | Account and release integrator. |
+
+### `src/endpoints/users-private.js` - SillyTavern import progress in the console
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/users-private.js` [`copyDirectoryTree()` `onFileCopied` option; `copyAllowedFolderContents()`; `importZipContents()`; `writeZipEntries()`; `/import-sillytavern/folder` and `/import-sillytavern/zip` routes] |
+| Area | Server console output during a SillyTavern folder or backup ZIP import. |
+| Divergence reason | A large import can run for minutes with no other console output, and a user who sees no output can close SillyBunny during the import. Progress lines show that the import still runs. |
+| Target seam | `src/sillybunny-import-progress.js` (`startImportProgressLog()`); `planned:` a SillyBunny module that holds the SillyTavern import routes and their copy helpers. |
+| Adapter shape | `copyDirectoryTree()` takes an `onFileCopied` option (a no-op by default) that the recursion passes on and that runs after each `copyFile()`. `copyAllowedFolderContents()` takes the callback, passes it to `copyDirectoryTree()` and calls it after each root file that it copies; the two metadata imports do not call it. `importZipContents()` passes an optional `onFileImported` to `writeZipEntries()`, which calls it after each `importedFiles++`. Both routes call `startImportProgressLog()` after their request checks and before `recoverFileWritesInDirectorySync()`, pass `addFile` to the copy, and call `finish()` after `checkForNewContent()`. A failed import writes no end line. |
+| Protecting tests | `tests/unit/data/sillybunny-import-progress.test.js` (the start, progress and end lines, the 5 s spacing, durations, file counts); `tests/unit/server/users-import-sillytavern.test.js` (start and end lines of a folder and a ZIP import; none for an extension sync; no end line for a failed ZIP). |
+| Validation | 2026-12-21: lint, `npm run check:server-types`, import unit suites and ledger format on Windows; live folder and backup ZIP imports of 30,001 files on Bun and Node.js. |
+| Rollback path | Remove the `onFileCopied` and `onFileImported` callbacks and the `startImportProgressLog()` calls with their `SillyBunny:` markers from `src/endpoints/users-private.js`. Delete `src/sillybunny-import-progress.js`, its test and the console tests in `tests/unit/server/users-import-sillytavern.test.js`. Replies and stored data do not change. |
+| Last reviewed | 2026-12-21, PR #1192. |
 | Owner | Account and release integrator. |
 
 ### `src/electron/` - Electron launcher removal
@@ -4242,7 +4272,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Server security defaults: host header validation, default CORS origins, config upgrade, Cloudflare Quick Tunnel launcher. |
 | Divergence reason | Early port of upstream SillyTavern PR #6162 (still open upstream). SillyBunny adds three things: an existing `config.yaml` without `hostWhitelist.enabled` keeps the check off; `Remote-Link.cmd` passes `--http-host-header localhost:4444` so a Quick Tunnel passes the check; the `'boolean'` converter lets the environment variable turn the check off. |
 | Target seam | `addMissingConfigValues()` in `src/config-init.js`; `hostWhitelistMiddleware` in `src/middleware/hostWhitelist.js`; CORS setup in `src/server-main.js`; `Remote-Link.cmd`. |
-| Adapter shape | `default/config.yaml` sets `hostWhitelist.enabled: true` and `cors.origin: []`. `hostWhitelist.js` falls back to `true` with the `'boolean'` converter. `config-init.js` sets `hostWhitelist.enabled: false` before `_.defaultsDeep` for an existing object config without the key; an empty or comment-only file gets the defaults. `server-main.js` defaults `cors.origin` to `[]`, normalises it to an array and warns when it lists `"null"`. `Remote-Link.cmd` appends `--http-host-header localhost:4444`. Environment variables `SILLYTAVERN_HOSTWHITELIST_ENABLED` and `SILLYTAVERN_HOSTWHITELIST_HOSTS` override the file. `config-init.js` also sets `privateAddressWhitelist.mode: auto` in an existing config without it or the old key, and a key migration keeps a new key that is already set. |
+| Adapter shape | `default/config.yaml` sets `hostWhitelist.enabled: true` and `cors.origin: []`. `hostWhitelist.js` falls back to `true` with the `'boolean'` converter. `config-init.js` sets `hostWhitelist.enabled: false` before `_.mergeWith()` for an existing object config without the key; an empty or comment-only file gets the defaults. `server-main.js` defaults `cors.origin` to `[]`, normalises it to an array and warns when it lists `"null"`. `Remote-Link.cmd` appends `--http-host-header localhost:4444`. Environment variables `SILLYTAVERN_HOSTWHITELIST_ENABLED` and `SILLYTAVERN_HOSTWHITELIST_HOSTS` override the file. `config-init.js` also sets `privateAddressWhitelist.mode: auto` in an existing config without it or the old key, and a key migration keeps a new key that is already set. |
 | Protecting tests | `tests/unit/server/config-init.test.js`; `tests/unit/server/config-key-migration.test.js`; `tests/unit/server/middleware-host-whitelist.test.js`; `tests/unit/server/host-whitelist-enabled-switch.test.js`. |
 | Validation | 2026-12-22: `config-init` and `config-key-migration` unit tests, the `mode: auto` pre-step with and without the old key. |
 | Rollback path | Restore `hostWhitelist.enabled: false` and `cors.origin: ["null"]` in `default/config.yaml`, remove the preservation block, restore `false` in `hostWhitelist.js` and `getConfigValue('cors.origin', 'null')` without the warning, remove the `Remote-Link.cmd` flag, revert the tests. At the sync that brings ST #6162, keep the preservation block, the flag and the `'boolean'` converter. |
@@ -4258,10 +4288,25 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | Before SillyTavern 1.20, SillyBunny believed the forwarded headers of every whitelisted address; upstream's new `trustedProxies` defaults to loopback, which breaks `requireHttps` behind a proxy on another host. Upstream also moves `privateAddressWhitelist.enabled: true` to `auto`, which turns the filter off for a local server. |
 | Target seam | `none: permanent hook` (the copy runs where upstream migrates keys, before the defaults fill the config). |
 | Adapter shape | `addMissingConfigValues()` copies the valid entries of the config's `whitelist`, or of `SILLYTAVERN_WHITELIST` when it is set, into `forwardedHeaders.trustedProxies` when neither the config nor `SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES` sets it, and lists the copy with the migrated keys. An empty config and a fresh install get the loopback default. `getWhitelistToTrust()` reads the list, and `filterValidIpPatterns()` from `src/express-common.js` drops invalid entries. The key migration moves `enabled: true` to `mode: true` and every other value to `auto`; the `mode: auto` default before the migrations skips a config that has the old key. |
-| Protecting tests | `tests/unit/server/config-init.test.js` (the copy, the variable, a list that is already set, a fresh install; `enabled: true` and `false`); `tests/unit/server/require-https-client-address.test.js` (a config from before SillyTavern 1.20). |
+| Protecting tests | `tests/unit/server/config-init.test.js` (the copy, also of one entry and of an empty whitelist; the variable, a list that is already set, a fresh install; `enabled: true` and `false`); `tests/unit/server/require-https-client-address.test.js` (a config from before SillyTavern 1.20). |
 | Validation | 2026-12-22: `config-init` and `require-https-client-address` unit tests, each new case also run against the code before its fix. |
 | Rollback path | Remove `getWhitelistToTrust()`, its import and the copy block, and restore upstream's `migrate: () => 'auto'` and the pre-step condition. A migrated config keeps its `trustedProxies` and `mode`; edit them by hand to return to the defaults. |
 | Last reviewed | 2026-12-22, PR #1195 server review |
+| Owner | Server runtime and security integrator. |
+
+### `src/config-init.js` - lists of an existing config
+
+| Field | Value |
+| --- | --- |
+| File | `src/config-init.js` [`_.mergeWith()` in `addMissingConfigValues()`, in place of upstream's `_.defaultsDeep()`] |
+| Area | Config upgrade: lists of an existing `config.yaml`, such as `whitelist`. |
+| Divergence reason | Upstream merges lists by position, so a list shorter than its default gets the later default entries when a start adds a setting. The default `whitelist` ends with home network ranges, so a user who allowed only loopback opened the server to the home network. |
+| Target seam | `none: permanent hook` (one merge call where upstream adds the defaults). |
+| Adapter shape | The customizer of `_.mergeWith()` returns `undefined` for two plain objects, so lodash merges sections, and the config's own value for everything else, an empty list and `null` included. A missing key gets its default, a missing list too. |
+| Protecting tests | `tests/unit/server/config-init.test.js` (a shorter, an empty, a longer and a missing list, at the top level and inside a section). |
+| Validation | 2026-12-22: `config-init` and `config-key-migration` unit tests, the new cases also on the code before the fix; two starts each on Bun and Node.js. |
+| Rollback path | Restore `_.defaultsDeep(config, defaultConfig)` and remove the list cases from the test. No data migration is needed. When upstream stops merging lists by position, take its version. |
+| Last reviewed | 2026-12-22, `fix/config-list-padding` |
 | Owner | Server runtime and security integrator. |
 
 ### `public/script.js`, `public/scripts/extensions.js`, and `public/scripts/browser-fixes.js` - mobile 60 FPS drawer, menu-sheet, and viewport-reset fast paths
@@ -4517,6 +4562,36 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts; key pair spec. |
 | Rollback path | Remove the `rollback` capture and the `noteKeyCommand()` hook, restore upstream's `restorePrevious()` and `catch`, and delete `restoreCustomEndpointPresetSelection()`, the module and its tests. A rolled-back apply then sends the profile's key to the restored URL again. |
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Owner | Built-in extensions and API compatibility integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/slash-commands.js`, `public/scripts/preset-manager.js` and `public/scripts/secrets.js` - one status check per connection profile switch
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [order of `CC_COMMANDS` and `TC_COMMANDS`; `checks` in `applyConnectionProfile()`, from a first-use import]; `public/scripts/openai.js` [`deferStatusCheck()` in `getStatusOpen()` and `onConnectButtonClick()`]; `public/scripts/textgen-settings.js` [`getStatusTextgen()`; click handler of `#api_button_textgenerationwebui`]; `public/scripts/slash-commands.js` [`/api`]; `public/scripts/preset-manager.js` [`waitForConnection()`]; `public/scripts/secrets.js` [`rotateSecret()`] |
+| Area | Status checks while an ordinary connection profile applies. |
+| Divergence reason | In upstream each profile command starts its own status check. The server adds its active key when a check arrives, so a check between the URL, key and header commands sent one server's credentials to another server. Upstream also leaves Text Completion offline after a key command. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-status-checks.js` (`holdProfileStatusChecks()`); `public/scripts/sillybunny-connection-state.js` (`holdStatusChecks()`, `deferStatusCheck()`, `isStatusCheckDue()`). |
+| Adapter shape | Both lists set the server, its key and its request headers before `model`. An ordinary `applyConnectionProfile()` opens the hold before its commands, calls `checks.replaceCheck()` before `api-url` and `secret-id`, `checks.connect()` at `model` and `checks.release()` in `finally`. `restorePrevious()` holds before its transition until the connection is restored, then checks it, Text Completion included. `getStatusOpen()`, `getStatusTextgen()` and both Connect handlers return while `deferStatusCheck()` is true, which also cancels the running check. `getStatusTextgen()` keeps its signal, so a canceled check reports nothing. `/api` and `waitForConnection()` wait for no connection while a check is due. `rotateSecret()` empties the key field before its reconnect. |
+| Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (switches and rollbacks with every request recorded); `tests/unit/connections/connection-profile-status-checks.test.js` (command order, hold, rollback); `tests/unit/connections/sillybunny-connection-state.test.js` (hold); `tests/unit/connections/openai-status-reconnect.test.js` and `tests/unit/connections/textgen-status-check.test.js` (held and canceled checks); `tests/unit/connections/secret-input-datalists.test.js` (typed key); `tests/unit/connections/connection-profile-change-notice.test.js` (command lists). |
+| Validation | 2026-12-22: root and tests lint; full unit suite; `tests/e2e/connections/`; the profile specs of `tests/frontend/`; each guard removed once to see its test fail. |
+| Rollback path | Restore upstream's command order. Remove the `checks` calls, the guards, the two wait conditions, the key field line, `profile-status-checks.js` and the three hold exports with their tests. A profile switch then checks one server with the key and headers of another again. |
+| Last reviewed | 2026-12-22, key leaks in a profile switch |
+| Owner | Built-in extensions and API compatibility integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js` - Custom parameters in old profiles of other sources
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`isForeignCustomParameter()` in the command loop of `applyConnectionProfile()`] |
+| Area | Connection profiles saved before SillyTavern 1.20. |
+| Divergence reason | Until SillyTavern 1.20, SillyBunny recorded the Custom body parameters and request headers in the profiles of every Chat Completion source. Applying them for another source wrote the headers of one Custom server, which can hold a token, into the live Custom connection. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-change-model.js` (`isForeignCustomParameter()`, `isAppliedOnSwitch()`). |
+| Adapter shape | The command loop skips `custom-include-body`, `custom-exclude-body` and `custom-include-headers` when the profile names an API other than Custom or KoboldCpp Chat Completion. A profile without an API keeps its values. The details of a profile and its mark of unsaved changes follow the same rule. |
+| Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (the headers of an old profile); `tests/unit/connections/connection-profile-status-checks.test.js` (commands per source); `tests/unit/connections/connection-profile-change-notice.test.js` (rule, unsaved changes). |
+| Validation | 2026-12-22: root and tests lint; full unit suite; key pair spec. |
+| Rollback path | Remove the check from the loop and from `isAppliedOnSwitch()`, and delete the helper and its tests. An old profile then writes its recorded headers into the live Custom connection again. |
+| Last reviewed | 2026-12-22, key leaks in a profile switch |
 | Owner | Built-in extensions and API compatibility integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/extensions/shared.js` - endpoint profile of an old Custom profile in mixed mode
@@ -5584,6 +5659,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the import and the guarded call in `index.js`, restore VoxSherpa's inline colour, and delete the marked `EXTENSION_KEY_INPUTS` block after `INPUT_MAP`, `EXTENSION_ONLY_KEYS` and its check in `updateInputDataLists()`, together with the rows. Keep the Connections selectors and stored secrets. |
 | Last reviewed | 2026-12-22, PR #1196 extension key rows (review fixes) |
 | Owner | Extensions settings integrator. |
+
+### `public/css/streaming-display.css` - generation stream floating panel vocabulary
+
+| Field | Value |
+| --- | --- |
+| File | `public/css/streaming-display.css` [`.streaming-display` surface, `.streaming-display-led` states, `.streaming-display-btn` rules] |
+| Area | Floating generation stream panel. |
+| Divergence reason | SillyBunny's floating panel is an opaque Popover layer with the shared overlay radius and shadow. Its status colours and flat controls follow the shell tokens. |
+| Target seam | `none: permanent hook` (the panel's look is CSS of the upstream sheet); `public/css/sillybunny-theme/350-dialog-states-and-forced-colours.css` draws its edge under forced colours. |
+| Adapter shape | The panel keeps upstream generation, stop, minimize and close behaviour. `.streaming-display` takes the Popover layer, overlay radius and Popover Shadow and has no border, because the shadow's ring is its edge. The lights take `--color-warning`, `--color-success` and `--color-danger` with no glow. Buttons are flat, sized by `--sb-control-min-height`, with a hover fill only under `(hover: hover)` and a press fill; Stop keeps the body colour, so upstream's 10px size and orange hover stay out. Gaps and padding use the spacing scale. |
+| Protecting tests | `tests/unit/settings/streaming-display-surface.test.js` (Popover layer, radius and shadow; no border and the forced-colours edge; status lights without glows; hover fill only with a hover pointer; press fill); `tests/unit/settings/focus-contrast-css.test.js` (a ring surface without a border is in the forced-colours edge list). |
+| Validation | 2026-12-22: `streaming-display-surface`, `focus-contrast-css`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; Chromium captures at 1440 and 390 px in both tones. |
+| Rollback path | Restore upstream's tint, border, light colours, glows and button rules in `public/css/streaming-display.css`, and remove `.streaming-display` from the forced-colours edge list. Streaming state, generation requests and saved settings remain unchanged. |
+| Last reviewed | 2026-12-22, PR #1205 review fixes |
+| Owner | UI shell and streaming integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

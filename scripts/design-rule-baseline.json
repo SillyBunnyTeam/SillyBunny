@@ -140,7 +140,7 @@
         },
         "public/css/sillybunny-settings/240-settings-categories-and-rows.css": {
             "important": 1,
-            "spacing-off-scale": 9
+            "spacing-off-scale": 7
         },
         "public/css/sillybunny-settings/260-subpage-hosts.css": {
             "important": 1
@@ -221,9 +221,6 @@
         "public/css/sillybunny-tabs/210-toggle-and-select-rows.css": {
             "radius-literal": 1,
             "spacing-off-scale": 2
-        },
-        "public/css/sillybunny-tabs/220-row-controls-and-expanders.css": {
-            "spacing-off-scale": 1
         },
         "public/css/sillybunny-tabs/275-settings-mobile-layout.css": {
             "important": 4,
@@ -378,7 +375,7 @@
             "radius-literal": 1,
             "duration-literal": 1,
             "important": 5,
-            "spacing-off-scale": 79
+            "spacing-off-scale": 73
         },
         "public/scripts/extensions/in-chat-agents/ui/agent-editor.css": {
             "important": 3,

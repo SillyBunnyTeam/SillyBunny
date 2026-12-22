@@ -75,7 +75,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `public/sw.js`, `public/index.html` (`?v=` keys), `public/css/**` (a changed sheet), `scripts/stamp-css-cache-keys.js`, `scripts/compose-stylesheets.js`, `src/middleware/response-compression.js`, `src/server-boot-marker.js` | [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) |
 | A new start-up import, a name read from `import()`, `public/scripts/deferred-module.js`, `public/scripts/sillybunny-conversation/lazy-parts.js` | [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
 | `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-editor/list-shell.js` | [Stylesheet loading](lessons/stylesheet-loading.md) |
-| `public/scripts/sillybunny-editor/list-shell.js` | [UI hot paths, long lists and containment](lessons/ui-performance.md) |
+| `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-message-actions.js` | [UI hot paths, long lists and containment](lessons/ui-performance.md) |
 | `start.sh`, `Start.bat`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js` | [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) |
 | `package.json`, `bun.lock`, `.npmrc`, `start.sh`, `android/runtime.lock`, `android/runtime/**`, `android/app/src/main/**` | [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) |
 | `.github/workflows/*.yml`, `tsconfig.server.json`, `tests/jest.config.json`, any file that SillyTavern has | [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) |
@@ -108,17 +108,17 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Conversation storage on the server](lessons/conversation-server-storage.md) (9): conversation files, ids, migration and settings
 - [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets
 - [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (11): migration markers, retired keys, boot-time state, saved arrays, lorebook card records, one normaliser per stored value, drafts kept for a reload, text that code puts in the composer, state stored under the name of a chat
-- [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (8): seeding, managed versions, theme revisions, Lexicon
+- [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (9): seeding, managed versions, theme revisions, default config lists, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (8): golden prompts, cache markers, token estimates, macros, parser errors
 - [Provider connections and requests](lessons/provider-connections.md) (12): status checks, provider errors, reasoning effort, parameter exclusions, keep-alive, proxy idle timeout, context maximum, key and URL pairs
 - [Generation events, response length and streaming](lessons/generation-and-streaming.md) (8): dry runs, response length, streamed blocks, auto-continue, busy token, scroll flags and listener order
-- [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (16): launchers, Bun and Node.js differences, Windows files, stash pop
+- [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (17): launchers, Bun and Node.js differences, Windows files and processes, stash pop
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (10): workflow copies, required checks, pins, typecheck ratchet, markers on upstream files
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (8): module URLs, stylesheet keys, service worker cache key, static cache, boot scans
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (14): start-up imports, lazy modules, names read from `import()`, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (10): deferred sheets, panel sheets, `media`, when a sheet is in effect, fonts, focus into the held settings body, a style read right after a control is shown
-- [UI hot paths, long lists and containment](lessons/ui-performance.md) (17): layout reads, pollers, `:has()`, long lists, containment, animated size containers
+- [UI hot paths, long lists and containment](lessons/ui-performance.md) (18): layout reads, pollers, `:has()`, long lists, containment, animated size containers
 - [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (20): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets, adopted `small` text
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (13): focus rings, forced colours, row tokens, theme focus shadows
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls

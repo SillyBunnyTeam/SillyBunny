@@ -861,8 +861,21 @@ test('Sampling keeps live nodes, provider visibility, numeric handlers and trans
     await sampling.locator('#temp_counter_openai').press('Enter');
     await expect(sampling.locator('#temp_openai')).toHaveValue('0.73');
     const temperature = sampling.locator('[data-sb-sampling-control="#temp_openai"]');
-    // The wire control is a toggle row of its own after the slider row, in the same box.
-    await expect(temperature.locator(':scope > .ds-row-slider + .ds-toggle-row.sb-sampling-wire')).toHaveCount(1);
+    // The wire control lives inside its sampler expander.
+    await expect(temperature.locator(':scope > .ds-row-expander-content > .sb-sampling-wire')).toHaveCount(1);
+    const samplerToggle = temperature.locator(':scope > .ds-row-expander__header > .ds-row-expander__toggle');
+    await samplerToggle.click();
+    const wireHelp = temperature.locator('.sb-sampling-wire > .ds-row-text > .ds-row-subtitle');
+    await expect(wireHelp).toBeVisible();
+    await expect(wireHelp).toHaveCSS('white-space', 'pre-line');
+    await expect.poll(() => wireHelp.evaluate(help => {
+        const rowElement = help.closest('.sb-sampling-wire');
+        const row = rowElement.getBoundingClientRect();
+        const style = getComputedStyle(rowElement);
+        const inlinePadding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
+        const text = help.getBoundingClientRect();
+        return Math.abs(text.width - (row.width - inlinePadding));
+    })).toBeLessThanOrEqual(1);
     const wire = temperature.getByRole('radiogroup', { name: 'Temperature Sent to the AI', exact: true });
     await expect(wire.getByRole('radio')).toHaveCount(3);
     // It is shown and hidden by the same provider gating as the slider row.
@@ -870,6 +883,7 @@ test('Sampling keeps live nodes, provider visibility, numeric handlers and trans
     expect(await gating(temperature.locator('.sb-sampling-wire'))).toEqual(await gating(temperature.locator(':scope > .ds-row-slider')));
     await expect(wire.getByRole('radio', { name: 'Auto', exact: true })).toBeChecked();
     await wire.getByRole('radio', { name: 'Omit', exact: true }).click();
+    await expect(temperature.locator('.ds-row-subtitle').first()).toHaveText('Omitted');
     await expect(wire.getByRole('radio', { name: 'Omit', exact: true })).toBeChecked();
     await expect(wire.getByRole('radio', { name: 'Auto', exact: true })).not.toBeChecked();
     await expect(temperature.locator('#temp_openai')).toHaveCSS('opacity', '0.35');
@@ -1157,6 +1171,24 @@ test('Native sampler expanders reveal search results and preserve switch and cou
     const checked = await toggle.isChecked();
     await page.keyboard.press('Enter');
     await expect(toggle).toBeChecked({ checked: !checked });
+});
+
+test('A sampler row with help stays closed for its slider and number field, and a search match in its help opens it', async ({ page, baseURL }) => {
+    await loadSettings(page, baseURL);
+    await selectBackend(page, 'textgenerationwebui', 'ooba');
+    const sampling = await openPanel(page, 'sampling');
+    const topK = sampling.locator('[data-sb-sampling-control="#top_k_textgenerationwebui"]');
+    const toggle = topK.locator(':scope > .ds-row-expander__header > .ds-row-expander__toggle');
+    await topK.locator('#top_k_textgenerationwebui').click();
+    await topK.locator('#top_k_counter_textgenerationwebui').fill('30');
+    await topK.locator('#top_k_counter_textgenerationwebui').press('Enter');
+    await expect(topK.locator('#top_k_textgenerationwebui')).toHaveValue('30');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await page.locator('#sb-settings-search-toggle').click();
+    // "ranking" is a word of the help of Top K and of no other Sampling row.
+    await page.locator('#sb-settings-search-input').fill('ranking');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(topK.locator('.sb-sampling-help')).toBeVisible();
 });
 
 for (const width of [1440, 390]) {

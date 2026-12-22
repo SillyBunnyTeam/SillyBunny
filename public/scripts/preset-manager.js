@@ -28,6 +28,7 @@ import { convertNovelPreset } from './nai-settings.js';
 import { getChatCompletionPreset, getPresetApplicationPromise, isCustomConnectionTransition, oai_settings, openai_setting_names, openai_settings } from './openai.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
+import { isStatusCheckDue } from './sillybunny-connection-state.js'; // SillyBunny: a connection profile connects after its own commands.
 import { context_presets, getContextSettings, power_user } from './power-user.js';
 import {
     createPresetSelectTouchGuardState,
@@ -1496,6 +1497,7 @@ async function presetCommandCallback(_, name) {
  * Waits for API connection to be established.
  */
 async function waitForConnection() {
+    if (isStatusCheckDue()) return; // SillyBunny: a held check starts after this command returns, so there is no connection to wait for.
     try {
         await waitUntilCondition(() => online_status !== 'no_connection', 10000, 100);
     } catch {

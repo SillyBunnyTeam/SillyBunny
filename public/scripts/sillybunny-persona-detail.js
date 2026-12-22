@@ -21,6 +21,8 @@ import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRo
 import { createEditorSession } from './sillybunny-editor/session.js';
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
+import { personaSubtitle } from './sillybunny-entity-subtitles.js';
+import { getCharacterSubtitle, getGroupSubtitle } from './sillybunny-library-subtitles.js';
 import { bindListKeyboard, reconcileRows, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createEditorDraftStore } from './sillybunny-editor/drafts.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
@@ -409,7 +411,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         const records = Object.keys(getPersonaModelDeps().state.personas).filter(id => id !== currentId).map(getPersonaRecord).filter(Boolean);
         picker = openPicker({
             trigger: importNote.row, title: t`Import Scenario Note`, bounds: root, matchTriggerWidth: true,
-            items: records.map(record => ({ value: record.avatarId, label: record.name, subtitle: record.descriptor?.title })),
+            items: records.map(record => ({ value: record.avatarId, label: record.name, subtitle: personaSubtitle(record.descriptor) })),
             onSelect: id => {
                 if (destroyed) return;
                 const record = getPersonaRecord(id);
@@ -479,10 +481,10 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         }
     }
 
-    function connectionName(connection) {
+    function connectionTarget(connection) {
         return connection.type === 'group'
-            ? groups.find(group => String(group.id) === String(connection.id))?.name || String(connection.id)
-            : characters.find(character => character.avatar === connection.id)?.name || String(connection.id);
+            ? groups.find(group => String(group.id) === String(connection.id))
+            : characters.find(character => character.avatar === connection.id);
     }
 
     function refreshConnections(record, disabled) {
@@ -493,31 +495,43 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             signature: connection => `${connection.type}:${connection.id}`,
             create: connection => {
                 let avatar;
-                if (connection.type === 'group') avatar = getGroupAvatar(groups.find(group => String(group.id) === String(connection.id)))[0];
+                const target = connectionTarget(connection);
+                if (connection.type === 'group') avatar = getGroupAvatar(target)[0];
                 else {
-                    const known = characters.some(character => character.avatar === connection.id);
-                    avatar = createLazyImage(known ? getMobileThumbnailUrl('avatar', connection.id) : default_avatar, 'sb-persona-connection-avatar');
+                    avatar = createLazyImage(target ? getMobileThumbnailUrl('avatar', connection.id) : default_avatar, 'sb-persona-connection-avatar');
                 }
                 const remove = iconButton(t`Remove`, 'xmark', 'sb-persona-connection-remove');
                 remove.addEventListener('click', event => {
                     event.stopPropagation();
                     void runImmediate(() => removePersonaConnection(currentId, connection));
                 });
-                const subtitle = connection.type === 'character' ? t`Opens the character and its chat` : null;
                 const view = createEntityRow({
-                    key: `${connection.type}:${connection.id}`, label: connectionName(connection), subtitle,
+                    key: `${connection.type}:${connection.id}`, label: target?.name || String(connection.id),
                     avatar, suffix: [remove], activation: 'navigate',
                     attributes: { 'data-sb-editor-field': 'connection' },
                 });
-                if (view.slots.subtitle) {
-                    view.slots.subtitle.id = `${instanceId}-connection-${++nextConnectionId}`;
-                    view.row.setAttribute('aria-describedby', view.slots.subtitle.id);
+                const hint = connection.type === 'character' ? element('span', '', t`Opens the character and its chat`) : null;
+                if (hint) {
+                    hint.id = `${instanceId}-connection-${++nextConnectionId}`;
+                    view.row.setAttribute('aria-describedby', hint.id);
                 }
-                connectionViews.set(view.row, view);
+                connectionViews.set(view.row, { view, hint });
                 return view.row;
             },
             update: (row, connection) => {
-                connectionViews.get(row).update({ label: connectionName(connection) });
+                const { view, hint } = connectionViews.get(row);
+                const group = connection.type === 'group';
+                const target = connectionTarget(connection);
+                const detail = target ? (group ? getGroupSubtitle(target) : getCharacterSubtitle(target)) : '';
+                view.update({ label: target?.name || String(connection.id), subtitle: detail || hint });
+                if (hint) {
+                    hint.hidden = Boolean(detail);
+                    if (!hint.parentNode) view.slots.text.append(hint);
+                }
+                if (view.slots.subtitle) view.slots.subtitle.id ||= `${instanceId}-connection-${++nextConnectionId}`;
+                const descriptions = (detail ? [view.slots.subtitle, hint] : [hint]).filter(Boolean).map(node => node.id);
+                if (descriptions.length) row.setAttribute('aria-describedby', descriptions.join(' '));
+                else row.removeAttribute('aria-describedby');
                 row.setAttribute('aria-disabled', String(disabled));
                 row.tabIndex = disabled ? -1 : 0;
             },
@@ -569,7 +583,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         const connection = getCurrentConnectionObj();
         characterConnection.setValue(states.locked.character);
         characterConnection.setDisabled(disabled || !connection);
-        characterConnection.control.title = connection ? connectionName(connection) : '';
+        characterConnection.control.title = connection ? connectionTarget(connection)?.name || String(connection.id) : '';
         refreshConnections(record, disabled);
         const bookName = record?.descriptor?.lorebook || '';
         lorebookTrigger.replaceChildren(element('span', '', bookName || t`None`), icon('chevron-down'));

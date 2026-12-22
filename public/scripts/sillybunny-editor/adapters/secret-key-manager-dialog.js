@@ -10,7 +10,7 @@ import { getTooltipText } from '../tooltip-text.js';
 import { focusAutoTarget, focusOnlyTextEntry } from '../touch-focus.js';
 
 const DEFERRED_SHEETS = Object.freeze([
-    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-secrets-manager.css?v=bde499acae', id: 'sillybunny-secrets-manager-css' },
 ]);

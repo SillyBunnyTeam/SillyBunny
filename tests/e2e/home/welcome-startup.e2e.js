@@ -287,6 +287,36 @@ test.describe('a first run, paging with Escape and through Import', () => {
         await next(host).click();
         await expect(shownPage(host).getByRole('textbox', { name: 'Your Name' })).toHaveValue('');
     });
+
+    test('has no Close on the Import page either', async ({ page }) => {
+        await boot(page, { firstRun: true, seen: false });
+        const host = hosts(page);
+        await expect(host).toBeVisible({ timeout: STARTUP_TIMEOUT });
+
+        await shownPage(host).getByRole('button', { name: 'Import From SillyTavern' }).click();
+
+        await expect(titleOf(host)).toHaveText('Import From SillyTavern');
+        await expect(shownPage(host).getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+        await expect(shownPage(host).getByRole('button', { name: 'Close', exact: true })).toBeHidden();
+    });
+
+    test('stays open when the Close of the Import page asks it to close, and still asks for the name', async ({ page }) => {
+        await boot(page, { firstRun: true, seen: false });
+        const host = hosts(page);
+        await expect(host).toBeVisible({ timeout: STARTUP_TIMEOUT });
+        await shownPage(host).getByRole('button', { name: 'Import From SillyTavern' }).click();
+        await expect(titleOf(host)).toHaveText('Import From SillyTavern');
+
+        // A first run does not show the button, so a click cannot reach it. The event runs its handler, which asks the
+        // root of the dialog, as the Close of any page does.
+        await shownPage(host).locator('.sb-dialog__close').dispatchEvent('click');
+
+        await expect(titleOf(host)).toHaveText('Import From SillyTavern');
+        await shownPage(host).getByRole('button', { name: 'Back', exact: true }).click();
+        await next(host).click();
+        await expect(shownPage(host).getByRole('textbox', { name: 'Your Name' })).toHaveValue('');
+        await expect(hosts(page)).toHaveCount(1);
+    });
 });
 
 test.describe('a first run when the Welcome dialog cannot load', () => {
@@ -601,6 +631,87 @@ test.describe('the Import From SillyTavern page', () => {
         await alert.getByRole('button', { name: 'Import', exact: true }).click();
     };
 
+    /**
+     * Answers an import request only when the test releases it, so the test sees the page while the import runs.
+     * @param {import('@playwright/test').Page} page
+     * @param {'folder' | 'zip'} kind
+     * @param {{ status?: number, json: object }} answer
+     */
+    async function holdImport(page, kind, answer) {
+        let release = () => {};
+        const released = new Promise((resolve) => { release = resolve; });
+        await page.route(`**/api/users/import-sillytavern/${kind}`, async (route) => {
+            await released;
+            return route.fulfill(answer);
+        });
+        return release;
+    }
+
+    /** The danger colour, read from the page because the theme and its light or dark tone set it. */
+    const dangerColour = page => page.evaluate(() => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--sb-color-danger)';
+        document.body.append(probe);
+        const colour = getComputedStyle(probe).color;
+        probe.remove();
+        return colour;
+    });
+
+    test('a running import says so beside the spinner, Close, Back and Escape keep the page, and the import reloads it', async ({ page }) => {
+        const release = await holdImport(page, 'folder', { json: { message: 'Imported 3 data sections.' } });
+        await boot(page, { seen: false });
+        const host = await openImportPage(page);
+        const current = shownPage(host);
+        await current.getByRole('textbox', { name: 'Folder Path' }).fill('/home/me/SillyTavern');
+
+        await current.getByRole('button', { name: 'Import Folder', exact: true }).click();
+        await confirmImport(page);
+
+        await expect(current.getByRole('status')).toHaveText(WELCOME_COPY.importBusy);
+        await expect(current.getByRole('status')).not.toHaveCSS('color', await dangerColour(page));
+        await expect(current.getByRole('progressbar', { name: 'Importing' })).toBeVisible();
+        await expect(current.getByRole('button', { name: 'Import Folder', exact: true })).toBeDisabled();
+        await expect(current.getByRole('button', { name: 'Import Backup ZIP', exact: true })).toBeDisabled();
+
+        await current.getByRole('button', { name: 'Close', exact: true }).click();
+        await current.getByRole('button', { name: 'Back', exact: true }).click();
+        await page.keyboard.press('Escape');
+
+        await expect(hosts(page)).toHaveCount(1);
+        await expect(titleOf(host)).toHaveText('Import From SillyTavern');
+        await expect(current.getByRole('status')).toHaveText(WELCOME_COPY.importBusy);
+        await expect(current.getByRole('progressbar', { name: 'Importing' })).toBeVisible();
+
+        const reloaded = page.waitForEvent('load');
+        release();
+        await reloaded;
+        await expectNoWelcome(page);
+    });
+
+    test('a failed import ends the wait: the spinner goes, the message of the server shows in the danger tone, and the page can close', async ({ page }) => {
+        const release = await holdImport(page, 'zip', { status: 400, json: { error: 'A SillyTavern backup ZIP is required.' } });
+        await boot(page, { seen: false });
+        const host = await openImportPage(page);
+        const current = shownPage(host);
+
+        await current.locator('input[type="file"]').setInputFiles({ name: 'backup.zip', mimeType: 'application/zip', buffer: Buffer.from('PK-not-a-real-zip') });
+        await confirmImport(page);
+        await expect(current.getByRole('progressbar', { name: 'Importing' })).toBeVisible();
+        await expect(current.getByRole('status')).toHaveText(WELCOME_COPY.importBusy);
+
+        release();
+
+        await expect(current.getByRole('status')).toHaveText('A SillyTavern backup ZIP is required.');
+        await expect(current.getByRole('status')).toHaveCSS('color', await dangerColour(page));
+        await expect(current.getByRole('progressbar')).toHaveCount(0);
+        expect(await page.evaluate(key => localStorage.getItem(key), IMPORT_PENDING)).toBeNull();
+        await expect(current.getByRole('button', { name: 'Import Folder', exact: true })).toBeEnabled();
+        await expect(current.getByRole('button', { name: 'Import Backup ZIP', exact: true })).toBeEnabled();
+
+        await current.getByRole('button', { name: 'Back', exact: true }).click();
+        await expect(titleOf(host)).toHaveText('Welcome');
+    });
+
     test('has real buttons, and an empty folder path sends nothing', async ({ page }) => {
         let requests = 0;
         await page.route('**/api/users/import-sillytavern/**', (route) => { requests += 1; return route.abort(); });
@@ -716,5 +827,14 @@ test.describe('the Import From SillyTavern page', () => {
         await expect(current.getByRole('textbox', { name: 'Folder Path' })).toBeVisible();
         await expect(current.getByRole('button', { name: 'Import Folder', exact: true })).toBeVisible();
         await expect(current.getByRole('button', { name: 'Import Backup ZIP', exact: true })).toBeVisible();
+    });
+
+    test('closes a reopened Welcome from its Close', async ({ page }) => {
+        await boot(page, { seen: false });
+        const host = await openImportPage(page);
+
+        await shownPage(host).getByRole('button', { name: 'Close', exact: true }).click();
+
+        await expect(hosts(page)).toHaveCount(0);
     });
 });

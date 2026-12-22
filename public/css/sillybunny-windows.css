@@ -134,11 +134,22 @@
     color: var(--sb-input-placeholder) !important;
 }
 
+/* `:not([hidden])` keeps the row hidden while no import runs, because a class that sets `display` beats the `hidden`
+   attribute. */
+.sbWelcomeImportProgress:not([hidden]) {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--spacing-xs);
+}
+
 .sbWelcomeImportStatus {
     margin: 0;
-    color: var(--sb-color-danger);
     font-size: var(--sb-type-meta);
     overflow-wrap: anywhere;
+}
+
+.sbWelcomeImportStatus[data-sb-tone='danger'] {
+    color: var(--sb-color-danger);
 }
 
 .sbWelcomeSteps {
@@ -1067,6 +1078,22 @@ body.reduced-motion .sbHomeFlatButton {
 /* A row chooses a character and opens nothing, so it has no chevron. */
 .sbAssistantPickerDialog .ds-row__chevron {
     display: none;
+}
+
+/* The subtitle keeps to one line and ends in an ellipsis. Its text column may shrink below that line and the row does not
+   wrap, so a long subtitle cannot push the name under the picture. */
+.sbAssistantPickerDialog .ds-row {
+    flex-wrap: nowrap;
+}
+
+.sbAssistantPickerDialog .ds-row-text {
+    min-width: 0;
+}
+
+.sbAssistantPickerDialog .ds-row-subtitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .sbAssistantPickerThumb {

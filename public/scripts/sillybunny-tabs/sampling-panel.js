@@ -274,9 +274,10 @@ function updateSamplingCardVisibility(section) {
     const cardVisibility = Array.from(section.querySelectorAll('[data-sb-sampling-control]'))
         .filter(card => card instanceof HTMLElement)
         .map(card => {
-            const content = card.querySelector(':scope > .ds-row-expander-content') ?? card;
+            const slider = card.querySelector(':scope > .ds-row-slider');
+            const content = slider ? card : card.querySelector(':scope > .ds-row-expander-content') ?? card;
             const hasVisibleContent = Array.from(content.children).some(child => child instanceof HTMLElement
-                && !child.classList.contains('sb-sampling-wire')
+                && !child.classList.contains('ds-row-expander-content')
                 && !child.hidden
                 && child.style.display !== 'none'
                 && getComputedStyle(child).display !== 'none');
@@ -376,44 +377,6 @@ export function createSamplingPanelController({
         return block;
     }
 
-    /** Slider explanations stay searchable and translated, but open only when the reader needs them. */
-    function addSamplingDescriptionToggles(card) {
-        for (const row of card.querySelectorAll('.ds-row-slider, .sb-sampling-wire')) {
-            if (row.querySelector('.sb-sampling-help-toggle')) continue;
-            const text = row.querySelector(':scope > .ds-row-text');
-            const label = text?.querySelector(':scope > .ds-row-label');
-            const subtitle = text?.querySelector(':scope > .ds-row-subtitle');
-            // The wire row of a sampler is named by that sampler's slider.
-            const isWire = row.classList.contains('sb-sampling-wire');
-            const control = (isWire ? card.querySelector(':scope > .ds-row-slider') : row)?.querySelector('input[type="range"][id]');
-            if (!label || !subtitle || !control) continue;
-            const key = isWire ? `${control.id}-wire` : control.id;
-
-            label.id ||= `sb-sampler-${key}-label`;
-            subtitle.id ||= `sb-sampler-${key}-help`;
-            subtitle.classList.add('sb-sampling-help');
-            subtitle.hidden = true;
-            const button = createElement('button', {
-                className: 'sb-sampling-help-toggle',
-                attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': subtitle.id, 'data-sb-keeps-sensitive': '' },
-            });
-            const name = createElement('span', {
-                className: 'sr-only', text: 'Details',
-                attrs: { id: `sb-sampler-${key}-help-label`, 'data-i18n': 'Details' },
-            });
-            const sliderLabelId = isWire ? card.querySelector(':scope > .ds-row-slider > .ds-row-text > .ds-row-label')?.id : '';
-            button.setAttribute('aria-labelledby', [sliderLabelId, label.id, name.id].filter(Boolean).join(' '));
-            button.append(createElement('i', { className: 'fa-solid fa-circle-info', attrs: { 'aria-hidden': 'true' } }), name);
-            button.addEventListener('click', () => {
-                subtitle.hidden = !subtitle.hidden;
-                button.setAttribute('aria-expanded', String(!subtitle.hidden));
-            });
-            text.append(button);
-            row.append(subtitle);
-            row.classList.add('sb-sampling-help-row');
-        }
-    }
-
     function buildSamplingControlCard(selector, root = document) {
         const controlBlock = selector === '#samplerResetButton'
             ? getSamplerToolbarControlBlock()
@@ -468,7 +431,6 @@ export function createSamplingPanelController({
         normalizeBackendSettingsRows(card, { skip: '.sb-sampling-list' });
         applySamplingSubtitleSource(card, entry, root);
         samplingModule?.finishSamplingCard(card, { wire: getSamplingWire(selector) });
-        addSamplingDescriptionToggles(card);
         return card;
     }
 

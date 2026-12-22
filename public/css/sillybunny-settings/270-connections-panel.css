@@ -239,6 +239,13 @@
     transform: rotate(180deg);
 }
 
+/* An open drawer is an expander row, so its chevron takes Accent (DESIGN.md Rows). The upstream brightness filter would
+   darken the Accent. */
+#sb-settings-page .sb-connections-panel .sb-connections-expander:not(.is-insensitive) > .inline-drawer-toggle .inline-drawer-icon.up {
+    color: var(--sb-accent);
+    filter: none;
+}
+
 .sb-connections-provider .sb-connections-expander > .inline-drawer-toggle:focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);

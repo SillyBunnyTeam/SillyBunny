@@ -518,6 +518,7 @@ function buildCompanionCard(agentId, result, message) {
     // Results saved before profile labels were resolved to names may carry raw profile ids.
     const meta = [profileLabel, modelLabel].filter(isReadableLabel).join(' / ');
     const openAttribute = result.collapsed ? '' : ' open';
+    const statusIcon = status === 'done' ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : '';
     const editNoteLabel = escapeHtml(t`Edit Companion Note`);
     const lorebookButton = isLorebookAgent(getAgentById(agentId)) && status === 'done'
         ? '<button type="button" class="ica--companion-action" data-action="send-to-lorebook" title="Send Companion Note to Lorebook" aria-label="Send Companion Note to Lorebook"><i class="fa-solid fa-book-medical"></i></button>'
@@ -532,7 +533,7 @@ function buildCompanionCard(agentId, result, message) {
                 </span>
                 <span class="ica--companion-summary-spacer"></span>
                 ${meta ? `<span class="ica--companion-meta">${escapeHtml(meta)}</span>` : ''}
-                <span class="ica--companion-status">${escapeHtml(getStatusLabel(status))}</span>
+                <span class="ica--companion-status">${statusIcon}${escapeHtml(getStatusLabel(status))}</span>
                 <span class="ica--companion-actions">
                     <button type="button" class="ica--companion-action" data-action="regenerate" title="Regenerate Companion Note" aria-label="Regenerate Companion Note"><i class="fa-solid fa-rotate-right"></i></button>
                     <button type="button" class="ica--companion-action" data-action="edit" title="${editNoteLabel}" aria-label="${editNoteLabel}"><i class="fa-solid fa-pen-to-square"></i></button>

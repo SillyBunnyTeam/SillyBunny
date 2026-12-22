@@ -182,6 +182,62 @@ describe('searchable picker', () => {
         expect(list.querySelectorAll('[role="option"]')).toHaveLength(3);
     });
 
+    test('a query lists the items whose label matches before those that match only through their subtitle, each part in item order', () => {
+        const { input, list, onSelect } = makePicker({ items: [
+            { value: 'a', label: 'Alpha', subtitle: 'The navigator' },
+            { value: 'b', label: 'Beta', subtitle: 'Navigator two' },
+            { value: 'c', label: 'Navigator Gamma' },
+            { value: 'd', label: 'Delta' },
+            { value: 'e', label: 'Epsilon navigator', subtitle: 'Navigator too' },
+        ] });
+        const labels = () => [...list.querySelectorAll('[role="option"]')].map(option => option.querySelector('.sb-picker__label').textContent);
+        expect(labels()).toEqual(['Alpha', 'Beta', 'Navigator Gamma', 'Delta', 'Epsilon navigator']);
+
+        filter(input, 'navigator');
+
+        expect(labels()).toEqual(['Navigator Gamma', 'Epsilon navigator', 'Alpha', 'Beta']);
+        expect(input.getAttribute('aria-activedescendant')).toBe(list.querySelector('[role="option"]').id);
+        keydown(input, 'ArrowDown');
+        keydown(input, 'Enter');
+        expect(onSelect.mock.calls[0][0]).toBe('e');
+    });
+
+    test('a picker with groups ranks the matches inside each group and keeps the groups in their order', () => {
+        const { input, list } = makePicker({ items: [
+            { value: 'a', label: 'One', subtitle: 'Kiwi', group: 'Fruit' },
+            { value: 'b', label: 'Kiwi two', group: 'Fruit' },
+            { value: 'c', label: 'Three', subtitle: 'Kiwi', group: 'Birds' },
+            { value: 'd', label: 'Kiwi four', group: 'Birds' },
+        ] });
+
+        filter(input, 'kiwi');
+
+        expect([...list.querySelectorAll('.sb-picker__group-heading')].map(heading => heading.textContent)).toEqual(['Fruit', 'Birds']);
+        expect([...list.querySelectorAll('[role="option"]')].map(option => option.querySelector('.sb-picker__label').textContent))
+            .toEqual(['Kiwi two', 'One', 'Kiwi four', 'Three']);
+    });
+
+    test('a list paged by pageSize shows a late name match in the first batch, with its rows in the keyboard order', () => {
+        const items = Array.from({ length: 60 }, (_, index) => ({ value: `card-${index}`, label: `Card ${index}`, subtitle: 'A wood elf' }));
+        items.push({ value: 'wynn', label: 'Wynn the Elf' });
+        const { input, list } = makePicker({ items, pageSize: 50, searchDelay: 0 });
+        const shown = () => [...list.querySelectorAll('.sb-picker__option:not(.is-hidden):not(.sb-picker__more)')];
+        const labels = () => shown().map(option => option.querySelector('.sb-picker__label').textContent);
+
+        filter(input, 'elf');
+
+        expect(labels()).toEqual(['Wynn the Elf', ...items.slice(0, 49).map(item => item.label)]);
+        expect(input.getAttribute('aria-activedescendant')).toBe(shown()[0].id);
+        keydown(input, 'ArrowDown');
+        expect(input.getAttribute('aria-activedescendant')).toBe(shown()[1].id);
+        list.querySelector('.sb-picker__more').click();
+        expect(labels()).toEqual(['Wynn the Elf', ...items.slice(0, 60).map(item => item.label)]);
+
+        filter(input, '');
+
+        expect(labels()).toEqual(items.slice(0, 50).map(item => item.label));
+    });
+
     test('an empty filter result renders a presentation row and clears active descendant', () => {
         const { input, list, onSelect } = makePicker({ emptyText: 'Nothing found' });
 

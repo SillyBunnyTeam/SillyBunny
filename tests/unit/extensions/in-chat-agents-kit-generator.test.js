@@ -1,6 +1,9 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 import { afterAll, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+
+import { declarationsOf, parseStylesheet } from '../../support/helpers/css-colour.js';
 
 await import('../../../public/lib/jquery-3.5.1.min.js');
 const $ = window.jQuery;
@@ -348,5 +351,19 @@ describe('in-chat-agents kit-generator', () => {
         expect(accepted).toBe('Sharper prompt');
         expect(globalThis.toastr.clear).toHaveBeenCalledTimes(1);
         expect(popupCalls).toHaveLength(2);
+        const comparison = popupCalls[1].content;
+        expect(comparison.hasClass('ica--prompt-preview--compare')).toBe(true);
+        expect(comparison.find('pre').toArray().map(box => [box.getAttribute('role'), box.getAttribute('aria-label'), box.getAttribute('tabindex'), box.textContent])).toEqual([
+            ['region', 'Original', '0', 'Original prompt'],
+            ['region', 'Refined', '0', 'Sharper prompt'],
+        ]);
+    });
+
+    test('each box of the Refine comparison scrolls within a bounded height', () => {
+        const sheet = parseStylesheet(readFileSync(new URL('../../../public/scripts/extensions/in-chat-agents/style.css', import.meta.url), 'utf8'));
+        const rule = declarationsOf([sheet]).filter(item => item.path.length === 0 && item.selectors.includes('.ica--prompt-preview--compare pre'));
+
+        expect(rule.filter(item => item.name === 'max-height').map(item => item.value)).toEqual(['min(40vh, 320px)', 'min(40dvh, 320px)']);
+        expect(rule.find(item => item.name === 'overflow-y')?.value).toBe('auto');
     });
 });

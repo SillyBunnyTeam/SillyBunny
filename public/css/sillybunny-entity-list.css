@@ -159,6 +159,11 @@
     transform: rotate(180deg);
 }
 
+/* An open folder is an expander row, so its chevron takes Accent (DESIGN.md Rows). */
+.sb-folder-row[aria-expanded='true']:not(.is-insensitive) .ds-entity-row__chevron {
+    color: var(--sb-accent);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .sb-folder-row .ds-entity-row__chevron {
         transition: none;

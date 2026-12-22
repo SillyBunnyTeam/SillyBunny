@@ -103,7 +103,8 @@
     -webkit-box-orient: vertical;
 }
 
-.sb-search-result strong {
+.sb-search-result strong,
+.sb-search-result .sb-search-result-subtitle {
     -webkit-line-clamp: 1;
 }
 

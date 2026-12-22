@@ -16,6 +16,9 @@ import {
 import { SB_SUBPAGE_STORE_CLASS } from '../sillybunny-settings-subpage.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { collectEntitySearchEntries, primeWorldInfoSearchCache } from '../sillybunny-search-entities.js';
+import { personaSubtitle } from '../sillybunny-entity-subtitles.js';
+import { characters } from '../../script.js';
+import { buildGroupMemberIndex, getCharacterSubtitle, getGroupSubtitle } from '../sillybunny-library-subtitles.js';
 
 // Row subtitles and section meta lines describe a setting rather than name it: they stay searchable,
 // but folding them into `textContent` would turn every label into "NameDescription". Placeholder copy is
@@ -375,8 +378,8 @@ export function createUniversalSearchController({
         if (!['sampling', 'prompting', 'editor'].includes(tabState.id)) return true;
         if (!(entry.element instanceof HTMLElement) || !tabState.searchRoot.contains(entry.element)) return false;
         for (let element = entry.element; element && element !== tabState.searchRoot; element = element.parentElement) {
-            // Collapsed sampler help and closed expanders are searchable; their provider/card ancestors still gate availability.
-            if (element.matches('.sb-sampling-help[hidden], .ds-row-expander-content[hidden]')) continue;
+            // Closed expanders are searchable; their provider/card ancestors still gate availability.
+            if (element.matches('.ds-row-expander-content[hidden]')) continue;
             if (element.hidden || getComputedStyle(element).display === 'none') return false;
         }
         return true;
@@ -614,6 +617,7 @@ export function createUniversalSearchController({
 
         const totalMatches = matches.length;
         const perGroupLimit = expandedAll ? Infinity : SB_UNIVERSAL_SEARCH_GROUP_LIMIT;
+        const groupMemberIndex = buildGroupMemberIndex(characters);
         // Rows are addressed by position, not by the element: a debounced re-render can replace a row
         // between the pointerdown and the click, and a handler bound to the dead node would do nothing.
         const rows = [];
@@ -659,9 +663,14 @@ export function createUniversalSearchController({
                     ? `Jump straight to this item in ${match.tabLabel}.`
                     : match.displayText;
 
-                button.appendChild(createElement('strong', { text: match.description !== undefined ? match.displayText : sectionDisplay }));
+                const subtitle = match.entity
+                    ? (match.tabId === 'groups' ? getGroupSubtitle(match.entity, groupMemberIndex) : getCharacterSubtitle(match.entity))
+                    : personaSubtitle(match.personaDescriptor);
+                button.appendChild(createElement('strong', { text: (subtitle || match.description !== undefined) ? match.displayText : sectionDisplay }));
 
-                if (match.description !== undefined || sectionDisplay !== match.displayText) {
+                if (subtitle) {
+                    button.appendChild(createElement('span', { className: 'sb-search-result-subtitle', text: subtitle }));
+                } else if (match.description !== undefined || sectionDisplay !== match.displayText) {
                     button.appendChild(createElement('span', { text: match.description ?? detailText }));
                 }
 

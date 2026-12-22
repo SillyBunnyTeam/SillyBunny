@@ -5,7 +5,7 @@ import { createCollectionList } from './collection-list.js';
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-manage.css?v=5337621a90', id: 'deferred-manage-css' },
 ];
 

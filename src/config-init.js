@@ -263,8 +263,11 @@ export function addMissingConfigValues(configPath) {
             console.log('Preserving hostWhitelist.enabled=false for existing config.yaml.');
         }
 
-        // Use lodash's defaultsDeep function to recursively apply default properties
-        config = _.defaultsDeep(config, defaultConfig);
+        // SillyBunny: a list that the config has is the user's, whatever its length. Upstream uses defaultsDeep(), which merges lists
+        // by position, so a shortened `whitelist` gets the home network ranges of the default list back.
+        // With `undefined`, mergeWith() merges two sections and gives a missing key its default.
+        config = _.mergeWith(config, defaultConfig, (value, defaultValue) =>
+            _.isPlainObject(value) && _.isPlainObject(defaultValue) ? undefined : value);
 
         // Get all keys from the updated config
         const updatedKeys = getAllKeys(config);
