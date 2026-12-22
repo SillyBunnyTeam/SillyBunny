@@ -55,6 +55,7 @@ import { getSortableDelay, onlyUnique, arraysEqual, isObject } from './utils.js'
 import { createSettingsDrawer } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
 import { createFailedResponseError, extractProviderMessage, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
+import { deferStatusCheck } from './sillybunny-connection-state.js'; // SillyBunny: a connection profile holds status checks until its server URL and key are set.
 
 export const textgen_types = {
     OOBA: 'ooba',
@@ -768,9 +769,11 @@ function sortAphroditeItemsByOrder(orderArray) {
 }
 
 export async function getStatusTextgen() {
+    if (deferStatusCheck()) return; // SillyBunny: no check starts between the server URL and the key of a connection profile.
     const url = '/api/backends/text-completions/status';
 
     const endpoint = getTextGenServer();
+    const { signal } = abortStatusCheck; // SillyBunny: tells a canceled check from the one that replaced it.
 
     if (!endpoint) {
         console.warn('No endpoint for status check');
@@ -798,6 +801,7 @@ export async function getStatusTextgen() {
         });
 
         const data = await response.json();
+        if (signal.aborted) return; // SillyBunny: the answer of a canceled check describes the old server.
 
         if (textgenerationwebui_settings.type === textgen_types.MANCER) {
             loadMancerModels(data?.data);
@@ -926,6 +930,7 @@ export async function getStatusTextgen() {
         setOnlineStatus('no_connection');
     }
 
+    if (signal.aborted) return; // SillyBunny: the check that replaced this one ends the loading state.
     return resultCheckStatus();
 }
 
@@ -1213,6 +1218,7 @@ export function initTextGenSettings() {
     });
 
     $('#api_button_textgenerationwebui').on('click', async function (e) {
+        if (deferStatusCheck()) return; // SillyBunny: a held Connect starts no loading state and saves no typed key.
         const keys = [
             { id: 'api_key_mancer', secret: SECRET_KEYS.MANCER },
             { id: 'api_key_vllm', secret: SECRET_KEYS.VLLM },

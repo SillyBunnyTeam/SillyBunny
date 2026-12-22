@@ -539,6 +539,9 @@ export async function rotateSecret(key, id) {
 
         if (response.ok) {
             await readSecretState();
+            // SillyBunny: a key that is typed but not saved belongs to the old connection. The reconnect would save it and make it active
+            // in place of the chosen key.
+            $(INPUT_MAP[key]).val('').trigger('input');
             // Force reconnection to the API with the new key
             $('#main_api').trigger('change');
             await eventSource.emit(event_types.SECRET_ROTATED, key);
