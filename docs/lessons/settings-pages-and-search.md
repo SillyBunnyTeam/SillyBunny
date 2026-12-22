@@ -55,3 +55,9 @@
 - **Rule:** When a drawer is flattened, its header loses the marks that the keyboard and accessibility passes give a toggle: `interactable`, `tabindex`, `role` and `aria-expanded` (`flattenSettingsDrawer()`).
 - **Why:** Those passes mark the toggle when it is added, and whether they run before or after the flattening depends on when the drawer was built. A heading that kept the marks is a Tab stop and a button that does nothing, on some loads only.
 - **Guard:** `tests/unit/settings/sillybunny-settings-content.test.js` (`the heading of a flattened drawer is no control…`)
+
+## Focus into a page that has just opened
+
+- **Rule:** To focus a control of a settings page that a control of another page opened, walk its focusable controls and take the first that `isVisibleFocusTarget()` accepts and `shouldSkipAutoFocus()` does not skip; with none, focus the page's sidebar tab (`focusFirstControlOf()` in `sillybunny-tabs.js`).
+- **Why:** The first match can be hidden, or its page still being built, and the focus then falls to the document, where Escape misses the settings page.
+- **Guard:** `tests/unit/settings/settings-page-switch-focus.test.js`, `tests/e2e/connections/sillybunny-backend-settings.e2e.js` (`Edit Prompts moves focus into the Prompt Editor…`)
