@@ -13,7 +13,39 @@ jest.unstable_mockModule('../../../public/script.js', () => ({
 jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => String.raw({ raw: strings }, ...values),
 }));
+jest.unstable_mockModule('../../../public/scripts/sillybunny-character-list-state.js', () => ({
+    buildGroupMemberIndex: () => ({}), resolveGroupRowData: () => ({}),
+}));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-window-styles.js', () => ({ ensureWindowStyles: jest.fn(async () => {}) }));
+const releaseRowIds = jest.fn();
+jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/rows.js', () => ({
+    createRow: ({ label, subtitle, field, prefix, suffix, onActivate }) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'ds-row';
+        row.dataset.sbEditorField = field;
+        row.addEventListener('click', onActivate);
+        if (prefix) row.append(prefix);
+        const title = document.createElement('span');
+        title.className = 'ds-row-label';
+        title.textContent = label;
+        row.append(title);
+        if (subtitle) {
+            const caption = document.createElement('span');
+            caption.className = 'ds-row-subtitle';
+            caption.textContent = subtitle;
+            row.append(caption);
+        }
+        if (suffix) row.append(suffix);
+        return { row, setVisible: visible => { row.hidden = !visible; } };
+    },
+    createPrefGroup: () => {
+        const section = document.createElement('section');
+        section.className = 'sb-editor-section';
+        return { section, append: (...rows) => section.append(...rows.map(row => row.row ?? row)) };
+    },
+    releaseRowIds,
+}));
 const openDialog = jest.fn();
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/dialog.js', () => ({ openDialog }));
 const { openAssistantPickerWindow } = await import('../../../public/scripts/sillybunny-home/assistant-picker.js');
@@ -68,6 +100,14 @@ afterEach(async () => {
 });
 
 describe('the picker window', () => {
+    test('closing releases the row ID reservations in the picker', async () => {
+        const { frame, promise } = await open();
+        const section = frame.body.querySelector('.sb-editor-section');
+        await frame.close('close');
+        await promise;
+        expect(releaseRowIds).toHaveBeenCalledWith(section);
+    });
+
     test('shows and filters by the subtitle of a card with the same name as another', async () => {
         const { frame } = await open({ getEntries: () => [ENTRIES[0], { avatar: 'pilot.png', name: 'Alice' }] });
         frame.options.search.onChange('pilot');

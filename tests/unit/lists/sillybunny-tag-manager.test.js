@@ -26,6 +26,10 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
     translate: text => text,
 }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-list-state.js', () => ({
+    buildGroupMemberIndex: characters => ({ findMember: token => characters.find(character => character.avatar === token || character.name === token), findByAvatar: avatar => characters.find(character => character.avatar === avatar) }),
+    resolveGroupRowData: group => ({ memberNamesText: group.names ?? '' }),
+}));
 const { createTagManager, parseTagName, countLiveTagEntities, updateTagColors, loadTagManagerStyles, loadTagManagerModules, openTagManager, refreshTagManager } = await import('../../../public/scripts/sillybunny-tag-manager.js');
 const settle = async () => { for (let index = 0; index < 15; index++) await Promise.resolve(); };
 let manager;

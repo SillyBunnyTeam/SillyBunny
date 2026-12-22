@@ -50,6 +50,10 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     getThumbnailUrlForViewport: (type, file) => `/viewport/${type}/${file}`,
 }));
 await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({ groups: [{ id: 'crew', name: 'Crew', names: 'Alice, Bob' }] }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-list-state.js', () => ({
+    buildGroupMemberIndex: characters => ({ findMember: token => characters.find(character => character.avatar === token || character.name === token), findByAvatar: avatar => characters.find(character => character.avatar === avatar) }),
+    resolveGroupRowData: group => ({ memberNamesText: group.names ?? '' }),
+}));
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: {
     personas: { 'a.png': 'Ikari', 'b.png': 'Ikari', 'c.png': 'Ikari', 'd.png': 'Ikari' },
     persona_descriptions: {

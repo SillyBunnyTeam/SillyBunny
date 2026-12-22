@@ -10,6 +10,12 @@ describe('entity subtitles', () => {
         expect(personaSubtitle()).toBe('');
     });
 
+    test('restored personas with non-string fields still have text subtitles', () => {
+        expect(personaSubtitle({ description: ['Pilot\nMore'] })).toBe('Pilot');
+        expect(personaSubtitle({ title: 42, description: 'Pilot' })).toBe('42');
+        expect(personaSubtitle({ title: null, description: null })).toBe('');
+    });
+
     test('character subtitles use the configured auxiliary field and preview the creator notes with only name macros expanded', () => {
         const row = { name: 'Alice', characterVersion: 'v2', auxFieldValue: 'By Bob', creatorNotes: '{{char}} and <USER> {{random}}' };
         expect(characterSubtitle(row, 'Sam')).toBe('By Bob · Alice and Sam {{random}}');

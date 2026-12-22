@@ -3,7 +3,7 @@ import { characters } from '../../script.js';
 import { getCharacterSubtitle } from '../sillybunny-library-subtitles.js';
 import { openDialog } from '../sillybunny-editor/dialog.js';
 import { createLazyImage } from '../sillybunny-editor/lazy-image.js';
-import { createRow, createPrefGroup } from '../sillybunny-editor/rows.js';
+import { createRow, createPrefGroup, releaseRowIds } from '../sillybunny-editor/rows.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { ensureWindowStyles } from '../sillybunny-window-styles.js';
 
@@ -167,6 +167,7 @@ export async function openAssistantPickerWindow({ getEntries, getThumbnailUrl, c
         } : undefined,
         content: body => body.append(group.section, noResults.element, emptyLibrary.element),
     });
+    dialog.closed.then(() => releaseRowIds(group.section));
     scheduleNextChunk();
 
     const closed = dialog.closed.then(async ({ response }) => {

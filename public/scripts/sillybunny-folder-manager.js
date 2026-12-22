@@ -104,12 +104,15 @@ function countLabel(count, scope) {
  */
 export async function loadDefaultAdapter(scope) {
     if (scope === 'groups') {
-        const [groups, { getGroupSubtitle }] = await Promise.all([import('./group-chats.js'), import('./sillybunny-library-subtitles.js')]);
+        const [groups, { getGroupSubtitle, buildGroupMemberIndex }] = await Promise.all([
+            import('./group-chats.js'), import('./sillybunny-library-subtitles.js'),
+        ]);
         return {
             getItems: () => groups.groups ?? [],
             getKey: group => String(group.id),
             getName: group => String(group.name ?? group.id ?? ''),
-            getSubtitle: getGroupSubtitle,
+            getSubtitle: (group, memberIndex) => getGroupSubtitle(group, memberIndex),
+            getSubtitleIndex: buildGroupMemberIndex,
             getAvatar: group => groups.getGroupAvatarElement?.(group) ?? null,
         };
     }
@@ -236,10 +239,10 @@ export function createFolderManager(scope, adapter) {
         return [...source].filter(item => item && typeof adapter?.getKey?.(item) === 'string');
     }
 
-    function itemRow(item) {
+    function itemRow(item, memberIndex) {
         const key = String(adapter.getKey(item));
         const name = String(adapter.getName(item) ?? key);
-        const subtitle = adapter.getSubtitle?.(item);
+        const subtitle = adapter.getSubtitle?.(item, memberIndex);
         const avatar = adapter.getAvatar?.(item) ?? null;
         // A member may be in several folders (a background); Remove takes it out of this one only.
         const remove = rowButton(t`Remove`, 'minus', () => {
@@ -446,13 +449,15 @@ export function createFolderManager(scope, adapter) {
     }
 
     function renderMemberList(folder) {
-        const itemMap = new Map(currentItems().map(item => [String(adapter.getKey(item)), item]));
+        const items = currentItems();
+        const memberIndex = adapter.getSubtitleIndex?.(items) ?? null;
+        const itemMap = new Map(items.map(item => [String(adapter.getKey(item)), item]));
         const fragment = document.createDocumentFragment();
         let rowCount = 0;
         for (const key of store.getFolderMembers(scope, folder.id)) {
             const item = itemMap.get(key);
             if (!item) continue;
-            fragment.append(itemRow(item));
+            fragment.append(itemRow(item, memberIndex));
             rowCount += 1;
         }
         if (!rowCount) {
@@ -494,9 +499,11 @@ export function createFolderManager(scope, adapter) {
 
     function addMember(folder) {
         const assigned = new Set(store.getFolderMembers(scope, folder.id));
-        const items = currentItems().map(item => {
+        const source = currentItems();
+        const memberIndex = adapter.getSubtitleIndex?.(source) ?? null;
+        const items = source.map(item => {
             const key = String(adapter.getKey(item));
-            const subtitle = [assigned.has(key) && t`In this folder`, adapter.getSubtitle?.(item)].filter(Boolean).join(' · ');
+            const subtitle = [assigned.has(key) && t`In this folder`, adapter.getSubtitle?.(item, memberIndex)].filter(Boolean).join(' · ');
             return { value: key, label: String(adapter.getName(item) ?? key), subtitle };
         });
         openPicker({

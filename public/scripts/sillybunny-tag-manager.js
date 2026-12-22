@@ -383,6 +383,7 @@ export function createTagManager(adapter) {
 
     function tagItems(tag, assigned) {
         const state = getState();
+        const memberIndex = subtitles.buildGroupMemberIndex(state.characters);
         const keySet = new Set(Object.entries(state.tagMap).filter(([, ids]) => Array.isArray(ids) && ids.includes(tag.id)).map(([key]) => key));
         return [
             ...state.characters.filter(character => keySet.has(String(character.avatar)) === assigned).map(character => ({
@@ -391,7 +392,7 @@ export function createTagManager(adapter) {
             })),
             ...state.groups.filter(group => keySet.has(String(group.id)) === assigned).map(group => ({
                 value: String(group.id), label: String(group.name ?? group.id),
-                subtitle: subtitles.getGroupSubtitle(group), avatar: assigned ? adapter.getGroupAvatar?.(group) : null,
+                subtitle: subtitles.getGroupSubtitle(group, memberIndex), avatar: assigned ? adapter.getGroupAvatar?.(group) : null,
             })),
         ];
     }

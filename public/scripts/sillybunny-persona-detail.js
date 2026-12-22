@@ -527,10 +527,11 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
                 if (hint) {
                     hint.hidden = Boolean(detail);
                     if (!hint.parentNode) view.slots.text.append(hint);
-                } else if (view.slots.subtitle) {
-                    view.slots.subtitle.id ||= `${instanceId}-connection-${++nextConnectionId}`;
-                    row.setAttribute('aria-describedby', view.slots.subtitle.id);
-                } else row.removeAttribute('aria-describedby');
+                }
+                if (view.slots.subtitle) view.slots.subtitle.id ||= `${instanceId}-connection-${++nextConnectionId}`;
+                const descriptions = (detail ? [view.slots.subtitle, hint] : [hint]).filter(Boolean).map(node => node.id);
+                if (descriptions.length) row.setAttribute('aria-describedby', descriptions.join(' '));
+                else row.removeAttribute('aria-describedby');
                 row.setAttribute('aria-disabled', String(disabled));
                 row.tabIndex = disabled ? -1 : 0;
             },

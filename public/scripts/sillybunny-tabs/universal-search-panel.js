@@ -17,7 +17,8 @@ import { SB_SUBPAGE_STORE_CLASS } from '../sillybunny-settings-subpage.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { collectEntitySearchEntries, primeWorldInfoSearchCache } from '../sillybunny-search-entities.js';
 import { personaSubtitle } from '../sillybunny-entity-subtitles.js';
-import { getCharacterSubtitle, getGroupSubtitle } from '../sillybunny-library-subtitles.js';
+import { characters } from '../../script.js';
+import { buildGroupMemberIndex, getCharacterSubtitle, getGroupSubtitle } from '../sillybunny-library-subtitles.js';
 
 // Row subtitles and section meta lines describe a setting rather than name it: they stay searchable,
 // but folding them into `textContent` would turn every label into "NameDescription". Placeholder copy is
@@ -616,6 +617,7 @@ export function createUniversalSearchController({
 
         const totalMatches = matches.length;
         const perGroupLimit = expandedAll ? Infinity : SB_UNIVERSAL_SEARCH_GROUP_LIMIT;
+        const groupMemberIndex = buildGroupMemberIndex(characters);
         // Rows are addressed by position, not by the element: a debounced re-render can replace a row
         // between the pointerdown and the click, and a handler bound to the dead node would do nothing.
         const rows = [];
@@ -662,7 +664,7 @@ export function createUniversalSearchController({
                     : match.displayText;
 
                 const subtitle = match.entity
-                    ? (match.tabId === 'groups' ? getGroupSubtitle(match.entity) : getCharacterSubtitle(match.entity))
+                    ? (match.tabId === 'groups' ? getGroupSubtitle(match.entity, groupMemberIndex) : getCharacterSubtitle(match.entity))
                     : personaSubtitle(match.personaDescriptor);
                 button.appendChild(createElement('strong', { text: (subtitle || match.description !== undefined) ? match.displayText : sectionDisplay }));
 

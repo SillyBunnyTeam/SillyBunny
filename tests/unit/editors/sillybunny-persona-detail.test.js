@@ -20,6 +20,10 @@ await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => (
     groups: [{ id: 'group-1', name: 'Test group' }],
     getGroupAvatar: () => [Object.assign(document.createElement('img'), { src: '/group.png', alt: '' })],
 }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-list-state.js', () => ({
+    buildGroupMemberIndex: characters => ({ findMember: token => characters.find(character => character.avatar === token || character.name === token), findByAvatar: avatar => characters.find(character => character.avatar === avatar) }),
+    resolveGroupRowData: group => ({ memberNamesText: group.members?.join(', ') ?? '' }),
+}));
 await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({ getCurrentUserHandle: () => 'test-user' }));
 const countTokens = jest.fn(async () => 12);
 await jest.unstable_mockModule('../../../public/scripts/tokenizers.js', () => ({ getTokenCountAsync: countTokens }));
@@ -161,15 +165,15 @@ test('a character connection keeps its chat-switch description as its library su
         state.persona_descriptions['first.png'].connections = [{ type: 'character', id: card.avatar }];
         const { host, controller } = mount();
         const row = host.querySelector('[data-sb-editor-field="connection"]');
-        const description = () => document.getElementById(row.getAttribute('aria-describedby'));
         const hint = 'Opens the character and its chat';
         for (const notes of ['', 'Navigator', '']) {
             card.creatorNotes = notes;
             controller.refresh('states');
             expect(row.querySelector('.ds-entity-row__subtitle').textContent).toBe(notes || hint);
-            expect(description().textContent).toBe(hint);
-            expect(description().hidden).toBe(Boolean(notes));
-            expect(row.contains(description())).toBe(true);
+            const descriptions = row.getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id));
+            expect(descriptions.map(node => node.textContent)).toEqual(notes ? [notes, hint] : [hint]);
+            expect(descriptions.at(-1).hidden).toBe(Boolean(notes));
+            expect(descriptions.every(node => row.contains(node))).toBe(true);
         }
     } finally {
         characters.pop();

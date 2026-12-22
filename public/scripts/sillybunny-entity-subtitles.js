@@ -3,7 +3,8 @@ import { substituteNameMacros } from './sillybunny-name-macros.js';
 export const SUBTITLE_NOTES_PREVIEW_LIMIT = 320;
 
 export function personaSubtitle(descriptor) {
-    return descriptor?.title || descriptor?.description?.split(/\r?\n/, 1)[0] || '';
+    const title = String(descriptor?.title ?? '');
+    return title || String(descriptor?.description ?? '').split(/\r?\n/, 1)[0] || '';
 }
 
 /** The Characters list needs separate spans for the upstream version and notes hooks. */
