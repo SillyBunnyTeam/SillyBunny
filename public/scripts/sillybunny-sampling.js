@@ -405,7 +405,7 @@ function addWireRow(card, wire) {
     }
 
     const badge = element('small', 'sb-capability-forbidden-badge');
-    badge.textContent = '(Omitted: provider restriction)';
+    badge.textContent = t`(Omitted: provider restriction)`;
     badge.hidden = view.reason !== 'capability-forbidden';
     row.querySelector(':scope > .ds-row-suffix')?.prepend(badge);
 
