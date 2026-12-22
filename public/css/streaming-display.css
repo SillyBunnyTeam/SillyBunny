@@ -122,10 +122,6 @@
     background-color: var(--sb-flat-active-bg);
 }
 
-.streaming-display-btn-stop {
-    color: var(--color-danger);
-}
-
 /* Content container - collapsible for minimize */
 .streaming-display-content {
     display: flex;
