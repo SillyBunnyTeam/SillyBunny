@@ -14,16 +14,26 @@ afterEach(() => {
 const answer = body => ({ ok: true, status: 200, json: async () => body, text: async () => '' });
 
 /**
- * Starts script.js with two characters. The chat load of a file that `isSlow` names waits until `release()`.
+ * Starts script.js with two characters. Each chat load of a file that `isSlow` names waits for its own gate:
+ * `releaseLoad(index)` opens the gate of one slow load in the order they started, `release()` opens all of them.
  * @param {object} options
  * @param {(fileName: string) => boolean} options.isSlow
  * @param {(fileName: string) => boolean} [options.fails] The load of these files answers 500 once released.
  */
 async function createRuntime({ isSlow, fails = () => false }) {
-    let release = () => {};
-    const gate = new Promise(resolve => { release = resolve; });
-    let markSlowLoad = () => {};
-    const slowLoadStarted = new Promise(resolve => { markSlowLoad = resolve; });
+    const slowLoads = [];
+    const waitingForLoads = [];
+    const startSlowLoad = () => {
+        const load = {};
+        load.gate = new Promise(resolve => { load.open = resolve; });
+        slowLoads.push(load);
+        for (const waiter of waitingForLoads.filter(item => slowLoads.length >= item.count)) waiter.resolve();
+        return load.gate;
+    };
+    const slowLoadsStarted = count => new Promise(resolve => {
+        if (slowLoads.length >= count) resolve();
+        else waitingForLoads.push({ count, resolve });
+    });
     const saves = [];
     const fetchMock = jest.fn(async (url, init) => {
         const target = String(url);
@@ -35,8 +45,7 @@ async function createRuntime({ isSlow, fails = () => false }) {
         if (target === '/api/chats/get') {
             const fileName = String(body.file_name);
             if (isSlow(fileName)) {
-                markSlowLoad();
-                await gate;
+                await startSlowLoad();
             }
             if (fails(fileName)) {
                 return { ok: false, status: 500, json: async () => ({}), text: async () => '' };
@@ -64,7 +73,14 @@ async function createRuntime({ isSlow, fails = () => false }) {
     runtime.script.setCharacterId(0);
     runtime.script.setCharacterName('Bunny');
     runtime.script.setOnlineStatus('connected');
-    return { ...runtime, release, slowLoadStarted, saves };
+    return {
+        ...runtime,
+        saves,
+        slowLoadStarted: slowLoadsStarted(1),
+        slowLoadsStarted,
+        release: () => slowLoads.forEach(load => load.open()),
+        releaseLoad: index => slowLoads[index].open(),
+    };
 }
 
 describe('a chat open that a newer open overtakes', () => {
@@ -96,9 +112,51 @@ describe('a chat open that a newer open overtakes', () => {
 
         expect(script.characters[1].chat).toBe('fox-O');
         expect(script.getCurrentChatId()).toBe('fox-O');
-        expect(script.characters[0].chat).toBe('chat-O');
         await script.saveChat();
         expect(runtime.saves.map(save => [save.avatar_url, save.file_name])).toEqual([['fox.png', 'fox-O']]);
+    });
+
+    for (const firstAnswer of ['after', 'before']) {
+        test(`the same chat opened twice keeps its name when the first answer comes ${firstAnswer} the second`, async () => {
+            const runtime = await createRuntime({ isSlow: fileName => fileName === 'chat-A' });
+            const { script } = runtime;
+
+            const firstOpen = script.openCharacterChat('chat-A');
+            await runtime.slowLoadsStarted(1);
+            const secondOpen = script.openCharacterChat('chat-A');
+            await runtime.slowLoadsStarted(2);
+            if (firstAnswer === 'after') {
+                runtime.releaseLoad(1);
+                await secondOpen;
+                runtime.releaseLoad(0);
+                await firstOpen;
+            } else {
+                runtime.releaseLoad(0);
+                await firstOpen;
+                runtime.releaseLoad(1);
+                await secondOpen;
+            }
+
+            expect(script.chat.map(message => message.mes)).toEqual(['first of chat-A']);
+            expect(script.getCurrentChatId()).toBe('chat-A');
+            await script.saveChat();
+            expect(runtime.saves.map(save => save.file_name)).toEqual(['chat-A']);
+        });
+    }
+
+    test('selecting the same character again during an open keeps the chat that opens', async () => {
+        const runtime = await createRuntime({ isSlow: fileName => fileName === 'chat-A' });
+        const { script } = runtime;
+
+        const open = script.openCharacterChat('chat-A');
+        await runtime.slowLoadStarted;
+        await expect(script.selectCharacterById(0, { switchMenu: false })).resolves.toBe(true);
+        runtime.release();
+        await open;
+
+        expect(script.getCurrentChatId()).toBe('chat-A');
+        await script.saveChat();
+        expect(runtime.saves.map(save => save.file_name)).toEqual(['chat-A']);
     });
 
     test('a chat that fails to open still gives the character its earlier chat name back', async () => {

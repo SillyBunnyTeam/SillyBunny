@@ -12864,8 +12864,19 @@ export async function unshallowCharacter(characterId) {
     await getOneCharacter(avatar);
 }
 
+// SillyBunny: callers put the earlier chat name back only after a failed open, so a load that a newer one overtook must not
+// look like one.
+/**
+ * Opens the chat that the selected character's card names.
+ * @param {object} [options]
+ * @param {boolean} [options.allowMissingPersisted=false] Opens the named chat as a new chat when its file is missing.
+ * @param {boolean} [options.switchMenu=true] Whether to switch the right menu to the character edit menu.
+ * @returns {Promise<boolean|undefined>} `true` when the chat opened; `false` when the open failed, after
+ * closeChatAfterLoadError() closed the chat; `undefined` when a newer load or selection overtook this one.
+ */
 export async function getChat({ allowMissingPersisted = false, switchMenu = true } = {}) {
-    if (selected_group || this_chid === undefined) return false;
+    // An open that was overtaken before its load started must not make the newer load look out of date.
+    if (selected_group || this_chid === undefined) return;
     const isOutdated = startChatLoad();
     const characterId = this_chid;
     const isStale = () => isOutdated() || selected_group || this_chid !== characterId;
@@ -12875,9 +12886,9 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
     try {
         incrementChatGeneration();
         await unshallowCharacter(characterId);
-        if (isStale()) return false;
+        if (isStale()) return;
         resolvedChat = await resolveCharacterChatForLoad(characterId, { allowCreate: true, allowMissingPersisted });
-        if (isStale()) return false;
+        if (isStale()) return;
 
         const response = await fetch('/api/chats/get', {
             method: 'POST',
@@ -12927,7 +12938,7 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
         // dirty chat is one that gets rewritten to disk for no reason.
         setChatLoading(false);
         await getChatResult({ emitCreated: resolvedChat.created, switchMenu });
-        if (isStale()) return false;
+        if (isStale()) return;
         eventSource.emit(event_types.CHAT_LOADED, { detail: { id: this_chid, character: characters[this_chid] } });
 
         // Focus on the textarea if not already focused on a visible text input
@@ -12945,7 +12956,7 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
         });
         return true;
     } catch (error) {
-        if (isStale()) return false;
+        if (isStale()) return;
         // SillyBunny: a failed strict load must not be replaced with a newly saved greeting, so the chat closes and stays marked as loading.
         return await closeChatAfterLoadError(error);
     }
@@ -13166,9 +13177,9 @@ function getFirstMessage() {
     return message;
 }
 
-// SillyBunny: getChat() is also false for an open that a newer open overtook, and the newer open has written its own chat name by
-// then. So the earlier name comes back only while the card still names the chat that did not open, and the chat field changes only
-// while no other character is selected.
+// SillyBunny: callers run this only when getChat() is false, which means a failed open. As a second guard, the earlier name comes
+// back only while the card still names the chat that did not open, and the chat field changes only while no other character is
+// selected.
 function restoreChatNameAfterFailedOpen(characterId, openedChatName, previousChatName) {
     if (characters[characterId]?.chat !== openedChatName) return;
     characters[characterId].chat = previousChatName;
@@ -13193,11 +13204,12 @@ export async function openCharacterChat(file_name) {
     characters[characterId].chat = file_name;
     chat_metadata = {};
     $('#selected_chat_pole').val(file_name);
-    if (!await getChat()) {
+    const opened = await getChat();
+    if (opened === false) {
         restoreChatNameAfterFailedOpen(characterId, file_name, previousChatName);
         return;
     }
-    if (isOutdated()) return;
+    if (!opened || isOutdated()) return;
     // SillyBunny: reopening the chat that is already recorded has nothing to persist.
     if (file_name !== previousChatName) {
         await updateRemoteChatName(characterId, file_name);
@@ -18171,11 +18183,12 @@ export async function doNewChat({ deleteCurrentChat = false } = {}) {
         const previousChatName = characters[characterId].chat;
         characters[characterId].chat = newChatName;
         $('#selected_chat_pole').val(newChatName);
-        if (!await getChat({ allowMissingPersisted: true })) {
+        const opened = await getChat({ allowMissingPersisted: true });
+        if (opened === false) {
             restoreChatNameAfterFailedOpen(characterId, newChatName, previousChatName);
             return;
         }
-        if (isOpenOutdated()) return;
+        if (!opened || isOpenOutdated()) return;
         await updateRemoteChatName(characterId, newChatName);
         if (deleteCurrentChat) await delChat(chat_file_for_del + '.jsonl');
     }

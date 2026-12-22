@@ -479,7 +479,6 @@
             "52158e4c89d0": "await refreshCharacterAvatar(avatarKey);",
             "a83387ba1c43": "this_avatar = getThumbnailUrlForViewport('avatar', entity.item.avatar)",
             "b277e4d162b8": "avatarTemplate.find('img').attr({",
-            "eb5872e221bb": "export async function getChat({ allowMissingPersisted = false, switchM",
             "3f08ea427cd1": "if (!apiObj.apiConnector.closest('.sb-connections-provider').length) {",
             "7e015c7c1326": "// Load Custom OpenAI-compatible endpoint profiles",
             "b35a0d042f84": "settings.main_api = 'openai';",
