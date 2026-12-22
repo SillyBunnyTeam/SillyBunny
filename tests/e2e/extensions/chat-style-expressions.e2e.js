@@ -180,6 +180,7 @@ test.describe('message text size in the Moonlit chat styles', () => {
 
             test('follows the user text size and preserves a custom message size', async ({ page }) => {
                 await openChat(page, { chatDisplay: STYLES[0].value });
+                let customCss = await page.addStyleTag({ content: ':root { --messageTextFontSize: 15px; }' });
 
                 const messageText = page.locator('#chat .mes_text p').first();
                 const readFontSize = () => messageText.evaluate(element => getComputedStyle(element).fontSize);
@@ -197,16 +198,19 @@ test.describe('message text size in the Moonlit chat styles', () => {
                     }, bodyClass);
 
                     const lineHeights = [];
-                    for (const size of ['20px', '26px']) {
-                        await page.evaluate(fontSize => {
-                            document.documentElement.style.setProperty('--mainFontSize', fontSize);
-                            document.documentElement.style.setProperty('--messageTextFontSize', '15px');
-                        }, size);
+                    for (const [scale, size] of [['0.5', '7.5px'], ['1.5', '22.5px']]) {
+                        await page.evaluate(fontScale => {
+                            const control = document.querySelector('#font_scale');
+                            control.value = fontScale;
+                            control.dispatchEvent(new Event('input', { bubbles: true }));
+                            control.dispatchEvent(new Event('mouseup', { bubbles: true }));
+                        }, scale);
                         await expect.poll(readFontSize).toBe('15px');
                         await shotForTextSize(page, style, viewport, size, 'before');
 
-                        await page.evaluate(() => document.documentElement.style.removeProperty('--messageTextFontSize'));
+                        await customCss.evaluate(style => style.remove());
                         await expect.poll(readFontSize).toBe(size);
+                        customCss = await page.addStyleTag({ content: ':root { --messageTextFontSize: 15px; }' });
                         const lineHeight = await readLineHeight();
                         lineHeights.push(lineHeight);
                         await shotForTextSize(page, style, viewport, size, 'after');
