@@ -304,6 +304,7 @@ async function loadPresetManager() {
     await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({
         getChatCompletionPreset: () => ({}),
         getPresetApplicationPromise: () => Promise.resolve(),
+        isCustomConnectionTransition: () => false,
         oai_settings: {},
         openai_setting_names: { 'Preset 0': 0, 'Preset 1': 1, 'Preset 2': 2, 'Preset 3': 3, 'Preset 4': 4, 'Preset 5': 5 },
         openai_settings: Array.from({ length: 6 }, () => ({})),

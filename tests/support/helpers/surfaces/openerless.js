@@ -37,7 +37,7 @@ export const OPENERLESS = Object.freeze(Object.fromEntries([
         'dialog.dialog.connection-profile-create',
         'dialog.dialog.connection-profile-edit', 'dialog.dialog.connection-profile-folders', 'dialog.dialog.connection-profile-view',
         'dialog.dialog.custom-css-assistant', 'dialog.dialog.embedded-lorebook-import', 'dialog.dialog.lorebook-persona', 'dialog.dialog.lorebook-sorting',
-        'dialog.dialog.message-screenshot', 'dialog.dialog.persona-create', 'dialog.dialog.tts-voices', 'dialog.window.api-key-manager', 'dialog.window.assets-browser',
+        'dialog.dialog.message-screenshot', 'dialog.dialog.persona-create', 'dialog.window.tts-voices', 'dialog.window.api-key-manager', 'dialog.window.assets-browser',
         'dialog.window.comfy-workflow-editor', 'dialog.window.custom-endpoint-parameters', 'dialog.window.data-bank', 'dialog.window.data-bank~attachment-edit',
         'dialog.window.data-maid', 'dialog.window.debug-menu', 'dialog.window.debugger-report', 'dialog.window.maximized-editor', 'dialog.window.prompt-inspector',
         'dialog.window.regex-debugger', 'dialog.window.regex-editor', 'dialog.window.sampler-select', 'dialog.window.secrets-view', 'dialog.window.token-counter',

@@ -119,6 +119,7 @@
 
 .swipe_picker_popup .popup-controls input.text_pole:is(:focus, :focus-visible) {
     border-color: var(--sb-composer-focus-border);
+    outline: none;
     box-shadow: var(--sb-composer-focus-ring);
 }
 

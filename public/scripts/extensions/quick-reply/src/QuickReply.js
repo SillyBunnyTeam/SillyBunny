@@ -439,10 +439,9 @@ export class QuickReply {
         // SillyBunny: reuse cached qrEditor.html text instead of refetching on every modal open.
         const templateHtml = await loadQrEditorTemplateHtml();
         if (templateHtml !== null) {
-            this.template = document.createRange().createContextualFragment(templateHtml).querySelector('#qr--modalEditor');
             /**@type {HTMLElement} */
             // @ts-ignore
-            const dom = this.template.cloneNode(true);
+            const dom = document.createRange().createContextualFragment(templateHtml).querySelector('#qr--modalEditor');
             this.editorDom = dom;
             // SillyBunny: live edits use the Window header Close; nested pickers use its page stack.
             const editor = adaptQuickReplyEditor(dom);
@@ -1190,14 +1189,6 @@ export class QuickReply {
             const inputMirror = dom.querySelector('#qr--modal-send_textarea');
             // @ts-ignore
             inputMirror.value = inputOg.value;
-            const inputOgMo = new MutationObserver(muts => {
-                if (muts.find(it => [...it.removedNodes].includes(inputMirror) || [...it.removedNodes].find(n => n.contains(inputMirror)))) {
-                    inputOg.removeEventListener('input', inputOgListener);
-                    // SillyBunny: disconnect body MutationObserver once the modal input mirror is detached.
-                    inputOgMo.disconnect();
-                }
-            });
-            inputOgMo.observe(document.body, { childList: true });
             const inputOgListener = () => {
                 // @ts-ignore
                 inputMirror.value = inputOg.value;
@@ -1276,23 +1267,32 @@ export class QuickReply {
                     cancelAnimationFrame(syntaxFrameId);
                     syntaxFrameId = 0;
                 }
-                inputOgMo.disconnect();
                 inputOg?.removeEventListener('input', inputOgListener);
-                this.cloneObserver?.disconnect();
-                this.cloneObserver = null;
-                this.clone?.remove();
-                this.clone = null;
                 window.removeEventListener('resize', resizeListener);
-                this.getEditorPopupElement()?.classList.remove(
-                    'sb-qr-modal-editor-popup',
-                    'sb-qr-modal-editor-executing',
-                    'sb-qr-modal-editor-minimized',
-                );
-                this._scheduleEditorSyntaxUpdate = null;
-                this.editorDom = null;
-                this.editorMessage = null;
-                this.editorSyntax = null;
-                this.editorPopup = null;
+                ac?.dispose();
+                if (this.editorDom === dom) {
+                    this.getEditorPopupElement()?.classList.remove(
+                        'sb-qr-modal-editor-popup',
+                        'sb-qr-modal-editor-executing',
+                        'sb-qr-modal-editor-minimized',
+                    );
+                    this.clone?.remove();
+                    this.clone = null;
+                    this.editorDom = null;
+                    this.editorPopup = null;
+                    this.editorMessage = null;
+                    this.editorMessageLabel = null;
+                    this.editorSyntax = null;
+                    this.editorDebugState = null;
+                    this.editorExecuteBtn = null;
+                    this.editorExecuteBtnPause = null;
+                    this.editorExecuteBtnStop = null;
+                    this.editorExecuteProgress = null;
+                    this.editorExecuteErrors = null;
+                    this.editorExecuteResult = null;
+                    // SillyBunny: a newer editor owns its own pending syntax update.
+                    this._scheduleEditorSyntaxUpdate = null;
+                }
             }
         } else {
             warn('failed to fetch qrEditor template');
@@ -1309,20 +1309,6 @@ export class QuickReply {
             }
             this.clone.style.position = 'fixed';
             this.clone.style.visibility = 'hidden';
-            // SillyBunny: store and disconnect the clone cleanup MutationObserver so it cannot leak on document.body.
-            const mo = new MutationObserver(muts => {
-                if (muts.find(it => [...it.removedNodes].includes(this.editorMessage) || [...it.removedNodes].find(n => n.contains(this.editorMessage)))) {
-                    this.clone?.remove();
-                    this.clone = null;
-                    mo.disconnect();
-                    if (this.cloneObserver === mo) {
-                        this.cloneObserver = null;
-                    }
-                }
-            });
-            this.cloneObserver?.disconnect();
-            this.cloneObserver = mo;
-            mo.observe(document.body, { childList: true });
         }
         document.body.append(this.clone);
         this.clone.style.width = `${inputRect.width}px`;

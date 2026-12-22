@@ -23,6 +23,7 @@ const noopAsync = async () => {};
 await jest.unstable_mockModule(resolvePublic('lib.js'), () => ({
     Fuse: class {},
     DOMPurify: { sanitize: value => value },
+    sha256: value => String(value),
 }));
 await jest.unstable_mockModule(resolvePublic('script.js'), () => ({
     Generate: noopAsync,
@@ -72,6 +73,7 @@ await jest.unstable_mockModule(resolvePublic('script.js'), () => ({
     renameChat: noopAsync,
     resultCheckStatus: noop,
     saveChatConditional: noopAsync,
+    setChatSavesPaused: noop,
     saveSettings: noopAsync,
     saveSettingsDebounced: noop,
     selectCharacterById: noopAsync,
@@ -215,11 +217,14 @@ await jest.unstable_mockModule(resolvePublic('scripts/utils.js'), () => ({
 }));
 await jest.unstable_mockModule(resolvePublic('scripts/openai.js'), () => ({
     chat_completion_sources: chatCompletionSources,
+    getAdditionalParameters: () => '',
+    isCustomConnectionTransition: () => false,
     MINIMAX_ENDPOINT: '',
     oai_settings: { chat_completion_source: chatCompletionSources.KOBOLDCPP },
     POLLINATIONS_ENDPOINT: '',
     promptManager: null,
     SILICONFLOW_ENDPOINT: '',
+    setAdditionalParameters: noop,
     ZAI_ENDPOINT: '',
 }));
 await jest.unstable_mockModule(resolvePublic('scripts/RossAscends-mods.js'), () => ({ getMessageTimeStamp: () => '', isMobile: () => false }));

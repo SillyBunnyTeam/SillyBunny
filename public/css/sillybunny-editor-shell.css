@@ -404,7 +404,7 @@ body.reduced-motion .sb-list-editor__divider::before {
 }
 
 .ds-row.ds-button-row.is-destructive {
-    color: var(--sb-color-danger);
+    color: var(--sb-color-danger-text);
 }
 
 :is(.ds-row, .ds-row-expander).is-insensitive {
@@ -1590,7 +1590,7 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
 
 .sb-selection-action.is-danger,
 [data-selection-mode='true'] .sb-selection-action-bar button.menu_button.sb-selection-action.is-danger:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
-    color: var(--sb-color-danger);
+    color: var(--sb-color-danger-text);
 }
 
 [data-selection-mode='true'] button.menu_button.sb-selection-action:disabled {
@@ -1810,7 +1810,7 @@ body.reduced-motion [data-selection-mode='true'] button.menu_button.sb-selection
 /* An error keeps the Destructive colour on the border at rest and takes it into the focus ring, as an entry row does. */
 .ds-row-textarea > .ds-row-textarea__input[aria-invalid='true'] {
     --sb-entry-focus-border: var(--sb-color-danger);
-    --sb-entry-focus-ring: inset 0 0 0 1px var(--sb-color-danger);
+    --sb-entry-focus-ring: 1px solid var(--sb-entry-focus-border);
     border-color: var(--sb-color-danger);
 }
 

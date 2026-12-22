@@ -73,3 +73,9 @@
 - **Rule:** Every rule that sets the line height of Body text reads `var(--sb-line-body)`; it does not write the number. Monospace and log text keeps its own value (`.sb-server-config-editor`, `.ica-transform-diff`, `.pf--retrieval-log-output, .pf--diagnostics-output`).
 - **Why:** A literal drifts from the Body value when the token changes.
 - **Guard:** partial: `tests/unit/settings/body-line-height-token.test.js` fails on a rule that writes 1.55; another literal, such as 1.4, passes.
+
+## A theme's focus shadow on a standalone field
+
+- **Rule:** Standalone fields use the shared `--sb-entry-focus-ring` outline with `outline-offset: -2px` and `box-shadow: none`. The outline adds `1px` inside the `1px` focus border. When a wrapper draws the ring, reset the input's outline too.
+- **Why:** A theme's `input:focus, textarea:focus { box-shadow: … !important }` replaces an inset shadow but leaves the outline intact.
+- **Guard:** partial: `tests/unit/dialogs/additional-parameters-focus-ring.test.js` (shared rules and bundled themes), `tests/foundation/shared-ui.e2e.js` (text area and search entry)

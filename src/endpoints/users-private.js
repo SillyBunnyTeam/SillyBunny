@@ -15,6 +15,7 @@ import { invalidateUserBearerSessions } from '../middleware/sessionAuth.js';
 // SillyBunny: purge conversation index previews when a user resets their account data folder.
 import { conversationIndex } from '../conversation-index.js';
 import { SETTINGS_FILE, USER_DIRECTORY_TEMPLATE } from '../constants.js';
+import { endAllUserSessions } from '../users.js';
 import { checkForNewContent, CONTENT_TYPES } from './content-manager.js';
 import { SECRETS_FILE } from './secrets.js';
 import { color, Cache, getConfigValue, ensureDirectory, normalizeZipEntryPath, recoverFileWritesInDirectorySync } from '../util.js';
@@ -22,6 +23,8 @@ import { ENTITY_DATE_ADDED_FILE, importEntityDateAdded } from '../entity-date-ad
 import { ENTITY_LAST_CHAT_FILE, importEntityLastChat } from '../entity-last-chat.js';
 import { isPathInside } from '../path-containment.js';
 import { createImportPartialName, movePartialFileIntoPlace, runImportAfterSweepingPartialFiles } from '../import-partial-files.js';
+// SillyBunny: SillyTavern imports write their progress to the server console.
+import { startImportProgressLog } from '../sillybunny-import-progress.js';
 // SillyBunny: advance the content-mode cache-clear generation when third-party extensions are synced in-process.
 import { bumpRestartCacheGeneration } from '../server-boot-marker.js';
 
@@ -241,6 +244,8 @@ async function copyDirectoryTree(sourceDirectory, destinationDirectory, {
     skipDirectoryNames = new Set(),
     onWarning = null,
     canRead = () => true,
+    // SillyBunny: counts each copied file for the import progress log.
+    onFileCopied = () => { },
 } = {}) {
     const stableSourcePath = await getStableRealPath(sourceDirectory);
 
@@ -289,6 +294,8 @@ async function copyDirectoryTree(sourceDirectory, destinationDirectory, {
                 skipDirectoryNames,
                 onWarning,
                 canRead,
+                // SillyBunny: files in subfolders count for the import progress log too.
+                onFileCopied,
             });
             continue;
         }
@@ -305,12 +312,14 @@ async function copyDirectoryTree(sourceDirectory, destinationDirectory, {
         ensureDirectory(path.dirname(destinationPath));
         await fsPromises.copyFile(sourcePath, destinationPath);
         copiedFiles++;
+        // SillyBunny: count the file for the import progress log.
+        onFileCopied();
     }
 
     return copiedFiles;
 }
 
-async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead) {
+async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead, onFileCopied) {
     let copiedEntries = 0;
     let importedEntityDateAdded;
     let importedEntityLastChat;
@@ -351,6 +360,8 @@ async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead) {
                     : new Set(),
                 onWarning: warning => console.warn(warning),
                 canRead,
+                // SillyBunny: count the copied files for the import progress log.
+                onFileCopied,
             });
             if (copiedFiles > 0 || await pathExists(destinationPath)) {
                 copiedEntries++;
@@ -361,6 +372,8 @@ async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead) {
         ensureDirectory(path.dirname(destinationPath));
         await fsPromises.copyFile(sourcePath, destinationPath);
         copiedEntries++;
+        // SillyBunny: count the copied file for the import progress log.
+        onFileCopied();
     }
 
     if (importedEntityDateAdded !== undefined) {
@@ -706,14 +719,15 @@ async function detectZipImportBase(zipFilePath) {
     });
 }
 
-async function importZipContents(zipFilePath, targetRoot) {
+// SillyBunny: onFileImported counts each imported entry for the import progress log.
+async function importZipContents(zipFilePath, targetRoot, onFileImported = () => { }) {
     const basePath = await detectZipImportBase(zipFilePath);
 
     // SillyBunny: an archive that is refused above changes nothing, and an accepted one first clears the partial files of an import that stopped.
-    return await runImportAfterSweepingPartialFiles(targetRoot, IMPORTABLE_TOP_LEVEL_DIRECTORIES, () => writeZipEntries(zipFilePath, targetRoot, basePath));
+    return await runImportAfterSweepingPartialFiles(targetRoot, IMPORTABLE_TOP_LEVEL_DIRECTORIES, () => writeZipEntries(zipFilePath, targetRoot, basePath, onFileImported));
 }
 
-async function writeZipEntries(zipFilePath, targetRoot, basePath) {
+async function writeZipEntries(zipFilePath, targetRoot, basePath, onFileImported = () => { }) {
     return await new Promise((resolve, reject) => {
         yauzl.open(zipFilePath, { lazyEntries: true }, (error, zipfile) => {
             if (error) {
@@ -808,6 +822,8 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath) {
                                 importedEntityLastChat = Buffer.concat(chunks);
                             }
                             importedFiles++;
+                            // SillyBunny: count the entry for the import progress log.
+                            onFileImported();
                             zipfile.readEntry();
                         });
                         return;
@@ -831,6 +847,8 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath) {
                         .then(() => movePartialFileIntoPlace(temporaryPath, destinationPath))
                         .then(() => {
                             importedFiles++;
+                            // SillyBunny: count the entry for the import progress log.
+                            onFileImported();
                             zipfile.readEntry();
                         })
                         .catch(async pipelineError => {
@@ -852,6 +870,14 @@ router.post('/logout', async (request, response) => {
         if (!request.session) {
             console.error('Session not available');
             return response.sendStatus(500);
+        }
+
+        // Logging out ends the user's sessions on all devices.
+        /** @type {import('../users.js').User} */
+        const user = await storage.getItem(toKey(request.user.profile.handle));
+        if (user) {
+            endAllUserSessions(user);
+            await storage.setItem(toKey(user.handle), user);
         }
 
         request.session.handle = null;
@@ -964,6 +990,7 @@ router.post('/change-password', async (request, response) => {
             }
         }
 
+        endAllUserSessions(user);
         if (request.body.newPassword) {
             const salt = getPasswordSalt();
             user.password = getPasswordHash(request.body.newPassword, salt);
@@ -1052,9 +1079,12 @@ router.post('/import-sillytavern/folder', requireAdminMiddleware, async (request
             return response.status(400).json({ error: 'That folder is already the current SillyBunny account.' });
         }
 
+        // SillyBunny: log the start, the progress and the end, so that a large import does not look like a stopped server.
+        const progress = startImportProgressLog({ handle: request.user.profile.handle, source: 'folder' });
         recoverFileWritesInDirectorySync(request.user.directories.characters);
-        const copiedEntries = await copyAllowedFolderContents(sourceRoot, targetRoot, canRead);
+        const copiedEntries = await copyAllowedFolderContents(sourceRoot, targetRoot, canRead, progress.addFile);
         await checkForNewContent([request.user.directories]);
+        progress.finish();
 
         return response.json({
             message: `Imported ${copiedEntries} data sections from ${sourceRoot}. Reloading is recommended.`,
@@ -1102,9 +1132,12 @@ router.post('/import-sillytavern/zip', async (request, response) => {
             return response.status(400).json({ error: 'A SillyTavern backup ZIP is required.' });
         }
 
+        // SillyBunny: log the start, the progress and the end, so that a large import does not look like a stopped server.
+        const progress = startImportProgressLog({ handle: request.user.profile.handle, source: 'zip' });
         recoverFileWritesInDirectorySync(request.user.directories.characters);
-        const importedFiles = await importZipContents(uploadedZipPath, request.user.directories.root);
+        const importedFiles = await importZipContents(uploadedZipPath, request.user.directories.root, progress.addFile);
         await checkForNewContent([request.user.directories]);
+        progress.finish();
 
         return response.json({
             message: `Imported ${importedFiles} files from the SillyTavern backup ZIP. Reloading is recommended.`,

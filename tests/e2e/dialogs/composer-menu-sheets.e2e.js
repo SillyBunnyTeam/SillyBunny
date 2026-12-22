@@ -436,7 +436,7 @@ inEngines(() => {
             expect(separators.at(-1)).toBe('option_delete_mes');
             const danger = await page.evaluate(() => {
                 const probe = document.createElement('span');
-                probe.style.color = 'var(--sb-color-danger)';
+                probe.style.color = 'var(--sb-color-danger-text)';
                 document.body.append(probe);
                 const expected = getComputedStyle(probe).color;
                 probe.remove();

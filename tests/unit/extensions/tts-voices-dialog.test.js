@@ -15,7 +15,9 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-test('voice Dialog keeps its title and stops preview audio on close', async () => {
+test('Available voices opens the voice window with the provider\'s voices, its preview and its error', async () => {
+    const voices = [{ name: 'Lyra', voice_id: 'voice-lyra', lang: 'en-US', preview_url: 'https://example.test/voice.mp3' }];
+    let failure = null;
     class PreviewVoiceProvider {
         constructor() {
             this.settings = {};
@@ -24,12 +26,8 @@ test('voice Dialog keeps its title and stops preview audio on close', async () =
         async loadSettings(settings) { this.settings = settings || {}; }
         async checkReady() {}
         async fetchTtsVoiceObjects() {
-            return [{
-                name: 'Lyra',
-                voice_id: 'voice-lyra',
-                lang: 'en-US',
-                preview_url: 'https://example.test/voice.mp3',
-            }];
+            if (failure) throw failure;
+            return voices;
         }
         async getVoice(name) { return { name, voice_id: 'voice-lyra' }; }
     }
@@ -51,28 +49,25 @@ test('voice Dialog keeps its title and stops preview audio on close', async () =
     window.$('#tts_voices').trigger('click');
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    expect(activeHarness.callGenericPopup).toHaveBeenCalledTimes(1);
-    const [content, , , popupOptions] = activeHarness.callGenericPopup.mock.calls[0];
-    expect(popupOptions).toEqual(expect.objectContaining({
-        tier: 'dialog',
-        title: 'Available Voices',
-        onClose: expect.any(Function),
+    const { openTtsVoicesDialog } = activeHarness;
+    expect(activeHarness.callGenericPopup).not.toHaveBeenCalled();
+    expect(openTtsVoicesDialog).toHaveBeenCalledTimes(1);
+    const [{ voices: shown, error, onPreview }] = openTtsVoicesDialog.mock.calls[0];
+    expect(shown).toBe(voices);
+    expect(error).toBeNull();
+    const preview = jest.fn();
+    globalThis.tts_preview = preview;
+    onPreview('voice-lyra');
+    expect(preview).toHaveBeenCalledWith('voice-lyra');
+
+    failure = new Error('401');
+    window.$('#tts_voices').trigger('click');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(openTtsVoicesDialog).toHaveBeenCalledTimes(2);
+    expect(openTtsVoicesDialog.mock.calls[1][0]).toEqual(expect.objectContaining({
+        voices: [],
+        error: 'Could not load voices list. Check your API key.',
     }));
-
-    const audio = content.querySelector('audio');
-    expect(audio).not.toBeNull();
-    expect(audio.src).toBe('https://example.test/voice.mp3');
-    const pause = jest.spyOn(audio, 'pause').mockImplementation(() => {});
-    const load = jest.spyOn(audio, 'load').mockImplementation(() => {});
-    audio.currentTime = 4;
-
-    popupOptions.onClose();
-
-    expect(pause).toHaveBeenCalledTimes(1);
-    expect(audio.currentTime).toBe(0);
-    expect(audio.getAttribute('src')).toBeNull();
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(activeHarness.releaseRowIds).toHaveBeenCalledWith(content);
 });
 
 test('SpeechT5 speaker deletion runs only after the destructive Alert response', async () => {
