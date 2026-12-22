@@ -53,8 +53,8 @@ let reloadOffer = null;
  * so an aborted Reload leaves them untouched. Call before Reload starts its apply.
  * @returns {Promise<KeptValues | null>} The unsaved values, or null when the profile is clean (the Reload then keeps its own toast)
  */
-export async function prepareProfileReload() {
-    return readKeptValuesOfSelected();
+export async function prepareProfileReload(carriedSequence) {
+    return readKeptValuesOfSelected({ carriedSequence });
 }
 
 /**

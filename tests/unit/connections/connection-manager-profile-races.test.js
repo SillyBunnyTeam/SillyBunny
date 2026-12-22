@@ -306,4 +306,68 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
         expect(displayMarkStopped).toHaveBeenCalledTimes(1);
         expect(mocks.toastr.error).not.toHaveBeenCalled();
     });
+
+    describe('the rollback of an apply', () => {
+        function rollbackWith(restoreKeys, order) {
+            return {
+                captureProfileConnection: jest.fn(() => ({
+                    noteKeyCommand: jest.fn(command => order.push(`note:${command}`)),
+                    restoreKeys: jest.fn(async () => { order.push('keys'); return restoreKeys(); }),
+                    restoreEndpoint: jest.fn(() => order.push('endpoint')),
+                    clearUnpinnedUrls: jest.fn(() => order.push('clear')),
+                })),
+            };
+        }
+
+        test('restores the keys before the API and the fields, then checks the restored connection once', async () => {
+            const order = [];
+            const profile = { ...makeProfile('p1', 'Failing'), 'secret-id': 'key-b' };
+            const { mocks } = await importConnectionManagerModule({
+                extension_settings: { connectionManager: { selectedProfile: '', profiles: [profile], folders: [], favorites: [] } },
+                rollback: rollbackWith(() => true, order),
+                commands: {
+                    api: async (_args, value) => { order.push(`api:${value}`); return value || 'openai'; },
+                    'secret-id': async (_args, value) => value,
+                    model: async () => { throw new Error('Model switch failed'); },
+                },
+            });
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+
+            const select = document.getElementById('connection_profiles');
+            select.value = 'p1';
+            select.dispatchEvent(new Event('change'));
+            await settle();
+
+            const keys = order.indexOf('keys');
+            expect(order).toContain('note:secret-id');
+            expect(order.slice(keys)).toEqual(['keys', 'api:openai', 'endpoint']);
+            expect(mocks.openai.connectChatCompletion).toHaveBeenCalledTimes(1);
+            expect(mocks.toastr.error).toHaveBeenCalledWith('Could not apply profile setting model.', 'Could not load connection profile');
+        });
+
+        test('an overtaken apply whose key stays changed leaves the connection off and says so', async () => {
+            const order = [];
+            const { mocks } = await importConnectionManagerModule({
+                extension_settings: { connectionManager: { selectedProfile: '', profiles: [makeProfile('p1', 'Stalled')], folders: [], favorites: [] } },
+                rollback: rollbackWith(() => false, order),
+                commands: {
+                    api: async (_args, value) => value || 'openai',
+                    model: () => new Promise(() => {}),
+                },
+            });
+
+            const select = document.getElementById('connection_profiles');
+            select.value = 'p1';
+            select.dispatchEvent(new Event('change'));
+            await settle();
+            select.value = '';
+            select.dispatchEvent(new Event('change'));
+            await settle();
+
+            expect(order).toEqual(['keys', 'endpoint', 'clear']);
+            expect(mocks.script.cancelStatusCheck).toHaveBeenCalled();
+            expect(mocks.openai.connectChatCompletion).not.toHaveBeenCalled();
+            expect(mocks.toastr.error).toHaveBeenCalledWith('Could not apply profile setting secret-id.', 'Could not load connection profile');
+        });
+    });
 });

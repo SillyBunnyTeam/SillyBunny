@@ -5,6 +5,8 @@ import color from 'chalk';
 import _ from 'lodash';
 import { serverDirectory } from './server-directory.js';
 import { keyToEnv, setConfigFilePath, stringToBool } from './util.js';
+// SillyBunny: the whitelist entries that an existing config trusted as proxies are checked before they are copied.
+import { filterValidIpPatterns } from './express-common.js';
 
 const keyMigrationMap = [
     {
@@ -114,6 +116,16 @@ const keyMigrationMap = [
         newKey: 'sso.authentikAuth',
         migrate: (value) => value,
     },
+    {
+        // The old default was false, so a stored false does not tell a choice from the default and moves to "auto".
+        // SillyBunny: true was never the default, so it is a choice and stays on; upstream moved it to "auto", which turns the
+        // filter off for a server that does not listen on the network and has no user accounts.
+        // An environment variable is set on purpose and keeps its value.
+        oldKey: 'privateAddressWhitelist.enabled',
+        newKey: 'privateAddressWhitelist.mode',
+        migrate: (value) => value === true || value === 'true' ? true : 'auto',
+        migrateEnv: (value) => value,
+    },
 ];
 
 /**
@@ -138,6 +150,32 @@ function getAllKeys(obj, prefix = '') {
 }
 
 /**
+ * SillyBunny: gets the whitelist entries that a config from before SillyTavern 1.20 trusted as proxies.
+ * The environment variable wins over the file, as it does for `getConfigValue('whitelist')`.
+ * @param {any} config Parsed config.yaml
+ * @returns {string[]|null} Valid IP patterns, or null for a config without settings or without a whitelist
+ */
+function getWhitelistToTrust(config) {
+    if (!_.isPlainObject(config) || Object.keys(config).length === 0) {
+        return null;
+    }
+
+    let entries = _.get(config, 'whitelist');
+    const envValue = process.env[keyToEnv('whitelist')];
+    if (envValue) {
+        try {
+            entries = JSON.parse(envValue);
+        } catch {
+            entries = [];
+        }
+    }
+
+    return Array.isArray(entries)
+        ? filterValidIpPatterns(entries, (entry, message) => `Warning: Not copying the invalid whitelist entry ${entry} to forwardedHeaders.trustedProxies - ${message}`)
+        : null;
+}
+
+/**
  * Compares the current config.yaml with the default config.yaml and adds any missing values.
  * @param {string} configPath Path to config.yaml
  */
@@ -153,15 +191,21 @@ export function addMissingConfigValues(configPath) {
 
         let config = yaml.parse(fs.readFileSync(configPath, 'utf8'));
 
+        // SillyBunny: existing configs without the upstream mode setting need the automatic filter mode, even when they never had the old enabled key.
+        // A config with the old key gets its mode from the migration below.
+        if (_.isPlainObject(config) && Object.keys(config).length > 0 && !_.has(config, 'privateAddressWhitelist.mode') && !_.has(config, 'privateAddressWhitelist.enabled')) {
+            _.set(config, 'privateAddressWhitelist.mode', 'auto');
+        }
+
         // Migrate old keys to new keys
         const migratedKeys = [];
-        for (const { oldKey, newKey, migrate, remove } of keyMigrationMap) {
+        for (const { oldKey, newKey, migrate, migrateEnv, remove } of keyMigrationMap) {
             // Migrate environment variables
             const oldEnvKey = keyToEnv(oldKey);
             const newEnvKey = keyToEnv(newKey);
             if (process.env[oldEnvKey] && !process.env[newEnvKey]) {
                 const oldValue = process.env[oldEnvKey];
-                const newValue = migrate(stringToBool(oldValue));
+                const newValue = (migrateEnv ?? migrate)(stringToBool(oldValue));
                 process.env[newEnvKey] = newValue;
                 delete process.env[oldEnvKey];
                 console.warn(color.yellow(`Warning: Using a deprecated environment variable: ${oldEnvKey}. Please use ${newEnvKey} instead.`));
@@ -179,8 +223,12 @@ export function addMissingConfigValues(configPath) {
                 }
 
                 const oldValue = _.get(config, oldKey);
-                const newValue = migrate(oldValue);
-                _.set(config, newKey, newValue);
+                // SillyBunny: a config that already has the new key keeps its value, so a leftover old key cannot replace a mode that the user set.
+                const hasNewValue = _.has(config, newKey);
+                const newValue = hasNewValue ? _.get(config, newKey) : migrate(oldValue);
+                if (!hasNewValue) {
+                    _.set(config, newKey, newValue);
+                }
                 _.unset(config, oldKey);
 
                 migratedKeys.push({
@@ -190,6 +238,20 @@ export function addMissingConfigValues(configPath) {
                     newValue,
                 });
             }
+        }
+
+        // SillyBunny: before SillyTavern 1.20, SillyBunny believed the forwarded headers of every whitelisted address. An existing
+        // config keeps those proxies, or a reverse proxy on another host loses requireHttps, the Secure cookie flag and the client
+        // address of rate limits. A fresh install gets the loopback default.
+        const trustedProxiesKey = 'forwardedHeaders.trustedProxies';
+        const whitelistToTrust = _.has(config, trustedProxiesKey) || process.env[keyToEnv(trustedProxiesKey)] ? null : getWhitelistToTrust(config);
+        if (whitelistToTrust) {
+            _.set(config, trustedProxiesKey, whitelistToTrust);
+            migratedKeys.push({
+                oldKey: 'whitelist',
+                newKey: trustedProxiesKey,
+                newValue: whitelistToTrust,
+            });
         }
 
         // Get all keys from the original config

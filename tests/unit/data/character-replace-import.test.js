@@ -49,6 +49,7 @@ describe('character import', () => {
         app.use(multer({ dest: path.join(tempDir, 'uploads') }).single('avatar'));
         app.use((req, _res, next) => {
             req.user = {
+                profile: { handle: 'test-user' },
                 // SillyBunny: invalidateThumbnail() also clears the mobile thumbnail folder.
                 directories: { characters: charactersDir, thumbnailsAvatar: thumbnailsDir, thumbnailsAvatarMobile: thumbnailsMobileDir },
             };

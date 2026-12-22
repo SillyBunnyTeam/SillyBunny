@@ -1,5 +1,6 @@
 import fetch from 'node-fetch';
 import { SECRET_KEYS, readSecret } from '../endpoints/secrets.js';
+import { NANOGPT_HOST } from '../nanogpt-host.js';
 import { OPENROUTER_HEADERS } from '../constants.js';
 import { createSingleVectorFn, extractOpenAIEmbeddings } from './common.js';
 // SillyBunny: validate model names interpolated into subdomain templates so provider keys cannot be routed to another host.
@@ -52,7 +53,7 @@ const SOURCES = {
     },
     'nanogpt': {
         secretKey: SECRET_KEYS.NANOGPT,
-        url: 'https://nano-gpt.com/api/v1',
+        url: `${NANOGPT_HOST}/api/v1`,
         model: 'text-embedding-3-small',
         headers: {},
         processBody: () => {},
@@ -98,12 +99,17 @@ export async function getOpenAIBatchVector(texts, source, directories, model = '
     }
 
     const modelName = model || config.model;
-    // SillyBunny: reject invalid subdomain labels before replacing {{MODEL}} so credentials stay on the provider domain.
-    if (!urlOverride && config.url.includes('{{MODEL}}') && !isSafeSubdomainLabel(modelName)) {
-        console.warn('Invalid model name for subdomain endpoint');
+    const modelIsHostPart = !urlOverride && config.url?.includes('{{MODEL}}');
+    // SillyBunny: invalid provider parameters must reach the vector route as HTTP 400.
+    if (modelIsHostPart && !isSafeSubdomainLabel(modelName)) {
         throw new InvalidProviderParameterError('Invalid model name');
     }
-    const url = urlOverride || config.url.replace('{{MODEL}}', modelName);
+    const url = urlOverride || config.url?.replace('{{MODEL}}', modelName);
+
+    if (!url) {
+        throw new Error(`No API URL configured for source ${source}`);
+    }
+
     const body = {
         input: texts,
         model: modelName,

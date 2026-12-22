@@ -61,25 +61,25 @@ describe('Precompiled CIDR whitelist, getForwardedIps fast-path, and Handlebars-
         expect(freshCompiled.allowsIpv4Loopback).toBe(false);
     });
 
-    test('keeps getTrustedProxies cached by value when SILLYTAVERN_WHITELIST env var returns a fresh array per lookup', () => {
-        const previousEnv = process.env.SILLYTAVERN_WHITELIST;
+    test('keeps getTrustedProxies cached by value when the trusted-proxy env var returns a fresh array per lookup', () => {
+        const previousEnv = process.env.SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES;
         try {
-            process.env.SILLYTAVERN_WHITELIST = JSON.stringify(['127.0.0.1', '::1', '192.168.0.0/16']);
+            process.env.SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES = JSON.stringify(['127.0.0.1', '::1', '192.168.0.0/16']);
             const first = getTrustedProxies();
             const second = getTrustedProxies();
             expect(second).toBe(first);
             expect(first).toEqual(['127.0.0.1', '::1', '192.168.0.0/16']);
 
-            process.env.SILLYTAVERN_WHITELIST = JSON.stringify(['127.0.0.1', '10.0.0.0/8']);
+            process.env.SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES = JSON.stringify(['127.0.0.1', '10.0.0.0/8']);
             const updated = getTrustedProxies();
             expect(updated).not.toBe(first);
             expect(updated).toEqual(['127.0.0.1', '10.0.0.0/8']);
             expect(getTrustedProxies()).toBe(updated);
         } finally {
             if (previousEnv === undefined) {
-                delete process.env.SILLYTAVERN_WHITELIST;
+                delete process.env.SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES;
             } else {
-                process.env.SILLYTAVERN_WHITELIST = previousEnv;
+                process.env.SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES = previousEnv;
             }
             getTrustedProxies();
         }

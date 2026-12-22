@@ -1,6 +1,6 @@
 # Menus, popovers and pickers
 
-**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-editor/selection-mode.js`, `public/scripts/sillybunny-editor/sheet-gestures.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
+**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-world-info-filter-names.js`, `public/scripts/sillybunny-editor/selection-mode.js`, `public/scripts/sillybunny-editor/sheet-gestures.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
 
 ## Wide glyphs in action-menu icon boxes
 
@@ -61,3 +61,9 @@
 - **Rule:** A surface that takes the focus in an animation frame after it opens does nothing when the focus is already inside it (`moveFocusIn()` in `sheet-gestures.js`, `openPopover()` in `sillybunny-action-menu.js`, `sillybunny-sheet.js`).
 - **Why:** WebKit can run that frame after the first arrow keys, or after the opener focused a field. A late move then takes the focus away from where the user or the opener put it.
 - **Guard:** partial: `tests/unit/dialogs/sillybunny-menu-sheet.test.js` (the presented menus), `tests/unit/dialogs/sillybunny-sheet.test.js` (the sheet); no test covers `openPopover()`.
+
+## A field for a stored ID
+
+- **Rule:** A field whose value the app compares as an ID (a tag's ID, an avatar file name) stores the ID and shows the name. It lists the items in the picker, and a typed name of one item, in any case, becomes its ID.
+- **Why:** A plain text field wrote tag and persona names where the World Info scan compares IDs, so the filter never matched.
+- **Guard:** `tests/unit/editors/world-info-filter-names.test.js` (both ways, and a real scan for each type and state), `tests/e2e/editors/world-info-editor.e2e.js` (a tag filter typed by name).
