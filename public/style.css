@@ -6953,7 +6953,6 @@ body:not(.movingUI) .drawer-content.maximized {
     }
 }
 
-/* SillyBunny: the thought-token count and the agent-change button are styled in css/sillybunny-theme/150-bubbles-and-reasoning.css. */
 .popup:has(.ica-transform-history) .popup-content {
     min-height: 0;
     overflow-y: auto;
