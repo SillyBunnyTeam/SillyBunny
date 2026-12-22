@@ -67,3 +67,9 @@
 - **Rule:** Scope SillyBunny's own exclusions to the affected sources or model families, including proxies that forward unsupported fields, and run them before `applySamplingParameterPolicy()` or read its decisions. Send the user's Additional Parameters unchanged: the server applies them last.
 - **Why:** An exclusion that runs after the policy undoes Send, and editing a user list overrides the user's choice.
 - **Guard:** partial: `tests/unit/connections/chat-completion-sampling-exclusions.test.js` (Claude penalties, 4.5 samplers, Send and Omit, user lists unchanged), `tests/unit/connections/provider-contract-chat-completions.test.js` (Custom and KoboldCpp exclusions). Send cannot change the server's base rules (GPT-6 dispatch guard, Kimi K3, LinkAPI Grok, native Claude and Gemini no-sampling).
+
+## A request takes its server URL and its key together
+
+- **Rule:** Read the server URL and the key ID of a request in one synchronous step. A profile rollback restores them together: the server's active key, the selected Custom endpoint profile and the URL fields.
+- **Why:** An await or a partial rollback between the two sends one server's key to another server's address.
+- **Guard:** partial: `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (Custom, KoboldCpp and Text Completion rollbacks, a profile switch during a held logit bias request); other request builders are not checked.
