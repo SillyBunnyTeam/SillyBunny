@@ -86,6 +86,8 @@ async function createReconnectHarness() {
     const popupConfirm = jest.fn().mockResolvedValue(true);
     const setStatusCheckPending = jest.fn();
     const countStatusLoadingStart = jest.fn();
+    const deferStatusCheck = jest.fn(() => false);
+    const writeSecret = jest.fn(async () => 'secret-id');
 
     loaded = await importScriptModule({
         dom: RECONNECT_DOM,
@@ -100,7 +102,7 @@ async function createReconnectHarness() {
             'scripts/secrets.js': (base) => ({
                 ...base,
                 rotateSecret: jest.fn(async () => 'secret-id'),
-                writeSecret: jest.fn(async () => 'secret-id'),
+                writeSecret,
                 secret_state: new Proxy({}, { get: () => true }),
                 SECRET_KEYS: new Proxy({}, { get: (_target, key) => String(key).toLowerCase() }),
             }),
@@ -118,6 +120,7 @@ async function createReconnectHarness() {
                 Popup: Object.assign(jest.fn(), { show: { confirm: popupConfirm, text: jest.fn(), input: jest.fn() } }),
             }),
             'scripts/sillybunny-connection-state.js': {
+                deferStatusCheck,
                 setConnectionStatus: jest.fn(),
                 setStatusCheckPending,
             },
@@ -262,6 +265,8 @@ async function createReconnectHarness() {
         popupConfirm,
         setStatusCheckPending,
         countStatusLoadingStart,
+        deferStatusCheck,
+        writeSecret,
         toastr: loaded.toastr,
         connect,
         cancel,
@@ -500,6 +505,28 @@ describe('Chat Completion reconnect status ownership', () => {
         harness.$('#linkapi_model_id').val('lb-target').trigger('input');
         expect(harness.openai.oai_settings.linkapi_model).toBe('lb-target');
         expect(document.getElementById('model_linkapi_select').value).toBe('lb-target');
+    });
+});
+
+describe('a held Chat Completion status check', () => {
+    test('Connect sends nothing, starts no loading state and saves no typed key until the hold ends', async () => {
+        const harness = await createReconnectHarness();
+        document.getElementById('api_key_linkapi').value = 'typed-key';
+        harness.deferStatusCheck.mockReturnValue(true);
+
+        await harness.connect();
+        await harness.openai.getStatusOpen();
+
+        expect(harness.fetchMock).not.toHaveBeenCalled();
+        expect(harness.writeSecret).not.toHaveBeenCalled();
+        expect(harness.isLoading()).toBe(false);
+
+        harness.deferStatusCheck.mockReturnValue(false);
+        harness.fetchMock.mockResolvedValue(response(['saved-model']));
+        await harness.connect();
+
+        expect(harness.writeSecret).toHaveBeenCalledTimes(1);
+        expect(harness.script.online_status).toBe('Valid');
     });
 });
 
