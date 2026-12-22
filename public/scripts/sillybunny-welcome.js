@@ -13,6 +13,7 @@ import { openBundledExtras, openFromHomeTile, openGettingStarted, openHelp } fro
 import { openAlert, openDialog } from './sillybunny-editor/dialog.js';
 import { createEntryRow, createPrefGroup, createRow, createSwitchRow } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { createSpinner } from './sillybunny-editor/status-page.js';
 import { createSillyTavernImport } from './sillybunny-welcome-import.js';
 import { DEFAULT_USER_NAME, isUntouchedDefaultPersona, savePersonaName } from './sillybunny-welcome-persona.js';
 import { ensureWindowStyles } from './sillybunny-window-styles.js';
@@ -144,9 +145,13 @@ async function confirmImport(sourceName) {
  * is as it was and the user may try another folder. The server refuses the folder import to an account that is not an
  * admin, so such an account gets only the backup ZIP and none of the text about a folder.
  * @param {HTMLElement} body
- * @param {{ importer: ReturnType<typeof createSillyTavernImport>, canImportFolder: boolean }} options
+ * @param {object} options
+ * @param {ReturnType<typeof createSillyTavernImport>} options.importer
+ * @param {boolean} options.canImportFolder
+ * @param {(busy: boolean) => void} options.onBusyChange Told `true` when an import starts, and `false` when it fails. An
+ *   import that went through stays busy, because the page reloads.
  */
-function fillImport(body, { importer, canImportFolder }) {
+function fillImport(body, { importer, canImportFolder, onBusyChange }) {
     const folder = createEntryRow({ label: t`Folder Path`, field: 'welcome-import-folder', floating: true });
     const folderButton = createActionButton(t`Import Folder`);
     const zipButton = createActionButton(t`Import Backup ZIP`);
@@ -157,22 +162,51 @@ function fillImport(body, { importer, canImportFolder }) {
     const status = document.createElement('p');
     status.className = 'sbWelcomeImportStatus';
     status.setAttribute('role', 'status');
-    status.hidden = true;
+    // The spinner is a sibling of the status, so the live region holds only the message. Keep `aria-busy` off every
+    // ancestor of the status, because it can stop the announcement.
+    const progress = document.createElement('div');
+    progress.className = 'sbWelcomeImportProgress';
+    progress.hidden = true;
+    progress.append(status);
     const buttons = [folderButton, zipButton];
+    /** @type {HTMLSpanElement | null} */
+    let spinner = null;
 
-    /** @param {() => Promise<import('./sillybunny-welcome-import.js').ImportResult>} start */
+    /**
+     * Shows the wait of an import with the spinner before it, or a failure in the danger tone.
+     * @param {string} text
+     * @param {{ busy: boolean }} state
+     */
+    const showStatus = (text, { busy }) => {
+        spinner?.remove();
+        spinner = busy ? createSpinner({ label: t`Importing` }) : null;
+        if (spinner) {
+            status.before(spinner);
+        }
+        if (busy) {
+            delete status.dataset.sbTone;
+        } else {
+            status.dataset.sbTone = 'danger';
+        }
+        progress.hidden = false;
+        status.textContent = text;
+        onBusyChange(busy);
+    };
+
+    /** @param {(hooks: import('./sillybunny-welcome-import.js').ImportHooks) => Promise<import('./sillybunny-welcome-import.js').ImportResult>} start */
     const run = async (start) => {
-        status.hidden = true;
+        progress.hidden = true;
         folder.control.removeAttribute('aria-invalid');
         buttons.forEach((button) => { button.disabled = true; });
-        const result = await start();
-        // An import that went through reloads the page, so its buttons stay off.
+        const result = await start({
+            onStart: () => showStatus(t`Bringing everything over… A big library can take several minutes, so please keep SillyBunny open until the page reloads!`, { busy: true }),
+        });
+        // An import that went through reloads the page, so its buttons stay off and the page stays busy.
         if (result.status !== 'imported') {
             buttons.forEach((button) => { button.disabled = false; });
         }
         if (result.status === 'failed') {
-            status.textContent = result.message;
-            status.hidden = false;
+            showStatus(result.message, { busy: false });
         }
         if (result.status === 'empty') {
             folder.control.setAttribute('aria-invalid', 'true');
@@ -180,13 +214,13 @@ function fillImport(body, { importer, canImportFolder }) {
         }
     };
 
-    folderButton.addEventListener('click', () => void run(() => importer.importFolder(folder.control.value)));
+    folderButton.addEventListener('click', () => void run(hooks => importer.importFolder(folder.control.value, hooks)));
     zipButton.addEventListener('click', () => zipInput.click());
     zipInput.addEventListener('change', () => {
         const file = zipInput.files?.[0];
         zipInput.value = '';
         if (file) {
-            void run(() => importer.importZip(file));
+            void run(hooks => importer.importZip(file, hooks));
         }
     });
 
@@ -203,7 +237,7 @@ function fillImport(body, { importer, canImportFolder }) {
         // Without a line the page shows one button and nothing that says why the folder import is missing.
         body.append(createTextBlock(t`You're using a non-admin account, so you can't import a SillyTavern folder. Upload a backup ZIP instead. Sorry!`));
     }
-    body.append(actions, status);
+    body.append(actions, progress);
 }
 
 /**
@@ -376,6 +410,12 @@ export async function openWelcomeDialog({ firstRun = false, avatarId = user_avat
         }
         return true;
     };
+    // While an import runs, nothing closes Welcome or leaves the Import page. The page is the only sign that the import
+    // runs, and the reload after a successful import drops what the user started elsewhere. The root refuses too,
+    // because the Close button of a page asks the root.
+    let importing = false;
+    /** @param {(reason: string) => boolean} guard */
+    const unlessImporting = guard => reason => !importing && guard(reason);
     const openers = { 'getting-started': openGettingStarted, help: openHelp, extras: openBundledExtras };
     /** Start, every destination and Manage Personas end Welcome the same way; `afterClosed` then opens the place. */
     const finish = afterClosed => queueMicrotask(() => {
@@ -437,7 +477,11 @@ export async function openWelcomeDialog({ firstRun = false, avatarId = user_avat
         return page;
     };
     const pushImport = () => {
-        const page = dialog.push({ title: t`Import From SillyTavern`, content: body => fillImport(body, { importer, canImportFolder }), canClose: stepGuard(() => {}) });
+        const page = dialog.push({
+            title: t`Import From SillyTavern`,
+            content: body => fillImport(body, { importer, canImportFolder, onBusyChange: (busy) => { importing = busy; } }),
+            canClose: unlessImporting(stepGuard(() => {})),
+        });
         // The root refuses Close on a first run, so the page shows none, as the first page does.
         if (firstRun) {
             page.closeButton.hidden = true;
@@ -451,7 +495,7 @@ export async function openWelcomeDialog({ firstRun = false, avatarId = user_avat
             title: t`Welcome`,
             className: 'sbWelcomeDialog',
             responses: { affirmative: { id: 'next', label: t`Next` }, cancel: { label: t`Close` } },
-            canClose: stepGuard(pushPersona, { escape: !firstRun }),
+            canClose: unlessImporting(stepGuard(pushPersona, { escape: !firstRun })),
             swipeToDismiss: false,
             content: body => fillHello(body, { language, openImport: pushImport, canImportFolder }),
         });
