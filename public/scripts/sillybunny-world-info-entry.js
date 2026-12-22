@@ -3,9 +3,12 @@ import { t, translate } from './i18n.js';
 import { getCurrentUserHandle } from './user.js';
 import { getTokenCountAsync } from './tokenizers.js';
 import * as model from './sillybunny-world-info-model.js';
-import { createRow, createSwitchRow, createSpinRow, createEntryRow, createPropertyRow, createExpanderRow, createPrefGroup, releaseRowIds } from './sillybunny-editor/rows.js';
+import { createRow, createSwitchRow, createSpinRow, createEntryRow, createPropertyRow, createExpanderRow, createButtonRow, createPrefGroup, releaseRowIds } from './sillybunny-editor/rows.js';
+import { createToggleRow } from './sillybunny-editor/toggle-row.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createChipEntry } from './sillybunny-editor/chip-entry.js';
+import { openPicker } from './sillybunny-editor/picker.js';
+import { filterNameLabel, filterNameValue, filterTargets } from './sillybunny-world-info-filter-names.js';
 import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, setSummaryText, nameByValue, attachToLabelRow, showDraftRecoveryToast, dismissDraftRecoveryToast } from './sillybunny-editor/chrome.js';
 import { createEditorSession } from './sillybunny-editor/session.js';
 import { createEditorDraftStore } from './sillybunny-editor/drafts.js';
@@ -411,49 +414,166 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         return { ...row, setValue: value => chip.setValues(value) };
     }
 
+    function filterChoices(known, value) {
+        // An item type from a newer version stays as it is and shows under its stored value. The model's migration has
+        // already turned an unknown state into One Of, as upstream's does.
+        return known.some(([choice]) => choice === value) ? known : [...known, [value, String(value ?? '')]];
+    }
+
+    function choiceLabel(choices, value) {
+        return choices.find(([choice]) => choice === value)?.[1] ?? String(value ?? '');
+    }
+
     function createCharacterFilter(field, label) {
         let filter = model.readField(draft, field.id);
-        const children = element('div', 'sb-wi-entry-filter-children');
-        const rows = element('div', 'sb-wi-entry-filter-items');
+        const typeChoices = [['character', t`Character`], ['tag', t`Tag`], ['persona', t`Persona`]];
+        const stateChoices = [['oneOf', t`One Of`], ['required', t`Required`], ['excluded', t`Excluded`]];
+        // The list of each type's names, named as upstream's filter list names its groups, with upstream's icon of the type.
+        const typeLists = { character: [t`Characters`, 'fa-address-card'], tag: [t`Tags`, 'fa-tags'], persona: [t`Personas`, 'fa-face-smile'] };
+        const list = element('div', 'ds-pref-group sb-wi-entry-filter-list');
+        list.setAttribute('role', 'group');
+        list.setAttribute('aria-label', label);
+        let views = [];
         const update = () => writeField(field, { enabled: true, items: filter.items });
-        const renderItems = () => {
-            rows.replaceChildren();
-            filter.items.forEach((item, index) => {
-                const row = element('div', 'sb-wi-entry-filter-item');
-                const type = element('select', 'text_pole');
-                for (const [value, text] of [['character', t`Character`], ['tag', t`Tag`], ['persona', t`Persona`]]) type.append(new Option(text, value));
-                if (!['character', 'tag', 'persona'].includes(item.type)) type.append(new Option(String(item.type ?? ''), String(item.type ?? '')));
-                type.value = item.type;
-                type.setAttribute('aria-label', t`Filter Item Type`);
-                const name = element('input', 'text_pole');
-                name.value = String(item.name ?? '');
-                name.setAttribute('aria-label', t`Filter Item Name`);
-                const state = element('select', 'text_pole');
-                for (const [value, text] of [['oneOf', t`One Of`], ['required', t`Required`], ['excluded', t`Excluded`]]) state.append(new Option(text, value));
-                if (!['oneOf', 'required', 'excluded'].includes(item.state)) state.append(new Option(String(item.state ?? ''), String(item.state ?? '')));
-                state.value = item.state;
-                state.setAttribute('aria-label', t`Filter Item State`);
-                const changed = () => { filter.items[index] = { ...filter.items[index], type: type.value, name: name.value, state: state.value }; update(); };
-                type.addEventListener('change', changed);
-                name.addEventListener('change', changed);
-                state.addEventListener('change', changed);
-                row.append(type, name, state);
-                rows.append(row);
-            });
+        const patch = (index, change) => {
+            filter.items[index] = { ...filter.items[index], ...change };
+            update();
         };
-        const add = button(t`Add Filter Item`, 'sb-wi-entry-filter-add');
-        add.addEventListener('click', () => { filter.items.push({ type: 'character', name: '', state: 'oneOf' }); renderItems(); update(); });
-        children.append(rows, add);
-        renderItems();
-        const row = element('div', 'sb-wi-entry-filter');
-        row.dataset.sbEditorField = field.id;
-        row.append(element('span', 'sb-wi-entry-filter-label', label), children);
-        return {
-            row,
-            setVisible: visible => { row.hidden = !visible; },
-            setValue(value) {
-                filter = value;
+        const remove = index => {
+            const open = views.map(view => view.isOpen());
+            open.splice(index, 1);
+            filter.items.splice(index, 1);
+            renderItems(open);
+            update();
+            add.row.focus({ preventScroll: true });
+        };
+
+        const expanderItem = (item, index) => {
+            const types = filterChoices(typeChoices, item.type);
+            let expander;
+            // The item stores what the scan compares; the field, the title and the list show the names of those values.
+            const targets = () => filterTargets(filter.items[index].type);
+            const caption = () => {
+                const current = filter.items[index];
+                expander.toggle.querySelector('.ds-row-label').textContent = filterNameLabel(current.name, targets()) || t`No Name`;
+                expander.toggle.querySelector('.ds-row-subtitle').textContent = t`${choiceLabel(types, current.type)} • ${choiceLabel(stateChoices, current.state)}`;
+            };
+            const choose = element('button', 'ds-row-entry__choose');
+            choose.type = 'button';
+            const glyph = element('i');
+            glyph.setAttribute('aria-hidden', 'true');
+            choose.append(glyph);
+            const syncChoose = () => {
+                const [listLabel, icon] = typeLists[filter.items[index].type] ?? [];
+                choose.hidden = !listLabel;
+                choose.title = listLabel ?? '';
+                choose.setAttribute('aria-label', listLabel ?? '');
+                glyph.className = `fa-solid ${icon ?? ''}`;
+            };
+            syncChoose();
+            const name = createEntryRow({
+                label: t`Name`, field: 'character-filter-name', floating: true, suffix: choose,
+                value: filterNameLabel(item.name, filterTargets(item.type)),
+                onInput: text => { patch(index, { name: filterNameValue(text, targets()) }); caption(); },
+                // A committed field shows the name of the stored value, such as a tag in the case of its own name.
+                onChange: text => {
+                    patch(index, { name: filterNameValue(text, targets()) });
+                    name.control.value = filterNameLabel(filter.items[index].name, targets());
+                    caption();
+                },
+            });
+            choose.addEventListener('click', () => {
+                const list = targets();
+                openPicker({
+                    trigger: choose, title: typeLists[filter.items[index].type]?.[0] ?? t`Name`, pageSize: 50,
+                    items: list.map(target => ({ value: target.value, label: target.label })),
+                    selected: filter.items[index].name,
+                    onSelect: value => {
+                        patch(index, { name: value });
+                        name.control.value = filterNameLabel(value, list);
+                        caption();
+                    },
+                });
+            });
+            const type = createToggleRow({ label: t`Type`, field: 'character-filter-type', choices: types, value: item.type, onChange: value => {
+                // A value names a character, a tag or a persona, so it does not carry over to another type.
+                patch(index, { type: value, name: '' });
+                name.control.value = '';
+                syncChoose();
+                caption();
+            } });
+            const state = createToggleRow({ label: t`State`, field: 'character-filter-state', choices: stateChoices, value: item.state, onChange: value => { patch(index, { state: value }); caption(); } });
+            const removeRow = createButtonRow({ label: t`Remove Filter Item`, icon: 'trash', field: 'character-filter-remove', danger: true, onActivate: () => remove(index) });
+            expander = createExpanderRow({ label: '', subtitle: ' ', field: 'character-filter-item', children: [type, name, state, removeRow] });
+            caption();
+            return { ...expander, focusTarget: name.control };
+        };
+
+        const renderItems = (open = views.map(view => view.isOpen())) => {
+            for (const view of views) view.destroy();
+            views = filter.items.map(expanderItem);
+            views.forEach((view, index) => { if (open[index]) view.setOpen(true, { animate: false }); });
+            list.prepend(...views.map(view => view.row));
+        };
+        /**
+         * The part of an item that has the focus: its toggle, or the row that holds the focused control and the place of that
+         * control in the row. A radio stands for its group, which takes the focus on its checked radio.
+         */
+        const focusedPart = view => {
+            const active = document.activeElement;
+            if (!(active instanceof HTMLElement) || !view.row.contains(active)) return null;
+            if (active === view.toggle) return { field: 'toggle' };
+            const host = active.closest('[data-sb-editor-field]');
+            if (!(host instanceof HTMLElement)) return null;
+            return { field: host.dataset.sbEditorField, control: active.matches('input[type="radio"]') ? -1 : [...host.querySelectorAll('input, button')].indexOf(active) };
+        };
+        const focusPart = (view, { field, control }) => {
+            const host = field === 'toggle' ? null : view.row.querySelector(`[data-sb-editor-field="${field}"]`);
+            const inRow = () => host?.querySelectorAll('input, button')[control] ?? host?.querySelector('input:checked, input, button');
+            const target = field === 'toggle' ? view.toggle : host?.matches('button') ? host : inRow();
+            target?.focus({ preventScroll: true });
+        };
+        const add = createButtonRow({
+            label: t`Add Filter Item`, icon: 'plus', field: 'character-filter-add',
+            onActivate: () => {
+                filter.items.push({ type: 'character', name: '', state: 'oneOf' });
                 renderItems();
+                update();
+                views.at(-1).setOpen(true, { animate: false });
+                views.at(-1).focusTarget.focus();
+            },
+        });
+        list.append(add.row);
+        renderItems();
+        const row = createRow({ field: field.id, label, stacked: true, suffix: list });
+        row.row.classList.add('sb-wi-entry-filter');
+        return {
+            ...row,
+            setValue(value) {
+                // A save or Cancel sets the stored items again. Rows whose items did not change stay as they are, with their
+                // open state and the focus; a rebuild opens again each item that stays and was open, and gives the focus back.
+                // The fields of an item, in a fixed order: the save path can rebuild an item with its keys in another order.
+                const keyOf = item => JSON.stringify(Object.entries(item ?? {}).sort(([first], [second]) => first.localeCompare(second)));
+                const before = filter.items.map(keyOf);
+                filter = value;
+                const after = filter.items.map(keyOf);
+                if (after.length === before.length && after.every((key, index) => key === before[index])) return;
+                const open = [];
+                let focus = null;
+                views.forEach((view, index) => {
+                    if (view.isOpen()) open.push(before[index]);
+                    const part = focusedPart(view);
+                    if (part) focus = { key: before[index], part };
+                });
+                renderItems(after.map(key => {
+                    const at = open.indexOf(key);
+                    if (at !== -1) open.splice(at, 1);
+                    return at !== -1;
+                }));
+                if (!focus) return;
+                const target = views[after.indexOf(focus.key)];
+                if (target) focusPart(target, focus.part);
+                else add.row.focus({ preventScroll: true });
             },
         };
     }

@@ -196,12 +196,40 @@ const INPUT_MAP = {
     [SECRET_KEYS.AZURE_OPENAI]: '#api_key_azure_openai',
     [SECRET_KEYS.ZAI]: '#api_key_zai',
     [SECRET_KEYS.SILICONFLOW]: '#api_key_siliconflow',
-    [SECRET_KEYS.COMFY_RUNPOD]: '#api_key_comfy_runpod',
     [SECRET_KEYS.POLLINATIONS]: '#api_key_pollinations',
     [SECRET_KEYS.MINIMAX]: '#api_key_minimax',
     [SECRET_KEYS.WORKERS_AI]: '#api_key_workers_ai',
     [SECRET_KEYS.LINKAPI]: '#api_key_linkapi',
 };
+// SillyBunny: the key rows of Image Generation sources and TTS providers show the stored-key status and are emptied on
+// write, as the Connections fields are. Each selector joins the Connections field of the same secret.
+const EXTENSION_KEY_INPUTS = {
+    [SECRET_KEYS.CHUTES]: '#chutes_tts_api_key',
+    [SECRET_KEYS.ELECTRONHUB]: '#electronhub_tts_api_key',
+    [SECRET_KEYS.AIMLAPI]: '#sd_aimlapi_api_key',
+    [SECRET_KEYS.COMFY_RUNPOD]: '#sd_runpod_api_key',
+    [SECRET_KEYS.POLLINATIONS]: '#sd_pollinations_api_key',
+    [SECRET_KEYS.MINIMAX]: '#sd_minimax_api_key, #minimax_tts_api_key',
+    [SECRET_KEYS.WORKERS_AI]: '#sd_cf_workers_api_key',
+    [SECRET_KEYS.STABILITY]: '#sd_stability_api_key',
+    [SECRET_KEYS.BFL]: '#sd_bfl_api_key',
+    [SECRET_KEYS.FALAI]: '#sd_falai_api_key',
+    [SECRET_KEYS.CUSTOM_OPENAI_SD]: '#sd_custom_api_key',
+    [SECRET_KEYS.FISH_AUDIO]: '#fish_audio_api_key',
+    [SECRET_KEYS.AZURE_TTS]: '#azure_tts_api_key',
+    [SECRET_KEYS.ELEVENLABS]: '#elevenlabs_tts_api_key',
+    [SECRET_KEYS.CUSTOM_OPENAI_TTS]: '#openai_compatible_tts_api_key',
+    [SECRET_KEYS.VOLCENGINE_APP_ID]: '#volcengine_tts_app_id',
+    [SECRET_KEYS.VOLCENGINE_ACCESS_KEY]: '#volcengine_tts_access_key',
+};
+// SillyBunny: the MiniMax TTS provider gives its key manager button the id of the Connections field, so only the input counts.
+INPUT_MAP[SECRET_KEYS.MINIMAX] = 'input#api_key_minimax';
+// SillyBunny: the keys whose only fields are extension key rows. Only the chosen TTS provider's row exists, and the Image
+// Generation rows exist once their page is built, so a key of this set with no field is no fault.
+const EXTENSION_ONLY_KEYS = new Set(Object.keys(EXTENSION_KEY_INPUTS).filter(key => !(key in INPUT_MAP)));
+for (const [key, selector] of Object.entries(EXTENSION_KEY_INPUTS)) {
+    INPUT_MAP[key] = INPUT_MAP[key] ? `${INPUT_MAP[key]}, ${selector}` : selector;
+}
 
 const getLabel = () => moment().format('L LT');
 
@@ -663,7 +691,8 @@ function updateInputDataLists() {
     for (const [key, inputSelector] of Object.entries(INPUT_MAP)) {
         const inputElements = document.querySelectorAll(inputSelector);
         if (inputElements.length === 0) {
-            console.warn(`No input elements found for key: ${key}`);
+            // SillyBunny: no warning for EXTENSION_ONLY_KEYS.
+            if (!EXTENSION_ONLY_KEYS.has(key)) console.warn(`No input elements found for key: ${key}`);
             continue;
         }
 

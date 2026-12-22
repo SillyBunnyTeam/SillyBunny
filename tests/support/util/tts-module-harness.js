@@ -207,7 +207,7 @@ export async function loadTtsModule(options = {}) {
     const saveSettingsDebounced = jest.fn();
     const substituteParams = jest.fn(text => text);
     const callGenericPopup = jest.fn(async () => 1);
-    const releaseRowIds = jest.fn();
+    const openTtsVoicesDialog = jest.fn();
     const slashCommands = new Map();
 
     const renderExtensionTemplateAsync = options.renderExtensionTemplateAsync
@@ -338,29 +338,12 @@ export async function loadTtsModule(options = {}) {
         t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
     }));
 
-    await jest.unstable_mockModule(pub('scripts/sillybunny-editor/rows.js'), () => ({
-        createButtonRow: ({ label, field, onActivate }) => {
-            const row = document.createElement('div');
-            row.className = 'ds-row';
-            row.dataset.field = field;
-            const labelEl = document.createElement('span');
-            labelEl.className = 'ds-row-label';
-            labelEl.textContent = label;
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.addEventListener('click', () => onActivate?.());
-            row.append(labelEl, button);
-            return { row, button };
-        },
-        createPrefGroup: ({ field, rows }) => {
-            const section = document.createElement('section');
-            section.dataset.field = field;
-            for (const entry of rows) {
-                section.append(entry.row);
-            }
-            return { section };
-        },
-        releaseRowIds,
+    await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({
+        adoptTtsProviderSettings: options.adoptTtsProviderSettings ?? (() => {}),
+    }));
+
+    await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/tts-voices-dialog.js'), () => ({
+        openTtsVoicesDialog,
     }));
 
     const skipProviders = new Set(options.skipProviders || []);
@@ -403,7 +386,7 @@ export async function loadTtsModule(options = {}) {
         cancelTtsPlay,
         saveSettingsDebounced,
         callGenericPopup,
-        releaseRowIds,
+        openTtsVoicesDialog,
         slashCommands,
         toastr,
         renderExtensionTemplateAsync,

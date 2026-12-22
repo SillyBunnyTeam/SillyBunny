@@ -623,15 +623,30 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/personas.js` [persona selection popup: `tier: 'dialog'`]; `public/scripts/tags.js` [tag deletion `openAlert()` with destructive response]; `public/scripts/slash-commands.js` [`/buttons` popup: `tier: 'dialog'`]; `public/scripts/extensions/tts/index.js` [`onTtsVoicesClick`: voice list `tier: 'dialog'`, title `Available Voices`] |
-| Area | Persona and tag actions, slash-command buttons and TTS voice previews. |
-| Divergence reason | Upstream shows persona choices, tag actions, `/buttons` results and TTS voice previews as Alerts full of loose buttons. SillyBunny puts them in the Dialog tier as shared action rows, so long lists scroll and the actions line up. |
+| File | `public/scripts/personas.js` [persona selection popup: `tier: 'dialog'`]; `public/scripts/tags.js` [tag deletion `openAlert()` with destructive response]; `public/scripts/slash-commands.js` [`/buttons` popup: `tier: 'dialog'`] |
+| Area | Persona and tag actions and slash-command buttons. |
+| Divergence reason | Upstream shows persona choices, tag actions and `/buttons` results as Alerts full of loose buttons. SillyBunny puts them in the Dialog tier as shared action rows, so long lists scroll and the actions line up. |
 | Target seam | Shared Popup frame; `public/scripts/sillybunny-editor/rows.js`. |
-| Adapter shape | Persona and tag data, slash-command result mapping and TTS preview IDs and audio stay. Only the presentation is adopted: explicit Dialog and destructive options, and an explicit title for the voice list. |
-| Protecting tests | `tests/e2e/lists/tag-manager.e2e.js`; `tests/e2e/editors/persona-editor.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/unit/extensions/tts-voices-dialog.test.js`; `tests/unit/editors/sillybunny-editor-rows.test.js`. No test covers the `/buttons` Dialog. |
+| Adapter shape | Persona and tag data and slash-command result mapping stay. Only the presentation is adopted: explicit Dialog and destructive options. |
+| Protecting tests | `tests/e2e/lists/tag-manager.e2e.js`; `tests/e2e/editors/persona-editor.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/unit/editors/sillybunny-editor-rows.test.js`. No test covers the `/buttons` Dialog. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove the `tier`, `title` and destructive options under a `SillyBunny:` marker in `personas.js`, `tags.js`, `slash-commands.js` and `tts/index.js`; these popups return to the default Alert presentation. Drop `tests/unit/extensions/tts-voices-dialog.test.js`. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Rollback path | Remove the `tier` and destructive options under a `SillyBunny:` marker in `personas.js`, `tags.js` and `slash-commands.js`; these popups return to the default Alert presentation. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync (TTS voices moved out) |
+| Owner | UI overhaul integrator. |
+
+### TTS Available Voices window
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` [`onTtsVoicesClick`: hands the provider's voices, the error text and `tts_preview` to `openTtsVoicesDialog()`, loaded with `import()` on first use; the upstream `popup.js` import and the HTML string of rows are gone; `ttsVoicesLoading` ignores a press while the voices load] |
+| Area | TTS extension settings, the Available voices button (`#tts_voices`). |
+| Divergence reason | Upstream builds a row for every voice at once in a generic popup, with no search; with thousands of voices it opens slowly. SillyBunny opens a content-sized Window with the header search (name, ID, language) and builds rows 50 at a time behind Show More. |
+| Target seam | `public/scripts/sillybunny-editor/adapters/tts-voices-dialog.js` (`openTtsVoicesDialog`), on `openDialog` (`sillybunny-editor/dialog.js`), `createListShowMore`, `bindListFocus` and the shared rows. |
+| Adapter shape | `fetchTtsVoiceObjects()`, the error string, `tts_preview(voice_id)` and the upstream row classes (`voice_preview`, `voice_lang`, `voice_name`) and preview `<audio id="voice_id">` stay. The window stops every built row's sample when it closes. A press while the voices load does nothing, so one press opens one window. |
+| Protecting tests | `tests/e2e/extensions/tts-voices-dialog.e2e.js`; `tests/unit/extensions/tts-voices-window.test.js`; `tests/unit/extensions/tts-voices-dialog.test.js`; `tests/unit/extensions/tts-voices-press.test.js`; `tests/e2e/dialogs/dialog-initial-focus.e2e.js` (`dialog.window.tts-voices`). |
+| Validation | 2026-12-22: root and tests lint; the voices unit suites; the voices browser spec (2,000 voices); captures at 1280 and 390 px. |
+| Rollback path | Restore upstream's `onTtsVoicesClick` and its `popup.js` import in `tts/index.js`, without `ttsVoicesLoading`; delete `sillybunny-editor/adapters/tts-voices-dialog.js`, its unit tests (`tts-voices-window`, `tts-voices-dialog`, `tts-voices-press`) and browser spec, and its source in `tests/support/helpers/surfaces/dialog-extensions.js`; put the `rows.js` mock back in `tests/support/util/tts-module-harness.js` in place of the adapter's. |
+| Last reviewed | 2026-12-22, PR #1196 review fixes |
 | Owner | UI overhaul integrator. |
 
 ### Tag Manager deletion alert and member callbacks
@@ -4939,19 +4954,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Test and release integrator. |
 
-### `public/scripts/power-user.js` - placeholder contrast share
+### `public/scripts/power-user.js` - placeholder and destructive text contrast shares
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`applyThemeColor()`: one `setProperty` of `--sb-placeholder-body-share`; `getPlaceholderBodyShare` import] |
+| File | `public/scripts/power-user.js` [`applyThemeColor()`: a `setProperty` of `--sb-placeholder-body-share` and one of `--sb-destructive-text-share`; `getPlaceholderBodyShare` and `getDestructiveTextShare` imports] |
 | Area | Customize, Appearance: the colours of every theme. |
-| Divergence reason | The search placeholder and the secondary text of lists use `--sb-input-placeholder`, which must keep 4.5:1 on the surfaces of any theme, including one the user colours. A fixed share of the body colour cannot do that for every theme. |
-| Target seam | `getPlaceholderBodyShare()` in `public/scripts/sillybunny-theme-css.js`; the token in `public/css/sillybunny-theme.css`. |
-| Adapter shape | After `applyAccentContrastPalette()`, `applyThemeColor()` sets `--sb-placeholder-body-share` from the body, blur tint and chat tint colours. The stylesheet mixes the placeholder with that share and falls back to 78%. No new stored key. |
-| Protecting tests | `tests/unit/settings/sillybunny-theme-css.test.js`; `tests/unit/dialogs/sillybunny-emoji-chooser-theme-contrast.test.js`; `tests/unit/conversation/sillybunny-conversation-theme-contrast.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove the `setProperty` line and the import in `power-user.js`, then the `var()` in `--sb-input-placeholder`. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Divergence reason | The search placeholder and the secondary text of lists use `--sb-input-placeholder`, and destructive labels on rows use `--sb-color-danger-text`. Both must keep 4.5:1 on the surfaces of any theme, including a user's own. A fixed share of the body colour, or a fixed Destructive Red, cannot do that. |
+| Target seam | `getPlaceholderBodyShare()` and `getDestructiveTextShare()` in `public/scripts/sillybunny-theme-css.js`; the tokens in `public/css/sillybunny-theme.css`. |
+| Adapter shape | After `applyAccentContrastPalette()`, `applyThemeColor()` sets both shares from the body, blur tint and chat tint colours. The stylesheet mixes the placeholder with its share and falls back to 78%, and mixes Destructive Red toward white (dark tone) or black (light tone) with its share and falls back to 0%. No new stored key. |
+| Protecting tests | `tests/unit/settings/sillybunny-theme-css.test.js`; `tests/unit/settings/destructive-text-and-nested-rows-contrast.test.js`; `tests/unit/dialogs/sillybunny-emoji-chooser-theme-contrast.test.js`; `tests/unit/conversation/sillybunny-conversation-theme-contrast.test.js`. |
+| Validation | 2026-12-21: root and tests lint; focused unit tests run; full unit suite and related browser specs run. |
+| Rollback path | Remove the two `setProperty` lines and the two imports in `power-user.js`, then the `var()` in `--sb-input-placeholder` and in `--sb-color-danger-text`. |
+| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - the settings page block
@@ -5502,12 +5517,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/world-info.js` [`characterFilter` migration, `migrateWorldInfoData()`, editor handlers, filter option list and scan evaluator] |
 | Area | World Info character, tag and persona filters. |
 | Divergence reason | SillyBunny's entry editor and card-book bridge must read and write upstream 1.20.0's `characterFilter` array, while preserving legacy filters through the upstream migration. Conversation scans also evaluate the target character, tags and persona. |
-| Target seam | `public/scripts/sillybunny-world-info-model.js`, `public/scripts/sillybunny-world-info-entry.js` and `public/scripts/world-info-character-book.js`. |
-| Adapter shape | Migrate legacy filters on load; keep array items with type, name and state; write the array to `character_filter`; preserve unknown items and remove empty editor rows; pass target character, tags and persona to the evaluator during Conversation scans. `migrateWorldInfoData()` saves a book only when an entry had a filter to migrate. The filter option list takes a character without an avatar and unset personas. |
-| Protecting tests | `tests/unit/editors/world-info-editor-model.test.js`; `tests/unit/editors/sillybunny-world-info-entry.test.js`; `tests/unit/editors/world-info-character-book.test.js`; `tests/unit/editors/world-info-scan-target.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Target seam | `public/scripts/sillybunny-world-info-model.js`, `public/scripts/sillybunny-world-info-entry.js`, `public/scripts/sillybunny-world-info-filter-names.js` and `public/scripts/world-info-character-book.js`. |
+| Adapter shape | Migrate legacy filters on load; keep array items with type, name and state; write the array to `character_filter`; preserve unknown items and drop empty editor rows; give Conversation scans the target character, tags and persona. `migrateWorldInfoData()` saves a book only when a filter was migrated. The filter option list takes a character without an avatar and unset personas. The entry editor stores what that list stores (avatar file name without extension, tag ID, persona avatar ID) and shows the name; a typed name of one item, ignoring case, is stored as that item, and a type change empties the name. |
+| Protecting tests | `tests/unit/editors/world-info-editor-model.test.js`; `tests/unit/editors/sillybunny-world-info-entry.test.js`; `tests/unit/editors/world-info-filter-names.test.js` (names both ways, a real scan per type and state); `tests/unit/editors/world-info-character-book.test.js`; `tests/unit/editors/world-info-scan-target.test.js`; `tests/e2e/editors/world-info-editor.e2e.js` (a tag filter typed by name, saved, reopened and scanned). |
+| Validation | 2026-12-22: lint; World Info unit suites; the World Info editor spec in Chromium and WebKit; a list of 600 characters and a phone sheet in a scratch browser spec. |
 | Rollback path | Restore the legacy filter object editor only with a migration that preserves current arrays; do not write arrays through the old object fields. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1196 review fixes |
 | Owner | World Info and shell integrator. |
 
 ### `src/endpoints/backends/chat-completions.js` - request controls of in-chat agent and Story mode requests on Custom
@@ -5554,6 +5569,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the marked block, the `ensureExtensionRepo()` calls and the refusals. A bundled extension without `.git` then fails in the git routes, and the updater can change its files. No user data changes. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server security integrator. |
+
+### `public/scripts/extensions/tts/index.js` - groups, rows and key fields for image sources and TTS providers
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` [`adoptTtsProviderSettings` import and call in `loadTtsProviderInternal()`, inside a `try` that logs a failure]; `public/scripts/extensions/tts/voxsherpa.js` [`updateStatus()`: `data-state` in place of fixed colours]; `public/scripts/secrets.js` [`EXTENSION_KEY_INPUTS` after `INPUT_MAP`: Image Generation and TTS selectors, including shared Connections keys and both Volcengine fields; `input#api_key_minimax`; `EXTENSION_ONLY_KEYS` and its check in `updateInputDataLists()`] |
+| Area | Extensions: Image Generation source settings and TTS provider settings. |
+| Divergence reason | The normaliser cannot turn raw key headings into fields. The added fields need the stored-key placeholder and clearing that Connections uses, including when providers share a secret. VoxSherpa used fixed status colours. |
+| Target seam | `public/scripts/sillybunny-editor/adapters/utility-dialogs.js` (`adoptImageGenerationSettings`, `adoptTtsProviderSettings`, `keyEntryRow`); `public/css/sillybunny-settings/250-extension-provider-groups.css`; `public/css/sillybunny-tabs/200-entry-rows.css` (Apply and manager). |
+| Adapter shape | `index.js` imports `adoptTtsProviderSettings` and calls it, in a `try` that logs a failure, on `#tts_provider_settings` after `append(nextProvider.settingsHtml)` and before `loadSettings()`. `voxsherpa.js` `updateStatus()` sets `data-state` (`success` or `error`) on `#voxsherpa_tts_status` instead of an inline colour. In `secrets.js` a marked block after `INPUT_MAP` adds each `keyEntryRow` input id to the selector of the same `data-key`, so upstream's map lines stay; `input#api_key_minimax` excludes the TTS manager with that id. The inputs take placeholders from `updateSecretDisplay()` and clear on `writeSecret()`. `updateInputDataLists()` does not warn for `EXTENSION_ONLY_KEYS`, whose rows exist only with their page. |
+| Protecting tests | `tests/unit/extensions/tts-provider-settings-adapter.test.js` (groups, controls, Volcengine secrets, status glyphs); `tests/unit/extensions/extension-rest-adapters.test.js` (source gates, hints, key saves); `tests/unit/settings/provider-status-contrast.test.js`; `tests/unit/extensions/tts-provider-load.test.js` (a layout that throws); `tests/unit/connections/secret-input-datalists.test.js` (warnings, datalists); `tests/e2e/extensions/extension-settings-rows.e2e.js` (phone width, saves, stored state); `tests/e2e/extensions/extension-key-rows.e2e.js` (Apply tapped in every engine, kept and failed keys, no key carried to another provider or source). |
+| Validation | 2026-12-22: lint; settings, dialogs, extensions and World Info unit suites; extension settings, key row and settings consistency specs; key row spec in WebKit; captures at 1280 and 390 px. |
+| Rollback path | Remove the import and the guarded call in `index.js`, restore VoxSherpa's inline colour, and delete the marked `EXTENSION_KEY_INPUTS` block after `INPUT_MAP`, `EXTENSION_ONLY_KEYS` and its check in `updateInputDataLists()`, together with the rows. Keep the Connections selectors and stored secrets. |
+| Last reviewed | 2026-12-22, PR #1196 extension key rows (review fixes) |
+| Owner | Extensions settings integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

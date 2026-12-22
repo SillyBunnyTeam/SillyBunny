@@ -335,12 +335,15 @@ export function createSamplingPanelController({
             return null;
         }
 
+        // Upstream's toolbar keeps only the info icons once the buttons move, so Presets would show them alone.
+        const vacated = reset.closest('#textgenerationwebui_api-settings > .flex-container');
         const block = createElement('div', { className: 'sb-sampling-sampler-tools-card' });
         for (const button of [reset, document.getElementById('samplerSelectButton')]) {
             if (button instanceof HTMLElement) {
                 block.append(samplingModule.createActionRow(button, samplingModule.readTooltip(button.parentElement?.querySelector(':scope > .fa-circle-info'))));
             }
         }
+        vacated?.classList.add('sb-legacy-search-hidden');
 
         return block;
     }
