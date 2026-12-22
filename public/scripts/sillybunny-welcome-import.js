@@ -7,6 +7,12 @@ const ZIP_ENDPOINT = '/api/users/import-sillytavern/zip';
  */
 
 /**
+ * @typedef {object} ImportHooks
+ * @property {() => void} [onStart] Called once, after the user confirms and before the request. An import that is
+ *     cancelled, that has no folder path, or that comes while another runs never calls it.
+ */
+
+/**
  * Runs the SillyTavern imports of the server for the Welcome dialog. An import replaces the settings of the account,
  * so the marker is set before the request: the boot after the reload must not show Welcome to an account that
  * the user has just filled with their own data. A failed request clears the marker again and stays on the page. That
@@ -26,9 +32,10 @@ export function createSillyTavernImport({ request, confirm, reload, markImportPe
      * @param {string} sourceName What the user is asked to confirm.
      * @param {string} endpoint
      * @param {{ body: unknown, useFormData?: boolean }} options
+     * @param {(() => void) | undefined} onStart
      * @returns {Promise<ImportResult>}
      */
-    async function run(sourceName, endpoint, options) {
+    async function run(sourceName, endpoint, options, onStart) {
         if (busy) {
             return { status: 'busy' };
         }
@@ -39,6 +46,7 @@ export function createSillyTavernImport({ request, confirm, reload, markImportPe
             }
             markImportPending();
             try {
+                onStart?.();
                 const result = await request(endpoint, options);
                 reload();
                 return { status: 'imported', message: result?.message ?? '' };
@@ -54,24 +62,26 @@ export function createSillyTavernImport({ request, confirm, reload, markImportPe
     return {
         /**
          * @param {string} sourcePath The folder on the server.
+         * @param {ImportHooks} [hooks]
          * @returns {Promise<ImportResult>}
          */
-        async importFolder(sourcePath) {
+        async importFolder(sourcePath, { onStart } = {}) {
             const path = String(sourcePath ?? '').trim();
             if (!path) {
                 return { status: 'empty' };
             }
-            return run(path, FOLDER_ENDPOINT, { body: { sourcePath: path } });
+            return run(path, FOLDER_ENDPOINT, { body: { sourcePath: path } }, onStart);
         },
 
         /**
          * @param {File} file The backup ZIP.
+         * @param {ImportHooks} [hooks]
          * @returns {Promise<ImportResult>}
          */
-        async importZip(file) {
+        async importZip(file, { onStart } = {}) {
             const body = new FormData();
             body.append('avatar', file, file.name);
-            return run(file.name, ZIP_ENDPOINT, { body, useFormData: true });
+            return run(file.name, ZIP_ENDPOINT, { body, useFormData: true }, onStart);
         },
     };
 }
