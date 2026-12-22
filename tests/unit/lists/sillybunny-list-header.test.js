@@ -47,6 +47,9 @@ describe('createListHeader', () => {
         const header = createListHeader({ title: 'List', actions: actions() });
         const sort = header.button('sort');
         const more = header.button('more');
+        const title = header.element.querySelector('.sb-list-header__title');
+        // With one more pixel for rounding, the name needs 90px.
+        Object.defineProperty(title, 'scrollWidth', { configurable: true, value: 89 });
         const open = jest.fn();
         const previous = window.ResizeObserver;
         let measure;
@@ -57,7 +60,7 @@ describe('createListHeader', () => {
             disconnect = disconnect;
         };
         try {
-            const stop = watchHeaderButton(header.element, sort, [more, header.button('search')], 90);
+            const stop = watchHeaderButton({ bar: header.element, button: sort, controls: [more, header.button('search')], title });
             measure([more, header.button('search')].map(target => ({ target, contentRect: { width: 44 } })));
             measure([{ target: header.element, contentRect: { width: 221 } }]);
             expect(sort.hidden).toBe(true);
@@ -70,6 +73,82 @@ describe('createListHeader', () => {
             expect(foldedHeaderItems(sort, more, open)).toEqual([]);
             stop();
             expect(disconnect).toHaveBeenCalled();
+        } finally {
+            window.ResizeObserver = previous;
+        }
+    });
+
+    /** Watches Sort in a header whose name is 10px a letter, with 44px buttons and no gaps, and returns the observer callback. */
+    function watchSort(header) {
+        const title = header.element.querySelector('.sb-list-header__title');
+        Object.defineProperty(title, 'scrollWidth', { configurable: true, get: () => title.textContent.length * 10 });
+        let measure;
+        window.ResizeObserver = class {
+            constructor(callback) { measure = callback; }
+            observe() {}
+            disconnect() {}
+        };
+        const controls = [header.button('more'), header.button('search')];
+        const stop = watchHeaderButton({ bar: header.element, button: header.button('sort'), controls, title });
+        measure(controls.map(target => ({ target, contentRect: { width: 44 } })));
+        return { title, measure, stop };
+    }
+
+    test('a name that grows or shrinks fits again without a resize, and keeps the same result on a second fit', async () => {
+        const previous = window.ResizeObserver;
+        try {
+            const header = createListHeader({ title: 'List', actions: actions() });
+            const sort = header.button('sort');
+            const { measure, stop } = watchSort(header);
+            // "List" needs 41px, so the bar needs 41 + 44 + 44 + 44 = 173px.
+            for (let fit = 0; fit < 2; fit++) {
+                measure([{ target: header.element, contentRect: { width: 173 } }]);
+                expect(sort.hidden).toBe(false);
+            }
+            header.setTitle('Lists');
+            await Promise.resolve();
+            expect(sort.hidden).toBe(true);
+            header.setTitle('List');
+            await Promise.resolve();
+            expect(sort.hidden).toBe(false);
+            stop();
+        } finally {
+            window.ResizeObserver = previous;
+        }
+    });
+
+    test('a larger text size, which resizes the name, fits again', () => {
+        const previous = window.ResizeObserver;
+        try {
+            const header = createListHeader({ title: 'List', actions: actions() });
+            const { title, measure, stop } = watchSort(header);
+            measure([{ target: header.element, contentRect: { width: 173 } }]);
+            expect(header.button('sort').hidden).toBe(false);
+            Object.defineProperty(title, 'scrollWidth', { configurable: true, value: 60 });
+            measure([{ target: title, contentRect: { width: 60 } }]);
+            expect(header.button('sort').hidden).toBe(true);
+            stop();
+        } finally {
+            window.ResizeObserver = previous;
+        }
+    });
+
+    test('a title button counts its padding and the chevron beside the name', () => {
+        const previous = window.ResizeObserver;
+        try {
+            const header = createListHeader({ title: 'List', actions: actions(), titleButton: { label: 'Books', onActivate: jest.fn() } });
+            // Styled as the World Info sheet styles it: a row with a 6px gap, no border, and 6px of padding at its end.
+            Object.assign(header.titleButton.style, { display: 'inline-flex', columnGap: '6px', padding: '0 6px 0 0', border: '0' });
+            const chevron = header.titleButton.querySelector('.fa-chevron-down');
+            chevron.getClientRects = () => [{}];
+            chevron.getBoundingClientRect = () => ({ width: 10 });
+            const { measure, stop } = watchSort(header);
+            // "List" needs 41px, the button adds 6px of padding and a 10px chevron 6px away: 63 + 44 + 44 + 44 = 195px.
+            measure([{ target: header.element, contentRect: { width: 195 } }]);
+            expect(header.button('sort').hidden).toBe(false);
+            measure([{ target: header.element, contentRect: { width: 194 } }]);
+            expect(header.button('sort').hidden).toBe(true);
+            stop();
         } finally {
             window.ResizeObserver = previous;
         }

@@ -317,7 +317,10 @@ export function mountAgentsPanel(column) {
         showMenu(trigger, filterSections(), t`Filter Agents`);
     }
     const filterButton = header.button('filter');
-    const stopFit = watchHeaderButton(header.element, filterButton, [header.button('search'), globalTarget, header.button('stop'), header.button('add'), header.button('more')], 90);
+    const stopFit = watchHeaderButton({
+        bar: header.element, button: filterButton, title: header.element.querySelector('.sb-list-header__title'),
+        controls: [header.button('search'), globalTarget, header.button('stop'), header.button('add'), header.button('more')],
+    });
     searchField.append(searchEntry.element);
     const search = createListSearch({
         field: searchField, input, trigger: header.button('search'), scope: list, scroller: body, onChange: refreshSoon, closeEmptyOnBlur: true,

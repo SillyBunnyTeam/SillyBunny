@@ -52,7 +52,10 @@ export function addViewControls(ctx, state, ui, handle) {
     handle.menuButton.before(filter, control);
     ui.sortButtons.add(control);
     void handle.closed.then(() => ui.sortButtons.delete(control));
-    const stopFit = watchHeaderButton(handle.header, control, [filter, handle.headerStart, handle.menuButton, handle.closeButton].filter(Boolean), 84);
+    const stopFit = watchHeaderButton({
+        bar: handle.header, button: control, title: handle.titleNode,
+        controls: [filter, handle.headerStart, handle.menuButton, handle.closeButton].filter(Boolean),
+    });
     handle.closed.then(stopFit);
     syncFilterButtons(state, ui);
 }

@@ -27,29 +27,68 @@ function createSplitButton(main, dropdown, cleanups) {
     return group;
 }
 
-export function watchHeaderButton(bar, button, controls, titleRoom) {
+/**
+ * The width that the bar's item for `title` needs to show the whole name: the name's natural width, and the padding, borders and
+ * row siblings (a chevron) on the way up to the bar. None of them depends on the room that the item gets.
+ */
+function nameWidth(bar, title) {
+    const px = value => parseFloat(value) || 0;
+    // scrollWidth is a whole number of pixels, and a name that is a fraction wider would still end in an ellipsis.
+    let width = title.scrollWidth + 1;
+    for (let node = title; node.parentElement && node.parentElement !== bar; node = node.parentElement) {
+        const style = getComputedStyle(node.parentElement);
+        width += px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth);
+        if (!style.display.endsWith('flex') || style.flexDirection.startsWith('column')) continue;
+        for (const sibling of node.parentElement.children) {
+            if (sibling !== node && sibling.getClientRects().length) width += sibling.getBoundingClientRect().width + px(style.columnGap);
+        }
+    }
+    return width;
+}
+
+/**
+ * Folds `button` while the bar cannot hold the whole name in `title` beside every control. The need comes from the name's natural
+ * width and from the other controls, never from the button's own state, so a fit cannot undo the one before it.
+ * @param {object} options
+ * @param {HTMLElement} options.bar
+ * @param {HTMLElement} options.button The button that folds.
+ * @param {HTMLElement[]} options.controls The bar's other controls. The first one's width stands for the width of `button`.
+ * @param {HTMLElement} options.title The element that holds the name. A change of its text or of the text size fits again.
+ * @returns {() => void} Stops watching.
+ */
+export function watchHeaderButton({ bar, button, controls, title }) {
     if (typeof ResizeObserver !== 'function') return () => {};
     const row = button.parentElement;
     const widths = new Map();
     let room = 0;
-    const observer = new ResizeObserver(entries => {
-        for (const entry of entries) {
-            if (entry.target === bar) room = entry.contentRect.width;
-            else widths.set(entry.target, entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width);
-        }
+    const fit = () => {
         const unit = widths.get(controls[0]);
         if (!room || !unit) return;
         const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-        const needed = controls.reduce((sum, control) => {
+        const others = controls.reduce((sum, control) => {
             const width = widths.get(control);
             return width ? sum + width + gap : sum;
-        }, titleRoom + unit);
-        const folded = needed > room;
+        }, 0);
+        // Two more gaps: after the title's item and after the spacer of a list header, or the two column gaps of a dialog header.
+        const folded = nameWidth(bar, title) + others + unit + 2 * gap > room;
         if (button.hidden !== folded) button.hidden = folded;
+    };
+    const observer = new ResizeObserver(entries => {
+        for (const entry of entries) {
+            if (entry.target === bar) room = entry.contentRect.width;
+            else if (entry.target !== title) widths.set(entry.target, entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width);
+        }
+        fit();
     });
+    const textObserver = new MutationObserver(fit);
     observer.observe(bar);
+    observer.observe(title);
     for (const control of controls) observer.observe(control, { box: 'border-box' });
-    return () => observer.disconnect();
+    textObserver.observe(title, { childList: true, characterData: true, subtree: true });
+    return () => {
+        observer.disconnect();
+        textObserver.disconnect();
+    };
 }
 
 export function foldedHeaderItems(button, trigger, open) {

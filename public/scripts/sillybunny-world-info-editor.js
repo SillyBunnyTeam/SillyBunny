@@ -353,7 +353,10 @@ export function mountWorldInfoEditor(container) {
         placeholder: t`Search…`, label: t`Search`, clearOnEscape: false,
     });
     const filterButton = listHeader.button('sort');
-    const stopFit = watchHeaderButton(listHeader.element, filterButton, [searchButton, newEntryButton, bookActions], 240);
+    const stopFit = watchHeaderButton({
+        bar: listHeader.element, button: filterButton, title: listHeader.element.querySelector('.sb-list-header__title'),
+        controls: [searchButton, newEntryButton, bookActions],
+    });
     const searchField = element('div', 'sb-wi-search-field sb-list-search-bar');
     searchField.append(searchEntry.element);
     const searchInput = searchEntry.input;

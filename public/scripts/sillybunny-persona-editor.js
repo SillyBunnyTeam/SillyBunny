@@ -163,7 +163,8 @@ export function mountPersonaEditor(container) {
     const listHeader = element('header', 'sb-persona-list-header');
     const titles = element('div', 'sb-persona-list-titles');
     const subtitle = element('span', 'sb-persona-list-subtitle');
-    titles.append(element('span', 'sb-persona-list-title', t`Persona`), subtitle);
+    const listTitle = element('span', 'sb-persona-list-title', t`Persona`);
+    titles.append(listTitle, subtitle);
     const spacer = element('span', 'sb-persona-list-header-spacer');
     spacer.setAttribute('aria-hidden', 'true');
     const searchButton = button(t`Search`, 'magnifying-glass', () => searchControl.toggle());
@@ -177,7 +178,7 @@ export function mountPersonaEditor(container) {
     }
     for (const control of [searchButton, sortButton]) control.setAttribute('aria-pressed', 'false');
     listHeader.append(titles, spacer, searchButton, newButton, sortButton, listMenu);
-    const stopFit = watchHeaderButton(listHeader, sortButton, [searchButton, newButton, listMenu], 90);
+    const stopFit = watchHeaderButton({ bar: listHeader, button: sortButton, title: listTitle, controls: [searchButton, newButton, listMenu] });
 
     const searchEntry = createSearchEntry({
         clearLabel: t`Clear Entry`,

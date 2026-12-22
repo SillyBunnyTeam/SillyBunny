@@ -196,7 +196,9 @@ export function adaptExtensionsManager(source, {
             if (close && close.parentElement !== headerMenus) headerMenus.append(close);
             if (headerMenus.parentElement !== header) header.append(headerMenus);
             stopFit?.();
-            stopFit = watchHeaderButton(header, sortMenu, [updateMenu, close].filter(Boolean), 84);
+            // The popup frame names the window from its title or its first heading, and a window with neither has no name to keep whole.
+            const title = header.querySelector('.sb-dialog__title');
+            stopFit = title ? watchHeaderButton({ bar: header, button: sortMenu, title, controls: [updateMenu, close].filter(Boolean) }) : null;
         },
         onClose: () => {
             stopFit?.();
