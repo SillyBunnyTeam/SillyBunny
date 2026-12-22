@@ -49,11 +49,19 @@ describe('in-process test servers keep pooled sockets open', () => {
     });
 
     test('close() returns soon after a request that was still running when it was called', async () => {
-        const server = http.createServer((req, res) => setTimeout(() => res.end('slow'), 50));
+        let received;
+        const requestReceived = new Promise(resolve => {
+            received = resolve;
+        });
+        const server = http.createServer((req, res) => {
+            received();
+            setTimeout(() => res.end('slow'), 50);
+        });
         const url = await listen(server);
 
         const reply = fetch(url).then(response => response.text());
-        await new Promise(resolve => setTimeout(resolve, 10));
+        // close() resets a connection that the server has not accepted yet, so wait for the handler, not for a fixed time.
+        await requestReceived;
         const closed = new Promise(resolve => server.close(resolve));
 
         expect(await reply).toBe('slow');

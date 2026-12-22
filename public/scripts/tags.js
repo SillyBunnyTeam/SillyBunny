@@ -1977,13 +1977,13 @@ async function onTagRestoreFileSelect(e) {
     const data = await parseJsonFile(file);
 
     if (!data) {
-        toastr.warning('Empty file data', 'Tag Restore');
+        toastr.warning(t`Empty file data`, 'Tag Restore');
         console.log('Tag restore: File data empty.');
         return;
     }
 
     if (!data.tags || !data.tag_map || !Array.isArray(data.tags) || typeof data.tag_map !== 'object') {
-        toastr.warning('Invalid file format', 'Tag Restore');
+        toastr.warning(t`Invalid file format`, 'Tag Restore');
         console.log('Tag restore: Invalid file format.');
         return;
     }
@@ -2064,13 +2064,13 @@ async function onTagRestoreFileSelect(e) {
     }
 
     if (warnings.length) {
-        toastr.warning('Tags restored with warnings. Check console or click on this message for details.', 'Tag Restore', {
+        toastr.warning(t`Tags restored with warnings. Check console or click on this message for details.`, 'Tag Restore', {
             timeOut: toastr.options.timeOut * 2, // Display double the time
             onclick: () => Popup.show.text('Tag Restore Warnings', `<samp class="justifyLeft">${DOMPurify.sanitize(warnings.join('\n'))}<samp>`, { allowVerticalScrolling: true }),
         });
         console.warn(`TAG RESTORE REPORT\n====================\n${warnings.join('\n')}`);
     } else {
-        toastr.success('Tags restored successfully.', 'Tag Restore');
+        toastr.success(t`Tags restored successfully.`, 'Tag Restore');
     }
 
     $('#tag_view_restore_input').val('');
@@ -2160,7 +2160,7 @@ function onTagCreateClick() {
     printCharactersDebounced();
     saveSettingsDebounced();
 
-    toastr.success('Tag created', 'Create Tag');
+    toastr.success(t`Tag created`, 'Create Tag');
 }
 
 /**
@@ -2569,7 +2569,7 @@ function registerTagsSlashCommands() {
      */
     function paraGetTag(tagName, { allowCreate = false } = {}) {
         if (!tagName) {
-            toastr.warning('Tag name must be provided.');
+            toastr.warning(t`Tag name must be provided.`);
             return null;
         }
         let tag = getTag(tagName);

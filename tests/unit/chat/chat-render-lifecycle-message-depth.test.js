@@ -2,13 +2,12 @@ import { describe, expect, test } from '@jest/globals';
 
 import { getNonSystemMessageDepth } from '../../../public/scripts/chat-render-lifecycle/message-depth.js';
 
-function legacyNonSystemMessageDepth(messages, messageId) {
-    const usableMessages = messages
-        .map((message, index) => ({ message, index }))
-        .filter(({ message }) => !message.is_system);
-    const indexOf = usableMessages.findIndex(({ index }) => index === messageId);
+function upstreamNonSystemMessageDepth(messages, messageId) {
+    if (!Array.isArray(messages) || !Number.isInteger(messageId) || messageId < 0 || messageId >= messages.length) {
+        return undefined;
+    }
 
-    return messageId >= 0 && indexOf !== -1 ? usableMessages.length - indexOf - 1 : undefined;
+    return messages.slice(messageId + 1).filter(message => !message?.is_system).length;
 }
 
 describe('chat render lifecycle message depth', () => {
@@ -23,7 +22,7 @@ describe('chat render lifecycle message depth', () => {
         ];
 
         for (let messageId = -1; messageId <= messages.length; messageId++) {
-            expect(getNonSystemMessageDepth(messages, messageId)).toBe(legacyNonSystemMessageDepth(messages, messageId));
+            expect(getNonSystemMessageDepth(messages, messageId)).toBe(upstreamNonSystemMessageDepth(messages, messageId));
         }
     });
 
@@ -36,14 +35,14 @@ describe('chat render lifecycle message depth', () => {
         ], 0)).toBe(2);
     });
 
-    test('returns undefined for system and invalid targets', () => {
+    test('counts visible messages after system targets and rejects invalid targets', () => {
         const messages = [
             { is_system: false },
             { is_system: true },
             { is_system: false },
         ];
 
-        expect(getNonSystemMessageDepth(messages, 1)).toBeUndefined();
+        expect(getNonSystemMessageDepth(messages, 1)).toBe(1);
         expect(getNonSystemMessageDepth(messages, -1)).toBeUndefined();
         expect(getNonSystemMessageDepth(messages, 3)).toBeUndefined();
         expect(getNonSystemMessageDepth(messages, 1.5)).toBeUndefined();

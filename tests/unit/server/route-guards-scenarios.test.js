@@ -24,6 +24,7 @@ const ROUTERS = {
 };
 
 const VECTOR_QUERY = { searchText: 'q', source: 'webllm', model: 'model', embeddings: { q: [0.5, 0.5] } };
+process.env.SILLYTAVERN_WHITELISTIMPORTDOMAINS = JSON.stringify(['localhost', '127.0.0.1']);
 
 const CHAT_HEADER = JSON.stringify({ user_name: 'user', character_name: 'seed', create_date: '2026-01-01', chat_metadata: {} });
 const chatMessage = mes => JSON.stringify({ name: 'seed', mes, is_user: false, send_date: '2026-01-01' });

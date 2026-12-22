@@ -34,9 +34,9 @@
 
 ## URLs that a provider's answer returns
 
-- **Rule:** Download an image from a URL that a provider returns only with `downloadProviderImage()` (HTTPS without credentials, at most 3 redirects checked by hand, 25 MiB, 30 seconds, no API key, through `getUntrustedRequestAgent()`). Send the client only the message of `ProviderImageDownloadError`.
-- **Why:** A bare `fetch(url)` follows redirects to any address and reads any size. On Bun `node-fetch` ignores `agent`, so an `https://127.0.0.1` download would open a connection.
-- **Guard:** `tests/unit/connections/provider-image-download.test.js` (agent, manual redirects, no credentials; three redirects; size; time; loopback refused), `tests/unit/connections/nanogpt-image-generation.test.js` (the route sends no API key), `tests/unit/connections/provider-image-url-downloads.test.js` (TogetherAI, BFL, fal.ai, AI/ML API and Z.AI use the helper).
+- **Rule:** Download an image from a URL that a provider returns only with `downloadProviderImage()` (HTTPS without credentials, at most 3 redirects checked by hand, 25 MiB, 30 seconds, no API key, through `getUntrustedRequestAgent()`). Send the client only the message of `ProviderImageDownloadError`. Custom keeps plain HTTP links to another host: `fetchUntrustedUrl()` and `readResponseBufferBounded()`, same limits.
+- **Why:** A bare `fetch(url)` follows redirects anywhere and reads any size. On Bun `node-fetch` ignores `agent`.
+- **Guard:** `tests/unit/connections/provider-image-download.test.js` (agent, manual redirects, no credentials; three redirects; size; time; loopback refused), `tests/unit/connections/nanogpt-image-generation.test.js` (no API key), `tests/unit/connections/provider-image-url-downloads.test.js` (TogetherAI, BFL, fal.ai, AI/ML API, Z.AI, Custom).
 
 ## A job URL from a provider's answer receives the key only on the provider's host
 

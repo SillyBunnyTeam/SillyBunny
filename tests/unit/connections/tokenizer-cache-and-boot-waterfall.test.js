@@ -798,7 +798,7 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
     });
 
     describe('waitForDomContentLoaded gates boot on DOMContentLoaded', () => {
-        const gateSlice = extractSliceBetween(scriptSource, 'function waitForDomContentLoaded() {', 'await waitForDomContentLoaded();');
+        const gateSlice = extractSliceBetween(scriptSource, 'function waitForDomContentLoaded() {', '// Configure toast library:');
 
         // A module script runs with readyState 'interactive' before DOMContentLoaded fires, and 'interactive' stays until window.load.
         const createGate = ({ readyState, domContentLoadedEventStart }) => {

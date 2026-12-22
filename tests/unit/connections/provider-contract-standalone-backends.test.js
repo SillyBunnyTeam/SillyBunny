@@ -185,7 +185,7 @@ describe('Standalone completion backend contracts (KoboldAI, NovelAI, AI Horde)'
         test.each([
             ['kayra-v1', 'https://text.novelai.net'],
             ['llama-3-erato-v1', 'https://text.novelai.net'],
-            ['clio-v1', 'https://api.novelai.net'],
+            ['clio-v1', 'https://text.novelai.net'],
         ])('routes %s to %s with Bearer auth and returns non-streamed reply', async (model, expectedOrigin) => {
             upstream.replyJson(200, { output: `reply-${model}` });
 

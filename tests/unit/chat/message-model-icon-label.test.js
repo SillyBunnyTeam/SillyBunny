@@ -207,5 +207,7 @@ describe('LinkAPI model icons', () => {
         }
 
         expect(runtime.script.createModelIcon('openrouter', 'google/gemini-2.5-pro').getAttribute('src')).toBe('/img/openrouter.svg');
+        expect(runtime.script.createModelIcon('../user/images/evil', 'm').hasAttribute('src')).toBe(false);
+        expect(runtime.script.createModelIcon('a/b', 'm').hasAttribute('src')).toBe(false);
     });
 });

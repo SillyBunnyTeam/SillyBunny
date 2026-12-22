@@ -310,13 +310,15 @@ export function extractReasoningSignatureFromData(data, {
         }
     }
 
+    // SillyBunny: Direct Gemini and Interactions expose signed parts at different paths.
     // Direct Gemini format: Extract from responseContent.parts or candidates[].content.parts if available.
     const geminiParts = data?.responseContent?.parts ?? data?.candidates?.[0]?.content?.parts;
     if (isGemini && Array.isArray(geminiParts)) {
-        for (const part of geminiParts) {
-            if (part.thoughtSignature && typeof part.text === 'string') {
-                return part.thoughtSignature;
-            }
+        const signedPart = geminiParts.findLast(
+            part => part.thoughtSignature && typeof part.text === 'string',
+        );
+        if (signedPart) {
+            return signedPart.thoughtSignature;
         }
     }
 
@@ -675,6 +677,7 @@ export class ReasoningHandler {
      * @returns {boolean} Whether the message has changed after reasoning parsing
      */
     #autoParseReasoningFromMessage(messageId, mesChanged, promptReasoning) {
+        // SillyBunny: Streaming can start with any configured reasoning template.
         const templates = getReasoningParseTemplates();
         if (templates.length === 0) {
             return mesChanged;
@@ -696,7 +699,7 @@ export class ReasoningHandler {
         if (this.state === ReasoningState.None || this.#isHiddenReasoningModel) {
             if (!this.#isParsingReasoning) {
                 for (const template of templates) {
-                    if (parseTarget.startsWith(template.prefix) && parseTarget.length > template.prefix.length) {
+                    if (parseTarget.toLowerCase().startsWith(template.prefix.toLowerCase()) && parseTarget.length > template.prefix.length) {
                         this.#isParsingReasoning = true;
                         this.#activeStreamingTemplate = template;
 
@@ -720,9 +723,10 @@ export class ReasoningHandler {
         message.mes = '';
 
         // If the reasoning contains the ending suffix, we cut that off and continue as message streaming
-        if (this.reasoning.includes(template.suffix)) {
-            this.reasoning = this.reasoning.slice(0, this.reasoning.indexOf(template.suffix));
-            this.#parsingReasoningMesStartIndex = parseTarget.indexOf(template.suffix) + template.suffix.length;
+        const suffixIndex = this.reasoning.toLowerCase().indexOf(template.suffix.toLowerCase());
+        if (suffixIndex !== -1) {
+            this.reasoning = this.reasoning.slice(0, suffixIndex);
+            this.#parsingReasoningMesStartIndex = template.prefix.length + suffixIndex + template.suffix.length;
             message.mes = trimSpaces(parseTarget.slice(this.#parsingReasoningMesStartIndex));
             this.#isParsingReasoning = false;
             this.#activeStreamingTemplate = null;
@@ -1776,7 +1780,7 @@ function setReasoningEventHandlers() {
             countReasoning: power_user.message_token_count_enabled,
         });
         await saveChatConditional();
-        updateMessageBlock(messageId, message);
+        updateMessageBlock(messageId, message, { rerenderMessage: !messageBlock.find('.edit_textarea').length });
         closeReasoningDetailsWithoutContent(messageBlock);
 
         messageBlock.find('.mes_edit_done:visible').trigger('click');
@@ -1854,7 +1858,7 @@ function setReasoningEventHandlers() {
             countReasoning: false,
         });
         await saveChatConditional();
-        updateMessageBlock(messageId, message);
+        updateMessageBlock(messageId, message, { rerenderMessage: !messageBlock.find('.edit_textarea').length });
         const textarea = messageBlock.find('.reasoning_edit_textarea');
         textarea.remove();
         // SillyBunny: restore mobile composer and Android Back state if no other inline editor remains.
@@ -1946,7 +1950,7 @@ export function parseReasoningFromString(str, { strict = true } = {}, template =
     }
 
     try {
-        const regex = new RegExp(`${(strict ? '^\\s*?' : '')}${escapeRegex(template.prefix)}(.*?)${escapeRegex(template.suffix)}`, 's');
+        const regex = new RegExp(`${(strict ? '^\\s*?' : '')}${escapeRegex(template.prefix)}(.*?)${escapeRegex(template.suffix)}`, 'si');
 
         let didReplace = false;
         let reasoning = '';

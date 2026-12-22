@@ -775,9 +775,10 @@ dialog.popup.sb-dialog--window .pf--settings:not(.pf--settings-embedded) {
 }
 
 .ica--tpanel :is(.ica--chatonly-input, .ica--plot-objective-input):focus {
-    outline: none;
     border-color: var(--sb-entry-focus-border);
-    box-shadow: var(--sb-entry-focus-ring);
+    box-shadow: none;
+    outline: var(--sb-entry-focus-ring);
+    outline-offset: -2px;
 }
 
 .ica--companion-chatonly-composer,

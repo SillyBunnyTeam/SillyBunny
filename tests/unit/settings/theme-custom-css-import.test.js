@@ -14,6 +14,7 @@ const indexSource = readFileSync(path.join(repoRoot, 'public', 'index.html'), 'u
 document.body.innerHTML = `
     <select id="themes"></select>
     <textarea id="customCSS"></textarea>
+    <input id="customCSSEnabled" type="checkbox" />
     <div id="custom_css_save_state" role="button" tabindex="0">
         <span class="custom_css_save_state_label"></span>
     </div>
@@ -82,6 +83,27 @@ async function flushMicrotasks() {
 }
 
 describe('theme custom CSS import, actions, and guards', () => {
+    test('the Custom CSS switch removes applied CSS without clearing its saved text', async () => {
+        await loadThemesIntoPowerUser({
+            themes: [makeTheme('Theme A', { custom_css: '.saved { color: green; }' })],
+            activeTheme: 'Theme A',
+            customCss: '.saved { color: green; }',
+        });
+
+        expect(document.getElementById('custom-style').textContent).toContain('.saved { color: green; }');
+
+        $('#customCSSEnabled').prop('checked', false).trigger('input');
+
+        expect(powerUser.power_user.custom_css).toBe('.saved { color: green; }');
+        expect(document.getElementById('custom-style').textContent).toBe('');
+        expect(powerUser.power_user.custom_css_enabled).toBe(false);
+
+        $('#customCSSEnabled').prop('checked', true).trigger('input');
+
+        expect(document.getElementById('custom-style').textContent).toContain('.saved { color: green; }');
+        expect(powerUser.power_user.custom_css_enabled).toBe(true);
+    });
+
     let originalFetch;
     let savedThemePayloads;
     let deletedThemeNames;

@@ -1,7 +1,7 @@
 import { loadStylesheetAsync } from '../../dynamic-styles.js';
 import { t } from '../../i18n.js';
 import { openActionMenu } from '../../sillybunny-action-menu.js';
-import { createEntryRow, createPrefGroup, moveCaption, releaseRowIds } from '../rows.js';
+import { createEntryRow, createPrefGroup, createTextAreaField, moveCaption, releaseRowIds } from '../rows.js';
 import { createSelectRow } from '../select-row.js';
 import { getActionLabel } from '../tooltip-text.js';
 
@@ -285,18 +285,41 @@ function createYamlRow(textarea) {
     const field = textarea.parentElement;
     const heading = field?.querySelector(':scope > h4');
     if (!field || !heading) throw new TypeError('A YAML textarea needs its source heading.');
-    const row = createEntryRow({ label: textOf(heading), field: textarea.id, input: textarea });
-    row.row.classList.add('ds-row--stacked', 'sb-window-stacked-textarea');
+    textarea.classList.remove('flex1');
+    const row = createTextAreaField({ label: textOf(heading), field: textarea.id, input: textarea, expandLabel: t`Expand the Editor` });
+    row.row.classList.add('sb-window-stacked-textarea');
     moveCaption(row.row.querySelector('.ds-row-label'), heading);
     field.replaceWith(row.row);
     return row;
 }
 
-function createLabeledInputRow(input, label) {
+let descriptionCount = 0;
+
+/** A paragraph of a group's description that takes over an upstream node's words, icon and translation key. */
+function adoptDescription(group, source, className) {
+    if (!source) return null;
+    const paragraph = document.createElement('p');
+    paragraph.className = `ds-pref-group-subtitle ${className}`;
+    paragraph.id = `sb-${className}-${++descriptionCount}`;
+    moveCaption(paragraph, source);
+    let header = group.section.querySelector(':scope > .ds-pref-group-header');
+    if (!header) {
+        header = document.createElement('div');
+        header.className = 'ds-pref-group-header';
+        group.section.prepend(header);
+    }
+    header.append(paragraph);
+    const described = new Set((group.group.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean));
+    described.add(paragraph.id);
+    group.group.setAttribute('aria-describedby', [...described].join(' '));
+    return paragraph;
+}
+
+function createLabeledInputRow(input, label, floating = false) {
     if (!(input instanceof HTMLInputElement) || !label) throw new TypeError('A reasoning parameter needs its source input and label.');
     const field = label.parentElement;
     if (!field) throw new TypeError('A reasoning input needs its source field.');
-    const row = createEntryRow({ label: textOf(label), field: input.id, input });
+    const row = createEntryRow({ label: textOf(label), field: input.id, input, floating });
     moveCaption(row.row.querySelector('.ds-row-label'), label);
     field.replaceWith(row.row);
     return row;
@@ -324,8 +347,23 @@ export function customEndpointParametersOptions(source) {
     const reasonHeading = reasonSection?.querySelector(':scope > h4');
     const values = root.querySelector('.sb-custom-reasoning-toggle-values');
     const note = reasonSection?.querySelector(':scope > small');
-    if (yamlRows.some(textarea => !(textarea instanceof HTMLTextAreaElement))
-        || !(preset instanceof HTMLSelectElement)
+    if (yamlRows.some(textarea => !(textarea instanceof HTMLTextAreaElement))) {
+        throw new TypeError('The custom endpoint parameters template is incomplete.');
+    }
+    const heading = root.querySelector(':scope > h3');
+    const bodyRows = yamlRows.map(createYamlRow);
+    const bodyGroup = createPrefGroup({ field: 'custom-endpoint-yaml', rows: bodyRows });
+    // The warning and the hint describe the three fields, as an AdwPreferencesGroup description does. A banner is for a state, and this is not one.
+    adoptDescription(bodyGroup, root.querySelector(':scope > .neutral_warning'), 'sb-additional-parameters-warning');
+    adoptDescription(bodyGroup, root.querySelector(':scope > small'), 'sb-additional-parameters-hint');
+    bodyGroup.group.setAttribute('aria-label', t`Additional Parameters`);
+    const intro = heading ? [heading] : [];
+    root.classList.add('sb-dialog-rows');
+    if (!preset) {
+        root.replaceChildren(...intro, bodyGroup.section);
+        return windowOptions(root, {});
+    }
+    if (!(preset instanceof HTMLSelectElement)
         || !(format instanceof HTMLSelectElement)
         || !(parameterName instanceof HTMLInputElement)
         || !(enabledValue instanceof HTMLInputElement)
@@ -335,7 +373,6 @@ export function customEndpointParametersOptions(source) {
         throw new TypeError('The custom endpoint parameters template is incomplete.');
     }
 
-    const bodyRows = yamlRows.map(createYamlRow);
     const presetLabel = preset.closest('label');
     const formatLabel = format.closest('label');
     const nameLabel = parameterName.closest('label');
@@ -344,24 +381,23 @@ export function customEndpointParametersOptions(source) {
     const reasoningRows = [
         presetRow,
         formatRow,
-        createLabeledInputRow(parameterName, nameLabel?.querySelector('span')),
+        createLabeledInputRow(parameterName, nameLabel?.querySelector('span'), true),
     ];
     const valueRows = [
-        createLabeledInputRow(enabledValue, enabledValue.closest('label')?.querySelector('span')),
-        createLabeledInputRow(disabledValue, disabledValue.closest('label')?.querySelector('span')),
+        createLabeledInputRow(enabledValue, enabledValue.closest('label')?.querySelector('span'), true),
+        createLabeledInputRow(disabledValue, disabledValue.closest('label')?.querySelector('span'), true),
     ];
     values.replaceChildren(...valueRows.map(row => row.row));
     values.classList.remove('flex-container', 'flexFlowColumn');
-    values.classList.add('sb-dialog-rows');
 
-    const bodyGroup = createPrefGroup({ field: 'custom-endpoint-yaml', rows: bodyRows });
     const reasoningGroup = createPrefGroup({ title: textOf(reasonHeading), field: 'custom-endpoint-reasoning', rows: reasoningRows });
     moveCaption(reasoningGroup.section.querySelector('.ds-pref-group-heading'), reasonHeading);
-    reasoningGroup.section.append(...[values, note].filter(Boolean));
+    // openai.js shows and hides this wrapper by the parameter format, so the two rows stay in it. The wrapper draws no box
+    // (display: contents), so its rows sit in the list with the others.
+    reasoningGroup.group.append(values);
+    adoptDescription(reasoningGroup, note, 'sb-custom-reasoning-hint');
 
-    const title = root.querySelector(':scope > h3');
-    root.classList.add('sb-dialog-rows');
-    root.replaceChildren(...[title, bodyGroup.section, reasoningGroup.section].filter(Boolean));
+    root.replaceChildren(...intro, bodyGroup.section, reasoningGroup.section);
     return windowOptions(root, {
         onClose() {
             disposeSelectRow(presetRow);

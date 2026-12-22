@@ -3,6 +3,7 @@ import urlJoin from 'url-join';
 import { setAdditionalHeadersByType } from '../additional-headers.js';
 import { TEXTGEN_TYPES } from '../constants.js';
 import { trimV1 } from '../util.js';
+// SillyBunny: single and batch requests must use the same embedding order and model.
 import { createSingleVectorFn, extractOpenAIEmbeddings } from './common.js';
 
 /**
@@ -46,5 +47,5 @@ export async function getLlamaCppBatchVector(texts, apiUrl, model, directories) 
  * @param {import('../users.js').UserDirectoryList} directories - The directories object for the user
  * @returns {Promise<number[]>} - The vector for the text
  */
+// SillyBunny: the shared adapter forwards the router model ID and user directories to the batch request.
 export const getLlamaCppVector = createSingleVectorFn(getLlamaCppBatchVector);
-

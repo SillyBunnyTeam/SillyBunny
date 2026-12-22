@@ -183,7 +183,9 @@
 
 .sb-character-list__search-entry:focus-within {
     border-color: var(--sb-entry-focus-border);
-    box-shadow: var(--sb-entry-focus-ring);
+    box-shadow: none;
+    outline: var(--sb-entry-focus-ring);
+    outline-offset: -2px;
 }
 
 .sb-character-list .text_pole::placeholder {
