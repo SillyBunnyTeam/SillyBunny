@@ -889,6 +889,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Generation lifecycle owner. |
 
+### `public/script.js` - a press on Send while the last reply is still being saved
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`sendTextareaMessage()`; `sendChatInput()`; `heldSend`; `stopGeneration()`] |
+| Area | Generation lifecycle, send controls. |
+| Divergence reason | After a streamed reply, Send shows again before the chat is saved and the swipe or the group round has ended. Upstream ignores a press in that gap without a word, and in a group Enter starts a second reply of the last speaker. |
+| Target seam | `createHeldSend()` in `public/scripts/generation-lifecycle/index.js`. |
+| Adapter shape | In `sendTextareaMessage()`, `heldSend.waitUntil(isLastReplyOver)` takes the place of upstream's `if (swipeState !== SWIPE_STATE.NONE) return;`. It is awaited only when a swipe or a group round is still open, so any other send starts in the same task as before. `sendChatInput()` calls `sendTextareaMessage()` past the busy mutex when `activeGenerationRun.terminal` is set and Send shows, not Stop. `stopGeneration()` drops the waiting press. |
+| Protecting tests | `tests/unit/chat/generation-lifecycle-held-send.test.js`; `tests/e2e/chat/send-after-reply.e2e.js` (swipe, normal reply, group, dropped press, agent at work); `tests/frontend/ToolCallSwipe.e2e.js` (a send during the slide of a swipe). |
+| Validation | 2026-12-23: root and tests lint; focused unit tests; the three browser specs, `SwipeChatChange` and `roleplay-composer-visibility` in Chromium. |
+| Rollback path | Restore upstream's `swipeState` check, and remove `heldSend`, its `drop()` in `stopGeneration()` and the branch in `sendChatInput()`. Send then ignores presses in the gap again. No saved data changes. |
+| Last reviewed | 2026-12-23, Send right after a streamed reply |
+| Owner | Generation lifecycle owner. |
+
 ### `public/script.js` - Stop during the final token count of a streamed reply
 
 | Field | Value |

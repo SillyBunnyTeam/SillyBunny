@@ -1,6 +1,6 @@
 # Generation events, response length and streaming
 
-**Read this when you change:** `public/scripts/chat-render-lifecycle/scroll-state.js`, `public/script.js` (`generateRaw()`, `generateRawData()`, `TempResponseLength`, `Generate`), `public/scripts/generation-response-length-overrides.js`, `public/scripts/extensions/in-chat-agents/agent-runner.js`, `public/scripts/PromptManager.js`, `public/scripts/sillybunny-conversation/response-length.js`, `public/scripts/sillybunny-conversation/generation.js`, `public/scripts/util/stream-fadein.js`, `public/scripts/group-chats.js`.
+**Read this when you change:** `public/scripts/chat-render-lifecycle/scroll-state.js`, `public/script.js` (`generateRaw()`, `generateRawData()`, `TempResponseLength`, `Generate`, `swipe()`, `sendTextareaMessage()`), `public/scripts/generation-response-length-overrides.js`, `public/scripts/extensions/in-chat-agents/agent-runner.js`, `public/scripts/PromptManager.js`, `public/scripts/sillybunny-conversation/response-length.js`, `public/scripts/sillybunny-conversation/generation.js`, `public/scripts/util/stream-fadein.js`, `public/scripts/group-chats.js`.
 
 ## Listeners of `GENERATION_STARTED` and dry runs
 
@@ -37,6 +37,12 @@
 - **Rule:** Gate generation busy state with one active token cleared on `GENERATION_ENDED`, `GENERATION_STOPPED`, `GROUP_WRAPPER_FINISHED` and `params?.signal`'s `abort` event (plus `isGenerating()` fallback), ignoring dry runs and auxiliary starts instead of using a refcount.
 - **Why:** `isGenerating()` is `false` during interceptors, aborted generations emit no end event, and nested starts emit only one end event.
 - **Guard:** partial: `tests/unit/connections/connection-profile-kept-notices.test.js` covers the notice helper only; other callers can still read `isGenerating()` or add counters.
+
+## Send shows before the run has ended
+
+- **Rule:** A complete reply shows Send again, but the promise of `Generate()` or `swipe()` settles later, after the listeners and the chat save. A guard on Send that waits for such a promise, a mutex around it or `swipeState` lets a press in between go out or holds it (`createHeldSend()`).
+- **Why:** On a slow connection the save of a long chat takes seconds, and Send shows but does nothing.
+- **Guard:** partial: `tests/e2e/chat/send-after-reply.e2e.js` (a swipe, a normal reply, a group round); a new guard has no test.
 
 ## A scroll flag that two files write
 
