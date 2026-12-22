@@ -4538,15 +4538,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/content-manager.js` [`ImportUserError`, `parseChubUrl()`, Chub/Pygmalion/AICC/Perchance ID checks, `downloadGenericPng()`, `isHostMatchingDomain()`, hostname check, safe error reply]; `src/endpoints/search.js` [`assertValidVisitUrl()`, `/visit` `fetchUntrustedUrl()`]; `src/endpoints/assets.js` [`/download` `fetchUntrustedUrl()`]; `src/middleware/corsProxy.js` [HTTP(S) parse, `unmapIpv4Address()`, and normalized circular-origin guard] |
+| File | `src/endpoints/content-manager.js` [`ImportUserError`, `parseChubUrl()`, Chub/Pygmalion/AICC/Perchance ID checks, `downloadGenericPng()`, `fetchCardAvatar()` and the type of its Perchance answer, `isHostMatchingDomain()`, hostname check, safe error reply]; `src/endpoints/search.js` [`assertValidVisitUrl()`, `/visit` `fetchUntrustedUrl()`]; `src/endpoints/assets.js` [`/download` `fetchUntrustedUrl()`]; `src/middleware/corsProxy.js` [HTTP(S) parse, `unmapIpv4Address()`, and normalized circular-origin guard] |
 | Area | Untrusted outbound URL fetches, content-import routing, asset downloads, and opt-in CORS proxy boundary. |
 | Divergence reason | Under Bun, `node-fetch` aliases built-in `fetch()` and ignores `options.agent`, bypassing `/visit`'s private-IP filter. Asset and generic card downloads fetched without redirect-hop checks, and substring host checks accepted lookalike domains. |
 | Target seam | `fetchUntrustedUrl()` and `isHostMatchingDomain()` in `src/provider-url-validation.js`; `requestWithNodeHttp()` in `src/external-media-import.js`; `getUntrustedRequestAgent()` in `src/private-request-filter.js`. |
-| Adapter shape | `search.js`, `assets.js`, and `content-manager.js` call `fetchUntrustedUrl()` so Bun routes through `requestWithNodeHttp()` and every redirect hop is validated. `search.js` keeps the strict `getUntrustedRequestAgent()`. `assets.js` and `downloadGenericPng()` in `content-manager.js` pass `allowPrivateAddresses: true`, because the operator whitelists their hosts (the shipped list has `localhost`) and the per-hop `isHostWhitelisted()` check is the boundary. `content-manager.js` validates Chub, Pygmalion, AICC, and Perchance IDs, checks domains with `isHostMatchingDomain()`, and returns generic plain text on unexpected errors via `ImportUserError`. `corsProxy.js` parses `new URL()`, requires `http:` or `https:`, and compares normalized origins including loopback aliases. |
-| Protecting tests | `tests/unit/server/security-ssrf-and-provider-urls.test.js` (Bun/Node `fetchUntrustedUrl`, redirect hops, import IDs, CORS proxy); `tests/unit/server/whitelisted-private-host-downloads.test.js` (whitelisted private host, redirect and non-whitelisted refusal, strict default); `tests/unit/server/search-visit.test.js`; `tests/unit/server/route-guards-scenarios.test.js`; `tests/unit/server/hostile-file-names-content.test.js`; `tests/unit/data/file-stamp-caches.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Restore prior `fetch()` calls, substring checks, error forwarding, and `corsProxy.js` prefix check in the four files, and remove `tests/unit/server/whitelisted-private-host-downloads.test.js`. Keep `src/provider-url-validation.js` while other routes use it. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Adapter shape | `search.js`, `assets.js`, and `content-manager.js` call `fetchUntrustedUrl()` so Bun routes through `requestWithNodeHttp()` and every redirect hop is validated. `search.js` and `fetchCardAvatar()` (Pygmalion and Perchance avatars; upstream passes the agent to `node-fetch`) keep the strict agent. `assets.js` and `downloadGenericPng()` pass `allowPrivateAddresses: true`, because the operator whitelists their hosts (the shipped list has `localhost`) and the per-hop `isHostWhitelisted()` check is the boundary. `content-manager.js` validates Chub, Pygmalion, AICC, and Perchance IDs, checks domains with `isHostMatchingDomain()`, and returns generic text on unexpected errors via `ImportUserError`. `corsProxy.js` parses `new URL()`, requires `http:` or `https:`, and compares normalized origins including loopback aliases. |
+| Protecting tests | `tests/unit/server/security-ssrf-and-provider-urls.test.js` (Bun/Node `fetchUntrustedUrl`, redirect hops, import IDs, the strict agent on each hop of a Pygmalion avatar, CORS proxy); `tests/unit/server/whitelisted-private-host-downloads.test.js` (whitelisted private host, redirect and non-whitelisted refusal, strict default); `tests/unit/server/search-visit.test.js`; `tests/unit/server/route-guards-scenarios.test.js`; `tests/unit/server/hostile-file-names-content.test.js`; `tests/unit/data/file-stamp-caches.test.js`. |
+| Validation | 2026-12-22: `security-ssrf-and-provider-urls` unit tests, the avatar case also against `fetch()` with the agent. |
+| Rollback path | Restore prior `fetch()` calls (for `fetchCardAvatar()`, upstream's `node-fetch` call with the agent and its import), substring checks, error forwarding, and `corsProxy.js` prefix check in the four files, and remove `tests/unit/server/whitelisted-private-host-downloads.test.js`. Keep `src/provider-url-validation.js` while other routes use it. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server security integrator. |
 
 ### `src/endpoints/provider-request.js` - private request filter on Bun
@@ -4997,6 +4997,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Restore upstream's blocks (bare `fetch()` of each returned URL), remove the `downloadProviderImage` import, delete `src/provider-image-download.js` and its two tests, and drop the two `export` keywords on `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. At the sync that brings ST #6107, keep the `downloadProviderImage()` call. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Owner | Server and image-generation provider integrator. |
+
+### `src/endpoints/stable-diffusion.js` - Custom image links to another host
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/stable-diffusion.js` [`downloadCustomImage()`, `downloadCustomImageFromOtherHost()`, `CUSTOM_IMAGE_MAX_BYTES`, `CUSTOM_IMAGE_TIMEOUT_MS`; imports of `fetchUntrustedUrl()`, `discardUntrustedResponseBody()` and `readResponseBufferBounded()` in place of `getUntrustedRequestAgent()`] |
+| Area | Image Generation backend: image links that a Custom OpenAI-compatible endpoint returns. |
+| Divergence reason | Upstream passes its untrusted agent to `node-fetch`, which Bun ignores, so on Bun a Custom endpoint's link reached loopback and private addresses, and the answer came back as the image. Upstream also reads any size, for any time, through unchecked redirects. |
+| Target seam | `fetchUntrustedUrl()` in `src/provider-url-validation.js`; `readResponseBufferBounded()` in `src/external-media-import.js`. |
+| Adapter shape | A link to the endpoint's own host keeps upstream's plain `fetch()`. A link to another host goes to `downloadCustomImageFromOtherHost()`: `fetchUntrustedUrl()` (strict agent, every redirect hop checked, `http:` still allowed as upstream allows it), then `readResponseBufferBounded()` with 25 MiB, and a timer that destroys the body when 30 s from the start have passed. |
+| Protecting tests | `tests/unit/connections/provider-image-url-downloads.test.js` (Custom: strict agent, manual redirects, no key; refuses more than 25 MiB). |
+| Validation | 2026-12-22: unit tests, also against upstream's call; Bun scratch server: a link to `127.0.0.2` answers 500 instead of the loopback service's bytes. |
+| Rollback path | Restore upstream's `fetch(imageUrl, isSameHost ? {} : { agent: getUntrustedRequestAgent() })` and its import, and remove the helper, the two constants and the two imports. |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server and image-generation provider integrator. |
 
 ### `src/endpoints/stable-diffusion.js` - failed backend answers, last Fal.ai page and job time-outs

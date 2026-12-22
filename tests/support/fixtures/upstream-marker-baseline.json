@@ -1843,7 +1843,6 @@
             "09ad210d29e2": "discardUntrustedResponseBody(result);",
             "17c7055d1c26": "throw new ImportUserError('Failed to download character');",
             "4adef54e4f8f": "throw new ImportUserError('Failed to download character: Invalid Perch",
-            "07788b0652c3": "const { Jimp, JimpMime } = await loadContentManagerJimp();",
             "168830375a81": "if (typeof request.body.url !== 'string' || !request.body.url) {",
             "a3e3f54cf402": "} else if (isBotbooru) {",
             "bd8f99e4fd60": "const parts = uuid.split('/');",
