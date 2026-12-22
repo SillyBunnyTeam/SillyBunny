@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * What a list editor's search bar does with a press or a key outside it. It
- * closes by itself only while it is empty, and a filter counts as content. Each step is a test of its own, so
- * that a test boots the list once and runs one step.
+ * What a list editor's search bar does with a press or a key outside it. It closes by itself only while it is empty, and a
+ * filter counts as content. Each step is a test of its own, so that a test boots the list once and runs one step.
  *
  * @typedef {object} SearchDismissParts
  * @property {import('@playwright/test').Page} page

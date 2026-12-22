@@ -722,8 +722,7 @@ function createPage({ title, subtitle = '', content = null, search = null, menu 
  * A window with other controls named "Search" gives it a more specific name, for example "Search Help".
  * `search.label` names the field in the same way.
  * `search.closeEmptyOnBlur` closes an empty search when focus or a press leaves the bar, as the list editors' searches do
- * (see `createListSearch`). Off by default: a window
- * whose search is its main control keeps it open.
+ * (see `createListSearch`). Off by default: a window whose search is its main control keeps it open.
  *
  * @param {object} o
  * @param {'dialog'|'window'} [o.tier='dialog']
