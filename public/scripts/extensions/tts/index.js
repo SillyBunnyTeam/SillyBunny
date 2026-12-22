@@ -1505,8 +1505,13 @@ async function loadTtsProviderInternal(provider) {
 
     // Init provider settings
     $('#tts_provider_settings').append(nextProvider.settingsHtml);
-    // SillyBunny: before the provider loads its settings, so the settings normaliser meets the groups and not the raw form.
-    adoptTtsProviderSettings(document.getElementById('tts_provider_settings'));
+    // SillyBunny: before the provider loads its settings, so the settings normaliser meets the groups and not the raw form. A
+    // layout that throws must not stop the load, or the previous provider would keep speaking under this one's form.
+    try {
+        adoptTtsProviderSettings(document.getElementById('tts_provider_settings'));
+    } catch (error) {
+        console.error('Could not lay out the TTS provider settings', error);
+    }
     if (!(provider in extension_settings.tts)) {
         console.warn(`Provider ${provider} not in Extension Settings, initiatilizing provider in settings`);
         extension_settings.tts[provider] = {};

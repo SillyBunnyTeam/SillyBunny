@@ -339,7 +339,7 @@ export async function loadTtsModule(options = {}) {
     }));
 
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({
-        adoptTtsProviderSettings: () => {},
+        adoptTtsProviderSettings: options.adoptTtsProviderSettings ?? (() => {}),
     }));
 
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/tts-voices-dialog.js'), () => ({
