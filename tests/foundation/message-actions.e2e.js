@@ -513,6 +513,63 @@ test('a resting action is dimmed by colour at full opacity, and Delete keeps ful
     expect(rest.edit.color).toBe(rest.muted);
 });
 
+test('a pointer that enters a message keeps the chat at its bottom while Expand Message Actions is on', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Expand Message Actions shows the full row to a fine pointer only.');
+    await seedChat(page);
+    await page.evaluate(async () => {
+        const context = window.SillyTavern.getContext();
+        for (const message of context.chat) {
+            message.mes = `${message.mes}${'The glade is quiet tonight. '.repeat(24)}`;
+        }
+        await context.printMessages();
+        const expand = /** @type {HTMLInputElement} */ (document.getElementById('expandMessageActions'));
+        expand.checked = true;
+        expand.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const last = page.locator('#chat .mes.last_mes');
+    // Entering a message lays out its row again. That layout can move the chat only at a width where the dividers decide
+    // whether the actions fit beside the name, so the test finds such a width first.
+    const width = await last.evaluate(async (mes) => {
+        const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
+        const nameRow = mes.querySelector('.ch_name');
+        const hideDividers = document.createElement('style');
+        hideDividers.textContent = '#chat .mes .mes_buttons .sb-actions-divider { display: none !important; }';
+        for (let vw = 30; vw <= 100; vw++) {
+            document.documentElement.style.setProperty('--sheldWidth', `${vw}vw`);
+            // A resize lays the row out again, so its dividers and its wrap mark match the new width.
+            window.dispatchEvent(new Event('resize'));
+            await frame();
+            await frame();
+            const shown = nameRow.getBoundingClientRect().height;
+            document.head.append(hideDividers);
+            const hidden = nameRow.getBoundingClientRect().height;
+            hideDividers.remove();
+            if (hidden < shown - 1) {
+                return vw;
+            }
+        }
+        return null;
+    });
+    expect(width, 'a chat width at which the dividers put the actions below the name').not.toBeNull();
+
+    const chat = page.locator('#chat');
+    const composer = await page.locator('#send_textarea').boundingBox();
+    await page.mouse.move(composer.x + composer.width / 2, composer.y + composer.height / 2);
+    const before = await chat.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+        return { top: element.scrollTop, max: element.scrollHeight - element.clientHeight };
+    });
+    expect(before.max).toBeGreaterThan(0);
+    expect(before.top).toBeCloseTo(before.max, 0);
+
+    const text = await last.locator('.mes_text').boundingBox();
+    await page.mouse.move(text.x + text.width / 3, text.y + text.height - 8, { steps: 4 });
+    expect(await last.evaluate(mes => mes.matches(':hover'))).toBe(true);
+    // The row's layout runs in the next animation frame.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(await chat.evaluate(element => element.scrollTop)).toBeCloseTo(before.top, 0);
+});
+
 test('the action row follows the pointer, never the width', async ({ page, isMobile }) => {
     await seedChat(page);
     const expected = isMobile ? ['mes_edit', 'extraMesButtonsHint'] : ['mes_copy', 'mes_edit', 'extraMesButtonsHint'];
