@@ -35,20 +35,20 @@ describe('mapSillyBunnyVersionToStEquivalent', () => {
         expect(mapSillyBunnyVersionToStEquivalent('1.0.1')).toBe('1.0.1');
     });
 
-    test('maps SB 2.0.x to ST 1.19.x', () => {
-        expect(mapSillyBunnyVersionToStEquivalent('2.0.0')).toBe('1.19.0');
-        expect(mapSillyBunnyVersionToStEquivalent('2.0.4')).toBe('1.19.4');
-        expect(mapSillyBunnyVersionToStEquivalent('2.0.0-rc.1')).toBe('1.19.0-rc.1');
+    test('maps SB 2.0.x to ST 1.20.x', () => {
+        expect(mapSillyBunnyVersionToStEquivalent('2.0.0')).toBe('1.20.0');
+        expect(mapSillyBunnyVersionToStEquivalent('2.0.4')).toBe('1.20.4');
+        expect(mapSillyBunnyVersionToStEquivalent('2.0.0-rc.1')).toBe('1.20.0-rc.1');
     });
 
     test('clamps future unmapped SB 2.x minors to the highest ST version synced in 2.x', () => {
-        expect(mapSillyBunnyVersionToStEquivalent('2.1.0')).toBe('1.19.0');
-        expect(mapSillyBunnyVersionToStEquivalent('2.9.2-dev')).toBe('1.19.2-dev');
+        expect(mapSillyBunnyVersionToStEquivalent('2.1.0')).toBe('1.20.0');
+        expect(mapSillyBunnyVersionToStEquivalent('2.9.2-dev')).toBe('1.20.2-dev');
     });
 
     test('clamps unmapped future SB majors to the newest synced ST version', () => {
-        expect(mapSillyBunnyVersionToStEquivalent('3.0.0')).toBe('1.19.0');
-        expect(mapSillyBunnyVersionToStEquivalent('10.2.7')).toBe('1.19.7');
+        expect(mapSillyBunnyVersionToStEquivalent('3.0.0')).toBe('1.20.0');
+        expect(mapSillyBunnyVersionToStEquivalent('10.2.7')).toBe('1.20.7');
     });
 
     test('SB 2.x never compares below ST versions that SB 1.x already satisfied', () => {
@@ -80,8 +80,8 @@ describe('SILLYBUNNY_TO_ST_MINOR_BY_MAJOR table', () => {
     });
 
     test('documents current SB 2.x mapping', () => {
-        // SB 2.0.x tracks ST 1.19.x
-        expect(SILLYBUNNY_TO_ST_MINOR_BY_MAJOR[2][0]).toBe(19);
+        // SB 2.0.x tracks ST 1.20.x
+        expect(SILLYBUNNY_TO_ST_MINOR_BY_MAJOR[2][0]).toBe(20);
     });
 
     test('contains only integer keys and values', () => {

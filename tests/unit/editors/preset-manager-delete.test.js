@@ -35,7 +35,7 @@ await mock('instruct-mode.js', { instruct_presets: memory.instruct });
 await mock('kai-settings.js', { kai_settings: {} });
 await mock('nai-settings.js', { convertNovelPreset: preset => preset });
 await mock('openai.js', {
-    getChatCompletionPreset: () => ({}), getPresetApplicationPromise: () => Promise.resolve(), oai_settings: oaiSettings,
+    getChatCompletionPreset: () => ({}), getPresetApplicationPromise: () => Promise.resolve(), isCustomConnectionTransition: () => false, oai_settings: oaiSettings,
     openai_setting_names: memory.openaiNames, openai_settings: memory.openai,
 });
 await mock('popup.js', { POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0 }, POPUP_TYPE: { CONFIRM: 2 }, Popup: { show: { confirm } } });

@@ -303,6 +303,37 @@ for (const viewport of VIEWPORTS) {
             await expect(cssRow(panel)).toBeFocused();
         });
 
+        test('the Apply Custom CSS switch shows the applied state after /custom-css and a theme switch while the Window is closed', async ({ page, baseURL }) => {
+            // The live CSS equals the saved copy of Libadwaita Dark, so the switch to Libadwaita Light asks nothing.
+            await loadSettings(page, baseURL, { powerUser: { theme: 'Libadwaita Dark', custom_css: '.edited { color: red; }' }, editSavedLibadwaita: true });
+            const panel = await openAppearance(page);
+            const runCommand = command => page.evaluate(text => window.SillyTavern.getContext().executeSlashCommandsWithOptions(text), command);
+            const expectSwitch = async (checked) => {
+                await openWindow(page, panel);
+                const toggle = cssWindow(page).locator('[data-sb-editor-field="custom-css-enabled"] #customCSSEnabled');
+                await expect(toggle).toBeVisible();
+                await expect(toggle).toBeChecked({ checked });
+                await page.keyboard.press('Escape');
+                await expect(cssWindow(page)).toHaveCount(0);
+            };
+
+            await expectSwitch(true);
+
+            await runCommand('/custom-css off');
+            await expect(page.locator('#custom-style')).toHaveJSProperty('textContent', '');
+            await expectSwitch(false);
+
+            await runCommand('/custom-css on');
+            await expect(page.locator('#custom-style')).toHaveJSProperty('textContent', '.edited { color: red; }');
+            await expectSwitch(true);
+
+            await runCommand('/custom-css off');
+            await runCommand('/theme Libadwaita Light');
+            await expect.poll(() => page.evaluate(() => window.SillyTavern.getContext().powerUserSettings.theme)).toBe('Libadwaita Light');
+            expect(await page.evaluate(() => window.SillyTavern.getContext().powerUserSettings.custom_css_enabled)).toBe(false);
+            await expectSwitch(false);
+        });
+
         test('settings search finds Custom CSS and leaves its row showing', async ({ page, baseURL }) => {
             await loadSettings(page, baseURL);
             await openPage(page, 'right:appearance');

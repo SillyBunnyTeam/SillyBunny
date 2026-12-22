@@ -6,6 +6,7 @@ import {
     installScrollGeometry,
     makeChatMessage,
 } from '../../support/util/chat-scroll-runtime.js';
+import { event_types } from '../../../public/scripts/events.js';
 
 afterEach(() => {
     jest.restoreAllMocks();
@@ -38,6 +39,30 @@ describe('inline message edit as a reader takeover through script.js', () => {
         runtime.script.scrollChatToBottom();
 
         expect(geom.writes).toHaveLength(expectedWrites);
+    });
+
+    test('Done closes the editor without saving when its textarea is gone', async () => {
+        const runtime = await createChatScrollRuntime({ isMobile: false });
+        runtime.script.chat.push(makeChatMessage(0));
+        runtime.script.addOneMessage(runtime.script.chat[0]);
+        await runtime.script.messageEdit(0);
+        const message = document.querySelector('#chat .mes[mesid="0"]');
+        const doneButton = document.createElement('div');
+        doneButton.className = 'mes_edit_done';
+        message.querySelector('.mes_block').append(doneButton);
+        message.querySelector('.edit_textarea').remove();
+        const edited = jest.fn();
+        const updated = jest.fn();
+        runtime.eventSource.on(event_types.MESSAGE_EDITED, edited);
+        runtime.eventSource.on(event_types.MESSAGE_UPDATED, updated);
+
+        doneButton.click();
+        await new Promise(resolve => setTimeout(resolve, 10));
+
+        expect(edited).not.toHaveBeenCalled();
+        expect(updated).toHaveBeenCalledWith(0);
+        expect(message.querySelector('.mes_text').textContent).toContain('Message 0');
+        expect(runtime.script.chat[0].mes).toBe('Message 0');
     });
 
     test('desktop: opening the editor does not hold back the bottom scroll', async () => {

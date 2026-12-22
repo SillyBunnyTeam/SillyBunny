@@ -71,6 +71,7 @@ async function expectEntryRows(page) {
     await page.locator('#entry-focus').focus();
     await expect(page.locator('.ds-row-entry--floating:has(#entry-focus)')).toHaveCSS('box-shadow', focusRing);
     await expect(page.locator('#entry-focus')).toHaveCSS('box-shadow', 'none');
+    await expect(page.locator('#entry-focus')).toHaveCSS('outline-style', 'none');
     await expect(page.locator('.ds-row-entry--floating:has(#entry-focus) .ds-row-entry__edit')).toBeHidden();
     await page.locator('#entry-error').focus();
     await expect(page.locator('.ds-row-entry--floating:has(#entry-error)')).toHaveCSS('outline-color', danger);
@@ -127,16 +128,17 @@ async function expectTextAreaFields(page, isMobile) {
     await expect(rest).toHaveCSS('background-color', await resolved(page, 'background-color', 'var(--sb-input-bg)'));
     await expect(rest).toHaveCSS('padding-left', await resolved(page, 'padding-left', 'var(--sb-field-padding-x)'));
     const focusBorder = await resolved(page, 'border-top-color', 'var(--sb-entry-focus-border)');
-    const focusRing = await resolved(page, 'box-shadow', 'var(--sb-entry-focus-ring)');
     await rest.focus();
-    await expect(rest).toHaveCSS('border-top-color', focusBorder);
-    await expect(rest).toHaveCSS('box-shadow', focusRing);
+    await expectFieldRing(rest, focusBorder);
     await rest.blur();
 
     const danger = await resolved(page, 'color', 'var(--sb-color-danger)');
     const invalid = page.locator('#area-error');
     await expect(invalid).toHaveAttribute('aria-invalid', 'true');
     await expect(invalid).toHaveCSS('border-top-color', danger);
+    await invalid.focus();
+    await expectFieldRing(invalid, danger);
+    await invalid.blur();
     await expect(page.locator('.ds-row-textarea__error')).toHaveText('Too long');
     await expect(page.locator('.ds-row-textarea__error')).toHaveCSS('color', danger);
     await expect(invalid).toHaveAccessibleDescription('Too long');
@@ -145,6 +147,15 @@ async function expectTextAreaFields(page, isMobile) {
     await expect(disabled).toBeDisabled();
     await expect(page.locator('.ds-row-textarea:has(#area-disabled)')).toHaveCSS('opacity', '0.5');
     await expect(page.locator('.ds-row-textarea:has(#area-disabled) label')).toBeVisible();
+}
+
+async function expectFieldRing(field, color) {
+    await expect(field).toHaveCSS('border-top-color', color);
+    await expect(field).toHaveCSS('outline-color', color);
+    await expect(field).toHaveCSS('outline-style', 'solid');
+    await expect(field).toHaveCSS('outline-width', '1px');
+    await expect(field).toHaveCSS('outline-offset', '-2px');
+    await expect(field).toHaveCSS('box-shadow', 'none');
 }
 
 const searchIds = ['search-rest', 'search-filled', 'search-bar'];
@@ -195,13 +206,15 @@ async function expectSearchEntries(page, isMobile) {
     await expect(clear('search-rest')).toBeHidden();
 
     await page.locator('#search-rest').focus();
-    await expect(entry('search-rest')).toHaveCSS('border-top-color', await resolved(page, 'border-top-color', 'var(--sb-entry-focus-border)'));
-    await expect(entry('search-rest')).toHaveCSS('box-shadow', await resolved(page, 'box-shadow', 'var(--sb-entry-focus-ring)'));
+    await expectFieldRing(entry('search-rest'), await resolved(page, 'border-top-color', 'var(--sb-entry-focus-border)'));
     await expect(page.locator('#search-rest')).toHaveCSS('box-shadow', 'none');
+    await expect(page.locator('#search-rest')).toHaveCSS('outline-style', 'none');
     await expect(page.locator('#search-rest')).toHaveCSS('border-top-width', '0px');
     await page.locator('#search-bar').focus();
     await expect(entry('search-bar')).toHaveCSS('box-shadow', await resolved(page, 'box-shadow', 'var(--sb-focus-ring-inset)'));
+    await expect(entry('search-bar')).toHaveCSS('outline-style', 'none');
     await expect(page.locator('#search-bar')).toHaveCSS('box-shadow', 'none');
+    await expect(page.locator('#search-bar')).toHaveCSS('outline-style', 'none');
     await page.locator('#search-bar').blur();
 }
 

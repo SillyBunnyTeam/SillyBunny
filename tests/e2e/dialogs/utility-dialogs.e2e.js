@@ -75,7 +75,7 @@ inEngines(() => {
             await popup.locator('#newSecretLabel').fill('  Fixture Label  ');
             await popup.locator('.popup-button-ok').click();
             await expect.poll(() => state.secrets.length).toBe(1);
-            expect(state.secrets[0]).toEqual({ key: 'api_key_openai', value: 'fixture-secret-only', label: 'Fixture Label' });
+            expect(state.secrets[0]).toEqual({ key: 'api_key_openai', value: 'fixture-secret-only', label: 'Fixture Label', activate: true });
             await page.locator('dialog[open] .sb-dialog__close').click();
             popup = await openUtilityDialog(page, 'secret');
             await popup.locator('.popup-button-cancel').click();

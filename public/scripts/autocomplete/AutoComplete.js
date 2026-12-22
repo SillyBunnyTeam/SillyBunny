@@ -1,5 +1,5 @@
 import { power_user } from '../power-user.js';
-import { debounce, escapeRegex } from '../utils.js';
+import { cancelDebounce, debounce, escapeRegex } from '../utils.js';
 import { AutoCompleteOption } from './AutoCompleteOption.js';
 import { AutoCompleteFuzzyScore } from './AutoCompleteFuzzyScore.js';
 import { BlankAutoCompleteOption } from './BlankAutoCompleteOption.js';
@@ -30,6 +30,9 @@ export const AUTOCOMPLETE_STATE = {
 };
 
 export class AutoComplete {
+    #events = new AbortController();
+    /** @type {MutationObserver} */ #cloneObserver;
+
     /**@type {HTMLTextAreaElement|HTMLInputElement}*/ textarea;
     /**@type {boolean}*/ isFloating = false;
     /**@type {()=>boolean}*/ checkIfActivate;
@@ -119,19 +122,20 @@ export class AutoComplete {
         this.updateDetailsPositionDebounced = debounce(this.updateDetailsPosition.bind(this), 10);
         this.updateFloatingPositionDebounced = debounce(this.updateFloatingPosition.bind(this), 10);
 
+        const options = { signal: this.#events.signal };
         textarea.addEventListener('beforeinput', (evt) => {
             this.selectionStart = this.textarea.selectionStart;
             this.selectionEnd = this.textarea.selectionEnd;
             this.isNativeReplacing = evt.inputType === 'insertReplacementText';
-        });
+        }, options);
         textarea.addEventListener('compositionstart', () => {
             this.isComposing = true;
-        });
+        }, options);
         textarea.addEventListener('compositionend', () => {
             this.isComposing = false;
             this.selectionStart = this.textarea.selectionStart;
             this.selectionEnd = this.textarea.selectionEnd;
-        });
+        }, options);
         textarea.addEventListener('input', (evt) => {
             this.selectionStart = this.textarea.selectionStart;
             this.selectionEnd = this.textarea.selectionEnd;
@@ -155,20 +159,20 @@ export class AutoComplete {
             }
 
             if (this.text != this.textarea.value) this.show(true, this.wasForced);
-        });
-        textarea.addEventListener('keydown', (evt) => this.handleKeyDown(evt));
+        }, options);
+        textarea.addEventListener('keydown', (evt) => this.handleKeyDown(evt), options);
         textarea.addEventListener('click', () => {
             this.selectionStart = this.textarea.selectionStart;
             this.selectionEnd = this.textarea.selectionEnd;
             if (this.isActive) this.show();
-        });
-        textarea.addEventListener('blur', () => this.hide());
+        }, options);
+        textarea.addEventListener('blur', () => this.hide(), options);
         if (isFloating) {
             textarea.addEventListener('scroll', () => {
                 if (this.isActive) {
                     this.updateFloatingPositionDebounced();
                 }
-            });
+            }, options);
         }
         // Character/editor surfaces replace their textareas in place. Retire
         // the resize callback once its input leaves the document so viewport
@@ -183,7 +187,20 @@ export class AutoComplete {
                 this.updatePositionDebounced();
             }
         };
-        window.addEventListener('resize', this.windowResizeHandler);
+        window.addEventListener('resize', this.windowResizeHandler, options);
+    }
+
+    /** Release the listeners and UI owned by this autocomplete. */
+    dispose() {
+        this.#events.abort();
+        this.#cloneObserver?.disconnect();
+        cancelDebounce(this.renderDebounced);
+        cancelDebounce(this.renderDetailsDebounced);
+        cancelDebounce(this.updatePositionDebounced);
+        cancelDebounce(this.updateDetailsPositionDebounced);
+        cancelDebounce(this.updateFloatingPositionDebounced);
+        this.hide();
+        this.clone?.remove();
     }
 
     /**
@@ -351,6 +368,7 @@ export class AutoComplete {
         // request provider to get name result (potentially "incomplete", i.e. not an actual existing name) for
         // cursor position
         this.parserResult = await this.getNameAt(this.text, this.textarea.selectionStart);
+        if (this.#events.signal.aborted) return;
         this.secondaryParserResult = null;
 
         if (!this.parserResult) {
@@ -735,13 +753,13 @@ export class AutoComplete {
             this.clone.style.position = 'fixed';
             this.clone.style.visibility = 'hidden';
             document.body.append(this.clone);
-            const mo = new MutationObserver(muts => {
+            this.#cloneObserver = new MutationObserver(muts => {
                 if (muts.find(it => Array.from(it.removedNodes).includes(this.textarea))) {
                     this.clone.remove();
                 }
             });
             if (this.textarea.parentElement) {
-                mo.observe(this.textarea.parentElement, { childList: true });
+                this.#cloneObserver.observe(this.textarea.parentElement, { childList: true });
             }
         }
         this.clone.style.height = `${inputRect.height}px`;
@@ -957,7 +975,7 @@ export class AutoComplete {
         // await keyup to see if cursor position or text has changed
         const oldText = this.textarea.value;
         await new Promise(resolve => {
-            window.addEventListener('keyup', resolve, { once: true });
+            window.addEventListener('keyup', resolve, { once: true, signal: this.#events.signal });
         });
         if (this.selectionStart != this.textarea.selectionStart) {
             this.selectionStart = this.textarea.selectionStart;

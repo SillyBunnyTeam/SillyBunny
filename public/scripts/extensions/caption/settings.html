@@ -101,14 +101,14 @@
                         <option data-type="openai" value="o3-2025-04-16">o3-2025-04-16</option>
                         <option data-type="openai" value="o4-mini">o4-mini</option>
                         <option data-type="openai" value="o4-mini-2025-04-16">o4-mini-2025-04-16</option>
+                        <option data-type="anthropic" value="claude-fable-5-2">claude-fable-5-2</option>
+                        <option data-type="anthropic" value="claude-fable-5-1">claude-fable-5-1</option>
+                        <option data-type="anthropic" value="claude-fable-5">claude-fable-5</option>
                         <option data-type="anthropic" value="claude-opus-5-5">claude-opus-5-5</option>
                         <option data-type="anthropic" value="claude-opus-5">claude-opus-5</option>
                         <option data-type="anthropic" value="claude-sonnet-5-5">claude-sonnet-5-5</option>
                         <option data-type="anthropic" value="claude-sonnet-5">claude-sonnet-5</option>
                         <option data-type="anthropic" value="claude-haiku-5-5">claude-haiku-5-5</option>
-                        <option data-type="anthropic" value="claude-fable-5-2">claude-fable-5-2</option>
-                        <option data-type="anthropic" value="claude-fable-5-1">claude-fable-5-1</option>
-                        <option data-type="anthropic" value="claude-fable-5">claude-fable-5</option>
                         <option data-type="anthropic" value="claude-opus-4-8">claude-opus-4-8</option>
                         <option data-type="anthropic" value="claude-opus-4-7">claude-opus-4-7</option>
                         <option data-type="anthropic" value="claude-opus-4-6">claude-opus-4-6</option>
@@ -119,8 +119,10 @@
                         <option data-type="anthropic" value="claude-sonnet-4-5-20250929">claude-sonnet-4-5-20250929</option>
                         <option data-type="anthropic" value="claude-haiku-4-5">claude-haiku-4-5</option>
                         <option data-type="anthropic" value="claude-haiku-4-5-20251001">claude-haiku-4-5-20251001</option>
+                        <!-- SillyBunny: the Claude picker keeps the Opus 4.1 ids, and a saved caption model without its option shows a blank picker. -->
                         <option data-type="anthropic" value="claude-opus-4-1">claude-opus-4-1</option>
                         <option data-type="anthropic" value="claude-opus-4-1-20250805">claude-opus-4-1-20250805</option>
+                        <!-- SillyBunny: Argon stays in the picker, as in the Google AI Studio and Vertex AI pickers. -->
                         <option data-type="google" value="gemini-4-argon">gemini-4-argon</option>
                         <option data-type="google" value="gemini-3.8-flash">gemini-3.8-flash</option>
                         <option data-type="google" value="gemini-3.6-flash">gemini-3.6-flash</option>
@@ -139,6 +141,7 @@
                         <!-- SillyBunny: Gemma 4 remains available after the older Gemini API Gemma catalog retired. -->
                         <option data-type="google" value="gemma-4-31b-it">gemma-4-31b-it</option>
                         <option data-type="google" value="gemma-4-26b-a4b-it">gemma-4-26b-a4b-it</option>
+                        <!-- SillyBunny: see the Google list. -->
                         <option data-type="vertexai" value="gemini-4-argon">gemini-4-argon</option>
                         <option data-type="vertexai" value="gemini-3.8-flash">gemini-3.8-flash</option>
                         <option data-type="vertexai" value="gemini-3.7-flash">gemini-3.7-flash (deprecated)</option>
@@ -176,7 +179,7 @@
                         <option data-type="zai" value="glm-4.6v-flash">glm-4.6v-flash</option>
                         <option data-type="zai" value="glm-4.5v">glm-4.5v</option>
                         <option data-type="zai" value="autoglm-phone-multilingual">autoglm-phone-multilingual</option>
-                        <option data-type="llamacpp" value="llamacpp_current" data-i18n="currently_loaded">[Currently loaded]</option>
+                        <option data-type="llamacpp" value="llamacpp_current" data-i18n="currently_selected">[Currently selected]</option>
                         <option data-type="ooba" value="ooba_current" data-i18n="currently_loaded">[Currently loaded]</option>
                         <option data-type="koboldcpp" value="koboldcpp_current" data-i18n="currently_loaded">[Currently loaded]</option>
                         <option data-type="vllm" value="vllm_current" data-i18n="currently_selected">[Currently selected]</option>
