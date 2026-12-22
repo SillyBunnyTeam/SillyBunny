@@ -64,6 +64,6 @@
 
 ## A parameter-removing rule is scoped to its sources and yields to Send
 
-- **Rule:** Scope parameter exclusions to the affected sources or model families, including proxies that forward unsupported fields. Run browser exclusions before `applySamplingParameterPolicy()` or read its decisions, and remove keys marked Send from lists that the server applies.
-- **Why:** A forwarded exclusion can undo Send after the browser restores the parameter.
-- **Guard:** partial: `tests/unit/connections/chat-completion-sampling-exclusions.test.js` (Claude penalties, 4.5 samplers, Send and Omit), `tests/unit/connections/provider-contract-chat-completions.test.js` (Custom and KoboldCpp exclusions). Send cannot change the server's base rules (GPT-6 dispatch guard, Kimi K3, LinkAPI Grok, native Claude and Gemini no-sampling).
+- **Rule:** Scope SillyBunny's own exclusions to the affected sources or model families, including proxies that forward unsupported fields, and run them before `applySamplingParameterPolicy()` or read its decisions. Send the user's Additional Parameters unchanged: the server applies them last.
+- **Why:** An exclusion that runs after the policy undoes Send, and editing a user list overrides the user's choice.
+- **Guard:** partial: `tests/unit/connections/chat-completion-sampling-exclusions.test.js` (Claude penalties, 4.5 samplers, Send and Omit, user lists unchanged), `tests/unit/connections/provider-contract-chat-completions.test.js` (Custom and KoboldCpp exclusions). Send cannot change the server's base rules (GPT-6 dispatch guard, Kimi K3, LinkAPI Grok, native Claude and Gemini no-sampling).
