@@ -6953,7 +6953,7 @@ body:not(.movingUI) .drawer-content.maximized {
     }
 }
 
-/* SillyBunny: reasoning metadata and the agent-change button use the chat shell stylesheet. */
+/* SillyBunny: the thought-token count and the agent-change button are styled in css/sillybunny-reasoning.css. */
 .popup:has(.ica-transform-history) .popup-content {
     min-height: 0;
     overflow-y: auto;
