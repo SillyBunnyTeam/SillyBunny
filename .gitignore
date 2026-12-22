@@ -69,7 +69,12 @@ test-results/
 /graphify-out/
 
 # Local Agent Skills
-.agents/
+# SillyBunny: the project's own skills and the kept SillyTavern skills are tracked; skills installed locally stay ignored.
+.agents/*
+!.agents/sillytavern-skills/
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/sb-*/
 skills-lock.json
 
 # SillyBunny: keep the Android app's downloaded runtime packages and generated native payloads out of source control.
