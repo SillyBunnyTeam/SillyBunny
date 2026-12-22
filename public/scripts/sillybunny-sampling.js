@@ -365,8 +365,8 @@ const wireRows = new WeakMap();
  */
 
 /**
- * The wire control of a sampler: a toggle row of its own after the slider row, with the same gating. Its radios carry the
- * policy state in `data-policy-state`; a change goes through the policy and the row then shows what the policy kept.
+ * The wire control of a sampler: a toggle row with the slider row's gating, which the sampler's expander holds. Its radios carry
+ * the policy state in `data-policy-state`; a change goes through the policy and the row then shows what the policy kept.
  * @param {HTMLElement} card
  * @param {WireSource} wire
  */
@@ -414,6 +414,12 @@ function addWireRow(card, wire) {
     syncWireRow(card, view);
 }
 
+/**
+ * A sampler with help or a wire row becomes an expander whose header is its slider row. The toggle holds only the title and
+ * the state line, so the range and the number field keep their own presses; the help and the wire row are the content.
+ * A card that is an expander already (a sampler of several controls) keeps its own.
+ * @param {HTMLElement} card
+ */
 function makeSamplerExpander(card) {
     if (card.matches('.ds-row-expander')) return;
     const slider = card.querySelector(':scope > .ds-row-slider');
@@ -482,8 +488,9 @@ export function syncWireRow(card, view) {
 }
 
 /**
- * The finishing pass of a card, after the generic row pass: a sampler gets its wire row after the slider row,
- * a seed and the DRY sequence breakers take the row that fits their control, and a dependent set follows its switch.
+ * The finishing pass of a card, after the generic row pass: a sampler gets its wire row, a seed and the DRY sequence
+ * breakers take the row that fits their control, a dependent set follows its switch, and a sampler with help or a wire
+ * row becomes an expander.
  * @param {HTMLElement} card
  * @param {{wire?: WireSource | null}} [context]
  */
