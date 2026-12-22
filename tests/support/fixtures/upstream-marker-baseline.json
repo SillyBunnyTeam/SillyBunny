@@ -867,8 +867,7 @@
             "a7fcb70c9c05": "display: grid;"
         },
         "public/scripts/extensions/shared.js": {
-            "a4fc6af0e3a9": "modelOverride: '',",
-            "1c25d1bd1dfe": "service_tier: getProfileServiceTier(profile),"
+            "a4fc6af0e3a9": "modelOverride: '',"
         },
         "public/scripts/extensions/stable-diffusion/index.js": {
             "f9628fe9588f": "$('#sd_model_custom').val(extension_settings.sd.model || '');",

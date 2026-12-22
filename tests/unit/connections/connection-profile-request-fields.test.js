@@ -23,6 +23,7 @@ await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({
     extension_settings: {
         caption: {},
     },
+    getContext: jest.fn(() => ({ mainApi: 'openai' })),
     openThirdPartyExtensionMenu: jest.fn(),
 }));
 
@@ -36,6 +37,8 @@ await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     isCustomConnectionTransition: () => false,
     oai_settings: mockOpenAiSettings,
     proxies: mockProxies,
+    restoreCustomEndpointPresetSelection: jest.fn(),
+    selected_custom_endpoint_preset: null,
     ZAI_ENDPOINT: {
         COMMON: 'common',
     },
@@ -54,11 +57,16 @@ await jest.unstable_mockModule('../../../public/scripts/preset-manager.js', () =
 }));
 
 await jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({
-    SECRET_KEYS: {},
+    SECRET_KEYS: { CUSTOM: 'api_key_custom', KOBOLDCPP: 'api_key_koboldcpp' },
+    clearTypedSecret: jest.fn(),
+    readSecretState: jest.fn(),
+    rotateSecret: jest.fn(),
     secret_state: {},
+    writeSecret: jest.fn(),
 }));
 
 await jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', () => ({
+    SERVER_INPUTS: {},
     textgen_types: {},
     textgenerationwebui_settings: {},
 }));
@@ -388,12 +396,12 @@ describe('a Custom profile from before Custom providers, sent while a Manual con
     const LIVE_URL = 'http://127.0.0.1:5000/v1';
     const ENDPOINT_URL = 'http://127.0.0.1:6000/v1';
 
-    async function sendWith(profile) {
+    async function sendWith(profile, { liveHeaders = '' } = {}) {
         Object.assign(mockOpenAiSettings, {
             chat_completion_source: 'custom',
             custom_url: LIVE_URL,
             custom_model: 'live-model',
-            custom_include_headers: '',
+            custom_include_headers: liveHeaders,
             custom_include_body: '',
             custom_exclude_body: '',
             custom_prompt_post_processing: '',
@@ -437,6 +445,21 @@ describe('a Custom profile from before Custom providers, sent while a Manual con
 
         expect(connection.settings.custom_url).toBe(LIVE_URL);
         expect(connection.credential).toEqual({ mode: 'unbound' });
+    });
+
+    test.each([
+        ['none to another server', ENDPOINT_URL, {}, ''],
+        ['the live ones to the live server', LIVE_URL, {}, 'X-Token: live'],
+        ['the ones of its preset to the server of the preset', ENDPOINT_URL, { preset: 'Endpoint headers' }, 'X-Token: preset'],
+        ['none to another server than the one of its preset', ENDPOINT_URL, { preset: 'Other headers' }, ''],
+        ['the live ones to the live server, with a preset of another server', LIVE_URL, { preset: 'Other headers' }, 'X-Token: live'],
+    ])('a profile that never recorded headers sends %s', async (_case, url, fields, headers) => {
+        mockPresets.set('Endpoint headers', { custom_url: ENDPOINT_URL, custom_include_headers: 'X-Token: preset' });
+        mockPresets.set('Other headers', { custom_url: 'http://127.0.0.1:7000/v1', custom_include_headers: 'X-Token: preset' });
+
+        const connection = await sendWith({ id: 'legacy', mode: 'cc', api: 'custom', 'secret-id': 'remote-id', 'api-url': url, ...fields }, { liveHeaders: 'X-Token: live' });
+
+        expect(connection.settings).toMatchObject({ custom_url: url, custom_include_headers: headers });
     });
 });
 

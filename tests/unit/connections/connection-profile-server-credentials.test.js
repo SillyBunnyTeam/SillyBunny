@@ -50,7 +50,7 @@ await jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', ()
     textgenerationwebui_settings: textgenSettings,
 }));
 
-const { followProfileCredentials } = await import('../../../public/scripts/extensions/connection-manager/profile-server-credentials.js');
+const { followProfileCredentials, getRequestConnection } = await import('../../../public/scripts/extensions/connection-manager/profile-server-credentials.js');
 
 function useText(type, serverUrls) {
     app.mainApi = 'textgenerationwebui';
@@ -424,5 +424,98 @@ describe('the notice', () => {
 
         followProfileCredentials().notify({ id: 'pa', name: 'Server A' });
         expect(toastr.clear).toHaveBeenCalledWith(shown, { force: true });
+    });
+
+    test('of a request without a switch gives way to the one of a switch to the same profile, and stays when another profile is switched to', async () => {
+        const profile = { id: 'agent', name: 'Agent server', 'api-url': URL_B };
+        useText('vllm', { vllm: URL_A });
+        getRequestConnection(profile, { selected: 'textgenerationwebui', type: 'vllm' });
+        const { value: requestNotice } = toastr.warning.mock.results[0];
+
+        await switchWithoutKey({ id: 'other', name: 'Other', 'api-url': URL_B });
+        expect(toastr.clear).not.toHaveBeenCalledWith(requestNotice, expect.anything());
+
+        activate(VLLM, 'ka');
+        await switchWithoutKey(profile);
+        expect(toastr.clear).toHaveBeenCalledWith(requestNotice, { force: true });
+    });
+});
+
+describe('a request that uses a profile without a switch to it', () => {
+    const VLLM_API = { selected: 'textgenerationwebui', type: 'vllm' };
+    const KOBOLD_API = { selected: 'openai', source: 'koboldcpp' };
+    const CUSTOM_API = { selected: 'openai', source: 'custom' };
+    const NOTICE = 'No API key was sent to this server. If it needs one, please switch to this profile, choose the key and press Update';
+
+    beforeEach(() => {
+        useText('vllm', { vllm: URL_A });
+    });
+
+    test('names a key that is not stored when the profile has none for another server, and says so once', () => {
+        const profile = { id: 'once', name: 'Server B', 'api-url': URL_B };
+
+        expect(getRequestConnection(profile, VLLM_API)).toEqual({ url: URL_B, secretId: 'no-key', model: undefined, parameters: {} });
+        expect(getRequestConnection(profile, VLLM_API).secretId).toBe('no-key');
+
+        expect(secretState[VLLM].some(entry => entry.id === 'no-key')).toBe(false);
+        expect(noticeText()).toEqual([`Server B: ${NOTICE}`]);
+        expect(activeId(VLLM)).toBe('ka');
+    });
+
+    test('names its own key that was deleted, for which the server sends none, and says so', () => {
+        expect(getRequestConnection({ id: 'gone', name: 'Server B', 'secret-id': 'gone', 'api-url': URL_B }, VLLM_API).secretId).toBe('gone');
+        expect(noticeText()).toEqual([`Server B: ${NOTICE}`]);
+    });
+
+    test.each([
+        ['its own key', { 'secret-id': 'kb', 'api-url': URL_B }, VLLM_API, 'kb'],
+        // The ID goes along, so that a switch while the request is built does not change the key.
+        ['the active key for the server in use', { 'api-url': 'http://host-a:5000' }, VLLM_API, 'ka'],
+        ['the active key when the profile leaves the key out on purpose', { exclude: ['secret-id'], 'api-url': URL_B }, VLLM_API, 'ka'],
+        ['no key ID for a source with one server', {}, { selected: 'openai', source: 'openrouter' }, undefined],
+        ['the key of the endpoint profile that it names', { 'custom-endpoint-profile': 'Endpoint B', 'api-url': URL_B }, CUSTOM_API, 'kb'],
+    ])('gets %s', (_case, fields, api, secretId) => {
+        expect(getRequestConnection({ id: 'p', name: 'P', ...fields }, api).secretId).toBe(secretId);
+        expect(toastr.warning).not.toHaveBeenCalled();
+    });
+
+    test('goes with the key, the model and the headers of the endpoint profile to its server when the profile names it and records no URL', () => {
+        useChat('custom', { custom_url: URL_A, custom_include_headers: 'X-Token: a' });
+        Object.assign(endpointProfiles[2], { url: URL_B, model: 'model-b', custom_include_headers: 'X-Token: b' });
+        const profile = { id: 'named', name: 'Named', 'custom-endpoint-profile': 'Endpoint B', 'secret-id': 'ka' };
+
+        expect(getRequestConnection(profile, CUSTOM_API)).toEqual({ url: URL_B, secretId: 'kb', model: 'model-b', parameters: { custom_include_body: '', custom_exclude_body: '' } });
+
+        secretState[CUSTOM].splice(1, 1);
+        getRequestConnection(profile, CUSTOM_API);
+        getRequestConnection(profile, CUSTOM_API);
+        expect(noticeText()).toEqual([`Named: ${NOTICE}`]);
+        for (const field of ['url', 'model', 'custom_include_headers']) delete endpointProfiles[2][field];
+    });
+
+    test('goes to the server of the caller, of the profile, of its bound preset or in use, in this order, and gets the key for that one', () => {
+        useChat('custom', { custom_url: URL_A, bind_preset_to_connection: true });
+        const preset = { custom_url: URL_B };
+
+        expect(getRequestConnection({ id: 'caller', 'api-url': URL_A }, CUSTOM_API, { url: URL_B, preset })).toMatchObject({ url: URL_B, secretId: 'no-key' });
+        expect(getRequestConnection({ id: 'profile', 'api-url': URL_A }, CUSTOM_API, { preset })).toMatchObject({ url: URL_A, secretId: 'ka' });
+        expect(getRequestConnection({ id: 'preset' }, CUSTOM_API, { preset })).toMatchObject({ url: URL_B, secretId: 'no-key' });
+        expect(getRequestConnection({ id: 'live' }, CUSTOM_API)).toMatchObject({ url: URL_A, secretId: 'ka' });
+        oaiSettings.bind_preset_to_connection = false;
+        expect(getRequestConnection({ id: 'unbound' }, CUSTOM_API, { preset })).toMatchObject({ url: URL_A, secretId: 'ka' });
+    });
+
+    test('takes no headers and body parameters of another server along, neither the live ones nor the ones of its preset', () => {
+        useChat('koboldcpp', { koboldcpp_url: URL_A, koboldcpp_include_headers: 'X-Token: a' });
+        const profile = { id: 'k', 'secret-id': 'kb', 'api-url': URL_B, 'custom-exclude-body': '- seed', exclude: ['custom-include-body'] };
+        const presetOf = url => ({ koboldcpp_url: url, koboldcpp_include_headers: 'X-Token: p' });
+        const parameters = (fields, preset) => getRequestConnection({ ...profile, ...fields }, KOBOLD_API, { preset }).parameters;
+
+        expect(parameters({}, null)).toEqual({ custom_include_headers: '' });
+        expect(parameters({}, presetOf(URL_B))).toEqual({});
+        expect(parameters({}, presetOf(''))).toEqual({});
+        expect(parameters({}, presetOf(URL_A))).toEqual({ custom_include_headers: '' });
+        expect(parameters({ 'api-url': URL_A }, null)).toEqual({});
+        expect(parameters({ 'api-url': URL_A }, presetOf(URL_B))).toEqual({ custom_include_headers: 'X-Token: a' });
     });
 });

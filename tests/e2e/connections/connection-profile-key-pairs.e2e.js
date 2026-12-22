@@ -524,6 +524,7 @@ test.describe('a rolled-back connection profile', () => {
 test.describe('a profile without a key or headers of its own', () => {
     const NO_KEY = 'No API key was sent to this server. If it needs one, please choose it and press Update';
     const DELETED_KEY = 'The API key of this profile was deleted, so no key is sent. Please choose another one, and press Update';
+    const NO_KEY_IN_REQUEST = 'No API key was sent to this server. If it needs one, please switch to this profile, choose the key and press Update';
     const NO_PARAMETERS = 'The Additional Parameters of the previous server were removed. Please set them and press Update if this server needs them';
 
     /** The sources whose servers share one stored key: the settings of a connection to server A, and a profile for server B. */
@@ -531,12 +532,14 @@ test.describe('a profile without a key or headers of its own', () => {
         'Custom without an endpoint profile': {
             keyName: 'api_key_custom',
             backend: 'openai',
+            chatSource: 'custom',
             live: settings => plainCustom(settings),
             profileB: { api: 'custom', model: 'model-b' },
         },
         'KoboldCpp Chat Completion': {
             keyName: 'api_key_koboldcpp',
             backend: 'openai',
+            chatSource: 'koboldcpp',
             live: settings => koboldSettings(settings, URL_A, HEADERS_OF[URL_A]),
             profileB: { api: 'koboldcpp-chat' },
         },
@@ -585,6 +588,16 @@ test.describe('a profile without a key or headers of its own', () => {
         answer.openai_setting_names.push(name);
     }
 
+    /** Sends a request through a profile, as an in-chat agent does, with no switch to it. */
+    async function sendThrough(page, id, preset) {
+        await page.evaluate(async ({ id, preset }) => {
+            const { ConnectionManagerRequestService } = await import('/scripts/extensions/shared.js');
+            const { extension_settings } = await import('/scripts/extensions.js');
+            if (preset) extension_settings.connectionManager.profiles.find(item => item.id === id).preset = preset;
+            await ConnectionManagerRequestService.sendRequest(id, 'hello', 16, { includeInstruct: false });
+        }, { id, preset });
+    }
+
     const requestsTo = (log, url) => log.filter(entry => ['status', 'follow-up', 'generate'].includes(entry.what) && entry.url === url);
     const leaksTo = (log, url) => requestsTo(log, url).filter(entry => entry.key || entry.headers);
     const writes = log => log.filter(entry => entry.what === 'write');
@@ -621,7 +634,62 @@ test.describe('a profile without a key or headers of its own', () => {
                 expect(await page.evaluate(async name => (await import('/scripts/secrets.js')).secret_state[name].map(secret => secret.id), keyName)).toEqual(expect.arrayContaining(['ka', 'kb']));
             });
         }
+
+        test(`${source}: a request through a profile without a key takes neither the key nor the headers of another server along`, async ({ page }) => {
+            const { chatSource } = SOURCES[source];
+            const { keyName, log } = await connectedToA(page, source, {}, {
+                settings: (_settings, answer) => {
+                    addPreset(answer, 'Without a connection');
+                    addPreset(answer, 'Saved with server A', { [`${chatSource}_url`]: URL_A, [`${chatSource}_include_headers`]: HEADERS_OF[URL_A] });
+                },
+            });
+
+            // Such a request starts from the live settings, and a preset replaces some of them.
+            for (const preset of ['Without a connection', 'Saved with server A']) await sendThrough(page, 'pb', chatSource && preset);
+
+            expect(requestsTo(log, URL_B)).toHaveLength(2);
+            expect(leaksTo(log, URL_B)).toEqual([]);
+            await expect(toastWithText(page, NO_KEY_IN_REQUEST)).toHaveCount(1);
+            expect(await readConnection(page, keyName)).toMatchObject({ activeKey: 'ka' });
+            expect(writes(log)).toEqual([]);
+        });
     }
+
+    test('a request through a Custom profile that names an endpoint profile and no URL goes to that server, with its key and headers', async ({ page }) => {
+        const { log } = await connectedToA(page, 'Custom without an endpoint profile', { 'api-url': undefined, model: undefined, 'custom-endpoint-profile': 'Endpoint B' }, {
+            settings: (settings, answer) => {
+                settings.custom_endpoint_presets.push({ name: 'Endpoint B', url: URL_B, key: '', model: 'model-b', secretId: 'kb', custom_include_headers: HEADERS_OF[URL_B] });
+                addPreset(answer, 'Without a connection');
+            },
+        });
+        log.length = 0;
+
+        await sendThrough(page, 'pb', 'Without a connection');
+
+        expect(log.filter(entry => entry.what === 'generate')).toEqual([{ what: 'generate', url: URL_B, key: 'kb', headers: HEADERS_OF[URL_B] }]);
+    });
+
+    test('a switch while a request through a profile of the server in use is built does not change its key', async ({ page }) => {
+        const { keyName, log, release } = await connectedToA(page, 'Custom without an endpoint profile', { 'secret-id': 'kb' }, {
+            holdBias: true,
+            settings: (settings, answer) => {
+                settings.extension_settings.connectionManager.profiles.push(profile({ id: 'agent', name: 'Agent', api: 'custom', 'api-url': URL_A, model: 'model-a', preset: 'With a bias' }));
+                addPreset(answer, 'With a bias', { bias_presets: { Held: [{ text: 'word', value: -1 }] }, bias_preset_selected: 'Held' });
+            },
+        });
+        try {
+            const sent = sendThrough(page, 'agent');
+            await expect.poll(() => log.some(entry => entry.what === 'bias'), { timeout: 15000 }).toBe(true);
+            await choose(page, 'pb');
+            await expectSelected(page, keyName, { activeKey: 'kb', online: true });
+            release();
+            await sent;
+
+            expect(log.filter(entry => entry.what === 'generate')).toEqual([{ what: 'generate', url: URL_A, key: 'ka', headers: HEADERS_OF[URL_A] }]);
+        } finally {
+            release();
+        }
+    });
 
     test('a switch back to a profile with a key uses that key again', async ({ page }) => {
         const { keyName, log } = await connectedToA(page, 'vLLM', {}, {

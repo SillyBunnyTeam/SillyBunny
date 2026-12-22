@@ -2,7 +2,7 @@ import { event_types, eventSource } from '../../events.js';
 import { getContext } from '../../extensions.js';
 import { t } from '../../i18n.js';
 import { custom_endpoint_presets, oai_settings, restoreCustomEndpointPresetSelection, selected_custom_endpoint_preset } from '../../openai.js';
-import { NO_KEY_LABEL, isNoKeyEntry } from '../../openai-preset-utils.js';
+import { NO_KEY_LABEL, findCustomEndpointPresetByName, isNoKeyEntry, resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js';
 import { SECRET_KEYS, clearTypedSecret, readSecretState, rotateSecret, secret_state, writeSecret } from '../../secrets.js';
 import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from '../../textgen-settings.js';
 import { describeAppliedContent } from './profile-dirty-read.js';
@@ -18,6 +18,9 @@ const PARAMETERS = Object.freeze({
     'custom-exclude-body': 'exclude_body',
     'custom-include-headers': 'include_headers',
 });
+
+/** A key ID that names no stored key. The server sends no key for it, while a request without an ID gets the active key. */
+const UNKNOWN_KEY_ID = 'no-key';
 
 const KEY_FAILURE = 'Could not apply profile setting secret-id.';
 
@@ -99,7 +102,8 @@ async function activateNoKey(/** @type {string} */ key) {
 
 /**
  * @typedef {object} DroppedCredentials What a profile did not bring, so that its server gets none
- * @property {'missing' | 'deleted' | null} key Why the server gets no key: the profile has none, or its key was deleted
+ * @property {'missing' | 'deleted' | 'request' | null} key Why the server gets no key: the profile has none, its key was deleted, or a request
+ *   used the profile without a switch to it
  * @property {boolean} parameters
  */
 
@@ -107,6 +111,9 @@ async function activateNoKey(/** @type {string} */ key) {
 const notices = new Map();
 /** ID of the profile that was applied last */
 let appliedId = '';
+/** @type {Set<string>} IDs of the profiles whose requests without a switch have been reported since the page loaded */
+const reported = new Set();
+
 /** @param {string} id Profile ID */
 function closeNotice(id) {
     const notice = notices.get(id);
@@ -134,6 +141,8 @@ function showNotice(profile, { key, parameters }) {
     const lines = [
         key === 'missing' && t`No API key was sent to this server. If it needs one, please choose it and press Update`,
         key === 'deleted' && t`The API key of this profile was deleted, so no key is sent. Please choose another one, and press Update`,
+        // Update saves into the selected profile, which is another one.
+        key === 'request' && t`No API key was sent to this server. If it needs one, please switch to this profile, choose the key and press Update`,
         parameters && t`The Additional Parameters of the previous server were removed. Please set them and press Update if this server needs them`,
     ].filter(Boolean);
     if (!lines.length) return;
@@ -265,4 +274,46 @@ export function replaceResolvedParameters(resolved, profile, preset) {
         resolved.settings[setting] = value;
     }
     return emptied;
+}
+
+/**
+ * Gets the server, the key and the Additional Parameters for a request that uses a profile without a switch to it. They are read in one step,
+ * so that a switch that starts while the request is built does not change the key.
+ * @param {object} profile Connection profile
+ * @param {{ selected: string, source?: string, type?: string }} api Entry of the profile's API in `CONNECT_API_MAP`
+ * @param {{ url?: string, preset?: object | null }} [options] Server URL when the caller replaces the profile's, and the preset that the request starts from
+ * @returns {{ url: string | undefined, secretId: string | undefined, model: string | undefined, parameters: Record<string, string> }} The server
+ *   URL, the key ID, the model, and the request fields that replace a value for another server
+ */
+export function getRequestConnection(profile, api, { url, preset = null } = {}) {
+    const connections = readConnections();
+    const server = connections.servers.find(item => item.api === api.selected && item.source === (api.source ?? api.type));
+    if (!server) return { url: url ?? profile['api-url'], secretId: profile['secret-id'], model: profile.model, parameters: {} };
+
+    // A switch to the profile selects the endpoint profile that it names, and with it the key and, when the profile records no URL, the server.
+    const isCustom = server.source === 'custom';
+    const endpoint = isCustom ? findCustomEndpointPresetByName(custom_endpoint_presets, String(profile['custom-endpoint-profile'] ?? '')) : null;
+    const { profile: own } = isCustom ? resolveNamedCustomEndpointProfile(profile, custom_endpoint_presets) : { profile };
+    const presetUrl = oai_settings.bind_preset_to_connection ? preset?.[`${server.source}_url`] : '';
+    const requestUrl = url || own['api-url'] || presetUrl || server.url;
+    const ownKey = own['secret-id'] || endpoint?.secretId;
+    const stored = secret_state[server.key];
+    const keepsActiveKey = own.exclude?.includes('secret-id') || belongsTo(connections, server.key, requestUrl) || !hasStoredKey(server.key);
+    const secretId = ownKey || (keepsActiveKey ? stored?.find(entry => entry.active)?.id : UNKNOWN_KEY_ID);
+    const isDeleted = ownKey && stored !== undefined && !stored?.some(entry => entry.id === ownKey);
+    if ((isDeleted || secretId === UNKNOWN_KEY_ID) && !reported.has(profile.id)) {
+        reported.add(profile.id);
+        showNotice(profile, { key: 'request', parameters: false });
+    }
+
+    /** @type {Record<string, string>} */
+    const parameters = {};
+    const keepsLive = isSameServer(server.url, requestUrl);
+    for (const [command, value] of Object.entries(server.parameters)) {
+        const field = PARAMETERS[command];
+        if (own[command] !== undefined || storesParameter(preset, server.source, field, requestUrl)) continue;
+        if (!keepsLive && !own.exclude?.includes(command)) parameters[`custom_${field}`] = '';
+        else if (preset?.[`${server.source}_${field}`] !== undefined) parameters[`custom_${field}`] = value;
+    }
+    return { url: requestUrl, secretId, model: own.model, parameters };
 }
