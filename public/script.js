@@ -13177,6 +13177,23 @@ function getFirstMessage() {
     return message;
 }
 
+// SillyBunny: the chat name that an open in progress has put on a card, and the name before it. A second open of the same chat, as in
+// a double click, finds the new name on the card already, so without this it would take that name as opened and recorded.
+/** @type {{ avatar: string, name: string, previousName: string } | null} */
+let pendingChatName = null;
+
+function beginChatName(characterId, chatName) {
+    const character = characters[characterId];
+    const isPending = pendingChatName?.avatar === character.avatar && pendingChatName.name === character.chat;
+    pendingChatName = { avatar: character.avatar, name: chatName, previousName: isPending ? pendingChatName.previousName : character.chat };
+    character.chat = chatName;
+    return pendingChatName;
+}
+
+function endChatName(pending) {
+    if (pendingChatName === pending) pendingChatName = null;
+}
+
 // SillyBunny: callers run this only when getChat() is false, which means a failed open. As a second guard, the earlier name comes
 // back only while the card still names the chat that did not open, and the chat field changes only while no other character is
 // selected.
@@ -13200,18 +13217,19 @@ export async function openCharacterChat(file_name) {
 
     await clearChat({ clearData: true });
     if (isOutdated()) return;
-    const previousChatName = characters[characterId].chat;
-    characters[characterId].chat = file_name;
+    const pending = beginChatName(characterId, file_name);
     chat_metadata = {};
     $('#selected_chat_pole').val(file_name);
     const opened = await getChat();
     if (opened === false) {
-        restoreChatNameAfterFailedOpen(characterId, file_name, previousChatName);
+        endChatName(pending);
+        restoreChatNameAfterFailedOpen(characterId, file_name, pending.previousName);
         return;
     }
     if (!opened || isOutdated()) return;
+    endChatName(pending);
     // SillyBunny: reopening the chat that is already recorded has nothing to persist.
-    if (file_name !== previousChatName) {
+    if (file_name !== pending.previousName) {
         await updateRemoteChatName(characterId, file_name);
     }
 }
@@ -18180,15 +18198,16 @@ export async function doNewChat({ deleteCurrentChat = false } = {}) {
         chat_metadata = {};
         const characterId = this_chid;
         const newChatName = `${name2} - ${humanizedDateTime()}`;
-        const previousChatName = characters[characterId].chat;
-        characters[characterId].chat = newChatName;
+        const pending = beginChatName(characterId, newChatName);
         $('#selected_chat_pole').val(newChatName);
         const opened = await getChat({ allowMissingPersisted: true });
         if (opened === false) {
-            restoreChatNameAfterFailedOpen(characterId, newChatName, previousChatName);
+            endChatName(pending);
+            restoreChatNameAfterFailedOpen(characterId, newChatName, pending.previousName);
             return;
         }
         if (!opened || isOpenOutdated()) return;
+        endChatName(pending);
         await updateRemoteChatName(characterId, newChatName);
         if (deleteCurrentChat) await delChat(chat_file_for_del + '.jsonl');
     }
