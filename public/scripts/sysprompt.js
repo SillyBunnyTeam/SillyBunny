@@ -3,7 +3,6 @@ import { Fuse } from '../lib.js';
 import { saveSettingsDebounced } from '../script.js';
 import { callGenericPopup, POPUP_TYPE } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
-import { t } from './i18n.js'; // SillyBunny: translates the response verb.
 import { power_user } from './power-user.js';
 import { getPresetManager } from './preset-manager.js';
 import { SlashCommand } from './slash-commands/SlashCommand.js';
@@ -13,6 +12,7 @@ import { enumTypes, SlashCommandEnumValue } from './slash-commands/SlashCommandE
 import { SlashCommandParser } from './slash-commands/SlashCommandParser.js';
 import { renderTemplateAsync } from './templates.js';
 import { isTrueBoolean, resetScrollHeight } from './utils.js';
+import { t } from './i18n.js';
 
 export let system_prompts = [];
 
@@ -41,7 +41,7 @@ async function migrateSystemPromptFromInstructMode() {
         }
 
         saveSettingsDebounced();
-        toastr.info('System prompt settings have been moved from the Instruct Mode.', 'Migration notice', { timeOut: 5000 });
+        toastr.info(t`System prompt settings have been moved from the Instruct Mode.`, 'Migration notice', { timeOut: 5000 });
     }
 }
 
@@ -91,7 +91,7 @@ export async function checkForSystemPromptInInstructTemplate(name, template) {
             await presetManager.savePreset(migratedName, prompt);
             toastr.success(`System prompt "${migratedName}" has been saved.`);
         } else {
-            toastr.info('System prompt has been discarded.');
+            toastr.info(t`System prompt has been discarded.`);
         }
 
         delete template.system_prompt;

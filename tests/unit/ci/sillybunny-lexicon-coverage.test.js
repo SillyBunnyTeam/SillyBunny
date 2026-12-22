@@ -59,9 +59,10 @@ const keyMatches = (key, text) => {
  * An assistant's name may be a key of its own only on an entry that leaves her own card out, because her name is in
  * every prompt of her own chats.
  */
+const excludesCharacter = (entry, fileName) => Array.isArray(entry.characterFilter)
+    && entry.characterFilter.some(item => item.type === 'character' && item.name === fileName && item.state === 'excluded');
 const isOwnAssistantName = (entry, word) => getHomeAssistants().some(assistant => assistant.name.toLowerCase() === word
-    && entry.characterFilter?.isExclude === true
-    && Boolean(entry.characterFilter.names?.includes(assistant.fileName)));
+    && excludesCharacter(entry, assistant.fileName));
 const topicsOf = entry => entry.extensions?.sb_topic ?? [];
 const helpTopicIds = () => getHelpSections().flatMap(section => section.topics.map(topic => topic.id));
 
@@ -132,7 +133,7 @@ describe('the SillyBunny Lexicon', () => {
 
     test('has no key that the greeting of an assistant contains, so a new chat starts with the overview and nothing else', () => {
         const woken = getHomeAssistants().flatMap(assistant => entries
-            .filter(entry => !entry.constant && entry.characterFilter?.names?.includes(assistant.fileName) !== true)
+            .filter(entry => !entry.constant && !excludesCharacter(entry, assistant.fileName))
             .flatMap(entry => entry.key
                 .filter(key => greetingsOf(assistant).some(greeting => keyMatches(key, greeting)))
                 .map(key => `${assistant.name} greeting wakes ${label(entry)} by "${key}"`)));
@@ -148,7 +149,7 @@ describe('the SillyBunny Lexicon', () => {
             expect([assistant.name, entries.filter(entry => entry.key.includes(name)).map(label)]).toEqual([assistant.name, []]);
 
             expect([assistant.name, about.map(label)]).toEqual([assistant.name, [expect.stringMatching(new RegExp(`^A\\d+ ${assistant.name} `))]]);
-            expect([assistant.name, about[0].characterFilter]).toEqual([assistant.name, { isExclude: true, names: [assistant.fileName], tags: [] }]);
+            expect([assistant.name, about[0].characterFilter]).toEqual([assistant.name, [{ type: 'character', name: assistant.fileName, state: 'excluded' }]]);
         }
     });
 });

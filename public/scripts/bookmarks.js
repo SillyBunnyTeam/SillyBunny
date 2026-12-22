@@ -86,6 +86,17 @@ async function getExistingChatNames() {
     return [];
 }
 
+/**
+ * Checks whether the checkpoint chat linked to a message still exists.
+ * If the list of chats can't be retrieved, the checkpoint is assumed to exist.
+ * @param {string} checkpointName - Name of the checkpoint chat.
+ * @returns {Promise<boolean>} - Whether the checkpoint chat exists.
+ */
+async function checkpointChatExists(checkpointName) {
+    const existingChats = await getExistingChatNames();
+    return existingChats.length === 0 || existingChats.includes(checkpointName);
+}
+
 async function getBookmarkName({ isReplace = false, forceName = null } = {}) {
     const mainChatName = (getCurrentChatDetails()).sessionName;
 
@@ -158,7 +169,7 @@ export function showBookmarksButtons() {
 
 async function saveBookmarkMenu() {
     if (!chat.length) {
-        toastr.warning('The chat is empty.', 'Checkpoint creation failed');
+        toastr.warning(t`The chat is empty.`, 'Checkpoint creation failed');
         return;
     }
 
@@ -193,12 +204,12 @@ function getBranchChatSnapshot(mesId, { swipeId = null } = {}) {
 // Export is used by Timelines extension. Do not remove.
 export async function createBranch(mesId, { swipeId = null } = {}) {
     if (!chat.length) {
-        toastr.warning('The chat is empty.', 'Branch creation failed');
+        toastr.warning(t`The chat is empty.`, 'Branch creation failed');
         return;
     }
 
     if (mesId < 0 || mesId >= chat.length) {
-        toastr.warning('Invalid message ID.', 'Branch creation failed');
+        toastr.warning(t`Invalid message ID.`, 'Branch creation failed');
         return;
     }
 
@@ -209,7 +220,7 @@ export async function createBranch(mesId, { swipeId = null } = {}) {
     const selectedSwipeId = swipeId === null ? null : Number(swipeId);
 
     if (selectedSwipeId !== null && (!Number.isInteger(selectedSwipeId) || selectedSwipeId < 0 || selectedSwipeId >= (lastMes?.swipes?.length ?? 0))) {
-        toastr.warning('Invalid swipe ID.', 'Branch creation failed');
+        toastr.warning(t`Invalid swipe ID.`, 'Branch creation failed');
         return;
     }
 
@@ -224,13 +235,13 @@ export async function createBranch(mesId, { swipeId = null } = {}) {
     const name = getUniqueName(mainChatName, (x) => existingChats.includes(x), { nameBuilder: buildBranchName, startIndex: 1 });
     if (!name) {
         console.error('Could not generate a unique branch name.');
-        toastr.error('Could not generate a unique branch name.', 'Branch creation failed');
+        toastr.error(t`Could not generate a unique branch name.`, 'Branch creation failed');
         return;
     }
 
     const branchChatSnapshot = getBranchChatSnapshot(mesId, { swipeId: selectedSwipeId });
     if (!branchChatSnapshot) {
-        toastr.warning('Could not prepare the selected swipe for branching.', 'Branch creation failed');
+        toastr.warning(t`Could not prepare the selected swipe for branching.`, 'Branch creation failed');
         return;
     }
 
@@ -273,15 +284,15 @@ export async function createBranch(mesId, { swipeId = null } = {}) {
  */
 export async function createNewBookmark(mesId, { forceName = null } = {}) {
     if (this_chid === undefined && !selected_group) {
-        toastr.info('No character selected.', 'Create Checkpoint');
+        toastr.info(t`No character selected.`, 'Create Checkpoint');
         return null;
     }
     if (!chat.length) {
-        toastr.warning('The chat is empty.', 'Create Checkpoint');
+        toastr.warning(t`The chat is empty.`, 'Create Checkpoint');
         return null;
     }
     if (!chat[mesId]) {
-        toastr.warning('Invalid message ID.', 'Create Checkpoint');
+        toastr.warning(t`Invalid message ID.`, 'Create Checkpoint');
         return null;
     }
 
@@ -320,7 +331,7 @@ export async function createNewBookmark(mesId, { forceName = null } = {}) {
     updateBookmarkDisplay(mes, name);
 
     await saveChatConditional();
-    toastr.success('Click the flag icon next to the message to open the checkpoint chat.', 'Create Checkpoint', { timeOut: 10000 });
+    toastr.success(t`Click the flag icon next to the message to open the checkpoint chat.`, 'Create Checkpoint', { timeOut: 10000 });
     return name;
 }
 
@@ -456,7 +467,7 @@ export async function convertSoloToGroupChat() {
 
     if (!createChatResponse.ok) {
         console.error('Group chat creation unsuccessful');
-        toastr.error('Group chat creation unsuccessful');
+        toastr.error(t`Group chat creation unsuccessful`);
         return;
     }
 
@@ -475,7 +486,7 @@ export async function convertSoloToGroupChat() {
  */
 export async function branchChat(mesId, { swipeId = null } = {}) {
     if (this_chid === undefined && !selected_group) {
-        toastr.info('No character selected.', 'Create Branch');
+        toastr.info(t`No character selected.`, 'Create Branch');
         return null;
     }
 
@@ -505,7 +516,7 @@ function registerBookmarksSlashCommands() {
      */
     function validateMessageId(mesId, context) {
         if (isNaN(mesId)) {
-            toastr.warning('Invalid message ID was provided', context);
+            toastr.warning(t`Invalid message ID was provided`, context);
             return false;
         }
         if (!chat[mesId]) {
@@ -556,7 +567,7 @@ function registerBookmarksSlashCommands() {
             if (!validateMessageId(mesId, 'Create Checkpoint')) return '';
 
             if (typeof text !== 'string') {
-                toastr.warning('Checkpoint name must be a string or empty', 'Create Checkpoint');
+                toastr.warning(t`Checkpoint name must be a string or empty`, 'Create Checkpoint');
                 return '';
             }
 
@@ -610,7 +621,12 @@ function registerBookmarksSlashCommands() {
 
             const checkPointName = chat[mesId].extra?.bookmark_link;
             if (!checkPointName) {
-                toastr.warning('No checkpoint is linked to the selected message', 'Open Checkpoint');
+                toastr.warning(t`No checkpoint is linked to the selected message`, 'Open Checkpoint');
+                return '';
+            }
+
+            if (!await checkpointChatExists(checkPointName)) {
+                toastr.warning(t`The checkpoint chat linked to the selected message no longer exists.`, t`Open Checkpoint`);
                 return '';
             }
 
@@ -727,6 +743,11 @@ export function initBookmarks() {
             : $(this).attr('file_name');
 
         if (!fileName) {
+            return;
+        }
+
+        if ($(this).hasClass('mes_bookmark') && !await checkpointChatExists(fileName)) {
+            toastr.warning(t`The checkpoint chat no longer exists. Shift+click the flag to create a new checkpoint.`, t`Open Checkpoint`);
             return;
         }
 

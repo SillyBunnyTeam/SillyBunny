@@ -758,7 +758,7 @@ async function sendWelcomePanel(chats, expand = false, { failed = false } = {}) 
         // SillyBunny: the status of the bundled files is read while the template loads. Only the first render waits for it, and briefly; a later answer replaces the cards.
         const managedStatus = managedAssistants.refreshStatus();
         // SillyBunny: Home has its own template. The template cache and the browser cache both key on the full path, so ?v= changes with every template edit.
-        const template = await renderTemplateAsync('/scripts/templates/sillybunnyHome.html?v=20261118k', templateData, true, true, true);
+        const template = await renderTemplateAsync('/scripts/templates/sillybunnyHome.html?v=20261221a', templateData, true, true, true);
         await managedAssistants.waitForFirstAnswer(managedStatus);
         // SillyBunny: the first template request is not cached, and a chat can open while it is pending. Adding the panel then would cover that chat.
         if (getCurrentChatId() !== undefined) {
@@ -986,9 +986,13 @@ async function openRecentCharacterChat(avatarId, fileName) {
         if (!await leaveTemporaryChat()) {
             return;
         }
+        const chatBefore = getCurrentChatId();
         const selected = await selectCharacterById(characterId);
         if (!selected) {
-            toastr.warning(t`Failed to open recent chat. See console for details.`);
+            // SillyBunny: an open that a newer open overtook has another chat open by now, which is no failure to report.
+            if (getCurrentChatId() === chatBefore) {
+                toastr.warning(t`Failed to open recent chat. See console for details.`);
+            }
             return;
         }
         setActiveCharacter(avatarId);
@@ -1126,9 +1130,13 @@ async function openRecentGroupChat(groupId, fileName) {
     }
 
     try {
+        const chatBefore = getCurrentChatId();
         const selected = await openGroupById(groupId);
         if (!selected) {
-            toastr.warning(t`Failed to open recent group chat. See console for details.`);
+            // SillyBunny: an open that a newer open overtook has another chat open by now, which is no failure to report.
+            if (getCurrentChatId() === chatBefore) {
+                toastr.warning(t`Failed to open recent group chat. See console for details.`);
+            }
             return;
         }
         setActiveGroup(groupId);
@@ -1444,6 +1452,7 @@ async function openRecentChatsSettingsPopup() {
  * @property {string} chat_name Name of the chat (without extension)
  * @property {string} file_size Size of the chat file
  * @property {number} chat_items Number of items in the chat
+ * @property {boolean} is_empty Whether the chat has no messages
  * @property {string} mes Last message content
  * @property {string} last_mes Timestamp of the last message
  * @property {string} avatar Avatar URL

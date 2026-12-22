@@ -26,6 +26,7 @@ await jest.unstable_mockModule(pub('scripts/nai-settings.js'), () => ({ convertN
 await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({
     getChatCompletionPreset: jest.fn(),
     getPresetApplicationPromise: jest.fn(),
+    isCustomConnectionTransition: jest.fn(() => false),
     oai_settings: {},
     openai_setting_names: {},
     openai_settings: [],

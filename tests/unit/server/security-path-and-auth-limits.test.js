@@ -154,25 +154,28 @@ describe('character and chat dot-stem path containment and create content type',
     }
 
     test.each([
-        ['...png', 'character'],
-        ['..png', 'character'],
-        ['...png.png', 'character'],
-        ['....png', 'character'],
-        [' .png', 'character'],
+        ['...png', ''],
+        ['..png', ''],
+        ['...png.png', ''],
+        ['....png', ''],
+        [' .png', ''],
+        ['???', ''],
+        ['?.png', ''],
+        ['???.png', ''],
+        ['CON', ''],
         ['foo..png', 'foo_'],
         ['foo .png', 'foo_'],
-    ])('getPngName(%j) falls back or re-sanitises safely to %j', (input, expected) => {
+        ['Re:Zero Emilia', 'Re_Zero Emilia'],
+    ])('getPngName(%j) gives %j: a name with nothing left is refused, and a character that a file name cannot hold becomes _', (input, expected) => {
         expect(getPngName(input, directories)).toBe(expected);
     });
 
-    test.each(['...png', '..png'])('POST /api/characters/create with ch_name %j writes under characters/ and chats/ and replies text/plain', async (chName) => {
+    test.each(['...png', '..png'])('POST /api/characters/create rejects ch_name %j after sanitising to an empty stem', async (chName) => {
         const reply = await postJson('/api/characters/create', { ch_name: chName });
 
-        expect(reply.status).toBe(200);
-        expect(reply.contentType).toMatch(/^text\/plain\b/i);
-        expect(reply.text).toBe('character.png');
-        expect(fs.existsSync(path.join(directories.characters, 'character.png'))).toBe(true);
-        expect(fs.existsSync(path.join(directories.chats, 'character'))).toBe(true);
+        expect(reply.status).toBe(400);
+        expect(fs.readdirSync(directories.characters)).toEqual(['seed.png']);
+        expect(fs.readdirSync(directories.chats).sort()).toEqual(['chats-root-leak.jsonl', 'seed']);
         expect(fs.readFileSync(path.join(tempRoot, 'settings.json'), 'utf8')).toBe('{"sentinel":true}');
     });
 
@@ -206,13 +209,12 @@ describe('character and chat dot-stem path containment and create content type',
         expect(fs.existsSync(path.join(directories.chats, 'Renamed'))).toBe(false);
     });
 
-    test.each(['...png', '..png'])('POST /api/characters/rename with new_name %j renames safely inside characters/ and chats/', async (newName) => {
+    test.each(['...png', '..png'])('POST /api/characters/rename rejects new_name %j after sanitising to an empty stem', async (newName) => {
         const reply = await postJson('/api/characters/rename', { avatar_url: 'seed.png', new_name: newName });
 
-        expect(reply.status).toBe(200);
-        expect(JSON.parse(reply.text)).toEqual({ avatar: 'character.png' });
-        expect(fs.existsSync(path.join(directories.characters, 'character.png'))).toBe(true);
-        expect(fs.existsSync(path.join(directories.chats, 'character', 'seed.jsonl'))).toBe(true);
+        expect(reply.status).toBe(400);
+        expect(fs.existsSync(path.join(directories.characters, 'seed.png'))).toBe(true);
+        expect(fs.existsSync(path.join(directories.chats, 'seed', 'seed.jsonl'))).toBe(true);
         expect(fs.readFileSync(path.join(tempRoot, 'settings.json'), 'utf8')).toBe('{"sentinel":true}');
     });
 

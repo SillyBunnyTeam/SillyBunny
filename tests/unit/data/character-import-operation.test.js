@@ -285,12 +285,12 @@ describe('result-bearing character import operation in script.js', () => {
         expect(app.fetchMock.mock.calls.some(([url]) => url === '/api/chats/get')).toBe(false);
     });
 
-    test('legacy drops preserve the MIME gate, filename map, void return and select-last', async () => {
+    test('drops return imported avatars and preserve the MIME gate, filename map and select-last', async () => {
         const app = await setupImportHarness();
         const card = makeFile('ok.json');
         const data = new Map([[card, 'replace.png']]);
 
-        expect(await app.script.processDroppedFiles([makeFile('ignored.json', ''), card], data)).toBeUndefined();
+        expect(await app.script.processDroppedFiles([makeFile('ignored.json', ''), card], data)).toEqual(['ok.png']);
 
         expect(app.importFormDatas).toHaveLength(1);
         expect(app.importFormDatas[0]).toMatchObject({ name: 'ok.json', preserved_name: 'replace.png' });

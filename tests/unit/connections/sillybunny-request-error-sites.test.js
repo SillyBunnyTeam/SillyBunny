@@ -90,6 +90,7 @@ jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', () => ({
 }));
 jest.unstable_mockModule('../../../public/scripts/reasoning.js', () => ({ extractReasoningFromData: nothing }));
 jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
+    applyOpenAITokenLimit: nothing,
     chat_completion_sources: {},
     createGenerationParameters: nothing,
     getNanoGptServiceTier: nothing,

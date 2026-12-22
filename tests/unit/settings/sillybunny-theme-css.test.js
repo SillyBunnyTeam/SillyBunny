@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { contrastRatio } from '../../support/helpers/css-colour.js';
+
 import {
     ACCENT_PRESET_COLORS,
     ACCENT_PROFILE_SEED_VERSION,
@@ -12,6 +14,7 @@ import {
     buildImportedTheme,
     computeAccentInks,
     computeSurfaceTone,
+    getDestructiveTextShare,
     getGeneratedCustomCss,
     getPlaceholderBodyShare,
     getSeedAccentProfiles,
@@ -285,6 +288,47 @@ describe('getPlaceholderBodyShare', () => {
 
         expect(stylesheet).toMatch(/--sb-input-placeholder: color-mix\(in srgb, var\(--SmartThemeBodyColor\) var\(--sb-placeholder-body-share, 78%\), var\(--SmartThemeBlurTintColor\)\);/);
         expect(powerUser).toMatch(/setProperty\('--sb-placeholder-body-share', getPlaceholderBodyShare\(power_user\.main_text_color, power_user\.blur_tint_color, power_user\.chat_tint_color\)\)/);
+    });
+});
+
+describe('getDestructiveTextShare', () => {
+    test('keeps libadwaita\'s red where it already has 4.5:1 on the row fills', () => {
+        expect(getDestructiveTextShare('rgba(255, 255, 255, 1)', 'rgba(34, 34, 38, 0.9)', 'rgba(29, 29, 32, 0.9)')).toBe('0%');
+    });
+
+    test('mixes toward white on a dark tone whose rows are light enough to weaken the red', () => {
+        const lime = readBundledTheme('Lime');
+        expect(parseInt(getDestructiveTextShare(lime.main_text_color, lime.blur_tint_color, lime.chat_tint_color), 10)).toBeGreaterThan(0);
+    });
+
+    test('never draws the text with less contrast than the red itself where no share reaches 4.5:1', () => {
+        // A light blur tint over a dark chat tint, and tints that are transparent: a mix toward black or white only lowers the
+        // contrast on some of their rows.
+        expect(getDestructiveTextShare('rgba(20, 20, 20, 1)', 'rgba(235, 235, 235, 1)', 'rgba(30, 30, 30, 1)')).toBe('0%');
+        expect(getDestructiveTextShare('rgba(220, 220, 210, 1)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)')).toBe('0%');
+    });
+
+    test('holds 4.5:1 on the Alert layer of a light theme whose blur tint is darker than its chat tint', () => {
+        // The Discard response of an Alert sits on the blur tint, under a raised fill of 10% of the body colour.
+        const [body, blur] = [[40, 30, 20], [200, 185, 160]];
+        const share = parseInt(getDestructiveTextShare('rgba(40, 30, 20, 1)', 'rgba(200, 185, 160, 1)', 'rgba(225, 210, 185, 1)'), 10);
+        const ink = [195, 0, 0].map(channel => Math.round(channel * (1 - share / 100)));
+        const raised = blur.map((channel, index) => Math.round(body[index] * 0.1 + channel * 0.9));
+        expect(contrastRatio(ink, blur)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(ink, raised)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test('gives null for a colour that cannot be read, so the stylesheet\'s 0% holds', () => {
+        expect(getDestructiveTextShare('', 'rgba(0, 0, 0, 1)', 'rgba(0, 0, 0, 1)')).toBeNull();
+    });
+
+    test('is the share that the stylesheet reads and that the theme colours set', () => {
+        const stylesheet = readFileSync(path.join(repoRoot, 'public', 'css', 'sillybunny-theme.css'), 'utf8');
+        const powerUser = readFileSync(path.join(repoRoot, 'public', 'scripts', 'power-user.js'), 'utf8');
+
+        expect(stylesheet).toMatch(/--sb-color-danger-text: color-mix\(in srgb, var\(--sb-color-danger\), white var\(--sb-destructive-text-share, 0%\)\);/);
+        expect(stylesheet).toMatch(/--sb-color-danger-text: color-mix\(in srgb, var\(--sb-color-danger\), black var\(--sb-destructive-text-share, 0%\)\);/);
+        expect(powerUser).toMatch(/setProperty\('--sb-destructive-text-share', getDestructiveTextShare\(power_user\.main_text_color, power_user\.blur_tint_color, power_user\.chat_tint_color\)\)/);
     });
 });
 

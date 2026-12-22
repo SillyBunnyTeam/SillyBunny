@@ -337,7 +337,7 @@ test.describe('Persona editor', () => {
         expect(buttons.filter(button => button.red).map(button => button.text)).toEqual(['Discard']);
         await expect(dialog.locator('.sb-editor-discard')).toHaveCSS('color', await page.evaluate(() => {
             const probe = document.createElement('span');
-            probe.style.color = 'var(--sb-color-danger)';
+            probe.style.color = 'var(--sb-color-danger-text)';
             document.body.append(probe);
             const color = getComputedStyle(probe).color;
             probe.remove();

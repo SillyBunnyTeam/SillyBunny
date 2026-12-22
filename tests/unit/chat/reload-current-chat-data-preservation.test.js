@@ -284,6 +284,21 @@ describe('reloadCurrentChatUnsafe data preservation', () => {
         expect(runtime.script.chat_metadata).toEqual({ integrity: 'disk' });
     });
 
+    test('keeps an open group chat whose file is missing, which the server answers with an empty list', async () => {
+        const runtime = await setupReloadRuntime({ group: true });
+        runtime.setFetchHandler(async (url, init) => {
+            if (url === '/api/chats/group/get') {
+                return { ok: true, status: 200, json: async () => [] };
+            }
+            return runtime.defaultFetchHandler(url, init);
+        });
+
+        await runtime.script.reloadCurrentChatUnsafe();
+
+        expectPreserved(runtime);
+        expect(runtime.toastr.error).toHaveBeenCalled();
+    });
+
     test('keeps live messages and rendered chat intact while a fetch is pending and after it fails', async () => {
         const runtime = await setupReloadRuntime();
         const fetching = deferred();

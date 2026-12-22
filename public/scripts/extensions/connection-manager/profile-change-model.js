@@ -8,6 +8,9 @@
  * @type {ReadonlySet<string>}
  */
 export const PROFILE_CONNECTION_COMMANDS = Object.freeze(new Set([
+    'custom-connection',
+    'additional-parameters',
+    'openrouter-providers',
     'api',
     'api-url',
     'model',
@@ -25,6 +28,11 @@ export const PROFILE_CONNECTION_COMMANDS = Object.freeze(new Set([
     'custom-reasoning-enabled-value',
     'custom-reasoning-disabled-value',
 ]));
+
+export const CUSTOM_CONNECTION_COMMANDS = Object.freeze([
+    'api', 'api-url', 'model', 'prompt-post-processing', 'additional-parameters', 'secret-id',
+    'custom-endpoint-profile', 'custom-include-body', 'custom-exclude-body', 'custom-include-headers',
+]);
 
 /**
  * Labels for the snapshot rows, keyed by snapshot field.
@@ -63,6 +71,9 @@ export const PROFILE_SWITCH_COPY = Object.freeze({
  */
 export function getProfileCommandList(profile, { ccCommands, tcCommands }) {
     const commands = profile?.mode === 'cc' ? ccCommands : tcCommands;
+    if (Object.hasOwn(profile ?? {}, 'custom-connection')) {
+        return ['custom-connection', ...new Set(commands.filter(id => !CUSTOM_CONNECTION_COMMANDS.includes(id)))];
+    }
     return [...new Set(commands)];
 }
 
@@ -407,6 +418,7 @@ function getAppliedValue(saved, id, serviceTier) {
     if (id === 'proxy' && !saved?.proxy) {
         return 'None';
     }
+    if (id === 'prompt-post-processing' && saved?.[id] === 'none') return '';
     if (id === 'service-tier') {
         return serviceTier === '' ? 'default' : serviceTier;
     }
@@ -460,6 +472,7 @@ export function getProfileDirtyCommands(saved, next, { ccCommands, tcCommands, a
     const serviceTier = resolveServiceTier(saved);
     const applied = getAppliedCommands(saved, { ccCommands, tcCommands, allowEmpty, serviceTierApplied: serviceTier !== undefined });
     for (const id of applied) {
+        if (id === 'custom-connection' && saved[id].excluded) continue;
         const wanted = getAppliedValue(saved, id, serviceTier);
         const read = next?.[id];
         if (read === undefined) {
@@ -490,6 +503,9 @@ export function getProfileDirtyCommands(saved, next, { ccCommands, tcCommands, a
  * @type {readonly string[]}
  */
 export const LIVE_API_COMMANDS = Object.freeze([
+    'custom-connection',
+    'additional-parameters',
+    'openrouter-providers',
     'api',
     'preset',
     'api-url',

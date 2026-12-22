@@ -131,8 +131,11 @@
     border-bottom: 0;
 }
 
+/* mobile-styles.css gives every button a 44px minimum height on a narrow screen, which can make the toggle taller than its
+   text, so the text column is centred, as the chevron beside it is. */
 .ds-row-expander__toggle {
     display: flex;
+    align-items: center;
     flex: 1 1 var(--sb-row-title-min);
     min-width: 0;
     padding: 0;
@@ -194,6 +197,7 @@
 .ds-row-expander-content {
     min-width: 0;
     border-top: 1px solid var(--sb-shell-border);
+    background: var(--sb-nested-list-bg);
 }
 
 .ds-row-expander-content[hidden] {
