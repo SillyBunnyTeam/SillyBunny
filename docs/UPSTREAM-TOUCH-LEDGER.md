@@ -1378,10 +1378,10 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | Model catalogues are untrusted. SillyBunny escapes every catalogue field that a select2 model template interpolates, and reduces Horde fields to text, so a hostile name, description or link cannot inject markup. Upstream sanitises some fields with DOMPurify or interpolates them unescaped. |
 | Target seam | `escapeHtml()` in `public/scripts/utils.js` and `plainText()` in `public/scripts/sillybunny-model-details.js`. No SillyBunny module owns the templates. |
 | Adapter shape | Under a `// SillyBunny:` marker in each template, every interpolated catalogue field (names, ids, descriptions, prices, context sizes, worker figures, `title` and `href` attributes) goes through `escapeHtml()`, not `DOMPurify.sanitize()` or no escaping. `textgen-models.js` has no `DOMPurify` import. `horde.js` reduces each field with `plainText()` instead of the `innerHTML`-based `strip()`, escapes it where it is interpolated, and links only an `http(s)` address. `getNanoGptModelTemplate` builds text nodes and is unchanged. |
-| Protecting tests | `tests/unit/connections/select2-model-templates.test.js` (every template, hostile fields); `tests/unit/connections/sillybunny-request-error-sites.test.js` (loads `horde.js`); `tests/e2e/connections/nanogpt-controls.e2e.js`, `tests/e2e/connections/horde-model-links.e2e.js`, `tests/e2e/connections/openrouter-providers.e2e.js` |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Protecting tests | `tests/unit/connections/select2-model-templates.test.js` (every template, hostile fields, the Horde worker line escaped once); `tests/unit/connections/sillybunny-request-error-sites.test.js` (loads `horde.js`); `tests/e2e/connections/nanogpt-controls.e2e.js`, `tests/e2e/connections/horde-model-links.e2e.js`, `tests/e2e/connections/openrouter-providers.e2e.js` |
+| Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts. |
 | Rollback path | Restore the twelve templates of the three files from `refs/remotes/upstream/release`, with the imports they need, such as `DOMPurify` in `textgen-models.js` and `strip()` in `horde.js`. This reopens markup injection from catalogue fields. Delete `tests/unit/connections/select2-model-templates.test.js` with them. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/openai.js` - impersonate first-person defaults
