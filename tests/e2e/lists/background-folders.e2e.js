@@ -524,6 +524,18 @@ test.describe('Background thumbnails on a phone', () => {
         await expect.poll(() => currentBackground(page)).toBe(NAMES[2]);
     });
 
+    test('Sort that folds while it has the focus gives the focus to the gallery menu', async ({ page }) => {
+        await seed(page);
+        await openGallery(page);
+        const sort = page.locator('#bg_tabs .sb-bg-sort-button');
+        await expect(sort).toBeVisible();
+        await sort.focus();
+        // At 320px the tab row cannot hold its six controls, so Sort folds into the menu.
+        await page.setViewportSize({ width: 320, height: 844 });
+        await expect(sort).toBeHidden();
+        await expect(page.locator('#bg_tabs .sb-bg-list-menu')).toBeFocused();
+    });
+
     test('the menu button shows when a thumbnail has keyboard focus', async ({ page }) => {
         await seed(page);
         await openGallery(page);
