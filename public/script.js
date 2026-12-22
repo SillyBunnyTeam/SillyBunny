@@ -13158,6 +13158,17 @@ function getFirstMessage() {
     return message;
 }
 
+// SillyBunny: getChat() is also false for an open that a newer open overtook, and the newer open has written its own chat name by
+// then. So the earlier name comes back only while the card still names the chat that did not open, and the chat field changes only
+// while no other character is selected.
+function restoreChatNameAfterFailedOpen(characterId, openedChatName, previousChatName) {
+    if (characters[characterId]?.chat !== openedChatName) return;
+    characters[characterId].chat = previousChatName;
+    if (this_chid === undefined || this_chid === characterId) {
+        $('#selected_chat_pole').val(previousChatName);
+    }
+}
+
 export async function openCharacterChat(file_name) {
     if (selected_group || this_chid === undefined) return;
     const isOpenOutdated = startChatOpen();
@@ -13174,11 +13185,11 @@ export async function openCharacterChat(file_name) {
     characters[characterId].chat = file_name;
     chat_metadata = {};
     $('#selected_chat_pole').val(file_name);
-    if (!await getChat() || isOutdated()) {
-        characters[characterId].chat = previousChatName;
-        $('#selected_chat_pole').val(previousChatName);
+    if (!await getChat()) {
+        restoreChatNameAfterFailedOpen(characterId, file_name, previousChatName);
         return;
     }
+    if (isOutdated()) return;
     // SillyBunny: reopening the chat that is already recorded has nothing to persist.
     if (file_name !== previousChatName) {
         await updateRemoteChatName(characterId, file_name);
@@ -18147,17 +18158,17 @@ export async function doNewChat({ deleteCurrentChat = false } = {}) {
     } else {
         //RossAscends: added character name to new chat filenames and replaced Date.now() with humanizedDateTime;
         chat_metadata = {};
+        const characterId = this_chid;
         const newChatName = `${name2} - ${humanizedDateTime()}`;
-        const previousChatName = characters[this_chid].chat;
-        characters[this_chid].chat = newChatName;
+        const previousChatName = characters[characterId].chat;
+        characters[characterId].chat = newChatName;
         $('#selected_chat_pole').val(newChatName);
         if (!await getChat({ allowMissingPersisted: true })) {
-            characters[this_chid].chat = previousChatName;
-            $('#selected_chat_pole').val(previousChatName);
+            restoreChatNameAfterFailedOpen(characterId, newChatName, previousChatName);
             return;
         }
         if (isOpenOutdated()) return;
-        await updateRemoteChatName(this_chid, newChatName);
+        await updateRemoteChatName(characterId, newChatName);
         if (deleteCurrentChat) await delChat(chat_file_for_del + '.jsonl');
     }
 }

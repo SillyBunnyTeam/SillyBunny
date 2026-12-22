@@ -986,9 +986,13 @@ async function openRecentCharacterChat(avatarId, fileName) {
         if (!await leaveTemporaryChat()) {
             return;
         }
+        const chatBefore = getCurrentChatId();
         const selected = await selectCharacterById(characterId);
         if (!selected) {
-            toastr.warning(t`Failed to open recent chat. See console for details.`);
+            // SillyBunny: an open that a newer open overtook has another chat open by now, which is no failure to report.
+            if (getCurrentChatId() === chatBefore) {
+                toastr.warning(t`Failed to open recent chat. See console for details.`);
+            }
             return;
         }
         setActiveCharacter(avatarId);
@@ -1126,9 +1130,13 @@ async function openRecentGroupChat(groupId, fileName) {
     }
 
     try {
+        const chatBefore = getCurrentChatId();
         const selected = await openGroupById(groupId);
         if (!selected) {
-            toastr.warning(t`Failed to open recent group chat. See console for details.`);
+            // SillyBunny: an open that a newer open overtook has another chat open by now, which is no failure to report.
+            if (getCurrentChatId() === chatBefore) {
+                toastr.warning(t`Failed to open recent group chat. See console for details.`);
+            }
             return;
         }
         setActiveGroup(groupId);

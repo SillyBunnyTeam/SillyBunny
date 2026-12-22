@@ -1501,7 +1501,6 @@
             "b8bc4bff71ad": "...pinState[oldKey],",
             "86b8ffde3eaa": "button.setAttribute('title', button.classList.contains('rotated') ? hi",
             "82dea5b6b7ad": "const { recentChat } = resolveRecentChatTarget(chatItem, chats);",
-            "75e1fa122326": "const selected = await openGroupById(groupId);",
             "2fbdcd30817a": "- await updateRemoteChatName(characterId, newName);",
             "0820313d30cf": "for (const assistant of WELCOME_BUNDLED_ASSISTANTS) {"
         },
