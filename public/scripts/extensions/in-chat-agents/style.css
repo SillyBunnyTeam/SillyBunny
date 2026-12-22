@@ -14,7 +14,7 @@
 .ica--card-pill--tokens {
     font-variant-numeric: tabular-nums;
     background: var(--sb-flat-selected-bg);
-    /* SillyBunny: token pills need the strong contrast ink over the selected fill in every bundled theme. */
+    /* Token pills need the strong contrast ink over the selected fill in every bundled theme. */
     color: var(--sb-contrast-strong, var(--SmartThemeBodyColor));
     opacity: 1;
 }
@@ -23,7 +23,6 @@
     font-weight: 700;
 }
 
-/* SillyBunny: use the shared Window, card, code and chip vocabulary for agent history. */
 .popup:has(.ica-transform-history) .popup-content {
     min-height: 0;
     overflow-y: auto;
@@ -514,7 +513,6 @@ dialog.popup.sb-dialog--window .pf--settings:not(.pf--settings-embedded) {
     gap: var(--spacing-xs);
     padding: var(--spacing-2xs) var(--spacing-sm);
     border-radius: var(--sb-radius-pill);
-    /* SillyBunny: status chips use the shared neutral tint and strong contrast ink. */
     background: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
     color: var(--sb-contrast-strong, var(--SmartThemeBodyColor));
     font-size: var(--sb-type-caption);
