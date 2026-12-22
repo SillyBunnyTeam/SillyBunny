@@ -149,6 +149,7 @@
     flex-wrap: wrap;
 }
 
+/* The explanation of the wire row lists its three choices on lines of their own. */
 #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire > .ds-row-text > .ds-row-subtitle {
     white-space: pre-line;
 }
