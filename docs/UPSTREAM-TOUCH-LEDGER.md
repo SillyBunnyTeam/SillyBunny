@@ -1557,11 +1557,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Settings and generation lifecycle (Google model pickers and Gemini request builders). |
 | Divergence reason | The newest Google models appear in the AI Studio, Vertex AI and caption pickers with the parameters they accept, ahead of upstream's catalogue. Models with an announced retirement date are labelled deprecated. Saved AI Studio IDs that AI Studio routes elsewhere move to the model that answers. |
 | Target seam | `none: permanent hook` (entries in upstream's per-model option lists and regex patterns). |
-| Adapter shape | Static `<option>` entries and `(deprecated)` labels in both pickers and the caption list. Two AI Studio entries in `migrateChatCompletionSettings`. Context, vision, video and audio list entries in `openai.js`. Regex alternations and list entries in `getGeminiBody`, `convertGooglePrompt` and `calculateGoogleBudgetTokens`. |
+| Adapter shape | Static `<option>` entries, `gemini-4-argon` among them, and `(deprecated)` labels in both pickers and the caption list. On Vertex AI, Argon has a group without `data-mode`, because upstream's Gemini 4 group shows only with a service account. Two AI Studio entries in `migrateChatCompletionSettings`. Context, vision, video and audio list entries in `openai.js`. Regex alternations and list entries in `getGeminiBody`, `convertGooglePrompt` and `calculateGoogleBudgetTokens`. |
 | Protecting tests | `tests/unit/connections/openai-static-models.test.js`, `tests/unit/connections/google-model-request.test.js`, `tests/unit/connections/prompt-converters.test.js`, `tests/unit/chat/story-mode-request-controls.test.js` |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-22: focused unit tests run. |
 | Rollback path | Revert the option entries, the two AI Studio migration entries and the regex alternations. No data cleanup is needed; a saved `gemini-3.8-flash` or `gemini-3.6-flash` selection stays valid. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | Bugfix integrator. |
 
 ### `public/scripts/tool-calling.js` and `public/scripts/openai.js` - GPT-6 Sol and Luna reasoning off
