@@ -670,6 +670,17 @@ describe('Prompt list sort', () => {
         }
     });
 
+    test('Sort that folds while it has the focus gives the focus to Prompt List Actions', async () => {
+        const column = await mountEditor({ openPresets: jest.fn() });
+        resizePromptHeader(column, 100);
+        await jest.advanceTimersByTimeAsync(20);
+        sortButton(column).focus();
+        resizePromptHeader(column, 99);
+        await jest.advanceTimersByTimeAsync(20);
+        expect(sortButton(column).hidden).toBe(true);
+        expect(document.activeElement).toBe(column.querySelector('button[aria-label="Prompt List Actions"]'));
+    });
+
     test('opens a Sort By section of radio items with the prompt order checked first', async () => {
         const column = await mountEditor();
         sortButton(column).click();

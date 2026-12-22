@@ -318,7 +318,7 @@ export function mountAgentsPanel(column) {
     }
     const filterButton = header.button('filter');
     const stopFit = watchHeaderButton({
-        bar: header.element, button: filterButton, title: header.element.querySelector('.sb-list-header__title'),
+        bar: header.element, button: filterButton, title: header.element.querySelector('.sb-list-header__title'), menu: header.button('more'),
         controls: [header.button('search'), globalTarget, header.button('stop'), header.button('add'), header.button('more')],
     });
     searchField.append(searchEntry.element);

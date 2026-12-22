@@ -779,7 +779,7 @@ export function createTagManager(adapter) {
             frame.searchToggle.setAttribute('aria-pressed', String(frame.search.isOpen));
             frame.menuButton.before(add, sortButton);
             const stopFit = watchHeaderButton({
-                bar: frame.header, button: sortButton, title: frame.titleNode,
+                bar: frame.header, button: sortButton, title: frame.titleNode, menu: frame.menuButton,
                 controls: [add, frame.headerStart, frame.menuButton, frame.closeButton].filter(Boolean),
             });
             frame.closed.then(stopFit);

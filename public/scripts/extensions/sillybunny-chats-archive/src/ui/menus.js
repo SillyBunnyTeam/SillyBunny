@@ -53,7 +53,7 @@ export function addViewControls(ctx, state, ui, handle) {
     ui.sortButtons.add(control);
     void handle.closed.then(() => ui.sortButtons.delete(control));
     const stopFit = watchHeaderButton({
-        bar: handle.header, button: control, title: handle.titleNode,
+        bar: handle.header, button: control, title: handle.titleNode, menu: handle.menuButton,
         controls: [filter, handle.headerStart, handle.menuButton, handle.closeButton].filter(Boolean),
     });
     handle.closed.then(stopFit);

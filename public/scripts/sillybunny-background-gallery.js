@@ -11,7 +11,7 @@ import { haptic } from './sillybunny-haptics.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { animateFolderBody, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { bindListFocus } from './sillybunny-editor/list-focus.js';
-import { foldedHeaderItems } from './sillybunny-editor/list-header.js';
+import { foldedHeaderItems, foldHeaderControl } from './sillybunny-editor/list-header.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
@@ -970,7 +970,7 @@ async function start() {
         const widths = [...controls.children].filter(control => control !== sortButton).map(control => control.offsetWidth).filter(Boolean);
         const spacing = parseFloat(getComputedStyle(controls).columnGap) || 0;
         const required = widths.reduce((sum, width) => sum + width + spacing, menu.offsetWidth);
-        sortButton.hidden = !menu.hidden && required > tabs.clientWidth - gap;
+        foldHeaderControl(sortButton, !menu.hidden && required > tabs.clientWidth - gap, menu);
     };
     if (typeof ResizeObserver === 'function') {
         const scrollbarObserver = new ResizeObserver(syncScrollbar);

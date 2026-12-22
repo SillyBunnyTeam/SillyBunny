@@ -28,6 +28,17 @@ function createSplitButton(main, dropdown, cleanups) {
 }
 
 /**
+ * Shows or folds a header control. A control that folds while it holds the focus would drop the focus to the page, so the focus
+ * moves to `menu`, the ⋮ button that now offers the control.
+ */
+export function foldHeaderControl(control, folded, menu) {
+    if (control.hidden === folded) return;
+    const focused = folded && control.contains(document.activeElement);
+    control.hidden = folded;
+    if (focused) menu.focus({ preventScroll: true });
+}
+
+/**
  * The width that the bar's item for `title` needs to show the whole name: the name's natural width, and the padding, borders and
  * row siblings (a chevron) on the way up to the bar. None of them depends on the room that the item gets.
  */
@@ -54,9 +65,10 @@ function nameWidth(bar, title) {
  * @param {HTMLElement} options.button The button that folds.
  * @param {HTMLElement[]} options.controls The bar's other controls. The first one's width stands for the width of `button`.
  * @param {HTMLElement} options.title The element that holds the name. A change of its text or of the text size fits again.
+ * @param {HTMLElement} options.menu The ⋮ button that offers the folded button.
  * @returns {() => void} Stops watching.
  */
-export function watchHeaderButton({ bar, button, controls, title }) {
+export function watchHeaderButton({ bar, button, controls, title, menu }) {
     if (typeof ResizeObserver !== 'function') return () => {};
     const row = button.parentElement;
     const widths = new Map();
@@ -71,7 +83,7 @@ export function watchHeaderButton({ bar, button, controls, title }) {
         }, 0);
         // Two more gaps: after the title's item and after the spacer of a list header, or the two column gaps of a dialog header.
         const folded = nameWidth(bar, title) + others + unit + 2 * gap > room;
-        if (button.hidden !== folded) button.hidden = folded;
+        foldHeaderControl(button, folded, menu);
     };
     const observer = new ResizeObserver(entries => {
         for (const entry of entries) {
@@ -118,7 +130,7 @@ export function foldedHeaderItems(button, trigger, open) {
  * @returns {{ element: HTMLElement, titleButton: HTMLButtonElement|null, setTitle: (text: string) => void,
  *   setSubtitle: (text: string) => void, setSubtitleHidden: (hidden: boolean) => void,
  *   button: (id: string) => HTMLButtonElement|null,
- *   setOverflowed: (ids: string[]) => void, destroy: () => void }}
+ *   setOverflowed: (ids: string[], menu: HTMLElement) => void, destroy: () => void }}
  */
 export function createListHeader({
     title, subtitle = '', actions = [], className = '', titleButton: titleButtonOptions = null, titleClassName = '', subtitleClassName = '', titleBadges = [],
@@ -223,9 +235,9 @@ export function createListHeader({
             nameTitleButton();
         },
         button: id => buttons.get(id) ?? null,
-        setOverflowed(ids) {
+        setOverflowed(ids, menu) {
             const overflowed = new Set(ids);
-            for (const [id, control] of controls) control.hidden = overflowed.has(id);
+            for (const [id, control] of controls) foldHeaderControl(control, overflowed.has(id), menu);
         },
         destroy() {
             for (const cleanup of cleanups) cleanup();

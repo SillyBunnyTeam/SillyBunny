@@ -354,7 +354,7 @@ export function mountWorldInfoEditor(container) {
     });
     const filterButton = listHeader.button('sort');
     const stopFit = watchHeaderButton({
-        bar: listHeader.element, button: filterButton, title: listHeader.element.querySelector('.sb-list-header__title'),
+        bar: listHeader.element, button: filterButton, title: listHeader.element.querySelector('.sb-list-header__title'), menu: bookActions,
         controls: [searchButton, newEntryButton, bookActions],
     });
     const searchField = element('div', 'sb-wi-search-field sb-list-search-bar');

@@ -853,6 +853,34 @@ describe('shared Characters/Groups list', () => {
         expect(slot.hidden).toBe(false);
     });
 
+    test('an extension button or a split button part that folds while it has the focus gives the focus to More', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        slot.innerHTML = '<button title="Archive"><i class="fa-solid fa-box-archive"></i></button>';
+        const archive = slot.firstElementChild;
+        await mount();
+        const header = document.querySelector('.sb-list-header');
+        const split = button('sort').parentElement;
+        const size = (target, width) => ({ target, contentRect: { width } });
+        // Everything fits in 384px; 370px folds the slot, and 250px folds the split button too.
+        resize([
+            size(header, 384), size(header.querySelector('.sb-list-header__titles'), 96),
+            size(button('search'), 44), size(button('new'), 44), size(button('more'), 44), size(split, 88),
+            size(slot, 44), size(archive, 44),
+        ]);
+        archive.focus();
+        resize([size(header, 370)]);
+        expect(slot.hidden).toBe(true);
+        expect(document.activeElement).toBe(button('more'));
+        button('view').focus();
+        resize([size(header, 250)]);
+        expect([split.hidden, button('search').hidden]).toEqual([true, false]);
+        expect(document.activeElement).toBe(button('more'));
+        resize([size(header, 384)]);
+        button('search').focus();
+        resize([size(header, 250)]);
+        expect(document.activeElement).toBe(button('search'));
+    });
+
     test('late extension buttons retain their intrinsic width when the slot flex-shrinks', async () => {
         const observe = jest.spyOn(globalThis.ResizeObserver.prototype, 'observe');
         const unobserve = jest.spyOn(globalThis.ResizeObserver.prototype, 'unobserve');

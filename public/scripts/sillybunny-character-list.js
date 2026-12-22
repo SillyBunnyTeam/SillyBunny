@@ -2,7 +2,7 @@ import { power_user } from './power-user.js';
 import { t } from './i18n.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { createEntityRow, entityKey, entityRowMotionKey, limitTagChips, releaseTagChips } from './sillybunny-editor/entity-row.js';
-import { createListHeader } from './sillybunny-editor/list-header.js';
+import { createListHeader, foldHeaderControl } from './sillybunny-editor/list-header.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
 import { reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
@@ -1644,8 +1644,9 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             required -= headerItemWidth(button) + headerGap;
         }
         overflowed = new Set(wanted);
-        header.setOverflowed(wanted);
-        if (extensionSlot && extensionSlot.hidden !== overflowed.has('extensions')) extensionSlot.hidden = overflowed.has('extensions');
+        const more = header.button('more');
+        header.setOverflowed(wanted, more);
+        if (extensionSlot) foldHeaderControl(extensionSlot, overflowed.has('extensions'), more);
     }
 
     function finishFirstReveal() {

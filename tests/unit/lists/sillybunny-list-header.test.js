@@ -89,7 +89,7 @@ describe('createListHeader', () => {
             disconnect() {}
         };
         const controls = [header.button('more'), header.button('search')];
-        const stop = watchHeaderButton({ bar: header.element, button: header.button('sort'), controls, title });
+        const stop = watchHeaderButton({ bar: header.element, button: header.button('sort'), controls, title, menu: header.button('more') });
         measure(controls.map(target => ({ target, contentRect: { width: 44 } })));
         return { title, measure, stop };
     }
@@ -152,6 +152,44 @@ describe('createListHeader', () => {
         } finally {
             window.ResizeObserver = previous;
         }
+    });
+
+    test('a button that folds while it has the focus gives the focus to More, and other focus stays', () => {
+        const previous = window.ResizeObserver;
+        try {
+            const header = createListHeader({ title: 'List', actions: actions() });
+            document.body.append(header.element);
+            const { measure, stop } = watchSort(header);
+            measure([{ target: header.element, contentRect: { width: 173 } }]);
+            header.button('sort').focus();
+            measure([{ target: header.element, contentRect: { width: 172 } }]);
+            expect(header.button('sort').hidden).toBe(true);
+            expect(document.activeElement).toBe(header.button('more'));
+            measure([{ target: header.element, contentRect: { width: 173 } }]);
+            header.button('search').focus();
+            measure([{ target: header.element, contentRect: { width: 172 } }]);
+            expect(document.activeElement).toBe(header.button('search'));
+            stop();
+        } finally {
+            window.ResizeObserver = previous;
+        }
+    });
+
+    test('setOverflowed gives the focus of a folding split button, either part, to the menu', () => {
+        const controls = actions();
+        controls[1].main = { id: 'view', label: 'Grid View', icon: 'table-cells-large', onActivate: jest.fn() };
+        const header = createListHeader({ title: 'Characters', actions: controls });
+        document.body.append(header.element);
+        for (const part of ['view', 'sort']) {
+            header.setOverflowed([], header.button('more'));
+            header.button(part).focus();
+            header.setOverflowed(['sort'], header.button('more'));
+            expect(document.activeElement).toBe(header.button('more'));
+        }
+        header.setOverflowed([], header.button('more'));
+        header.button('search').focus();
+        header.setOverflowed(['sort'], header.button('more'));
+        expect(document.activeElement).toBe(header.button('search'));
     });
 
     test('titleBadges follow the title on its own row and leave the subtitle under both', () => {

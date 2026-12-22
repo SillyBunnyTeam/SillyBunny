@@ -20,7 +20,7 @@ import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { announceReorder, reorderMenuItems } from './sillybunny-editor/reorder-menu.js';
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
-import { createListHeader, foldedHeaderItems } from './sillybunny-editor/list-header.js';
+import { createListHeader, foldedHeaderItems, foldHeaderControl } from './sillybunny-editor/list-header.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
@@ -255,8 +255,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         const states = narrow ? shown.map(badgeNode => badgeNode.textContent.trim()).join(' · ') : '';
         if (statesLine.textContent !== states) statesLine.textContent = states;
         const moved = narrow && Boolean(presetsButton) && !listActionsButton.hidden;
-        if (presetsButton && presetsButton.hidden !== moved) presetsButton.hidden = moved;
-        sortButton.hidden = textCompletion || narrow;
+        if (presetsButton) foldHeaderControl(presetsButton, moved, listActionsButton);
+        foldHeaderControl(sortButton, textCompletion || narrow, listActionsButton);
     }
     function scheduleFit() {
         if (fitFrame) return;

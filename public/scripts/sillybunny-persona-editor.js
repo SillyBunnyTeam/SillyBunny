@@ -178,7 +178,7 @@ export function mountPersonaEditor(container) {
     }
     for (const control of [searchButton, sortButton]) control.setAttribute('aria-pressed', 'false');
     listHeader.append(titles, spacer, searchButton, newButton, sortButton, listMenu);
-    const stopFit = watchHeaderButton({ bar: listHeader, button: sortButton, title: listTitle, controls: [searchButton, newButton, listMenu] });
+    const stopFit = watchHeaderButton({ bar: listHeader, button: sortButton, title: listTitle, menu: listMenu, controls: [searchButton, newButton, listMenu] });
 
     const searchEntry = createSearchEntry({
         clearLabel: t`Clear Entry`,
