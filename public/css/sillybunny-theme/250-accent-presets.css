@@ -46,7 +46,7 @@
 
 /* The shared pressed state of `100-buttons-and-states.css` sets the shadow behind a long `:not()` chain, so the ring of a pressed
    swatch carries the same chain, or a pressed swatch with the focus looks like one without it. */
-.sb-accent-presets > .sb-accent-preset[aria-pressed='true']:focus-visible:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
+.sb-accent-presets > .sb-accent-preset[aria-pressed='true']:focus-visible:not([aria-current='false']):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
     box-shadow: var(--sb-focus-ring-inset);
 }
 
