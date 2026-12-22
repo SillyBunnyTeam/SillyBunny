@@ -73,6 +73,113 @@ body.bubblechat .mes[is_user='true'] .mes_block {
     box-shadow: var(--sb-focus-ring-inset);
 }
 
+#chat .mes .mesAvatarWrapper > .sb-reasoning-token-count {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    inline-size: max-content;
+    max-inline-size: 100%;
+    min-block-size: calc(var(--mainFontSize) * var(--sb-message-meta-line-height));
+    padding: 0 3px;
+    box-sizing: border-box;
+    color: var(--sb-muted-fg);
+    font-size: calc(var(--mainFontSize) * 0.9);
+    font-weight: 600;
+    line-height: var(--sb-message-meta-line-height);
+    white-space: nowrap;
+}
+
+#chat .mes .mesAvatarWrapper > .sb-reasoning-token-count i {
+    color: var(--sb-muted-fg);
+    font-size: 0.85em;
+    line-height: 1;
+}
+
+#chat .mes .mes_reasoning_details .mes_reasoning_arrow {
+    color: var(--sb-muted-fg);
+    margin-inline-start: 3px;
+    transition: color var(--sb-transition-fast), transform var(--sb-transition-fast);
+}
+
+#chat .mes .mes_reasoning_details[open] .mes_reasoning_arrow {
+    color: var(--sb-accent);
+}
+
+#chat .mes .mesAvatarWrapper > .agent-transform-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 var(--sb-message-hit-size);
+    inline-size: var(--sb-message-hit-size);
+    block-size: var(--sb-message-hit-size);
+    margin: 0;
+    padding: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: transparent;
+    box-shadow: none;
+    color: var(--SmartThemeBodyColor);
+    font-size: var(--sb-message-glyph-size);
+    line-height: 1;
+    opacity: 1;
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    #chat .mes .mesAvatarWrapper > .agent-transform-badge:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+#chat .mes .mesAvatarWrapper > .agent-transform-badge:active {
+    background: var(--sb-flat-active-bg);
+}
+
+#chat .mes .mesAvatarWrapper > .agent-transform-badge:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (forced-colors: active) {
+    #chat .mes .mesAvatarWrapper > .agent-transform-badge:not(:focus-visible) {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #chat .mes .mes_reasoning_details .mes_reasoning_arrow,
+    #chat .mes .mesAvatarWrapper > .agent-transform-badge {
+        transition: none;
+    }
+}
+
+@media (pointer: coarse) {
+    #chat .mes .mesAvatarWrapper > .sb-reasoning-token-count {
+        min-block-size: calc(var(--mainFontSize) * 1.12);
+        font-size: calc(var(--mainFontSize) * 0.82);
+    }
+}
+
+@media (max-width: 768px) {
+    #chat .mes .mesAvatarWrapper > .sb-reasoning-token-count {
+        min-block-size: calc(var(--mainFontSize) * 1.04);
+        padding-inline: 0;
+        font-size: calc(var(--mainFontSize) * 0.74);
+        line-height: 1.08;
+    }
+}
+
+/* Six digits and the t are wider than the 50px avatar column at the metadata size. */
+#chat .mes .mesAvatarWrapper > .sb-reasoning-token-count--long {
+    padding-inline: 0;
+    font-size: calc(var(--mainFontSize) * 0.74);
+}
+
 #chat .mes_text .ooc_block {
     color: var(--SmartThemeBodyColor);
     margin: 0.5em 0;
