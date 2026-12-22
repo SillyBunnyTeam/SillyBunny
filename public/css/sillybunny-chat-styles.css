@@ -21,7 +21,6 @@
     --mesParagraphSpacingBottom: 0.6em;
     --charNameFontSize: inherit;
     --userNameFontSize: inherit;
-    --messageTextFontSize: 15px;
     --messageLineHeight: calc(var(--mainFontSize) + var(--lineSpacingDesktopLeading, .5rem));
     --messageTextLetterSpacing: inherit;
     --customlastInContext: 1px solid var(--customThemeColor);
@@ -140,6 +139,18 @@ body.hideChatAvatars.ripplestyle #chat {
     }
 }
 
+/* Above 768px these styles put the metadata in one line above the name, where a stack does not fit, so the count reads
+   brain then number in that line, at the size of its neighbours. */
+@media screen and (min-width: 769px) {
+    body:is(.echostyle, .whisperstyle, .hushstyle, .tidestyle) #chat .mes .mesAvatarWrapper > .sb-reasoning-token-count {
+        font-size: calc(var(--mainFontSize) * 0.9);
+    }
+
+    body:is(.echostyle, .whisperstyle, .hushstyle, .tidestyle) #chat .mes .mesAvatarWrapper > .sb-reasoning-token-count > i {
+        margin-inline-end: 3px;
+    }
+}
+
 /* --- Chat Style: Echo 聊天風格：「回聲」 --- */
 
 body.echostyle #chat {
@@ -186,7 +197,8 @@ body.echostyle #chat {
 
         .mes_timer,
         .mesIDDisplay,
-        .tokenCounterDisplay {
+        .tokenCounterDisplay,
+        .sb-reasoning-token-count {
             display: inline-block;
             transform: translateY(calc(var(--custom-ChatAvatar) * -0.35));
         }
@@ -483,7 +495,8 @@ body.whisperstyle #chat {
 
         .mes_timer,
         .mesIDDisplay,
-        .tokenCounterDisplay {
+        .tokenCounterDisplay,
+        .sb-reasoning-token-count {
             display: inline-block;
             transform: translateY(calc(var(--custom-ChatAvatar) * -0.375));
         }
@@ -628,7 +641,8 @@ body.hushstyle #chat {
 
         .mes_timer,
         .mesIDDisplay,
-        .tokenCounterDisplay {
+        .tokenCounterDisplay,
+        .sb-reasoning-token-count {
             display: inline-block;
             transform: translateY(calc(var(--custom-ChatAvatar) * -0.375));
         }
@@ -950,7 +964,8 @@ body.tidestyle #chat {
 
         .mes_timer,
         .mesIDDisplay,
-        .tokenCounterDisplay {
+        .tokenCounterDisplay,
+        .sb-reasoning-token-count {
             display: inline-block;
             transform: translateY(calc(var(--custom-ChatAvatar) * -0.375));
         }
@@ -1241,7 +1256,7 @@ body.big-avatars.echostyle.hideChatAvatars #chat {
 body.big-avatars.whisperstyle:not(.hideChatAvatars) #chat,
 body.big-avatars.hushstyle:not(.hideChatAvatars) #chat,
 body.big-avatars.tidestyle:not(.hideChatAvatars) #chat {
-    .mes_timer, .mesIDDisplay, .tokenCounterDisplay {
+    .mes_timer, .mesIDDisplay, .tokenCounterDisplay, .sb-reasoning-token-count {
         transform: unset !important;
     }
     .ch_name {
@@ -1391,7 +1406,7 @@ body:is(.echostyle, .whisperstyle, .hushstyle, .ripplestyle, .tidestyle) #chat .
         transform: none !important;
     }
 
-    body:is(.echostyle, .whisperstyle, .hushstyle, .tidestyle) #chat .mes .mesAvatarWrapper > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay) {
+    body:is(.echostyle, .whisperstyle, .hushstyle, .tidestyle) #chat .mes .mesAvatarWrapper > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .sb-reasoning-token-count) {
         line-height: 1.15;
         margin: 0;
         max-width: 100%;
@@ -1399,6 +1414,11 @@ body:is(.echostyle, .whisperstyle, .hushstyle, .ripplestyle, .tidestyle) #chat .
         overflow-wrap: anywhere;
         transform: none !important;
         white-space: normal;
+    }
+
+    /* The column stacks its metadata here, so the count keeps the brain above the number. */
+    body:is(.echostyle, .whisperstyle, .hushstyle, .tidestyle) #chat .mes .mesAvatarWrapper > .sb-reasoning-token-count {
+        display: flex;
     }
 
     body:is(.echostyle, .whisperstyle, .hushstyle, .tidestyle) #chat .mes:not(.smallSysMes) {

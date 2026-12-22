@@ -34,6 +34,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 ## Active Entries
 
+### `public/script.js` - reasoning token metadata and agent-change control
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [import of `updateReasoningTokenDisplay()`; `updateMessageMetaBadges()` calls it] |
+| Area | Roleplay message reasoning token count and agent-change button. |
+| Divergence reason | The message renderer is upstream-owned, so it delegates this SillyBunny display to a SillyBunny module; SillyBunny replaces the decorative v1.x token pill and the undersized agent-change button with the chat shell's flat styling. |
+| Target seam | `public/scripts/reasoning-token-accounting.js` (`updateReasoningTokenDisplay`); `public/css/sillybunny-theme/150-bubbles-and-reasoning.css`; `public/css/sillybunny-chat-styles.css` (metadata lists of Echo, Whisper, Hush and Tide). |
+| Adapter shape | `script.js` imports `updateReasoningTokenDisplay()` with the other accounting helpers and calls it in `updateMessageMetaBadges()`. Theme part 150 styles the count, the agent-change button and the reasoning chevron states. |
+| Protecting tests | `tests/unit/chat/reasoning-token-display.test.js` (placement, name and tooltip, shown swipe, long counts, stream updates); `tests/e2e/chat/reasoning-token-count.e2e.js` (a six-digit count shows whole in its column in every chat style at 1440 and 390); `tests/e2e/extensions/in-chat-agents-windows.e2e.js` (the button opens its window). |
+| Validation | 2026-12-22: lint, cache keys, budgets, design rules, contracts, copy placeholders, 25 related unit suites, and reasoning, metadata, chat-style and agent-window e2e specs. |
+| Rollback path | Remove the marked import and call in `script.js`, and remove `updateReasoningTokenDisplay()`, its rules in theme part 150 and `sillybunny-chat-styles.css`, its tests and this entry. |
+| Last reviewed | 2026-12-22, PR #1200 review. |
+| Owner | UI shell and message rendering integrator. |
+
 ### `src/endpoints/image-metadata.js` - atomic index replacement on Windows
 
 | Field | Value |
