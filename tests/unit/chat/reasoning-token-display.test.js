@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import { describe, expect, test } from '@jest/globals';
-import { updateReasoningTokenDisplay } from '../../../public/scripts/sillybunny-reasoning-tokens.js';
+import { updateReasoningTokenDisplay } from '../../../public/scripts/reasoning-token-accounting.js';
 
 function mountMessage({ reasoningState, hasContent } = {}) {
     document.body.innerHTML = `

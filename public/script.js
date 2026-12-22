@@ -367,7 +367,7 @@ import { initAccessibility } from './scripts/a11y.js';
 import { initQuickContextSizeEnhancer } from './scripts/quick-context-size-enhancer.js';
 // SillyBunny: wire incremental block formatter alongside stream DOM patching and tail-only fade-in.
 import { applyStreamDomPatch, applyStreamFadeIn, createIncrementalBlockFormatter } from './scripts/util/stream-fadein.js';
-import { formatTokenCounterText, getPositiveTokenCount, updateReasoningTokenAccounting } from './scripts/reasoning-token-accounting.js';
+import { formatTokenCounterText, getPositiveTokenCount, updateReasoningTokenAccounting, updateReasoningTokenDisplay } from './scripts/reasoning-token-accounting.js';
 import { initDomHandlers } from './scripts/dom-handlers.js';
 import { SimpleMutex } from './scripts/util/SimpleMutex.js';
 import { AudioPlayer } from './scripts/audio-player.js';
@@ -738,7 +738,6 @@ let dialogueCloseStop = false;
 export let chat_metadata = {};
 /** @type {StreamingProcessor} */
 export let streamingProcessor = null;
-let reasoningTokenDisplayModulePromise = null;
 let crop_data = undefined;
 let is_delete_mode = false;
 let fav_ch_checked = false;
@@ -5719,11 +5718,8 @@ export function updateMessageMetaBadges(messageElement, message) {
         ? streamingProcessor
         : null;
     const liveReasoningTokens = Number(liveStreamingProcessor?.reasoningTokens ?? 0);
-    // SillyBunny: sillybunny-reasoning-tokens.js draws the thought-token count in the metadata column.
-    reasoningTokenDisplayModulePromise ??= importOrReport(import('./scripts/sillybunny-reasoning-tokens.js'), 'reasoning token display');
-    reasoningTokenDisplayModulePromise.then(module => {
-        module?.updateReasoningTokenDisplay($messageElement[0], message, liveReasoningTokens);
-    }).catch(error => console.error('[SillyBunny] Could not draw the thought-token count:', error));
+    // SillyBunny: updateReasoningTokenDisplay() in reasoning-token-accounting.js draws the thought-token count in the metadata column.
+    updateReasoningTokenDisplay($messageElement[0], message, liveReasoningTokens);
 
     const hasTransformHistory = hasPromptTransformHistoryForActiveSwipe(message);
     if (hasTransformHistory) {
