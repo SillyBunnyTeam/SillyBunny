@@ -4504,6 +4504,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | Built-in extensions and API compatibility integrator. |
 
+### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/extensions/shared.js` - endpoint profile of an old Custom profile in mixed mode
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`resolveNamedCustomEndpointProfile` and `custom_endpoint_presets` imports; `legacyProfile` and `unbound` in `applyConnectionProfile()`]; `public/scripts/extensions/shared.js` [`resolveNamedCustomEndpointProfile` import; legacy Custom branch of `ConnectionManagerRequestService.sendRequest()`] |
+| Area | Custom profiles saved before Custom providers, applied or sent while a Manual connection is active. |
+| Divergence reason | Such a profile can name its Custom endpoint profile instead of recording a URL. Upstream's resolver reads only the profile's fields and paired its key with the live URL. SillyBunny takes the endpoint profile's URL, key, model and Additional Parameters, and unbinds the key when that profile is gone. |
+| Target seam | `public/scripts/openai-preset-utils.js` (`resolveNamedCustomEndpointProfile()`). |
+| Adapter shape | Both sites pass the profile through `resolveNamedCustomEndpointProfile()` before `resolveLegacyCustomConnection()` and set the credential to `{ mode: 'unbound' }` when it reports `unbound`. `applyConnectionProfile()` also reads `changesLegacyRoot` and the included YAML from the resolved profile. `public/scripts/custom-providers.js` stays equal to upstream. |
+| Protecting tests | `tests/unit/connections/openai-preset-utils.test.js` (resolution cases); `tests/unit/connections/connection-manager-profile-save.test.js` (apply); `tests/unit/connections/connection-profile-request-fields.test.js` (background requests). |
+| Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts. |
+| Rollback path | Pass the profile itself to `resolveLegacyCustomConnection()` at both sites, drop the unbound override, and delete the helper and its tests. Such profiles then send their key to the live URL in mixed mode again. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Owner | Built-in extensions and API compatibility integrator. |
+
 ### `package.json` - security dependency floors and top-level Zod v4 override
 
 | Field | Value |

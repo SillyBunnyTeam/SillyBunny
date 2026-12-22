@@ -293,6 +293,7 @@ export async function importConnectionManagerModule(options = {}) {
         bindCustomCredential: jest.fn(),
         commitCustomConnection: jest.fn(),
         connectChatCompletion: jest.fn(async () => {}),
+        custom_endpoint_presets: [],
         maybeApplyModelSamplingProfile: jest.fn(),
         oai_settings: state.oai_settings,
         get selected_custom_endpoint_preset() { return state.selected_custom_endpoint_preset; },

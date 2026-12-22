@@ -18,7 +18,8 @@ import { SlashCommandScope } from '../../slash-commands/SlashCommandScope.js';
 import { cancelDebounce, collapseSpaces, escapeHtml, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { getSecretLabelById } from '../../secrets.js';
-import { beginDeferUnboundPresetContextCap, chat_completion_sources, endDeferUnboundPresetContextCap, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionForSnapshot, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
+import { beginDeferUnboundPresetContextCap, chat_completion_sources, custom_endpoint_presets, endDeferUnboundPresetContextCap, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionForSnapshot, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
+import { resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js'; // SillyBunny: an old Custom profile takes its endpoint profile's URL and key.
 import { performFuzzySearch } from '/scripts/power-user.js';
 import { StreamingDisplay } from '/scripts/streaming-display.js';
 import { ConnectionManagerRequestService, getProfileServiceTier } from '../shared.js';
@@ -1057,13 +1058,16 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
     const previousApi = await SlashCommandParser.commands.api.callback(getNamedArguments(), '');
     if (!isCurrent()) throw new Error(PROFILE_APPLICATION_ABORTED);
     const preset = getPresetManager('openai')?.getCompletionPresetByName(profile.preset) ?? {};
-    const changesLegacyRoot = profile['api-url'] !== undefined && profile['api-url'] !== oai_settings.custom_url || oai_settings.bind_preset_to_connection && CUSTOM_CONNECTION_FIELDS.some(field => field !== 'custom_model' && preset[field] !== undefined && preset[field] !== oai_settings[field]);
-    const legacy = snapshot === undefined && (profile.api === 'custom' || !profile.api && oai_settings.chat_completion_source === 'custom' && changesLegacyRoot) ? resolveLegacyCustomConnection(oai_settings, profile, preset) : undefined;
+    // SillyBunny: a profile from before Custom providers can name its endpoint profile instead of recording a URL.
+    const { profile: legacyProfile, unbound } = resolveNamedCustomEndpointProfile(profile, custom_endpoint_presets);
+    const changesLegacyRoot = legacyProfile['api-url'] !== undefined && legacyProfile['api-url'] !== oai_settings.custom_url || oai_settings.bind_preset_to_connection && CUSTOM_CONNECTION_FIELDS.some(field => field !== 'custom_model' && preset[field] !== undefined && preset[field] !== oai_settings[field]);
+    const legacy = snapshot === undefined && (profile.api === 'custom' || !profile.api && oai_settings.chat_completion_source === 'custom' && changesLegacyRoot) ? resolveLegacyCustomConnection(oai_settings, legacyProfile, preset) : undefined;
+    if (legacy && unbound) legacy.credential = { mode: 'unbound' };
     // SillyBunny: mixed-mode restores use only the legacy profile's included YAML, never the active provider's.
     if (legacy) {
         for (const field of ['custom_include_headers', 'custom_include_body', 'custom_exclude_body']) {
             const id = field.replaceAll('_', '-');
-            if (!profile.exclude?.includes(id) && typeof profile[id] === 'string') legacy.settings[field] = profile[id];
+            if (!legacyProfile.exclude?.includes(id) && typeof legacyProfile[id] === 'string') legacy.settings[field] = legacyProfile[id];
         }
     }
     const resolvedCustomConnection = snapshot ?? legacy;
