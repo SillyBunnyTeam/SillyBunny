@@ -159,5 +159,5 @@ export { splitChatroomMessages } from './generation-utils.js';
 
 /** The preview of a conversation in the list: what the list shows for its active chat, which the server and the cache work out from the last message. */
 export function getLastConversationPreview(avatar, { groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
-    return getActiveConversationChat(avatar, { groupId, personaId })?.preview || 'Conversation ready';
+    return getActiveConversationChat(avatar, { groupId, personaId })?.preview ?? '';
 }

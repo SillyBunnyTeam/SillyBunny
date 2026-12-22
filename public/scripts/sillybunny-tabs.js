@@ -1031,7 +1031,7 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot6: 'Slot 6 (Desktop)',
 });
 // SillyBunny: the rules that only the settings page needs are one deferred sheet, loaded when the page first opens.
-const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=9cf1f30a77', id: 'deferred-settings-css' });
+const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=91d968471d', id: 'deferred-settings-css' });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';
 /**
  * Drawers whose open state is written by their own code rather than by the generic persistence
@@ -6284,6 +6284,7 @@ function getPersonaSearchEntries(tabState) {
             searchText,
             displayText: name,
             sectionLabel: 'Persona',
+            personaDescriptor: personaDescriptions[avatarId],
             tabId: tabState.id,
             tabLabel: tabState.label,
             dedupeKey: getSearchEntryDedupeKey(tabState, 'Persona', name, { avatarId }),
@@ -6330,12 +6331,6 @@ function expandHiddenAccordions(target) {
     // overriding the store hide rule and bleeding the old panel into view.
     if (target?.closest('.' + SB_SUBPAGE_STORE_CLASS)) {
         return;
-    }
-
-    const helpRow = target.closest('.sb-sampling-help-row');
-    const help = helpRow?.querySelector(':scope > .sb-sampling-help');
-    if (help?.hidden) {
-        helpRow.querySelector('.sb-sampling-help-toggle')?.click();
     }
 
     const hiddenContents = [];

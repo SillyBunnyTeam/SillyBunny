@@ -19,7 +19,7 @@ import { chat, deleteSwipe, ensureSwipes, isMessageSwipeable, isSwipingAllowed, 
 
 // SillyBunny: the rows are shared entity rows, which a deferred sheet styles.
 // SillyBunny: the ?v= key of this stylesheet comes from `npm run stamp:css`; never edit one by hand.
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' };
 
 /**
  * Returns whether a swipe picker can be opened for the message.

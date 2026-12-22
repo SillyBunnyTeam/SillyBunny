@@ -182,12 +182,22 @@
     flex: 0 0 auto;
     width: 8px;
     height: 8px;
-    margin-inline: 2px;
+    margin-inline-start: 3px;
+    margin-inline-end: 0;
     border-right: 2px solid currentColor;
     border-bottom: 2px solid currentColor;
+    color: var(--sb-muted-fg);
     transform: rotate(45deg);
     transition: transform var(--sb-transition-fast);
     pointer-events: none;
+}
+
+.ds-row-expander.is-open:not(.is-insensitive) .ds-row-expander__arrow {
+    color: var(--sb-accent);
+}
+
+.sb-osd .ds-row-expander.is-open:not(.is-insensitive) .ds-row-expander__arrow {
+    color: inherit;
 }
 
 .ds-row-expander__toggle[aria-expanded='true'] ~ .ds-row-expander__arrow {

@@ -1,9 +1,10 @@
 import { t } from './i18n.js';
 import { loadStylesheetAsync } from './dynamic-styles.js';
-import { createRow, createSwitchRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
+import { adoptExpanderRow, createRow, createSwitchRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createToggleRow } from './sillybunny-editor/toggle-row.js';
 import { adoptSamplingFieldRows, bindDependentSets, carryGatingAttributes, readLabelI18nKey, readRowTitle } from './sillybunny-settings-presentation.js';
+import { samplingWireSubtitle } from './sillybunny-sampling-wire.js';
 
 /**
  * Backend ▸ Sampling rows. The page keeps the upstream sampler nodes (ids, listeners and the backends'
@@ -14,7 +15,7 @@ import { adoptSamplingFieldRows, bindDependentSets, carryGatingAttributes, readL
  */
 
 /** The row rules of the entity lists: the sampler order and the logit bias entries are rows of that pattern. */
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' };
 
 /** The sheet has to apply before the Sampling page shows its lists, or their rows change look when it arrives. */
 export function loadSamplingStyles() {
@@ -353,7 +354,7 @@ const WIRE_CHOICES = Object.freeze([
     ['omit', 'Omit', 'Omit: Completely delete this setting from the request to prevent crashes'],
 ]);
 
-/** @type {WeakMap<HTMLElement, ReturnType<typeof createToggleRow>>} */
+/** @type {WeakMap<HTMLElement, {row: HTMLElement, toggle: ReturnType<typeof createToggleRow>, wire: WireSource, updateSubtitle?: (view: object, restricted: boolean) => void}>} */
 const wireRows = new WeakMap();
 
 /**
@@ -364,15 +365,15 @@ const wireRows = new WeakMap();
  */
 
 /**
- * The wire control of a sampler: a toggle row of its own after the slider row, with the same gating. Its radios carry the
- * policy state in `data-policy-state`; a change goes through the policy and the row then shows what the policy kept.
+ * The wire control of a sampler: a toggle row with the slider row's gating, which the sampler's expander holds. Its radios carry
+ * the policy state in `data-policy-state`; a change goes through the policy and the row then shows what the policy kept.
  * @param {HTMLElement} card
  * @param {WireSource} wire
  */
 function addWireRow(card, wire) {
     const slider = card.querySelector(':scope > .ds-row-slider');
     const range = slider?.querySelector('input[type="range"][id]');
-    if (!slider || !range || card.querySelector(':scope > .sb-sampling-wire')) return;
+    if (!slider || !range || wireRows.has(card)) return;
 
     const view = wire.read();
     const toggle = createToggleRow({
@@ -404,13 +405,69 @@ function addWireRow(card, wire) {
     }
 
     const badge = element('small', 'sb-capability-forbidden-badge');
-    badge.textContent = '(Omitted: provider restriction)';
+    badge.textContent = t`(Omitted: provider restriction)`;
     badge.hidden = view.reason !== 'capability-forbidden';
     row.querySelector(':scope > .ds-row-suffix')?.prepend(badge);
 
-    wireRows.set(row, toggle);
+    wireRows.set(card, { row, toggle, wire });
     slider.after(row);
     syncWireRow(card, view);
+}
+
+/**
+ * A sampler with help or a wire row becomes an expander whose header is its slider row. The toggle holds only the title and
+ * the state line, so the range and the number field keep their own presses; the help and the wire row are the content.
+ * A card that is an expander already (a sampler of several controls) keeps its own.
+ * @param {HTMLElement} card
+ */
+function makeSamplerExpander(card) {
+    if (card.matches('.ds-row-expander')) return;
+    const slider = card.querySelector(':scope > .ds-row-slider');
+    const text = slider?.querySelector(':scope > .ds-row-text');
+    const label = text?.querySelector(':scope > .ds-row-label');
+    const help = text?.querySelector(':scope > .ds-row-subtitle');
+    const entry = wireRows.get(card);
+    if (!slider || !text || !label || (!help && !entry)) return;
+
+    const toggle = element('button', 'ds-row-expander__toggle');
+    toggle.type = 'button';
+    text.replaceWith(toggle);
+    toggle.append(text);
+    if (help) {
+        help.classList.add('sb-sampling-help');
+        help.hidden = false;
+        help.remove();
+    }
+    const arrow = element('span', 'ds-row-expander__arrow');
+    arrow.setAttribute('aria-hidden', 'true');
+    slider.classList.add('ds-row-expander__header');
+    slider.append(arrow);
+    card.classList.add('ds-row-expander');
+
+    const content = element('div', 'ds-row-expander-content');
+    if (help) {
+        const description = element('div', 'ds-row');
+        description.append(help);
+        content.append(description);
+    }
+    if (entry) {
+        content.append(entry.row);
+    }
+    card.append(content);
+    adoptExpanderRow(card);
+    if (entry) {
+        const subtitle = element('small', 'ds-row-subtitle');
+        text.append(subtitle);
+        entry.updateSubtitle = (view, restricted) => {
+            subtitle.textContent = samplingWireSubtitle(view, restricted
+                ? entry.row.querySelector('.sb-capability-forbidden-badge')?.textContent ?? '' : '', {
+                omitted: t`Omitted`, sent: t`Sent`,
+            });
+            subtitle.hidden = !subtitle.textContent;
+        };
+        const view = entry.wire.read();
+        entry.updateSubtitle(view, view.reason === 'capability-forbidden');
+    }
 }
 
 /**
@@ -419,19 +476,21 @@ function addWireRow(card, wire) {
  * @param {{storedState: string, targetKey?: unknown, reason?: string}} view
  */
 export function syncWireRow(card, view) {
-    const row = card.querySelector(':scope > .sb-sampling-wire');
-    const toggle = row instanceof HTMLElement ? wireRows.get(row) : null;
-    if (!(row instanceof HTMLElement) || !toggle) return;
+    const entry = wireRows.get(card);
+    if (!entry) return;
+    const { row, toggle, updateSubtitle } = entry;
     toggle.setValue(view.storedState);
     const slider = card.querySelector(':scope > .ds-row-slider input[type="range"]');
     toggle.setDisabled(!view.targetKey || (slider instanceof HTMLInputElement && slider.disabled));
     const badge = row.querySelector('.sb-capability-forbidden-badge');
     if (badge instanceof HTMLElement) badge.hidden = view.reason !== 'capability-forbidden';
+    updateSubtitle?.(view, view.reason === 'capability-forbidden');
 }
 
 /**
- * The finishing pass of a card, after the generic row pass: a sampler gets its wire row after the slider row,
- * a seed and the DRY sequence breakers take the row that fits their control, and a dependent set follows its switch.
+ * The finishing pass of a card, after the generic row pass: a sampler gets its wire row, a seed and the DRY sequence
+ * breakers take the row that fits their control, a dependent set follows its switch, and a sampler with help or a wire
+ * row becomes an expander.
  * @param {HTMLElement} card
  * @param {{wire?: WireSource | null}} [context]
  */
@@ -444,6 +503,7 @@ export function finishSamplingCard(card, { wire = null } = {}) {
     }
     adoptSamplingFieldRows(card);
     bindDependentSets(card);
+    makeSamplerExpander(card);
 }
 
 /** Looks again at every dependent set of the page; other code changes a switch without an event. */

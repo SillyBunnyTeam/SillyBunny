@@ -895,6 +895,7 @@ inEngines(() => {
             await manager.locator('.sb-folder-manager__add-member').click();
             await page.getByRole('option', { name: 'Study group' }).click();
             await expect(manager.locator('.sb-folder-manager__member-row')).toHaveCount(1);
+            await expect(manager.locator('.sb-folder-manager__member-row .ds-entity-row__subtitle')).toContainText('Chapter 4 is brutal.');
             await manager.locator('.sb-dialog__back').click();
             await expect(manager.locator('.sb-folder-manager__count')).toHaveText('1 conversation');
             await expect.poll(() => filedIn(page, persona, made.study.conversationId)).toBe(stored.folders[0].id);

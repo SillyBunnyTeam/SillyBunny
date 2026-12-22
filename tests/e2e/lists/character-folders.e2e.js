@@ -18,7 +18,7 @@ function readPayload(request) {
 function makeCharacters(count) {
     return Array.from({ length: count }, (_, index) => {
         const name = `Folder QA ${index}`;
-        const data = { name, description: '', personality: '', scenario: '', first_mes: '', mes_example: '', tags: [], extensions: { fav: false, talkativeness: 0.5 } };
+        const data = { name, description: '', creator_notes: `Folder note ${index}`, personality: '', scenario: '', first_mes: '', mes_example: '', tags: [], extensions: { fav: false, talkativeness: 0.5 } };
         return { ...data, avatar: `folder-qa-${index}.png`, chat: `folder-qa-chat-${index}`, create_date: `2026-10-0${index + 1}`, date_added: index + 1, spec: 'chara_card_v2', spec_version: '2.0', data };
     });
 }
@@ -192,6 +192,9 @@ inEngines(() => {
                 await manager.locator('.sb-folder-manager__add-member').click();
                 const picker = page.locator('.sb-picker:visible, .sb-picker-sheet:visible').last();
                 await expect(picker).toBeVisible();
+                await picker.locator('.sb-picker__search').fill('Folder note 2');
+                await expect(picker.getByRole('option')).toHaveCount(1);
+                await expect(picker.locator('.sb-picker__subtitle')).toHaveText('Folder note 2');
                 await picker.locator('.sb-picker__search').fill('Folder QA 2');
                 await picker.getByRole('option', { name: /Folder QA 2/ }).click();
                 await expect(manager.locator('.sb-folder-manager__member-row')).toHaveCount(1);

@@ -359,7 +359,7 @@ function renderPersonaOptions(picker) {
         return;
     }
 
-    for (const { avatarId, personaName } of personas) {
+    for (const { avatarId, personaName, subtitle } of personas) {
         const entry = document.createElement('div');
         entry.className = 'sb-conversation-persona-entry';
         entry.dataset.personaAvatar = avatarId;
@@ -377,7 +377,16 @@ function renderPersonaOptions(picker) {
         const name = document.createElement('span');
         name.className = 'sb-conversation-persona-option-name';
         name.textContent = personaName;
-        btn.append(img, name);
+        const info = document.createElement('span');
+        info.className = 'sb-persona-option-info';
+        info.append(name);
+        if (subtitle) {
+            const description = document.createElement('span');
+            description.className = 'sb-persona-option-description';
+            description.textContent = subtitle;
+            info.append(description);
+        }
+        btn.append(img, info);
         entry.appendChild(btn);
 
         const appendices = getConversationPersonaAppendices(avatarId);

@@ -37,7 +37,7 @@ const TOUCH_GRACE_MS = 800;
 const STYLESHEETS = [
     { href: 'css/sillybunny-editor-shell.css?v=ef2bed58a4', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
-    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-background-gallery.css?v=7c6b571b6a', id: 'deferred-background-gallery-css' },
 ];
 

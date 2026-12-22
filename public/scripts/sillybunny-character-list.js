@@ -18,12 +18,12 @@ import { animateListChange, prefersReducedMotion, stopMotion } from './sillybunn
 import { getFolders, getFolderId, setFolder, setFolderExpanded, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { rememberOpenedEntity } from './sillybunny-auto-load.js';
 import { buildGroupMemberIndex, resolveGroupRowData as resolveSharedGroupRowData } from './sillybunny-character-list-state.js';
-import { substituteNameMacros } from './sillybunny-name-macros.js';
+import { characterSubtitleParts, groupMemberSubtitle, SUBTITLE_NOTES_PREVIEW_LIMIT } from './sillybunny-entity-subtitles.js';
 
 export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
-    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-editor-shell.css?v=ef2bed58a4', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-character-list.css?v=ef968730b1', id: 'deferred-character-list-css' },
@@ -33,7 +33,6 @@ export const CHARACTER_LIST_MAX_MOUNTED_ROWS = 60;
 const CHARACTER_LIST_WINDOW_SIZE = 50;
 const CHARACTER_LIST_OVERSCAN = 10;
 const CHARACTER_LIST_ROW_HEIGHT = 56;
-const SUBTITLE_NOTES_PREVIEW_LIMIT = 320;
 const mountedLists = new WeakMap();
 const mountingLists = new WeakMap();
 const rowFactories = new WeakMap();
@@ -191,9 +190,7 @@ function buildCharacterSubtitleParts(row, entry) {
         if (row) rowSubtitles.set(row, refs);
     }
     const aux = entry.auxText;
-    const notes = entry.notesText.length > SUBTITLE_NOTES_PREVIEW_LIMIT
-        ? entry.notesText.slice(0, SUBTITLE_NOTES_PREVIEW_LIMIT)
-        : entry.notesText;
+    const notes = entry.notesText;
     const avatarText = entry.showAvatar && entry.avatarFileText ? entry.avatarFileText : '';
 
     if (refs.versionNode.textContent !== aux) refs.versionNode.textContent = aux;
@@ -224,11 +221,11 @@ function buildCharacterSubtitleParts(row, entry) {
 
 function groupSubtitle(data, item) {
     const count = textValue(data.memberCountText ?? data.memberCount);
-    const names = textValue(valueFrom(data, item, 'memberNamesText'));
+    const names = groupMemberSubtitle(data, item);
     if (!count && !names) return null;
     const parts = [];
     if (count) parts.push(node('span', 'group_select_counter', count));
-    if (names) parts.push(node('span', 'group_select_block_list ch_description', names.length > SUBTITLE_NOTES_PREVIEW_LIMIT ? names.slice(0, SUBTITLE_NOTES_PREVIEW_LIMIT) : names));
+    if (names) parts.push(node('span', 'group_select_block_list ch_description', names));
     return parts;
 }
 
@@ -243,7 +240,7 @@ export function entityPresentationSignature(entry, tags = [], actionLabels = nul
         ? `${textValue(data?.avatarUrl)}\u001e${(data?.avatarInfo?.memberAvatars ?? item?.members?.slice(0, 4) ?? []).join(',')}`
         : textValue(entry.avatarSrc);
     const memberNamesPreview = entry.kind === 'group'
-        ? textValue(valueFrom(data, item, 'memberNamesText')).slice(0, SUBTITLE_NOTES_PREVIEW_LIMIT)
+        ? groupMemberSubtitle(data, item)
         : '';
     const notesPreview = entry.kind === 'character'
         ? textValue(entry.notesText).slice(0, SUBTITLE_NOTES_PREVIEW_LIMIT)
@@ -342,8 +339,7 @@ function normalizeEntry(entity, view, dataModules, memberIndex = null) {
         item,
         data,
         label,
-        auxText: textValue(valueFrom(data, item, 'auxFieldValue', 'characterVersion')),
-        notesText: substituteNameMacros(textValue(valueFrom(data, item, 'creatorNotes', 'description')), { char: label, user: textValue(dataModules.script.name1) }),
+        ...characterSubtitleParts(data, dataModules.script.name1, item),
         avatarFileText: textValue(valueFrom(data, item, 'avatarFileName', 'avatar')),
         showAvatar: Boolean(valueFrom(data, item, 'showCardAvatarUrls')),
         favorite: isFavorite(valueFrom(data, item, 'favorite', 'fav')),

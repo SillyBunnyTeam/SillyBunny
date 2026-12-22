@@ -80,6 +80,11 @@ describe('drawing the sections', () => {
         expect(list.querySelector('.sb-conversation-list-row').dataset.sbListKey).toBe('a');
     });
 
+    test('keeps the empty preview out of the Folder Manager subtitle but shows it in the conversation list', () => {
+        render([entry('empty', { preview: '' })]);
+        expect(list.querySelector('.sb-conversation-list-item-preview').textContent).toBe('Conversation ready');
+    });
+
     test('shows no mark for a group, only the name, the preview and the unread badge', () => {
         render([entry('a', { groupId: 'g1', unread: 3, badge: '3', preview: 'Hello there' })]);
 

@@ -1,4 +1,5 @@
 import { t } from '../i18n.js';
+import { personaSubtitle } from '../sillybunny-entity-subtitles.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { getPersonaActiveAppendixIds, getPersonaAppendixList, setPersonaAppendicesActive, usePersona } from '../personas.js';
 import { PERSONA_APPENDICES_DEFAULT_SCOPE_KEY, PERSONA_APPENDICES_SELECTIONS_KEY } from '../sillybunny-conversation/constants.js';
@@ -101,7 +102,7 @@ export function createPersonaPickerController({ createElement, getSelection, upd
         } else {
             for (const avatarId of keys) {
                 const name = personas[avatarId] || avatarId;
-                const title = personaDescriptions[avatarId]?.title || '';
+                const title = personaSubtitle(personaDescriptions[avatarId]);
                 const isActive = avatarId === currentAvatarId;
                 addPersonaOption(optionsList, avatarId, name, title, isActive, context);
             }
