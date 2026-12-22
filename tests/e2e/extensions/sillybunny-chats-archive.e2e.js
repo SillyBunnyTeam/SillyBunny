@@ -420,6 +420,18 @@ inEngines(() => {
         await expect(page.getByRole('menuitemradio').nth(8)).toHaveAttribute('aria-checked', 'true');
     });
 
+    test('Back returns sort state to the root header after sorting on a phone location page', async ({ page }) => {
+        await bootArchive(page, PHONE, { fixture: small(['first-chat', 'second-chat']) });
+        await openArchive(page);
+        await showList(page);
+        await page.locator('.sbca-location').filter({ hasText: 'Alice' }).first().click();
+        const pageSort = page.locator('.sbca-list-page .sbca-view-button');
+        await pageSort.click();
+        await page.getByRole('menuitemradio', { name: 'Oldest', exact: true }).click();
+        await goBack(page);
+        await expect(page.locator('.sbca-dialog .sbca-view-button:visible').first()).toHaveAttribute('aria-pressed', 'true');
+    });
+
     test('a failed organization load is explained in Manage Organization only, and Retry recovers', async ({ page }) => {
         let healthy = false;
         await bootArchive(page, WIDE, { fixture: small(['organization-error-chat']) });

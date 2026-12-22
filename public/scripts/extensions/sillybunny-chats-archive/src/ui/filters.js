@@ -192,7 +192,13 @@ export function createFilterButton(ctx, state, ui) {
 
 export function syncFilterButtons(state, ui) {
     const active = filtersActive(state.model);
-    ui.sortButton?.setAttribute('aria-pressed', String(state.model.sort !== 'recent'));
+    for (const control of ui.sortButtons) {
+        if (!control.isConnected) {
+            ui.sortButtons.delete(control);
+            continue;
+        }
+        control.setAttribute('aria-pressed', String(state.model.sort !== 'recent'));
+    }
     for (const control of ui.filterButtons) {
         if (!control.isConnected) {
             ui.filterButtons.delete(control);

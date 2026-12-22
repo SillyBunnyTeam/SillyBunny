@@ -93,6 +93,7 @@ export async function openArchive(ctx, opener = null) {
     const ui = {
         pages: [],
         filterButtons: new Set(),
+        sortButtons: new Set(),
         listPage: null,
         organizationPage: null,
         queryTimer: null,

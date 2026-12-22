@@ -50,7 +50,8 @@ export function addViewControls(ctx, state, ui, handle) {
     control.addEventListener('click', () => openSortMenu(ctx, state, ui, control));
     const filter = createFilterButton(ctx, state, ui);
     handle.menuButton.before(filter, control);
-    ui.sortButton = control;
+    ui.sortButtons.add(control);
+    void handle.closed.then(() => ui.sortButtons.delete(control));
     const stopFit = watchHeaderButton(handle.header, control, [filter, handle.headerStart, handle.menuButton, handle.closeButton].filter(Boolean), 84);
     handle.closed.then(stopFit);
     syncFilterButtons(state, ui);
