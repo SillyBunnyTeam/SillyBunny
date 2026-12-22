@@ -630,7 +630,7 @@ label.sb-prompt-property {
 }
 
 #sb-settings-page .sb-prompt-editor .is-destructive {
-    color: var(--sb-color-danger);
+    color: var(--sb-color-danger-text);
 }
 
 @container sb-list-editor-detail (width < 560px) {

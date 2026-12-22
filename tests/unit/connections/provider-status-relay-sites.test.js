@@ -13,6 +13,8 @@ const OWN_STATUS_FILES = new Set([
     'characters.js',
     'chats.js',
     'content-manager.js',
+    'fish-audio.js',
+    'provider-request.js',
     'server-admin.js',
     'sillybunny-bundled-themes.js',
     'sillybunny-conversation.js',

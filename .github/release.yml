@@ -1,3 +1,4 @@
+# SillyBunny: the categories use SillyBunny's labels and bots, and the list follows the release's section of docs/CHANGELOG.md.
 # Categories for `gh release create --generate-notes` (see .github/workflows/release.yml).
 # The release body starts with the `## vX.Y.Z` section of docs/CHANGELOG.md, and this generated list of merged PRs follows it.
 changelog:

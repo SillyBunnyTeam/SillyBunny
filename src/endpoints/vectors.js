@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import express from 'express';
 import sanitize from 'sanitize-filename';
 
-import { getConfigValue } from '../util.js';
+import { getConfigValue, sanitizeFileName } from '../util.js';
 // SillyBunny: map provider URL validation errors from vector backends to HTTP 400 and validate Workers AI account IDs.
 import { encodeSafePathSegment, InvalidProviderParameterError } from '../provider-url-validation.js';
 
@@ -316,8 +316,8 @@ class InvalidVectorFolderError extends Error {}
  */
 async function getIndex(directories, collectionId, source, sourceSettings) {
     const model = getModelScope(sourceSettings);
-    const sourceFolder = sanitize(source);
-    const collectionFolder = sanitize(collectionId);
+    const sourceFolder = sanitizeFileName(source);
+    const collectionFolder = sanitizeFileName(collectionId);
     // SillyBunny: an empty folder name puts the index in the folder above, and deleting that index removes other collections.
     if (!sourceFolder || !collectionFolder) {
         throw new InvalidVectorFolderError(`Invalid vector source "${source}" or collection ID "${collectionId}".`);
@@ -630,13 +630,7 @@ router.post('/purge-all', async (req, res) => {
 
 router.post('/purge', async (req, res) => {
     try {
-        if (!req.body.collectionId) {
-            return res.sendStatus(400);
-        }
-
-        const collectionId = String(req.body.collectionId);
-        // SillyBunny: an ID that sanitizes to an empty name would make each purge path the whole source folder.
-        const collectionFolder = sanitize(collectionId);
+        const collectionFolder = sanitizeFileName(String(req.body.collectionId ?? ''));
         if (!collectionFolder) {
             return res.sendStatus(400);
         }

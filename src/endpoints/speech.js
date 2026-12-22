@@ -9,6 +9,7 @@ import { forwardFetchResponse } from '../util.js';
 import { readSecret, SECRET_KEYS } from './secrets.js';
 // SillyBunny: validate ElevenLabs resource identifiers as single path segments before constructing API URLs.
 import { encodeSafePathSegment } from '../provider-url-validation.js';
+import { router as fishAudioRouter } from './fish-audio.js';
 
 export const router = express.Router();
 
@@ -172,6 +173,7 @@ pollinations.post('/generate', async (req, res) => {
 });
 
 router.use('/pollinations', pollinations);
+router.use('/fish-audio', fishAudioRouter);
 
 const elevenlabs = express.Router();
 

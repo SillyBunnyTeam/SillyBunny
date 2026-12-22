@@ -25,6 +25,8 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
 
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     chat_completion_sources: {},
+    bindCustomCredential: jest.fn(),
+    oai_settings: {},
 }));
 
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
@@ -79,6 +81,7 @@ await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({
 
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({
     copyText: jest.fn(),
+    escapeHtml: value => String(value),
     isTrueBoolean: jest.fn(),
     uuidv4: jest.fn(),
 }));

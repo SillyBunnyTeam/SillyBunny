@@ -5,6 +5,7 @@ import { Buffer } from 'node:buffer';
 import { promises as dnsPromise } from 'node:dns';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import readline from 'node:readline';
 
 import yaml from 'yaml';
 import _ from 'lodash';
@@ -12,7 +13,8 @@ import yauzl from 'yauzl';
 import mime from 'mime-types';
 import chalk from 'chalk';
 import bytes from 'bytes';
-import { LOG_LEVELS, CHAT_COMPLETION_SOURCES, MEDIA_REQUEST_TYPE } from './constants.js';
+import sanitize from 'sanitize-filename';
+import { LOG_LEVELS, CHAT_COMPLETION_SOURCES, MEDIA_REQUEST_TYPE, IMPORT_IMAGE_EXTENSIONS } from './constants.js';
 import { isFirefox } from './express-common.js';
 import { pollSocketConnection, usesNetstatPolling } from './connection-state-checker.js';
 import { isRequestCancellationError, observeRequestCancellation } from './request-cancellation.js';
@@ -241,7 +243,7 @@ export function normalizeZipEntryPath(entryName) {
     normalized = normalized.replace(/^\.\/+/g, '');
     normalized = path.posix.normalize(normalized);
 
-    if (!normalized || normalized === '.' || normalized.startsWith('..')) {
+    if (!normalized || normalized === '.' || normalized === '..' || normalized.startsWith('../')) {
         return null;
     }
 
@@ -250,6 +252,20 @@ export function normalizeZipEntryPath(entryName) {
     }
 
     return normalized;
+}
+
+/**
+ * Gets the extension to store an image from an imported archive with.
+ * @param {string} [fileName] File name inside of the archive
+ * @param {string?} [fallback='.png'] Extension to use for a name without one
+ * @returns {string?} Extension with a leading dot, or null if the file is not a supported image
+ */
+export function getImportImageExtension(fileName, fallback = '.png') {
+    const extension = path.extname(String(fileName ?? '')).toLowerCase();
+    if (!extension) {
+        return fallback;
+    }
+    return IMPORT_IMAGE_EXTENSIONS.has(extension.slice(1)) ? extension : null;
 }
 
 /**
@@ -391,8 +407,7 @@ export async function getImageBuffers(zipFilePath) {
             } else {
                 zipfile.readEntry();
                 zipfile.on('entry', (entry) => {
-                    const mimeType = mime.lookup(entry.fileName);
-                    if (mimeType && mimeType.startsWith('image/') && !entry.fileName.startsWith('__MACOSX')) {
+                    if (getImportImageExtension(entry.fileName, null) && !entry.fileName.startsWith('__MACOSX')) {
                         zipfile.openReadStream(entry, (err, readStream) => {
                             if (err) {
                                 reject(err);
@@ -406,6 +421,8 @@ export async function getImageBuffers(zipFilePath) {
                                     imageBuffers.push([path.parse(entry.fileName).base, Buffer.concat(chunks)]);
                                     zipfile.readEntry(); // Continue to the next entry
                                 });
+
+                                readStream.on('error', reject);
                             }
                         });
                     } else {
@@ -555,6 +572,17 @@ export function clientRelativePath(root, inputPath) {
 }
 
 /**
+ * Same as `clientRelativePath`, but encodes `#` and `?`, so that names containing them
+ * can be used as a URL without being cut into a fragment or a query string.
+ * @param {string} root The root directory of the user data folder.
+ * @param {string} inputPath The path to be converted.
+ * @returns {string} The relative URL path from which the client can access the file.
+ */
+export function clientRelativeUrl(root, inputPath) {
+    return clientRelativePath(root, inputPath).replace(/[#?]/g, encodeURIComponent);
+}
+
+/**
  * Returns a name that is unique among the names that exist.
  * @param {string} baseName The name to check.
  * @param {{ (name: string): boolean; }} exists Function to check if name exists.
@@ -590,6 +618,21 @@ export function sanitizeSafeCharacterReplacements(char) {
 }
 
 /**
+ * Sanitizes a value for use as a single file or folder name.
+ * Returns an empty string when nothing usable is left, so callers can reject the name.
+ * @param {unknown} value Name to sanitize
+ * @param {Parameters<typeof sanitize>[1]} [options] Options for sanitize()
+ * @returns {string} Sanitized name, or an empty string if the name is not usable
+ */
+export function sanitizeFileName(value, options) {
+    if (typeof value !== 'string') {
+        return '';
+    }
+    const name = sanitize(value, options);
+    return name === '.' || name === '..' ? '' : name;
+}
+
+/**
  * Strip the last file extension from a given file name. If there are multiple extensions, only the last is removed.
  * @param {string} filename The file name to remove the extension from.
  * @returns The file name, sans extension
@@ -619,20 +662,49 @@ export function generateTimestamp() {
 export function removeOldBackups(directory, prefix, limit = null) {
     const MAX_BACKUPS = limit ?? Number(getConfigValue('backups.common.numberOfBackups', 50, 'number'));
 
-    let files = fs.readdirSync(directory).filter(f => f.startsWith(prefix));
+    // A negative or non-numeric limit means "keep everything". Guard against it here
+    // as well, so a bad config value can never wipe the backup directory.
+    if (!Number.isFinite(MAX_BACKUPS) || MAX_BACKUPS < 0) {
+        return;
+    }
+
+    // Backup file names embed a zero-padded YYYYMMDD-HHmmss timestamp, so sorting
+    // by that suffix is equivalent to sorting by creation time. This avoids a
+    // statSync call per file on every single backup write.
+    // The strict pattern guarantees this function can never delete a file that is not
+    // a timestamped backup of this exact prefix, even if callers pass a short prefix.
+    const backupPattern = new RegExp(`^${escapeRegExp(prefix)}.*\\d{8}-\\d{6}\\.(?:json|jsonl)$`);
+    const files = fs.readdirSync(directory).filter(f => backupPattern.test(f));
     if (files.length > MAX_BACKUPS) {
-        files = files.map(f => path.join(directory, f));
-        files.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
+        files.sort((a, b) => getBackupTimestamp(b).localeCompare(getBackupTimestamp(a), 'en'));
 
-        while (files.length > MAX_BACKUPS) {
-            const oldest = files.shift();
-            if (!oldest) {
-                break;
+        for (const file of files.slice(MAX_BACKUPS)) {
+            try {
+                fs.unlinkSync(path.join(directory, file));
+            } catch (error) {
+                console.error(`Failed to remove old backup ${file}:`, error.message);
             }
-
-            fs.unlinkSync(oldest);
         }
     }
+}
+
+/**
+ * Escapes a string so it can be embedded in a regular expression as a literal.
+ * @param {string} value Raw string
+ * @returns {string} Escaped string
+ */
+function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Extracts the sortable timestamp suffix from a backup file name.
+ * @param {string} fileName Backup file name
+ * @returns {string} Timestamp (YYYYMMDD-HHmmss) or the file name if it cannot be parsed
+ */
+function getBackupTimestamp(fileName) {
+    const match = fileName.match(/(\d{8}-\d{6})(?:\.[^.]+)?$/);
+    return match ? match[1] : fileName;
 }
 
 /**
@@ -705,7 +777,7 @@ function getStreamingConnectionPollingInterval() {
 
 /**
  * Starts OS-level polling for a streaming request socket.
- * @param {import('express').Request} request The Express request to observe.
+ * @param {import('express').Request | null} request The Express request to observe; with none, nothing is polled.
  * @param {import('express').Response} response The Express response being streamed.
  * @param {() => void | Promise<void>} onDisconnect Disconnect callback.
  * @returns {() => void} Stops polling.
@@ -752,7 +824,7 @@ export function pollStreamingRequestConnection(request, response, onDisconnect) 
  * @param {import('node-fetch').Response} from The Fetch API response to drain.
  * @param {import('express').Response} to The Express response; writes after the client left are mirrored, not sent.
  * @param {import('./resumable-generations.js').ResumableGeneration} generation The registered generation.
- * @param {() => void | Promise<void>} [onDisconnect] Provider-specific abort hook, run on cancel.
+ * @param {(() => void | Promise<void>) | null} [onDisconnect] Provider-specific abort hook, run on cancel.
  */
 function forwardResumableFetchBody(from, to, generation, onDisconnect = null) {
     const unregisterCancel = generation.onCancel(() => {
@@ -828,11 +900,21 @@ export function getRelayedStatus(to, status) {
  * Pipe a fetch() response to an Express.js Response, including status code.
  * @param {import('node-fetch').Response} from The Fetch API response to pipe from.
  * @param {import('express').Response} to The Express response to pipe to.
- * @param {import('express').Request} [request] The Express request to poll for OS-level disconnects.
- * @param {() => void | Promise<void>} [onDisconnect] Additional disconnect callback.
+ * @param {import('express').Request | { transformErrorText: (text: string) => string } | null} [requestOrOptions] The Express request or upstream error options.
+ * @param {(() => void | Promise<void>) | null} [onDisconnect] Additional disconnect callback.
+ * @param {{ transformErrorText?: (text: string) => string }} [options] Redact the failed response before logging or sending it.
  * @returns {Promise<void>}
  */
-export async function forwardFetchResponse(from, to, request = null, onDisconnect = null) {
+export async function forwardFetchResponse(from, to, requestOrOptions = null, onDisconnect = null, options = {}) {
+    // SillyBunny: upstream passes options in place of the request. Resumable streams need both.
+    /** @type {import('express').Request | null} */
+    let request = null;
+    if (requestOrOptions && 'transformErrorText' in requestOrOptions) {
+        options = requestOrOptions;
+    } else {
+        request = requestOrOptions;
+    }
+    const { transformErrorText } = options;
     let statusCode = from.status;
     let statusText = from.statusText;
 
@@ -844,11 +926,12 @@ export async function forwardFetchResponse(from, to, request = null, onDisconnec
 
     if (!from.ok) {
         try {
-            const rawErrorText = await from.text();
-            const detail = rawErrorText || 'Unknown error occurred';
+            const responseText = await from.text();
+            const errorText = transformErrorText ? transformErrorText(responseText) : responseText;
+            const detail = errorText || 'Unknown error occurred';
 
             console.warn(`Streaming request failed with status ${from.status} ${statusText}: ${detail}`);
-            to.end(rawErrorText, 'utf-8');
+            to.end(errorText, 'utf-8');
         } catch {
             console.warn(`Streaming request failed with status ${from.status} ${statusText}: Unknown error occurred`);
             to.end();
@@ -919,7 +1002,7 @@ export async function forwardFetchResponse(from, to, request = null, onDisconnec
                 return;
             }
 
-            console.warn('Streaming request failed:', error?.message ?? error);
+            console.warn('Streaming request failed:', error?.message);
             to.end();
         });
     } else {
@@ -927,6 +1010,8 @@ export async function forwardFetchResponse(from, to, request = null, onDisconnec
     }
 }
 
+// SillyBunny: upstream's deprecated makeHttp2Request() is removed, because nothing calls it. On Bun, abortOnRequestClose()
+// also polls the OS connection table, so that a local backend stops when a disconnect event is missed.
 /**
  * Aborts an upstream request if the client connection closes early.
  * @param {import('express').Request} request The Express request to observe.
@@ -1018,6 +1103,21 @@ export function trimV1(str) {
 }
 
 /**
+ * Checks whether a URL uses HTTPS and points to one of the given domains or their subdomains.
+ * @param {any} url URL to check
+ * @param {string[]} domains Allowed domains, e.g. `['example.com']`
+ * @returns {boolean} True if the URL is an HTTPS URL on an allowed domain
+ */
+export function isHttpsUrlOnDomain(url, domains) {
+    try {
+        const { protocol, hostname } = new URL(String(url));
+        return protocol === 'https:' && domains.some(domain => hostname === domain || hostname.endsWith(`.${domain}`));
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Removes trailing slash from a string.
  * @param {string} str Input string
  * @returns {string} String with trailing slash removed
@@ -1098,6 +1198,15 @@ export function removeColorFormatting(text) {
  */
 export function getSeparator(n) {
     return '='.repeat(n);
+}
+
+/**
+ * Checks if a value can be used as one part of a host name, like a region or a deployment name.
+ * @param {any} value Value to check
+ * @returns {boolean} True if the value consists only of letters, digits and hyphens
+ */
+export function isValidHostLabel(value) {
+    return typeof value === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(value);
 }
 
 /**
@@ -1520,6 +1629,23 @@ export function isPathUnderParent(parentPath, childPath) {
 }
 
 /**
+ * Resolves a file inside a directory to its real location on disk, following links.
+ * @param {string} directoryPath Directory the file belongs to. May be a link itself.
+ * @param {string} relativePath Path of the file, relative to the directory
+ * @returns {{root: string, file: string}?} The real directory and the file path relative to it.
+ * Null if the file does not exist, or if its real location is not inside the directory.
+ */
+export function resolveFileInDirectory(directoryPath, relativePath) {
+    try {
+        const root = fs.realpathSync(directoryPath);
+        const file = fs.realpathSync(path.join(directoryPath, relativePath));
+        return isPathUnderParent(root, file) ? { root, file: path.relative(root, file) } : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Checks if the given request is a file URL.
  * @param {string | URL | Request} request The request to check
  * @return {boolean} Returns true if the request is a file URL, false otherwise
@@ -1645,33 +1771,38 @@ export function tryDeleteFile(filePath) {
 }
 
 /**
- * Reads the first line of a file using synchronous I/O.
- * Returns a Promise for backwards compatibility, but the file descriptor
- * is guaranteed to be released before the promise resolves. This prevents
- * Windows file lock issues (EPERM) when the caller immediately performs
- * synchronous file operations after awaiting this function.
+ * Reads the first line of a file asynchronously. The file is closed again when the promise settles, because Windows
+ * can't replace a file that is still open.
  * @param {string} filePath Path to the file
- * @returns {Promise<string>} The first line of the file
+ * @returns {Promise<string>} The first line of the file, empty if the file is empty
  */
-export function readFirstLine(filePath) {
-    let fd;
+export async function readFirstLine(filePath) {
+    const stream = fs.createReadStream(filePath, { encoding: 'utf8' });
+    const closed = new Promise(resolve => stream.once('close', resolve));
     try {
-        fd = fs.openSync(filePath, 'r');
-        const buf = Buffer.alloc(1);
-        let line = '';
-        while (true) {
-            const bytesRead = fs.readSync(fd, buf, 0, 1, null);
-            if (bytesRead === 0) break;
-            const char = buf.toString('utf8', 0, 1);
-            if (char === '\n') break;
-            if (char === '\r') continue;
-            line += char;
+        for await (const line of readline.createInterface({ input: stream })) {
+            return line;
         }
-        return Promise.resolve(line);
+        return '';
     } finally {
-        if (fd !== undefined) {
-            fs.closeSync(fd);
-        }
+        stream.destroy();
+        await closed;
+    }
+}
+
+/** Types that a browser opens as a document of its own, with scripts. */
+const DOCUMENT_MIME_TYPES = new Set(['text/html', 'application/xhtml+xml', 'image/svg+xml', 'text/xml', 'application/xml']);
+
+/**
+ * Sets the response headers for a file from a user's data folder.
+ * Files are served as the type their name says. A document among them runs as an origin of its own,
+ * both when opened directly and inside a frame. Displaying one as an image is not affected.
+ * @param {string} file File path
+ * @param {import('express').Response} response Response object
+ */
+export function setUserFileHeaders(file, response) {
+    if (DOCUMENT_MIME_TYPES.has(mime.lookup(file) || '')) {
+        response.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads');
     }
 }
 

@@ -298,7 +298,8 @@ describe('/model for Azure OpenAI, Gemini Interactions and KoboldCpp', () => {
             return { source, commandLog, control };
         }
 
-        const profileOf = (backend, fields = {}) => ({ id: 'p1', name: 'Probe', mode: backend.mainApi === 'openai' ? 'cc' : 'tc', api: 'x', exclude: [], ...fields });
+        // The apply rejects an api that CONNECT_API_MAP does not name (#6101), so each profile names a real one.
+        const profileOf = (backend, fields = {}) => ({ id: 'p1', name: 'Probe', mode: backend.mainApi === 'openai' ? 'cc' : 'tc', api: backend.mainApi === 'openai' ? 'openai' : 'ooba', exclude: [], ...fields });
 
         test.each(MODEL_BACKENDS.map(backend => [backend.key, backend]))('%s: Update records the model that the control holds', async (_key, backend) => {
             const saved = profileOf(backend);

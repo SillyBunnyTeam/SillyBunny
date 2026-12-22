@@ -16,9 +16,14 @@ process.env.SILLYTAVERN_BACKUPS_CHAT_CHECKINTEGRITY = 'true';
 
 /** @type {import('../src/endpoints/chats.js')} */
 let chats;
+/** @type {import('../../../src/chat-io-fastpath.js')['chatInfoCache']} */
+let chatInfoCache;
+/** @type {bigint} */
+let STAT_TIMESTAMP_RACY_MARGIN_NS;
 
 beforeAll(async () => {
     chats = await import('../../../src/endpoints/chats.js');
+    ({ chatInfoCache, STAT_TIMESTAMP_RACY_MARGIN_NS } = await import('../../../src/chat-io-fastpath.js'));
 });
 
 function makeChatJsonl() {
@@ -62,6 +67,33 @@ describe('getChatInfo', () => {
         expect(info.chat_items).toBe(0);
         expect(info.mes).toBe('[The chat is empty]');
         expect(info.match).toBe(false);
+    });
+
+    test('tells a chat that only has its header from one with an empty message', async () => {
+        const [header, message] = makeChatJsonl().split('\n');
+        fs.writeFileSync(chatFile, header);
+        expect(await chats.getChatInfo(chatFile)).toMatchObject({ is_empty: true, chat_items: 0, mes: '[The chat is empty]', match: true });
+        fs.writeFileSync(chatFile, `${header}\n${JSON.stringify({ ...JSON.parse(message), mes: '' })}`);
+        expect(await chats.getChatInfo(chatFile)).toMatchObject({ is_empty: false, chat_items: 1, mes: '[The message is empty]' });
+    });
+
+    test('a cached summary keeps the empty state of the scan that made it', async () => {
+        const [header, message] = makeChatJsonl().split('\n');
+        const past = new Date('2026-01-01T00:00:00.000Z');
+        const cases = [
+            { content: header, expected: { is_empty: true, chat_items: 0, mes: '[The chat is empty]' } },
+            { content: message, expected: { is_empty: false, chat_items: 0, mes: 'First message' } },
+        ];
+        for (const { content, expected } of cases) {
+            const file = path.join(tmpDir, `cached-${expected.is_empty}.jsonl`);
+            fs.writeFileSync(file, content);
+            fs.utimesSync(file, past, past);
+            // The ctime is still new, so wait out the racy margin; otherwise the first scan is not cached.
+            await new Promise(resolve => setTimeout(resolve, Number(STAT_TIMESTAMP_RACY_MARGIN_NS / 1_000_000n) + 50));
+            expect(await chats.getChatInfo(file)).toMatchObject(expected);
+            expect(chatInfoCache.getIfStatMatches(file, await fs.promises.stat(file, { bigint: true }))).not.toBeNull();
+            expect(await chats.getChatInfo(file)).toMatchObject(expected);
+        }
     });
 
     test('applies the matcher against message content', async () => {
@@ -109,6 +141,7 @@ describe('getChatInfo', () => {
         expect(info.file_id).toBe('chat');
         expect(info.file_name).toBe('chat.jsonl');
         expect(info.chat_items).toBe(0);
+        expect(info.is_empty).toBe(false);
         expect(info.mes).toBe('[The message is empty]');
         expect(info.match).toBe(true);
     });

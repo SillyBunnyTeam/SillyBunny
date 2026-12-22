@@ -65,8 +65,8 @@
 ## Paths from `import.meta.url`
 
 - **Rule:** Turn a file URL into a path with `fileURLToPath()`, never with `URL.pathname`.
-- **Why:** On Windows, `pathname` gives `/D:/…`, which `fs` and the Jest module resolver cannot find.
-- **Guard:** none: the failure shows on Windows only.
+- **Why:** `pathname` keeps percent escapes such as `%20` for a space, and on Windows it starts with `/D:/…`, so `fs` and the Jest module resolver cannot find the file.
+- **Guard:** none: the failure shows on Windows only, or in a checkout whose path has a space.
 
 ## Path separators in a test on Windows
 

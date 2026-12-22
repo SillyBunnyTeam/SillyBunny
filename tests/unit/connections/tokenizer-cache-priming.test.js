@@ -34,6 +34,11 @@ await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({
     registerDebugFunction: jest.fn(),
 }));
 
+// The real i18n module reaches secrets.js and the slash-command graph, which these tests do not load.
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
+    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
+}));
+
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     chat_completion_sources: { OPENAI: 'openai', OPENAI_RESPONSES: 'openai_responses', KOBOLDCPP: 'koboldcpp' },
     getChatCompletionModel: () => mockKoboldCpp.loadedModel,
