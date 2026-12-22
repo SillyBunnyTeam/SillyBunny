@@ -92,11 +92,11 @@
 - **Why:** A popover opens by scaling from 0.96, so a rect read while it runs is scaled. A 6 px gap reads as 5.5 px, and only a slow page is still inside the motion.
 - **Guard:** partial: `tests/e2e/mobile/action-menu-viewport.e2e.js` (`keeps the same gap between its icon and its label`); another spec that reads a rect of a menu is not found.
 
-## A sheet whose slide reports finished still has its transform
+## A slide that reports finished still has its transform
 
-- **Rule:** Before a spec reads a box of a dialog or sheet that opened, wait for the `finished` promise of each finite animation in it, as well as for `playState` (`dialogSettled()` in `tests/e2e/dialogs/toast-over-dialog.e2e.js`).
-- **Why:** WebKit reports a slide as `finished` while the sheet still has the transform of its last frame. The page drops that transform when `finished` resolves, so an earlier read is off by pixels.
-- **Guard:** `tests/e2e/dialogs/toast-over-dialog.e2e.js` (`a tall sheet with an action row…`), `tests/e2e/conversation/conversation-emoji-chooser.e2e.js` (`the chooser is a bottom sheet…`)
+- **Rule:** Before a spec reads a box of a dialog, sheet or toast that slid in, wait for the `finished` promise of each finite animation in it, as well as for `playState` (`dialogSettled()` and `settled()` in `tests/e2e/dialogs/toast-over-dialog.e2e.js`).
+- **Why:** WebKit reports a slide as `finished` while the element still has the transform of its last frame. The page drops that transform when `finished` resolves, so an earlier read is off by pixels.
+- **Guard:** `tests/e2e/dialogs/toast-over-dialog.e2e.js` (`a tall sheet with an action row…`, `a toast is never drawn at a wrong place…`), `tests/e2e/conversation/conversation-emoji-chooser.e2e.js` (`the chooser is a bottom sheet…`)
 
 ## A sheet that is closing is still in the DOM
 
