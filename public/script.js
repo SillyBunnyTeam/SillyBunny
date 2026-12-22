@@ -5723,7 +5723,7 @@ export function updateMessageMetaBadges(messageElement, message) {
     reasoningTokenDisplayModulePromise ??= importOrReport(import('./scripts/sillybunny-reasoning-tokens.js'), 'reasoning token display');
     reasoningTokenDisplayModulePromise.then(module => {
         module?.updateReasoningTokenDisplay($messageElement[0], message, liveReasoningTokens);
-    });
+    }).catch(error => console.error('[SillyBunny] Could not draw the thought-token count:', error));
 
     const hasTransformHistory = hasPromptTransformHistoryForActiveSwipe(message);
     if (hasTransformHistory) {
