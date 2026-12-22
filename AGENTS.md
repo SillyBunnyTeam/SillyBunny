@@ -4,16 +4,16 @@ Never ignore, delete or rename `AGENTS.md` or `CLAUDE.md`, which imports it with
 
 ## Required reading
 
-Read each document that matches your task in full before you start. A linked document wins over this file: follow it and report the mismatch to the user.
+Only read each document that matches your task in full before you start. All documentation found in `docs/` is kept the most up-to-date. If there is a mismatch with our skills or this AGENTS.md file, please report it to the user.
 
 | When | Read |
 |---|---|
-| Always | `docs/CONTRIBUTING.md` (workflow, code rules, checks) and `docs/PRODUCT.md` (what SillyBunny is and how its shell is built) |
+| Always | `docs/CONTRIBUTING.md` (workflow, code rules, checks) and `docs/PRODUCT.md` (SillyBunny's program direction and its feature philosophy) |
 | UI, CSS, markup, copy placement or any text that users see | `docs/DESIGN.md`, `docs/DESIGN.json` |
 | A dialog, menu or sheet | `docs/DIALOGS.md` |
 | A feature that has its own design rules | `docs/FEATURE-DESIGN-RULES.md` |
 | Server routes, file or path handling, updater, launchers, secrets, extensions, sanitisation, remote requests | `docs/SECURITY.md` |
-| Any non-trivial change | `docs/LESSONS.md`, then the lesson files it names for the paths you change |
+| Any non-trivial change | `docs/LESSONS.md`, then the lesson files it names for any paths you change |
 | Writing, running or fixing a test | `docs/TESTING.md` |
 | Install, launcher, runtime or update behaviour | `docs/INSTALLATION.md`, and `README.md` when its steps or its feature list change |
 | An upstream-origin file | `docs/UPSTREAM-TOUCH-LEDGER.md` |
@@ -27,9 +27,9 @@ Read each document that matches your task in full before you start. A linked doc
 
 ## Skills
 
-`.agents/skills/` contains SillyBunny's specialised task skills for agents. Each skill is a short entry point into `docs/` that names the task, the required documents and sections, and the order of the steps. Our documents take priority over skills. When a skill and a document disagree, follow the document and fix the skill. Agents write these skills, and a maintainer reviews each new or changed skill.
+`.agents/skills/` contains SillyBunny's specialised task skills for agents. Each skill is a short entry point into `docs/` that names the required task, documents and sections, and the execution order. Our documents always take priority over skills. When a skill and a document disagree, follow the document and fix the skill. Agents write these skills, and a maintainer reviews each new or changed skill.
 
-After your required reading, read each skill that matches your task in full before you start:
+After your required reading, read any skill that matches your task in full before you start:
 
 | When | Skill |
 |---|---|
@@ -47,7 +47,7 @@ After your required reading, read each skill that matches your task in full befo
 | The Android app or an APK input | `.agents/skills/sb-android/SKILL.md` |
 | The records and documents that a change reaches | `.agents/skills/sb-documentation/SKILL.md` |
 
-`.agents/sillytavern-skills/` contains upstream SillyTavern's skills, unchanged, for any shared SillyTavern code. Read one when a SillyBunny skill names it. `docs/` and the SillyBunny skills always take priority over these.
+`.agents/sillytavern-skills/` contains upstream SillyTavern's skills, unchanged, for any shared SillyTavern code. Read one when a SillyBunny skill references it. `docs/` and the SillyBunny skills always take priority over these.
 
 ## Hard rules
 
