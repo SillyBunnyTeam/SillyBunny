@@ -82,3 +82,12 @@
         font-size: calc(var(--mainFontSize) * 0.82);
     }
 }
+
+@media (max-width: 768px) {
+    #chat .mes .mesAvatarWrapper > .sb-reasoning-token-count {
+        min-block-size: calc(var(--mainFontSize) * 1.04);
+        padding-inline: 0;
+        font-size: calc(var(--mainFontSize) * 0.74);
+        line-height: 1.08;
+    }
+}
