@@ -140,7 +140,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (15): shared data root, save stubs, seen flags, saves as a test ends, the account after real writes
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (22): polling, timers, clocks, animation waits
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
-- [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
+- [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (15): locators, routes, recorded requests, the data of one dry run
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (15): harnesses, module mocks, jsdom, worker memory, coverage
 - [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (23): route harnesses, git, servers, storage timers, process locks, Windows paths, the conversation index, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists

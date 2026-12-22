@@ -5029,6 +5029,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Test and release integrator. |
 
+### `tests/frontend/OriginalPromptMacro.e2e.js` - the test reads the data of its own dry run
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/OriginalPromptMacro.e2e.js` [the `GENERATE_AFTER_DATA` listener and the options of `Generate()` in the two 'builds both Chat Completion overrides' tests] |
+| Area | Test of the original macro in character prompt overrides. |
+| Divergence reason | SillyBunny's top bar counts the context with a dry run of its own, shortly after the start-up and after a chat change. That run can read the card before the test sets the overrides and still end first. Upstream's `once()` listener takes the first event, whichever run sent it. |
+| Target seam | none: permanent hook (the listener is part of the test). `refreshTopbarContextTokens()` in `public/scripts/sillybunny-tabs.js` starts the other dry run. |
+| Adapter shape | The test passes a `cacheScope` of its own to `Generate()`, which puts it into the Chat Completion data. The listener is `eventSource.on()` in place of `once()`, and it keeps only the prompt of the data with that scope. The overrides, the base prompts and the assertions are upstream's. |
+| Protecting tests | `tests/frontend/OriginalPromptMacro.e2e.js` itself. |
+| Validation | 2026-12-23: root and tests lint; the spec in Chromium, plain, with a slowed CPU, and with the top bar's dry run held into the test. |
+| Rollback path | Put `once()` and the empty options back. The test then fails when the top bar's dry run ends first. No app data changes. |
+| Last reviewed | 2026-12-23, flaky browser tests of the 1.20.1 sync |
+| Owner | Test and release integrator. |
+
 ### `public/scripts/power-user.js` - placeholder and destructive text contrast shares
 
 | Field | Value |
