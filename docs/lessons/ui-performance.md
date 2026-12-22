@@ -1,12 +1,18 @@
 # UI hot paths, long lists and containment
 
-**Read this when you change:** `public/scripts/sillybunny-motion.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/browser-fixes.js`, `public/scripts/sillybunny-editor/session.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-editor/lazy-image.js`, `public/scripts/sillybunny-editor/page-motion.js`, `public/scripts/sillybunny-extension-actions.js`, `public/scripts/sillybunny-home/assistant-picker.js`, `public/css/**`, `public/style.css`.
+**Read this when you change:** `public/scripts/sillybunny-motion.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/browser-fixes.js`, `public/scripts/sillybunny-editor/session.js`, `public/scripts/sillybunny-message-actions.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-editor/lazy-image.js`, `public/scripts/sillybunny-editor/page-motion.js`, `public/scripts/sillybunny-extension-actions.js`, `public/scripts/sillybunny-home/assistant-picker.js`, `public/css/**`, `public/style.css`.
 
 ## Layout reads in hot paths
 
 - **Rule:** In a `MutationObserver` callback, a resize tick, a `focusout` handler or a transition frame, do not call `getComputedStyle()`, append a probe element or rewrite an empty inline style. Read cached metrics (`resolveCssLengthPx()`), batch reads before writes (`finishClose()` in `sillybunny-sheet.js`), and reconcile class changes on the next frame.
 - **Why:** Each call forces a style and layout flush on every tick, and a phone drops frames.
 - **Guard:** partial: `tests/unit/mobile/side-panel-dock-smoothness.test.js` (`resolveCssLengthPx()`, dock resize ticks), `tests/unit/lists/sillybunny-roving-focus.test.js` (no `getComputedStyle()` in the mutation sync), `tests/unit/mobile/browser-fixes-viewport.test.js` (`focusout` leaves empty inline styles alone)
+
+## A layout read between a write and its undo
+
+- **Rule:** Do the layout reads of a pass before writes that the pass later undoes. `layoutExpandedRows()` in `public/scripts/sillybunny-message-actions.js` reads which actions show before it removes and re-adds the dividers.
+- **Why:** A read between them lays out the half-done state. If that state is shorter at the bottom of a scroller, the browser lowers `scrollTop` and keeps it lower after the undo, so the content jumps.
+- **Guard:** partial: `tests/foundation/message-actions.e2e.js` (`a pointer that enters a message keeps the chat at its bottom while Expand Message Actions is on`) covers the action row only.
 
 ## Animation that does not change layout
 
