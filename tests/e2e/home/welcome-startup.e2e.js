@@ -287,6 +287,36 @@ test.describe('a first run, paging with Escape and through Import', () => {
         await next(host).click();
         await expect(shownPage(host).getByRole('textbox', { name: 'Your Name' })).toHaveValue('');
     });
+
+    test('has no Close on the Import page either', async ({ page }) => {
+        await boot(page, { firstRun: true, seen: false });
+        const host = hosts(page);
+        await expect(host).toBeVisible({ timeout: STARTUP_TIMEOUT });
+
+        await shownPage(host).getByRole('button', { name: 'Import From SillyTavern' }).click();
+
+        await expect(titleOf(host)).toHaveText('Import From SillyTavern');
+        await expect(shownPage(host).getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+        await expect(shownPage(host).getByRole('button', { name: 'Close', exact: true })).toBeHidden();
+    });
+
+    test('stays open when the Close of the Import page asks it to close, and still asks for the name', async ({ page }) => {
+        await boot(page, { firstRun: true, seen: false });
+        const host = hosts(page);
+        await expect(host).toBeVisible({ timeout: STARTUP_TIMEOUT });
+        await shownPage(host).getByRole('button', { name: 'Import From SillyTavern' }).click();
+        await expect(titleOf(host)).toHaveText('Import From SillyTavern');
+
+        // A first run does not show the button, so a click cannot reach it. The event runs its handler, which asks the
+        // root of the dialog, as the Close of any page does.
+        await shownPage(host).locator('.sb-dialog__close').dispatchEvent('click');
+
+        await expect(titleOf(host)).toHaveText('Import From SillyTavern');
+        await shownPage(host).getByRole('button', { name: 'Back', exact: true }).click();
+        await next(host).click();
+        await expect(shownPage(host).getByRole('textbox', { name: 'Your Name' })).toHaveValue('');
+        await expect(hosts(page)).toHaveCount(1);
+    });
 });
 
 test.describe('a first run when the Welcome dialog cannot load', () => {
@@ -716,5 +746,14 @@ test.describe('the Import From SillyTavern page', () => {
         await expect(current.getByRole('textbox', { name: 'Folder Path' })).toBeVisible();
         await expect(current.getByRole('button', { name: 'Import Folder', exact: true })).toBeVisible();
         await expect(current.getByRole('button', { name: 'Import Backup ZIP', exact: true })).toBeVisible();
+    });
+
+    test('closes a reopened Welcome from its Close', async ({ page }) => {
+        await boot(page, { seen: false });
+        const host = await openImportPage(page);
+
+        await shownPage(host).getByRole('button', { name: 'Close', exact: true }).click();
+
+        await expect(hosts(page)).toHaveCount(0);
     });
 });
