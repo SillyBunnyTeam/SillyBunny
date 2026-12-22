@@ -80,7 +80,7 @@ export function openTtsVoicesDialog({ voices, error = null, onPreview }) {
     const content = document.createElement('div');
     content.className = 'sb-dialog-rows sb-tts-voices';
     if (error || !voices.length) {
-        content.textContent = error ?? '';
+        if (error) content.append(createStatusPage({ state: 'error', title: t`Error`, description: error, compact: true }).element);
         return openDialog({ tier: 'window', size: 'content', title, content });
     }
 

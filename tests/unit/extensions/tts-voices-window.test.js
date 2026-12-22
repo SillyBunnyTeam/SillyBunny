@@ -104,9 +104,12 @@ describe('openTtsVoicesDialog', () => {
         expect(rows().map(row => row.getAttribute('tabindex'))).toEqual(['0', '0', '0']);
     });
 
-    test('an error shows its text and no list or search', () => {
+    test('an error is a status page that names it and gives the text, with no list or search', () => {
         dialog = openTtsVoicesDialog({ voices: [], error: 'Could not load voices list. Check your API key.', onPreview: jest.fn() });
-        expect(dialog.body.textContent).toContain('Could not load voices list. Check your API key.');
+        const page = dialog.body.querySelector('.sb-status-page');
+        expect(page).not.toBeNull();
+        expect(page.querySelector('.sb-status-page__title')?.textContent).toBe('Error');
+        expect(page.querySelector('.sb-status-page__description')?.textContent).toBe('Could not load voices list. Check your API key.');
         expect(rows()).toHaveLength(0);
         expect(dialog.searchToggle).toBeNull();
         expect(dialog.surface.classList.contains('sb-dialog--window')).toBe(true);
