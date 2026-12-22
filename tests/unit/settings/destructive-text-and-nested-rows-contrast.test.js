@@ -15,6 +15,14 @@ const themes = readdirSync(themesDirectory).filter(file => file.endsWith('.json'
     .map(file => JSON.parse(readFileSync(new URL(file, themesDirectory), 'utf8')));
 const TABS = [parseStylesheet(readFileSync(new URL('../../../public/css/sillybunny-tabs.css', import.meta.url), 'utf8'))];
 const SETTINGS = [parseStylesheet(readFileSync(new URL('../../../public/css/sillybunny-settings.css', import.meta.url), 'utf8'))];
+const ENTITY_LIST = [parseStylesheet(readFileSync(new URL('../../../public/css/sillybunny-entity-list.css', import.meta.url), 'utf8'))];
+
+/** The rule that gives each kind of expander its Accent arrow while it is open, with the sheet that holds it. */
+const OPEN_ARROWS = [
+    ['expander row', TABS, '.ds-row-expander.is-open:not(.is-insensitive) .ds-row-expander__arrow'],
+    ['Connections drawer', SETTINGS, '#sb-settings-page .sb-connections-panel .sb-connections-expander:not(.is-insensitive) > .inline-drawer-toggle .inline-drawer-icon.up'],
+    ['folder row', ENTITY_LIST, '.sb-folder-row[aria-expanded=\'true\']:not(.is-insensitive) .ds-entity-row__chevron'],
+];
 
 const TEXT_CONTRAST = 4.5;
 /** WCAG 2.2 SC 1.4.11, for a glyph that shows a state: the arrow of an open expander row. */
@@ -90,8 +98,16 @@ describe('the nested rows of an expander row', () => {
 describe('the arrow of an open expander row', () => {
     test.each(themes.map(theme => [theme.name, theme]))('%s keeps it at 3:1 on every row fill', (_name, theme) => {
         const { root, fills } = fillsOf(theme);
-        const arrow = declaredValue(TABS, { selector: '.ds-row-expander.is-open:not(.is-insensitive) .ds-row-expander__arrow', property: 'color' });
-        expect(below(colourOf(arrow, root), fills, GRAPHIC_CONTRAST)).toEqual([]);
+        // The Characters list shows its folder rows on the sidebar, in a boxed list.
+        const sidebar = displayed(colourOf('var(--sb-sidebar-bg)', root));
+        const all = { ...fills, sidebar, 'sidebar row': paint(colourOf('var(--sb-card-fill)', root), sidebar) };
+        const failing = OPEN_ARROWS.flatMap(([name, sheets, selector]) => below(colourOf(declaredValue(sheets, { selector, property: 'color' }), root), all, GRAPHIC_CONTRAST)
+            .map(fill => `${name}: ${fill}`));
+        expect(failing).toEqual([]);
+    });
+
+    test('an open Connections drawer shows its Accent without the upstream brightness filter', () => {
+        expect(declaredValue(SETTINGS, { selector: OPEN_ARROWS[1][2], property: 'filter' })).toBe('none');
     });
 });
 
