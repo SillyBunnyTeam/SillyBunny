@@ -474,7 +474,9 @@ describe('group speaker controls and greetings', () => {
             mocks: {
                 'scripts/sillybunny-action-menu.js': { openActionMenu: jest.fn() },
                 'scripts/sillybunny-editor/object-navigation.js': { objectNavigation: { navigate: jest.fn(async () => ({ ok: true })) } },
-                'scripts/csrf-token-refresh.js': { fetchWithCsrfRetry: jest.fn(async () => ({ ok: true, json: async () => ({}) })) },
+                // A strict group chat load rejects data that is not an array (upstream #6330). A tainted header is an
+                // existing chat without messages, so the open seeds no greeting and renders nothing.
+                'scripts/csrf-token-refresh.js': { fetchWithCsrfRetry: jest.fn(async () => ({ ok: true, json: async () => [{ chat_metadata: { tainted: true } }] })) },
                 'scripts/sillybunny-editor/list-pagination.js': { createListPagination: jest.fn() },
                 'scripts/sillybunny-editor/list-search.js': { createListSearch: jest.fn() },
                 'scripts/sillybunny-group-editor.js': {

@@ -3,7 +3,7 @@ import { createDetailsMapper } from './sillybunny-editor/option-details.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { NOTICE_NODES } from './sillybunny-connections-groups.js';
 
-const GATES = '[data-source], [data-tg-type], [data-tg-type-mode], [data-source-mode], [data-mode], [data-cc-type], #openai_external_category, #pollinations_key_section, #oai_max_context_unlocked_block, .reverse_proxy_warning, .displayNone';
+const GATES = '#custom_provider_card, #custom_provider_advanced, #custom_credential_binding, #custom_key_block, #custom_endpoint_block, #custom_model_id_block, #custom_model_select_block, [data-source], [data-tg-type], [data-tg-type-mode], [data-source-mode], [data-mode], [data-cc-type], #openai_external_category, #pollinations_key_section, #oai_max_context_unlocked_block, .reverse_proxy_warning, .displayNone';
 const TITLES = 'h4, label, .range-block-title';
 const INTERACTIVE = 'a, button, .menu_button, .right_menu_button, i, .displayNone';
 const MODEL_IDS = 'input[id$="_model_id"], #generic_model_textgenerationwebui';
@@ -101,15 +101,18 @@ function fieldContext(field, block) {
 export function presentButtonRow(control, { moveNode, snapshotAttributes, addLegacyClass, generated, controllers }) {
     if (control.classList.contains('ds-button-row')) return;
     snapshotAttributes(control);
-    control.setAttribute('role', 'button');
-    control.tabIndex = 0;
-    const keydown = event => {
-        if (event.target !== control || !['Enter', ' '].includes(event.key)) return;
-        event.preventDefault();
-        control.click();
-    };
-    control.addEventListener('keydown', keydown);
-    controllers.push({ destroy() { control.removeEventListener('keydown', keydown); } });
+    // A native button already takes Enter and Space; a second handler would run its action twice.
+    if (control.localName !== 'button') {
+        control.setAttribute('role', 'button');
+        control.tabIndex = 0;
+        const keydown = event => {
+            if (event.target !== control || !['Enter', ' '].includes(event.key)) return;
+            event.preventDefault();
+            control.click();
+        };
+        control.addEventListener('keydown', keydown);
+        controllers.push({ destroy() { control.removeEventListener('keydown', keydown); } });
+    }
     const key = control.dataset.i18n?.split(';')[0];
     delete control.dataset.i18n;
     control.classList.remove('menu_button', 'menu_button_icon');
@@ -186,6 +189,7 @@ export function applyConnectionsFormPass(block, ctx) {
     };
 
     for (const input of block.querySelectorAll(MODEL_IDS)) {
+        if (input.closest('#custom_provider_extension_settings')) continue;
         const upstreamRow = input.parentElement;
         const { title } = fieldContext(upstreamRow, block);
         if (!title || !canMove(upstreamRow, upstreamRow.parentElement)) continue;
@@ -213,14 +217,17 @@ export function applyConnectionsFormPass(block, ctx) {
     }
 
     for (const input of block.querySelectorAll('input, select')) {
+        if (input.closest('#custom_provider_extension_settings')) continue;
         const isSelect = input instanceof HTMLSelectElement;
         if ((!isSelect && !['text', 'url', 'search', 'email', 'tel'].includes(input.type))
             || input.matches(`${MODEL_IDS}, #featherless_model_search_bar, select[id^="featherless_"], select.displayNone, select[hidden], #chat_completion_source, #textgen_type`)
             || input.closest('.ds-row-entry--floating, .ds-select-row')) continue;
         const context = fieldContext(input, block);
         const { title, anchor } = context;
-        const label = input.id === 'custom_model_textgenerationwebui' ? t`Custom Model`
-            : input.matches('select[id$="_sort_models"]') ? t`Sort Models` : title ? titleText(title) : '';
+        const label = input.id === 'api_key_custom' ? t`Custom API Key`
+            : input.id === 'custom_credential_select' ? t`Choose a saved key`
+                : input.id === 'custom_model_textgenerationwebui' ? t`Custom Model`
+                    : input.matches('select[id$="_sort_models"]') ? t`Sort Models` : title ? titleText(title) : '';
         if (!label || !canMove(input, anchor.parentElement)) continue;
         const rowParent = anchor.parentElement;
         const help = [...context.help];
@@ -233,7 +240,10 @@ export function applyConnectionsFormPass(block, ctx) {
         const noneLabel = isSelect ? pickerNoneLabel(input, t) : '';
         move(input, holding);
         if (container) move(container, holding);
-        const manager = anchor.querySelector?.('.manage-api-keys');
+        // A field whose heading is separated from it (the Custom key, with the saved-key picker between them) keeps the anchor on
+        // the input, so its key button is looked up beside the input instead.
+        const manager = anchor.querySelector?.('.manage-api-keys')
+            ?? (anchor === input && rowParent.querySelectorAll('input, select').length === 1 ? rowParent.querySelector(':scope > .manage-api-keys') : null);
         const suffix = [...(manager ? [manager] : [])];
         if (isSelect) {
             const tied = {
@@ -298,6 +308,7 @@ export function applyConnectionsFormPass(block, ctx) {
     // A heading left inside a box names a form whose rows already carry its name. A heading with a link keeps its words and the
     // link as the caption of the row that follows; one without is dropped from view.
     for (const heading of block.querySelectorAll('h4:not(.sb-connections-field-title, .sb-connections-source-label, :has(+ #chat_completion_source, + #textgen_type))')) {
+        if (heading.closest('#custom_provider_extension_settings')) continue;
         const scope = heading.closest(GATES) ?? block;
         const row = [...scope.querySelectorAll('.ds-row')].find(candidate => heading.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING);
         const control = row?.querySelector('input, select');
@@ -396,6 +407,141 @@ export function applyConnectionsFormPass(block, ctx) {
         body.append(wrapper);
         generated.push(wrapper);
         move(parameters, wrapper);
+        const summary = block.querySelector('#additional_parameters_summary');
+        if (summary) move(summary, wrapper);
         presentButtonRow(parameters, { moveNode, snapshotAttributes, addLegacyClass, generated, controllers });
     }
+
+    presentCustomKeyTitle(block, { move, addLegacyClass });
+    presentCustomProviderActions(block, ctx);
+    presentCustomProviderCard(block, ctx);
+}
+
+/**
+ * openai.js writes the Custom key's title for a named provider ("API Key") and hides "(Optional)" when the provider requires a
+ * key. The two spans become the title of the key's entry row, so the row follows both changes, and their heading leaves view.
+ */
+function presentCustomKeyTitle(block, { move, addLegacyClass }) {
+    const title = block.querySelector('#custom_key_title');
+    const heading = title?.parentElement;
+    const label = block.querySelector('[data-sb-editor-field="api_key_custom"] .ds-row-label');
+    if (!heading?.matches('h4') || !label) return;
+    label.replaceChildren();
+    if (!move(title, label)) return;
+    const optional = block.querySelector('#custom_key_optional');
+    if (optional) {
+        move(optional, label);
+        addLegacyClass(optional, 'sb-connections-key-optional');
+    }
+    addLegacyClass(heading, 'sb-connections-field-title');
+    addLegacyClass(heading, 'sb-legacy-search-hidden');
+}
+
+/** The setup actions under the Advanced switch, as button rows (AdwButtonRow) in the Connection group; Forget is destructive. */
+function presentCustomProviderActions(block, ctx) {
+    const actions = block.querySelector('#custom_provider_actions');
+    if (!actions) return;
+    ctx.addLegacyClass(actions, 'sb-connections-provider-actions');
+    const modified = actions.querySelector('#custom_provider_modified');
+    if (modified) {
+        ctx.addLegacyClass(modified, 'ds-row-subtitle');
+        ctx.addLegacyClass(modified, 'sb-connections-provider-modified');
+    }
+    for (const button of actions.querySelectorAll('#custom_provider_reset, #custom_provider_detach, #custom_provider_forget')) {
+        presentButtonRow(button, ctx);
+        if (button.id === 'custom_provider_forget') ctx.addLegacyClass(button, 'is-destructive');
+    }
+}
+
+/** A plain node that the card builds and removes with the panel. */
+function generatedNode(ctx, tagName, className) {
+    const node = document.createElement(tagName);
+    node.className = className;
+    ctx.generated.push(node);
+    return node;
+}
+
+/** The card's links, as rows that open a page: the title at the start and the external-link arrow at the end, as the About dialog's. */
+function presentProviderLink(link, ctx) {
+    ctx.snapshotAttributes(link);
+    // The keyboard layer named the old button as a button; the row is a link.
+    link.classList.remove('menu_button', 'menu_button_icon', 'margin0', 'interactable');
+    link.removeAttribute('role');
+    link.removeAttribute('tabindex');
+    ctx.addLegacyClass(link, 'ds-row');
+    ctx.addLegacyClass(link, 'ds-row--activatable');
+    ctx.addLegacyClass(link, 'sb-connections-provider-link');
+    const icon = link.querySelector(':scope > i');
+    if (icon) ctx.addLegacyClass(icon, 'sb-connections-empty');
+    const text = generatedNode(ctx, 'span', 'ds-row-text');
+    link.append(text);
+    const label = link.querySelector(':scope > span[data-i18n]');
+    if (label) {
+        ctx.moveNode(label, text);
+        ctx.addLegacyClass(label, 'ds-row-label');
+    }
+    const arrow = generatedNode(ctx, 'i', 'fa-solid fa-arrow-up-right-from-square ds-row__chevron');
+    arrow.setAttribute('aria-hidden', 'true');
+    link.append(arrow);
+}
+
+/**
+ * The card of a provider that an extension registers, as a preferences group: the provider's name is the group title and its
+ * note the description. The extension's name is a property row, Documentation and Support are link rows, and the slot for the
+ * extension's own controls closes the list. Every upstream node keeps its id, so openai.js still fills and hides them.
+ */
+function presentCustomProviderCard(block, ctx) {
+    const card = block.querySelector('#custom_provider_card');
+    const name = card?.querySelector('#custom_provider_name');
+    if (!card || !name) return;
+    const { moveNode, addLegacyClass } = ctx;
+    const links = card.querySelector('#custom_provider_documentation')?.parentElement;
+    const toolbar = name.parentElement;
+    const origin = card.querySelector('.custom_provider_origin');
+    const info = card.querySelector('#custom_provider_info');
+    const settings = card.querySelector('#custom_provider_extension_settings');
+
+    addLegacyClass(card, 'sb-editor-section');
+    addLegacyClass(card, 'sb-connections-provider-card');
+    const header = generatedNode(ctx, 'div', 'ds-pref-group-header');
+    const group = generatedNode(ctx, 'div', 'ds-pref-group');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-labelledby', name.id);
+    card.prepend(header, group);
+
+    moveNode(name, header);
+    addLegacyClass(name, 'ds-pref-group-heading');
+    if (info) {
+        moveNode(info, header);
+        addLegacyClass(info, 'ds-pref-group-subtitle');
+        group.setAttribute('aria-describedby', info.id);
+    }
+    if (origin) {
+        const owner = origin.querySelector('#custom_provider_owner');
+        const caption = origin.querySelector(':scope > span[data-i18n]');
+        addLegacyClass(origin, 'ds-row');
+        addLegacyClass(origin, 'ds-row-property');
+        const icon = origin.querySelector(':scope > i');
+        if (icon) addLegacyClass(icon, 'sb-connections-empty');
+        const text = generatedNode(ctx, 'span', 'ds-row-text');
+        origin.append(text);
+        if (caption) {
+            moveNode(caption, text);
+            addLegacyClass(caption, 'ds-row-subtitle');
+        }
+        if (owner) {
+            moveNode(owner, text);
+            for (const className of ['ds-row-label', 'ds-row-property__value', 'is-monospace']) addLegacyClass(owner, className);
+        }
+        moveNode(origin, group);
+    }
+    for (const link of links?.querySelectorAll(':scope > a') ?? []) {
+        presentProviderLink(link, ctx);
+        moveNode(link, group);
+    }
+    if (settings) {
+        moveNode(settings, group);
+        addLegacyClass(settings, 'sb-connections-provider-settings');
+    }
+    if (toolbar && toolbar !== card && !toolbar.textContent.trim()) addLegacyClass(toolbar, 'sb-connections-empty');
 }

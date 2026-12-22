@@ -321,6 +321,12 @@ describe('Horde model template', () => {
         }
     });
 
+    test('the worker line is escaped once, so it shows a value as the catalogue sent it', async () => {
+        const host = await render(hordeCase, { ...hordeCase.model, eta: '1 & <2>' });
+        expectInert(host);
+        expect(host.querySelector('small').textContent).toBe('ETA: 1 & <2>s, Speed: 3, Queue: 0, Workers: 1');
+    });
+
     test('falls back to the option text when a model is absent from the Horde catalogue', async () => {
         hordeFetchModels = [];
         await horde.getHordeModels(true);

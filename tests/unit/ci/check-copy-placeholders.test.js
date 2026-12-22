@@ -34,6 +34,8 @@ describe('check-copy-placeholders', () => {
             '.github/workflows/release-checks.yml',
             'assets-src/art/NOTICE.md',
             'AGENTS.md',
+            '.agents/skills/sb-ui-text/SKILL.md',
+            '.agents/sillytavern-skills/st-macros/SKILL.md',
             'docs/LESSONS.md',
             'docs/DESIGN.json',
         ]) {

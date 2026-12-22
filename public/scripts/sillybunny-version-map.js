@@ -11,7 +11,7 @@ export const SILLYBUNNY_TO_ST_MINOR_BY_MAJOR = {
         // so they intentionally clamp to 18 instead of claiming 1.19 compatibility.
     },
     2: {
-        0: 19,
+        0: 20,
     },
 };
 

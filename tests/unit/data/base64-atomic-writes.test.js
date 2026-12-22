@@ -16,6 +16,7 @@ await jest.unstable_mockModule('../../../src/endpoints/assets.js', () => ({
     validateAssetFileName: () => ({}),
 }));
 await jest.unstable_mockModule('../../../src/util.js', () => ({
+    clientRelativeUrl: () => '/files/memory.txt',
     clientRelativePath: () => '/files/memory.txt',
     getImageBuffers: jest.fn(),
     isPathUnderParent: jest.fn(),

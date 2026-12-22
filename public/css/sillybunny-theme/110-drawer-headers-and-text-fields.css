@@ -60,17 +60,6 @@ input.text_pole::placeholder {
     opacity: 1;
 }
 
-/* libadwaita entry focus: border and 1px inset in the accent focus-ring colour; the fill does not change. */
-.text_pole:focus,
-textarea.text_pole:focus,
-select.text_pole:focus,
-input.text_pole:focus {
-    border-color: var(--sb-entry-focus-border);
-    background-color: var(--sb-input-bg);
-    box-shadow: var(--sb-entry-focus-ring);
-    outline: none;
-}
-
 textarea.text_pole {
     min-height: 4.9rem;
     padding-block: 12px;
@@ -105,16 +94,25 @@ select:where(:not([multiple]):not([size]):not(.select2-hidden-accessible)) {
     border-radius: var(--sb-radius-button);
 }
 
+.text_pole:focus,
+textarea.text_pole:focus,
+select.text_pole:focus,
+input.text_pole:focus,
 select:where(:not([multiple]):not([size]):not(.select2-hidden-accessible)):focus {
-    border-color: var(--sb-entry-focus-border);
     background-color: var(--sb-input-bg);
-    box-shadow: var(--sb-entry-focus-ring);
-    outline: none;
 }
 
+/* Theme glows replace box-shadow, so an outline draws the second pixel just inside the focus border. */
+.text_pole:focus,
+textarea.text_pole:focus,
+select.text_pole:focus,
+input.text_pole:focus,
+select:where(:not([multiple]):not([size]):not(.select2-hidden-accessible)):focus,
 :is(textarea, input:not([type]), input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel']), select):focus:not([disabled]):not([readonly]) {
     border-color: var(--sb-entry-focus-border);
-    box-shadow: var(--sb-entry-focus-ring);
+    box-shadow: none;
+    outline: var(--sb-entry-focus-ring);
+    outline-offset: -2px;
 }
 
 :is(.text_pole, select)[aria-invalid='true'] {

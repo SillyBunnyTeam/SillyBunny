@@ -1,6 +1,6 @@
 # Testing: layout, art, Home and chat specs
 
-**Read this when you change:** `tests/e2e/home/home-layout.e2e.js`, `tests/e2e/chat/composer-bar-fold.e2e.js`, `tests/e2e/mobile/action-menu-viewport.e2e.js`, `tests/e2e/chat/chat-scroll-regressions.e2e.js`, `tests/e2e/chat/roleplay-drafts.e2e.js`, `tests/e2e/mobile/side-panel-adapters.e2e.js`, `tests/e2e/dialogs/avatar-viewer.e2e.js`, `tests/e2e/extensions/chat-style-expressions.e2e.js`, `tests/support/helpers/theme-message-contrast.js`, `tests/e2e/art/art-*.e2e.js`, `tests/e2e/art/home-hero-art.e2e.js`, `tests/e2e/home/managed-updates.e2e.js`, `tests/support/helpers/logo.js`, `tests/support/helpers/settled-read.js`.
+**Read this when you change:** `tests/e2e/home/home-layout.e2e.js`, `tests/e2e/chat/composer-bar-fold.e2e.js`, `tests/e2e/mobile/action-menu-viewport.e2e.js`, `tests/e2e/chat/chat-scroll-regressions.e2e.js`, `tests/e2e/chat/roleplay-drafts.e2e.js`, `tests/e2e/mobile/side-panel-adapters.e2e.js`, `tests/e2e/dialogs/avatar-viewer.e2e.js`, `tests/e2e/extensions/chat-style-expressions.e2e.js`, `tests/support/helpers/theme-message-contrast.js`, `tests/e2e/art/art-*.e2e.js`, `tests/e2e/art/home-hero-art.e2e.js`, `tests/e2e/home/managed-updates.e2e.js`, `tests/support/helpers/logo.js`, `tests/support/helpers/settled-read.js`, `tests/e2e/settings/sillybunny-settings-consistency.e2e.js`.
 
 ## A helper for a fit decision measures what the code measures
 
@@ -103,3 +103,9 @@
 - **Rule:** A spec that reloads the page and reads `#send_textarea` stops the page from writing the `*_userInput` key of `localStorage` and sets `autocomplete="off"` on the box before the reload (`startOnChat()` and `reopenChat()` in `roleplay-drafts.e2e.js`). Firefox restores the box's text anyway.
 - **Why:** Upstream's "Restore User Input" and the browser's own restore can refill the box with text that the test emptied or sent. The test then fails or passes for another cause.
 - **Guard:** none: a spec that skips it passes on most runs.
+
+## A `display: contents` wrapper in a layout walk
+
+- **Rule:** A helper that walks siblings and skips those without client rects counts a `display: contents` wrapper as on the page when a child is (`visible` in `readBackendCategorySpacing`).
+- **Why:** The wrapper has no box of its own, so the walk steps past the content it holds and measures a gap across it, or misses the boundary that it is.
+- **Guard:** partial: `tests/e2e/settings/sillybunny-settings-consistency.e2e.js` (`Backend categories keep … boundaries`); other walks have no check.

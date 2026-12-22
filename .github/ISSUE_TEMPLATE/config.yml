@@ -1,5 +1,6 @@
 blank_issues_enabled: false
 contact_links:
+  # SillyBunny: the links lead to SillyBunny's own Discussions, support guide, advisories and Discord, and send a problem that SillyTavern also has to SillyTavern.
   - name: Ask a Question
     url: https://github.com/SillyBunnyTeam/SillyBunny/discussions/new?category=q-a
     about: Ask how to use SillyBunny in our Discussions.

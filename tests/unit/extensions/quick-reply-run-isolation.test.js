@@ -53,6 +53,8 @@ await jest.unstable_mockModule('../../../public/lib.js', () => ({
     initLibraryShims: jest.fn(),
 }));
 
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (strings, ...values) => String.raw({ raw: strings }, ...values) }));
+
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: mockCharacters,
     chat: [],
@@ -65,11 +67,13 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     messageFormatting: jest.fn(text => text),
     name1: 'User',
     saveSettingsDebounced: mockSaveSettingsDebounced,
+    sendSystemMessage: jest.fn(),
     substituteParams: jest.fn(text => text),
     this_chid: 0,
 }));
 
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
+    callGenericPopup: jest.fn(),
     Popup: class FakePopup {},
     POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0 },
     POPUP_TYPE: { TEXT: 1, CONFIRM: 2 },
@@ -82,6 +86,8 @@ await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({
     escapeRegex: s => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
     flashHighlight: jest.fn(),
     getSortableDelay: () => 0,
+    escapeHtml: value => value,
+    includesIgnoreCaseAndAccents: (text, searchTerm) => String(text).toLowerCase().includes(String(searchTerm).toLowerCase()),
     showFontAwesomePicker: jest.fn(async () => null),
     uuidv4: () => '00000000-0000-4000-8000-000000000000',
 }));

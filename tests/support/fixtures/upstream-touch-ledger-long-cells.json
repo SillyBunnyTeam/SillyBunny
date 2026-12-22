@@ -80,11 +80,6 @@
         "words": 102
     },
     {
-        "heading": "`public/scripts/backgrounds.js`, `public/index.html`, the `/bg` command files and two stylesheets - Backgrounds gallery with folder sections",
-        "field": "Validation",
-        "words": 32
-    },
-    {
         "heading": "Frontend identity, localization, and static boot assets",
         "field": "Adapter shape",
         "words": 320

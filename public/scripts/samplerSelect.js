@@ -11,6 +11,7 @@ import { renderTemplateAsync } from './templates.js';
 import { Popup, POPUP_TYPE } from './popup.js';
 import { localforage } from '../lib.js';
 import { loadStoredSelectedSamplers } from './sampler-storage.js';
+import { t } from './i18n.js';
 
 const forcedOnColoring = 'color: #89db35;';
 const forcedOffColoring = 'color: #e84f62;';
@@ -388,8 +389,9 @@ export async function resetApiSelectedSamplers(tcApiType = '', silent = false) {
 
         console.debug('Text Completions: resetting selected samplers');
         delete selectedSamplers[tcApiType];
+        // SillyBunny: A failed save must not report a successful reset.
         const saved = await saveApiSelectedSamplers();
-        if (saved && !silent) toastr.success('Selected samplers cleared.');
+        if (saved && !silent) toastr.success(t`Selected samplers cleared.`);
     } catch (error) {
         console.log('Text Completions: unable to reset selected preset samplers', error);
     }

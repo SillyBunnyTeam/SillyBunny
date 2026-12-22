@@ -130,6 +130,7 @@ describe('upstream misc-dialog seam (user.js account actions)', () => {
         }));
         await jest.unstable_mockModule(pub('scripts/utils.js'), () => ({
             ensureImageFormatSupported: async f => f,
+            escapeHtml: value => value,
             getBase64Async: async () => '',
             humanFileSize: n => `${n} B`,
         }));

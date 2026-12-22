@@ -76,6 +76,10 @@ describe('selected sampler save guard', () => {
             POPUP_TYPE: { TEXT: 1 },
         }));
 
+        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
+            t: (strings, ...values) => String.raw({ raw: strings }, ...values),
+        }));
+
         await jest.unstable_mockModule('../../../public/lib.js', () => ({
             localforage: {
                 createInstance: jest.fn(() => mockTextGenObjectStore),

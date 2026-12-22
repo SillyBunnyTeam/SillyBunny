@@ -15,6 +15,7 @@ import { invalidateUserBearerSessions } from '../middleware/sessionAuth.js';
 // SillyBunny: purge conversation index previews when a user resets their account data folder.
 import { conversationIndex } from '../conversation-index.js';
 import { SETTINGS_FILE, USER_DIRECTORY_TEMPLATE } from '../constants.js';
+import { endAllUserSessions } from '../users.js';
 import { checkForNewContent, CONTENT_TYPES } from './content-manager.js';
 import { SECRETS_FILE } from './secrets.js';
 import { color, Cache, getConfigValue, ensureDirectory, normalizeZipEntryPath, recoverFileWritesInDirectorySync } from '../util.js';
@@ -871,6 +872,14 @@ router.post('/logout', async (request, response) => {
             return response.sendStatus(500);
         }
 
+        // Logging out ends the user's sessions on all devices.
+        /** @type {import('../users.js').User} */
+        const user = await storage.getItem(toKey(request.user.profile.handle));
+        if (user) {
+            endAllUserSessions(user);
+            await storage.setItem(toKey(user.handle), user);
+        }
+
         request.session.handle = null;
         request.session.csrfToken = null;
         request.session.version = null;
@@ -981,6 +990,7 @@ router.post('/change-password', async (request, response) => {
             }
         }
 
+        endAllUserSessions(user);
         if (request.body.newPassword) {
             const salt = getPasswordSalt();
             user.password = getPasswordHash(request.body.newPassword, salt);

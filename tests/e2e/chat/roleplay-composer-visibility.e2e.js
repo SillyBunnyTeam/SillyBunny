@@ -124,6 +124,10 @@ const stubModules = buildAutoStubMap(realJsFiles, new Map([
         }`,
         event_types: 'new Proxy({}, { get: (_t, prop) => String(prop) })',
     }],
+    // upstream's setOnlineStatus() first asks whether a Custom connection is changing; a stub that answers truthy would block every status change.
+    ['/scripts/openai.js', {
+        isCustomConnectionTransition: '() => false',
+    }],
     ['/scripts/power-user.js', {
         power_user: '{ auto_connect: false, auto_load_chat: false }',
     }],

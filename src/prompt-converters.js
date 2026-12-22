@@ -498,7 +498,9 @@ export function convertGooglePrompt(messages, model, useSysPrompt, names) {
     const toolNameMap = {};
 
     // https://ai.google.dev/gemini-api/docs/latest-model#prefilled-model-turn-validation
-    const noPrefillModel = /gemini-3\.[678]-flash|gemini-3\.5-flash-lite|gemini-4|gemini-nano-banana/.test(model); // SillyBunny: Gemini 4 and Nano Banana reject a trailing model turn
+    const isGemini4 = /^gemini-(?:4|helium)(?:-|$)/.test(model);
+    // SillyBunny: Nano Banana also rejects a trailing model turn.
+    const noPrefillModel = isGemini4 || /gemini-3\.[678]-flash|gemini-3\.5-flash-lite|gemini-nano-banana/.test(model);
 
     const contents = [];
     messages.forEach((message, index) => {
@@ -617,8 +619,22 @@ export function convertGooglePrompt(messages, model, useSysPrompt, names) {
         });
 
         // https://ai.google.dev/gemini-api/docs/gemini-3#migrating_from_other_models
-        // Inject stored thought signatures, or fall back to bypass magic for Gemini 3
-        if (/gemini-(?:3|4|nano-banana)/.test(model) || /gemini-2\.5/.test(model)) { // SillyBunny: Gemini 4 and Nano Banana validate thought signatures like Gemini 3
+        // Inject stored thought signatures, or fall back to bypass magic for Gemini 3 / Gemini 4
+        if (isGemini4) {
+            const skipSignatureMagic = 'skip_thought_signature_validator';
+            // SillyBunny: the signature setting is read at request time.
+            if (isThoughtSignaturesEnabled() && message.role === 'model' && message.signature) {
+                const signedPart = parts.findLast(part => typeof part.text === 'string');
+                if (signedPart) {
+                    signedPart.thoughtSignature = message.signature;
+                }
+            }
+            parts.forEach((part) => {
+                if (part.functionCall && !part.thoughtSignature) {
+                    part.thoughtSignature = skipSignatureMagic;
+                }
+            });
+        } else if (/gemini-(?:3|nano-banana)/.test(model) || /gemini-2\.5/.test(model)) {
             const skipSignatureMagic = 'skip_thought_signature_validator';
             // Signatures are only valid on model turns; stamping one on a user-role part
             // gets the request rejected with a 400 "Corrupted thought signature".
@@ -630,7 +646,7 @@ export function convertGooglePrompt(messages, model, useSysPrompt, names) {
             parts.forEach((part) => {
                 if (isThoughtSignaturesEnabled() && textSignature && part === lastTextPart) {
                     part.thoughtSignature = textSignature;
-                } else if (/gemini-(?:3|4|nano-banana)/.test(model)) { // SillyBunny: Gemini 4 and Nano Banana need the Gemini 3 bypass
+                } else if (/gemini-(?:3|nano-banana)/.test(model)) { // SillyBunny: Nano Banana needs the Gemini 3 bypass
                     // Gemini 3: Fall back to bypass magic for function calls (mandatory) and images
                     if (part.functionCall && !part.thoughtSignature) {
                         part.thoughtSignature = skipSignatureMagic;
@@ -647,22 +663,20 @@ export function convertGooglePrompt(messages, model, useSysPrompt, names) {
 
         // merge consecutive messages with the same role
         if (index > 0 && message.role === contents[contents.length - 1].role) {
-            const previousParts = contents[contents.length - 1].parts;
             parts.forEach((part) => {
-                const isPlainText = typeof part.text === 'string'
-                    && !part.inlineData && !part.functionCall && !part.functionResponse
-                    && !part.thoughtSignature && !part.mediaResolution;
-                if (isPlainText) {
-                    // Signed parts must stay byte-identical to what the model produced,
-                    // so plain text never folds into them and they never fold into text.
-                    const textPart = previousParts.find(p => typeof p.text === 'string' && !p.thoughtSignature);
-                    if (textPart) {
-                        textPart.text += '\n\n' + part.text;
+                const targetParts = contents[contents.length - 1].parts;
+                const isStructuredOrSigned = Boolean(part.inlineData || part.functionCall || part.functionResponse || part.thoughtSignature || part.mediaResolution);
+                if (isStructuredOrSigned) {
+                    targetParts.push(part);
+                } else if (part.text) {
+                    const lastPart = targetParts[targetParts.length - 1];
+                    const canMergeText = lastPart && typeof lastPart.text === 'string'
+                        && !(lastPart.inlineData || lastPart.functionCall || lastPart.functionResponse || lastPart.thoughtSignature || lastPart.mediaResolution);
+                    if (canMergeText) {
+                        lastPart.text += '\n\n' + part.text;
                     } else {
-                        previousParts.push(part);
+                        targetParts.push(part);
                     }
-                } else {
-                    previousParts.push(part);
                 }
             });
         } else {
@@ -1214,6 +1228,7 @@ export function calculateGoogleBudgetTokens(maxTokens, reasoningEffort, model) {
             case REASONING_EFFORT.high:
                 budgetTokens = Math.floor(maxTokens * 0.5);
                 break;
+            // SillyBunny: xhigh is SillyBunny's rung above high, and takes the full budget as max does.
             case REASONING_EFFORT.max:
             case REASONING_EFFORT.xhigh:
                 budgetTokens = maxTokens;
@@ -1225,26 +1240,28 @@ export function calculateGoogleBudgetTokens(maxTokens, reasoningEffort, model) {
         return budgetTokens;
     }
 
-    // SillyBunny divergence: Gemini 3 takes a thinking level rather than a token budget, and the
-    // picked rung is forwarded as-is for both Pro and Flash instead of being folded onto the
-    // shorter list each one documents, so a refusal is reported rather than hidden.
-    function getGemini3ThinkingLevel() {
+    function getGeminiThinkingLevel() {
+        // SillyBunny: None and Min are distinct settings. Gemini 3 and Nano Banana keep the selected upper rungs.
         if (!reasoningEffort || [REASONING_EFFORT.auto, REASONING_EFFORT.none].includes(reasoningEffort)) {
             return null;
         }
-        // These models have no minimal thinking level, so min falls back to their lowest level.
-        if (reasoningEffort === REASONING_EFFORT.min && /gemini-3\.[78]-flash|gemini-4/.test(model)) {
+        // https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash
+        const isHelium = /^gemini-helium(?:-|$)/.test(model);
+        const isGemini4 = /^gemini-4(?:-|$)/.test(model);
+        const supportsXHigh = isHelium || /^gemini-4-(?:hydrogen|neon)(?:-|$)/.test(model);
+        const noMinimalThinking = isGemini4 || /gemini-3\.[78]-flash/.test(model);
+        if (noMinimalThinking && toWireReasoningEffort(reasoningEffort) === REASONING_EFFORT.minimal) {
             return REASONING_EFFORT.low;
         }
-        // SillyBunny: Gemini 4 documents no thinking level above high, so the rungs above it send high.
-        if ([REASONING_EFFORT.xhigh, REASONING_EFFORT.max].includes(reasoningEffort) && /gemini-4/.test(model)) {
-            return REASONING_EFFORT.high;
+        if ((isGemini4 || isHelium) && [REASONING_EFFORT.xhigh, REASONING_EFFORT.max].includes(reasoningEffort)) {
+            return supportsXHigh ? REASONING_EFFORT.xhigh : REASONING_EFFORT.high;
         }
         return toWireReasoningEffort(reasoningEffort);
     }
 
-    if (/gemini-3[.\d]*-(?:pro|flash)|gemini-4|gemini-nano-banana/.test(model)) { // SillyBunny: Gemini 4 and Nano Banana take thinking levels
-        return getGemini3ThinkingLevel();
+    // SillyBunny: Gemini 3 Pro and Nano Banana use the same effort vocabulary as Flash.
+    if (/^gemini-(?:4|helium)(?:-|$)/.test(model) || /gemini-3[.\d]*-(?:pro|flash)|gemini-nano-banana/.test(model)) {
+        return getGeminiThinkingLevel();
     }
 
     if (/flash-lite/.test(model)) {

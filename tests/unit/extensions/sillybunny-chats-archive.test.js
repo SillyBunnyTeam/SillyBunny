@@ -55,6 +55,7 @@ jest.unstable_mockModule('../../../src/util.js', () => ({
     isPathUnderParent: () => true,
     isValidUrl: () => true,
     recoverFileWriteSync: () => {},
+    resolveFileInDirectory: () => null,
     tryParse: value => JSON.parse(value),
     tryWriteFileSync: () => {},
 }));
