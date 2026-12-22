@@ -44,15 +44,6 @@
     box-shadow: var(--sb-focus-ring-inset);
 }
 
-@media (hover: hover) {
-    .sb-accent-preset:hover {
-        transform: none;
-        border-color: transparent;
-        background: var(--sb-flat-hover-bg);
-        box-shadow: none;
-    }
-}
-
 .sb-accent-preset[data-accent='blue'] {
     --sb-accent-swatch: #3584e4;
 }
