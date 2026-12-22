@@ -289,6 +289,13 @@
     background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 25%, transparent);
 }
 
+/* A comparison keeps the start of both texts on screen, so each box scrolls on its own. */
+.ica--prompt-preview--compare pre {
+    max-height: min(40vh, 320px);
+    max-height: min(40dvh, 320px);
+    overflow-y: auto;
+}
+
 .ica--editor-row {
     display: flex;
     flex-direction: column;
