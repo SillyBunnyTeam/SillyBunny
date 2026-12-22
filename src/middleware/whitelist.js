@@ -4,8 +4,9 @@ import process from 'node:process';
 import dns from 'node:dns';
 import isDocker from 'is-docker';
 
-import { compileIpPatterns, filterValidIpPatterns, getForwardedIps, getIpFromRequest, isIpInPatterns } from '../express-common.js';
+import { compileIpPatterns, filterValidIpPatterns, getClaimedForwardedIp, getIpFromRequest, ipMatchesAny } from '../express-common.js';
 import { color, getConfigValue, safeReadFileSync } from '../util.js';
+import { DOCKER_HOSTNAMES } from '../docker-networks.js';
 
 // SillyBunny: escape untrusted IP/header details directly so the 403 page does not eagerly load Handlebars.
 const HTML_ESCAPE_MAP = Object.freeze({
@@ -58,9 +59,7 @@ async function resolveDockerHosts() {
         return;
     }
 
-    const whitelistHosts = ['host.docker.internal', 'gateway.docker.internal'];
-
-    for (const entry of whitelistHosts) {
+    for (const entry of DOCKER_HOSTNAMES) {
         try {
             const result = await dns.promises.lookup(entry);
             console.info(`Resolved whitelist hostname ${color.green(entry)} to IPv${result.family} address ${color.green(result.address)}`);
@@ -81,17 +80,6 @@ function addDockerHostsToWhitelist() {
 }
 
 /**
- * Checks if an IP address matches any entry in the whitelist.
- * @param {string[]} whitelistEntries - The list of whitelisted IPs/CIDRs
- * @param {string} ip - The IP address to check
- * @returns {boolean} True if the IP matches any whitelist entry
- */
-function isIPInWhitelist(whitelistEntries, ip) {
-    // SillyBunny: a value that is not an IP address is unlisted instead of an error.
-    return isIpInPatterns(ip, whitelistEntries);
-}
-
-/**
  * Returns a middleware function that checks if the client IP is in the whitelist.
  * @returns {Promise<import('express').RequestHandler>} Promise that resolves to the middleware function
  */
@@ -109,13 +97,11 @@ export default async function getWhitelistMiddleware() {
     return function (req, res, next) {
         const clientIp = getIpFromRequest(req);
         // SillyBunny: every forwarded client address must be listed, because the server cannot tell which forwarded header its proxy set.
-        const forwardedIps = enableForwardedWhitelist ? getForwardedIps(req, whitelist) : [];
-        const unlistedForwardedIp = forwardedIps.find(ip => !isIPInWhitelist(whitelist, ip));
-        const forwardedIp = unlistedForwardedIp ?? forwardedIps[0];
+        const forwardedIp = enableForwardedWhitelist ? getClaimedForwardedIp(req, ip => !ipMatchesAny(ip, whitelist)) : undefined;
         const userAgent = req.headers['user-agent'];
 
-        if (!isIPInWhitelist(whitelist, clientIp)
-            || unlistedForwardedIp !== undefined
+        if (!ipMatchesAny(clientIp, whitelist)
+            || forwardedIp !== undefined
         ) {
             // Log the connection attempt with real IP address
             const ipDetails = forwardedIp

@@ -115,3 +115,9 @@
 - **Rule:** Code that sets the open state of an extension's drawer from the extension's saved state skips a drawer with `data-sb-detail-opened="true"`. The Extensions page opens such a drawer as the body of its subpage and hides its header.
 - **Why:** The saved state shuts the drawer on the next settings event, and nothing on the page can open it again.
 - **Guard:** partial: `tests/unit/extensions/bpt-bootstrap-observer.test.js` (Bunny Preset Tools only; another extension that keeps a state of its own is not covered).
+
+## A heading over a run of extension settings
+
+- **Rule:** An adapter turns a heading and its description in an extension card into a `createPrefGroup()` section that holds the rows under them. `boxCardBody()` keeps such a section as a group of its own, and the heading pass skips a heading in `.ds-pref-group-header`.
+- **Why:** Left as children of the card, the heading and description are boxed with the rows, as two rows of the list.
+- **Guard:** `tests/e2e/extensions/extension-settings-rows.e2e.js` (Image Generation's two headed groups), `tests/unit/extensions/extension-rest-adapters.test.js`

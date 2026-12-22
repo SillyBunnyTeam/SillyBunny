@@ -370,19 +370,21 @@ describe('Claude 5 backend request handling', () => {
         expect(body.top_k).toBeUndefined();
     });
 
+    // D6: the Custom include body is applied last, so the user's thinking object reaches the provider as written.
+    const legacyEnabled = { type: 'enabled', budget_tokens: 1024 };
     test.each([
-        { label: 'canonical Fable 5.1 ID', model: 'claude-fable-5-1', customExcludeBody: undefined, expectedThinking: { type: 'adaptive' } },
-        { label: 'OpenRouter-style Fable 5.1 ID', model: 'anthropic/claude-fable-5.1', customExcludeBody: undefined, expectedThinking: { type: 'adaptive' } },
-        { label: 'canonical Opus 5.5 ID', model: 'claude-opus-5-5', customExcludeBody: undefined, expectedThinking: { type: 'adaptive' } },
+        { label: 'canonical Fable 5.1 ID', model: 'claude-fable-5-1', customExcludeBody: undefined, expectedThinking: legacyEnabled },
+        { label: 'OpenRouter-style Fable 5.1 ID', model: 'anthropic/claude-fable-5.1', customExcludeBody: undefined, expectedThinking: legacyEnabled },
+        { label: 'canonical Opus 5.5 ID', model: 'claude-opus-5-5', customExcludeBody: undefined, expectedThinking: legacyEnabled },
         { label: 'explicit thinking exclusion', model: 'claude-fable-5-1', customExcludeBody: 'thinking', expectedThinking: undefined },
         { label: 'Opus 5.5 thinking exclusion', model: 'claude-opus-5-5', customExcludeBody: 'thinking', expectedThinking: undefined },
         { label: 'Opus 5.5 adaptive display', model: 'claude-opus-5-5', customIncludeBody: 'thinking:\n  type: adaptive\n  display: summarized', expectedThinking: { type: 'adaptive', display: 'summarized' } },
-        { label: 'Opus 5.5 adaptive display with legacy budget', model: 'claude-opus-5-5', customIncludeBody: 'thinking:\n  type: adaptive\n  display: summarized\n  budget_tokens: 1024', expectedThinking: { type: 'adaptive', display: 'summarized' } },
-        { label: 'Sonnet 5.5 legacy enabled', model: 'claude-sonnet-5-5', customIncludeBody: 'thinking:\n  type: enabled\n  budget_tokens: 1024', expectedThinking: { type: 'adaptive' } },
-        { label: 'Sonnet 5.5 between_tools preserved', model: 'claude-sonnet-5-5', customIncludeBody: 'thinking:\n  type: between_tools\n  budget_tokens: 1024', expectedThinking: { type: 'between_tools' } },
-        { label: 'Haiku 5.5 legacy enabled converted to adaptive', model: 'claude-haiku-5-5', customIncludeBody: 'thinking:\n  type: enabled\n  budget_tokens: 1024', expectedThinking: { type: 'adaptive' } },
+        { label: 'Opus 5.5 adaptive display with legacy budget', model: 'claude-opus-5-5', customIncludeBody: 'thinking:\n  type: adaptive\n  display: summarized\n  budget_tokens: 1024', expectedThinking: { type: 'adaptive', display: 'summarized', budget_tokens: 1024 } },
+        { label: 'Sonnet 5.5 legacy enabled', model: 'claude-sonnet-5-5', customIncludeBody: 'thinking:\n  type: enabled\n  budget_tokens: 1024', expectedThinking: legacyEnabled },
+        { label: 'Sonnet 5.5 between_tools', model: 'claude-sonnet-5-5', customIncludeBody: 'thinking:\n  type: between_tools\n  budget_tokens: 1024', expectedThinking: { type: 'between_tools', budget_tokens: 1024 } },
+        { label: 'Haiku 5.5 legacy enabled', model: 'claude-haiku-5-5', customIncludeBody: 'thinking:\n  type: enabled\n  budget_tokens: 1024', expectedThinking: legacyEnabled },
         { label: 'Haiku 5.5 disabled preserved', model: 'claude-haiku-5-5', customIncludeBody: 'thinking:\n  type: disabled', expectedThinking: { type: 'disabled' } },
-    ])('Custom Claude adaptive-thinking exception with $label handles thinking correctly', async ({ model, customIncludeBody = 'thinking:\n  type: enabled\n  budget_tokens: 1024', customExcludeBody, expectedThinking }) => {
+    ])('Custom Claude include body with $label sends the thinking object as written', async ({ model, customIncludeBody = 'thinking:\n  type: enabled\n  budget_tokens: 1024', customExcludeBody, expectedThinking }) => {
         const getBody = captureClaudePayload();
         const res = await makeRequest({
             chat_completion_source: CHAT_COMPLETION_SOURCES.CUSTOM,

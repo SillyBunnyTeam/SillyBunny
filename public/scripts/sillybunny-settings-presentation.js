@@ -1219,7 +1219,8 @@ export function normalizeSettingsPresentation(scope, options = {}) {
         // A heading inside a two-line header is that header's own title. It is reached again on
         // later runs and through the section's header either way, and treating it as a section of
         // its own would wrap the header in a second header.
-        if (heading.parentElement?.closest(SB_MODERN_HEADER_SELECTOR) !== null) {
+        // The same holds for the header of a group that `createPrefGroup()` built.
+        if (heading.parentElement?.closest(`${SB_MODERN_HEADER_SELECTOR}, .ds-pref-group-header`) !== null) {
             continue;
         }
 
@@ -1407,6 +1408,7 @@ function boxCardBody(body) {
         return 0;
     }
 
+    const isHidden = child => child.hidden || child.style?.display === 'none' || child.getBoundingClientRect().height === 0;
     const groups = [];
     let current = [];
     for (const child of body.children) {
@@ -1417,7 +1419,7 @@ function boxCardBody(body) {
             current = [];
             continue;
         }
-        if (child.hidden || child.style?.display === 'none' || child.getBoundingClientRect().height === 0) {
+        if (isHidden(child)) {
             // A hidden branch beside a shown one is usually the rest of a tab set: Extensions and the
             // OpenAI presets both draw their panels as siblings and reveal one at a time. Skipping
             // those would leave the panel a user switches to outside the pill that holds the one they
@@ -1430,8 +1432,9 @@ function boxCardBody(body) {
             continue;
         }
         // A row that `normalizeSettingsPresentation` already pilled is a group of its own, and wrapping it again would put
-        // a pill inside a pill. Splitting here also keeps the rows around it in their own pill.
-        if (child.classList.contains(SB_PILL_SELECTOR.slice(1))) {
+        // a pill inside a pill; so is a titled group that an adapter built (`createPrefGroup()`). Splitting here also keeps the
+        // rows around it in their own pill.
+        if (child.classList.contains(SB_PILL_SELECTOR.slice(1)) || (child.matches('.sb-editor-section') && child.querySelector(`:scope > ${SB_PILL_SELECTOR}`))) {
             if (current.length > 0) {
                 groups.push(current);
             }
@@ -1449,12 +1452,34 @@ function boxCardBody(body) {
         boxed += boxRows(body, group);
     }
 
-    // The extension's rules sat between rows that are now pills of their own, and a pill boundary
-    // already reads as a break. Left in place they would draw a second line in the same gap.
+    // The extension's rules sat between rows that are now pills of their own, and a pill boundary already reads as a
+    // break, so a rule left in place would draw a second line in the same gap. Where a rule divided two pills, the
+    // second pill takes the gap between groups instead.
+    const rules = body.querySelectorAll(':scope > hr');
     if (boxed > 0) {
-        for (const rule of body.querySelectorAll(':scope > hr')) {
+        for (const rule of rules) {
             rule.hidden = true;
         }
+    }
+
+    function visibleSibling(rule, direction) {
+        let sibling = rule[direction];
+        while (sibling && (sibling.matches('hr, script, style') || isHidden(sibling))) {
+            sibling = sibling[direction];
+        }
+        return sibling;
+    }
+
+    const afterRule = new Set();
+    for (const rule of rules) {
+        const previous = visibleSibling(rule, 'previousElementSibling');
+        const next = visibleSibling(rule, 'nextElementSibling');
+        if (previous?.matches(SB_PILL_SELECTOR) && next?.matches(SB_PILL_SELECTOR)) {
+            afterRule.add(next);
+        }
+    }
+    for (const group of afterRule) {
+        group.dataset.sbGroupGap = '';
     }
 
     return boxed;
@@ -1974,6 +1999,9 @@ export function normalizeExtensionSettings(scope) {
 
     adoptWrappedButtonRows(scope);
     adoptLooseButtonRows(scope);
+    // The row pass bound the counters of the slider rows it found; the slider rows built above have theirs bound here, as the
+    // observer drops the records of this pass and no second pass follows.
+    if (report.sliders > 0) bindCustomizeSliderCounters(scope);
 
     return report;
 }

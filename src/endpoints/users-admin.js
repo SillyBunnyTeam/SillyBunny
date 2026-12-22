@@ -16,6 +16,7 @@ import {
     getUserDirectories,
     ensurePublicDirectoriesExist,
     isUserRootInsideDataRoot,
+    endAllUserSessions,
 } from '../users.js';
 import { DEFAULT_USER } from '../constants.js';
 // SillyBunny: revoke Bearer sessions when an admin disables or deletes an account.
@@ -98,6 +99,7 @@ router.post('/disable', requireAdminMiddleware, async (request, response) => {
         }
 
         user.enabled = false;
+        endAllUserSessions(user);
         await storage.setItem(toKey(request.body.handle), user);
         // SillyBunny: cut off the Bearer sessions of the disabled user at once.
         invalidateUserBearerSessions(user.handle);

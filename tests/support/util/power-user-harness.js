@@ -366,6 +366,7 @@ export async function importPowerUserModule({
         getFileText: jest.fn(async () => '{}'),
         getSanitizedFilename: jest.fn(name => String(name ?? '')),
         getStringHash: jest.fn(value => String(value ?? '')),
+        isFalseBoolean: value => value === false || String(value).toLowerCase() === 'false',
         isTrueBoolean: value => value === true || String(value).toLowerCase() === 'true',
         onlyUnique: (value, index, self) => self.indexOf(value) === index,
         parseJsonFile: jest.fn(async () => ({})),

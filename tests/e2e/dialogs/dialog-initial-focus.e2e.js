@@ -19,7 +19,7 @@ const IDS = [
     'dialog.window.admin-panel',
     'dialog.window.extensions-manager',
     'dialog.window.settings-snapshots',
-    'dialog.dialog.tts-voices',
+    'dialog.window.tts-voices',
     'dialog.dialog.account-info',
     'dialog.dialog.persona-selection',
     'dialog.alert.delete-media',

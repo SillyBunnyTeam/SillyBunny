@@ -262,8 +262,8 @@ describe('the edits outside the live API', () => {
         return getProfileEditsOutsideLiveApi(saved, next, { ccCommands, tcCommands, allowEmpty, resolveServiceTier });
     }
 
-    test('the commands that depend on the live API are exactly these seven', () => {
-        expect([...LIVE_API_COMMANDS].sort()).toEqual(['api', 'api-url', 'custom-endpoint-profile', 'model', 'preset', 'secret-id', 'service-tier']);
+    test('the commands that depend on the live API are exactly these ten', () => {
+        expect([...LIVE_API_COMMANDS].sort()).toEqual(['additional-parameters', 'api', 'api-url', 'custom-connection', 'custom-endpoint-profile', 'model', 'openrouter-providers', 'preset', 'secret-id', 'service-tier']);
     });
 
     test('a record equal to its read has no edit', () => {

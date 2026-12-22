@@ -1149,6 +1149,7 @@ describe('SmoothEventSourceStream, Incremental Block Streaming, and Closed Reaso
             const DOMPurify = createDOMPurify(domWindow);
 
             const chatsContext = vm.createContext({
+                URL,
                 css: { parse: cssParseSpy, stringify: stringifyCss },
                 removeUnscopableCss,
                 isExternalMediaAllowed: jest.fn(() => externalMediaAllowed),
@@ -1176,6 +1177,10 @@ describe('SmoothEventSourceStream, Incremental Block Streaming, and Closed Reaso
                 'EXTERNAL_MEDIA_TAG_NAMES',
                 'sanitizeSimpleSelector',
                 'sanitizeSelector',
+                'isExternalUrl',
+                'unescapeCss',
+                'getCssStrings',
+                'hasExternalCssReference',
                 'encodeStyleTags',
                 'decodeStyleTags',
                 'addDOMPurifyHooks',

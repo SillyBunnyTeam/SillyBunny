@@ -5,6 +5,11 @@
             "Invalid return type '${0}', defaulting to 'reasoning'.": [
                 "${0}"
             ]
+        },
+        "es-es.json": {
+            "Unlinked existing persona${0}: ${1}": [
+                "${0}"
+            ]
         }
     },
     "dataI18n": {

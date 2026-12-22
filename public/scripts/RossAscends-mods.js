@@ -1088,7 +1088,7 @@ export function initRossMods() {
                 $('#chat').animate({
                     scrollTop: contextLine.offset().top - $('#chat').offset().top + $('#chat').scrollTop(),
                 }, 300);
-            } else { toastr.warning('Context line not found, send a message first!'); }
+            } else { toastr.warning(t`Context line not found, send a message first!`); }
             return;
         }
         //ctrl+shift+down to scroll to bottom of chat
