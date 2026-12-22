@@ -4519,6 +4519,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | Built-in extensions and API compatibility integrator. |
 
+### `public/index.html` - Claude Opus 4.1 picker options
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#model_claude_select` options `claude-opus-4-1` and `claude-opus-4-1-20250805`] |
+| Area | Connections: the Claude model picker. |
+| Divergence reason | SillyTavern 1.20 dropped the Claude Opus 4.1 options. The picker turns a saved model that it does not list into the default when settings load, and the next save stores that, so a saved Opus 4.1 choice would become Claude Sonnet 5.5. |
+| Target seam | none: permanent hook (static options of upstream markup). |
+| Adapter shape | Two `<option>` lines at the end of the Versions optgroup of `#model_claude_select`, under a `SillyBunny:` comment. |
+| Protecting tests | `tests/e2e/connections/claude-saved-model.e2e.js` (both ids stay after a load). |
+| Validation | 2026-12-22: tests lint; Claude saved model spec; `npm run check:frontend-budgets`. |
+| Rollback path | Remove the two options and their comment. A saved Opus 4.1 choice then becomes the default Claude model at the next load. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Owner | API compatibility integrator. |
+
 ### `package.json` - security dependency floors and top-level Zod v4 override
 
 | Field | Value |
