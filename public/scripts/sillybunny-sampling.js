@@ -423,8 +423,6 @@ function makeSamplerExpander(card) {
     const entry = wireRows.get(card);
     if (!slider || !text || !label || (!help && !entry)) return;
 
-    const control = slider.querySelector('input[type="range"][id]');
-    const key = control?.id || card.dataset.sbSamplerId || 'sampler';
     const toggle = element('button', 'ds-row-expander__toggle');
     toggle.type = 'button';
     text.replaceWith(toggle);
@@ -450,11 +448,7 @@ function makeSamplerExpander(card) {
         content.append(entry.row);
     }
     card.append(content);
-    if (entry) {
-        const sliderLabelId = label.id || (label.id = `sb-sampler-${key}-label`);
-        entry.toggle.group.setAttribute('aria-labelledby', `${sliderLabelId} ${entry.row.querySelector('.ds-row-label')?.id ?? ''}`.trim());
-    }
-    const expander = adoptExpanderRow(card);
+    adoptExpanderRow(card);
     if (entry) {
         const subtitle = element('small', 'ds-row-subtitle');
         text.append(subtitle);
@@ -465,7 +459,6 @@ function makeSamplerExpander(card) {
             });
             subtitle.hidden = !subtitle.textContent;
         };
-        entry.expander = expander;
         const view = entry.wire.read();
         entry.updateSubtitle(view, view.reason === 'capability-forbidden');
     }
