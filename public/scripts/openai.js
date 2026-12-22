@@ -9300,6 +9300,18 @@ export function syncCustomEndpointPresetSelectionBySecretId(secretId) {
     return true;
 }
 
+/**
+ * SillyBunny: a profile rollback selects the endpoint profile of the restored tuple again. The endpoint setter would rotate or
+ * write its key and reconnect while the rollback still restores the rest.
+ * @param {object|null} preset Endpoint profile that was selected before the profile applied
+ */
+export function restoreCustomEndpointPresetSelection(preset) {
+    selected_custom_endpoint_preset = preset;
+    $('#custom_endpoint_preset').val(preset?.name || 'None');
+    $('#custom_endpoint_preset_name').val(preset && preset.name !== 'None' ? preset.name : '');
+    updateCustomEndpointKeyInput(preset, preset?.key ?? '');
+}
+
 /** SillyBunny: endpoint setters also rotate keys and replace live fields, which are already resolved in a snapshot. */
 export function syncCustomEndpointPresetSelectionForSnapshot(name, snapshot) {
     const endpoint = custom_endpoint_presets.find(item => item.name === name && item.url === snapshot.settings.custom_url);

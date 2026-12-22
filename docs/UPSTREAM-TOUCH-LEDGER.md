@@ -4489,6 +4489,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Built-in extensions and UI overhaul integrator. |
 
+### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/openai.js` - active key and endpoint profile in a profile rollback
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`rollback` in `applyConnectionProfile()`, from a first-use import; `noteKeyCommand()` in the command loop; `restorePrevious()`; abort toast in the `catch`]; `public/scripts/openai.js` [`restoreCustomEndpointPresetSelection()`] |
+| Area | Connection profile rollback after a failed or overtaken apply. |
+| Divergence reason | Upstream's rollback restores the Chat Completion settings fields and the API only. Profile commands also change the server's active key, the selected Custom endpoint profile and Text Completion server URLs, so the restored URL went out with the profile's key. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-connection-rollback.js` (`captureProfileConnection()`). |
+| Adapter shape | `applyConnectionProfile()` captures the connection before its commands and notes each `secret-id` and `custom-endpoint-profile` command. `restorePrevious()` restores the keys inside `beginCustomConnectionTransition()` before `/api`, the endpoint profile after the fields, and calls `connectChatCompletion()` once after an ordinary Chat Completion apply that switched no API. When a key stays changed, the transition covers the whole rollback, `clearUnpinnedUrls()` empties the URL of each source that sends that key without its ID, the status check is cancelled, and an overtaken apply shows the error toast. `restoreCustomEndpointPresetSelection()` selects without a key rotation, key write or reconnect. |
+| Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (Custom, KoboldCpp and Text Completion rollbacks, held rotation, failed restore, Update); `tests/unit/connections/connection-profile-connection-rollback.test.js`; `tests/unit/connections/connection-manager-profile-races.test.js` (rollback order, overtaken apply). |
+| Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts; key pair spec. |
+| Rollback path | Remove the `rollback` capture and the `noteKeyCommand()` hook, restore upstream's `restorePrevious()` and `catch`, and delete `restoreCustomEndpointPresetSelection()`, the module and its tests. A rolled-back apply then sends the profile's key to the restored URL again. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Owner | Built-in extensions and API compatibility integrator. |
+
 ### `package.json` - security dependency floors and top-level Zod v4 override
 
 | Field | Value |
