@@ -54,7 +54,11 @@ test.describe('Message edit source', () => {
         });
         // These tests change power-user settings and install a global regex script.
         // Keep those from being persisted, so they cannot leak into other specs or a real profile.
-        await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok' } }));
+        // SillyBunny: saveSettings() requires a newer version token even when the write is discarded.
+        await page.route('**/api/settings/save', route => {
+            const { _version = 0 } = route.request().postDataJSON();
+            return route.fulfill({ json: { result: 'ok', version: _version + 1 } });
+        });
         await testSetup.awaitST({ page });
     });
 

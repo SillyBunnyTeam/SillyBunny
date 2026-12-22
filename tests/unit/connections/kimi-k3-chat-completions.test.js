@@ -142,7 +142,7 @@ describe('Kimi K3 chat completion requests', () => {
         expectFixedParametersOmitted();
     });
 
-    test('marks the final assistant message supplied by Custom YAML', async () => {
+    test('sends the final assistant message of Custom YAML as written, without the partial mark', async () => {
         const response = await makeRequest(CHAT_COMPLETION_SOURCES.CUSTOM, {
             custom_include_body: [
                 'messages:',

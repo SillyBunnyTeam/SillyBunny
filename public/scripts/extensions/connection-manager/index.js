@@ -18,7 +18,8 @@ import { SlashCommandScope } from '../../slash-commands/SlashCommandScope.js';
 import { cancelDebounce, collapseSpaces, escapeHtml, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { getSecretLabelById } from '../../secrets.js';
-import { beginDeferUnboundPresetContextCap, chat_completion_sources, endDeferUnboundPresetContextCap, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionForSnapshot, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
+import { beginDeferUnboundPresetContextCap, chat_completion_sources, custom_endpoint_presets, endDeferUnboundPresetContextCap, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionForSnapshot, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
+import { resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js'; // SillyBunny: an old Custom profile takes its endpoint profile's URL and key.
 import { performFuzzySearch } from '/scripts/power-user.js';
 import { StreamingDisplay } from '/scripts/streaming-display.js';
 import { ConnectionManagerRequestService, getProfileServiceTier } from '../shared.js';
@@ -237,7 +238,7 @@ class ConnectionManagerSpinner {
 /**
  * Waits for a profile command, or rejects as soon as a newer apply aborts this one.
  * SillyBunny: the selection queue runs one apply at a time, so a superseded apply that kept waiting on a command that
- * never settles would hold every later switch. The abandoned command keeps running, as it did before the queue.
+ * never settles would hold every later switch. The abandoned command keeps running.
  * @template T
  * @param {T|Promise<T>} promise Command result; /proxy, /service-tier and /model can return a plain value
  * @param {AbortSignal} signal Abort signal of the apply
@@ -1050,17 +1051,23 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
     const connectionFields = Object.values(settingsToUpdate).filter(([, , , connection]) => connection).map(([, field]) => field);
     const previous = { ...Object.fromEntries(connectionFields.map(field => [field, structuredClone(oai_settings[field])])), custom_provider_state: structuredClone(oai_settings.custom_provider_state) };
     const previousMainApi = main_api;
+    // SillyBunny: a rollback restores the active key and the endpoint profile with the URL. The module loads on the first apply,
+    // because the start-up module set does not grow without the maintainer.
+    const rollback = (await import('./profile-connection-rollback.js')).captureProfileConnection();
     const previousProviderId = previous.custom_provider_state?.active?.provider?.id ?? null;
     const previousApi = await SlashCommandParser.commands.api.callback(getNamedArguments(), '');
     if (!isCurrent()) throw new Error(PROFILE_APPLICATION_ABORTED);
     const preset = getPresetManager('openai')?.getCompletionPresetByName(profile.preset) ?? {};
-    const changesLegacyRoot = profile['api-url'] !== undefined && profile['api-url'] !== oai_settings.custom_url || oai_settings.bind_preset_to_connection && CUSTOM_CONNECTION_FIELDS.some(field => field !== 'custom_model' && preset[field] !== undefined && preset[field] !== oai_settings[field]);
-    const legacy = snapshot === undefined && (profile.api === 'custom' || !profile.api && oai_settings.chat_completion_source === 'custom' && changesLegacyRoot) ? resolveLegacyCustomConnection(oai_settings, profile, preset) : undefined;
+    // SillyBunny: a profile from before Custom providers can name its endpoint profile instead of recording a URL.
+    const { profile: legacyProfile, unbound } = resolveNamedCustomEndpointProfile(profile, custom_endpoint_presets);
+    const changesLegacyRoot = legacyProfile['api-url'] !== undefined && legacyProfile['api-url'] !== oai_settings.custom_url || oai_settings.bind_preset_to_connection && CUSTOM_CONNECTION_FIELDS.some(field => field !== 'custom_model' && preset[field] !== undefined && preset[field] !== oai_settings[field]);
+    const legacy = snapshot === undefined && (profile.api === 'custom' || !profile.api && oai_settings.chat_completion_source === 'custom' && changesLegacyRoot) ? resolveLegacyCustomConnection(oai_settings, legacyProfile, preset) : undefined;
+    if (legacy && unbound) legacy.credential = { mode: 'unbound' };
     // SillyBunny: mixed-mode restores use only the legacy profile's included YAML, never the active provider's.
     if (legacy) {
         for (const field of ['custom_include_headers', 'custom_include_body', 'custom_exclude_body']) {
             const id = field.replaceAll('_', '-');
-            if (!profile.exclude?.includes(id) && typeof profile[id] === 'string') legacy.settings[field] = profile[id];
+            if (!legacyProfile.exclude?.includes(id) && typeof legacyProfile[id] === 'string') legacy.settings[field] = legacyProfile[id];
         }
     }
     const resolvedCustomConnection = snapshot ?? legacy;
@@ -1096,16 +1103,42 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
         spinner.abortController.signal.addEventListener('abort', onProfileAbort, { once: true });
     }
 
+    // SillyBunny: the keys come back first, inside a transition, so that no Chat Completion check pairs a restored key with the
+    // profile's URL. When a key stays changed, the transition also covers the rest of the rollback, the URL of a source that would
+    // send that key goes empty, the connection ends off, and the function returns false.
     const restorePrevious = async () => {
-        await SlashCommandParser.commands.api.callback(getNamedArguments(), previousApi);
-        Object.assign(oai_settings, previous);
-        if (previous.custom_provider_state === undefined) delete oai_settings.custom_provider_state;
-        for (const [selector, field, checkbox, connection] of Object.values(settingsToUpdate)) {
-            if (!connection) continue;
-            if (checkbox) $(selector).prop('checked', oai_settings[field]);
-            else $(selector).val(oai_settings[field]);
+        const apiBefore = main_api;
+        const sourceBefore = oai_settings.chat_completion_source;
+        const switching = previousApi !== await SlashCommandParser.commands.api.callback(getNamedArguments(), '');
+        const releaseRollback = beginCustomConnectionTransition();
+        let restored = false;
+        try {
+            restored = await rollback.restoreKeys();
+            if (restored) releaseRollback();
+            await SlashCommandParser.commands.api.callback(getNamedArguments(), previousApi);
+            Object.assign(oai_settings, previous);
+            if (previous.custom_provider_state === undefined) delete oai_settings.custom_provider_state;
+            for (const [selector, field, checkbox, connection] of Object.values(settingsToUpdate)) {
+                if (!connection) continue;
+                if (checkbox) $(selector).prop('checked', oai_settings[field]);
+                else $(selector).val(oai_settings[field]);
+            }
+            rollback.restoreEndpoint();
+            refreshCustomConnection();
+        } finally {
+            releaseRollback();
         }
-        refreshCustomConnection();
+        if (!restored) {
+            rollback.clearUnpinnedUrls();
+            cancelStatusCheck('Canceled because a connection Profile could not restore its key');
+            resultCheckStatus();
+            if (main_api !== apiBefore) await eventSource.emit(event_types.MAIN_API_CHANGED, { apiId: main_api });
+            if (oai_settings.chat_completion_source !== sourceBefore) await eventSource.emit(event_types.CHATCOMPLETION_SOURCE_CHANGED, oai_settings.chat_completion_source);
+            return false;
+        }
+        // /api connects after an API switch. Otherwise the last status check described the profile's server, so check the restored one.
+        if (!transactional && !switching && main_api === 'openai') void connectChatCompletion();
+        return true;
     };
 
     let failed = false;
@@ -1150,6 +1183,7 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
                 // Applying a regex preset reloads the chat. A chat change handler that selects a profile would wait for this one forever.
                 if (command === 'regex-preset') args.await = 'false';
                 const commandPromise = SlashCommandParser.commands[command].callback(args, argument);
+                if (command === 'secret-id' || command === 'custom-endpoint-profile') rollback.noteKeyCommand(command, commandPromise); // SillyBunny: a rollback waits for this command and restores its key.
                 // SillyBunny: profile application triggers UI handlers that queue partial settings saves.
                 // Keep persistence centralized in the explicit save after the full profile is applied.
                 cancelDebounce(saveSettingsDebounced);
@@ -1215,7 +1249,8 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
         }
     } catch (error) {
         failed = true;
-        await restorePrevious();
+        // SillyBunny: enqueueApply() reports no error of a superseded apply, so a key that its rollback could not restore is reported here.
+        if (!await restorePrevious() && isProfileApplicationAbort(error)) toastr.error('Could not apply profile setting secret-id.', t`Could not load connection profile`);
         throw error;
     } finally {
         if (willApplyModel) {
@@ -1892,7 +1927,7 @@ export async function init() {
     /**
      * Applies a profile through the selection queue, or none for an empty id.
      * @param {string} profileId Profile to apply
-     * @param {{ reload?: boolean, kept?: any }} [reloadOf] A Reload, with the unsaved values it read before it was queued
+     * @param {{ reload?: boolean, kept?: any }} [options] A Reload, with the unsaved values it read before it was queued
      * @returns {Promise<boolean>} Whether this selection settled; false when a newer one or an out-of-band selection change won
      */
     function selectProfile(profileId, { reload = false, kept = null } = {}) {

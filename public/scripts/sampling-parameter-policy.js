@@ -1020,50 +1020,6 @@ export function splitExclusionKeyList(text) {
 }
 
 /**
- * Removes the parameters that the user chose to send from the exclude list of a Custom or KoboldCpp request.
- * The server applies that list after it builds the provider request, so it would remove those parameters again.
- * The list is read as the server reads it: the items of a YAML list, the keys of a mapping, or a string together
- * with its comma and line parts. A list that names no sent parameter keeps its text. A changed list is sent as
- * a JSON array, which the server reads as YAML, or as an empty string if no keys remain.
- * @param {Record<string, any>} payload
- * @param {EffectiveParameterDecision[]} decisions
- * @param {(text: string) => unknown} parseYaml
- */
-export function removeSentKeysFromExclusions(payload, decisions, parseYaml) {
-    const source = payload.chat_completion_source;
-    if (source !== 'custom' && source !== 'koboldcpp') {
-        return;
-    }
-    const field = `${source}_exclude_body`;
-    const text = payload[field];
-    const sent = decisions.filter(decision => decision.reason === 'explicit-include').map(decision => decision.parameter);
-    if (!text || !sent.length) {
-        return;
-    }
-
-    let keys;
-    try {
-        const parsed = parseYaml(text);
-        if (Array.isArray(parsed)) {
-            keys = parsed.map(String);
-        } else if (parsed && typeof parsed === 'object') {
-            keys = Object.keys(parsed);
-        } else if (typeof parsed === 'string') {
-            keys = [parsed, ...splitExclusionKeyList(text)];
-        } else {
-            return;
-        }
-    } catch {
-        return;
-    }
-
-    const remaining = keys.filter(key => !sent.includes(key));
-    if (remaining.length !== keys.length) {
-        payload[field] = remaining.length ? JSON.stringify(remaining) : '';
-    }
-}
-
-/**
  * Parse legacy `custom_exclude_body` input into a fresh Set of canonical IDs.
  * Supports arrays, JSON arrays, YAML-style lists, and comma/newline lists.
  *

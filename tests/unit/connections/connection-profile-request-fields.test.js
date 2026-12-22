@@ -384,6 +384,62 @@ describe('Additional Parameters from the Custom endpoint profile', () => {
     });
 });
 
+describe('a Custom profile from before Custom providers, sent while a Manual connection is active', () => {
+    const LIVE_URL = 'http://127.0.0.1:5000/v1';
+    const ENDPOINT_URL = 'http://127.0.0.1:6000/v1';
+
+    async function sendWith(profile) {
+        Object.assign(mockOpenAiSettings, {
+            chat_completion_source: 'custom',
+            custom_url: LIVE_URL,
+            custom_model: 'live-model',
+            custom_include_headers: '',
+            custom_include_body: '',
+            custom_exclude_body: '',
+            custom_prompt_post_processing: '',
+            custom_provider_state: {
+                version: 1,
+                active: { provider: null, models: { mode: 'discover', suggestions: [] }, auth: { mode: 'bearer', required: false }, credential: { mode: 'legacy-custom', id: 'live-id' } },
+                manual: null,
+                drafts: {},
+            },
+        });
+        mockEndpointProfiles.push(
+            { name: 'None', url: '', key: '', model: '', secretId: '' },
+            { name: 'Remote', url: ENDPOINT_URL, key: '', model: 'remote-model', secretId: 'remote-id' },
+        );
+        const processRequest = jest.fn(async payload => payload);
+        const originalContext = global.SillyTavern;
+        global.SillyTavern = {
+            getContext: () => ({
+                extensionSettings: { disabledExtensions: [], connectionManager: { profiles: [profile] } },
+                ChatCompletionService: { processRequest },
+                CONNECT_API_MAP: { custom: { selected: 'openai', source: 'custom' } },
+            }),
+        };
+        try {
+            await ConnectionManagerRequestService.sendRequest(profile.id, 'Hello', 100);
+        } finally {
+            global.SillyTavern = originalContext;
+        }
+        return processRequest.mock.calls[0][1].customConnection;
+    }
+
+    test('takes the URL and the key of the endpoint profile that it names when it records no URL', async () => {
+        const connection = await sendWith({ id: 'legacy', mode: 'cc', api: 'custom', 'secret-id': 'remote-id', 'custom-endpoint-profile': 'Remote', exclude: ['api-url'], 'api-url': LIVE_URL });
+
+        expect(connection.settings.custom_url).toBe(ENDPOINT_URL);
+        expect(connection.credential).toEqual({ mode: 'legacy-custom', id: 'remote-id' });
+    });
+
+    test('pairs no stored key with the live URL when the endpoint profile is gone', async () => {
+        const connection = await sendWith({ id: 'legacy', mode: 'cc', api: 'custom', 'secret-id': 'remote-id', 'custom-endpoint-profile': 'Deleted' });
+
+        expect(connection.settings.custom_url).toBe(LIVE_URL);
+        expect(connection.credential).toEqual({ mode: 'unbound' });
+    });
+});
+
 test('Pollinations profiles pass only their endpoint and honor a caller endpoint override', async () => {
     const profile = { id: 'pollinations-profile', mode: 'cc', api: 'pollinations', model: 'test-model', 'api-url': 'anonymous' };
     const processRequest = jest.fn(async payload => payload);

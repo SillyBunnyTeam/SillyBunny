@@ -105,8 +105,8 @@ router.post('/login', async (request, response) => {
             return response.sendStatus(500);
         }
 
-        // SillyBunny: clear all failed attempts so invalid logins after a success start a fresh count.
-        await loginLimiter.delete(ip);
+        // A successful login does not count as an attempt. Earlier failed attempts from this address still do.
+        await loginLimiter.reward(ip, 1);
         setSessionUser(request.session, user);
         console.info('Login successful:', user.handle, 'from', ip, 'at', new Date().toLocaleString());
         return response.json({ handle: user.handle });

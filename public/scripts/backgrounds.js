@@ -20,7 +20,7 @@ const LIST_METADATA_KEY = 'chat_backgrounds';
 let folderIndex = { folders: [], imageFolderMap: {} };
 /** @type {{render: () => void, setQuery: (value: string) => void, setIndex: (index: object) => void, filesRemoved: (files: string[]) => void}|null} */
 let galleryHost = null;
-/** The background URL last announced through `BACKGROUND_CHANGED`. */
+/** @type {string|null} CSS url() of the background currently shown */
 let shownBackgroundUrl = null;
 
 // A single transparent PNG pixel used as a placeholder for errored backgrounds
