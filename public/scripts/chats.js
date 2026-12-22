@@ -1756,6 +1756,10 @@ async function openAttachmentManager() {
     await callGenericPopup(template, POPUP_TYPE.TEXT, '', {
         tier: 'window', title: t`Data Bank`, wide: true, large: true, okButton: 'Close', allowVerticalScrolling: true,
         onOpening: popup => {
+            // SillyBunny: the account sort is kept in local state, so restore the adopted select before the header reads it.
+            template.find('.attachmentSort option').each((_, option) => {
+                option.selected = option.dataset.sortField === sortField && option.dataset.sortOrder === sortOrder;
+            });
             dataBankFrame = dataBankAdapter.frameDataBankManager(popup, {
                 onSearch() {
                     dataBankFrame.report(template.find('.attachmentsList > .attachmentListItem').length, getDataBankAttachments(true).length);

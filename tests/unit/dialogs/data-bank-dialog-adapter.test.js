@@ -47,9 +47,11 @@ function makePopup() {
     search.id = 'attachmentSearch';
     const sort = document.createElement('select');
     sort.id = 'attachmentSort';
-    for (const label of ['Date', 'Name']) {
+    for (const [label, field, order] of [['Date', 'created', 'desc'], ['Name', 'name', 'asc']]) {
         const option = document.createElement('option');
         option.textContent = label;
+        option.dataset.sortField = field;
+        option.dataset.sortOrder = order;
         sort.append(option);
     }
     const bulk = document.createElement('label');
@@ -104,6 +106,14 @@ describe('Data Bank dialog adapter', () => {
         expect(sort.selectedIndex).toBe(1);
         expect(change).toHaveBeenCalledTimes(1);
         expect(createListSearch).toHaveBeenCalledTimes(1);
+        frame.destroy();
+    });
+
+    test('shows a restored non-default sort as pressed', () => {
+        const { popup, sort } = makePopup();
+        sort.selectedIndex = 1;
+        const frame = frameDataBankManager(popup);
+        expect(popup.dlg.querySelector('.sb-data-bank-sort').getAttribute('aria-pressed')).toBe('true');
         frame.destroy();
     });
 
@@ -229,10 +239,11 @@ describe('Data Bank dialog adapter', () => {
             toggle.click();
             expect(bulkInput.checked).toBe(true);
         expect(popup.dlg.dataset.selectionMode).toBe('true');
-        expect(popup.dlg.querySelector('.sb-data-bank-sort').hidden).toBe(false);
+        expect(popup.dlg.querySelector('.sb-data-bank-sort').hidden).toBe(true);
             popup.dlg.querySelector('.sb-dialog__selection-cancel').click();
             expect(bulkInput.checked).toBe(false);
             expect(toggle.getAttribute('aria-pressed')).toBe('false');
+            expect(popup.dlg.querySelector('.sb-data-bank-sort').hidden).toBe(false);
             frame.destroy();
         });
 
