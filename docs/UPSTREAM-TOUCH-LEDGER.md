@@ -5420,6 +5420,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI and settings integrator. |
 
+### `public/scripts/extensions/caption/settings.html` - Claude Opus 4.1 ids in the Caption model picker
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/caption/settings.html` [`claude-opus-4-1` and `claude-opus-4-1-20250805` options of `#caption_multimodal_model`] |
+| Area | Caption extension: multimodal model picker. |
+| Divergence reason | Upstream lists no Claude Opus 4.1 ids, but SillyBunny's Claude picker keeps them. The caption extension shows a saved model with `.val()` and never writes it back, so a saved Opus 4.1 caption model without its option shows a blank picker. |
+| Target seam | `none: permanent hook` (the option list is markup of the upstream template). |
+| Adapter shape | Two `<option data-type="anthropic">` rows for the Opus 4.1 ids after `claude-haiku-4-5-20251001`, under a `SillyBunny:` comment. |
+| Protecting tests | `tests/unit/extensions/caption-model-options.test.js` (both options exist). |
+| Validation | 2026-12-22: root and tests lint; caption options, static model and marker tests. |
+| Rollback path | Remove the two options and their comment, together with the Opus 4.1 rows of the main Claude picker. Saved settings keep their model. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
+| Owner | Built-in extensions integrator. |
+
 ### World Info character filters use the upstream array format
 
 | Field | Value |
