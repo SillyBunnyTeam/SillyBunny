@@ -12,7 +12,7 @@ const ATOMIC = `.sb-connections-parameters, #custom_provider_card, #custom_provi
 
 // Ordered: indivisible units win over their descendants; unknown upstream fields remain reachable in Advanced.
 const GROUP_RULES = [
-    ['connection', '#custom_provider_card, #custom_provider_error, #custom_provider_advanced, .sb-connections-connect, .sb-connections-status-extra, #vertexai_form, #pollinations_key_section, #ReverseProxyWarningMessage, #ReverseProxyWarningMessage2, #openai_proxy_preset, #custom_endpoint_preset'],
+    ['connection', '#custom_provider_error, #custom_provider_advanced, .sb-connections-connect, .sb-connections-status-extra, #vertexai_form, #pollinations_key_section, #ReverseProxyWarningMessage, #ReverseProxyWarningMessage2, #openai_proxy_preset, #custom_endpoint_preset'],
     ['providers', '.openrouter_providers, .openrouter_quantizations, [id^="openrouter_service_tier"], #openrouter_allow_fallbacks, #openrouter_allow_fallbacks_textgenerationwebui, #nanogpt_allowed_providers, #nanogpt_ignored_providers, #nanogpt_billing_warning, #nanogpt_provider_warning, #nanogpt_payg_override, #nanogpt_service_tier'],
     ['connection', 'input[id^="api_key_"], #horde_api_key, input[data-server-history], #custom_api_url_text, #azure_base_url, #azure_deployment_name, #azure_api_version, #workers_ai_account_id, select[id$="_endpoint"]'],
     ['model', '#openai_token_limit_parameter, #custom_model_id_block, #custom_model_select_block, .sb-connections-model-row, select[id^="model_"], select[id$="_model"], #generic_model_select, #custom_model_textgenerationwebui, #azure_openai_model, #openai_show_external_models, #openrouter_use_fallback, [id$="_sort_models"], [id$="_group_models"], #featherless_model_search_bar'],
@@ -34,6 +34,15 @@ function mirrorChain(node, block) {
         if (parent.matches(FIXED_GATES)) throw new Error(`Cannot regroup a descendant of ${parent.id || parent.className}`);
     }
     return chain;
+}
+
+function createMirror({ attributes, display }) {
+    const mirror = document.createElement('div');
+    mirror.className = 'sb-connections-mirror';
+    mirror.dataset.sbConnectionsMirror = '';
+    for (const [name, value] of attributes) mirror.setAttribute(name, value);
+    mirror.style.display = display;
+    return mirror;
 }
 
 function isElementHidden(node, displayCache) {
@@ -82,6 +91,10 @@ export function applyConnectionsGroups(block, { moveNode, addLegacyClass, snapsh
         }
     };
     collect(body);
+    // The provider card is a preferences group of its own (sillybunny-connections-form.js builds it), so it stands before the
+    // Connection group instead of inside it. It leaves the list before the notes find their owners, so no note joins it.
+    const cardIndex = entries.findIndex(entry => entry.node.id === 'custom_provider_card');
+    const card = cardIndex === -1 ? null : entries.splice(cardIndex, 1)[0];
 
     for (const note of help) {
         const sameGate = entries.filter(entry => entry.signature === note.signature);
@@ -114,6 +127,19 @@ export function applyConnectionsGroups(block, { moveNode, addLegacyClass, snapsh
         generated.push(group.section);
         return [id, { ...group, units: [], lastSignature: null, destination: null }];
     }));
+    if (card) {
+        // The card keeps the source gates of its old place through the same mirrors as a unit. The outer box carries no gate.
+        const host = createMirror({ attributes: [], display: '' });
+        groups.get('connection').section.before(host);
+        generated.push(host);
+        let destination = host;
+        for (const gate of card.chain) {
+            const mirror = createMirror(gate);
+            destination.append(mirror);
+            destination = mirror;
+        }
+        moveNode(card.node, destination);
+    }
     // "Click Authorize below" stands above the button: Authorize moves between that text and the field it offers instead.
     // It keeps a unit of its own, outside the field's mirror, because it carries the same gate itself and must not meet it twice.
     for (const entry of [...entries]) {
@@ -144,11 +170,7 @@ export function applyConnectionsGroups(block, { moveNode, addLegacyClass, snapsh
         if (entry.signature !== group.lastSignature) {
             group.destination = group.group;
             for (const gate of entry.chain) {
-                const mirror = document.createElement('div');
-                mirror.className = 'sb-connections-mirror';
-                mirror.dataset.sbConnectionsMirror = '';
-                for (const [name, value] of gate.attributes) mirror.setAttribute(name, value);
-                mirror.style.display = gate.display;
+                const mirror = createMirror(gate);
                 group.destination.append(mirror);
                 group.destination = mirror;
             }

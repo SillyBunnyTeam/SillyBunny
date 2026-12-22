@@ -583,6 +583,9 @@ export function colourOf(value, scope, context = {}) {
 /** The 8-bit channels that the screen shows for an opaque colour; a colour beyond the sRGB gamut is clipped, as every engine does. */
 export const displayed = (colour) => colour.rgb.map(channel => clamp(Math.round(channel), 0, 255));
 
+/** Keep fractional channels when comparing computed ink against a sampled background. */
+export const paintUnrounded = (top, under) => top.rgb.map((channel, index) => channel * top.alpha + under[index] * (1 - top.alpha));
+
 /** `top` painted over the opaque 8-bit colour `under`. */
 export const paint = (top, under) => top.rgb.map((channel, index) => clamp(Math.round(clamp(channel, 0, 255) * top.alpha + under[index] * (1 - top.alpha)), 0, 255));
 
