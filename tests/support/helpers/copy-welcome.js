@@ -7,6 +7,7 @@ export const WELCOME_COPY = Object.freeze({
     importRow: 'Coming from SillyTavern? Show me where your folder is and bring everything along!',
     importExplanation: 'Please enter the path of a SillyTavern folder on the computer running SillyBunny, or upload a backup ZIP. We\'ll try to transfer everything over right away. Just be careful… files with the same name will be replaced.',
     importConfirm: 'Files in your account that match the import will be replaced and SillyBunny will reload. This skips this Welcome page. Continue?',
+    importBusy: 'Bringing everything over… A big library can take several minutes, so please keep SillyBunny open until the page reloads!',
     personaPrompt: 'Oho, what\'s this? What should we call you, hmm? Your characters will know you by the name and persona you set here. You can change it later under Characters ▸ Persona, if you\'d like. Call it a rabbit\'s intuition~',
     nextIntro: 'Good job, brave hero! I\'ve provided some other suggestions to get you going. We\'ll be around whenever you need us.',
 });
