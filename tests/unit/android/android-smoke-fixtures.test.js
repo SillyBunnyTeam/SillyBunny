@@ -692,6 +692,49 @@ describe('git smart-HTTP server', () => {
         expect(local.activePids()).toEqual([]);
         expect(tree.filter(isAlive)).toEqual([]);
     }, 120000);
+
+    // On Windows the test above runs the real taskkill.
+    describeIf(!IS_WINDOWS)('with a shell script in place of taskkill', () => {
+        test('close() waits on Windows for a process that outlives taskkill', async () => {
+            const root = path.join(dir, 'slow-exit');
+            const repo = initBareRepository(path.join(root, 'big.git'), 'main');
+            const commit = writeCommit({ repo, files: { 'blob.bin': randomBytes(STALL_BLOB_BYTES) }, time: FIXTURE_EPOCH });
+            updateRefs(repo, [{ ref: 'refs/heads/main', next: commit, previous: null }]);
+            const local = await startGitServer({ projectRoot: root });
+            onCleanup(() => local.close());
+            const stalled = await stalledFetch(local.port, 'big.git', commit);
+            onCleanup(() => stalled.socket.destroy());
+
+            const survivor = spawn('sleep', ['60'], { stdio: 'ignore' });
+            onCleanup(() => survivor.kill('SIGKILL'));
+            const bin = path.join(dir, 'slow-exit-bin');
+            const calls = path.join(dir, 'slow-exit-calls');
+            fs.mkdirSync(bin);
+            fs.writeFileSync(path.join(bin, 'taskkill'), `#!/bin/sh
+echo "$2" >> '${calls}'
+echo "SUCCESS: The process with PID ${survivor.pid} (child process of PID $2) has been terminated."
+echo "SUCCESS: The process with PID $2 (child process of PID $PPID) has been terminated."
+kill -9 -"$2"
+(sleep 1; kill -9 ${survivor.pid}) > /dev/null 2>&1 &
+`, { mode: 0o755 });
+
+            const [backend] = local.activePids();
+            const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+            const searchPath = process.env.PATH;
+            onCleanup(() => {
+                Object.defineProperty(process, 'platform', platform);
+                process.env.PATH = searchPath;
+            });
+            Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+            // Jest gives the modules under test a copy of process.env, so the server hands it to taskkill itself.
+            process.env.PATH = `${bin}${path.delimiter}${searchPath}`;
+
+            await local.close();
+            expect(isAlive(survivor.pid)).toBe(false);
+            // The dropped connection stops the backend too; both must wait for one taskkill.
+            expect(fs.readFileSync(calls, 'utf8')).toBe(`${backend}\n`);
+        }, 120000);
+    });
 });
 
 describe('fixture repository builders', () => {
