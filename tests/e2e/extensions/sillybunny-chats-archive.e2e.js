@@ -423,7 +423,6 @@ inEngines(() => {
     test('Back returns sort state to the root header after sorting on a phone location page', async ({ page }) => {
         await bootArchive(page, PHONE, { fixture: small(['first-chat', 'second-chat']) });
         await openArchive(page);
-        await showList(page);
         await page.locator('.sbca-location').filter({ hasText: 'Alice' }).first().click();
         const pageSort = page.locator('.sbca-list-page .sbca-view-button');
         await pageSort.click();
