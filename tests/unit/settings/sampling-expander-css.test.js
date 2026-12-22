@@ -3,10 +3,15 @@ import { describe, expect, test } from '@jest/globals';
 
 const tabsCss = readFileSync(new URL('../../../public/css/sillybunny-tabs/220-row-controls-and-expanders.css', import.meta.url), 'utf8');
 const settingsCss = readFileSync(new URL('../../../public/css/sillybunny-settings/240-settings-categories-and-rows.css', import.meta.url), 'utf8');
+const samplingCss = readFileSync(new URL('../../../public/css/sillybunny-settings/210-sampling-and-prompting.css', import.meta.url), 'utf8');
 
 describe('sampling expander row CSS', () => {
     test('centres the title block against the slider with or without a subtitle', () => {
         expect(tabsCss).toMatch(/\.ds-row-expander__toggle\s*\{[^}]*align-items:\s*center;/s);
+    });
+
+    test('lets a sampler header move its slider under the title when the two do not fit', () => {
+        expect(samplingCss).toMatch(/\.ds-row-slider\.ds-row-expander__header\s*\{[^}]*flex-wrap:\s*wrap;/s);
     });
 
     test('formats transmission help on the actual wire row subtitle', () => {
