@@ -125,13 +125,17 @@ describe('addMissingConfigValues', () => {
 
     const readConfig = () => yaml.parse(fs.readFileSync(configPath, 'utf8'));
 
-    test.each([false, true])('moves privateAddressWhitelist.enabled: %p to mode auto', (oldValue) => {
-        fs.writeFileSync(configPath, yaml.stringify({ privateAddressWhitelist: { enabled: oldValue } }));
+    // SillyBunny: true was a choice, so the filter stays on; upstream moves it to auto.
+    test.each([
+        [false, 'auto'],
+        [true, true],
+    ])('moves privateAddressWhitelist.enabled: %p to mode %p', (oldValue, mode) => {
+        fs.writeFileSync(configPath, yaml.stringify({ listen: false, privateAddressWhitelist: { enabled: oldValue } }));
 
         addMissingConfigValues(configPath);
 
         const config = readConfig();
-        expect(config.privateAddressWhitelist.mode).toBe('auto');
+        expect(config.privateAddressWhitelist.mode).toBe(mode);
         expect(config.privateAddressWhitelist).not.toHaveProperty('enabled');
     });
 

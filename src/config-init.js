@@ -117,11 +117,13 @@ const keyMigrationMap = [
         migrate: (value) => value,
     },
     {
-        // The old default was false, so a stored value does not tell a choice from the default.
-        // Every config moves to "auto" once; an environment variable is set on purpose and keeps its value.
+        // The old default was false, so a stored false does not tell a choice from the default and moves to "auto".
+        // SillyBunny: true was never the default, so it is a choice and stays on; upstream moved it to "auto", which turns the
+        // filter off for a server that does not listen on the network and has no user accounts.
+        // An environment variable is set on purpose and keeps its value.
         oldKey: 'privateAddressWhitelist.enabled',
         newKey: 'privateAddressWhitelist.mode',
-        migrate: () => 'auto',
+        migrate: (value) => value === true || value === 'true' ? true : 'auto',
         migrateEnv: (value) => value,
     },
 ];
@@ -190,7 +192,8 @@ export function addMissingConfigValues(configPath) {
         let config = yaml.parse(fs.readFileSync(configPath, 'utf8'));
 
         // SillyBunny: existing configs without the upstream mode setting need the automatic filter mode, even when they never had the old enabled key.
-        if (_.isPlainObject(config) && Object.keys(config).length > 0 && !_.has(config, 'privateAddressWhitelist.mode')) {
+        // A config with the old key gets its mode from the migration below.
+        if (_.isPlainObject(config) && Object.keys(config).length > 0 && !_.has(config, 'privateAddressWhitelist.mode') && !_.has(config, 'privateAddressWhitelist.enabled')) {
             _.set(config, 'privateAddressWhitelist.mode', 'auto');
         }
 

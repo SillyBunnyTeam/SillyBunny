@@ -2305,9 +2305,6 @@
             "4d7f79de449c": "import { setConfigFilePath } from '../../../src/util.js';",
             "4e17374438f8": "const { router: caption } = await import('../../../src/endpoints/opena"
         },
-        "tests/unit/server/config-init.test.js": {
-            "3e1c191043cf": "});"
-        },
         "tests/unit/server/custom-auth.test.js": {
             "afca2e2b1ae9": "import { setConfigFilePath } from '../../../src/util.js';",
             "6f1bd041b8d5": "const { router: chat } = await import('../../../src/endpoints/backends",
