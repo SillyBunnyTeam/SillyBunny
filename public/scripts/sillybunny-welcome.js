@@ -399,6 +399,10 @@ export async function openWelcomeDialog({ firstRun = false, avatarId = user_avat
         if (reason === 'escape') {
             return escape;
         }
+        // The Close of every page asks the root with 'close', and a yes ends the whole dialog, so a first run refuses it.
+        if (reason === 'close') {
+            return !firstRun;
+        }
         // Next is an affirmative response, which would close a page. The page vetoes the close and moves on.
         if (reason === 'affirmative') {
             advance();
@@ -472,11 +476,18 @@ export async function openWelcomeDialog({ firstRun = false, avatarId = user_avat
         page.setResponseEnabled('next', !firstRun);
         return page;
     };
-    const pushImport = () => dialog.push({
-        title: t`Import From SillyTavern`,
-        content: body => fillImport(body, { importer, canImportFolder, onBusyChange: (busy) => { importing = busy; } }),
-        canClose: unlessImporting(stepGuard(() => {})),
-    });
+    const pushImport = () => {
+        const page = dialog.push({
+            title: t`Import From SillyTavern`,
+            content: body => fillImport(body, { importer, canImportFolder, onBusyChange: (busy) => { importing = busy; } }),
+            canClose: unlessImporting(stepGuard(() => {})),
+        });
+        // The root refuses Close on a first run, so the page shows none, as the first page does.
+        if (firstRun) {
+            page.closeButton.hidden = true;
+        }
+        return page;
+    };
 
     try {
         dialog = openDialog({
