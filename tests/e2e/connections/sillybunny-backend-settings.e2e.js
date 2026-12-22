@@ -309,7 +309,11 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
             ]) {
                 await selectBackend(page, api, source);
                 const prompting = await openPanel(page, 'prompting');
-                await expect(prompting.locator('[data-sb-prompting-mode] .sb-backend-section-value')).toHaveText(label);
+                const promptingRow = prompting.locator('[data-sb-prompting-mode]');
+                await expect(promptingRow.locator('.sb-backend-section-value')).toHaveText(label);
+                // The row has no aria-label, so its content names it and the name follows the backend.
+                await expect(promptingRow).not.toHaveAttribute('aria-label');
+                await expect(promptingRow).toHaveAccessibleName(new RegExp(`^Backend\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
                 const promptingHeader = prompting.locator('#ai_response_configuration > .sb-backend-section-header');
                 await expect(promptingHeader).toBeVisible();
                 await expect(promptingHeader.locator('.sb-backend-section-value')).toBeVisible();

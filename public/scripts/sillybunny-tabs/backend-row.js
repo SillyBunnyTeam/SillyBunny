@@ -1,5 +1,4 @@
 import { t, translate } from '../i18n.js';
-import { nameByValue } from '../sillybunny-editor/chrome.js';
 import { createRow } from '../sillybunny-editor/rows.js';
 
 /**
@@ -28,13 +27,12 @@ export function createBackendRow({ title = '', note = '', attrs = {}, onActivate
 }
 
 /**
- * Shows `title` in the row and names the row by it.
+ * Shows `title` in the row. The row has no `aria-label`: its content names it, so the name follows the backend. A
+ * `<label>: <value>` name fails axe's Label in Name check here (docs/lessons/accessible-names-and-roles.md).
  * @param {HTMLElement} row
  * @param {string} title
  */
 export function setBackendRowValue(row, title) {
     const value = row.querySelector('.sb-backend-section-value');
-    if (!value || value.textContent === title) return;
-    value.textContent = title;
-    nameByValue(row, t`Backend`, title);
+    if (value && value.textContent !== title) value.textContent = title;
 }

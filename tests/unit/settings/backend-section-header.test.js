@@ -42,11 +42,13 @@ describe('Backend row', () => {
         expect(row.querySelector('.ds-row-suffix > .sb-backend-section-value').textContent).toBe('Chat Completions');
     });
 
-    test('ends with the chevron after the value, and is named by its label and value', () => {
+    test('ends with the chevron after the value, and takes its name from its label and value', () => {
         const { row } = build({ title: 'Text Completions' });
         expect([...row.children].map(child => child.className)).toEqual(['ds-row-text', 'ds-row-suffix', 'fa-solid fa-chevron-right ds-row__chevron']);
         expect(row.querySelector('.ds-row__chevron').getAttribute('aria-hidden')).toBe('true');
-        expect(row.getAttribute('aria-label')).toBe('«Backend»: Text Completions');
+        expect(row.hasAttribute('aria-label')).toBe(false);
+        expect(row.hasAttribute('aria-labelledby')).toBe(false);
+        expect(row.textContent).toBe('«Backend»Text Completions');
         expect(row.querySelector('.ds-row-subtitle')).toBeNull();
     });
 
@@ -61,22 +63,21 @@ describe('Backend row', () => {
         expect(row.hasAttribute('data-sb-prompting-mode')).toBe(true);
     });
 
-    test('shows a new backend in the value and the name, and leaves an unchanged row alone', () => {
+    test('shows a new backend in the content that names it, and leaves an unchanged row alone', () => {
         const { row } = build({ attrs: { 'data-sb-prompting-mode': '' } });
         const value = row.querySelector('.sb-backend-section-value');
         expect(value.textContent).toBe('');
-        expect(row.hasAttribute('aria-label')).toBe(false);
 
         setBackendRowValue(row, 'Kobold/Horde');
         expect(value.textContent).toBe('Kobold/Horde');
-        expect(row.getAttribute('aria-label')).toBe('«Backend»: Kobold/Horde');
+        expect(row.textContent).toBe('«Backend»Kobold/Horde');
 
         const text = value.firstChild;
         setBackendRowValue(row, 'Kobold/Horde');
         expect(value.firstChild).toBe(text);
 
         setBackendRowValue(row, 'NovelAI');
-        expect(value.textContent).toBe('NovelAI');
-        expect(row.getAttribute('aria-label')).toBe('«Backend»: NovelAI');
+        expect(row.textContent).toBe('«Backend»NovelAI');
+        expect(row.hasAttribute('aria-label')).toBe(false);
     });
 });

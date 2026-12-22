@@ -129,7 +129,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (10): page frame, scrollbars, one switch, search index, document Escape, focus into a page that has just opened
 - [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (20): adopted controls, hover text, extension rows, sprites
 - [Lists, row handlers and editors](lessons/lists-and-editors.md) (21): row handlers, keyboard moves, key guards of selection lists, Show More focus, editor headers, fields set again after a save
-- [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (7): names that hold visible text, row roles, descriptions
+- [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (8): names that hold visible text, row roles, descriptions
 - [Label, copy and button-form checks](lessons/copy-and-label-checks.md) (8): label checker, locale keys, placeholders, button forms
 - [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) (13): patches, landing replies, deleted targets, automatic messages
 - [Conversation details window](lessons/conversation-details-window.md) (6): row writer, signatures, bulk actions, icons

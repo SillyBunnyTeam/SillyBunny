@@ -759,6 +759,8 @@ test.describe('Prompting and Sampling consistency', () => {
             const row = sampling.locator('.sb-backend-context-row:visible');
             await expect(row).toHaveCount(1);
             const value = (await row.locator('.sb-backend-section-value').textContent()).trim();
+            // The row has no aria-label: its label, note and value name it, so the name follows the backend.
+            await expect(row).not.toHaveAttribute('aria-label');
             await expect(row).toHaveAccessibleName(new RegExp(`Backend.*${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
             await expect(row.locator('.sb-backend-section-value')).not.toHaveText('');
         }
