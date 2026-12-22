@@ -5,7 +5,7 @@ import { colourOf, contrastRatio, declaredValue, displayed, paint, parseStyleshe
 import { rootScopeOf } from '../../support/helpers/toast-theme-colours.js';
 import { getDestructiveTextShare } from '../../../public/scripts/sillybunny-theme-css.js';
 
-// Destructive text on a row's own fill, and the nested rows of an expander row, in every bundled theme. The fills are read from
+// Destructive text on a row's own fill, the nested rows of an expander row and the arrow of an open one, in every bundled theme. The fills are read from
 // `sillybunny-theme.css` and the theme file: a group's card fill on the View, the Window and the Popover, and inside an expander
 // row the nested shade (libadwaita's `list.nested`), a boxed list in it and the nested shade again. The share that power-user.js
 // sets for the destructive ink comes from `getDestructiveTextShare()`, as on the page (`rootScopeOf()`).
@@ -15,6 +15,8 @@ const themes = readdirSync(themesDirectory).filter(file => file.endsWith('.json'
 const TABS = [parseStylesheet(readFileSync(new URL('../../../public/css/sillybunny-tabs.css', import.meta.url), 'utf8'))];
 
 const TEXT_CONTRAST = 4.5;
+/** WCAG 2.2 SC 1.4.11, for a glyph that shows a state: the arrow of an open expander row. */
+const GRAPHIC_CONTRAST = 3;
 
 /**
  * The themes whose Destructive Red needs a mix toward white or black, with the share. Every other theme keeps libadwaita's red
@@ -45,9 +47,9 @@ function fillsOf(theme) {
     return { root, fills };
 }
 
-const below = (ink, fills) => Object.entries(fills)
+const below = (ink, fills, minimum = TEXT_CONTRAST) => Object.entries(fills)
     .map(([name, fill]) => [name, contrastRatio(paint(ink, fill), fill)])
-    .filter(([, ratio]) => ratio < TEXT_CONTRAST)
+    .filter(([, ratio]) => ratio < minimum)
     .map(([name, ratio]) => `${name} ${ratio.toFixed(2)}`);
 
 describe('Destructive Red as text on a row', () => {
@@ -80,5 +82,13 @@ describe('the nested rows of an expander row', () => {
         // A theme whose body ink already falls under 4.5:1 on a plain row (Solarized Dark) is the theme's own case.
         const rowsHold = !failing.some(name => name.split(' ')[1] === 'row');
         expect(rowsHold ? failing : []).toEqual([]);
+    });
+});
+
+describe('the arrow of an open expander row', () => {
+    test.each(themes.map(theme => [theme.name, theme]))('%s keeps it at 3:1 on every row fill', (_name, theme) => {
+        const { root, fills } = fillsOf(theme);
+        const arrow = declaredValue(TABS, { selector: '.ds-row-expander.is-open:not(.is-insensitive) .ds-row-expander__arrow', property: 'color' });
+        expect(below(colourOf(arrow, root), fills, GRAPHIC_CONTRAST)).toEqual([]);
     });
 });
