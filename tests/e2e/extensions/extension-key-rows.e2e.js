@@ -89,19 +89,31 @@ inEngines(() => {
             expect(secrets.writes).toEqual([]);
         });
 
-        test('an Image Generation source never shows or saves a key typed for another source', async ({ page }) => {
+        test('an Image Generation source never shows or saves a key typed for another source, also after a switch back', async ({ page }) => {
             await bootApp(page, { writes: 'stubbed' });
             const secrets = await stubSecrets(page);
             const content = await openExtension(page, 'Image Generation');
             await choose(page, 'sd_source', 'stability');
-            await content.locator('#sd_stability_api_key').fill('sk-qa-stability');
+            const stability = content.locator('#sd_stability_api_key');
+            const stabilityRow = content.locator('.ds-row-entry--floating:has(#sd_stability_api_key)');
+            await stability.fill('sk-qa-stability');
+            secrets.fail = true;
+            await stability.press('Enter');
+            await expect(stability).toHaveAttribute('aria-invalid', 'true');
+            secrets.fail = false;
             await choose(page, 'sd_source', 'bfl');
             const bfl = content.locator('#sd_bfl_api_key');
             await expect(bfl).toHaveValue('');
             await bfl.press('Enter');
             await bfl.fill('sk-qa-bfl');
             await bfl.press('Enter');
-            await expect.poll(() => secrets.writes).toEqual([{ key: 'api_key_bfl', value: 'sk-qa-bfl' }]);
+            await expect.poll(() => secrets.writes.at(-1)).toEqual({ key: 'api_key_bfl', value: 'sk-qa-bfl' });
+            await choose(page, 'sd_source', 'stability');
+            await expect(stability).toHaveValue('');
+            await expect(stabilityRow.locator('.ds-row-entry__apply')).toBeHidden();
+            await expect(stability).not.toHaveAttribute('aria-invalid', 'true');
+            await expect(stabilityRow).not.toContainText('Could not save the connection key.');
+            expect(secrets.writes).toEqual([{ key: 'api_key_stability', value: 'sk-qa-stability' }, { key: 'api_key_bfl', value: 'sk-qa-bfl' }]);
         });
     });
 });

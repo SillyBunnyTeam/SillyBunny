@@ -897,6 +897,7 @@ function adoptImageSourceRows(root) {
     }
     comfyHint?.remove();
 
+    const keyInputs = [];
     for (const button of wrapper.querySelectorAll('.manage-api-keys')) {
         const bar = button.parentElement;
         const caption = bar.querySelector(':scope > strong');
@@ -905,7 +906,12 @@ function adoptImageSourceRows(root) {
         const row = keyEntryRow(button, button.id.replace(/_key$/, '_api_key'), { hint });
         if (caption) moveCaption(row.row.querySelector('.ds-row-label'), caption);
         bar.replaceWith(row.row, ...(link ? [linkRow(link, `${button.id}-page`)] : []));
+        keyInputs.push(row.control);
     }
+    // The rows of every source stay in the page, so a key typed for one source is emptied when another source is chosen.
+    globalThis.jQuery(select).on('change', () => {
+        for (const input of keyInputs) if (input.value) globalThis.jQuery(input).val('').trigger('input');
+    });
     for (const link of wrapper.querySelectorAll('[data-sd-source] > a[href]:not(.ds-row)')) linkRow(link, `${link.parentElement.dataset.sdSource}-page`);
     const anlas = wrapper.querySelector('#sd_novel_view_anlas');
     if (anlas) createButtonRow({ label: textOf(anlas), field: anlas.id, button: anlas });
@@ -1074,7 +1080,8 @@ function keyEntryRow(button, id, { label = t`API Key`, revealLabel = t`Reveal AP
             saving = false;
         }
     };
-    input.addEventListener('input', () => {
+    // Through jQuery, so the row also hears the `.trigger('input')` with which `writeSecret()` empties every field of the secret.
+    globalThis.jQuery(input).on('input', () => {
         apply.hidden = !input.value;
         row.clearError();
     });

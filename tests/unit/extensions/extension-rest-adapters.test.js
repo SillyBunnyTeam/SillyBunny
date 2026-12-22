@@ -470,6 +470,36 @@ describe('the Image Generation settings', () => {
         expect(row.textContent).not.toContain('Could not save the connection key.');
     });
 
+    test('another source empties a typed key and its error, as the picker changes the source', async () => {
+        const root = settings();
+        const input = root.querySelector('#sd_custom_api_key');
+        const row = input.closest('.ds-row-entry--floating');
+        writeSecret.mockImplementationOnce(async () => null);
+        input.value = 'sk-typed';
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        const source = root.querySelector('#sd_source');
+        source.value = source.options[0].value;
+        source.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(input.value).toBe('');
+        expect(row.querySelector('.ds-row-entry__apply').hidden).toBe(true);
+        expect(input.hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    test('a field that another write of the same secret empties hides its Apply', () => {
+        const root = settings();
+        const input = root.querySelector('#sd_minimax_api_key');
+        const apply = input.closest('.ds-row-entry--floating').querySelector('.ds-row-entry__apply');
+        input.value = 'sk-typed';
+        input.dispatchEvent(new Event('input'));
+        expect(apply.hidden).toBe(false);
+        // What writeSecret() does to every field of the secret after a write from Connections.
+        window.jQuery(input).val('').trigger('input');
+        expect(apply.hidden).toBe(true);
+    });
+
     test('the optional model is an expander row that keeps the id and the sources of the disclosure', () => {
         const root = settings();
         expect(root.querySelector('details')).toBeNull();
