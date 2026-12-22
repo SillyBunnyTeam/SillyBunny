@@ -37,6 +37,7 @@ function createBooks() {
                 2: entry(2, { key: ['star'], content: 'Global star lore.' }),
                 3: entry(3, { key: ['moon'], characterFilter: { names: [], tags: ['tag-bram'], isExclude: true }, content: 'Hidden from Bram by tag.' }),
                 4: entry(4, { key: ['{{char}}'], position: 1, order: 50, content: 'Keyed on the character name.' }),
+                5: entry(5, { constant: true, characterFilter: [{ type: 'tag', name: 'tag-bram', state: 'required' }, { type: 'persona', name: 'bram-persona', state: 'required' }], content: 'Bram tag and persona filter.' }),
             },
         },
         'Chat Book': {
@@ -93,8 +94,8 @@ describe('World Info scan of the active chat', () => {
             'Roleplay persona lore.',
             'Hidden from Bram by tag.',
             'Global star lore.',
-            'Aster sees the moon with Roleplay User.',
             'Forced by an extension.',
+            'Aster sees the moon with Roleplay User.',
         ].join('\n'));
         expect(result.worldInfoAfter).toBe([
             'Keyed on the character name.',
@@ -128,6 +129,17 @@ describe('World Info scan of the active chat', () => {
 const BRAM_TARGET = Object.freeze({ characterId: 1, chatWorld: 'Bram Override', personaWorld: 'Bram Persona', userName: 'Conversation User' });
 
 describe('World Info scan of a scan target', () => {
+
+    test('uses the target character tags and persona for filters during a scan', async () => {
+        const harness = await createHarness({
+            state: { power_user: { personas: { 'bram-persona': 'Conversation User' }, persona_descriptions: { 'bram-persona': { lorebook: 'Bram Persona' } } } },
+        });
+
+        const result = await harness.checkWorldInfo(['Conversation User: Bram.'], 4000, true, harness.defaultGlobalScanData, BRAM_TARGET);
+
+        expect(result.worldInfoBefore).toContain('Bram tag and persona filter.');
+    });
+
     test('reads the target character, global, override and persona books with the target names', async () => {
         const harness = await createHarness();
 
@@ -251,7 +263,7 @@ describe('the SillyBunny Lexicon through a scan target', () => {
 
         for (const candidate of entries.filter(entry => !entry.constant)) {
             // An entry that leaves the first speaker's card out is asked by the other one.
-            const excludesFirst = candidate.characterFilter?.isExclude && candidate.characterFilter.names?.includes('default_AssistantReisen');
+            const excludesFirst = candidate.characterFilter?.some?.(item => item.type === 'character' && item.name === 'default_AssistantReisen' && item.state === 'excluded');
             const result = await scan(harness, `Tell me about ${candidate.key[0]}`, excludesFirst ? targetOf(OTHER_ASSISTANT_ID) : target);
             const reachable = result.worldInfoBefore.split('\n').includes(candidate.content);
             const elsewhere = [result.worldInfoAfter, ...result.EMEntries.map(slot => slot.content), ...result.ANBeforeEntries, ...result.ANAfterEntries, ...result.WIDepthEntries.flatMap(slot => slot.entries)];

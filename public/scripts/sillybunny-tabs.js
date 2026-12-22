@@ -1032,7 +1032,7 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot6: 'Slot 6 (Desktop)',
 });
 // SillyBunny: the rules that only the settings page needs are one deferred sheet, loaded when the page first opens.
-const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=5cd343288a', id: 'deferred-settings-css' });
+const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=1e63576fed', id: 'deferred-settings-css' });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';
 /**
  * Drawers whose open state is written by their own code rather than by the generic persistence

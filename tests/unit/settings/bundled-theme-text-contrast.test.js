@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { readdirSync, readFileSync } from 'node:fs';
 
-import { contrastRatio as contrast, luminance } from '../../support/helpers/css-colour.js';
+import { contrastRatio as contrast, luminance, paintUnrounded as paint } from '../../support/helpers/css-colour.js';
 
 const themesDirectory = new URL('../../../default/content/themes/', import.meta.url);
 const themeFiles = readdirSync(themesDirectory).filter(file => file.endsWith('.json')).sort();
@@ -20,8 +20,6 @@ function parseColor(value) {
     return { rgb: match.slice(1, 4).map(Number), alpha: match[4] === undefined ? 1 : Number(match[4]) };
 }
 
-/** `top` painted over an opaque colour. */
-const paint = (top, under) => top.rgb.map((channel, index) => channel * top.alpha + under[index] * (1 - top.alpha));
 const mixColors = (first, second, firstWeight) => first.map((channel, index) => channel * firstWeight + second[index] * (1 - firstWeight));
 
 /**

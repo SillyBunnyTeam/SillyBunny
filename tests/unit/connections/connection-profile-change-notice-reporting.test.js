@@ -59,7 +59,9 @@ describe('profile change notice reporting', () => {
         const beginIndex = timeline.indexOf('beginReport');
         const firstApplyIndex = timeline.indexOf('apply:api:openai');
         expect(beginIndex).toBeGreaterThan(0);
-        expect(firstApplyIndex).toBe(beginIndex + 1);
+        // #6101: the apply reads the live API first, so a failed apply can switch back to it.
+        expect(timeline[beginIndex + 1]).toBe('apply:api:');
+        expect(firstApplyIndex).toBe(beginIndex + 2);
         expect(timeline.indexOf('event:loaded:Profile One')).toBeGreaterThan(timeline.indexOf('apply:model:gpt-4o'));
         expect(timeline.indexOf('finishReport:true')).toBeGreaterThan(timeline.indexOf('event:loaded:Profile One'));
         expect(mocks.notice.beginProfileSwitchReport).toHaveBeenCalledWith(expect.objectContaining({
@@ -72,6 +74,8 @@ describe('profile change notice reporting', () => {
     test('abandons the report when applying a profile fails (e.g. aborted by a newer switch)', async () => {
         let rejectFirstApi;
         const firstPending = new Promise((_resolve, reject) => { rejectFirstApi = reject; });
+        let firstApplyStarted;
+        const firstStarted = new Promise(resolve => { firstApplyStarted = resolve; });
         const profiles = [
             { id: 'p1', name: 'First', mode: 'cc', api: 'openai', exclude: [] },
             { id: 'p2', name: 'Second', mode: 'cc', api: 'claude', exclude: [] },
@@ -81,14 +85,19 @@ describe('profile change notice reporting', () => {
                 connectionManager: { selectedProfile: '', profiles, folders: [], favorites: [] },
             },
             commands: {
-                api: async (_a, value) => (value === 'openai' ? firstPending : value),
+                api: async (_a, value) => {
+                    if (value !== 'openai') return value;
+                    firstApplyStarted();
+                    return firstPending;
+                },
             },
         });
 
         const select = document.getElementById('connection_profiles');
         select.value = 'p1';
         select.dispatchEvent(new Event('change'));
-        await Promise.resolve();
+        // #6101 queues switches, and a queued switch that a newer one supersedes never starts, so the first one must be applying.
+        await firstStarted;
 
         select.value = 'p2';
         select.dispatchEvent(new Event('change'));
@@ -155,7 +164,6 @@ describe('profile change notice reporting', () => {
                     order.push('take');
                     return { origin: 'script', notify: false, previousProfileId: '' };
                 }),
-                clearProfileSwitchOrigin: jest.fn(() => order.push('clear')),
             },
             commands: { api: async (_a, v) => v },
         });
@@ -171,20 +179,20 @@ describe('profile change notice reporting', () => {
         expect(quietArg.description).toContain('Suppress toast message notifications.');
 
         await profileCmd.callback({ await: 'true', quiet: 'true' }, 'Scripted');
-        expect(order).toEqual(['mark:false', 'take', 'clear']);
+        expect(order).toEqual(['mark:false', 'take']);
 
         order.length = 0;
         mocks.notice.markScriptedProfileSwitch.mockClear();
         document.getElementById('connection_profiles').value = '';
         await profileCmd.callback({ await: 'true', quiet: 'false' }, 'Scripted');
-        expect(order).toEqual(['mark:true', 'take', 'clear']);
+        expect(order).toEqual(['mark:true', 'take']);
 
         order.length = 0;
         mocks.notice.markScriptedProfileSwitch.mockClear();
         await profileCmd.callback({ await: 'true' }, '<None>');
         expect(mocks.notice.markScriptedProfileSwitch).toHaveBeenCalledTimes(1);
         expect(mocks.notice.markScriptedProfileSwitch).toHaveBeenCalledWith({ notify: false });
-        expect(order).toEqual(['mark:false', 'take', 'clear']);
+        expect(order).toEqual(['mark:false', 'take']);
     });
 
     test('the card line is in settings.html and init/renderDetailsContent refresh it', async () => {

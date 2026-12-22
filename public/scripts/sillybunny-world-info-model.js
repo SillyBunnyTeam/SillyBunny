@@ -7,6 +7,7 @@
 // books (it turns role null into 0 and undefined groupWeight into null).
 
 import { findCardRecordIndex, serializeCharacterBookKeys, WORLD_INFO_POSITIONS } from './world-info-character-book.js';
+import { migrateCharacterFilter } from './world-info-character-filter.js';
 import { GENERATION_TYPE_TRIGGERS } from './constants.js';
 
 /** Mirrors `world_info_position` (world-info.js). */
@@ -229,10 +230,7 @@ function isEscaped(text, index) {
 // native entry keys it owns. `coverage` maps every `newWorldInfoEntryDefinition` key.
 
 const strategyOf = entry => entry?.constant === true ? 'constant' : entry?.vectorized === true ? 'vectorized' : 'normal';
-const hasFilter = entry => {
-    const filter = entry?.characterFilter;
-    return Boolean(filter && (filter.isExclude || filter.names?.length || filter.tags?.length));
-};
+const hasFilter = entry => Array.isArray(entry?.characterFilter) && entry.characterFilter.length > 0;
 const arrayOf = value => Array.isArray(value) ? [...value] : [];
 
 function bool(id, section, label, i18n = label) {
@@ -375,12 +373,11 @@ export const FIELDS = Object.freeze([
     // Filters
     {
         id: 'characterFilter', section: 'filters', control: 'character-filter', label: 'Filter to Characters or Tags', i18n: 'Filter to Characters or Tags', keys: ['characterFilter'],
-        read: entry => ({
-            enabled: hasFilter(entry),
-            isExclude: Boolean(entry.characterFilter?.isExclude),
-            names: arrayOf(entry.characterFilter?.names),
-            tags: arrayOf(entry.characterFilter?.tags),
-        }),
+        read: entry => {
+            const normalized = { characterFilter: structuredClone(entry.characterFilter) };
+            migrateCharacterFilter(normalized);
+            return { enabled: hasFilter(normalized), items: arrayOf(normalized.characterFilter).map(item => structuredClone(item)) };
+        },
         write: (entry, value) => { writeCharacterFilter(entry, value); },
     },
     {
@@ -416,7 +413,8 @@ export const DEFINITION_COVERAGE = Object.freeze({
     depth: 'depth', outletName: 'outletName', group: 'group', groupOverride: 'groupOverride', groupWeight: 'groupWeight',
     scanDepth: 'scanDepth', caseSensitive: 'caseSensitive', matchWholeWords: 'matchWholeWords', useGroupScoring: 'useGroupScoring',
     automationId: 'automationId', sticky: 'sticky', cooldown: 'cooldown', delay: 'delay',
-    // Slash-command aliases for the stored `characterFilter` object.
+    characterFilter: 'characterFilter',
+    // Slash-command aliases for the stored character filter.
     characterFilterNames: 'characterFilter', characterFilterTags: 'characterFilter', characterFilterExclude: 'characterFilter',
     triggers: 'triggers',
 });
@@ -424,13 +422,12 @@ export const DEFINITION_COVERAGE = Object.freeze({
 /** Native entry keys the editor can change. Everything else on an entry is carried through untouched. */
 export const EDITABLE_KEYS = Object.freeze([...new Set(FIELDS.flatMap(field => field.keys))]);
 
-/**
- * Legacy character-filter rules: an empty, non-excluding filter is deleted; otherwise the whole
- * `{ isExclude, names, tags }` object is replaced.
- */
-function writeCharacterFilter(entry, { enabled = true, isExclude = false, names = [], tags = [] } = {}) {
-    const filter = { isExclude: Boolean(isExclude), names: arrayOf(names), tags: arrayOf(tags) };
-    if (!enabled || (!filter.isExclude && !filter.names.length && !filter.tags.length)) {
+function writeCharacterFilter(entry, { enabled = true, items = [] } = {}) {
+    const filter = arrayOf(items)
+        .filter(item => item && typeof item === 'object' && !Array.isArray(item))
+        .filter(item => typeof item.name !== 'string' || item.name.length > 0)
+        .map(item => structuredClone(item));
+    if (!enabled || !filter.length) {
         delete entry.characterFilter;
         return;
     }

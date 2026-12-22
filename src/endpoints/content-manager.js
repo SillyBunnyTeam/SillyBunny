@@ -9,7 +9,7 @@ import fetch from 'node-fetch';
 import sanitize from 'sanitize-filename';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 
-import { getConfigValue, color, recoverFileWriteSync, setPermissionsSync, isValidUrl } from '../util.js';
+import { getConfigValue, color, recoverFileWriteSync, setPermissionsSync, isValidUrl, sanitizeFileName } from '../util.js';
 import { write } from '../character-card-parser.js';
 import { serverDirectory } from '../server-directory.js';
 import { DEFAULT_AVATAR_PATH } from '../constants.js';
@@ -1682,7 +1682,7 @@ async function downloadPygmalionCharacter(id) {
             throw new Error('Failed to download avatar');
         }
 
-        const avatarResult = await fetch(avatarUrl);
+        const avatarResult = await fetchCardAvatar(avatarUrl);
         const avatarBuffer = Buffer.from(await avatarResult.arrayBuffer());
 
         const cardBuffer = write(avatarBuffer, JSON.stringify(characterData));
@@ -1853,7 +1853,7 @@ function parseAICC(url) {
 async function downloadGenericPng(url) {
     try {
         // SillyBunny: fetch generic card URLs through fetchUntrustedUrl so redirect hops stay inside whitelistImportDomains on both Node and Bun.
-        // The operator lists these hosts on purpose, so one may be local or on the LAN (the shipped list has localhost). The per-hop whitelist check is the boundary, not the private-address agent.
+        // The operator lists these hosts on purpose, so one may be local or on the LAN. The per-hop whitelist check is the boundary, not the private-address agent.
         const result = await fetchUntrustedUrl(url, {
             validateUrl: nextUrl => isHostWhitelisted(nextUrl.hostname),
             allowPrivateAddresses: true,
@@ -2017,7 +2017,7 @@ async function downloadPerchanceCharacter(slug) {
                 'data': charData,
             }));
 
-            const fileName = `${charData.name}.png`;
+            const fileName = `${sanitizeFileName(charData.name) || sanitizeFileName(slug) || 'character'}.png`;
             const fileType = 'image/png';
 
             return { buffer, fileName, fileType };
@@ -2037,7 +2037,7 @@ async function downloadPerchanceCharacter(slug) {
  */
 async function extractPerchanceCharacterFromGz(result) {
     const compressedBuffer = await result.arrayBuffer();
-    const decompressedBuffer = zlib.gunzipSync(compressedBuffer);
+    const decompressedBuffer = zlib.gunzipSync(compressedBuffer, { maxOutputLength: 50 * 1024 * 1024 });
 
     // inside the gz file, there is a file of the same name without extensions, but it is a json file
 
@@ -2055,6 +2055,22 @@ async function extractPerchanceCharacterFromGz(result) {
     }
 
     return perchanceCharData.addCharacter;
+}
+
+/**
+ * Downloads an avatar image from a URL that a downloaded card names.
+ * The URL is written by whoever made the card, so only public web addresses are requested.
+ * @param {string} avatarUrl URL of the avatar
+ * @param {Record<string, string>} [headers] Request headers
+ * @returns {ReturnType<typeof fetchUntrustedUrl>} Response of the image host
+ */
+async function fetchCardAvatar(avatarUrl, headers = {}) {
+    const url = new URL(avatarUrl);
+    if (!['http:', 'https:'].includes(url.protocol)) {
+        throw new Error(`Avatar URL has an unsupported protocol: ${url.protocol}`);
+    }
+    // SillyBunny: fetchUntrustedUrl() refuses private addresses on Node.js and Bun and checks every redirect hop.
+    return await fetchUntrustedUrl(url, { headers });
 }
 
 /** * Fetches the avatar from Perchance URL or uses a default avatar if not available.
@@ -2089,7 +2105,15 @@ async function fetchPerchanceAvatar(avatarUrl, isAvatarBase64) {
 
     // Fetch avatar from URL
     console.log('Fetching Perchance avatar from URL:', avatarUrl);
-    const avatarResponse = await fetch(avatarUrl, { headers: { 'User-Agent': USER_AGENT } });
+    // SillyBunny: fetchCardAvatar() answers with the response of fetchUntrustedUrl().
+    /** @type {Awaited<ReturnType<typeof fetchUntrustedUrl>>} */
+    let avatarResponse;
+    try {
+        avatarResponse = await fetchCardAvatar(avatarUrl, { 'User-Agent': USER_AGENT });
+    } catch (error) {
+        console.warn('Could not fetch Perchance avatar, using default avatar:', error?.message);
+        return defaultAvatarBuffer;
+    }
 
     if (avatarResponse.ok) {
         const avatarContentType = avatarResponse.headers.get('content-type');
@@ -2154,6 +2178,43 @@ export function getHostFromUrl(url) {
  */
 export function isHostWhitelisted(host) {
     return WHITELIST_GENERIC_URL_DOWNLOAD_SOURCES.includes(host);
+}
+
+/**
+ * Most redirects followed for a download from a whitelisted host.
+ */
+const MAX_WHITELISTED_REDIRECTS = 5;
+
+/**
+ * Downloads a URL whose host is on the import whitelist.
+ * Redirects are followed one hop at a time, and every hop must also point to a whitelisted host.
+ * @param {string} url URL to download
+ * @returns {Promise<import('node-fetch').Response>} Response of the final hop
+ */
+export async function fetchFromWhitelistedHost(url) {
+    let currentUrl = new URL(url);
+
+    for (let redirects = 0; redirects <= MAX_WHITELISTED_REDIRECTS; redirects++) {
+        if (!['http:', 'https:'].includes(currentUrl.protocol)) {
+            throw new Error(`Download URL has an unsupported protocol: ${currentUrl.protocol}`);
+        }
+        if (!isHostWhitelisted(currentUrl.hostname)) {
+            throw new Error(`Download host "${currentUrl.hostname}" is not whitelisted. Add it to the config key "whitelistImportDomains" to allow downloads from it.`);
+        }
+
+        const response = await fetch(currentUrl, { redirect: 'manual' });
+        const location = response.headers.get('location');
+        const isRedirect = response.status >= 300 && response.status < 400 && location;
+        if (!isRedirect) {
+            return response;
+        }
+
+        // Discard the redirect body so the connection can be released.
+        response.body?.resume?.();
+        currentUrl = new URL(location, currentUrl);
+    }
+
+    throw new Error(`Download exceeded ${MAX_WHITELISTED_REDIRECTS} redirects`);
 }
 
 export const router = express.Router();
@@ -2317,7 +2378,7 @@ router.post('/importUUID', async (request, response) => {
         }
 
         if (result.fileType) response.set('Content-Type', result.fileType);
-        response.set('Content-Disposition', `attachment; filename="${result.fileName}"`);
+        response.set('Content-Disposition', `attachment; filename="${encodeURI(result.fileName)}"`);
         response.set('X-Custom-Content-Type', uuidType);
         return response.send(result.buffer);
     } catch (error) {

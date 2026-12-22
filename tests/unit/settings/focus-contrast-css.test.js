@@ -235,7 +235,7 @@ describe('the focus ring colour', () => {
         expect(themeCss).toContain('--sb-focus-ring-color: var(--sb-focus-ring);');
         expect(themeCss).toContain('--sb-focus-ring-inset: inset 0 0 0 2px var(--sb-focus-ring-color);');
         expect(themeCss).toContain('--sb-entry-focus-border: var(--sb-focus-ring-color);');
-        expect(themeCss).toContain('--sb-entry-focus-ring: inset 0 0 0 1px var(--sb-focus-ring-color);');
+        expect(themeCss).toContain('--sb-entry-focus-ring: 1px solid var(--sb-entry-focus-border);');
     });
 });
 

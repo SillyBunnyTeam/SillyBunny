@@ -231,6 +231,15 @@ export async function importGroupChatsModule(options = {}) {
         syncCharacterMenuActiveEntity: jest.fn(),
         incrementChatGeneration: jest.fn(() => ++state.chatGeneration),
         getChatGeneration: jest.fn(() => state.chatGeneration),
+        chatLoadFailed: false,
+        isChatSaving: false,
+        isChatLoading: false,
+        setChatLoading: jest.fn(),
+        startChatLoad: jest.fn(() => jest.fn(() => false)),
+        startChatOpen: jest.fn(() => jest.fn(() => false)),
+        watchChatLoads: jest.fn(() => jest.fn(() => false)),
+        reloadAfterChatLoadError: jest.fn(),
+        closeChatAfterLoadError: jest.fn(async () => false),
         ...(options.script ?? {}),
     };
 
@@ -248,6 +257,7 @@ export async function importGroupChatsModule(options = {}) {
             return wrapped;
         }),
         delay: jest.fn(async () => {}),
+        waitUntilCondition: jest.fn(async predicate => predicate()),
         isDataURL: value => typeof value === 'string' && value.startsWith('data:'),
         createThumbnail: jest.fn(async dataUrl => dataUrl),
         extractAllWords: value => [...String(value ?? '').matchAll(/\b\w+\b/gim)].map(match => match[0].toLowerCase()),
@@ -262,6 +272,7 @@ export async function importGroupChatsModule(options = {}) {
 
     const rossAscendsMock = {
         RA_CountCharTokens: jest.fn(),
+        autoFitSendTextAreaDebounced: jest.fn(),
         humanizedDateTime: jest.fn(() => '2026-01-01@00h00m00s'),
         dragElement: jest.fn(),
         favsToHotswap: jest.fn(),
@@ -374,6 +385,7 @@ export async function importGroupChatsModule(options = {}) {
     await jest.unstable_mockModule(pub('scripts/sillybunny-folders.js'), () => foldersMock);
     await jest.unstable_mockModule(pub('scripts/tags.js'), () => tagsMock);
     await jest.unstable_mockModule(pub('scripts/chats.js'), () => ({
+        attachFiles: jest.fn(),
         isExternalMediaAllowed: jest.fn(() => true),
     }));
     await jest.unstable_mockModule(pub('scripts/popup.js'), () => popupMock);
@@ -391,6 +403,10 @@ export async function importGroupChatsModule(options = {}) {
         fetchWithCsrfRetry: options.fetchWithCsrfRetry ?? jest.fn(async (url, initOrFn) => globalThis.fetch(url, typeof initOrFn === 'function' ? await initOrFn() : initOrFn)),
     }));
     await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({
+        applyOpenAITokenLimit: jest.fn(),
+        bindCustomCredential: jest.fn(),
+        getAdditionalParameters: jest.fn(() => ({})),
+        isCustomConnectionTransition: jest.fn(() => false),
         chat_completion_sources: {
             OPENAI: 'openai',
             OPENAI_RESPONSES: 'openai_responses',

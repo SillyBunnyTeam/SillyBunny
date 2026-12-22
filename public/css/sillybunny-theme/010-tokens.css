@@ -73,6 +73,9 @@
     --sb-color-warning: var(--color-warning, #ffc252);
     --sb-color-danger: var(--color-danger, #ff938c);
     --sb-color-error: var(--color-danger, #ff938c);
+    /* Destructive Red as text on a row's own fill. power-user.js sets the share from the theme's colours: the smallest mix
+       toward white (black on the light tone) that keeps 4.5:1 on every row fill, 0% where the red already does. */
+    --sb-color-danger-text: color-mix(in srgb, var(--sb-color-danger), white var(--sb-destructive-text-share, 0%));
     --sb-color-success: var(--color-success, #78e9ab);
     --sb-color-info: var(--color-primary, var(--SmartThemeQuoteColor));
     /* Density. --sb-density-scale (tabs.css) is the one input: --sb-density-t turns it into 0 in normal density and 1 in
@@ -176,6 +179,11 @@
     --sb-shadow-panel: var(--sb-shell-shadow);
     --sb-shadow-control: 0 1px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 24%, transparent);
     --sb-card-fill: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+    /* libadwaita's card shade (`card_shade_color`). It takes the neutral shade ink, as the scrim does, because themes set
+       their shadow colour as a glow. */
+    --sb-card-shade: rgb(0 0 6 / 36%);
+    /* The rows inside an expander row sit on half the card shade, as libadwaita's `list.nested`. */
+    --sb-nested-list-bg: color-mix(in srgb, var(--sb-card-shade) 50%, transparent);
     --sb-shadow-card:
         0 0 0 1px color-mix(in srgb, var(--SmartThemeShadowColor) 8%, transparent),
         0 1px 3px 1px color-mix(in srgb, var(--SmartThemeShadowColor) 20%, transparent),
@@ -243,7 +251,7 @@
     --sb-transcript-focus-ring: inset 0 0 0 2px var(--sb-accent);
     /* libadwaita entry focus: the 1px border plus a 1px inset in the focus-ring colour read as one 2px accent ring. */
     --sb-entry-focus-border: var(--sb-focus-ring-color);
-    --sb-entry-focus-ring: inset 0 0 0 1px var(--sb-focus-ring-color);
+    --sb-entry-focus-ring: 1px solid var(--sb-entry-focus-border);
     /* libadwaita composer entry: body-colour tint at rest, accent outline on focus. */
     --sb-composer-focus-border: var(--color-primary, var(--sb-accent));
     --sb-composer-focus-ring: 0 0 0 1px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 50%, transparent);

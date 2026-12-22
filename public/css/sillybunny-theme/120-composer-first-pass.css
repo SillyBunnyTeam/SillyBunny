@@ -207,6 +207,7 @@
 /* The box rings while it has the focus itself, not when a button beside it has (one ring per stop). */
 #send_form #send_textarea:focus {
     border-color: var(--sb-composer-focus-border);
+    outline: none;
     box-shadow: var(--sb-composer-focus-ring);
 }
 

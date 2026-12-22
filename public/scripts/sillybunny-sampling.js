@@ -51,7 +51,7 @@ function setKey(node, key) {
 
 /**
  * A button that does something once, in a row of its own: the title reads like the button, the tooltip is the
- * subtitle, and the button itself, with its id and listeners, sits in the trailing slot.
+ * subtitle and the button's description, and the button itself, with its id and listeners, sits in the trailing slot.
  * @param {HTMLElement} button
  * @param {{text?: string, key?: string}} [tooltip]
  * @returns {HTMLElement}
@@ -61,7 +61,12 @@ export function createActionRow(button, { text = '', key = '' } = {}) {
     const { row } = createRow({ label: readRowTitle(caption), subtitle: text || undefined, field: button.id || 'button', suffix: button });
     row.classList.add('ds-row-actions');
     setKey(row.querySelector('.ds-row-label'), readLabelI18nKey(caption));
-    setKey(row.querySelector('.ds-row-subtitle'), key);
+    const subtitle = row.querySelector('.ds-row-subtitle');
+    setKey(subtitle, key);
+    if (subtitle && button.id) {
+        subtitle.id = `${button.id}-description`;
+        button.setAttribute('aria-describedby', subtitle.id);
+    }
     return row;
 }
 

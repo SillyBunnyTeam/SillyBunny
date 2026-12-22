@@ -362,7 +362,7 @@ describe('upstream provider request integration', () => {
     test.each([
         ['custom', 'custom:__unsaved__:custom-model'],
         ['koboldcpp', 'koboldcpp:custom-model'],
-    ])('a %s profile forwards the generated exclusions without overriding Send', async (source, target) => {
+    ])('a %s profile expands user exclusions without rewriting them for Send', async (source, target) => {
         const runtime = configureRuntime({
             model_sampling_policies: {
                 version: samplingParameterPolicy.POLICY_SCHEMA_VERSION,
@@ -377,7 +377,7 @@ describe('upstream provider request integration', () => {
         };
         const result = await runtime.service.presetToGeneratePayload({}, {}, overrides);
         expect(result.temperature).toBe(1);
-        expect(result[`${source}_exclude_body`]).toBe('["Character"]');
+        expect(result[`${source}_exclude_body`]).toBe('- temperature\n- Character');
         expect(overrides.custom_exclude_body).toBe('- temperature\n- {{char}}');
     });
 

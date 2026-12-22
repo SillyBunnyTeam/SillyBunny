@@ -1,4 +1,5 @@
 import { DOMPurify, Popper } from '../lib.js';
+import { resumeCustomProviderOwner, suspendCustomProviderOwner } from './custom-providers.js';
 
 import { eventSource, event_types, saveSettings, saveSettingsDebounced, getRequestHeaders, animation_duration, CLIENT_VERSION, getChatGeneration } from '../script.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup, callGenericPopup } from './popup.js';
@@ -685,7 +686,8 @@ function getExtensionHomePage(manifest) {
 }
 
 function getFullExtensionName(extensionName) {
-    return String(extensionName || '').startsWith('third-party') ? extensionName : `third-party${extensionName}`;
+    // SillyBunny: clean and delete must suspend the same owner for bare and qualified names.
+    return `third-party/${getExtensionFolder(String(extensionName || ''))}`;
 }
 
 function hasExtensionHook(extensionName, hookName) {
@@ -727,6 +729,15 @@ function markExtensionInactive(name) {
     activeExtensions.delete(name);
     activeExtensionDedupKeys.delete(extensionKey);
     activatingExtensionDedupKeys.delete(extensionKey);
+}
+
+/**
+ * Gets the folder name of a third-party extension.
+ * @param {string} name Extension name, with or without the leading 'third-party/' or '/'
+ * @returns {string} Folder name
+ */
+function getExtensionFolder(name) {
+    return name.replace(/^third-party(?=\/)/, '').replace(/^\//, '');
 }
 
 /**
@@ -885,6 +896,8 @@ function onToggleAllExtensions(extensionsToToggle, toggleContainer) {
  * @returns {Promise<void>}
  */
 async function callExtensionHook(name, hookName) {
+    if (['disable', 'delete', 'clean'].includes(hookName)) suspendCustomProviderOwner(name);
+    if (['activate', 'enable'].includes(hookName)) resumeCustomProviderOwner(name);
     const manifest = manifests[name];
 
     if (!manifest) {
@@ -2104,7 +2117,7 @@ async function updateExtension(extensionName, quiet, timeout = null) {
 
         if (data.isUpToDate) {
             if (!quiet) {
-                toastr.success('Extension is already up to date');
+                toastr.success(t`Extension is already up to date`);
             }
         } else {
             const fullExtensionName = extensionName.startsWith('third-party') ? extensionName : `third-party${extensionName}`;
@@ -2396,14 +2409,14 @@ async function moveExtension(extensionName, source, destination) {
 
 /**
  * Deletes an extension via the API.
- * @param {string} extensionName Extension name to delete
- * @param {boolean} [shouldClean=false] Whether to also run the clean hook before deleting
+ * @param {string} extensionName Extension name to delete, with or without the leading 'third-party/'
+ * @param {boolean} [shouldClean=false] Whether to also run the 'clean' hook before deleting
+ * @returns {Promise<boolean>} True if the extension was deleted
  */
 export async function deleteExtension(extensionName, shouldClean = false) {
-    const fullExtensionName = getFullExtensionName(extensionName);
-    const apiExtensionName = fullExtensionName.startsWith('third-party/')
-        ? fullExtensionName.slice('third-party/'.length)
-        : extensionName;
+    const folderName = getExtensionFolder(extensionName);
+    const fullExtensionName = `third-party/${folderName}`;
+
     if (shouldClean) {
         await callExtensionHook(fullExtensionName, 'clean');
     }
@@ -2415,21 +2428,23 @@ export async function deleteExtension(extensionName, shouldClean = false) {
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify({
-                extensionName: apiExtensionName,
-                global: getExtensionType(extensionName) === 'global',
+                extensionName: folderName,
+                global: getExtensionType(fullExtensionName) === 'global',
             }),
         });
         if (!response.ok) {
-            throw new Error(`Extension deletion failed with status ${response.status}.`);
+            throw new Error(await response.text() || response.statusText);
         }
     } catch (error) {
         console.error('Extension deletion failed:', error);
-        toastr.error(t`Failed to delete extension ${extensionName}`); // SillyBunny: no trailing period, by DESIGN.md
+        toastr.error(t`Extension ${folderName} could not be deleted. See the browser console for details.`);
         return false;
     }
 
+    // Delete or clean might have updated settings, which could race with the page reload, so we'll force save here
     await saveSettings();
-    toastr.success(t`Extension ${extensionName} deleted`);
+
+    toastr.success(t`Extension ${folderName} deleted`);
     delay(1000).then(() => location.reload());
     return true;
 }

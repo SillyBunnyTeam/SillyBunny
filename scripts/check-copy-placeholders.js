@@ -15,6 +15,7 @@ export const PLACEHOLDER_PATTERN = /lorum ipsum|TODO\(copy\)/i;
 
 /** Folders of tooling, tests and documentation, which name the markers to state or test the rule and are never shown. */
 const EXCLUDED_FOLDERS = Object.freeze([
+    '.agents/',
     '.github/',
     'android/app/src/androidTest/',
     'android/app/src/test/',

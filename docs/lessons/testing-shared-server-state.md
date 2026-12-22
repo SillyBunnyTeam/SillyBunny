@@ -36,7 +36,7 @@
 
 - **Rule:** Answer `/api/settings/save` with a `version` above the `_version` that the page sent, as `keepSavesInPage()` and the stubbed writes of `bootApp()` do. A plain stub answers `{ version: ++settingsVersion }`.
 - **Why:** An answer of `{}` makes `saveSettingsInner()` throw "Settings save returned an invalid version token". The error toast stays until dismissed and covers the control that a touch test presses.
-- **Guard:** none: `public/script.js` is the throw. A spec with its own `{}` stub fails only under load.
+- **Guard:** none: `public/script.js` is the throw. A spec with its own `{}` stub fails only under load. A sync gives each new upstream spec the version.
 
 ## A stubbed save never stores a "seen" flag
 
