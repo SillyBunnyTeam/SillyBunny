@@ -131,9 +131,18 @@ const closeDialog = async (page) => {
     await expect(page.locator('dialog[open]')).toHaveCount(0);
 };
 
-/** Waits until no message is sliding in or out, so that a box that is read is the one it rests at. */
-const settled = page => expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#toast-container > .toast, #sb-toast-overlay > .toast')]
-    .reduce((count, node) => count + node.getAnimations().filter(animation => animation.playState !== 'finished').length, 0))).toBe(0);
+/**
+ * Waits until no message is sliding in or out, so that a box that is read is the one it rests at. WebKit reports a slide as
+ * finished while the message still has the transform of its last frame, which is pixels off when the frames come late, so the
+ * `finished` promise of each slide has to resolve too.
+ */
+const settled = async (page) => {
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#toast-container > .toast, #sb-toast-overlay > .toast')]
+        .reduce((count, node) => count + node.getAnimations().filter(animation => animation.playState !== 'finished').length, 0))).toBe(0);
+    await page.evaluate(selector => Promise.all([...document.querySelectorAll(selector)]
+        .flatMap(node => node.getAnimations())
+        .map(animation => animation.finished.catch(() => {}))), TOAST_SELECTOR);
+};
 
 async function showToast(page, text = 'A toast') {
     await page.evaluate(([message, options]) => window.toastr.success(message, '', options), [text, STAY]);

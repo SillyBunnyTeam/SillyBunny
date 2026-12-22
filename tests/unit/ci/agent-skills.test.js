@@ -150,6 +150,25 @@ function findLayoutProblems(upstream, skills) {
     return problems;
 }
 
+/**
+ * Claude Code does not discover .agents/skills/, so a skill without a row in AGENTS.md is out of its reach.
+ * @param {string} agentsText The text of AGENTS.md.
+ * @param {string[]} skillNames The folders of the SillyBunny skills.
+ * @returns {string[]}
+ */
+function findSkillTableProblems(agentsText, skillNames) {
+    const rowsOf = (heading) => {
+        const section = agentsText.split(/^## /m).find(part => part.startsWith(`${heading}\n`)) ?? '';
+        return section.split('\n').filter(line => line.startsWith('|'));
+    };
+    const listed = rowsOf('Skills').flatMap(row => [...row.matchAll(/`\.agents\/skills\/([^/`]+)\/SKILL\.md`/g)].map(match => match[1]));
+    return [
+        ...rowsOf('Required reading').filter(row => row.includes('.agents/')).map(row => `AGENTS.md § Required reading lists documents only; move this row to § Skills: ${row}`),
+        ...skillNames.filter(name => !listed.includes(name)).map(name => `AGENTS.md § Skills has no row for ${SKILLS_FOLDER}/${name}/SKILL.md`),
+        ...listed.filter(name => !skillNames.includes(name)).map(name => `AGENTS.md § Skills names ${SKILLS_FOLDER}/${name}/SKILL.md, which does not exist`),
+    ];
+}
+
 const listEntries = folder => {
     const full = path.join(repoRoot, folder);
     return fs.existsSync(full) ? fs.readdirSync(full, { withFileTypes: true }) : [];
@@ -198,6 +217,10 @@ describe('agent skills', () => {
         });
 
         expect(problems).toEqual([]);
+    });
+
+    test('AGENTS.md lists every SillyBunny skill under Skills, and none under Required reading', () => {
+        expect(findSkillTableProblems(repo.read('AGENTS.md'), skillsFolders.filter(name => name.startsWith('sb-')))).toEqual([]);
     });
 
     test('the SillyTavern copies are equal to the source commit that their README names, when the clone has it', () => {
@@ -267,6 +290,16 @@ describe('the agent skill checks', () => {
     test('a repeated heading takes -1, and a heading in a code fence has no anchor', () => {
         expect([...headingAnchors('## Named Rules\n## Named Rules\n```\n## Not a Heading\n```\n## List → Split Editor\n')])
             .toEqual(['named-rules', 'named-rules-1', 'list--split-editor']);
+    });
+
+    test('a skill path in Required reading, a skill without a row, and a row without a skill are problems', () => {
+        const agentsText = '## Required reading\n\n| A test | `docs/TESTING.md`, `.agents/skills/sb-demo/SKILL.md` |\n\n## Skills\n\n| Old work | `.agents/skills/sb-gone/SKILL.md` |\n\n## Hard rules\n';
+
+        expect(findSkillTableProblems(agentsText, ['sb-demo'])).toEqual([
+            expect.stringContaining('move this row to § Skills'),
+            expect.stringMatching(/no row for .*sb-demo/),
+            expect.stringMatching(/sb-gone.*does not exist/),
+        ]);
     });
 
     test('a README at the root of .agents/skills/, a SillyTavern skill there, and a missing kept copy are problems', () => {
