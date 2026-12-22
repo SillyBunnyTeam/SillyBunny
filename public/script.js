@@ -4661,6 +4661,7 @@ function applyMessageBlockUpdate(messageId, message, { rerenderMessage = true } 
         messageElement.find('.mes_text').html(messageFormatting(text, message.name, message.is_system, message.is_user, messageId, {}, false));
         notifyCardScriptStripped(messageElement, messageId);
     }
+    // SillyBunny: render reasoning before its metadata so the count follows the current reasoning state.
     updateReasoningUI(messageElement);
     updateMessageMetaBadges(messageElement, message);
 
