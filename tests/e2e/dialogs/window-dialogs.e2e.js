@@ -77,6 +77,7 @@ inEngines(() => {
                 const manager = await openDataBank(page);
                 const close = await manager.locator('.popup-button-close').boundingBox();
                 expect(close).toMatchObject({ width: 44, height: 44 });
+                await expect(manager.locator('.sb-data-bank-sort')).toBeVisible();
             });
 
             test(`keeps API Keys Add and Close at 44×44 with 6px spacing at ${viewport.width}×${viewport.height}`, async ({ page }) => {
