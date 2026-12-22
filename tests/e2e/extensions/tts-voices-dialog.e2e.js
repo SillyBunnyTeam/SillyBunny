@@ -84,6 +84,7 @@ test.describe('TTS Available Voices window', () => {
         await expect(rows).toHaveCount(50);
         await expect(rows.first().locator('.voice_name')).toHaveText('Voice 0');
         await expect(rows.first().locator('.voice_lang')).toHaveText('en-US');
+        await expect(rows.first()).toHaveAccessibleName('en-US Voice 0');
         const showMore = dialog.getByRole('button', { name: 'Show More' });
         await expect(showMore).toBeVisible();
         await showMore.click();

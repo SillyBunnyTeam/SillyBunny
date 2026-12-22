@@ -104,6 +104,11 @@ describe('openTtsVoicesDialog', () => {
         expect(rows().map(row => row.getAttribute('tabindex'))).toEqual(['0', '0', '0']);
     });
 
+    test('every voice row has a name, also a voice with no name or ID, and keeps the language apart from it', () => {
+        dialog = openTtsVoicesDialog({ voices: [{ name: '', voice_id: '' }, { voice_id: 42 }, { name: 'Lyra', voice_id: 'lyra', lang: 'en-US' }], onPreview: jest.fn() });
+        expect(rows().map(row => row.querySelector('.ds-row-label').textContent)).toEqual(['1', '42', 'en-US Lyra']);
+    });
+
     test('an error is a status page that names it and gives the text, with no list or search', () => {
         dialog = openTtsVoicesDialog({ voices: [], error: 'Could not load voices list. Check your API key.', onPreview: jest.fn() });
         const page = dialog.body.querySelector('.sb-status-page');

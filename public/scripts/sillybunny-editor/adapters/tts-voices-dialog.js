@@ -26,8 +26,9 @@ function voiceMatches(voice, words) {
 
 /** The row of one voice, with the upstream classes that the extension's stylesheet and its preview audio use. */
 function createVoiceRow(voice, index, onPreview) {
+    const title = String(voice.name || voice.voice_id || index + 1);
     const row = createButtonRow({
-        label: voice.name || voice.voice_id || String(index + 1),
+        label: title,
         icon: 'play',
         start: true, // A voice is one choice of the list, so its name starts the row.
         field: `tts-voice-${index}`,
@@ -42,8 +43,9 @@ function createVoiceRow(voice, index, onPreview) {
     language.textContent = voice.lang || '';
     const name = document.createElement('b');
     name.className = 'voice_name';
-    name.textContent = voice.name || voice.voice_id || '';
-    label.replaceChildren(language, name);
+    name.textContent = title;
+    // The space keeps the language and the name apart in the row's accessible name, as in upstream's markup.
+    label.replaceChildren(language, ...(voice.lang ? [' '] : []), name);
     if (voice.preview_url) {
         // `tts_preview()` finds a voice's sample by the voice's ID.
         const audio = document.createElement('audio');
