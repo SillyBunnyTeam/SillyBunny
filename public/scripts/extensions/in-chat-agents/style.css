@@ -83,12 +83,10 @@
     background: color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent);
     white-space: pre-wrap;
     word-break: break-word;
+    overflow-wrap: anywhere;
     line-height: 1.55;
     font-family: var(--monoFontFamily);
     font-size: calc(var(--mainFontSize) * 0.84);
-    max-height: min(48vh, 520px);
-    max-height: min(48dvh, 520px);
-    overflow-y: auto;
 }
 
 .ica-transform-diff-part--ins {
@@ -370,16 +368,6 @@
     border-radius: var(--sb-radius-control);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-}
-
-.ica-transform-diff {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-dialog.popup.sb-dialog--window .ica-transform-diff {
-    max-height: none;
-    overflow: visible;
 }
 
 .ica--post-main-intercept-review-output {
