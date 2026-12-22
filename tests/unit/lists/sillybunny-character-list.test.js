@@ -809,6 +809,21 @@ describe('shared Characters/Groups list', () => {
         ]);
     });
 
+    test('a folded extension button with no name is offered in More as Extension', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        slot.innerHTML = '<button><i class="fa-solid fa-ghost"></i></button>';
+        const clicked = jest.fn();
+        slot.firstElementChild.addEventListener('click', clicked);
+        await mount();
+        resize([{ target: document.querySelector('.sb-list-header'), contentRect: { width: 20 } }]);
+        expect(slot.hidden).toBe(true);
+        button('more').click();
+        expect(menu.sections[0].items.map(item => [item.label, item.icon])).toEqual([['Extension', 'fa-solid fa-puzzle-piece']]);
+        action('Extension').onSelect();
+        await settle();
+        expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
     test('late extension buttons retain their intrinsic width when the slot flex-shrinks', async () => {
         const observe = jest.spyOn(globalThis.ResizeObserver.prototype, 'observe');
         const unobserve = jest.spyOn(globalThis.ResizeObserver.prototype, 'unobserve');

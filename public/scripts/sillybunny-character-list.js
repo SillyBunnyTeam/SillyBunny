@@ -1304,8 +1304,10 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         if (overflowed.has('extensions')) {
             const items = [...extensionItems].map(control => {
                 const label = control.getAttribute('aria-label') || control.getAttribute('title') || control.textContent.trim();
-                return makeMenuItem(label, 'puzzle-piece', () => control.click(), { icon: extensionIcon(control) });
-            }).filter(item => item.label);
+                return label
+                    ? makeMenuItem(label, 'puzzle-piece', () => control.click(), { icon: extensionIcon(control) })
+                    : makeMenuItem(t`Extension`, 'puzzle-piece', () => control.click());
+            });
             if (items.length) sections.push({ items });
         }
         if (overflowed.has('search')) sections.push({ items: [makeMenuItem(t`Search`, 'magnifying-glass', () => search.toggle())] });
