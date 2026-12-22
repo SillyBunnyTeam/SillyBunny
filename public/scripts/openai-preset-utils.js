@@ -471,6 +471,20 @@ export function removeCustomEndpointPreset(presets, name) {
     return { next };
 }
 
+/** Label of the empty stored key that a connection profile switch makes active for a server without a key. */
+export const NO_KEY_LABEL = 'No key';
+
+/**
+ * Whether an entry of the key state is the empty key of `NO_KEY_LABEL`. The server masks an empty key and a short one in the same way, so only
+ * the label tells those two apart. A longer key that has the label does not match.
+ *
+ * @param {{ label?: string, value?: string }|null|undefined} entry Entry of the key state
+ * @returns {boolean}
+ */
+export function isNoKeyEntry(entry) {
+    return entry?.label === NO_KEY_LABEL && /^\**$/.test(entry.value ?? '');
+}
+
 /**
  * Finds a Custom endpoint profile by its exact name. The name "none" in any case finds the None profile.
  * A fuzzy match could send a profile to a different endpoint, so there is none.

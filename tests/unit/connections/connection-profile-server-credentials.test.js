@@ -1,0 +1,428 @@
+/** @jest-environment jsdom */
+/* global globalThis, toastr */
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+
+const CUSTOM = 'api_key_custom';
+const KOBOLDCPP = 'api_key_koboldcpp';
+const VLLM = 'api_key_vllm';
+const URL_A = 'http://host-a:5000/v1';
+const URL_B = 'http://host-b:5000/v1';
+
+const app = { mainApi: 'textgenerationwebui' };
+const oaiSettings = {};
+const textgenSettings = {};
+const secretState = {};
+const endpointProfiles = [{ name: 'None', secretId: '' }, { name: 'Endpoint A', secretId: 'ka' }, { name: 'Endpoint B', secretId: 'kb' }];
+// A module mock copies its exports once, so the selection keeps its object and takes the fields of another endpoint profile.
+const selectedEndpoint = {};
+const listeners = new Map();
+
+const activate = (key, id) => secretState[key].forEach(entry => { entry.active = entry.id === id; });
+const clearTypedSecret = jest.fn();
+const readSecretState = jest.fn(async () => {});
+const rotateSecret = jest.fn();
+const writeSecret = jest.fn();
+const selectEndpoint = name => Object.assign(selectedEndpoint, endpointProfiles.find(item => item.name === name));
+
+await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
+    event_types: { CONNECTION_PROFILE_UPDATED: 'connection_profile_updated' },
+    eventSource: { on: (name, listener) => listeners.set(name, listener) },
+}));
+await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({ extension_settings: {}, getContext: () => ({ mainApi: app.mainApi }) }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
+await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
+    custom_endpoint_presets: endpointProfiles,
+    oai_settings: oaiSettings,
+    restoreCustomEndpointPresetSelection: preset => selectEndpoint(preset.name),
+    selected_custom_endpoint_preset: selectedEndpoint,
+}));
+await jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({
+    SECRET_KEYS: { CUSTOM, KOBOLDCPP, VLLM },
+    clearTypedSecret,
+    readSecretState,
+    rotateSecret,
+    secret_state: secretState,
+    writeSecret,
+}));
+await jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', () => ({
+    SERVER_INPUTS: { vllm: '#vllm', koboldcpp: '#koboldcpp', ollama: '#ollama' },
+    textgen_types: { VLLM: 'vllm', KOBOLDCPP: 'koboldcpp', OLLAMA: 'ollama', OPENROUTER: 'openrouter' },
+    textgenerationwebui_settings: textgenSettings,
+}));
+
+const { followProfileCredentials } = await import('../../../public/scripts/extensions/connection-manager/profile-server-credentials.js');
+
+function useText(type, serverUrls) {
+    app.mainApi = 'textgenerationwebui';
+    Object.assign(textgenSettings, { type, server_urls: serverUrls });
+}
+
+function useChat(source, settings) {
+    app.mainApi = 'openai';
+    Object.assign(oaiSettings, { chat_completion_source: source, ...settings });
+}
+
+const activeId = key => secretState[key]?.find(entry => entry.active)?.id;
+const noticeText = () => toastr.warning.mock.calls.map(([message, title]) => `${title.textContent}: ${[...message.children].map(line => line.textContent).join(' | ')}`);
+
+beforeEach(() => {
+    for (const store of [oaiSettings, textgenSettings, secretState]) {
+        for (const key of Object.keys(store)) delete store[key];
+    }
+    for (const key of [CUSTOM, KOBOLDCPP, VLLM]) {
+        secretState[key] = [{ id: 'ka', label: 'Key A', value: '*******aaa', active: true }, { id: 'kb', label: 'Key B', value: '*******bbb', active: false }];
+    }
+    selectEndpoint('None');
+    rotateSecret.mockImplementation(async (key, id) => activate(key, id));
+    writeSecret.mockImplementation(async (key, value, label) => {
+        secretState[key].push({ id: 'empty', label, value: '*'.repeat(10) });
+        activate(key, 'empty');
+        return 'empty';
+    });
+    let shown = 0;
+    globalThis.toastr = { warning: jest.fn(() => ({ shown: ++shown })), clear: jest.fn() };
+});
+
+afterEach(() => {
+    jest.clearAllMocks();
+    delete globalThis.toastr;
+});
+
+describe('the key of a profile that brings another server', () => {
+    const profile = { id: 'pb', name: 'Server B', 'api-url': URL_B };
+
+    test('is an empty one when the profile has none, and the stored keys stay', async () => {
+        useText('vllm', { vllm: URL_A });
+        const credentials = followProfileCredentials();
+        textgenSettings.server_urls.vllm = URL_B;
+
+        await credentials.dropKey(profile);
+        credentials.notify(profile);
+
+        expect(writeSecret).toHaveBeenCalledWith(VLLM, '', 'No key', { allowEmpty: true });
+        expect(secretState[VLLM].map(entry => [entry.id, entry.active])).toEqual([['ka', false], ['kb', false], ['empty', true]]);
+        expect(clearTypedSecret).toHaveBeenCalledWith(VLLM);
+        expect(noticeText()).toEqual(['Server B: No API key was sent to this server. If it needs one, please choose it and press Update']);
+    });
+
+    test('is the same empty one on the next switch', async () => {
+        secretState[VLLM].push({ id: 'empty', label: 'No key', value: '**********', active: false });
+        useText('vllm', { vllm: URL_A });
+        const credentials = followProfileCredentials();
+        textgenSettings.server_urls.vllm = URL_B;
+
+        await credentials.dropKey(profile);
+
+        expect(rotateSecret).toHaveBeenCalledWith(VLLM, 'empty');
+        expect(writeSecret).not.toHaveBeenCalled();
+    });
+
+    test('is not a real key that has the label of the empty one', async () => {
+        secretState[VLLM].push({ id: 'real', label: 'No key', value: '*******xyz', active: false });
+        useText('vllm', { vllm: URL_A });
+        const credentials = followProfileCredentials();
+        textgenSettings.server_urls.vllm = URL_B;
+
+        await credentials.dropKey(profile);
+
+        expect(activeId(VLLM)).toBe('empty');
+    });
+
+    test('is its own when a command made it active, and the user is told when that key was deleted', async () => {
+        useText('vllm', { vllm: URL_A });
+        const own = followProfileCredentials();
+        textgenSettings.server_urls.vllm = URL_B;
+        activate(VLLM, 'kb');
+        own.noteResult('secret-id', 'kb');
+        expect(own.dropKey({ ...profile, 'secret-id': 'kb' })).toBeNull();
+
+        useText('vllm', { vllm: URL_A });
+        const deleted = followProfileCredentials();
+        textgenSettings.server_urls.vllm = URL_B;
+        deleted.noteResult('secret-id', '');
+        await deleted.dropKey({ ...profile, 'secret-id': 'gone' });
+        deleted.notify({ ...profile, 'secret-id': 'gone' });
+
+        expect(activeId(VLLM)).toBe('empty');
+        expect(noticeText()).toEqual(['Server B: The API key of this profile was deleted, so no key is sent. Please choose another one, and press Update']);
+    });
+
+    test('fails the switch when its key did not become active, unless the key state was old', async () => {
+        useText('vllm', { vllm: URL_A });
+        const credentials = followProfileCredentials();
+        textgenSettings.server_urls.vllm = URL_B;
+        credentials.noteResult('secret-id', 'kb');
+
+        await expect(credentials.dropKey({ ...profile, 'secret-id': 'kb' })).rejects.toThrow('secret-id');
+
+        readSecretState.mockImplementationOnce(async () => activate(VLLM, 'kb'));
+        await expect(credentials.dropKey({ ...profile, 'secret-id': 'kb' })).resolves.toBeUndefined();
+    });
+
+    test('fails the switch when no empty key could be made active', async () => {
+        writeSecret.mockImplementation(async () => null);
+        useText('vllm', { vllm: URL_A });
+        const credentials = followProfileCredentials();
+        textgenSettings.server_urls.vllm = URL_B;
+
+        await expect(credentials.dropKey(profile)).rejects.toThrow('secret-id');
+    });
+
+    test.each([
+        ['has the same address', { 'api-url': 'http://host-a:5000/' }, 'http://host-a:5000/'],
+        ['leaves the key out on purpose', { exclude: ['secret-id'] }, URL_B],
+    ])('stays the active one when the profile %s', (_case, fields, url) => {
+        useText('vllm', { vllm: URL_A });
+        const credentials = followProfileCredentials();
+        textgenSettings.server_urls.vllm = url;
+
+        expect(credentials.dropKey({ ...profile, ...fields })).toBeNull();
+        credentials.notify(profile);
+
+        expect(activeId(VLLM)).toBe('ka');
+        expect(toastr.warning).not.toHaveBeenCalled();
+    });
+
+    test('needs no empty key when none is stored, and a key that is only typed goes', () => {
+        secretState[VLLM] = null;
+        useText('vllm', { vllm: URL_A });
+        const credentials = followProfileCredentials();
+        textgenSettings.server_urls.vllm = URL_B;
+
+        expect(credentials.dropKey(profile)).toBeNull();
+
+        credentials.notify(profile);
+
+        expect(clearTypedSecret).toHaveBeenCalledWith(VLLM);
+        expect(writeSecret).not.toHaveBeenCalled();
+        expect(toastr.warning).not.toHaveBeenCalled();
+    });
+
+    test('that was deleted is reported also when no other key is stored', () => {
+        secretState[VLLM] = null;
+        useText('vllm', { vllm: URL_A });
+        const credentials = followProfileCredentials();
+        textgenSettings.server_urls.vllm = URL_B;
+        const named = { ...profile, 'secret-id': 'gone' };
+
+        expect(credentials.dropKey(named)).toBeNull();
+        credentials.notify(named);
+
+        expect(noticeText()).toEqual(['Server B: The API key of this profile was deleted, so no key is sent. Please choose another one, and press Update']);
+        expect(writeSecret).not.toHaveBeenCalled();
+    });
+
+    test('of KoboldCpp belongs to the API in use, and to no server when the two APIs differ and neither is in use', async () => {
+        const kobold = { ...profile, api: 'koboldcpp-chat' };
+        useChat('koboldcpp', { koboldcpp_url: URL_B });
+        useText('koboldcpp', { koboldcpp: URL_A });
+        const fromText = followProfileCredentials();
+        useChat('koboldcpp', { koboldcpp_url: URL_B });
+        await fromText.dropKey(kobold);
+        expect(activeId(KOBOLDCPP)).toBe('empty');
+
+        activate(KOBOLDCPP, 'ka');
+        useText('koboldcpp', { koboldcpp: URL_A });
+        const sameServer = followProfileCredentials();
+        useChat('koboldcpp', { koboldcpp_url: URL_A });
+        expect(sameServer.dropKey({ ...kobold, 'api-url': URL_A })).toBeNull();
+
+        useChat('openrouter', { koboldcpp_url: URL_B });
+        const fromOther = followProfileCredentials();
+        useChat('koboldcpp', { koboldcpp_url: URL_B });
+        await fromOther.dropKey(kobold);
+        expect(activeId(KOBOLDCPP)).toBe('empty');
+
+        activate(KOBOLDCPP, 'ka');
+        textgenSettings.server_urls.koboldcpp = '';
+        useChat('openrouter', {});
+        const onlyKnown = followProfileCredentials();
+        useChat('koboldcpp', { koboldcpp_url: URL_B });
+        expect(onlyKnown.dropKey(kobold)).toBeNull();
+    });
+
+    test('of Custom goes with the endpoint profile that names it, and comes from the endpoint profile that the profile selects', async () => {
+        selectEndpoint('Endpoint A');
+        useChat('custom', { custom_url: URL_A });
+        const old = followProfileCredentials();
+        oaiSettings.custom_url = URL_B;
+        await old.dropKey(profile);
+        expect(selectedEndpoint.name).toBe('None');
+        expect(activeId(CUSTOM)).toBe('empty');
+
+        useChat('custom', { custom_url: URL_A });
+        const named = followProfileCredentials();
+        oaiSettings.custom_url = URL_B;
+        selectEndpoint('Endpoint B');
+        named.noteResult('custom-endpoint-profile', 'Endpoint B');
+        expect(named.dropKey(profile)).toBeNull();
+    });
+
+    test('is left to a managed Custom connection, which names its key in each request', () => {
+        useChat('custom', { custom_url: URL_A, custom_provider_state: { active: { provider: null } } });
+        const credentials = followProfileCredentials();
+        oaiSettings.custom_url = URL_B;
+
+        expect(credentials.dropKey(profile)).toBeNull();
+        expect(activeId(CUSTOM)).toBe('ka');
+    });
+});
+
+describe('the Additional Parameters that a profile does not record', () => {
+    const profile = { id: 'pb', name: 'Server B', 'secret-id': 'kb' };
+    const HEADERS = 'custom-include-headers';
+    const headersOf = letter => `X-Token: ${letter}`;
+
+    /**
+     * Runs the commands of a switch from server A, whose headers are `headersOf('a')`, and gives the value that replaces the headers.
+     * @param {object} change Chat Completion settings that the commands set
+     * @param {{ preset?: object, fields?: object, act?: (credentials: object) => void }} [options] Preset and more fields of the profile, and what else the commands do
+     */
+    function replacedHeaders(change, { preset = {}, fields = {}, act = () => {} } = {}) {
+        const credentials = followProfileCredentials();
+        Object.assign(oaiSettings, change);
+        act(credentials);
+        const value = credentials.replaceParameter({ ...profile, ...fields }, HEADERS, preset);
+        credentials.notify(profile);
+        return value;
+    }
+
+    beforeEach(() => {
+        useChat('custom', { custom_url: URL_A, custom_include_headers: headersOf('a'), custom_include_body: '', custom_exclude_body: '- seed' });
+    });
+
+    test('are empty for another server, and the user is told', () => {
+        const credentials = followProfileCredentials();
+        oaiSettings.custom_url = URL_B;
+
+        expect([HEADERS, 'custom-include-body', 'custom-exclude-body', 'model'].map(command => credentials.replaceParameter(profile, command, {}))).toEqual(['', undefined, '', undefined]);
+
+        credentials.notify(profile);
+        expect(noticeText()).toEqual(['Server B: The Additional Parameters of the previous server were removed. Please set them and press Update if this server needs them']);
+    });
+
+    test('stay for the same server', () => {
+        expect(replacedHeaders({ custom_url: 'http://host-a:5000' })).toBeUndefined();
+        expect(toastr.warning).not.toHaveBeenCalled();
+    });
+
+    test('are the ones of its preset only when the preset was saved with the same server, or with none', () => {
+        const applied = { custom_url: URL_B, custom_include_headers: headersOf('p') };
+        const presetOf = url => ({ custom_url: url, custom_include_headers: headersOf('p') });
+
+        expect(replacedHeaders(applied, { preset: presetOf(URL_B) })).toBeUndefined();
+        useChat('custom', { custom_url: URL_A, custom_include_headers: headersOf('a') });
+        expect(replacedHeaders(applied, { preset: presetOf('') })).toBeUndefined();
+        useChat('custom', { custom_url: URL_A, custom_include_headers: headersOf('a') });
+        expect(replacedHeaders(applied, { preset: presetOf('http://host-c:5000/v1') })).toBe('');
+    });
+
+    test('of the same server come back when a preset of another server replaced them', () => {
+        const preset = { custom_url: URL_B, custom_include_headers: headersOf('p') };
+
+        expect(replacedHeaders({ custom_include_headers: headersOf('p') }, { preset })).toBe(headersOf('a'));
+        expect(toastr.warning).not.toHaveBeenCalled();
+    });
+
+    test('are not the ones of its preset when the preset is not bound to the connection', () => {
+        expect(replacedHeaders({ custom_url: URL_B }, { preset: { custom_url: URL_B, custom_include_headers: headersOf('p') } })).toBe('');
+    });
+
+    test('are the ones of the endpoint profile that it selects by name or by key, when that one stores them', () => {
+        const byName = credentials => { selectEndpoint('Endpoint B'); credentials.noteResult('custom-endpoint-profile', 'Endpoint B'); };
+        const byKey = credentials => { selectEndpoint('Endpoint B'); credentials.noteResult('secret-id', 'kb'); };
+        const stored = { custom_url: URL_B, custom_include_headers: headersOf('b') };
+
+        for (const act of [byName, byKey]) {
+            selectEndpoint('None');
+            useChat('custom', { custom_url: URL_A, custom_include_headers: headersOf('a') });
+            endpointProfiles[2].custom_include_headers = headersOf('b');
+            expect(replacedHeaders(stored, { act })).toBeUndefined();
+
+            // An endpoint profile that stores none leaves the live ones.
+            selectEndpoint('None');
+            useChat('custom', { custom_url: URL_A, custom_include_headers: headersOf('a') });
+            delete endpointProfiles[2].custom_include_headers;
+            delete selectedEndpoint.custom_include_headers;
+            expect(replacedHeaders({ custom_url: URL_B }, { act })).toBe('');
+        }
+    });
+
+    test('are empty for the server of the endpoint profile that stays selected, because the live ones are for another server', () => {
+        Object.assign(selectedEndpoint, { name: 'Endpoint B', url: URL_B, custom_include_headers: headersOf('a') });
+
+        expect(replacedHeaders({ custom_url: URL_B })).toBe('');
+        for (const field of ['url', 'custom_include_headers']) delete selectedEndpoint[field];
+    });
+
+    test('of an old profile that a managed connection resolves follow the same rule, and only the ones of the previous server are reported', () => {
+        const resolve = (url, headers) => ({ settings: { custom_url: url, custom_include_headers: headers, custom_include_body: '', custom_exclude_body: '' } });
+        const replaced = (resolved, preset) => {
+            const credentials = followProfileCredentials();
+            credentials.replaceResolvedParameters(resolved, profile, preset);
+            credentials.notify(profile);
+            return resolved.settings.custom_include_headers;
+        };
+        const presetOfC = { custom_url: 'http://host-c:5000/v1', custom_include_headers: headersOf('c') };
+        oaiSettings.custom_provider_state = { active: { provider: null } };
+
+        expect(replaced(resolve(URL_A, headersOf('c')), presetOfC)).toBe(headersOf('a'));
+        oaiSettings.custom_include_headers = '';
+        expect(replaced(resolve(URL_A, headersOf('c')), presetOfC)).toBe('');
+        expect(toastr.warning).not.toHaveBeenCalled();
+
+        expect(replaced(resolve(URL_B, headersOf('a')), {})).toBe('');
+        expect(noticeText()).toHaveLength(1);
+    });
+
+    test('go with no notice when the profile records them in one value, which a later command sets', () => {
+        expect(replacedHeaders({ custom_url: URL_B }, { fields: { 'additional-parameters': '{"include_headers":"X-Token: b"}' } })).toBe('');
+        expect(toastr.warning).not.toHaveBeenCalled();
+    });
+});
+
+describe('the notice', () => {
+    async function switchWithoutKey(profile) {
+        useText('vllm', { vllm: URL_A });
+        const credentials = followProfileCredentials();
+        textgenSettings.server_urls.vllm = URL_B;
+        await credentials.dropKey(profile);
+        credentials.notify(profile);
+    }
+
+    test('shows the name of the profile as text, and stays', async () => {
+        await switchWithoutKey({ id: 'pb', name: '<img src=x>' });
+
+        const [, title, options] = toastr.warning.mock.calls[0];
+        expect(title.childElementCount).toBe(0);
+        expect(options).toMatchObject({ timeOut: 0, extendedTimeOut: 0 });
+    });
+
+    test('goes with an Update that records the choice, and not with a new name', async () => {
+        const profile = { id: 'pb', name: 'Server B', 'api-url': URL_B };
+        const updated = listeners.get('connection_profile_updated');
+        await switchWithoutKey(profile);
+        toastr.clear.mockClear();
+
+        profile.name = 'New name';
+        updated({}, profile);
+        expect(toastr.clear).not.toHaveBeenCalled();
+        profile['secret-id'] = 'empty';
+        updated({}, profile);
+        expect(toastr.clear).toHaveBeenCalledTimes(1);
+    });
+
+    test('goes when another profile is applied, and stays when the same one is applied again or another apply fails', async () => {
+        const profile = { id: 'pb', name: 'Server B', 'api-url': URL_B };
+        await switchWithoutKey(profile);
+        const { value: shown } = toastr.warning.mock.results[0];
+        toastr.clear.mockClear();
+
+        followProfileCredentials().notify(profile);
+        followProfileCredentials();
+        expect(toastr.clear).not.toHaveBeenCalled();
+
+        followProfileCredentials().notify({ id: 'pa', name: 'Server A' });
+        expect(toastr.clear).toHaveBeenCalledWith(shown, { force: true });
+    });
+});

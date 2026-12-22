@@ -2,6 +2,7 @@ import { moment, sha256 } from '../lib.js';
 import { event_types, eventSource, getRequestHeaders, saveSettings } from '../script.js';
 import { t } from './i18n.js';
 import { chat_completion_sources, oai_settings, bindCustomCredential } from './openai.js';
+import { isNoKeyEntry } from './openai-preset-utils.js'; // SillyBunny: tells the empty key of a server without a key from a saved one.
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommand } from './slash-commands/SlashCommand.js';
@@ -301,7 +302,9 @@ export function updateSecretDisplay() {
         const validSecret = !!secret_state[secret_key];
         const placeholder = $('#viewSecrets').attr(validSecret ? 'key_saved_text' : 'missing_key_text');
         const label = getActiveSecretLabel(secret_key);
-        const placeholderWithLabel = label ? `${placeholder} (${label})` : placeholder;
+        // SillyBunny: an active key that is empty on purpose is not a saved key, so its field does not show the saved mark.
+        const placeholderWithLabel = secret_state[secret_key]?.some(entry => entry.active && isNoKeyEntry(entry)) ? t`No key`
+            : label ? `${placeholder} (${label})` : placeholder;
         $(input_selector).attr('placeholder', placeholderWithLabel);
     }
     const binding = oai_settings.custom_provider_state?.active?.credential;
@@ -525,6 +528,15 @@ export async function findSecret(key, id) {
 }
 
 /**
+ * SillyBunny: empties the fields of a key. A key that is typed but not saved belongs to the old connection, and the next connect would
+ * save it and send it to the new server.
+ * @param {string} key Secret key
+ */
+export function clearTypedSecret(key) {
+    $(INPUT_MAP[key]).val('').trigger('input');
+}
+
+/**
  * Changes the active value for a given secret key.
  * @param {string} key Secret key to rotate
  * @param {string} id ID of the secret to rotate
@@ -539,9 +551,7 @@ export async function rotateSecret(key, id) {
 
         if (response.ok) {
             await readSecretState();
-            // SillyBunny: a key that is typed but not saved belongs to the old connection. The reconnect would save it and make it active
-            // in place of the chosen key.
-            $(INPUT_MAP[key]).val('').trigger('input');
+            clearTypedSecret(key); // SillyBunny: the reconnect would save a typed key and make it active in place of the chosen one.
             // Force reconnection to the API with the new key
             $('#main_api').trigger('change');
             await eventSource.emit(event_types.SECRET_ROTATED, key);

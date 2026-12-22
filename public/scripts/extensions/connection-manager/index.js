@@ -1055,8 +1055,11 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
     const previousMainApi = main_api;
     // SillyBunny: a rollback restores the active key and the endpoint profile with the URL. The modules load on the first apply,
     // because the start-up module set does not grow without the maintainer.
-    const [{ captureProfileConnection }, { holdProfileStatusChecks }] = await Promise.all([import('./profile-connection-rollback.js'), import('./profile-status-checks.js')]);
+    const [{ captureProfileConnection }, { holdProfileStatusChecks }, { followProfileCredentials }] = await Promise.all([
+        import('./profile-connection-rollback.js'), import('./profile-status-checks.js'), import('./profile-server-credentials.js'),
+    ]);
     const rollback = captureProfileConnection();
+    const credentials = followProfileCredentials(); // SillyBunny: what the profile does not bring must not come from the previous server.
     const previousProviderId = previous.custom_provider_state?.active?.provider?.id ?? null;
     const previousApi = await SlashCommandParser.commands.api.callback(getNamedArguments(), '');
     if (!isCurrent()) throw new Error(PROFILE_APPLICATION_ABORTED);
@@ -1072,6 +1075,7 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
             const id = field.replaceAll('_', '-');
             if (!legacyProfile.exclude?.includes(id) && typeof legacyProfile[id] === 'string') legacy.settings[field] = legacyProfile[id];
         }
+        credentials.replaceResolvedParameters(legacy, legacyProfile, preset);
     }
     const resolvedCustomConnection = snapshot ?? legacy;
     const compositional = snapshot === null;
@@ -1160,6 +1164,11 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
 
             // SillyBunny: the server, its key and its headers are set by now, and /model picks from the model list that this check loads.
             if (command === 'model' && checks) {
+                const dropping = credentials.dropKey(profile);
+                if (dropping) {
+                    rollback.noteKeyCommand('secret-id', dropping);
+                    await untilProfileAbort(dropping, spinner.abortController.signal);
+                }
                 checks.connect();
                 cancelDebounce(saveSettingsDebounced);
             }
@@ -1181,6 +1190,8 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
             if (command === 'proxy' && !argument && !profile.exclude?.includes(command)) {
                 argument = 'None';
             }
+            // SillyBunny: an old profile records no request headers, and the live ones can hold the token of the previous server.
+            if (argument === undefined) argument = credentials.replaceParameter(profile, command, preset);
             if (!argument && !(allowEmpty && argument === '')) {
                 continue;
             }
@@ -1207,6 +1218,7 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
                 cancelDebounce(saveSettingsDebounced);
                 try {
                     const result = await untilProfileAbort(commandPromise, spinner.abortController.signal);
+                    credentials.noteResult(command, result); // SillyBunny: tells whether the profile brought a key or an endpoint profile.
 
                     if (command === 'secret-id') {
                         syncAppliedCustomEndpointProfileSecret(mode, result || argument);
@@ -1287,6 +1299,7 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
         // A newer selection may have arrived while commands or final events were awaited.
         if (isCurrent()) await qualifyConnection();
     }
+    credentials.notify(profile); // SillyBunny: a server that needs a key or headers fails without them, so the user is told.
 }
 
 /**

@@ -114,6 +114,7 @@ import {
     ensureModelFavoritesStore,
     findCustomEndpointPresetByName,
     getChatCompletionSamplingProfileLookupKeys,
+    isNoKeyEntry,
     migrateNanoGptProviderSettings,
     normalizeCustomEndpointPreset,
     normalizeReverseProxyPreset,
@@ -10013,7 +10014,9 @@ export async function connectChatCompletion() {
 
 function currentCustomSecretId() {
     // SillyBunny: the selected endpoint can bind a different secret than the active vault entry.
-    return selected_custom_endpoint_preset?.secretId || (secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
+    const id = selected_custom_endpoint_preset?.secretId || (secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
+    // SillyBunny: a captured connection without a key has the ID null, because the server refuses an ID whose stored key is empty.
+    return isNoKeyEntry(secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.id === id)) ? null : id;
 }
 
 /** Capture the active tuple for private Profile persistence. */

@@ -48,4 +48,16 @@ describe('secret helpers', () => {
         expect(readSecret(directories, SECRET_KEYS.CUSTOM, firstId)).toBe('first-key');
         expect(readSecret(directories, SECRET_KEYS.CUSTOM, secondId)).toBe('second-key');
     });
+
+    // A connection profile without a key of its own relies on both, so that its server does not get the key of another server.
+    test('reads no key for an id that is not stored, and for an empty secret that is active', async () => {
+        const { SECRET_KEYS, SecretManager, readSecret } = await importSecrets();
+        const directories = createUserDirectories();
+        const manager = new SecretManager(directories);
+        manager.writeSecret(SECRET_KEYS.VLLM, 'stored-key', 'stored');
+
+        expect(readSecret(directories, SECRET_KEYS.VLLM, 'no-key')).toBe('');
+        manager.writeSecret(SECRET_KEYS.VLLM, '', 'No key');
+        expect(readSecret(directories, SECRET_KEYS.VLLM)).toBe('');
+    });
 });

@@ -124,6 +124,47 @@ describe('the status check of a connection profile switch', () => {
         expect(order).toEqual(['api', 'cancel', 'preset', 'api', 'cancel', 'check:openai', 'model']);
     });
 
+    describe('of a profile without a key', () => {
+        /** Credentials whose key goes empty in a later turn, or fails to. */
+        const withoutKey = ({ fails = false } = {}) => ({
+            followProfileCredentials: () => ({
+                noteResult: jest.fn(),
+                replaceParameter: (_profile, command) => command === 'custom-include-headers' ? '' : undefined,
+                replaceResolvedParameters: jest.fn(),
+                dropKey: async () => {
+                    await settle();
+                    if (fails) throw new Error('No empty key');
+                    order.push('no key');
+                },
+                notify: () => order.push('notice'),
+            }),
+        });
+
+        test('starts once the key is empty, and the notice comes after the last command', async () => {
+            const { choose, commandLog } = await load({ mode: 'cc', api: 'koboldcpp-chat', 'api-url': 'http://host-b', model: 'm', 'reasoning-effort': 'low' }, { credentials: withoutKey() });
+
+            await choose('p1');
+            await settle();
+
+            expect(order).toEqual(['api', 'api', 'cancel', 'api-url', 'no key', 'cancel', 'check:openai', 'model', 'reasoning-effort', 'notice']);
+            expect(commandLog).toContainEqual(expect.objectContaining({ command: 'custom-include-headers', argument: '' }));
+        });
+
+        test('does not start when the key could not go empty, and the rollback gets that key command to wait for', async () => {
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+            const noteKeyCommand = jest.fn();
+            const rollback = { captureProfileConnection: () => ({ noteKeyCommand, restoreKeys: async () => { order.push('keys'); return true; }, restoreEndpoint: jest.fn(), clearUnpinnedUrls: jest.fn() }) };
+            const { choose } = await load({ mode: 'tc', api: 'ooba', 'api-url': 'http://host-b', model: 'm' }, { main_api: 'textgenerationwebui', credentials: withoutKey({ fails: true }), rollback });
+
+            await choose('p1');
+            await settle();
+
+            expect(noteKeyCommand).toHaveBeenCalledWith('secret-id', expect.any(Promise));
+            expect(order.filter(entry => ['keys', 'check:textgenerationwebui', 'model', 'notice'].includes(entry))).toEqual(['keys', 'check:textgenerationwebui']);
+            expect(isHeld()).toBe(false);
+        });
+    });
+
     test.each(['novel', 'kobold', 'koboldhorde'])('a %s connection keeps its own check', async (mainApi) => {
         const { choose } = await load({ mode: 'tc', api: { novel: 'novel', kobold: 'kobold', koboldhorde: 'horde' }[mainApi], 'secret-id': 'kb' }, { main_api: mainApi });
 
