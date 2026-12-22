@@ -214,8 +214,8 @@ async function expectPromptingInsets(prompting) {
 async function readBackendHeaderMetrics(header) {
     return header.evaluate(element => {
         const style = getComputedStyle(element);
-        const titleRow = element.querySelector(':scope > .sb-backend-title-row');
-        const note = element.querySelector(':scope > p');
+        const titleRow = element;
+        const note = element.querySelector('.ds-row-subtitle');
         const noteStyle = note ? getComputedStyle(note) : null;
         return {
             padding: style.padding,
@@ -309,13 +309,14 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
             ]) {
                 await selectBackend(page, api, source);
                 const prompting = await openPanel(page, 'prompting');
-                await expect(prompting.locator('[data-sb-prompting-mode]')).toHaveText(`Backend: ${label}`);
+                await expect(prompting.locator('[data-sb-prompting-mode] .sb-backend-section-value')).toHaveText(label);
                 const promptingHeader = prompting.locator('#ai_response_configuration > .sb-backend-section-header');
                 await expect(promptingHeader).toBeVisible();
-                await expect(promptingHeader.locator(':scope > .sb-backend-title-row > [data-sb-prompting-mode]')).toBeVisible();
+                await expect(promptingHeader.locator('.sb-backend-section-value')).toBeVisible();
                 await expect(promptingHeader.locator(':scope > p')).toHaveCount(0);
                 await expect(promptingHeader.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
-                await expect(promptingHeader.locator('.sb-backend-disclaimer, button')).toHaveCount(0);
+                await expect(promptingHeader.locator('.sb-backend-disclaimer')).toHaveCount(0);
+                await expect(promptingHeader.locator('.ds-row__chevron')).toBeVisible();
                 expect(await promptingHeader.evaluate(header => {
                     const container = header.parentElement.getBoundingClientRect();
                     const box = header.getBoundingClientRect();
@@ -333,7 +334,7 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                 const editor = await openPanel(page, 'editor');
                 // The page has no backend line and no boxed list: the prompt list starts under the page header, and its header bar
                 // carries the context (presets · backend · counts), the way back to Presets and the state badges.
-                await expect(editor.locator('.sb-prompt-owned > .sb-backend-section-header, .sb-editor-meta, .sb-sampling-mode-pill')).toHaveCount(0);
+                await expect(editor.locator('.sb-prompt-owned > .sb-backend-section-header, .sb-editor-meta')).toHaveCount(0);
                 const listHeader = editor.locator('.sb-prompt-list-header');
                 await expect(listHeader.locator('[data-sb-editor-mode]')).toHaveText(label);
                 await expect(listHeader.locator('[data-sb-editor-preset]')).not.toHaveText('');
@@ -375,14 +376,14 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
                 await expect(editor.locator('#context_story_string')).toBeHidden();
                 await expectNoOverflow(editor);
                 const sampling = await openPanel(page, 'sampling');
-                await expect(sampling.locator('.sb-sampling-mode-pill:visible')).toHaveText(`Backend: ${label}`);
+                await expect(sampling.locator('[data-sb-sampling-apis]:visible .sb-backend-section-value')).toHaveText(label);
                 await expect(sampling.locator('.sb-backend-section-header:visible')).toHaveCount(1);
-                await expect(sampling.locator('.sb-backend-section-header:visible > .sb-backend-title-row > .sb-sampling-mode-pill')).toBeVisible();
+                await expect(sampling.locator('.sb-backend-section-header:visible .sb-backend-section-value')).toBeVisible();
                 const samplingHeaderMetrics = await readBackendHeaderMetrics(sampling.locator('.sb-backend-section-header:visible'));
                 expect(samplingHeaderMetrics.padding).toBe(promptingHeaderMetrics.padding);
                 expect(samplingHeaderMetrics.rowGap).toBe(promptingHeaderMetrics.rowGap);
-                expect(Math.abs(samplingHeaderMetrics.titleRowHeight - promptingHeaderMetrics.titleRowHeight)).toBeLessThanOrEqual(1);
-                expect(samplingHeaderMetrics.boxed || promptingHeaderMetrics.boxed).toBe(false);
+                expect(samplingHeaderMetrics.boxed).toBe(true);
+                expect(promptingHeaderMetrics.boxed).toBe(true);
                 expect(promptingHeaderMetrics.note).toBeNull();
                 expect(samplingHeaderMetrics.note).toBe('Some backends ignore samplers they do not support');
                 expect(samplingHeaderMetrics.noteWraps).toBe(true);
@@ -619,6 +620,21 @@ test('Preset Menu Import opens the file picker of the active backend', async ({ 
         expect((await chooser).isMultiple()).toBe(false);
         await expect(page.locator('.sb-action-menu[role="menu"]')).toBeHidden();
     }
+});
+
+test('Backend row moves focus into Connections so Escape closes Settings', async ({ page, baseURL }) => {
+    await loadSettings(page, baseURL);
+    await selectBackend(page, 'textgenerationwebui', 'ooba');
+    const sampling = await openPanel(page, 'sampling');
+    const backend = sampling.locator('.sb-backend-context-row:visible');
+    await backend.focus();
+    await page.keyboard.press('Enter');
+
+    const connections = page.locator('[data-sb-panel="connections"]');
+    await expect(connections).toHaveAttribute('aria-hidden', 'false');
+    await expect(connections.locator(':focus')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#sb-settings-page')).toBeHidden();
 });
 
 test('Preset API/Sampler Linking is a Chat Completions group of its own after Presets', async ({ page, baseURL }) => {
@@ -947,7 +963,7 @@ test('Sampling uses one registry order, grouping and styling for every backend',
     // Kobold's Mirostat has no caption of its own and takes the one Text Completions gives the same sampler.
     await expect(kobold.locator('[data-sb-sampler-id="mirostat"] .ds-row-subtitle').first()).toHaveText(/\S/);
     await expect(kobold.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
-    await expect(page.locator('#sb-sampling-kobold .sb-sampling-header-note')).toHaveText('Some backends ignore samplers they do not support');
+    await expect(page.locator('#sb-sampling-kobold .sb-backend-context-row .ds-row-subtitle')).toHaveText('Some backends ignore samplers they do not support');
 });
 
 test('Text Completions types keep sampler rows visible and swap only backend mechanisms', async ({ page, baseURL }) => {

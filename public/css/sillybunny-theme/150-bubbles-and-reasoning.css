@@ -180,6 +180,37 @@ body.bubblechat .mes[is_user='true'] .mes_block {
     font-size: calc(var(--mainFontSize) * 0.74);
 }
 
+#chat .mes_text .ooc_block {
+    color: var(--SmartThemeBodyColor);
+    margin: 0.5em 0;
+    overflow: hidden;
+}
+
+#chat .mes_text .ooc_block summary {
+    box-sizing: border-box;
+    cursor: pointer;
+    font-weight: 700;
+    line-height: var(--sb-line-body);
+    min-height: var(--sb-density-floor);
+    padding: 0 12px;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+#chat .mes_text .ooc_block summary:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+#chat .mes_text .ooc_block summary::marker {
+    color: var(--SmartThemeBodyColor);
+}
+
+#chat .mes_text .ooc_block .ooc_content {
+    padding: 0 12px 9px;
+    white-space: normal;
+}
+
 /* `anywhere` shrinks a table's min-content to one letter and breaks words; `break-word` keeps them whole. */
 #chat :is(.mes_text, .mes_reasoning) :is(th, td) {
     overflow-wrap: break-word;

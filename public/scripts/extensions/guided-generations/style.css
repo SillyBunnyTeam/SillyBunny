@@ -97,8 +97,9 @@
     pointer-events: none;
 }
 
+/* SillyBunny: the adjacent badge carries the active guide state, so the toolbar button stays flat. */
 .gg-flush-guides-button.gg-flush-guides-active {
-    box-shadow: inset 0 0 0 1px var(--SmartThemeQuoteColor);
+    box-shadow: none;
 }
 
 .gg-flush-guides-button.gg-flush-guides-active::after {
