@@ -1173,6 +1173,24 @@ test('Native sampler expanders reveal search results and preserve switch and cou
     await expect(toggle).toBeChecked({ checked: !checked });
 });
 
+test('A sampler row with help stays closed for its slider and number field, and a search match in its help opens it', async ({ page, baseURL }) => {
+    await loadSettings(page, baseURL);
+    await selectBackend(page, 'textgenerationwebui', 'ooba');
+    const sampling = await openPanel(page, 'sampling');
+    const topK = sampling.locator('[data-sb-sampling-control="#top_k_textgenerationwebui"]');
+    const toggle = topK.locator(':scope > .ds-row-expander__header > .ds-row-expander__toggle');
+    await topK.locator('#top_k_textgenerationwebui').click();
+    await topK.locator('#top_k_counter_textgenerationwebui').fill('30');
+    await topK.locator('#top_k_counter_textgenerationwebui').press('Enter');
+    await expect(topK.locator('#top_k_textgenerationwebui')).toHaveValue('30');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await page.locator('#sb-settings-search-toggle').click();
+    // "ranking" is a word of the help of Top K and of no other Sampling row.
+    await page.locator('#sb-settings-search-input').fill('ranking');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(topK.locator('.sb-sampling-help')).toBeVisible();
+});
+
 for (const width of [1440, 390]) {
     for (const { tone, theme } of SELECTION_TONES) {
         test(`Backend Type is a filled tray with a raised selected toggle at ${width}px in the ${tone} tone`, async ({ page, baseURL }) => {
