@@ -195,7 +195,7 @@ function setItems(state, items) {
     state.entryByValue = entryByValue;
     state.grouped = grouped;
     // Rows are retained and hidden only in a list that is not grouped and has no create item, which shows its matches in
-    // item order, so that a row moves only under a ranked query.
+    // item order, so that rows move only for a ranked query and for the render that follows one.
     state.paged = Number.isFinite(state.pageSize) && !grouped && !state.create;
     state.built = state.paged ? state.built.filter(entry => kept.has(entry)) : [];
     if (state.built.some((entry, position) => position > 0 && state.built[position - 1].index > entry.index)) {
@@ -723,8 +723,9 @@ function insertFreshRows(state, fresh) {
 }
 
 /**
- * Moves the rows that are shown into the order of `shown`. Only a ranked query (`rankMatches()`) makes that order differ
- * from the order of the rows, so most renders move nothing. A hidden row can stay anywhere.
+ * Moves the rows that are shown into the order of `shown`. Only a ranked query (`rankMatches()`), and the render that
+ * follows one while its rows are still out of item order, make that order differ from the order of the rows, so most
+ * renders move nothing. A hidden row can stay anywhere.
  */
 function placeShownRows(state, shown) {
     let moved = false;
@@ -769,7 +770,7 @@ function getPagedEmptyState(state, searched) {
  * The render of a list that is paged: the first `pageSize` matches, and a Show More row for the next batch. A row that
  * was built stays in the list, hidden when it is not shown, because adding or removing a node restyles the page and a
  * change of a class does not. Filtering and clearing the search therefore touch no node of the tree except for rows that
- * were never built and rows that a ranked query moves.
+ * were never built and rows that a ranked query, or the render after one, moves.
  */
 function renderPagedOptions(state, matches) {
     state.renderCount += 1;
