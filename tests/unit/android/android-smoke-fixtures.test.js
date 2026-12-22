@@ -239,14 +239,14 @@ function stalledFetch(port, repository, commit) {
     });
 }
 
-/** @returns {[number, number][]} Every process as [pid, parent pid]. */
+/** @returns {[number, number, number?][]} Every process as [pid, parent pid, start time]. Only Windows gives the start time. */
 function processTable() {
     const result = IS_WINDOWS
         ? spawnSync('powershell.exe', [
             '-NoProfile',
             '-NonInteractive',
             '-Command',
-            'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }',
+            'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate.Ticks)" }',
         ], { encoding: 'utf8', windowsHide: true })
         : spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' });
     if (result.status !== 0) {
@@ -257,12 +257,19 @@ function processTable() {
         .filter(([pid, parent]) => Number.isInteger(pid) && Number.isInteger(parent));
 }
 
+/**
+ * Lists the processes below a process. Windows keeps the parent pid of a process after the parent has ended, and a new process
+ * can get that pid, so a process that is older than its parent is not its child.
+ * @param {number} root Process id.
+ * @returns {number[]} Process ids.
+ */
 function descendantsOf(root) {
     const table = processTable();
+    const started = new Map(table.map(([pid, , time]) => [pid, time]));
     const found = [];
     let frontier = [root];
     while (frontier.length > 0) {
-        const next = table.filter(([pid, parent]) => frontier.includes(parent) && pid !== root && !found.includes(pid)).map(([pid]) => pid);
+        const next = table.filter(([pid, parent, time]) => frontier.includes(parent) && !(time < started.get(parent)) && pid !== root && !found.includes(pid)).map(([pid]) => pid);
         found.push(...next);
         frontier = next;
     }
@@ -295,6 +302,27 @@ function isAlive(pid) {
     } catch {
         return false;
     }
+}
+
+/** @returns {Map<number, number|undefined>} The start time of every process by its pid. */
+function startTimes() {
+    return new Map(processTable().map(([pid, , started]) => [pid, started]));
+}
+
+/**
+ * Finds the processes of an earlier listing that still run. Windows can give the pid of an ended process to a new one within
+ * seconds, so a live pid counts only with the start time that it had.
+ * @param {number[]} pids Processes to check.
+ * @param {Map<number, number|undefined>} started Start times from before the processes were stopped.
+ * @returns {number[]} The pids that still belong to the same process.
+ */
+function stillRunning(pids, started) {
+    const alive = pids.filter(isAlive);
+    if (alive.length === 0) {
+        return [];
+    }
+    const now = startTimes();
+    return alive.filter(pid => now.get(pid) === started.get(pid));
 }
 
 function connectionRefused(port) {
@@ -685,12 +713,13 @@ describe('git smart-HTTP server', () => {
         // http-backend and upload-pack (and pack-objects) run under the spawned `git`.
         const tree = [backend, ...await waitForDescendants(backend, 2)];
         expect(tree.length).toBeGreaterThanOrEqual(3);
+        const started = startTimes();
         expect(tree.filter(isAlive)).toEqual(tree);
 
         await local.close();
         stalled.socket.destroy();
         expect(local.activePids()).toEqual([]);
-        expect(tree.filter(isAlive)).toEqual([]);
+        expect(stillRunning(tree, started)).toEqual([]);
     }, 120000);
 
     // On Windows the test above runs the real taskkill.
@@ -1707,12 +1736,13 @@ describe('launcher CLI', () => {
         expect(stalled.first.toString('latin1')).toMatch(/^HTTP\/1\.1 200 /);
         const tree = await waitForDescendants(launcher.child.pid, 3);
         expect(tree.length).toBeGreaterThanOrEqual(3);
+        const started = startTimes();
 
         const exit = await stopLauncher(launcher, 'SIGTERM');
         stalled.socket.destroy();
         expect(exit).toEqual({ code: 0, signal: null });
         expect(await connectionRefused(git.port)).toBe(true);
-        expect([launcher.child.pid, ...tree].filter(isAlive)).toEqual([]);
+        expect(stillRunning([launcher.child.pid, ...tree], started)).toEqual([]);
         const logged = fs.readFileSync(git.log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
         expect(logged.some(entry => entry.path === '/SillyBunny.git/git-upload-pack' && entry.gitProtocol === 'version=2')).toBe(true);
     }, 180000);
