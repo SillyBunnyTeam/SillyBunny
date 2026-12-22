@@ -33,13 +33,18 @@ After your required reading, read each skill that matches your task in full befo
 
 | When | Skill |
 |---|---|
+| UI, CSS, markup, dialogs, menus or motion | `.agents/skills/sb-ui/SKILL.md` |
 | Any text that users see | `.agents/skills/sb-ui-text/SKILL.md` |
 | Writing, running or fixing a test | `.agents/skills/sb-testing/SKILL.md` |
+| Conversation mode | `.agents/skills/sb-conversation/SKILL.md` |
+| Server routes, storage, accounts or security | `.agents/skills/sb-server/SKILL.md` |
 | Prompts, presets, Connection Profiles, model APIs or providers | `.agents/skills/sb-generation/SKILL.md` |
 | World Info | `.agents/skills/sb-world-info/SKILL.md` |
 | Macros | `.agents/skills/sb-macros/SKILL.md` |
 | Slash commands or STscript | `.agents/skills/sb-stscript/SKILL.md` |
 | A UI extension or an in-chat agent template | `.agents/skills/sb-writing-extensions/SKILL.md` |
+| Install, launcher, runtime, update or dependency work | `.agents/skills/sb-installs/SKILL.md` |
+| The Android app or an APK input | `.agents/skills/sb-android/SKILL.md` |
 | The records and documents that a change reaches | `.agents/skills/sb-documentation/SKILL.md` |
 
 `.agents/sillytavern-skills/` contains upstream SillyTavern's skills, unchanged, for any shared SillyTavern code. Read one when a SillyBunny skill names it. `docs/` and the SillyBunny skills always take priority over these.

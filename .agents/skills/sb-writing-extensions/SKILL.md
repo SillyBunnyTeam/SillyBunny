@@ -14,9 +14,9 @@ SillyBunny runs SillyTavern's extensions and ships its own. Read the documents b
 3. [docs/PRODUCT.md § Program Structure](../../../docs/PRODUCT.md#program-structure): bundled extensions, third-party extensions and in-chat agents.
 4. [AGENTS.md § Hard rules](../../../AGENTS.md#hard-rules) and [docs/CONTRIBUTING.md § Code Rules](../../../docs/CONTRIBUTING.md#code-rules): SillyTavern's extensions keep working, SillyBunny code in its own files, the `SillyBunny:` marker.
 5. [docs/SECURITY.md § Trusted Input](../../../docs/SECURITY.md#trusted-input) and [§ Agent Guidance](../../../docs/SECURITY.md#agent-guidance).
-6. For an interface that SillyBunny builds: [docs/DESIGN.md § 8. Components](../../../docs/DESIGN.md#8-components), [docs/DIALOGS.md](../../../docs/DIALOGS.md), and `sb-ui-text`.
+6. For an interface that SillyBunny builds: `sb-ui` and `sb-ui-text`.
 7. [docs/LESSONS.md](../../../docs/LESSONS.md#find-the-lessons-for-your-change), then [Adapters for upstream controls and extensions](../../../docs/lessons/upstream-adapters-and-extensions.md) and [Start-up requests and lazy loading](../../../docs/lessons/startup-and-lazy-loading.md).
-8. The ledger entries where SillyBunny differs, in [docs/UPSTREAM-TOUCH-LEDGER.md](../../../docs/UPSTREAM-TOUCH-LEDGER.md):
+8. The ledger entries for the files that you change: search [docs/UPSTREAM-TOUCH-LEDGER.md](../../../docs/UPSTREAM-TOUCH-LEDGER.md) for each path. The main differences from `st-writing-extensions`:
    - [extension boot lifecycle](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptsextensionsjs---extension-boot-lifecycle);
    - [extension module URLs](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptsextensionsjs---extension-module-urls);
    - [script retry, discovery guard and save resilience](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptsextensionsjs---script-retry-discovery-guard-reinstallxss-hardening-and-save-resilience);

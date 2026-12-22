@@ -13,13 +13,13 @@ SillyBunny shares the World Info engine with SillyTavern and has its own editor.
 2. [SillyTavern's World Info page](https://docs.sillytavern.app/usage/core-concepts/worldinfo/) for the behaviour that users see.
 3. [AGENTS.md § Hard rules](../../../AGENTS.md#hard-rules): saved books, cards and settings of SillyTavern keep working.
 4. [docs/LESSONS.md](../../../docs/LESSONS.md#find-the-lessons-for-your-change), then [Settings, stored keys and boot-time state](../../../docs/lessons/settings-and-stored-state.md) for `public/scripts/world-info.js`, and [Lists, row handlers and editors](../../../docs/lessons/lists-and-editors.md) for the editor.
-5. The ledger entries where SillyBunny differs, in [docs/UPSTREAM-TOUCH-LEDGER.md](../../../docs/UPSTREAM-TOUCH-LEDGER.md):
+5. The ledger entries for the files that you change: search [docs/UPSTREAM-TOUCH-LEDGER.md](../../../docs/UPSTREAM-TOUCH-LEDGER.md) for each path. The main differences from `st-world-info`:
    - [character filters in the upstream array format](../../../docs/UPSTREAM-TOUCH-LEDGER.md#world-info-character-filters-use-the-upstream-array-format);
    - [the scan target for Conversation lorebooks](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptsworld-infojs---scan-target-for-conversation-lorebooks);
    - [World Info files in the shell](../../../docs/UPSTREAM-TOUCH-LEDGER.md#world-info-files---shell-integration-and-safe-persistence);
    - [timed effects, saves and cache bounds](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptsworld-infojs---timed-effects-isolation-xss-hardening-saveeditorunload-reliability-and-cache-bounds);
    - [card records of imported lorebooks](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptsworld-infojs-and-srcendpointscharactersjs---card-records-of-imported-lorebooks).
-6. For the editor's interface: [docs/DESIGN.md § List → Split Editor](../../../docs/DESIGN.md#list--split-editor) and `sb-ui-text`.
+6. For the editor's interface: [docs/DESIGN.md § List → Split Editor](../../../docs/DESIGN.md#list--split-editor), `sb-ui` and `sb-ui-text`.
 7. For what Conversation mode reads of a lorebook: [docs/LEXICON.md § How it is built](../../../docs/LEXICON.md#how-it-is-built).
 
 ## Steps
