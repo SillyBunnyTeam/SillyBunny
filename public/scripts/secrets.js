@@ -224,6 +224,9 @@ const EXTENSION_KEY_INPUTS = {
 };
 // SillyBunny: the MiniMax TTS provider gives its key manager button the id of the Connections field, so only the input counts.
 INPUT_MAP[SECRET_KEYS.MINIMAX] = 'input#api_key_minimax';
+// SillyBunny: the keys whose only fields are extension key rows. Only the chosen TTS provider's row exists, and the Image
+// Generation rows exist once their page is built, so a key of this set with no field is no fault.
+const EXTENSION_ONLY_KEYS = new Set(Object.keys(EXTENSION_KEY_INPUTS).filter(key => !(key in INPUT_MAP)));
 for (const [key, selector] of Object.entries(EXTENSION_KEY_INPUTS)) {
     INPUT_MAP[key] = INPUT_MAP[key] ? `${INPUT_MAP[key]}, ${selector}` : selector;
 }
@@ -688,7 +691,8 @@ function updateInputDataLists() {
     for (const [key, inputSelector] of Object.entries(INPUT_MAP)) {
         const inputElements = document.querySelectorAll(inputSelector);
         if (inputElements.length === 0) {
-            console.warn(`No input elements found for key: ${key}`);
+            // SillyBunny: no warning for EXTENSION_ONLY_KEYS.
+            if (!EXTENSION_ONLY_KEYS.has(key)) console.warn(`No input elements found for key: ${key}`);
             continue;
         }
 
