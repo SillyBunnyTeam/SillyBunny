@@ -3,8 +3,8 @@ import { fetchJsonOrSkip } from '../../support/helpers/route-fetch.js';
 import { bootApp } from '../../support/app/boot.js';
 
 // A request names a server and a key. A profile switch changes both, so no request may take the key of one server and the
-// address of the other, also not after a rollback of a failed or overtaken apply. All routes are stubbed, so no key reaches a
-// provider.
+// address of the other: not after a rollback of a failed or overtaken apply, and not when the switch lands while a request is
+// built. All routes are stubbed, so no key reaches a provider.
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const URL_A = 'http://127.0.0.1:9/host-a/v1';
@@ -23,8 +23,9 @@ const FAILING = { 'reasoning-effort': 'not-a-level' };
  * @param {string} [options.holdStatusOf] Server URL whose status checks wait until `release()`
  * @param {string} [options.holdRotationTo] Key id whose rotation waits until `release()`
  * @param {string} [options.failRotationTo] Key id whose rotation fails with a server error
+ * @param {boolean} [options.holdBias] Whether logit bias requests wait until `release()`
  */
-async function setup(page, { keyName, backend, settings, holdStatusOf, holdRotationTo, failRotationTo }) {
+async function setup(page, { keyName, backend, settings, holdStatusOf, holdRotationTo, failRotationTo, holdBias = false }) {
     const log = [];
     const secrets = [
         { id: 'ka', value: '****', label: 'Key A', active: true },
@@ -46,6 +47,11 @@ async function setup(page, { keyName, backend, settings, holdStatusOf, holdRotat
         log.push({ what: 'status', url: body.api_server, key: activeKey() });
         if (body.api_server === holdStatusOf) await released;
         await route.fulfill({ json: { result: 'model-a', data: [{ id: 'model-a' }, { id: 'model-b' }] } }).catch(() => {});
+    });
+    await page.route('**/api/backends/chat-completions/bias**', async route => {
+        log.push({ what: 'bias' });
+        if (holdBias) await released;
+        await route.fulfill({ json: {} }).catch(() => {});
     });
     await page.route('**/api/backends/chat-completions/generate', async route => {
         const body = route.request().postDataJSON();
@@ -281,4 +287,27 @@ test.describe('a rolled-back connection profile', () => {
             release();
         }
     });
+});
+
+test('a profile switch while a Custom request waits on its logit bias keeps the key of the request with its URL', async ({ page }) => {
+    const keyName = 'api_key_custom';
+    const { log, release } = await setup(page, { keyName, backend: 'openai', settings: customSettings({}), holdBias: true });
+    try {
+        await page.evaluate(async () => {
+            const { oai_settings } = await import('/scripts/openai.js');
+            oai_settings.bias_preset_selected = 'Anti-bond';
+            window.keyPairsRequest = window.SillyTavern.getContext().generateRaw({ prompt: 'hello', systemPrompt: '' });
+        });
+        await expect.poll(() => log.some(entry => entry.what === 'bias'), { timeout: 15000 }).toBe(true);
+        await choose(page, 'pb');
+        await expect.poll(() => readConnection(page, keyName), { timeout: 15000 }).toMatchObject({ customUrl: URL_B, endpoint: 'Endpoint B', activeKey: 'kb', selectedProfile: 'pb' });
+        release();
+        await page.evaluate(() => window.keyPairsRequest);
+
+        const generated = log.filter(entry => entry.what === 'generate');
+        expect(generated).toHaveLength(1);
+        expect(mixed(generated)).toEqual([]);
+    } finally {
+        release();
+    }
 });

@@ -4534,6 +4534,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | API compatibility integrator. |
 
+### `public/scripts/openai.js` - Custom endpoint profile key read with the URL
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [Custom block of `createGenerationParameters()`: `secret_id` from `selected_custom_endpoint_preset`] |
+| Area | Chat Completion requests of a Custom connection with an endpoint profile. |
+| Divergence reason | A Custom endpoint profile binds each request to its saved secret, which upstream does not have. The secret is read with the URL, because bias and tool preparation can await, and a profile switch in between paired one endpoint's key with the other endpoint's URL. |
+| Target seam | none: permanent hook (upstream's `createGenerationParameters()` builds the request body). |
+| Adapter shape | Right after `custom_auth`, the Custom block sets `generate_data.secret_id` to the selected endpoint profile's `secretId` when the settings are the live `oai_settings` and no managed `custom_auth` applies. `sendOpenAIRequest()` sets no `secret_id` of its own. |
+| Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (a profile switch during a held logit bias request). |
+| Validation | 2026-12-22: root and tests lint; key pair spec; request-building unit suites. |
+| Rollback path | Remove the `secret_id` line, so that requests use the active Custom key. Do not read the secret before the awaits again: that pairs the old key with the new URL after a profile switch. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Owner | API compatibility integrator. |
+
 ### `package.json` - security dependency floors and top-level Zod v4 override
 
 | Field | Value |
