@@ -22,7 +22,7 @@ Read the documents below in this order. They are the rules; this skill holds non
 
 ## Steps
 
-1. List the records that the change reaches (Read 2, and [AGENTS.md § Before you finish](../../../AGENTS.md#before-you-finish) items 7, 11, 12, 13 and 14).
+1. List the records that the change reaches (Read 2, and the items on records in [AGENTS.md § Before you finish](../../../AGENTS.md#before-you-finish)).
 2. Update each record that agents write, by its document.
 3. For each human-written file, make only the mechanical edits. Put `TODO(copy)` where it needs new prose, or draft it only when the maintainer asks (Read 1).
 4. For a Help topic, follow [docs/HELP-GUIDE.md § Adding a New Topic](../../../docs/HELP-GUIDE.md#adding-a-new-topic) and [Checking Your Topic](../../../docs/HELP-GUIDE.md#checking-your-topic). Run `npm run help:check`.
