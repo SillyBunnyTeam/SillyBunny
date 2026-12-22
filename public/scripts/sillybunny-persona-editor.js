@@ -19,6 +19,7 @@ import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { createEntityRow, entityKey } from './sillybunny-editor/entity-row.js';
+import { personaSubtitle } from './sillybunny-entity-subtitles.js';
 import { createFolderMotion, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { getFolderId, getFolders, setFolder, setFolderExpanded, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { characterTabGuardSelector, registerEditorNavigation } from './sillybunny-editor/navigation.js';
@@ -404,7 +405,7 @@ export function mountPersonaEditor(container) {
         const entity = createEntityRow({
             key: entityKey('persona', avatarId), label: name,
             avatar: { src: getThumbnailUrlForViewport('persona', avatarId, isFirefox()), alt: '' },
-            subtitle: descriptor?.title || descriptor?.description?.split(/\r?\n/, 1)[0] || '',
+            subtitle: personaSubtitle(descriptor),
             badges: badges(avatarId), suffix: [more], activation: 'activate',
             compatClasses: { row: ['sb-persona-row'], badge: ['sb-persona-row-badges'] },
             attributes: { 'data-avatar-id': avatarId, 'data-avatar-revision': String(avatarRevision) },
@@ -499,7 +500,7 @@ export function mountPersonaEditor(container) {
                 const entity = entityRows.get(row);
                 const changes = {
                     label: name, badges: badges(avatarId),
-                    subtitle: descriptor?.title || descriptor?.description?.split(/\r?\n/, 1)[0] || '',
+                    subtitle: personaSubtitle(descriptor),
                 };
                 if (row.dataset.avatarRevision !== String(avatarRevision)) {
                     changes.avatar = { src: getThumbnailUrlForViewport('persona', avatarId, true), alt: '' };

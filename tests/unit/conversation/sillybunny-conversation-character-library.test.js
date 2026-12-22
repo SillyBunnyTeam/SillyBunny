@@ -29,6 +29,16 @@ describe('character library: items', () => {
         expect(item.searchText).toBe('seraphina the bold');
     });
 
+    test('include the subtitle in the search key without changing the name or the avatar key', () => {
+        const items = buildLibraryItems([card('a.png', 'Alice'), card('b.png', 'Alice')], {
+            getSubtitle: card => card.avatar === 'a.png' ? 'v1 · Navigator' : 'Pilot',
+        });
+        expect(items.map(item => [item.value, item.label, item.subtitle, item.searchText])).toEqual([
+            ['a.png', 'Alice', 'v1 · Navigator', 'alice v1 · navigator'],
+            ['b.png', 'Alice', 'Pilot', 'alice pilot'],
+        ]);
+    });
+
     test('read the tags of a card from the tag map by avatar, and none when the map has no entry', () => {
         const items = buildLibraryItems([card('a.png', 'Ann'), card('b.png', 'Bea'), card('c.png', 'Cat')], { tagMap: { 'a.png': ['t1', 't2'], 'b.png': null } });
 

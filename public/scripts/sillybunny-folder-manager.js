@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { createEntityRow, entityKey } from './sillybunny-editor/entity-row.js';
+import { personaSubtitle } from './sillybunny-entity-subtitles.js';
 import { reconcileRows, bindListKeyboard, bindSortable } from './sillybunny-editor/list-rows.js';
 import { bindListFocus } from './sillybunny-editor/list-focus.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
@@ -103,11 +104,15 @@ function countLabel(count, scope) {
  */
 export async function loadDefaultAdapter(scope) {
     if (scope === 'groups') {
-        const groups = await import('./group-chats.js');
+        const [groups, script, { getGroupSubtitle, buildGroupMemberIndex }] = await Promise.all([
+            import('./group-chats.js'), import('../script.js'), import('./sillybunny-library-subtitles.js'),
+        ]);
         return {
             getItems: () => groups.groups ?? [],
             getKey: group => String(group.id),
             getName: group => String(group.name ?? group.id ?? ''),
+            getSubtitle: (group, memberIndex) => getGroupSubtitle(group, memberIndex),
+            getSubtitleIndex: () => buildGroupMemberIndex(script.characters),
             getAvatar: group => groups.getGroupAvatarElement?.(group) ?? null,
         };
     }
@@ -121,14 +126,16 @@ export async function loadDefaultAdapter(scope) {
             getItems: () => Object.keys(powerUser.power_user.personas ?? {}),
             getKey: avatarId => String(avatarId),
             getName: avatarId => String(powerUser.power_user.personas?.[avatarId] ?? avatarId),
+            getSubtitle: avatarId => personaSubtitle(powerUser.power_user.persona_descriptions?.[avatarId]),
             getAvatar: avatarId => createLazyImage(script.getMobileThumbnailUrl('persona', avatarId)),
         };
     }
-    const script = await import('../script.js');
+    const [script, { getCharacterSubtitle }] = await Promise.all([import('../script.js'), import('./sillybunny-library-subtitles.js')]);
     return {
         getItems: () => script.characters ?? [],
         getKey: character => String(character.avatar),
         getName: character => String(character.name ?? character.avatar ?? ''),
+        getSubtitle: getCharacterSubtitle,
         getAvatar: character => createLazyImage(character.avatar === 'none'
             ? script.default_avatar
             : script.getMobileThumbnailUrl('avatar', character.avatar)),
@@ -184,6 +191,8 @@ function colorPicker(entry, folder, refresh, store) {
 /**
  * Creates the Folder Manager surface. The adapter is intentionally small so the
  * folder UI can be exercised with an in-memory entity source as well as the app.
+ * Optional `adapter.getSubtitle(item, index)` supplies the main list's description for both member rows and the Add picker;
+ * optional `adapter.getSubtitleIndex()` builds that `index` once for each list it draws.
  * `adapter.store` is where the folders live: the eleven functions of `sillybunny-folders.js` (`getFolders`,
  * `getFolderMembers`, `createFolder`, `renameFolder`, `deleteFolder`, `moveFolder` by a delta, `setFolderColor`,
  * `setFolderExpanded`, `setFolder`, `removeFromFolder`, `subscribe`), each taking the scope first. It defaults to that
@@ -231,9 +240,10 @@ export function createFolderManager(scope, adapter) {
         return [...source].filter(item => item && typeof adapter?.getKey?.(item) === 'string');
     }
 
-    function itemRow(item) {
+    function itemRow(item, memberIndex) {
         const key = String(adapter.getKey(item));
         const name = String(adapter.getName(item) ?? key);
+        const subtitle = adapter.getSubtitle?.(item, memberIndex);
         const avatar = adapter.getAvatar?.(item) ?? null;
         // A member may be in several folders (a background); Remove takes it out of this one only.
         const remove = rowButton(t`Remove`, 'minus', () => {
@@ -244,6 +254,8 @@ export function createFolderManager(scope, adapter) {
             key: entityKey(MEMBER_KINDS[scope], key),
             label: name,
             title: name,
+            subtitle: subtitle || null,
+            attributes: { 'aria-description': subtitle || null },
             avatar,
             suffix: [remove],
         });
@@ -438,13 +450,14 @@ export function createFolderManager(scope, adapter) {
     }
 
     function renderMemberList(folder) {
+        const memberIndex = adapter.getSubtitleIndex?.() ?? null;
         const itemMap = new Map(currentItems().map(item => [String(adapter.getKey(item)), item]));
         const fragment = document.createDocumentFragment();
         let rowCount = 0;
         for (const key of store.getFolderMembers(scope, folder.id)) {
             const item = itemMap.get(key);
             if (!item) continue;
-            fragment.append(itemRow(item));
+            fragment.append(itemRow(item, memberIndex));
             rowCount += 1;
         }
         if (!rowCount) {
@@ -486,9 +499,11 @@ export function createFolderManager(scope, adapter) {
 
     function addMember(folder) {
         const assigned = new Set(store.getFolderMembers(scope, folder.id));
+        const memberIndex = adapter.getSubtitleIndex?.() ?? null;
         const items = currentItems().map(item => {
             const key = String(adapter.getKey(item));
-            return { value: key, label: String(adapter.getName(item) ?? key), subtitle: assigned.has(key) ? t`In this folder` : undefined };
+            const subtitle = [assigned.has(key) && t`In this folder`, adapter.getSubtitle?.(item, memberIndex)].filter(Boolean).join(' · ');
+            return { value: key, label: String(adapter.getName(item) ?? key), subtitle };
         });
         openPicker({
             trigger: members?.add,

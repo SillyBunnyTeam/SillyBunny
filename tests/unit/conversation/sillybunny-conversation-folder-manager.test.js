@@ -154,6 +154,11 @@ describe('the store that the Folder Manager gets for the conversations', () => {
 });
 
 describe('the items of the Folder Manager for the conversations', () => {
+    test('use the list preview and leave an absent preview empty', () => {
+        expect(adapter.getSubtitle({ preview: 'A message' })).toBe('A message');
+        expect(adapter.getSubtitle({})).toBe('');
+    });
+
     test('are the conversations of the persona, keyed by their id and named by the name of the row, with the stack of their participants as the avatar', () => {
         const [first, second] = adapter.getItems();
 

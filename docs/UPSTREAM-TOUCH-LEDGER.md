@@ -34,6 +34,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 ## Active Entries
 
+### `public/script.js` - reasoning token metadata and agent-change control
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [import of `updateReasoningTokenDisplay()`; `updateMessageMetaBadges()` calls it] |
+| Area | Roleplay message reasoning token count and agent-change button. |
+| Divergence reason | The message renderer is upstream-owned, so it delegates this SillyBunny display to a SillyBunny module; SillyBunny replaces the decorative v1.x token pill and the undersized agent-change button with the chat shell's flat styling. |
+| Target seam | `public/scripts/reasoning-token-accounting.js` (`updateReasoningTokenDisplay`); `public/css/sillybunny-theme/150-bubbles-and-reasoning.css`; `public/css/sillybunny-chat-styles.css` (metadata lists of Echo, Whisper, Hush and Tide). |
+| Adapter shape | `script.js` imports `updateReasoningTokenDisplay()` with the other accounting helpers and calls it in `updateMessageMetaBadges()`. Theme part 150 styles the count, the agent-change button and the reasoning chevron states. |
+| Protecting tests | `tests/unit/chat/reasoning-token-display.test.js` (placement, name and tooltip, shown swipe, long counts, stream updates); `tests/e2e/chat/reasoning-token-count.e2e.js` (a six-digit count shows whole in its column in every chat style at 1440 and 390); `tests/e2e/extensions/in-chat-agents-windows.e2e.js` (the button opens its window). |
+| Validation | 2026-12-22: lint, cache keys, budgets, design rules, contracts, copy placeholders, 25 related unit suites, and reasoning, metadata, chat-style and agent-window e2e specs. |
+| Rollback path | Remove the marked import and call in `script.js`, and remove `updateReasoningTokenDisplay()`, its rules in theme part 150 and `sillybunny-chat-styles.css`, its tests and this entry. |
+| Last reviewed | 2026-12-22, PR #1200 review. |
+| Owner | UI shell and message rendering integrator. |
+
 ### `src/endpoints/image-metadata.js` - atomic index replacement on Windows
 
 | Field | Value |
@@ -5584,6 +5599,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the import and the guarded call in `index.js`, restore VoxSherpa's inline colour, and delete the marked `EXTENSION_KEY_INPUTS` block after `INPUT_MAP`, `EXTENSION_ONLY_KEYS` and its check in `updateInputDataLists()`, together with the rows. Keep the Connections selectors and stored secrets. |
 | Last reviewed | 2026-12-22, PR #1196 extension key rows (review fixes) |
 | Owner | Extensions settings integrator. |
+
+### `public/css/streaming-display.css` - generation stream floating panel vocabulary
+
+| Field | Value |
+| --- | --- |
+| File | `public/css/streaming-display.css` [`.streaming-display` surface, `.streaming-display-led` states, `.streaming-display-btn` rules] |
+| Area | Floating generation stream panel. |
+| Divergence reason | SillyBunny's floating panel is an opaque Popover layer with the shared overlay radius and shadow. Its status colours and flat controls follow the shell tokens. |
+| Target seam | `none: permanent hook` (the panel's look is CSS of the upstream sheet); `public/css/sillybunny-theme/350-dialog-states-and-forced-colours.css` draws its edge under forced colours. |
+| Adapter shape | The panel keeps upstream generation, stop, minimize and close behaviour. `.streaming-display` takes the Popover layer, overlay radius and Popover Shadow and has no border, because the shadow's ring is its edge. The lights take `--color-warning`, `--color-success` and `--color-danger` with no glow. Buttons are flat, sized by `--sb-control-min-height`, with a hover fill only under `(hover: hover)` and a press fill; Stop keeps the body colour, so upstream's 10px size and orange hover stay out. Gaps and padding use the spacing scale. |
+| Protecting tests | `tests/unit/settings/streaming-display-surface.test.js` (Popover layer, radius and shadow; no border and the forced-colours edge; status lights without glows; hover fill only with a hover pointer; press fill); `tests/unit/settings/focus-contrast-css.test.js` (a ring surface without a border is in the forced-colours edge list). |
+| Validation | 2026-12-22: `streaming-display-surface`, `focus-contrast-css`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; Chromium captures at 1440 and 390 px in both tones. |
+| Rollback path | Restore upstream's tint, border, light colours, glows and button rules in `public/css/streaming-display.css`, and remove `.streaming-display` from the forced-colours edge list. Streaming state, generation requests and saved settings remain unchanged. |
+| Last reviewed | 2026-12-22, PR #1205 review fixes |
+| Owner | UI shell and streaming integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

@@ -843,6 +843,12 @@ for (const { name, portrait, options } of VIEWPORTS) {
 
                 sizeFreeTest('has a thumbnail of the card for each character, and leaves Reisen and Tewi out', async ({ page }) => {
                     await boot(page, { library: LIBRARY, exact: true });
+                    await page.evaluate(() => {
+                        const alice = window.SillyTavern.getContext().characters.find(character => character.name === 'Alice');
+                        if (alice) alice.data.creator_notes = 'Secret identity';
+                        const bob = window.SillyTavern.getContext().characters.find(character => character.name === 'Bob');
+                        if (bob) bob.data.creator_notes = 'A note much longer than the row. '.repeat(12);
+                    });
 
                     const host = await openPicker(page);
 
@@ -854,6 +860,16 @@ for (const { name, portrait, options } of VIEWPORTS) {
                         // A row chooses a character and opens nothing, so it has no chevron.
                         await expect(rowOf(host, page, label).locator('.ds-row__chevron'), label).toBeHidden();
                     }
+                    const alice = rowOf(host, page, 'Alice');
+                    await expect(alice.locator('.ds-row-subtitle')).toHaveText('Secret identity');
+                    // A subtitle longer than the row ends in an ellipsis and leaves the name beside the picture.
+                    const bob = rowOf(host, page, 'Bob');
+                    const [picture, name] = await Promise.all([bob.locator('img.sbAssistantPickerThumb').boundingBox(), bob.locator('.ds-row-label').boundingBox()]);
+                    expect(name.y).toBeLessThan(picture.y + picture.height);
+                    expect(await bob.locator('.ds-row-subtitle').evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
+                    await host.getByRole('button', { name: 'Search Characters' }).click();
+                    await searchInputOf(host).fill('identity');
+                    await expect(alice).toBeVisible();
                 });
 
                 sizeFreeTest('applies the first row pressed when a second one is pressed before the window has closed', async ({ page }) => {

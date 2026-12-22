@@ -21,6 +21,7 @@ const BATCH_SIZE = 50;
 let createListShowMore = null;
 /** @type {typeof import('./sillybunny-editor/selection-mode.js').createSelectionMode|null} */
 let createSelectionMode = null;
+let subtitles;
 let activeManager = null;
 let opening = null;
 let refreshQueued = false;
@@ -97,9 +98,10 @@ export function updateTagColors(tag, root = document) {
 
 /** The Show More row and the selection mode are only needed once the dialog opens, so their modules stay out of the startup graph. */
 export async function loadTagManagerModules() {
-    [{ createListShowMore }, { createSelectionMode }] = await Promise.all([
+    [{ createListShowMore }, { createSelectionMode }, subtitles] = await Promise.all([
         import('./sillybunny-editor/list-show-more.js'),
         import('./sillybunny-editor/selection-mode.js'),
+        import('./sillybunny-library-subtitles.js'),
     ]);
 }
 
@@ -379,29 +381,38 @@ export function createTagManager(adapter) {
         ] }, { items: moves }, { items: [item(t`Delete`, 'trash-can', () => actions.delete(row), { danger: true })] }];
     }
 
-    function renderTagMembers(tag, container, onAdd) {
+    function tagItems(tag, assigned) {
         const state = getState();
+        const memberIndex = subtitles.buildGroupMemberIndex(state.characters);
         const keySet = new Set(Object.entries(state.tagMap).filter(([, ids]) => Array.isArray(ids) && ids.includes(tag.id)).map(([key]) => key));
-        const members = [
-            ...state.characters.filter(character => keySet.has(String(character.avatar))).map(character => ({
-                key: String(character.avatar), name: String(character.name ?? character.avatar), avatar: adapter.getAvatar?.(character),
+        return [
+            ...state.characters.filter(character => keySet.has(String(character.avatar)) === assigned).map(character => ({
+                value: String(character.avatar), label: String(character.name ?? character.avatar),
+                subtitle: subtitles.getCharacterSubtitle(character), avatar: assigned ? adapter.getAvatar?.(character) : null,
             })),
-            ...state.groups.filter(group => keySet.has(String(group.id))).map(group => ({
-                key: String(group.id), name: String(group.name ?? group.id), avatar: adapter.getGroupAvatar?.(group),
+            ...state.groups.filter(group => keySet.has(String(group.id)) === assigned).map(group => ({
+                value: String(group.id), label: String(group.name ?? group.id),
+                subtitle: subtitles.getGroupSubtitle(group, memberIndex), avatar: assigned ? adapter.getGroupAvatar?.(group) : null,
             })),
         ];
+    }
+
+    function renderTagMembers(tag, container, onAdd) {
+        const members = tagItems(tag, true);
         const fragment = document.createDocumentFragment();
         if (members.length) {
             for (const member of members) {
                 const remove = rowButton(t`Remove`, 'minus', () => {
-                    actions.removeMember(tag, member.key);
+                    actions.removeMember(tag, member.value);
                     renderTagMembers(tag, container, onAdd);
                     commit();
                 }, 'sb-tag-manager__member-remove');
                 fragment.append(createEntityRow({
-                    key: `tag-member:${tag.id}:${member.key}`,
-                    label: member.name,
-                    title: member.name,
+                    key: `tag-member:${tag.id}:${member.value}`,
+                    label: member.label,
+                    title: member.label,
+                    subtitle: member.subtitle || null,
+                    attributes: { 'aria-description': member.subtitle || null },
                     avatar: member.avatar ?? null,
                     suffix: [remove],
                     compatClasses: { row: ['ds-entity-row--surface'] },
@@ -424,22 +435,16 @@ export function createTagManager(adapter) {
         list.setAttribute('role', 'list');
         const add = createIconButton(t`Add`, 'plus', 'sb-tag-manager__member-add');
         const onAdd = () => {
-            const state = getState();
-            const assigned = new Set(Object.entries(state.tagMap).filter(([, ids]) => Array.isArray(ids) && ids.includes(tag.id)).map(([key]) => key));
-            const items = [
-                ...state.characters.filter(character => !assigned.has(String(character.avatar))).map(character => ({ value: String(character.avatar), label: String(character.name ?? character.avatar) })),
-                ...state.groups.filter(group => !assigned.has(String(group.id))).map(group => ({ value: String(group.id), label: String(group.name ?? group.id) })),
-            ];
             openPicker({
                 trigger: add,
                 title: t`Add`,
-                items,
+                items: tagItems(tag, false),
                 selected: null,
                 searchLabel: t`Search`,
                 emptyText: t`No Results`,
                 bounds: frame?.surface ?? null,
                 onSelect: key => {
-                    if (assigned.has(key)) return;
+                    if (getState().tagMap[key]?.includes(tag.id)) return;
                     actions.addMember(tag, key);
                     commit();
                     renderTagMembers(tag, list, onAdd);
