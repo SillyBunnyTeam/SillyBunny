@@ -240,6 +240,7 @@ export async function importOpenAiModule({
             KOBOLDCPP: 'api_key_koboldcpp',
         },
         secret_state: secretState,
+        HOST_SECRET_PREFIX: 'host_',
         canViewSecrets: jest.fn(async () => false),
         writeSecret: jest.fn(async () => 'secret-id'),
         rotateSecret: jest.fn(async () => 'secret-id'),
@@ -351,7 +352,9 @@ export async function importOpenAiModule({
     }
     await jest.unstable_mockModule(pub('scripts/power-user.js'), () => ({
         collapseNewlines: jest.fn(value => value),
+        context_presets: [],
         forceCharacterEditorTokenize: jest.fn(),
+        fuzzySearchCharacters: jest.fn(() => []),
         getCustomStoppingStrings: jest.fn(() => []),
         performFuzzySearch: jest.fn(() => []),
         persona_description_positions: { IN_PROMPT: 0, TOP_AN: 2, BOTTOM_AN: 3, AT_DEPTH: 4, NONE: 9 },

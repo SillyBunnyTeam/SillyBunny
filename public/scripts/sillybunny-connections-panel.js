@@ -591,6 +591,8 @@ export function createConnectionsPanel({ createElement, getActiveApi, applyPanel
             extras.setAttribute('role', 'group');
             extras.setAttribute('aria-label', t`Status`);
             moveNode(control, extras);
+            const summary = control.id === 'customize_additional_parameters' && row.parentElement.querySelector('#additional_parameters_summary');
+            if (summary) moveNode(summary, extras);
             presentButtonRow(control, { moveNode, snapshotAttributes, addLegacyClass, generated: state.generated, controllers: state.controllers });
             row.parentElement.insertBefore(extras, after.nextSibling);
             state.generated.push(extras);

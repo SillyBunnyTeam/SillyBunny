@@ -688,8 +688,9 @@ describe('client XSS and selector hardening', () => {
         expect(quickReply).toContain('this.editorExecuteErrors.replaceChildren(');
 
         const powerUser = readPublic('scripts/power-user.js');
-        expect(powerUser).toContain('style.textContent = power_user.custom_css;');
-        expect(powerUser).not.toContain('style.innerHTML = power_user.custom_css;');
+        // D8: the global Custom CSS switch writes an empty sheet when it is off.
+        expect(powerUser).toContain('style.textContent = enabled ? power_user.custom_css : \'\';');
+        expect(powerUser).not.toMatch(/style\.innerHTML\s*=/);
 
         const scriptJs = readPublic('script.js');
         expect(scriptJs).toContain('userName = String(userName).replace(/\\r?\\n/g, \' \');');

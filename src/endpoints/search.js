@@ -5,9 +5,10 @@ import ipRegex from 'ip-regex';
 import { decode } from 'html-entities';
 import { readSecret, SECRET_KEYS } from './secrets.js';
 import { trimV1 } from '../util.js';
-import { setAdditionalHeaders } from '../additional-headers.js';
 // SillyBunny: route /visit through fetchUntrustedUrl so Bun enforces getUntrustedRequestAgent and every redirect hop is validated.
 import { discardUntrustedResponseBody, fetchUntrustedUrl } from '../provider-url-validation.js';
+import { setAdditionalHeadersByType } from '../additional-headers.js';
+import { TEXTGEN_TYPES } from '../constants.js';
 
 export const router = express.Router();
 
@@ -284,7 +285,8 @@ router.post('/koboldcpp', async (request, response) => {
             body: JSON.stringify({ q: query }),
         };
 
-        setAdditionalHeaders(request, args, baseUrl);
+        // This route only serves KoboldCpp, so only its key may be attached.
+        setAdditionalHeadersByType(args.headers, TEXTGEN_TYPES.KOBOLDCPP, baseUrl, request.user.directories);
         const result = await fetch(`${baseUrl}/api/extra/websearch`, args);
 
         if (!result.ok) {

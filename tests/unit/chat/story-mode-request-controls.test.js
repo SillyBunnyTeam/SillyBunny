@@ -720,6 +720,54 @@ describe('owned host generation flow in script.js', () => {
         expect(runtime.state.power_user?.auto_continue?.enabled ?? loaded.state.power_user.auto_continue.enabled).toBe(true);
     });
 
+    async function stopDuringNonStreamedTools({ duringTools = () => {} } = {}) {
+        const saveFunctionToolInvocations = jest.fn(async () => {});
+        const invocations = [{ id: 'tool', name: 'lookup', result: 'found' }];
+        const runtime = await makeRuntime({
+            extraMocks: {
+                'scripts/tool-calling.js': {
+                    ToolManager: {
+                        RECURSE_LIMIT: 5,
+                        initToolSlashCommands: jest.fn(),
+                        isToolCallingSupported: () => false,
+                        canPerformToolCalls: () => true,
+                        hasToolCalls: jest.fn(() => true),
+                        registerFunctionToolsOpenAI: jest.fn(async () => {}),
+                        invokeFunctionTools: jest.fn(async () => {
+                            runtime.script.stopGeneration();
+                            duringTools(runtime);
+                            return { invocations, stealthCalls: [] };
+                        }),
+                        parseToolCalls: jest.fn(),
+                        saveFunctionToolInvocations,
+                    },
+                },
+            },
+        });
+
+        await runtime.script.Generate('continue', { suppressUserMessage: true, suppressAutoContinue: true });
+        await new Promise(resolve => setTimeout(resolve, 15));
+        return { runtime, saveFunctionToolInvocations, invocations };
+    }
+
+    test('Stop during a non-streamed tool run saves the tool results and the chat once', async () => {
+        const { runtime, saveFunctionToolInvocations, invocations } = await stopDuringNonStreamedTools();
+        expect(runtime.requests).toHaveLength(1);
+        expect(saveFunctionToolInvocations).toHaveBeenCalledTimes(1);
+        expect(saveFunctionToolInvocations).toHaveBeenCalledWith(invocations, null);
+        expect(runtime.fetchMock.mock.calls.filter(([url]) => url === '/api/chats/save')).toHaveLength(1);
+        expect(runtime.script.is_send_press).toBe(false);
+    });
+
+    test('Stop during a non-streamed tool run saves nothing after the chat changes', async () => {
+        const { runtime, saveFunctionToolInvocations } = await stopDuringNonStreamedTools({
+            duringTools: rt => { rt.script.incrementChatGeneration(); },
+        });
+        expect(runtime.requests).toHaveLength(1);
+        expect(saveFunctionToolInvocations).not.toHaveBeenCalled();
+        expect(runtime.fetchMock.mock.calls.filter(([url]) => url === '/api/chats/save')).toHaveLength(0);
+    });
+
     test.each(['generateRaw', 'generateQuietPrompt'])('%s preserves the original reasoning budget before any preset override', async method => {
         for (const model of ['gpt-4o', 'o3']) {
             const runtime = await makeRuntime({ model });
@@ -1352,6 +1400,8 @@ describe('hide request in the owned generation flow', () => {
     test('offers a swipe the lines before the swiped one', async () => {
         const runtime = await makeRuntime();
         runtime.script.chat.push({ ...line('Second line. '), swipes: ['Second line. '], swipe_id: 0, swipe_info: [{}] });
+        // Since upstream #6356 a swipe reply fills the active swipe and re-renders its element, so the line must be on the page.
+        runtime.script.addOneMessage(runtime.script.chat[1]);
         const seen = [];
         runtime.eventSource.on(event_types.GENERATION_HIDE_MESSAGES, request => {
             seen.push({ type: request.type, lines: request.messages.map(item => item.mes) });

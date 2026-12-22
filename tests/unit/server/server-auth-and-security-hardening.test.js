@@ -343,7 +343,10 @@ describe('server auth and security hardening', () => {
             expect(rotatedResult.status).toBe(401);
             expect(rotatedSession.handle).toBeNull();
 
-            const activeSession = { handle: 'alice' };
+            const storage = (await import('node-persist')).default;
+            const users = await import('../../../src/users.js');
+            const activeUser = await storage.getItem(users.toKey('alice'));
+            const activeSession = { handle: 'alice', version: users.getAccountVersion(activeUser) };
             const activeResult = await callMiddleware(basicAuthMiddleware, {
                 socket: { remoteAddress: '127.0.0.1' },
                 headers: {},
@@ -920,7 +923,7 @@ describe('server auth and security hardening', () => {
     describe('POST /api/cookies/clear CSRF, auth, and cookie-cap hardening', () => {
         test('rejects missing CSRF token and unauthenticated requests, and caps hostile Cookie header names', async () => {
             const booted = await bootHardenedServerMain({
-                env: { SILLYTAVERN_WHITELIST: JSON.stringify(['127.0.0.1']) },
+                env: { SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(['127.0.0.1']) },
                 withUser: true,
             });
             try {
@@ -976,7 +979,7 @@ describe('server auth and security hardening', () => {
 
         test('sets Secure on session cookies for trusted HTTPS proxies, ignores spoofed headers from untrusted IPs, and enables secure option under SSL', async () => {
             const trustedProxyBoot = await bootHardenedServerMain({
-                env: { SILLYTAVERN_WHITELIST: JSON.stringify(['127.0.0.1']) },
+                env: { SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(['127.0.0.1']) },
             });
             try {
                 const httpsProxyRes = await fetch(`${trustedProxyBoot.baseUrl}/csrf-token`, {
@@ -993,7 +996,7 @@ describe('server auth and security hardening', () => {
             }
 
             const untrustedProxyBoot = await bootHardenedServerMain({
-                env: { SILLYTAVERN_WHITELIST: JSON.stringify(['192.0.2.10']) },
+                env: { SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(['192.0.2.10']) },
             });
             try {
                 const spoofedRes = await fetch(`${untrustedProxyBoot.baseUrl}/csrf-token`, {

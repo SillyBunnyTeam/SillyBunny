@@ -227,9 +227,10 @@
     font: 400 calc(var(--mainFontSize) * 0.84)/1.45 var(--monoFontFamily);
 }
 .sb-color-picker-field input:focus {
-    outline: none;
     border-color: var(--sb-entry-focus-border);
-    box-shadow: var(--sb-entry-focus-ring);
+    box-shadow: none;
+    outline: var(--sb-entry-focus-ring);
+    outline-offset: -2px;
 }
 
 :is(.sb-dialog.sb-color-picker-dialog, .sb-dialog__page.sb-color-picker-dialog) .sb-dialog__body {

@@ -415,6 +415,8 @@ async function bootRealScriptAndPowerUser({
         'scripts/sillybunny-connection-notices.js': { notifyNotConnected: jest.fn() },
         'scripts/sillybunny-connection-state.js': { setConnectionStatus: jest.fn(), setStatusCheckPending: jest.fn() },
         'scripts/openai.js': {
+            deferSettingsSaveForCustomConnection: jest.fn(() => false),
+            isCustomConnectionTransition: jest.fn(() => false),
             setOpenAIMessageExamples: jest.fn(() => []),
             setOpenAIMessages: jest.fn(() => []),
             setupChatCompletionPromptManager: jest.fn(),
@@ -675,6 +677,7 @@ async function bootRealScriptAndPowerUser({
         'scripts/textgen-models.js': { initTextGenModels: jest.fn() },
         'scripts/chats.js': {
             appendFileContent: jest.fn((_msg, text = '') => text), hasPendingFileAttachment: jest.fn(() => false),
+            attachFiles: jest.fn(), clearPendingFileAttachments: jest.fn(), getPendingFileAttachments: jest.fn(() => []),
             populateFileAttachment: jest.fn(), decodeStyleTags: jest.fn(v => v), encodeStyleTags: jest.fn(v => v),
             isExternalMediaAllowed: jest.fn(() => true), preserveNeutralChat: jest.fn(), restoreNeutralChat: jest.fn(),
             formatCreatorNotes: jest.fn(v => v), initChatUtilities: jest.fn(), addDOMPurifyHooks: jest.fn(),

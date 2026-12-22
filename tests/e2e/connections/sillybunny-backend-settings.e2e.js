@@ -939,7 +939,8 @@ test('Sampling uses one registry order, grouping and styling for every backend',
     expect(layout.kobold.map(card => card.id)).toEqual([
         'temperature', 'top_k', 'top_p', 'typical_p', 'min_p', 'top_a', 'tfs',
         'repetition_penalty', 'rep_pen_range', 'rep_pen_slope',
-        'mirostat', 'seed', 'sampler_order', 'use_default_badwordsids', 'grammar',
+        'smoothing_factor', 'dynatemp_range', 'dynatemp_exponent', 'mirostat',
+        'seed', 'sampler_order', 'use_default_badwordsids', 'singleline', 'grammar',
     ]);
     const kobold = page.locator('#sb-sampling-kobold');
     for (const id of ['top_k', 'typical_p', 'min_p', 'top_a', 'tfs', 'rep_pen_range', 'rep_pen_slope', 'mirostat', 'seed', 'sampler_order', 'grammar']) {

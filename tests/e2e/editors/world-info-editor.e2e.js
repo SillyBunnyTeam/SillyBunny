@@ -192,6 +192,108 @@ test.describe('World Info editor', () => {
         await expect(reopened.locator('.sb-wi-entry-textarea')).toHaveValue('Edited content');
     });
 
+    test('character filter items are expander rows that add, remove and save from the keyboard', async ({ page }) => {
+        const editor = await openBook(page);
+        await row(editor, 'Alpha').click();
+        const entry = editor.locator('.sb-wi-entry');
+        await entry.getByRole('button', { name: 'Filters', exact: true }).click();
+        const filter = entry.locator('.sb-wi-entry-filter');
+        const add = filter.locator('[data-sb-editor-field="character-filter-add"]');
+        const items = filter.locator('[data-sb-editor-field="character-filter-item"]');
+
+        await add.focus();
+        await page.keyboard.press('Enter');
+        await expect(items).toHaveCount(1);
+        const name = items.first().locator('[data-sb-editor-field="character-filter-name"] input');
+        await expect(name).toBeFocused();
+        await page.keyboard.type('Reisen');
+        await items.first().locator('[data-sb-editor-field="character-filter-state"]').getByRole('radio', { name: 'Required', exact: true }).click();
+        await expect(items.first().locator('.ds-row-expander__header')).toContainText('ReisenCharacter • Required');
+
+        await add.focus();
+        await page.keyboard.press('Enter');
+        await expect(items).toHaveCount(2);
+        await page.keyboard.type('Unsaved');
+        await items.nth(1).locator('[data-sb-editor-field="character-filter-remove"]').focus();
+        await page.keyboard.press('Enter');
+        await expect(items).toHaveCount(1);
+        await expect(add).toBeFocused();
+
+        // A save from the Name field leaves the item open and the focus where it was.
+        await name.focus();
+        await page.keyboard.press('Control+s');
+        await expect(entry.locator('.sb-wi-entry-dirty')).toBeHidden();
+        await expect.poll(async () => (await readEntries(page))[0].characterFilter).toEqual([{ type: 'character', name: 'Reisen', state: 'required' }]);
+        await expect(items.first().locator('.ds-row-expander__toggle')).toHaveAttribute('aria-expanded', 'true');
+        await expect(name).toBeFocused();
+
+        // So does a save from the editor's Save button.
+        await items.first().locator('[data-sb-editor-field="character-filter-state"]').getByRole('radio', { name: 'Excluded', exact: true }).click();
+        await entry.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect.poll(async () => (await readEntries(page))[0].characterFilter).toEqual([{ type: 'character', name: 'Reisen', state: 'excluded' }]);
+        await expect(items.first().locator('.ds-row-expander__toggle')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    // The list of a filter item's Name field is a picker popover, whose focus and layering differ most in WebKit, and Safari
+    // is a supported baseline.
+    inEngines(() => {
+        test('a tag filter typed by the tag\'s name stores the tag, shows its name after a reopen, and the scan applies it', async ({ page }) => {
+            const tagged = await page.evaluate(() => {
+                const context = window.SillyTavern.getContext();
+                const characterId = context.characters.findIndex(character => character.avatar);
+                const { avatar } = context.characters[characterId];
+                context.tags.push({ id: 'qa-night-owl', name: 'Night Owl' });
+                context.tagMap[avatar] = [...(context.tagMap[avatar] ?? []), 'qa-night-owl'];
+                return { characterId, avatar };
+            });
+            // A scan as that character, with the book in place of the chat lorebook, as Conversation scans a thread.
+            const scan = () => page.evaluate(async ({ book, characterId }) => {
+                const { checkWorldInfo } = await import('./scripts/world-info.js');
+                const result = await checkWorldInfo(['Roleplay User: alpha'], 8192, true, undefined, { characterId, chatWorld: book });
+                return [...result.allActivatedEntries.values()].map(entry => entry.comment);
+            }, { book: BOOK, characterId: tagged.characterId });
+
+            const editor = await openBook(page);
+            await row(editor, 'Alpha').click();
+            const entry = editor.locator('.sb-wi-entry');
+            const filters = entry.getByRole('button', { name: 'Filters', exact: true });
+            await filters.click();
+            const filter = entry.locator('.sb-wi-entry-filter');
+            await filter.locator('[data-sb-editor-field="character-filter-add"]').click();
+            const item = filter.locator('[data-sb-editor-field="character-filter-item"]').first();
+            await item.locator('[data-sb-editor-field="character-filter-type"]').getByRole('radio', { name: 'Tag', exact: true }).click();
+            const name = item.locator('[data-sb-editor-field="character-filter-name"] input');
+            await name.fill('night owl');
+            await name.press('Tab');
+            await expect(name).toHaveValue('Night Owl');
+            await item.locator('[data-sb-editor-field="character-filter-state"]').getByRole('radio', { name: 'Required', exact: true }).click();
+            await entry.getByRole('button', { name: 'Save', exact: true }).click();
+            await expect.poll(async () => (await readEntries(page))[0].characterFilter).toEqual([{ type: 'tag', name: 'qa-night-owl', state: 'required' }]);
+
+            // Opened again, the item shows the tag's name, and the list of tags marks it.
+            await row(editor, 'Beta').click();
+            await row(editor, 'Alpha').click();
+            await expect(filters).toBeVisible();
+            await expect(filters).toHaveAttribute('aria-expanded', 'false');
+            await filters.click();
+            await expect(item.locator('.ds-row-expander__toggle')).toContainText('Night Owl');
+            await item.locator('.ds-row-expander__toggle').click();
+            await expect(name).toHaveValue('Night Owl');
+            await item.getByRole('button', { name: 'Tags', exact: true }).click();
+            await expect(page.getByRole('option', { name: 'Night Owl', exact: true })).toHaveAttribute('aria-selected', 'true');
+            await page.keyboard.press('Escape');
+            await expect(page.getByRole('option', { name: 'Night Owl', exact: true })).toBeHidden();
+
+            // The scan of the tagged character applies the entry; without the tag it does not.
+            await expect.poll(scan).toContain('Alpha');
+            await page.evaluate(({ avatar }) => {
+                const { tagMap } = window.SillyTavern.getContext();
+                tagMap[avatar] = tagMap[avatar].filter(id => id !== 'qa-night-owl');
+            }, tagged);
+            await expect.poll(scan).not.toContain('Alpha');
+        });
+    });
+
     test('guards switching entries and discards on request', async ({ page }) => {
         const editor = await openBook(page);
         await row(editor, 'Alpha').click();

@@ -44,6 +44,7 @@ await jest.unstable_mockModule('../../../public/scripts/slash-commands/SlashComm
 
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({
     debounceAsync: fn => fn,
+    escapeHtml: value => value,
     getSortableDelay: jest.fn(() => 0),
 }));
 

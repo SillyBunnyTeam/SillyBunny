@@ -208,7 +208,9 @@ body.bubblechat #chat .mes[is_user='true']:has(.reasoning_edit_textarea)::before
 #chat .reasoning_edit_textarea:focus {
     border-color: var(--sb-entry-focus-border);
     background: var(--sb-input-bg);
-    box-shadow: var(--sb-entry-focus-ring);
+    box-shadow: none;
+    outline: var(--sb-entry-focus-ring);
+    outline-offset: -2px;
 }
 
 #chat .mes_edit_buttons,

@@ -40,6 +40,7 @@ Some work has its own document. You only need to read these when relevant:
 - **Dialogs, menus and sheets** — [docs/DIALOGS.md](DIALOGS.md).
 - **The frontend production build** — [docs/FRONTEND-BUILD.md](FRONTEND-BUILD.md).
 - **Features and help topics that users can see** — [docs/LEXICON.md](LEXICON.md).
+- **Tests** — [docs/TESTING.md](TESTING.md).
 
 ---
 
@@ -200,6 +201,7 @@ CI runs these checks on every PR to `staging`. A PR cannot merge until they pass
 | Check Bun Runtime | Installs with Bun, runs three Bun test files and the runtime parity checks. | Item 4 above. |
 | Check Node Runtime | Runs the runtime parity checks under Node.js. | Item 4 above. |
 | Run E2E Smoke on PR | Runs the Chromium smoke suite. It passes without a run when the PR changes only documentation, Android files, issue templates or unit tests. | `npm run test:e2e:smoke` inside `tests/` |
+| Run Chromium E2E on PR | Runs the full Chromium suite in 12 shards when the PR is ready for review. It passes without a run on a draft, and when the PR changes only documentation, Android files, issue templates or unit tests. | `npm run test:e2e` inside `tests/` |
 | Validate PR Metadata | Checks the target branch and the title type. | See Branches, Commits and PR Titles, and Review and Merge. |
 
 The coverage ratchet fails when coverage falls below the recorded baseline. A maintainer can allow a lower baseline with the `coverage-baseline-drop` label.

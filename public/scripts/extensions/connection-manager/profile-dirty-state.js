@@ -136,6 +136,7 @@ function bind() {
         event_types.ONLINE_STATUS_CHANGED,
         event_types.CHATCOMPLETION_SOURCE_CHANGED,
         event_types.CHATCOMPLETION_MODEL_CHANGED,
+        event_types.CUSTOM_CONNECTION_CHANGED,
         event_types.MAIN_API_CHANGED,
         event_types.OAI_PRESET_CHANGED_AFTER,
         event_types.PRESET_CHANGED,

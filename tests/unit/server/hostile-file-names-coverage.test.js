@@ -56,6 +56,7 @@ const NO_NAME_INPUT = {
     'GET /api/extensions/discover': 'lists extensions',
     'POST /api/assets/get': 'lists assets',
     'POST /api/files/sanitize-filename': 'returns the cleaned name and touches no file',
+    'POST /api/files/list': 'lists files by fixed category and does not accept a client filename',
     'POST /api/characters/all': 'lists characters',
     'POST /api/chats/archive/inventory': 'lists chats; the cursor is a random token',
     'POST /api/chats/archive/release': 'releases a random token',
@@ -152,6 +153,10 @@ const NO_NAME_INPUT = {
     'POST /api/sd/comfy/vaes': 'forwards to a backend',
     'POST /api/sd/comfy/workflows': 'lists workflows',
     'POST /api/sd/comfy/generate': 'sends the workflow text of the request to the backend',
+    'POST /api/sd/custom-openai/models': 'forwards to a provider',
+    'POST /api/sd/custom-openai/generate': 'forwards to a provider',
+    'POST /api/sd/minimax/generate': 'forwards to a provider',
+    'POST /api/provider-request/send': 'forwards a provider request using validated provider URLs',
 };
 
 /** Routes that take a name or an id and have no hostile-name row yet, or that nobody has reviewed for one. */

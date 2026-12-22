@@ -98,7 +98,7 @@ class SpeechT5TtsProvider {
         $('#speecht5_tts_speaker_upload').on('change', async (event) => {
             const file = event.target.files[0];
             if (file.size != 2048) {
-                toastr.error('Invalid speaker file size, expected 2048 bytes');
+                toastr.error(t`Invalid speaker file size, expected 2048 bytes`);
                 return;
             }
 
@@ -121,7 +121,7 @@ class SpeechT5TtsProvider {
         $('#speecht5_tts_delete_speaker_button').on('click', async () => {
             // SillyBunny: Speaker deletion is irreversible, so the alert has no Return default.
             const response = await openAlert({
-                heading: 'Are you sure you want to delete this speaker?',
+                heading: t`Are you sure you want to delete this speaker?`,
                 responses: [
                     { id: 'cancel', label: t`Cancel` },
                     { id: 'delete', label: t`Delete`, appearance: 'destructive' },
@@ -134,7 +134,7 @@ class SpeechT5TtsProvider {
 
             const speaker = this.settings.speakers.find(s => s.voice_id === this.settings.speaker);
             if (!speaker) {
-                toastr.error('Speaker not found');
+                toastr.error(t`Speaker not found`);
                 return;
             }
 

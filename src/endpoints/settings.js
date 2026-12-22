@@ -1,9 +1,11 @@
+// SillyBunny: /get hashes the signature of the files it reads into an ETag, so that an unchanged settings read answers 304.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
 import express from 'express';
 import _ from 'lodash';
+import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import bytes from 'bytes';
 
 import { SETTINGS_FILE } from '../constants.js';
@@ -476,11 +478,11 @@ function isDuplicateBackup(handle, sourceFile) {
 
 /**
  * Returns true if the two files are equal.
+ * SillyBunny: exported, so that a unit test can check that a size mismatch returns before either file is read.
  * @param {string} file1 File path
  * @param {string} file2 File path
  */
 export function areFilesEqual(file1, file2) {
-    // SillyBunny: compare sizes first and bytes after, instead of decoding both files to strings.
     let stat1, stat2;
     try {
         stat1 = fs.statSync(file1);
@@ -489,11 +491,14 @@ export function areFilesEqual(file1, file2) {
         return false;
     }
 
+    // SillyBunny: a directory with a snapshot name must not reach readFileSync.
     if (!stat1.isFile() || !stat2.isFile() || stat1.size !== stat2.size) {
         return false;
     }
 
-    return fs.readFileSync(file1).equals(fs.readFileSync(file2));
+    const content1 = fs.readFileSync(file1);
+    const content2 = fs.readFileSync(file2);
+    return content1.equals(content2);
 }
 
 /**
@@ -503,10 +508,15 @@ export function areFilesEqual(file1, file2) {
  */
 function getLatestBackup(handle) {
     const userDirectories = getUserDirectories(handle);
-    const backupFiles = fs.readdirSync(userDirectories.backups)
-        .filter(x => x.startsWith(getSettingsBackupFilePrefix(handle)))
-        .map(x => ({ name: x, ctime: fs.statSync(path.join(userDirectories.backups, x)).ctimeMs }));
-    const latestBackup = backupFiles.sort((a, b) => b.ctime - a.ctime)[0]?.name;
+    const prefix = getSettingsBackupFilePrefix(handle);
+    // Backup filenames embed a sortable timestamp: `${prefix}YYYYMMDD-HHmmss.json`.
+    // Picking the lexicographically greatest name avoids a statSync per backup file.
+    let latestBackup = null;
+    for (const name of fs.readdirSync(userDirectories.backups)) {
+        if (name.startsWith(prefix) && (latestBackup === null || name > latestBackup)) {
+            latestBackup = name;
+        }
+    }
     if (!latestBackup) {
         return null;
     }
@@ -738,9 +748,19 @@ router.post('/restore-snapshot', getFileNameValidationFunction('name'), async (r
             return response.sendStatus(404);
         }
 
+        const content = fs.readFileSync(snapshotPath, 'utf8').replace(/^\uFEFF/, '');
+        let settings;
+        try {
+            settings = JSON.parse(content);
+        } catch {
+            settings = null;
+        }
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+            return response.status(400).send({ error: 'The snapshot is not a valid settings file.' });
+        }
+
         const pathToSettings = path.join(request.user.directories.root, SETTINGS_FILE);
-        fs.rmSync(pathToSettings, { force: true });
-        fs.copyFileSync(snapshotPath, pathToSettings);
+        writeFileAtomicSync(pathToSettings, content, 'utf8');
         // SillyBunny: invalidate cached settings.json and /get response after restoring a snapshot.
         singleFileCache.delete(pathToSettings);
         settingsResponseCache.delete(request.user.directories.root);
