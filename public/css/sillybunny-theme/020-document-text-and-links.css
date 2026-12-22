@@ -110,7 +110,7 @@ a[href]:not([class], [role], [href^='#'], [href^='javascript:'])[aria-disabled='
 
 .zoomed_avatar > .panelControlBar .dragClose:focus-visible {
     opacity: 1;
-    outline: 2px solid var(--sb-osd-ink);
+    outline: 2px solid var(--sb-focus-ring-color);
     outline-offset: 1px;
     box-shadow: none;
 }

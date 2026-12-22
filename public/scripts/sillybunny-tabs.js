@@ -6589,6 +6589,7 @@ function setActiveTab(shellKey, tabId) {
     }
 
     const previousTab = shellState.tabs.get(shellState.activeTabId);
+    const previousFocus = document.activeElement;
     shellState.activeTabId = tabId;
     safeSetItem(shellConfig.storageKey, tabId);
 
@@ -6614,6 +6615,12 @@ function setActiveTab(shellKey, tabId) {
         flattenSettingsPanelDrawers(shellKey, tabId);
         dispatchShellTabActivated(shellKey, activeTab);
         queueMobileShellActivationRefresh();
+        if (previousTab?.panel.contains(previousFocus) && !activeTab.panel.contains(previousFocus)) {
+            const target = activeTab.panel.querySelector('[tabindex="0"], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]');
+            if (target instanceof HTMLElement && target.getClientRects().length > 0) {
+                target.focus({ preventScroll: true });
+            }
+        }
     }
 }
 

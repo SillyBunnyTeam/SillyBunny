@@ -622,6 +622,21 @@ test('Preset Menu Import opens the file picker of the active backend', async ({ 
     }
 });
 
+test('Backend row moves focus into Connections so Escape closes Settings', async ({ page, baseURL }) => {
+    await loadSettings(page, baseURL);
+    await selectBackend(page, 'textgenerationwebui', 'ooba');
+    const sampling = await openPanel(page, 'sampling');
+    const backend = sampling.locator('.sb-backend-context-row:visible');
+    await backend.focus();
+    await page.keyboard.press('Enter');
+
+    const connections = page.locator('[data-sb-panel="connections"]');
+    await expect(connections).toHaveAttribute('aria-hidden', 'false');
+    await expect(connections.locator(':focus')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#sb-settings-page')).toBeHidden();
+});
+
 test('Preset API/Sampler Linking is a Chat Completions group of its own after Presets', async ({ page, baseURL }) => {
     await loadSettings(page, baseURL);
     await selectBackend(page, 'openai', 'openrouter');
