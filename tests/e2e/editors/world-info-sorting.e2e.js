@@ -49,7 +49,8 @@ test.describe('World Info sorting controls', () => {
             const entries = editor.locator('.sb-wi-row');
             await expect(editor).toBeAttached();
             await expect(entries).toHaveCount(3);
-            await editor.locator('.sb-wi-sort-button').click();
+            await editor.locator('.sb-wi-book-actions').click();
+            await page.getByRole('menuitem', { name: 'Sort', exact: true }).click();
             await page.locator('.sb-action-menu [role^="menuitem"]', { hasText: 'Title A-Z' }).click();
             await expect(entries.first()).toContainText('Alpha');
             const applySorting = async () => {

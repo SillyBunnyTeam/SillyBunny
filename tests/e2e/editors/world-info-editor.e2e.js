@@ -106,6 +106,10 @@ async function selectSettings(page, editor) {
     await page.locator('.sb-action-menu').last().getByRole('menuitem', { name: 'Global Settings', exact: true }).click();
 }
 
+function sortAnchor(editor) {
+    return editor.locator('.sb-wi-sort-button:visible, .sb-wi-sort-button[hidden] + .sb-wi-book-actions');
+}
+
 async function openSortMenu(editor) {
     const sort = editor.locator('.sb-wi-list-header .sb-wi-sort-button');
     if (await sort.isVisible()) await sort.click();
@@ -426,7 +430,7 @@ for (const width of [1440, 390]) {
             }
 
             await selectSortOrFilter(page, editor, 'Title A-Z');
-            if (sortVisible) await expect(sort).toBeFocused();
+            await expect(sortAnchor(editor)).toBeFocused();
             await expect(sort).toHaveAttribute('aria-pressed', 'true');
             await expect(toggle).toHaveAttribute('aria-pressed', 'false');
             await toggle.click();
@@ -478,12 +482,7 @@ for (const width of [1440, 390]) {
             const search = editor.locator('.sb-wi-search');
             await toggle.click();
             await expect(search).toBeFocused();
-            const sort = editor.locator('.sb-wi-sort-button');
-            if (await sort.isVisible()) {
-                await sort.focus();
-            } else {
-                await editor.locator('.sb-wi-book-actions').focus();
-            }
+            await sortAnchor(editor).focus();
             await expect(search).toBeHidden();
             await toggle.click();
             await search.focus();
@@ -504,7 +503,7 @@ for (const width of [1440, 390]) {
                     reveal: () => toggle.click(),
                     field: editor.locator('.sb-wi-search-field'),
                     input: editor.locator('.sb-wi-search'),
-                    sort: editor.locator('.sb-wi-sort-button'),
+                    sort: sortAnchor(editor),
                     openSort: () => openSortMenu(editor),
                     chooseSort: () => page.locator('.sb-action-menu').last().getByRole('menuitemradio').last().click(),
                     outside: editor.locator('.sb-wi-list-header'),

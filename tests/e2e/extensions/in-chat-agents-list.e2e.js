@@ -979,6 +979,7 @@ test('390px coarse controls meet 44px and interim pages keep shell and in-pane B
         const page = await context.newPage();
         const { root } = await openAgents(page, baseURL, 390);
         await expect(root.getByRole('button', { name: 'Filter Agents', exact: true })).toBeVisible();
+        await root.getByRole('button', { name: 'Search Agents', exact: true }).click();
         const targets = root.locator('.sb-list-header__button:visible, .ica-agents-search button:visible, .ica-agent-row .ds-entity-row__button, .ica-agent-grip');
         for (const target of await targets.all()) {
             const box = await target.boundingBox();
