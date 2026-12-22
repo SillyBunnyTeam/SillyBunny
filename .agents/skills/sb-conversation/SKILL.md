@@ -9,7 +9,7 @@ Conversation mode is SillyBunny's own code. Read the documents below in this ord
 
 ## Read
 
-1. [docs/PRODUCT.md § Program Structure](../../../docs/PRODUCT.md#program-structure) for the two modes, and [the Help topic on chat modes](../../../docs/help/how-chat-modes-differ.md) for the behaviour that users see.
+1. [docs/PRODUCT.md § Program Structure](../../../docs/PRODUCT.md#program-structure) for the chat modes, and [the Help topic on chat modes](../../../docs/help/how-chat-modes-differ.md) for the behaviour that users see.
 2. [docs/FEATURE-DESIGN-RULES.md § Conversation Mode](../../../docs/FEATURE-DESIGN-RULES.md#conversation-mode), and the patterns that it names in [docs/DESIGN.md](../../../docs/DESIGN.md#chat-transcript).
 3. [docs/LESSONS.md](../../../docs/LESSONS.md#find-the-lessons-for-your-change), then the file for the part that you change:
    - [Conversation data in the browser and background work](../../../docs/lessons/conversation-data-and-background-work.md);

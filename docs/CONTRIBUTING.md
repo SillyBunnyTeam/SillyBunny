@@ -89,6 +89,7 @@ You need these tools only for work in `android/`:
 - **Use `TODO(copy)` as a placeholder for AI wording.** Do not use AI to write project text that you have not supplied, such as help text, descriptions or documentation, unless you have heavily supervised its output. In HTML, also add `data-sb-copy-placeholder="true"`. Tell us where each placeholder is in the PR description. A PR into `release` fails the "Check Placeholder Copy" check while a placeholder remains in shipped app files, installer scripts, or `README.md` (it does not scan `docs/` or `.github/`).
 - **Reuse code and formats.** Write shared logic so that other files can import it. Keep existing IDs, metadata keys, state formats, migration paths and bundled-template update flows. Try not to add a new persistent structure when an existing format fits.
 - **Put SillyBunny code in its own files.** Change base SillyTavern code only when you must. UI changes are the exception: markup and styles in an upstream file may change in place. Logic, UI logic too, goes into a SillyBunny module, and the upstream file only calls it.
+- **Add new providers in core.** SillyTavern sends new named providers to extensions. We accept them in core, even when upstream will not.
 - **Move inline fork code when you change it.** When a PR changes SillyBunny code that sits inside an upstream-origin file, move that code into a SillyBunny module in the same PR. If the move does not fit the PR, name the planned module in the Target seam field of the file's touch-ledger entry.
 - **Keep a module deep.** New behaviours should reside in one module with a small set of exports. Other files should call those exports; they do not read or change the module's state.
 - **Write only what the change needs.** Add a setting, an option, a fallback or a compatibility path only when the task asks for one.
@@ -101,6 +102,7 @@ You need these tools only for work in `android/`:
 - **Support desktop and mobile.** A new feature must work on both. A UI change must not break the other platform. We support:
   - Safari and iOS Safari 16.4 or later.
   - The current releases of Chromium and Firefox.
+- **Check World Info in all modes.** Lorebooks must work in every chat mode, so test a World Info change in each one.
 - **Add `-webkit-` companions.** Write a `-webkit-` companion for `backdrop-filter` and `user-select`. Write only the `-webkit-` form of `line-clamp`, `text-size-adjust` and `text-stroke`. Do not remove an existing companion, because tests check some of them.
 - **Do not weaken `.npmrc`.** It turns off install scripts, so a package cannot run code when you install it. It makes npm skip package versions that are less than 7 days old. It blocks dependencies from directories, files and git URLs.
 - **Do not edit version numbers by hand.** The version is in several files. `npm run version:bump -- X.Y.Z` changes all of them together, and the [release process](RELEASE-PROCESS.md) uses it.
@@ -180,7 +182,7 @@ Run these checks on your machine before you open the PR. CI will run them after 
 2. Run the unit tests inside `tests/`. To run one file, use `npm run test:unit -- <file>`. Then run `npm run test:unit` for all files.
 3. If you changed `public/`, run `npm run check:frontend-budgets` in the repository root. If you changed a stylesheet, run `npm run stamp:css`. It writes the `?v=` cache keys. `sillybunny-theme.css`, `sillybunny-tabs.css` and `sillybunny-settings.css` in `public/css/` are generated: edit the parts in the folder of the same name, and the command writes the sheet. If you changed `src/`, run `npm run check:server-types`.
 4. If you changed the backend, the startup or the structure, start the server with both `bun run start` and `npm run start:node`.
-5. If you changed the UI, run the affected end-to-end spec with `npm run test:e2e -- <spec>` inside `tests/`. Run the whole spec file, not only the tests whose titles you expect to change. The command starts its own test server. Check desktop and mobile widths, and take before and after screenshots.
+5. If you changed the UI, run the affected end-to-end spec with `npm run test:e2e -- <spec>` inside `tests/`. Run the whole spec file, not only the tests whose titles you expect to change. The command starts its own test server. Check desktop and mobile widths, and take before and after screenshots. If you changed colours, check every bundled theme, not only Libadwaita.
 6. If you changed a bundled in-chat agent template, run `npm run agents:bump-template-versions`.
 7. If you changed an upstream-origin file, add the `SillyBunny:` comment and update the touch ledger.
 

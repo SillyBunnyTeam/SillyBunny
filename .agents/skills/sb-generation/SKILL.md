@@ -30,7 +30,7 @@ SillyBunny shares this code with SillyTavern. Read the documents below in this o
 6. For in-chat agents and Conversation mode, which also generate: [docs/PRODUCT.md § Program Structure](../../../docs/PRODUCT.md#program-structure).
 7. For a setting that users see: `sb-ui-text`, and [docs/LEXICON.md § When to update it](../../../docs/LEXICON.md#when-to-update-it).
 
-`st-generation` sends new named providers to extensions. That is SillyTavern's review policy, and it does not apply to SillyBunny, which adds providers in core.
+`st-generation` sends new named providers to extensions. That is SillyTavern's review policy; for SillyBunny, follow [docs/CONTRIBUTING.md § Code Rules](../../../docs/CONTRIBUTING.md#code-rules).
 
 ## Steps
 

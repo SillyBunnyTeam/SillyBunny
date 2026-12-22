@@ -26,6 +26,6 @@ SillyBunny shares the World Info engine with SillyTavern and has its own editor.
 
 1. Find the part in `st-world-info` (Read 1) and its ledger entry (Read 5).
 2. Put new logic in a SillyBunny module (`sillybunny-world-info-*` files, `world-info-scan-*.js`), and mark and record each change to an upstream-origin file (Read 3).
-3. Check the change in Roleplay and in Conversation mode, and against the lessons (Read 4).
+3. Check the change in all modes ([docs/CONTRIBUTING.md § Code Rules](../../../docs/CONTRIBUTING.md#code-rules)), and against the lessons (Read 4).
 4. Test it as `st-world-info` § Check and `sb-testing` say.
 5. Run the checks in [AGENTS.md § Before you finish](../../../AGENTS.md#before-you-finish).

@@ -26,5 +26,5 @@ Read the documents below in this order. They are the rules; this skill holds non
 3. Build it from the pattern (Read 2) with the documented values (Read 3). For a dialog, a menu, a sheet or a side panel, use the shared code that Read 5 names.
 4. For a stylesheet, edit the part and not the composed sheet, then run `npm run stamp:css` (Read 6).
 5. Check the change against the lessons (Read 8).
-6. Test it as `sb-testing` says, and take the screenshots that [docs/CONTRIBUTING.md § Checks Before You Open It](../../../docs/CONTRIBUTING.md#checks-before-you-open-it) asks for.
+6. Test it as `sb-testing` says, then do the checks for a UI change in [docs/CONTRIBUTING.md § Checks Before You Open It](../../../docs/CONTRIBUTING.md#checks-before-you-open-it): widths, themes and screenshots.
 7. Run the checks in [AGENTS.md § Before you finish](../../../AGENTS.md#before-you-finish).
