@@ -1,20 +1,57 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
-import { parse } from '@adobe/css-tools';
-import { describe, expect, test } from '@jest/globals';
+import { parse, stringify } from '@adobe/css-tools';
+import { describe, expect, jest, test } from '@jest/globals';
+import createDOMPurify from 'dompurify';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { renderOocBlock } from '../../../public/scripts/ooc-blocks.js';
+import { removeUnscopableCss } from '../../../public/scripts/sillybunny-style-tag-scope.js';
+import { loadDeclarations } from '../../support/util/load-declarations.js';
 
 const part = readFileSync(new URL('../../../public/css/sillybunny-theme/150-bubbles-and-reasoning.css', import.meta.url), 'utf8');
 const oocRules = parse(part).stylesheet.rules.filter(rule => rule.type === 'rule' && rule.selectors.some(selector => selector.includes('ooc_')));
 
+/** The message sanitizer of the app: DOMPurify with the hooks of public/scripts/chats.js, run as messages are rendered. */
+function createMessageSanitizer() {
+    const DOMPurify = createDOMPurify(window);
+    const context = vm.createContext({
+        URL,
+        css: { parse, stringify },
+        removeUnscopableCss,
+        isExternalMediaAllowed: () => false,
+        DOMPurify,
+        HTMLUnknownElement: window.HTMLUnknownElement,
+        HTMLMediaElement: window.HTMLMediaElement,
+        Element: window.Element,
+        NodeFilter: window.NodeFilter,
+        document,
+        window,
+        console: { warn: jest.fn() },
+        getCurrentEntityId: () => 'char-1',
+        accountStorage: { getItem: () => 'shown', setItem: () => {} },
+        toastr: { warning: jest.fn(), clear: jest.fn() },
+        t: (strings, ...values) => String.raw({ raw: strings }, ...values),
+    });
+    context.globalThis = context;
+    loadDeclarations(context, 'scripts/chats.js', [
+        'STYLE_ENCODE_REGEX', 'STYLE_DECODE_REGEX', 'PSEUDO_SELECTOR_REGEX', 'CLASS_SELECTOR_REGEX', 'SANITIZED_STYLE_CACHE_LIMIT',
+        'sanitizedStyleCache', 'EXTERNAL_MEDIA_TAG_NAMES', 'sanitizeSimpleSelector', 'sanitizeSelector', 'isExternalUrl', 'unescapeCss',
+        'getCssStrings', 'hasExternalCssReference', 'encodeStyleTags', 'decodeStyleTags', 'addDOMPurifyHooks',
+    ]);
+    vm.runInContext('addDOMPurifyHooks', context)();
+    return html => DOMPurify.sanitize(html, { MESSAGE_SANITIZE: true });
+}
+
+const sanitizeMessage = createMessageSanitizer();
+
 /**
- * The OOC block inside a message, with its classes as they reach the page: a rendered message goes through the message sanitizer,
- * which prefixes every class with `custom-` (public/scripts/chats.js, the `uponSanitizeAttribute` hook); the phone's streaming
- * preview adds the block after its sanitizer pass, so it keeps the bare classes.
+ * The OOC block inside a message, as it reaches the page: a rendered message goes through the message sanitizer after the block
+ * is restored; the phone's streaming preview adds the block after its sanitizer pass, so it keeps the bare classes.
  */
 function mountBlock({ sanitised }) {
-    const html = renderOocBlock('A note to the player.').replace(/class="([^"]+)"/g, (_, name) => `class="${sanitised ? `custom-${name}` : name}"`);
+    const markup = renderOocBlock('A note to the player.');
+    const html = sanitised ? sanitizeMessage(markup) : markup;
     document.body.innerHTML = `<div id="chat"><div class="mes"><div class="mes_text">${html}</div></div></div>`;
     const block = document.querySelector('details');
     block.open = true;
@@ -30,6 +67,10 @@ describe('OOC block rules', () => {
         expect(selectors).toMatch(/\) > summary$/m);
         expect(selectors).toMatch(/> summary::after$/m);
         expect(selectors).toMatch(/ooc_content/);
+    });
+
+    test('meet the block that the message sanitizer writes', () => {
+        expect(mountBlock({ sanitised: true }).className).toBe('custom-ooc_block');
     });
 
     for (const sanitised of [true, false]) {
