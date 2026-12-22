@@ -12,7 +12,7 @@ export function characterSubtitleParts(data, user, item = data) {
     const auxText = String(data.auxFieldValue ?? item.auxFieldValue ?? data.characterVersion ?? item.characterVersion ?? '');
     const notes = String(data.creatorNotes ?? item.creatorNotes ?? '');
     const names = { char: String(data.name ?? item.name ?? ''), user: String(user ?? '') };
-    return { auxText, notesText: substituteNameMacros(notes, names).slice(0, SUBTITLE_NOTES_PREVIEW_LIMIT) };
+    return { auxText, notesText: substituteNameMacros(notes, names, SUBTITLE_NOTES_PREVIEW_LIMIT) };
 }
 
 export function characterSubtitle(data, user) {
