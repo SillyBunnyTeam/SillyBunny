@@ -81,6 +81,10 @@ const CC_COMMANDS = [
     // endpoint profiles) and before the URL/model so the recorded values win over the endpoint profile's.
     'custom-endpoint-profile',
     'api-url',
+    // SillyBunny: the status check before /model sends the request headers of the server, so they are set by then, like its key.
+    'custom-include-body',
+    'custom-exclude-body',
+    'custom-include-headers',
     'model',
     'service-tier',
     'openrouter-providers',
@@ -101,9 +105,6 @@ const CC_COMMANDS = [
     'custom-reasoning-param-name',
     'custom-reasoning-enabled-value',
     'custom-reasoning-disabled-value',
-    'custom-include-body',
-    'custom-exclude-body',
-    'custom-include-headers',
     'prompt-post-processing',
     'additional-parameters',
     'regex-preset',
@@ -113,6 +114,8 @@ const TC_COMMANDS = [
     'api',
     'preset',
     'api-url',
+    // SillyBunny: the key is set with the URL, because the status check before /model and the token counts of later commands send both.
+    'secret-id',
     'model',
     'service-tier',
     'sysprompt',
@@ -124,7 +127,6 @@ const TC_COMMANDS = [
     'stop-strings',
     'start-reply-with',
     'reasoning-template',
-    'secret-id',
     'regex-preset',
 ];
 
@@ -1051,9 +1053,10 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
     const connectionFields = Object.values(settingsToUpdate).filter(([, , , connection]) => connection).map(([, field]) => field);
     const previous = { ...Object.fromEntries(connectionFields.map(field => [field, structuredClone(oai_settings[field])])), custom_provider_state: structuredClone(oai_settings.custom_provider_state) };
     const previousMainApi = main_api;
-    // SillyBunny: a rollback restores the active key and the endpoint profile with the URL. The module loads on the first apply,
+    // SillyBunny: a rollback restores the active key and the endpoint profile with the URL. The modules load on the first apply,
     // because the start-up module set does not grow without the maintainer.
-    const rollback = (await import('./profile-connection-rollback.js')).captureProfileConnection();
+    const [{ captureProfileConnection }, { holdProfileStatusChecks }] = await Promise.all([import('./profile-connection-rollback.js'), import('./profile-status-checks.js')]);
+    const rollback = captureProfileConnection();
     const previousProviderId = previous.custom_provider_state?.active?.provider?.id ?? null;
     const previousApi = await SlashCommandParser.commands.api.callback(getNamedArguments(), '');
     if (!isCurrent()) throw new Error(PROFILE_APPLICATION_ABORTED);
@@ -1110,6 +1113,8 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
         const apiBefore = main_api;
         const sourceBefore = oai_settings.chat_completion_source;
         const switching = previousApi !== await SlashCommandParser.commands.api.callback(getNamedArguments(), '');
+        // A transition blocks the cancel of the running check, whose follow-up requests would mix the two servers, so the hold comes first.
+        checks?.hold();
         const releaseRollback = beginCustomConnectionTransition();
         let restored = false;
         try {
@@ -1128,6 +1133,7 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
         } finally {
             releaseRollback();
         }
+        checks?.release();
         if (!restored) {
             rollback.clearUnpinnedUrls();
             cancelStatusCheck('Canceled because a connection Profile could not restore its key');
@@ -1136,17 +1142,26 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
             if (oai_settings.chat_completion_source !== sourceBefore) await eventSource.emit(event_types.CHATCOMPLETION_SOURCE_CHANGED, oai_settings.chat_completion_source);
             return false;
         }
-        // /api connects after an API switch. Otherwise the last status check described the profile's server, so check the restored one.
+        // The last status check described the profile's server, so check the restored one.
         if (!transactional && !switching && main_api === 'openai') void connectChatCompletion();
+        else checks?.start();
         return true;
     };
 
     let failed = false;
+    // SillyBunny: an ordinary apply checks its server once the server URL, the key and the request headers are all set.
+    const checks = transactional ? null : holdProfileStatusChecks();
     try {
         if (resolvedCustomConnection) await SlashCommandParser.commands.api.callback(getNamedArguments(), 'custom');
         for (const command of commands) {
             if (spinner.isAborted()) {
                 throw new Error(PROFILE_APPLICATION_ABORTED);
+            }
+
+            // SillyBunny: the server, its key and its headers are set by now, and /model picks from the model list that this check loads.
+            if (command === 'model' && checks) {
+                checks.connect();
+                cancelDebounce(saveSettingsDebounced);
             }
 
             if (profile.exclude?.includes(command) && CUSTOM_CONNECTION_COMMANDS.includes(command)) continue;
@@ -1182,6 +1197,7 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
                 const args = getNamedArguments({ ...(allowEmpty ? { force: 'true' } : {}), ...(transactional ? { connect: 'false', quiet: 'true' } : {}) });
                 // Applying a regex preset reloads the chat. A chat change handler that selects a profile would wait for this one forever.
                 if (command === 'regex-preset') args.await = 'false';
+                if (command === 'api-url' || command === 'secret-id') checks?.replaceCheck(); // SillyBunny: a new server or key needs a new check.
                 const commandPromise = SlashCommandParser.commands[command].callback(args, argument);
                 if (command === 'secret-id' || command === 'custom-endpoint-profile') rollback.noteKeyCommand(command, commandPromise); // SillyBunny: a rollback waits for this command and restores its key.
                 // SillyBunny: profile application triggers UI handlers that queue partial settings saves.
@@ -1259,7 +1275,7 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
         }
         spinner.stop();
         release();
-        if (failed && transactional) resultCheckStatus();
+        if (checks?.release() || failed && transactional) resultCheckStatus();
     }
 
     if (transactional && !compositional) {

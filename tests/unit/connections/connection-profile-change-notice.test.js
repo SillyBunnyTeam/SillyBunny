@@ -43,6 +43,10 @@ const CC_COMMANDS = [
     // endpoint profiles) and before the URL/model so the recorded values win over the endpoint profile's.
     'custom-endpoint-profile',
     'api-url',
+    // SillyBunny: the status check before /model sends the request headers of the server, so they are set by then, like its key.
+    'custom-include-body',
+    'custom-exclude-body',
+    'custom-include-headers',
     'model',
     'service-tier',
     'openrouter-providers',
@@ -63,9 +67,6 @@ const CC_COMMANDS = [
     'custom-reasoning-param-name',
     'custom-reasoning-enabled-value',
     'custom-reasoning-disabled-value',
-    'custom-include-body',
-    'custom-exclude-body',
-    'custom-include-headers',
     'prompt-post-processing',
     'additional-parameters',
     'regex-preset',
@@ -75,6 +76,8 @@ const TC_COMMANDS = [
     'api',
     'preset',
     'api-url',
+    // SillyBunny: the key is set with the URL, because the status check before /model and the token counts of later commands send both.
+    'secret-id',
     'model',
     'service-tier',
     'sysprompt',
@@ -86,7 +89,6 @@ const TC_COMMANDS = [
     'stop-strings',
     'start-reply-with',
     'reasoning-template',
-    'secret-id',
     'regex-preset',
 ];
 

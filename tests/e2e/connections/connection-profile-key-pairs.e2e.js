@@ -2,52 +2,76 @@ import { expect, test } from '@playwright/test';
 import { fetchJsonOrSkip } from '../../support/helpers/route-fetch.js';
 import { bootApp } from '../../support/app/boot.js';
 
-// A request names a server and a key. A profile switch changes both, so no request may take the key of one server and the
-// address of the other: not after a rollback of a failed or overtaken apply, and not when the switch lands while a request is
-// built. All routes are stubbed, so no key reaches a provider.
+// A request names a server, a key and, for a Custom or KoboldCpp server, its request headers. A profile switch changes them all, so
+// no request may take the key or the headers of one server and the address of the other: not during the switch, not after a
+// rollback of a failed or overtaken apply, and not when the switch lands while a request is built. All routes are stubbed, so no
+// key reaches a provider.
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const URL_A = 'http://127.0.0.1:9/host-a/v1';
 const URL_B = 'http://127.0.0.1:9/host-b/v1';
 const KEY_OF = { [URL_A]: 'ka', [URL_B]: 'kb' };
+const HEADERS_OF = { [URL_A]: 'X-Server: a', [URL_B]: 'X-Server: b' };
 const FAILING = { 'reasoning-effort': 'not-a-level' };
 
 /**
  * Stubs the key store and every route that can carry a key, and records the order of those requests.
- * Each status or generate entry names the key that the server would use: the `secret_id` of the request, else the active key.
+ * Each status, follow-up or generate entry names the key that the server would use: the `secret_id` of the request, else the active key.
+ * A `canceled` entry names the server of a Text Completion status check that the page ended before its answer.
+ * `waits` holds the message of each command that waited for a connection until its limit.
  * @param {import('@playwright/test').Page} page
  * @param {object} options
  * @param {string} options.keyName Secret key of the source under test
  * @param {'openai' | 'textgenerationwebui'} options.backend
  * @param {(settings: any) => void} options.settings Settings patch
- * @param {string} [options.holdStatusOf] Server URL whose status checks wait until `release()`
+ * @param {string} [options.holdStatusOf] Server URL whose status checks wait until `answerStatus()` or `release()`
  * @param {string} [options.holdRotationTo] Key id whose rotation waits until `release()`
+ * @param {string} [options.holdRotatedTo] Key id whose rotation takes effect at once and is answered after `release()`
  * @param {string} [options.failRotationTo] Key id whose rotation fails with a server error
  * @param {boolean} [options.holdBias] Whether logit bias requests wait until `release()`
  */
-async function setup(page, { keyName, backend, settings, holdStatusOf, holdRotationTo, failRotationTo, holdBias = false }) {
+async function setup(page, { keyName, backend, settings, holdStatusOf, holdRotationTo, holdRotatedTo, failRotationTo, holdBias = false }) {
     const log = [];
+    const waits = [];
+    page.on('console', message => {
+        if (/Timeout waiting for API to connect|Could not connect after 5 seconds/.test(message.text())) waits.push(message.text());
+    });
+    page.on('requestfailed', request => {
+        if (request.url().endsWith('/text-completions/status')) log.push({ what: 'canceled', url: request.postDataJSON().api_server });
+    });
     const secrets = [
         { id: 'ka', value: '****', label: 'Key A', active: true },
         { id: 'kb', value: '****', label: 'Key B', active: false },
     ];
     const activeKey = () => secrets.find(secret => secret.active)?.id;
-    let release;
+    let release, answerStatus;
     const released = new Promise(resolve => release = resolve);
+    const statusReleased = Promise.race([released, new Promise(resolve => answerStatus = resolve)]);
 
     await page.route('**/api/backends/chat-completions/status', async route => {
         const body = route.request().postDataJSON();
         const url = body.custom_url ?? body.koboldcpp_url;
-        log.push({ what: 'status', url, key: body.secret_id ?? activeKey() });
-        if (url === holdStatusOf) await released;
+        log.push({ what: 'status', url, key: body.secret_id ?? activeKey(), headers: body.custom_include_headers ?? body.koboldcpp_include_headers });
+        if (url === holdStatusOf) await statusReleased;
         await route.fulfill({ json: { data: [{ id: 'model-a' }, { id: 'model-b' }] } }).catch(() => {});
     });
     await page.route('**/api/backends/text-completions/status', async route => {
         const body = route.request().postDataJSON();
         log.push({ what: 'status', url: body.api_server, key: activeKey() });
-        if (body.api_server === holdStatusOf) await released;
+        if (body.api_server === holdStatusOf) await statusReleased;
         await route.fulfill({ json: { result: 'model-a', data: [{ id: 'model-a' }, { id: 'model-b' }] } }).catch(() => {});
     });
+    // The requests that follow the answer of a KoboldCpp status check: its model list and its chat template.
+    const followUps = {
+        'koboldcpp/models': { admin: 0, entries: [], loadedModel: 'model-a', loadedFiles: [], loadedFile: null, contextSize: null, vision: false, audio: false },
+        props: {},
+    };
+    for (const [path, json] of Object.entries(followUps)) {
+        await page.route(`**/api/backends/text-completions/${path}`, async route => {
+            log.push({ what: 'follow-up', url: route.request().postDataJSON().api_server, key: activeKey() });
+            await route.fulfill({ json });
+        });
+    }
     await page.route('**/api/backends/chat-completions/bias**', async route => {
         log.push({ what: 'bias' });
         if (holdBias) await released;
@@ -67,6 +91,7 @@ async function setup(page, { keyName, backend, settings, holdStatusOf, holdRotat
             return;
         }
         for (const secret of secrets) secret.active = secret.id === id;
+        if (id === holdRotatedTo) await released;
         await route.fulfill({ status: 204 }).catch(() => {});
     });
     await page.route('**/api/secrets/write', async route => {
@@ -80,7 +105,7 @@ async function setup(page, { keyName, backend, settings, holdStatusOf, holdRotat
     });
 
     await bootApp(page, { writes: 'stubbed', backend, settings });
-    return { log, release: () => release() };
+    return { log, waits, release: () => release(), answerStatus: () => answerStatus() };
 }
 
 /**
@@ -139,12 +164,137 @@ function toastText(page) {
 }
 
 function mixed(log) {
-    return log.filter(entry => ['status', 'generate'].includes(entry.what) && KEY_OF[entry.url] !== entry.key);
+    return log.filter(entry => ['status', 'follow-up', 'generate'].includes(entry.what)
+        && (KEY_OF[entry.url] !== entry.key || entry.headers && HEADERS_OF[entry.url] !== entry.headers));
+}
+
+const statusChecks = log => log.filter(entry => entry.what === 'status');
+
+function profile(fields) {
+    return { mode: 'cc', exclude: [], folderId: null, fav: false, ...fields };
+}
+
+/** Settings of a Text Completion connection to server A. */
+function textSettings(settings, type) {
+    settings.textgenerationwebui_settings = settings.textgenerationwebui_settings ?? {};
+    settings.textgenerationwebui_settings.type = type;
+    settings.textgenerationwebui_settings.server_urls = { ...(settings.textgenerationwebui_settings.server_urls ?? {}), [type]: URL_A };
+}
+
+function koboldSettings(settings, url, headers = '') {
+    settings.oai_settings = settings.oai_settings ?? {};
+    Object.assign(settings.oai_settings, { chat_completion_source: 'koboldcpp', koboldcpp_url: url, koboldcpp_include_headers: headers });
+}
+
+/** Offers one profile, with none selected. */
+function offer(settings, fields) {
+    settings.extension_settings.connectionManager = { folders: [], selectedProfile: null, profiles: [profile(fields)] };
 }
 
 async function sendQuietRequest(page) {
     await page.evaluate(() => window.SillyTavern.getContext().generateRaw({ prompt: 'hello', systemPrompt: '' }));
 }
+
+test.describe('a connection profile switch', () => {
+    /** Settings of a Custom connection to server A with no endpoint profile, and a profile for server B. */
+    function plainCustom(settings, profileB = {}) {
+        customSettings({ 'custom-include-headers': HEADERS_OF[URL_B], ...profileB }, { endpoints: false })(settings);
+        settings.oai_settings.custom_include_headers = HEADERS_OF[URL_A];
+    }
+
+    async function expectConnectedTo(page, keyName, expected) {
+        await expect.poll(() => readConnection(page, keyName), { timeout: 20000 }).toMatchObject({ activeKey: 'kb', online: true, ...expected });
+    }
+
+    test('checks a Custom server without an endpoint profile only with its own key and headers', async ({ page }) => {
+        const keyName = 'api_key_custom';
+        const { log } = await setup(page, { keyName, backend: 'openai', settings: settings => plainCustom(settings) });
+
+        await choose(page, 'pb');
+        await expectConnectedTo(page, keyName, { customUrl: URL_B, selectedProfile: 'pb' });
+
+        expect(mixed(log)).toEqual([]);
+        expect(statusChecks(log).at(-1)).toEqual({ what: 'status', url: URL_B, key: 'kb', headers: HEADERS_OF[URL_B] });
+    });
+
+    test('a preset that brings its own server URL starts no check before the key of the profile', async ({ page }) => {
+        const keyName = 'api_key_custom';
+        const { log, waits } = await setup(page, {
+            keyName,
+            backend: 'openai',
+            settings: (settings, answer) => {
+                plainCustom(settings, { preset: 'Preset B' });
+                settings.oai_settings.bind_preset_to_connection = true;
+                const preset = { ...JSON.parse(answer.openai_settings[0]), chat_completion_source: 'custom', custom_url: URL_B, custom_model: 'model-b', custom_include_headers: HEADERS_OF[URL_B] };
+                answer.openai_settings.push(JSON.stringify(preset));
+                answer.openai_setting_names.push('Preset B');
+            },
+        });
+
+        await choose(page, 'pb');
+        await expectConnectedTo(page, keyName, { customUrl: URL_B, selectedProfile: 'pb' });
+
+        expect(mixed(log)).toEqual([]);
+        expect(statusChecks(log).at(-1)).toMatchObject({ url: URL_B, key: 'kb' });
+        expect(waits).toEqual([]);
+    });
+
+    test('checks a KoboldCpp Chat Completion server only with its own key and headers', async ({ page }) => {
+        const keyName = 'api_key_koboldcpp';
+        const { log } = await setup(page, {
+            keyName,
+            backend: 'openai',
+            settings: settings => {
+                koboldSettings(settings, URL_A, HEADERS_OF[URL_A]);
+                offer(settings, { id: 'kb', name: 'Kobold B', api: 'koboldcpp-chat', 'secret-id': 'kb', 'api-url': URL_B, 'custom-include-headers': HEADERS_OF[URL_B] });
+            },
+        });
+
+        await choose(page, 'kb');
+        await expectConnectedTo(page, keyName, { koboldUrl: URL_B, selectedProfile: 'kb' });
+
+        expect(mixed(log)).toEqual([]);
+        expect(statusChecks(log).at(-1)).toMatchObject({ url: URL_B, key: 'kb', headers: HEADERS_OF[URL_B] });
+    });
+
+    test('a switch of the API does not check the KoboldCpp Chat Completion server with the key of the Text Completion server', async ({ page }) => {
+        const keyName = 'api_key_koboldcpp';
+        const { log, waits } = await setup(page, {
+            keyName,
+            backend: 'textgenerationwebui',
+            settings: settings => {
+                textSettings(settings, 'koboldcpp');
+                koboldSettings(settings, URL_B);
+                offer(settings, { id: 'kb', name: 'Kobold B', api: 'koboldcpp-chat', 'secret-id': 'kb', 'api-url': URL_B });
+            },
+        });
+
+        await choose(page, 'kb');
+        await expectConnectedTo(page, keyName, { koboldUrl: URL_B, selectedProfile: 'kb' });
+
+        expect(mixed(log)).toEqual([]);
+        expect(statusChecks(log).at(-1)).toMatchObject({ url: URL_B, key: 'kb' });
+        expect(waits).toEqual([]);
+    });
+
+    test('checks a Text Completion server only with its own key, and stays connected', async ({ page }) => {
+        const keyName = 'api_key_vllm';
+        const { log } = await setup(page, {
+            keyName,
+            backend: 'textgenerationwebui',
+            settings: settings => {
+                textSettings(settings, 'vllm');
+                offer(settings, { id: 'vb', name: 'vLLM B', mode: 'tc', api: 'vllm', 'api-url': URL_B, model: 'model-b', 'secret-id': 'kb' });
+            },
+        });
+
+        await choose(page, 'vb');
+        await expectConnectedTo(page, keyName, { vllmUrl: URL_B, selectedProfile: 'vb' });
+
+        expect(mixed(log)).toEqual([]);
+        expect(statusChecks(log).at(-1)).toMatchObject({ url: URL_B, key: 'kb' });
+    });
+});
 
 test.describe('a rolled-back connection profile', () => {
     test('a later failing command restores the Custom key and endpoint profile with the URL', async ({ page }) => {
@@ -233,13 +383,8 @@ test.describe('a rolled-back connection profile', () => {
             keyName,
             backend: 'openai',
             settings: settings => {
-                settings.oai_settings = settings.oai_settings ?? {};
-                Object.assign(settings.oai_settings, { chat_completion_source: 'koboldcpp', koboldcpp_url: URL_A });
-                settings.extension_settings.connectionManager = {
-                    folders: [],
-                    selectedProfile: null,
-                    profiles: [{ id: 'kb', name: 'Kobold B', mode: 'cc', api: 'koboldcpp-chat', exclude: [], folderId: null, fav: false, 'secret-id': 'kb', 'api-url': URL_B, ...FAILING }],
-                };
+                koboldSettings(settings, URL_A);
+                offer(settings, { id: 'kb', name: 'Kobold B', api: 'koboldcpp-chat', 'secret-id': 'kb', 'api-url': URL_B, ...FAILING });
             },
         });
 
@@ -247,13 +392,10 @@ test.describe('a rolled-back connection profile', () => {
         await expect.poll(() => toastText(page), { timeout: 20000 }).toContain('Could not load connection profile');
         await expect.poll(() => readConnection(page, keyName)).toMatchObject({ koboldUrl: URL_A, activeKey: 'ka' });
 
-        // The ordinary apply checks server A once with key B before its URL command (an older defect of the command order),
-        // so only the requests from the rollback on are checked.
         const restore = log.findIndex(entry => entry.what === 'rotate' && entry.id === 'ka');
         expect(restore).toBeGreaterThan(-1);
-        await page.evaluate(() => document.getElementById('api_button_openai')?.click());
-        await expect.poll(() => log.slice(restore).filter(entry => entry.what === 'status').length).toBeGreaterThan(0);
-        expect(mixed(log.slice(restore))).toEqual([]);
+        await expect.poll(() => statusChecks(log.slice(restore)).length).toBeGreaterThan(0);
+        expect(mixed(log)).toEqual([]);
     });
 
     test('an overtaken Text Completion profile restores its server URL with its key', async ({ page }) => {
@@ -263,26 +405,53 @@ test.describe('a rolled-back connection profile', () => {
             backend: 'textgenerationwebui',
             holdStatusOf: URL_B,
             settings: settings => {
-                settings.textgenerationwebui_settings = settings.textgenerationwebui_settings ?? {};
-                settings.textgenerationwebui_settings.type = 'vllm';
-                settings.textgenerationwebui_settings.server_urls = { ...(settings.textgenerationwebui_settings.server_urls ?? {}), vllm: URL_A };
-                settings.extension_settings.connectionManager = {
-                    folders: [],
-                    selectedProfile: null,
-                    profiles: [{ id: 'vb', name: 'vLLM B', mode: 'tc', api: 'vllm', exclude: [], folderId: null, fav: false, 'api-url': URL_B, model: 'model-b', 'secret-id': 'kb' }],
-                };
+                textSettings(settings, 'vllm');
+                offer(settings, { id: 'vb', name: 'vLLM B', mode: 'tc', api: 'vllm', 'api-url': URL_B, model: 'model-b', 'secret-id': 'kb' });
             },
         });
         try {
             await choose(page, 'vb');
-            await expect.poll(() => readConnection(page, keyName), { timeout: 15000 }).toMatchObject({ vllmUrl: URL_B });
-            const overtaken = log.length;
+            await expect.poll(() => statusChecks(log).length, { timeout: 15000 }).toBeGreaterThan(0);
             await choose(page, '');
-            await expect.poll(() => readConnection(page, keyName), { timeout: 15000 }).toMatchObject({ vllmUrl: URL_A, activeKey: 'ka', selectedProfile: '' });
+            // The rollback checks the restored server, so the user is not left without a connection.
+            await expect.poll(() => readConnection(page, keyName), { timeout: 15000 }).toMatchObject({ vllmUrl: URL_A, activeKey: 'ka', online: true, selectedProfile: '' });
 
-            await page.evaluate(() => document.getElementById('api_button_textgenerationwebui')?.click());
-            await expect.poll(() => log.slice(overtaken).filter(entry => entry.what === 'status').length).toBeGreaterThan(0);
-            expect(mixed(log.slice(overtaken))).toEqual([]);
+            expect(mixed(log)).toEqual([]);
+            expect(statusChecks(log).at(-1)).toMatchObject({ url: URL_A, key: 'ka' });
+        } finally {
+            release();
+        }
+    });
+
+    test('an answer that arrives after an overtaken KoboldCpp profile restored the key starts no request with it', async ({ page }) => {
+        const keyName = 'api_key_koboldcpp';
+        const { log, release, answerStatus } = await setup(page, {
+            keyName,
+            backend: 'textgenerationwebui',
+            holdStatusOf: URL_B,
+            holdRotatedTo: 'ka',
+            settings: settings => {
+                textSettings(settings, 'koboldcpp');
+                offer(settings, { id: 'kb', name: 'Kobold B', mode: 'tc', api: 'koboldcpp', 'api-url': URL_B, 'secret-id': 'kb', model: 'model-b' });
+            },
+        });
+        try {
+            await choose(page, 'kb');
+            await expect.poll(() => statusChecks(log).at(-1)?.url, { timeout: 15000 }).toBe(URL_B);
+            const beforeRollback = log.length;
+            await choose(page, '');
+            await expect.poll(() => log.some(entry => entry.what === 'rotate' && entry.id === 'ka'), { timeout: 15000 }).toBe(true);
+
+            // Key A is active again and the rollback waits until `release()`. The page has either canceled the check of server B, or it
+            // reads the answer and asks server B for its chat template.
+            answerStatus();
+            await expect.poll(() => log.slice(beforeRollback).some(entry => ['canceled', 'follow-up'].includes(entry.what)), { timeout: 15000 }).toBe(true);
+            expect(mixed(log)).toEqual([]);
+
+            release();
+            await expect.poll(() => readConnection(page, keyName), { timeout: 15000 }).toMatchObject({ activeKey: 'ka', online: true, selectedProfile: '' });
+            expect(mixed(log)).toEqual([]);
+            expect(statusChecks(log).at(-1)).toMatchObject({ url: URL_A, key: 'ka' });
         } finally {
             release();
         }

@@ -4519,6 +4519,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | Built-in extensions and API compatibility integrator. |
 
+### `public/scripts/extensions/connection-manager/index.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/slash-commands.js` and `public/scripts/preset-manager.js` - one status check per connection profile switch
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [order of `CC_COMMANDS` and `TC_COMMANDS`; `checks` in `applyConnectionProfile()`, from a first-use import]; `public/scripts/openai.js` [`deferStatusCheck()` in `getStatusOpen()` and `onConnectButtonClick()`]; `public/scripts/textgen-settings.js` [`getStatusTextgen()`; click handler of `#api_button_textgenerationwebui`]; `public/scripts/slash-commands.js` [`/api`]; `public/scripts/preset-manager.js` [`waitForConnection()`] |
+| Area | Status checks while an ordinary connection profile applies. |
+| Divergence reason | In upstream each profile command starts its own status check. The server adds its active key when a check arrives, so a check between the URL, key and header commands sent one server's credentials to another server. Upstream also leaves Text Completion offline after a key command. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-status-checks.js` (`holdProfileStatusChecks()`); `public/scripts/sillybunny-connection-state.js` (`holdStatusChecks()`, `deferStatusCheck()`, `isStatusCheckDue()`). |
+| Adapter shape | Both lists set the server, its key and its request headers before `model`. An ordinary `applyConnectionProfile()` opens the hold before its commands, calls `checks.replaceCheck()` before `api-url` and `secret-id`, `checks.connect()` at `model` and `checks.release()` in `finally`. `restorePrevious()` holds before its transition until the connection is restored, then checks it, Text Completion included. `getStatusOpen()`, `getStatusTextgen()` and both Connect handlers return while `deferStatusCheck()` is true, which also cancels the running check. `getStatusTextgen()` keeps its signal, so a canceled check reports nothing. `/api` and `waitForConnection()` wait for no connection while a check is due. |
+| Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (switches and rollbacks with every request recorded); `tests/unit/connections/connection-profile-status-checks.test.js` (command order, hold, rollback); `tests/unit/connections/sillybunny-connection-state.test.js` (hold); `tests/unit/connections/openai-status-reconnect.test.js` and `tests/unit/connections/textgen-status-check.test.js` (held and canceled checks); `tests/unit/connections/connection-profile-change-notice.test.js` (command lists). |
+| Validation | 2026-12-22: root and tests lint; full unit suite; `tests/e2e/connections/`; the profile specs of `tests/frontend/`; each guard removed once to see its test fail. |
+| Rollback path | Restore upstream's command order. Remove the `checks` calls, the guards, the two wait conditions, `profile-status-checks.js` and the three hold exports with their tests. A profile switch then checks one server with the key and headers of another again. |
+| Last reviewed | 2026-12-22, key leaks in a profile switch |
+| Owner | Built-in extensions and API compatibility integrator. |
+
 ### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/extensions/shared.js` - endpoint profile of an old Custom profile in mixed mode
 
 | Field | Value |

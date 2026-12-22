@@ -34,6 +34,9 @@ export function createConnectionReflection(getRoot = () => document.documentElem
     /** @type {string | undefined} */
     let status;
     let pending = false;
+    /** @type {Set<{ cancelRunning: () => void }>} */
+    const holds = new Set();
+    let due = false;
     /** @type {Set<(finished: boolean) => void>} */
     const idleWaiters = new Set();
 
@@ -49,7 +52,8 @@ export function createConnectionReflection(getRoot = () => document.documentElem
 
     function reflect() {
         const root = getRoot();
-        const state = getConnectionState({ status, pending });
+        // A held check starts soon, so a held connection does not read as offline.
+        const state = getConnectionState({ status, pending: pending || due });
         if (state === null) {
             if (root.hasAttribute(CONNECTION_ATTRIBUTE)) {
                 root.removeAttribute(CONNECTION_ATTRIBUTE);
@@ -74,6 +78,42 @@ export function createConnectionReflection(getRoot = () => document.documentElem
         /** @returns {boolean} Whether a status check is currently in flight. */
         isPending() {
             return pending;
+        },
+        /**
+         * Holds back status checks until the returned function is called. A check that asks to start meanwhile becomes due.
+         * @param {() => void} cancelRunning Cancels the check that runs. Called for each check that becomes due, because the running
+         * one describes the old connection, and its follow-up requests would take the new server URL or key.
+         * @returns {() => boolean} Ends the hold. `true` when no other hold is open and a check is due, which the caller then starts.
+         */
+        hold(cancelRunning) {
+            const hold = { cancelRunning };
+            holds.add(hold);
+            return () => {
+                holds.delete(hold);
+                if (holds.size > 0 || !due) {
+                    return false;
+                }
+                due = false;
+                reflect();
+                return true;
+            };
+        },
+        /**
+         * Asks to start a status check.
+         * @returns {boolean} `true` while a hold is open: the check is due, and it must not start now.
+         */
+        defer() {
+            if (holds.size === 0) {
+                return false;
+            }
+            due = true;
+            reflect();
+            holds.forEach(hold => hold.cancelRunning());
+            return true;
+        },
+        /** @returns {boolean} Whether a status check waits for the end of a hold. */
+        isDue() {
+            return due;
         },
         /**
          * Resolves once no status check is in flight, when `signal` aborts, or after `timeoutMs`.
@@ -117,3 +157,8 @@ export const setConnectionStatus = reflection.setStatus;
 export const setStatusCheckPending = reflection.setPending;
 export const isStatusCheckPending = reflection.isPending;
 export const waitForPendingStatusCheck = reflection.waitForIdle;
+// The server adds its active key to a status check when the check arrives. Code that changes the server URL and the active key in
+// separate steps holds the checks, because a check between the steps sends the key of one server to the other.
+export const holdStatusChecks = reflection.hold;
+export const deferStatusCheck = reflection.defer;
+export const isStatusCheckDue = reflection.isDue;
