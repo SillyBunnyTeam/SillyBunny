@@ -4534,6 +4534,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-22, key leaks in a profile switch |
 | Owner | Built-in extensions and API compatibility integrator. |
 
+### `public/scripts/extensions/connection-manager/index.js` - Custom parameters in old profiles of other sources
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`isForeignCustomParameter()` in the command loop of `applyConnectionProfile()`] |
+| Area | Connection profiles saved before SillyTavern 1.20. |
+| Divergence reason | Until SillyTavern 1.20, SillyBunny recorded the Custom body parameters and request headers in the profiles of every Chat Completion source. Applying them for another source wrote the headers of one Custom server, which can hold a token, into the live Custom connection. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-change-model.js` (`isForeignCustomParameter()`, `isAppliedOnSwitch()`). |
+| Adapter shape | The command loop skips `custom-include-body`, `custom-exclude-body` and `custom-include-headers` when the profile names an API other than Custom or KoboldCpp Chat Completion. A profile without an API keeps its values. The details of a profile and its mark of unsaved changes follow the same rule. |
+| Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (the headers of an old profile); `tests/unit/connections/connection-profile-status-checks.test.js` (commands per source); `tests/unit/connections/connection-profile-change-notice.test.js` (rule, unsaved changes). |
+| Validation | 2026-12-22: root and tests lint; full unit suite; key pair spec. |
+| Rollback path | Remove the check from the loop and from `isAppliedOnSwitch()`, and delete the helper and its tests. An old profile then writes its recorded headers into the live Custom connection again. |
+| Last reviewed | 2026-12-22, key leaks in a profile switch |
+| Owner | Built-in extensions and API compatibility integrator. |
+
 ### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/extensions/shared.js` - endpoint profile of an old Custom profile in mixed mode
 
 | Field | Value |

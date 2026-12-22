@@ -307,6 +307,29 @@ test.describe('a connection profile switch', () => {
         expect(mixed(log)).toEqual([]);
         await expect(page.locator('#api_key_custom')).toHaveValue('');
     });
+
+    test('a profile of another source leaves the Custom headers alone that it recorded before SillyTavern 1.20', async ({ page }) => {
+        const keyName = 'api_key_custom';
+        const { log } = await setup(page, {
+            keyName,
+            backend: 'openai',
+            settings: settings => {
+                plainCustom(settings);
+                offer(settings, { id: 'old', name: 'Old OpenRouter', api: 'openrouter', 'custom-include-body': 'top_k: 40', 'custom-exclude-body': '', 'custom-include-headers': HEADERS_OF[URL_B] });
+            },
+        });
+
+        await choose(page, 'old');
+        await expect.poll(() => readConnection(page, keyName), { timeout: 20000 }).toMatchObject({ selectedProfile: 'old' });
+        await page.evaluate(async () => {
+            const { SlashCommandParser } = await import('/scripts/slash-commands/SlashCommandParser.js');
+            await SlashCommandParser.commands.api.callback({ quiet: 'true' }, 'custom');
+        });
+
+        await expect.poll(() => statusChecks(log).length).toBeGreaterThan(0);
+        expect(mixed(log)).toEqual([]);
+        expect(statusChecks(log).at(-1)).toEqual({ what: 'status', url: URL_A, key: 'ka', headers: HEADERS_OF[URL_A] });
+    });
 });
 
 test.describe('a rolled-back connection profile', () => {

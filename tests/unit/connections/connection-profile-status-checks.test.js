@@ -230,3 +230,16 @@ describe('the status check of a rolled-back connection profile', () => {
         expect(mocks.script.resultCheckStatus).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('the Custom parameters of an old profile', () => {
+    const parameters = { 'custom-include-body': 'top_k: 40', 'custom-exclude-body': '', 'custom-include-headers': 'Authorization: Bearer other' };
+    const applied = () => order.filter(name => name.startsWith('custom-'));
+
+    test.each([['openrouter', []], ['custom', ['custom-include-body', 'custom-include-headers']], ['koboldcpp-chat', ['custom-include-body', 'custom-include-headers']]])('a switch to %s applies %j', async (api, expected) => {
+        const { choose } = await load({ mode: 'cc', api, ...parameters });
+
+        await choose('p1');
+
+        expect(applied()).toEqual(expected);
+    });
+});

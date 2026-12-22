@@ -25,7 +25,7 @@ import { StreamingDisplay } from '/scripts/streaming-display.js';
 import { ConnectionManagerRequestService, getProfileServiceTier } from '../shared.js';
 import { formatReasoning } from '/scripts/reasoning.js';
 import { abandonProfileSwitchReport, beginProfileSwitchReport, finishProfileSwitchReport, initProfileChangeNotice, markScriptedProfileSwitch, refreshProfileSetsLine, takeProfileSwitchStart } from './profile-change-notice.js';
-import { CUSTOM_CONNECTION_COMMANDS, PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, getAppliedCommands, getProfileCommandList } from './profile-change-model.js';
+import { CUSTOM_CONNECTION_COMMANDS, PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, getAppliedCommands, getProfileCommandList, isForeignCustomParameter } from './profile-change-model.js';
 import { offerProfileUpdateUndo, restoreProfileRecord } from './profile-update-undo.js'; // SillyBunny: the Update toast offers Undo and rolls back a failed save.
 import { registerProfileDirtySource } from './profile-dirty-state.js'; // SillyBunny: the Connections panel marks unsaved changes.
 import { keepValuesOnScriptedLeave, noteScriptedProfileCreated, noteUserSwitch, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
@@ -1166,6 +1166,8 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
 
             if (profile.exclude?.includes(command) && CUSTOM_CONNECTION_COMMANDS.includes(command)) continue;
             if ((snapshot !== undefined || resolvedCustomConnection) && CUSTOM_CONNECTION_COMMANDS.includes(command)) continue;
+            // SillyBunny: the headers of another server would go to the live Custom server after the next switch to Custom.
+            if (isForeignCustomParameter(profile, command)) continue;
             // Profiles saved before the fix may hold the getter's "none" instead of an empty value.
             let argument = command === 'prompt-post-processing' && profile[command] === 'none' ? '' : profile[command];
             if (command === 'service-tier') {

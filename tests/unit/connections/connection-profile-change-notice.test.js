@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import {
     PROFILE_CONNECTION_COMMANDS, PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, PROFILE_WATCH_LIST, SAMPLER_GROUP_BY_API,
     countSamplerChanges, createBusyHintTracker, diffProfileSnapshots, formatProfileChange, getAppliedCommands, getAppliedOverrideCommands,
-    getProfileCommandList, getWatchEntriesForApi, isAppliedOnSwitch, normalizeStopStrings, regexPresetMatchesLive, resolveRegexPresetName,
-    resolveReportBaseline, waitForProfileSettle,
+    getProfileCommandList, getProfileDirtyCommands, getWatchEntriesForApi, isAppliedOnSwitch, isForeignCustomParameter, normalizeStopStrings,
+    regexPresetMatchesLive, resolveRegexPresetName, resolveReportBaseline, waitForProfileSettle,
 } from '../../../public/scripts/extensions/connection-manager/profile-change-model.js';
 import { importConnectionManagerModule } from '../../support/util/connection-manager-harness.js';
 
@@ -155,6 +155,25 @@ describe('command classification', () => {
     test('empty values apply only for ALLOW_EMPTY ids', () => {
         expect(isAppliedOnSwitch({ 'stop-strings': '' }, 'stop-strings', TABLES)).toBe(true);
         expect(isAppliedOnSwitch({ sysprompt: '' }, 'sysprompt', TABLES)).toBe(false);
+    });
+    test.each([
+        ['openrouter', false],
+        ['claude', false],
+        ['custom', true],
+        ['koboldcpp-chat', true],
+        // A profile without an API keeps the live one, which can be Custom.
+        [undefined, true],
+    ])('the Custom body parameters and headers of a profile for %s are applied: %s', (api, applied) => {
+        const profile = { mode: 'cc', api, 'custom-include-body': 'top_k: 40', 'custom-exclude-body': '', 'custom-include-headers': 'Authorization: Bearer other' };
+        const ids = ['custom-include-body', 'custom-exclude-body', 'custom-include-headers'];
+        expect(ids.map(id => isAppliedOnSwitch(profile, id, TABLES))).toEqual(ids.map(() => applied));
+        expect(ids.map(id => isForeignCustomParameter(profile, id))).toEqual(ids.map(() => !applied));
+        expect(getAppliedCommands(profile, TABLES).filter(id => ids.includes(id))).toEqual(applied ? ids : []);
+    });
+    test('a value that a switch skips leaves no unsaved change after the switch', () => {
+        const saved = { mode: 'cc', api: 'openrouter', model: 'm', proxy: 'None', 'custom-include-headers': 'Authorization: Bearer other' };
+        expect(getProfileDirtyCommands(saved, { mode: 'cc', api: 'openrouter', model: 'm', proxy: 'None' }, TABLES)).toEqual([]);
+        expect(getProfileDirtyCommands({ ...saved, api: 'custom' }, { mode: 'cc', api: 'custom', model: 'm', proxy: 'None' }, TABLES)).toEqual(['custom-include-headers']);
     });
     test('undefined mode means TC and the duplicate api is removed', () => {
         expect(getProfileCommandList({}, TABLES)).toEqual(TC_COMMANDS);
