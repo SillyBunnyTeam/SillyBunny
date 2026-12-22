@@ -757,25 +757,12 @@ function buildHeader() {
     const menu = iconButton(t`Background`, 'ellipsis-vertical', trigger => openGalleryMenu(trigger, sortButton), 'sb-bg-list-menu');
     menu.setAttribute('aria-haspopup', 'menu');
     controls.append(sortButton, menu);
-    const fitSort = () => {
-        const visible = [...controls.children].filter(control => control !== sortButton && !control.hidden);
-        const gap = parseFloat(getComputedStyle(controls).gap) || 0;
-        const required = visible.reduce((sum, control) => sum + control.getBoundingClientRect().width, 0)
-            + Math.max(0, visible.length) * gap + menu.getBoundingClientRect().width;
-        sortButton.hidden = required > controls.clientWidth;
-    };
-    if (typeof ResizeObserver === 'function') {
-        const fitObserver = new ResizeObserver(fitSort);
-        fitObserver.observe(controls);
-        fitObserver.observe(sortButton);
-    }
-    fitSort();
 
     const selectionHeader = el('div', 'sb-bg-selection-header');
     header.append(selectionHeader);
     const selectionBar = el('div', 'sb-bg-selection-bar');
     drawer.append(selectionBar);
-    return { selectionHeader, selectionBar };
+    return { selectionHeader, selectionBar, menu, sortButton };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -918,7 +905,7 @@ async function start() {
     hydrateBackgroundIndex({ folders: hooks.getFolderIndex().folders, imageFolderMap: hooks.getFolderIndex().imageFolderMap });
     attachBackgroundBridge(bridge);
 
-    const { selectionHeader, selectionBar } = buildHeader();
+    const { selectionHeader, selectionBar, menu, sortButton } = buildHeader();
     selection = createSelectionMode({
         root: drawer, list: container, header: selectionHeader, actionBar: selectionBar,
         rowSelector: '.bg_example', getKey: row => row.getAttribute('bgfile'),
@@ -967,6 +954,7 @@ async function start() {
     // The panel has its own border and may show a classic scrollbar, so its grid ends short of the tab row's end. The row keeps that
     // distance clear, which puts its last button above the grid's last column.
     const tabs = document.getElementById('bg_tabs');
+    const controls = menu.parentElement;
     const panels = [...tabs.querySelectorAll(':scope > .bg_tab_panel')];
     const syncScrollbar = () => {
         const panel = panels.find(candidate => candidate.getClientRects().length);
@@ -978,15 +966,23 @@ async function start() {
             gap = getComputedStyle(tabs).direction === 'rtl' ? gridBox.left - panelBox.left : panelBox.right - gridBox.right;
         }
         tabs.style.setProperty('--sb-bg-grid-inset', `${Math.max(0, Math.round(gap * 100) / 100)}px`);
+        // The controls shrink to their contents. Compare the unfolded row with the tab bar, not with its own folded width.
+        const widths = [...controls.children].filter(control => control !== sortButton).map(control => control.offsetWidth).filter(Boolean);
+        const spacing = parseFloat(getComputedStyle(controls).columnGap) || 0;
+        const required = widths.reduce((sum, width) => sum + width + spacing, menu.offsetWidth);
+        sortButton.hidden = !menu.hidden && required > tabs.clientWidth - gap;
     };
     if (typeof ResizeObserver === 'function') {
         const scrollbarObserver = new ResizeObserver(syncScrollbar);
         for (const panel of panels) scrollbarObserver.observe(panel);
         scrollbarObserver.observe(container);
+        scrollbarObserver.observe(tabs);
+        for (const control of controls.children) if (control !== sortButton) scrollbarObserver.observe(control);
         galleryScrollbarObserver = scrollbarObserver;
     }
     const syncTab = () => {
         if (selection.isActive) selection.exit();
+        menu.hidden = !isGlobalTab();
         syncScrollbar();
     };
     if (typeof globalThis.$ === 'function') globalThis.$('#bg_tabs').on('tabsactivate', syncTab);

@@ -59,7 +59,7 @@ const serverFolders = page => page.evaluate(async () => {
 async function openGallery(page) {
     await openPage(page, 'right:appearance');
     await expect(page.locator('#bg_tabs')).toBeVisible();
-    await expect(page.locator('#Backgrounds .sb-bg-search-field')).toBeVisible();
+    await expect(page.locator('#Backgrounds .sb-bg-search-entry #bg-filter')).toBeVisible();
     await page.locator('#bg_tabs').scrollIntoViewIfNeeded();
 }
 
@@ -411,6 +411,7 @@ for (const { label, width, height, touch } of [
             await expect(page.locator('#bg_chat_tab')).toBeVisible();
             await expect(page.locator('#bg_chat_tab .sb-bg-section, #bg_chat_tab .sb-folder-row')).toHaveCount(0);
             await expect(page.getByRole('button', { name: 'Background', exact: true })).toBeHidden();
+            await expect(page.locator('#bg_tabs .sb-bg-sort-button')).toBeVisible();
             await page.locator('#bg_tabs a[href="#bg_global_tab"]').click();
             await expect(folderRow(page, `${PREFIX}One`)).toBeVisible();
         });
