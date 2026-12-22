@@ -44,9 +44,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-reasoning-tokens.js` (`updateReasoningTokenDisplay`); `public/css/sillybunny-reasoning.css`. |
 | Adapter shape | `script.js` delegates count updates to the SillyBunny module. The old pill is removed from `style.css`; the dedicated stylesheet owns the metadata count, agent-change button and reasoning chevron states. |
 | Protecting tests | `tests/unit/chat/sillybunny-reasoning-tokens.test.js` (placement, fallback, accessible name, swipe and stream updates); `tests/e2e/extensions/in-chat-agents-windows.e2e.js` (agent-change button opens its window). |
-| Validation | 2026-12-21: full unit suite (1,290 passed), root and tests lint, budgets, cache keys, design rules, and related e2e (25 passed, 4 skipped). |
+| Validation | 2026-12-22: lint, cache keys, budgets, design rules, contracts, copy placeholders, 25 related unit suites, and reasoning, metadata, chat-style and agent-window e2e specs. |
 | Rollback path | Remove the marked delegation in `script.js`, restore the two badge rules of `style.css` from git history and remove the stylesheet link, the SillyBunny module, its tests and this ledger entry. |
-| Last reviewed | 2026-12-21, RC2 usability fixes. |
+| Last reviewed | 2026-12-22, PR #1200 review. |
 | Owner | UI shell and message rendering integrator. |
 
 ### `src/endpoints/image-metadata.js` - atomic index replacement on Windows
