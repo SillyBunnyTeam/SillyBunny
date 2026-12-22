@@ -12,7 +12,7 @@ SillyBunny shares slash commands and the STscript parser with SillyTavern. Read 
 1. [.agents/sillytavern-skills/st-stscript/SKILL.md](../../sillytavern-skills/st-stscript/SKILL.md): the files, adding a command, the rules for results and arguments, keeping scripts working, and the syntax.
 2. [SillyTavern's STscript reference](https://docs.sillytavern.app/usage/st-script/).
 3. [docs/LESSONS.md](../../../docs/LESSONS.md#find-the-lessons-for-your-change), then [Parser errors carry the script text](../../../docs/lessons/prompt-macros-and-caching.md#parser-errors-carry-the-script-text) and [Upstream slash commands and the explicit-save editor draft](../../../docs/lessons/upstream-adapters-and-extensions.md#upstream-slash-commands-and-the-explicit-save-editor-draft).
-4. The ledger entries where SillyBunny differs, in [docs/UPSTREAM-TOUCH-LEDGER.md](../../../docs/UPSTREAM-TOUCH-LEDGER.md):
+4. The ledger entries for the files that you change: search [docs/UPSTREAM-TOUCH-LEDGER.md](../../../docs/UPSTREAM-TOUCH-LEDGER.md) for each path. The main differences from `st-stscript`:
    - [STscript parser fixes](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptsslash-commandsslashcommandparserjs-and-publicscriptsslash-commandsslashcommandparsererrorjs---stscript-parser-fixes);
    - [STscript parsing in one pass](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptsslash-commandsslashcommandparserjs-and-publicscriptsautocompletemacroautocompletejs---on-stscript-parsing-and-macroautocomplete-parse-gate);
    - [group member slash commands](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptsgroup-chatsjs-and-publicscriptsslash-commandsjs---group-member-slash-commands);
