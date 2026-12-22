@@ -1943,15 +1943,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/world-info.js` [fork shell layout and auxiliary lorebook sources]; `public/css/world-info.css` [fork shell layout]; `src/endpoints/worldinfo.js` [UTF-8 filename bounds and atomic writes] |
+| File | `public/scripts/world-info.js` [fork shell layout and auxiliary lorebook sources; `convertCharacterFilters()` in `migrateWorldInfoData()`, `saveWorldInfo()`, `replaceWorldInfoData()` and `importWorldInfo()`]; `public/css/world-info.css` [fork shell layout]; `src/endpoints/worldinfo.js` [UTF-8 filename bounds and atomic writes] |
 | Area | World Info, lorebooks, and settings UI. |
-| Divergence reason | SillyBunny integrates World Info with the fork shell and auxiliary lorebook sources, and bounds UTF-8 filenames before atomic writes. |
+| Divergence reason | SillyBunny integrates World Info with the fork shell and auxiliary lorebook sources, and bounds UTF-8 filenames before atomic writes. A book that enters the cache without a load (import, embedded lorebook, save) still needs upstream's filter conversion, because the scan reads only the list format. |
 | Target seam | `public/scripts/world-info-scan-core.js`, `public/scripts/world-info-batch-helpers.js`, and the World Info endpoint filename helpers. |
-| Adapter shape | Upstream scan and persistence entry points stay stable. Fork shell layout, source discovery, canonical naming, atomic-write details and the upstream character-filter array migration go through narrow helpers. The editor preserves the migrated array format. |
-| Protecting tests | `tests/unit/editors/world-info-scan-core.test.js`; `tests/unit/editors/world-info-scan-chat.test.js`; `tests/unit/editors/world-info-endpoint-utils.test.js`; `tests/unit/editors/world-info-character-book.test.js`; `tests/unit/editors/world-info-batch-helpers.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | Upstream scan and persistence entry points stay stable. Fork shell layout, source discovery, canonical naming, atomic-write details and the upstream character-filter array migration go through narrow helpers. The editor preserves the migrated array format. `convertCharacterFilters()` converts 1.19 filters before every `worldInfoCache` write; only `migrateWorldInfoData()` (a load) saves the result. |
+| Protecting tests | `tests/unit/editors/world-info-scan-core.test.js`; `tests/unit/editors/world-info-scan-chat.test.js`; `tests/unit/editors/world-info-endpoint-utils.test.js`; `tests/unit/editors/world-info-character-book.test.js`; `tests/unit/editors/world-info-batch-helpers.test.js`; `tests/unit/editors/world-info-cached-filter.test.js` (a saved book and an embedded lorebook are scanned with their 1.19 filters). |
+| Validation | 2026-12-22: root and tests lint; World Info unit suites of `unit/editors`. |
 | Rollback path | Revert shell and source integration and filename normalisation independently. The upstream World Info data format stays. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
 | Owner | World Info and shell integrator. |
 
 ### `public/scripts/world-info.js` - scan target for Conversation lorebooks
