@@ -160,22 +160,20 @@ export function adaptExtensionsManager(source, {
     }]));
 
     const sortMenu = iconButton(t`Sort`, 'fa-arrow-down-wide-short');
-    let activeSortByName = sortByName;
-    const syncSort = () => sortMenu.setAttribute('aria-pressed', String(activeSortByName));
-    syncSort();
+    sortMenu.setAttribute('aria-pressed', String(sortByName));
     const openSort = trigger => openMenu(trigger, t`Sort`, [{
         items: [
             {
                 label: t`Sort: Display Name`,
                 kind: 'radio',
                 checked: sortByName,
-                onSelect: () => { if (!sortByName) sortOrderButton.click(); activeSortByName = true; syncSort(); },
+                onSelect: () => { if (!sortByName) sortOrderButton.click(); },
             },
             {
                 label: t`Sort: Loading Order`,
                 kind: 'radio',
                 checked: !sortByName,
-                onSelect: () => { if (sortByName) sortOrderButton.click(); activeSortByName = false; syncSort(); },
+                onSelect: () => { if (sortByName) sortOrderButton.click(); },
             },
         ],
     }]);
