@@ -1,6 +1,6 @@
 # Testing: locators, routes and asserted values
 
-**Read this when you change:** `tests/support/helpers/action-sheet.js`, `tests/support/helpers/open-picker.js`, `tests/support/helpers/route-fetch.js`, `tests/support/helpers/toasts.js`, `tests/support/helpers/dialog-pages.js`, `tests/support/helpers/frontend-asset-url.js`, `tests/support/helpers/maintainer-server.js`, `tests/support/helpers/dialog-entry-parity.js`, `tests/e2e/chat/streaming-render-work.e2e.js`, `tests/e2e/home/welcome-startup.e2e.js`, `tests/playwright*.config.js`.
+**Read this when you change:** `tests/support/helpers/action-sheet.js`, `tests/support/helpers/open-picker.js`, `tests/support/helpers/route-fetch.js`, `tests/support/helpers/toasts.js`, `tests/support/helpers/dialog-pages.js`, `tests/support/helpers/frontend-asset-url.js`, `tests/support/helpers/maintainer-server.js`, `tests/support/helpers/dialog-entry-parity.js`, `tests/e2e/chat/streaming-render-work.e2e.js`, `tests/e2e/home/welcome-startup.e2e.js`, `tests/frontend/OriginalPromptMacro.e2e.js`, `tests/playwright*.config.js`.
 
 ## A locator that matches an element that is leaving
 
@@ -55,6 +55,12 @@
 - **Rule:** To prove that a request did or did not happen, record it with `page.on('request')`, as `tests/e2e/settings/backgrounds-tabs-query.e2e.js` does. Do not read `performance.getEntriesByType('resource')` after a full boot.
 - **Why:** The resource timing buffer holds a limited number of entries, so a check can miss a request and pass by mistake. A check that must read the buffer raises it with `performance.setResourceTimingBufferSize()`.
 - **Guard:** none: no test covers it.
+
+## The data of one dry run
+
+- **Rule:** To read what one `Generate()` dry run built, give the call a `cacheScope` of its own and keep only the `GENERATE_AFTER_DATA` data with that scope. Do not take the first event with `once()`.
+- **Why:** The top bar, and Prompt Manager while it is open, start dry runs of their own. Such a run can read the card before the test changes it, and its event can come first.
+- **Guard:** partial: `tests/frontend/OriginalPromptMacro.e2e.js` names its run; nothing finds a new test that takes the first event.
 
 ## A route that matches an app asset
 

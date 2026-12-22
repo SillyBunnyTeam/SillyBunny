@@ -889,6 +889,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Generation lifecycle owner. |
 
+### `public/script.js` - a press on Send while the last reply is still being saved
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`sendTextareaMessage()`; `sendChatInput()`; `heldSend`; `stopGeneration()`] |
+| Area | Generation lifecycle, send controls. |
+| Divergence reason | After a streamed reply, Send shows again before the chat is saved and the swipe or the group round has ended. Upstream ignores a press in that gap without a word, and in a group Enter starts a second reply of the last speaker. |
+| Target seam | `createHeldSend()` in `public/scripts/generation-lifecycle/index.js`. |
+| Adapter shape | In `sendTextareaMessage()`, `heldSend.waitUntil(isLastReplyOver)` takes the place of upstream's `if (swipeState !== SWIPE_STATE.NONE) return;`. It is awaited only when a swipe or a group round is still open, so any other send starts in the same task as before. `sendChatInput()` calls `sendTextareaMessage()` past the busy mutex when `activeGenerationRun.terminal` is set and Send shows, not Stop. `stopGeneration()` drops the waiting press. |
+| Protecting tests | `tests/unit/chat/generation-lifecycle-held-send.test.js`; `tests/e2e/chat/send-after-reply.e2e.js` (swipe, normal reply, group, dropped press, agent at work); `tests/frontend/ToolCallSwipe.e2e.js` (a send during the slide of a swipe). |
+| Validation | 2026-12-23: root and tests lint; focused unit tests; the three browser specs, `SwipeChatChange` and `roleplay-composer-visibility` in Chromium. |
+| Rollback path | Restore upstream's `swipeState` check, and remove `heldSend`, its `drop()` in `stopGeneration()` and the branch in `sendChatInput()`. Send then ignores presses in the gap again. No saved data changes. |
+| Last reviewed | 2026-12-23, Send right after a streamed reply |
+| Owner | Generation lifecycle owner. |
+
 ### `public/script.js` - Stop during the final token count of a streamed reply
 
 | Field | Value |
@@ -5012,6 +5027,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Put the import and the `initReasoning()` call back in the three tests. They then fail until the edit-done handler is idempotent, so roll back only with that change. No app data changes. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Owner | Test and release integrator. |
+
+### `tests/frontend/OriginalPromptMacro.e2e.js` - the test reads the data of its own dry run
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/OriginalPromptMacro.e2e.js` [the `GENERATE_AFTER_DATA` listener and the options of `Generate()` in the two 'builds both Chat Completion overrides' tests] |
+| Area | Test of the original macro in character prompt overrides. |
+| Divergence reason | SillyBunny's top bar counts the context with a dry run of its own, shortly after the start-up and after a chat change. That run can read the card before the test sets the overrides and still end first. Upstream's `once()` listener takes the first event, whichever run sent it. |
+| Target seam | none: permanent hook (the listener is part of the test). `refreshTopbarContextTokens()` in `public/scripts/sillybunny-tabs.js` starts the other dry run. |
+| Adapter shape | The test passes a `cacheScope` of its own to `Generate()`, which puts it into the Chat Completion data. The listener is `eventSource.on()` in place of `once()`, and it keeps only the prompt of the data with that scope. The overrides, the base prompts and the assertions are upstream's. |
+| Protecting tests | `tests/frontend/OriginalPromptMacro.e2e.js` itself. |
+| Validation | 2026-12-23: root and tests lint; the spec in Chromium, plain, with a slowed CPU, and with the top bar's dry run held into the test. |
+| Rollback path | Put `once()` and the empty options back. The test then fails when the top bar's dry run ends first. No app data changes. |
+| Last reviewed | 2026-12-23, flaky browser tests of the 1.20.1 sync |
 | Owner | Test and release integrator. |
 
 ### `public/scripts/power-user.js` - placeholder and destructive text contrast shares
