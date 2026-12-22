@@ -34,24 +34,30 @@ class RequestTooLarge extends Error {}
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
+ * One taskkill per backend. A dropped connection and close() can both stop the same backend, and a second
+ * taskkill that finds the first process gone ends while the first one still works on the rest of the tree.
+ * @type {WeakMap<import('node:child_process').ChildProcess, Promise<void>>}
+ */
+const windowsKills = new WeakMap();
+
+/**
  * Stops a backend and everything it started. `git http-backend` runs git-http-backend, which runs
  * upload-pack and pack-objects; killing only the first process would leave the rest running.
  * @param {import('node:child_process').ChildProcess} child Backend process.
- * @returns {Promise<void>} Resolves once the kill is issued (on Windows, once taskkill has finished).
+ * @returns {Promise<void>} Resolves once the kill is issued (on Windows, once the processes have exited).
  */
 function terminateTree(child) {
+    const running = windowsKills.get(child);
+    if (running) {
+        return running;
+    }
     if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) {
         return Promise.resolve();
     }
     if (process.platform === 'win32') {
-        return new Promise((resolve) => {
-            const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-            killer.on('error', () => {
-                child.kill();
-                resolve();
-            });
-            killer.on('close', () => resolve());
-        });
+        const kill = killWindowsTree(child);
+        windowsKills.set(child, kill);
+        return kill;
     }
     try {
         // POSIX backends lead their own process group (spawned detached), so this reaches every descendant.
@@ -60,6 +66,54 @@ function terminateTree(child) {
         child.kill('SIGKILL');
     }
     return Promise.resolve();
+}
+
+/**
+ * Ends a Windows process tree and waits for its processes to exit. TerminateProcess, which taskkill calls,
+ * returns before the process has exited, so the end of taskkill does not mean that the tree is gone.
+ * @param {import('node:child_process').ChildProcess} child First process of the tree.
+ * @param {number} [timeoutMs] Upper bound for the wait after taskkill.
+ * @returns {Promise<void>}
+ */
+async function killWindowsTree(child, timeoutMs = 5000) {
+    const report = await new Promise((resolve) => {
+        const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+            env: process.env,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            windowsHide: true,
+        });
+        let output = '';
+        for (const stream of [killer.stdout, killer.stderr]) {
+            stream.on('data', (chunk) => {
+                output += chunk.toString('latin1');
+            });
+        }
+        killer.on('error', () => {
+            child.kill();
+            resolve('');
+        });
+        killer.on('close', () => resolve(output));
+    });
+    // taskkill names each process and its parent, in the language of the system. The parent of the first
+    // process is this one, so every other number is a process of the tree.
+    const pids = [...new Set(report.match(/\d+/g)?.map(Number))].filter(pid => pid !== process.pid);
+    const deadline = Date.now() + timeoutMs;
+    while (pids.some(isRunning) && Date.now() < deadline) {
+        await delay(20);
+    }
+}
+
+/**
+ * @param {number} pid Process id.
+ * @returns {boolean} True until the process has exited.
+ */
+function isRunning(pid) {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (error) {
+        return error.code === 'EPERM';
+    }
 }
 
 /**
