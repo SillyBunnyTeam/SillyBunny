@@ -4719,9 +4719,9 @@ function applyMessageBlockUpdate(messageId, message, { rerenderMessage = true } 
         messageElement.find('.mes_text').html(messageFormatting(text, message.name, message.is_system, message.is_user, messageId, {}, false));
         notifyCardScriptStripped(messageElement, messageId);
     }
-    // SillyBunny: render reasoning before its metadata so the count follows the current reasoning state.
-    updateReasoningUI(messageElement);
     updateMessageMetaBadges(messageElement, message);
+
+    updateReasoningUI(messageElement);
 
     addCopyToCodeBlocks(messageElement);
     appendMediaToMessage(message, messageElement);
@@ -5651,6 +5651,8 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
     if (tokenCount) {
         messageElement.find('.tokenCounterDisplay').text(`${tokenCount}t`);
     }
+    updateMessageMetaBadges(messageElement, mes);
+
     mes.title && messageElement.attr('title', mes.title);
     timerValue && messageElement.find('.mes_timer').attr('title', timerTitle).text(timerValue);
     bookmarkLink && updateBookmarkDisplay(messageElement);
@@ -5661,8 +5663,6 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
     }
 
     updateReasoningUI(messageElement);
-    // SillyBunny: attach reasoning token display after the reasoning box has its current content state.
-    updateMessageMetaBadges(messageElement, mes);
 
     if (power_user.timestamp_model_icon && mes.extra?.api) {
         insertSVGIcon(messageElement, mes.extra);
@@ -5719,7 +5719,7 @@ export function updateMessageMetaBadges(messageElement, message) {
         ? streamingProcessor
         : null;
     const liveReasoningTokens = Number(liveStreamingProcessor?.reasoningTokens ?? 0);
-    // SillyBunny: place the count in visible reasoning, or keep it with the message metadata.
+    // SillyBunny: sillybunny-reasoning-tokens.js draws the thought-token count in the metadata column.
     reasoningTokenDisplayModulePromise ??= importOrReport(import('./scripts/sillybunny-reasoning-tokens.js'), 'reasoning token display');
     reasoningTokenDisplayModulePromise.then(module => {
         module?.updateReasoningTokenDisplay($messageElement[0], message, liveReasoningTokens);

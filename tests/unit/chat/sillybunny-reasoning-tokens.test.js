@@ -3,9 +3,9 @@
 import { describe, expect, test } from '@jest/globals';
 import { updateReasoningTokenDisplay } from '../../../public/scripts/sillybunny-reasoning-tokens.js';
 
-function mountMessage({ reasoningState, hasContent, showHiddenReasoning = false } = {}) {
+function mountMessage({ reasoningState, hasContent } = {}) {
     document.body.innerHTML = `
-        <div id="chat" ${showHiddenReasoning ? 'data-show-hidden-reasoning="true"' : ''}>
+        <div id="chat">
             <article class="mes" ${reasoningState ? `data-reasoning-state="${reasoningState}"` : ''}>
                 <div class="mesAvatarWrapper">
                     <div class="avatar"></div>
@@ -41,7 +41,6 @@ describe('SillyBunny reasoning token display', () => {
         expect(count.firstElementChild.className).toContain('fa-brain');
         expect(count.lastElementChild.textContent).toBe('12345t');
         expect(count.lastElementChild.getAttribute('aria-hidden')).toBe('true');
-        expect(messageElement.querySelector('.mes_reasoning_header .sb-reasoning-header-count')).toBeNull();
     });
 
     test('uses the active swipe count and changes it when the swipe changes', () => {
