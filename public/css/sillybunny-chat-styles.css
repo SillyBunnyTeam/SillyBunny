@@ -21,7 +21,6 @@
     --mesParagraphSpacingBottom: 0.6em;
     --charNameFontSize: inherit;
     --userNameFontSize: inherit;
-    --messageTextFontSize: 15px;
     --messageLineHeight: calc(var(--mainFontSize) + var(--lineSpacingDesktopLeading, .5rem));
     --messageTextLetterSpacing: inherit;
     --customlastInContext: 1px solid var(--customThemeColor);

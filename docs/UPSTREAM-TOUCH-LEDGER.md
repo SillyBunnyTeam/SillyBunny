@@ -1939,6 +1939,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Account and release integrator. |
 
+### `src/endpoints/users-private.js` - SillyTavern import progress in the console
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/users-private.js` [`copyDirectoryTree()` `onFileCopied` option; `copyAllowedFolderContents()`; `importZipContents()`; `writeZipEntries()`; `/import-sillytavern/folder` and `/import-sillytavern/zip` routes] |
+| Area | Server console output during a SillyTavern folder or backup ZIP import. |
+| Divergence reason | A large import can run for minutes with no other console output, and a user who sees no output can close SillyBunny during the import. Progress lines show that the import still runs. |
+| Target seam | `src/sillybunny-import-progress.js` (`startImportProgressLog()`); `planned:` a SillyBunny module that holds the SillyTavern import routes and their copy helpers. |
+| Adapter shape | `copyDirectoryTree()` takes an `onFileCopied` option (a no-op by default) that the recursion passes on and that runs after each `copyFile()`. `copyAllowedFolderContents()` takes the callback, passes it to `copyDirectoryTree()` and calls it after each root file that it copies; the two metadata imports do not call it. `importZipContents()` passes an optional `onFileImported` to `writeZipEntries()`, which calls it after each `importedFiles++`. Both routes call `startImportProgressLog()` after their request checks and before `recoverFileWritesInDirectorySync()`, pass `addFile` to the copy, and call `finish()` after `checkForNewContent()`. A failed import writes no end line. |
+| Protecting tests | `tests/unit/data/sillybunny-import-progress.test.js` (the start, progress and end lines, the 5 s spacing, durations, file counts); `tests/unit/server/users-import-sillytavern.test.js` (start and end lines of a folder and a ZIP import; none for an extension sync; no end line for a failed ZIP). |
+| Validation | 2026-12-21: lint, `npm run check:server-types`, import unit suites and ledger format on Windows; live folder and backup ZIP imports of 30,001 files on Bun and Node.js. |
+| Rollback path | Remove the `onFileCopied` and `onFileImported` callbacks and the `startImportProgressLog()` calls with their `SillyBunny:` markers from `src/endpoints/users-private.js`. Delete `src/sillybunny-import-progress.js`, its test and the console tests in `tests/unit/server/users-import-sillytavern.test.js`. Replies and stored data do not change. |
+| Last reviewed | 2026-12-21, PR #1192. |
+| Owner | Account and release integrator. |
+
 ### `src/electron/` - Electron launcher removal
 
 | Field | Value |
@@ -4242,7 +4257,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Server security defaults: host header validation, default CORS origins, config upgrade, Cloudflare Quick Tunnel launcher. |
 | Divergence reason | Early port of upstream SillyTavern PR #6162 (still open upstream). SillyBunny adds three things: an existing `config.yaml` without `hostWhitelist.enabled` keeps the check off; `Remote-Link.cmd` passes `--http-host-header localhost:4444` so a Quick Tunnel passes the check; the `'boolean'` converter lets the environment variable turn the check off. |
 | Target seam | `addMissingConfigValues()` in `src/config-init.js`; `hostWhitelistMiddleware` in `src/middleware/hostWhitelist.js`; CORS setup in `src/server-main.js`; `Remote-Link.cmd`. |
-| Adapter shape | `default/config.yaml` sets `hostWhitelist.enabled: true` and `cors.origin: []`. `hostWhitelist.js` falls back to `true` with the `'boolean'` converter. `config-init.js` sets `hostWhitelist.enabled: false` before `_.defaultsDeep` for an existing object config without the key; an empty or comment-only file gets the defaults. `server-main.js` defaults `cors.origin` to `[]`, normalises it to an array and warns when it lists `"null"`. `Remote-Link.cmd` appends `--http-host-header localhost:4444`. Environment variables `SILLYTAVERN_HOSTWHITELIST_ENABLED` and `SILLYTAVERN_HOSTWHITELIST_HOSTS` override the file. `config-init.js` also sets `privateAddressWhitelist.mode: auto` in an existing config without it or the old key, and a key migration keeps a new key that is already set. |
+| Adapter shape | `default/config.yaml` sets `hostWhitelist.enabled: true` and `cors.origin: []`. `hostWhitelist.js` falls back to `true` with the `'boolean'` converter. `config-init.js` sets `hostWhitelist.enabled: false` before `_.mergeWith()` for an existing object config without the key; an empty or comment-only file gets the defaults. `server-main.js` defaults `cors.origin` to `[]`, normalises it to an array and warns when it lists `"null"`. `Remote-Link.cmd` appends `--http-host-header localhost:4444`. Environment variables `SILLYTAVERN_HOSTWHITELIST_ENABLED` and `SILLYTAVERN_HOSTWHITELIST_HOSTS` override the file. `config-init.js` also sets `privateAddressWhitelist.mode: auto` in an existing config without it or the old key, and a key migration keeps a new key that is already set. |
 | Protecting tests | `tests/unit/server/config-init.test.js`; `tests/unit/server/config-key-migration.test.js`; `tests/unit/server/middleware-host-whitelist.test.js`; `tests/unit/server/host-whitelist-enabled-switch.test.js`. |
 | Validation | 2026-12-22: `config-init` and `config-key-migration` unit tests, the `mode: auto` pre-step with and without the old key. |
 | Rollback path | Restore `hostWhitelist.enabled: false` and `cors.origin: ["null"]` in `default/config.yaml`, remove the preservation block, restore `false` in `hostWhitelist.js` and `getConfigValue('cors.origin', 'null')` without the warning, remove the `Remote-Link.cmd` flag, revert the tests. At the sync that brings ST #6162, keep the preservation block, the flag and the `'boolean'` converter. |
@@ -4258,10 +4273,25 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | Before SillyTavern 1.20, SillyBunny believed the forwarded headers of every whitelisted address; upstream's new `trustedProxies` defaults to loopback, which breaks `requireHttps` behind a proxy on another host. Upstream also moves `privateAddressWhitelist.enabled: true` to `auto`, which turns the filter off for a local server. |
 | Target seam | `none: permanent hook` (the copy runs where upstream migrates keys, before the defaults fill the config). |
 | Adapter shape | `addMissingConfigValues()` copies the valid entries of the config's `whitelist`, or of `SILLYTAVERN_WHITELIST` when it is set, into `forwardedHeaders.trustedProxies` when neither the config nor `SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES` sets it, and lists the copy with the migrated keys. An empty config and a fresh install get the loopback default. `getWhitelistToTrust()` reads the list, and `filterValidIpPatterns()` from `src/express-common.js` drops invalid entries. The key migration moves `enabled: true` to `mode: true` and every other value to `auto`; the `mode: auto` default before the migrations skips a config that has the old key. |
-| Protecting tests | `tests/unit/server/config-init.test.js` (the copy, the variable, a list that is already set, a fresh install; `enabled: true` and `false`); `tests/unit/server/require-https-client-address.test.js` (a config from before SillyTavern 1.20). |
+| Protecting tests | `tests/unit/server/config-init.test.js` (the copy, also of one entry and of an empty whitelist; the variable, a list that is already set, a fresh install; `enabled: true` and `false`); `tests/unit/server/require-https-client-address.test.js` (a config from before SillyTavern 1.20). |
 | Validation | 2026-12-22: `config-init` and `require-https-client-address` unit tests, each new case also run against the code before its fix. |
 | Rollback path | Remove `getWhitelistToTrust()`, its import and the copy block, and restore upstream's `migrate: () => 'auto'` and the pre-step condition. A migrated config keeps its `trustedProxies` and `mode`; edit them by hand to return to the defaults. |
 | Last reviewed | 2026-12-22, PR #1195 server review |
+| Owner | Server runtime and security integrator. |
+
+### `src/config-init.js` - lists of an existing config
+
+| Field | Value |
+| --- | --- |
+| File | `src/config-init.js` [`_.mergeWith()` in `addMissingConfigValues()`, in place of upstream's `_.defaultsDeep()`] |
+| Area | Config upgrade: lists of an existing `config.yaml`, such as `whitelist`. |
+| Divergence reason | Upstream merges lists by position, so a list shorter than its default gets the later default entries when a start adds a setting. The default `whitelist` ends with home network ranges, so a user who allowed only loopback opened the server to the home network. |
+| Target seam | `none: permanent hook` (one merge call where upstream adds the defaults). |
+| Adapter shape | The customizer of `_.mergeWith()` returns `undefined` for two plain objects, so lodash merges sections, and the config's own value for everything else, an empty list and `null` included. A missing key gets its default, a missing list too. |
+| Protecting tests | `tests/unit/server/config-init.test.js` (a shorter, an empty, a longer and a missing list, at the top level and inside a section). |
+| Validation | 2026-12-22: `config-init` and `config-key-migration` unit tests, the new cases also on the code before the fix; two starts each on Bun and Node.js. |
+| Rollback path | Restore `_.defaultsDeep(config, defaultConfig)` and remove the list cases from the test. No data migration is needed. When upstream stops merging lists by position, take its version. |
+| Last reviewed | 2026-12-22, `fix/config-list-padding` |
 | Owner | Server runtime and security integrator. |
 
 ### `public/script.js`, `public/scripts/extensions.js`, and `public/scripts/browser-fixes.js` - mobile 60 FPS drawer, menu-sheet, and viewport-reset fast paths

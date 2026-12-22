@@ -2,6 +2,7 @@ import { fetchWithCsrfRetry } from '../csrf-token-refresh.js';
 import { eventSource, event_types } from '../events.js';
 import { t } from '../i18n.js';
 import { openAlert } from '../sillybunny-editor/dialog.js';
+import { setIconBusy } from '../sillybunny-editor/status-page.js';
 import { focusAutoTarget } from '../sillybunny-editor/touch-focus.js';
 import { isAdmin } from '../user.js';
 import { refreshCsrfToken } from '../../script.js';
@@ -106,6 +107,17 @@ export function createImporterUiController({
     function setSillyTavernImportBusy(isBusy) {
         state.busy = Boolean(isBusy);
         updateSillyTavernImportInteractivity();
+    }
+
+    /**
+     * Marks the card busy and shows the shared spinner in place of the icon of the control that started the action. A
+     * folder or ZIP import that went through reloads the page, so it stays busy until the reload.
+     * @param {HTMLElement | undefined} control
+     * @param {boolean} busy
+     */
+    function setActionBusy(control, busy) {
+        setSillyTavernImportBusy(busy);
+        setIconBusy(control?.querySelector('i'), busy);
     }
 
     function renderSillyTavernExtensionSyncReport(reportData = null) {
@@ -296,9 +308,9 @@ export function createImporterUiController({
             return;
         }
 
-        setSillyTavernImportBusy(true);
+        setActionBusy(refs.folderButton, true);
         renderSillyTavernExtensionSyncReport(null);
-        setServerAdminMessage(refs.note, 'Importing folder data… This may take a moment for larger libraries.');
+        setServerAdminMessage(refs.note, 'Importing folder data… A large library can take several minutes. Keep SillyBunny open until the page reloads.');
 
         try {
             const result = await requestUserPrivateAction('/api/users/import-sillytavern/folder', {
@@ -313,8 +325,7 @@ export function createImporterUiController({
             console.error('Failed to import SillyTavern folder.', error);
             setServerAdminMessage(refs.note, error.message || 'Failed to import from that folder path.', 'danger');
             toastr.error(error.message || 'Failed to import from that folder path', 'Import SillyTavern');
-        } finally {
-            setSillyTavernImportBusy(false);
+            setActionBusy(refs.folderButton, false);
         }
     }
 
@@ -346,7 +357,7 @@ export function createImporterUiController({
             return;
         }
 
-        setSillyTavernImportBusy(true);
+        setActionBusy(refs.syncButton, true);
         renderSillyTavernExtensionSyncReport(null);
         setServerAdminMessage(refs.note, 'Syncing third-party extensions… SillyBunny will validate each one and show a report when it finishes.');
 
@@ -379,7 +390,7 @@ export function createImporterUiController({
             setServerAdminMessage(refs.note, error.message || 'Failed to sync third-party extensions from that folder.', 'danger');
             toastr.error(error.message || 'Failed to sync third-party extensions from that folder', 'Sync Extensions');
         } finally {
-            setSillyTavernImportBusy(false);
+            setActionBusy(refs.syncButton, false);
         }
     }
 
@@ -409,9 +420,9 @@ export function createImporterUiController({
         const formData = new FormData();
         formData.append('avatar', file, file.name);
 
-        setSillyTavernImportBusy(true);
+        setActionBusy(refs.zipButton, true);
         renderSillyTavernExtensionSyncReport(null);
-        setServerAdminMessage(refs.note, 'Importing backup ZIP… This may take a moment for larger libraries.');
+        setServerAdminMessage(refs.note, 'Importing backup ZIP… A large library can take several minutes. Keep SillyBunny open until the page reloads.');
 
         try {
             const result = await requestUserPrivateAction('/api/users/import-sillytavern/zip', {
@@ -427,12 +438,11 @@ export function createImporterUiController({
             console.error('Failed to import SillyTavern backup ZIP.', error);
             setServerAdminMessage(refs.note, error.message || 'Failed to import that backup ZIP.', 'danger');
             toastr.error(error.message || 'Failed to import that backup ZIP', 'Import SillyTavern');
+            setActionBusy(refs.zipButton, false);
         } finally {
             if (refs.zipFileInput instanceof HTMLInputElement) {
                 refs.zipFileInput.value = '';
             }
-
-            setSillyTavernImportBusy(false);
         }
     }
 

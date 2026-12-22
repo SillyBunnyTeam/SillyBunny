@@ -45,6 +45,18 @@ function createElement(tag, { className = '', text = '' } = {}) {
     return el;
 }
 
+/** A button with a glyph and a label, as the import card draws its folder and sync rows and its ZIP button. */
+function createIconButton(icon, label) {
+    const button = document.createElement('button');
+    const glyph = document.createElement('i');
+    glyph.className = `fa-solid fa-${icon}`;
+    glyph.setAttribute('aria-hidden', 'true');
+    const text = document.createElement('span');
+    text.textContent = label;
+    button.append(glyph, text);
+    return button;
+}
+
 function buildImportCardFixture() {
     const section = document.createElement('section');
     const card = document.createElement('div');
@@ -52,9 +64,9 @@ function buildImportCardFixture() {
     const folderPane = document.createElement('div');
     const folderRow = document.createElement('div');
     const pathInput = document.createElement('input');
-    const folderButton = document.createElement('button');
-    const syncButton = document.createElement('button');
-    const zipButton = document.createElement('button');
+    const folderButton = createIconButton('folder-open', 'Import Folder');
+    const syncButton = createIconButton('puzzle-piece', 'Sync Extensions');
+    const zipButton = createIconButton('file-zipper', 'Import Backup ZIP');
     const zipFileInput = document.createElement('input');
     zipFileInput.type = 'file';
     const zipFileName = document.createElement('span');
@@ -144,6 +156,23 @@ async function flushTicks(count = 6) {
         await Promise.resolve();
     }
 }
+
+function holdRequest() {
+    let answer;
+    const response = new Promise((resolve) => { answer = resolve; });
+    mockFetchWithCsrfRetry.mockImplementationOnce(() => response);
+    return {
+        fail: (status, body) => answer({ ok: false, status, text: async () => body }),
+        succeed: data => answer({ ok: true, status: 200, text: async () => JSON.stringify(data) }),
+    };
+}
+
+const spinnerOf = control => control.querySelector('.sb-spinner[data-sb-icon-spinner]');
+const glyphOf = control => control.querySelector('i');
+
+const FOLDER_NOTE = 'Importing folder data… A large library can take several minutes. Keep SillyBunny open until the page reloads.';
+const ZIP_NOTE = 'Importing backup ZIP… A large library can take several minutes. Keep SillyBunny open until the page reloads.';
+const SYNC_NOTE = 'Syncing third-party extensions… SillyBunny will validate each one and show a report when it finishes.';
 
 describe('sillybunny-tabs/importer-ui', () => {
     let origToastr;
@@ -321,6 +350,102 @@ describe('sillybunny-tabs/importer-ui', () => {
         await flushTicks();
         expect(consoleError).toHaveBeenCalled();
         expect(globalThis.toastr.error).toHaveBeenCalledWith('Zip corrupt', 'Import SillyTavern');
+        expect(built.zipButton.disabled).toBe(false);
+    });
+
+    test('a folder import shows the spinner in place of the icon of Import Folder while it runs, and gives the icon back after a failure', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const { built } = createHarness();
+        built.pathInput.value = '/srv/st-old';
+        mockOpenAlert.mockResolvedValueOnce('import');
+        const request = holdRequest();
+
+        built.folderButton.click();
+        await flushTicks();
+
+        expect(spinnerOf(built.folderButton)).not.toBeNull();
+        expect(glyphOf(built.folderButton).style.display).toBe('none');
+        expect(built.folderButton.disabled).toBe(true);
+        expect(built.note.textContent).toBe(FOLDER_NOTE);
+        expect(spinnerOf(built.syncButton)).toBeNull();
+        expect(spinnerOf(built.zipButton)).toBeNull();
+
+        request.fail(400, JSON.stringify({ error: 'Folder not found' }));
+        await flushTicks(12);
+
+        expect(built.note.dataset.tone).toBe('danger');
+        expect(spinnerOf(built.folderButton)).toBeNull();
+        expect(glyphOf(built.folderButton).style.display).toBe('');
+        expect(built.folderButton.disabled).toBe(false);
+    });
+
+    test('a folder import that went through keeps the spinner, and the card insensitive, until the page reloads', async () => {
+        // jsdom cannot reload, and reports that on the console.
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const { built, wait } = createHarness();
+        built.pathInput.value = '/srv/st-old';
+        mockOpenAlert.mockResolvedValueOnce('import');
+        mockFetchWithCsrfRetry.mockResolvedValueOnce({ ok: true, status: 200, text: async () => JSON.stringify({ message: 'Imported 3 data sections.' }) });
+
+        built.folderButton.click();
+        await flushTicks(12);
+
+        expect(wait).toHaveBeenCalledWith(700);
+        expect(spinnerOf(built.folderButton)).not.toBeNull();
+        expect(built.folderButton.disabled).toBe(true);
+        expect(built.zipButton.disabled).toBe(true);
+    });
+
+    test('an extension sync shows the spinner in place of the icon of Sync Extensions while it runs, and gives the icon back with its report', async () => {
+        jest.spyOn(console, 'groupCollapsed').mockImplementation(() => {});
+        jest.spyOn(console, 'table').mockImplementation(() => {});
+        jest.spyOn(console, 'groupEnd').mockImplementation(() => {});
+        const { built } = createHarness();
+        built.pathInput.value = '/srv/st-old';
+        mockOpenAlert.mockResolvedValueOnce('sync');
+        const request = holdRequest();
+
+        built.syncButton.click();
+        await flushTicks();
+
+        expect(spinnerOf(built.syncButton)).not.toBeNull();
+        expect(glyphOf(built.syncButton).style.display).toBe('none');
+        expect(built.syncButton.disabled).toBe(true);
+        expect(built.note.textContent).toBe(SYNC_NOTE);
+        expect(spinnerOf(built.folderButton)).toBeNull();
+
+        request.succeed({ readyCount: 1, results: [{ name: 'ext-ok', status: 'ready', copiedFiles: 2, checks: { manifestFound: true, manifestValid: true } }] });
+        await flushTicks(12);
+
+        expect(built.report.hidden).toBe(false);
+        expect(spinnerOf(built.syncButton)).toBeNull();
+        expect(glyphOf(built.syncButton).style.display).toBe('');
+        expect(built.syncButton.disabled).toBe(false);
+    });
+
+    test('a backup ZIP import shows the spinner in place of the icon of its button while it runs, and gives the icon back after a failure', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const { built } = createHarness();
+        Object.defineProperty(built.zipFileInput, 'files', {
+            configurable: true,
+            value: [new File(['zip'], 'backup.zip', { type: 'application/zip' })],
+        });
+        mockOpenAlert.mockResolvedValueOnce('import');
+        const request = holdRequest();
+
+        built.zipFileInput.dispatchEvent(new Event('change', { bubbles: true }));
+        await flushTicks();
+
+        expect(spinnerOf(built.zipButton)).not.toBeNull();
+        expect(glyphOf(built.zipButton).style.display).toBe('none');
+        expect(built.zipButton.disabled).toBe(true);
+        expect(built.note.textContent).toBe(ZIP_NOTE);
+
+        request.fail(500, 'Zip corrupt');
+        await flushTicks(12);
+
+        expect(spinnerOf(built.zipButton)).toBeNull();
+        expect(glyphOf(built.zipButton).style.display).toBe('');
         expect(built.zipButton.disabled).toBe(false);
     });
 });

@@ -17,7 +17,7 @@ SillyBunny shares this code with SillyTavern. Read the documents below in this o
    - [Prompt assembly, macros and prompt caching](../../../docs/lessons/prompt-macros-and-caching.md);
    - [Chat saves, temporary chats and server-written replies](../../../docs/lessons/chat-saves-and-server-replies.md).
 4. For server routes and provider addresses: [docs/SECURITY.md § Agent Guidance](../../../docs/SECURITY.md#agent-guidance) and [Accounts, security boundaries and credentials](../../../docs/lessons/security-accounts-and-credentials.md).
-5. The ledger entries for the file that you change, in [docs/UPSTREAM-TOUCH-LEDGER.md](../../../docs/UPSTREAM-TOUCH-LEDGER.md). Where SillyBunny differs from `st-generation`:
+5. The ledger entries for the files that you change: search [docs/UPSTREAM-TOUCH-LEDGER.md](../../../docs/UPSTREAM-TOUCH-LEDGER.md) for each path. The main differences from `st-generation`:
    - [generation lifecycle](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptjs---generation-lifecycle);
    - [server-owned chat generations](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptjs-publicscriptsgroup-chatsjs-publicscriptsreasoningjs-and-srcendpointschatsjs---server-owned-chat-generations);
    - [Send over model rules and the Custom exclusion scope](../../../docs/UPSTREAM-TOUCH-LEDGER.md#publicscriptsopenaijs-and-srcendpointsbackendschat-completionsjs---send-over-model-rules-custom-exclusion-scope-and-wire-reasoning-effort);
@@ -30,7 +30,7 @@ SillyBunny shares this code with SillyTavern. Read the documents below in this o
 6. For in-chat agents and Conversation mode, which also generate: [docs/PRODUCT.md § Program Structure](../../../docs/PRODUCT.md#program-structure).
 7. For a setting that users see: `sb-ui-text`, and [docs/LEXICON.md § When to update it](../../../docs/LEXICON.md#when-to-update-it).
 
-`st-generation` sends new named providers to extensions. That is SillyTavern's review policy, and it does not apply to SillyBunny, which adds providers in core.
+`st-generation` sends new named providers to extensions. That is SillyTavern's review policy; for SillyBunny, follow [docs/CONTRIBUTING.md § Code Rules](../../../docs/CONTRIBUTING.md#code-rules).
 
 ## Steps
 
