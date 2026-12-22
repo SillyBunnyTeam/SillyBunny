@@ -5409,11 +5409,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/index.html` [`#customCSSEnabled` hidden compatibility input]; `public/scripts/sillybunny-appearance.js` [Custom CSS Window switch row]; `public/scripts/power-user.js` [`custom_css_enabled`, `applyCustomCSS`, switch handler] |
+| File | `public/index.html` [`#customCSSEnabled` hidden compatibility input; marker where upstream's second-column `#CustomCSS-block` is dropped]; `public/scripts/sillybunny-appearance.js` [Custom CSS Window switch row]; `public/scripts/power-user.js` [`custom_css_enabled`, `applyCustomCSS`, switch handler] |
 | Area | Appearance Custom CSS enable state and per-theme saved CSS. |
 | Divergence reason | SillyBunny stores CSS per theme but needs upstream's global enable state. The Appearance Window exposes one switch while preserving the hidden `#customCSSEnabled` element for extensions and upstream handlers. |
 | Target seam | `public/scripts/sillybunny-appearance.js` and `public/scripts/power-user.js`. |
-| Adapter shape | Keep `power_user.custom_css_enabled` defaulting to true. The Appearance adapter moves `#customCSSEnabled` into the Window switch row, which stays in the hidden home beside the `#customCSS` row while the Window is closed, so `applyCustomCSS()` keeps it current; `applyCustomCSS()` applies saved theme CSS only when enabled and keeps it when disabled. |
+| Adapter shape | Keep `power_user.custom_css_enabled` defaulting to true. The Appearance adapter moves `#customCSSEnabled` into the Window switch row, which stays in the hidden home beside the `#customCSS` row while the Window is closed, so `applyCustomCSS()` keeps it current; `applyCustomCSS()` applies saved theme CSS only when enabled and keeps it when disabled. `index.html` drops upstream's `#CustomCSS-block` at the end of the second User Settings column, where the marker stands. |
 | Protecting tests | `tests/unit/settings/theme-custom-css-import.test.js`; `tests/e2e/dialogs/custom-css-window.e2e.js` (the switch after `/custom-css` and a theme switch while the Window is closed). |
 | Validation | 2026-12-22: root and tests lint; `custom-css-window`, `toast-surface` and `sillybunny-theme-text-repair` specs at 1440 and 390 width. |
 | Rollback path | Remove the switch row and handler while retaining per-theme CSS; restore the compatibility input to its prior hidden stub location. |
