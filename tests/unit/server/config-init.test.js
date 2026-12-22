@@ -3,11 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 // SillyBunny: the Remote-Link.cmd case reads files from the repository root, and the trusted proxy cases set the whitelist variables.
 import { fileURLToPath } from 'node:url';
+import _ from 'lodash';
 import yaml from 'yaml';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { addMissingConfigValues } from '../../../src/config-init.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const defaultConfig = yaml.parse(fs.readFileSync(path.join(repoRoot, 'default', 'config.yaml'), 'utf8'));
 const oldEnvKey = 'SILLYTAVERN_DISABLETHUMBNAILS';
 const newEnvKey = 'SILLYTAVERN_THUMBNAILS_ENABLED';
 const oldFilterEnvKey = 'SILLYTAVERN_PRIVATEADDRESSWHITELIST_ENABLED';
@@ -177,6 +179,17 @@ describe('addMissingConfigValues', () => {
         expect(config.whitelist).toEqual(['::1', '127.0.0.1', '172.18.0.0/16', 'not an address']);
     });
 
+    test.each([
+        ['one proxy', ['10.0.0.5']],
+        ['no address', []],
+    ])('trusts no other proxy when the whitelist of an existing config has %s', (_content, whitelist) => {
+        fs.writeFileSync(configPath, yaml.stringify({ whitelist }));
+
+        addMissingConfigValues(configPath);
+
+        expect(readConfig().forwardedHeaders.trustedProxies).toEqual(whitelist);
+    });
+
     test('copies SILLYTAVERN_WHITELIST into the trusted proxies of an existing config', () => {
         process.env[whitelistEnvKey] = JSON.stringify(['192.0.2.50', '192.0.2.51']);
         fs.writeFileSync(configPath, yaml.stringify({ listen: true }));
@@ -211,5 +224,33 @@ describe('addMissingConfigValues', () => {
         addMissingConfigValues(configPath);
 
         expect(readConfig().forwardedHeaders.trustedProxies).toEqual(['::1', '127.0.0.1']);
+    });
+
+    // SillyBunny: a list that a config sets stays as it is. Upstream fills a shorter one up with the later default entries.
+    test.each([
+        ['a whitelist without the last default entries', 'whitelist', ['::1', '127.0.0.1']],
+        ['a whitelist with one other address', 'whitelist', ['10.0.0.5']],
+        ['an empty whitelist', 'whitelist', []],
+        ['a whitelist longer than the default', 'whitelist', ['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4', '10.0.0.5']],
+        ['a shorter list inside a section', 'sso.trustedProxies', ['*']],
+        ['an empty list inside a section', 'privateAddressWhitelist.allowedRanges', []],
+    ])('keeps %s when it adds the settings that are missing', (_name, key, list) => {
+        fs.writeFileSync(configPath, yaml.stringify(_.set({}, key, list)));
+
+        addMissingConfigValues(configPath);
+
+        const config = readConfig();
+        expect(_.get(config, key)).toEqual(list);
+        expect(config.port).toBe(defaultConfig.port);
+    });
+
+    test('adds the default of a list that a config does not set', () => {
+        fs.writeFileSync(configPath, yaml.stringify({ port: 4444, sso: { autheliaAuth: true } }));
+
+        addMissingConfigValues(configPath);
+
+        const config = readConfig();
+        expect(config.whitelist).toEqual(defaultConfig.whitelist);
+        expect(config.sso).toEqual({ ...defaultConfig.sso, autheliaAuth: true });
     });
 });

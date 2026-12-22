@@ -44,6 +44,12 @@
 - **Why:** Chats store image paths, and a removed file leaves a broken avatar in saved messages.
 - **Guard:** partial: `tests/unit/chat/sillybunny-saved-chat-images.test.js` (the three images stay, unchanged, and no retired key names them). Nothing guards the card and preset clause.
 
+## A default list in `default/config.yaml`
+
+- **Rule:** An entry that you add to a list in `default/config.yaml` does not reach a config that already has the list: `addMissingConfigValues()` in `src/config-init.js` adds only missing keys. Tell existing users in the release notes, and add no migration for a list that grants access.
+- **Why:** A list that the user shortened looks the same as an old default, so a migration lets in a network that the user left out.
+- **Guard:** partial: `tests/unit/server/config-init.test.js` (a shorter, an empty and a missing list); nothing finds a default list that grew.
+
 ## Lexicon keys and budget
 
 - **Rule:** Key an entry on a short phrase a user types ("cut off"), never on words that a bundled card's greeting holds. Keep `preventRecursion` on every entry, and an entry under about 2,000 characters.
