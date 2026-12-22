@@ -9,7 +9,7 @@ Read each document that matches your task in full before you start. A linked doc
 | When | Read |
 |---|---|
 | Always | `docs/CONTRIBUTING.md` (workflow, code rules, checks) and `docs/PRODUCT.md` (what SillyBunny is and how its shell is built) |
-| UI, CSS, markup or copy placement | `docs/DESIGN.md`, `docs/DESIGN.json` |
+| UI, CSS, markup, copy placement or any text that users see | `docs/DESIGN.md`, `docs/DESIGN.json` |
 | A dialog, menu or sheet | `docs/DIALOGS.md` |
 | A feature that has its own design rules | `docs/FEATURE-DESIGN-RULES.md` |
 | Server routes, file or path handling, updater, launchers, secrets, extensions, sanitisation, remote requests | `docs/SECURITY.md` |
