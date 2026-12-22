@@ -59,11 +59,16 @@ await jest.unstable_mockModule('../../../public/scripts/preset-manager.js', () =
 await jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({
     SECRET_KEYS: { CUSTOM: 'api_key_custom', KOBOLDCPP: 'api_key_koboldcpp' },
     clearTypedSecret: jest.fn(),
+    hasTypedSecret: jest.fn(),
     readSecretState: jest.fn(),
     rotateSecret: jest.fn(),
     secret_state: {},
     writeSecret: jest.fn(),
 }));
+
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ notifyNoServerKey: jest.fn() }));
+
+await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js', () => ({ accountStorage: { getItem: () => null, setItem: jest.fn() } }));
 
 await jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', () => ({
     SERVER_INPUTS: {},

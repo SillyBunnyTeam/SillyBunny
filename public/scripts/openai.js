@@ -101,7 +101,7 @@ import { hasTextOrArrayPayload, shouldRetainContextAtDepth, stripHtmlTagsFromCon
 import { checkPostInterceptChatBudget, shouldCheckPostInterceptChatBudget } from './openai-prompt-budget.js';
 // SillyBunny: Connect with an empty key marks the key field and says what is missing.
 import { flagMissingKey } from './sillybunny-connection-notices.js';
-import { deferStatusCheck } from './sillybunny-connection-state.js'; // SillyBunny: a connection profile holds status checks until its server URL and key are set.
+import { deferStatusCheck, prepareConnection } from './sillybunny-connection-state.js'; // SillyBunny: a status check waits until the server URL and its key are set.
 // SillyBunny: keep Chat Completion preset, endpoint profile, favorites, and model search logic out of this upstream-origin file.
 import {
     buildChatCompletionPresetForSave,
@@ -115,6 +115,7 @@ import {
     findCustomEndpointPresetByName,
     getChatCompletionSamplingProfileLookupKeys,
     isNoKeyEntry,
+    isSameServer,
     migrateNanoGptProviderSettings,
     normalizeCustomEndpointPreset,
     normalizeReverseProxyPreset,
@@ -3865,7 +3866,8 @@ export async function createGenerationParameters(settings, model, type, messages
         // SillyBunny: a Custom endpoint profile binds the request to its saved secret, not to the last active CUSTOM key. The secret
         // is read here with the URL, because a profile switch while bias or tools are awaited would pair one endpoint's key with the
         // other endpoint's URL.
-        if (settings === oai_settings && !generate_data.custom_auth && selected_custom_endpoint_preset?.secretId) generate_data.secret_id = selected_custom_endpoint_preset.secretId;
+        const endpointSecretId = settings === oai_settings && !generate_data.custom_auth && getEndpointSecretId();
+        if (endpointSecretId) generate_data.secret_id = endpointSecretId;
         generate_data.custom_reasoning_preset = settings.custom_reasoning_preset;
         generate_data.custom_reasoning_param_name = settings.custom_reasoning_param_name;
         generate_data.custom_reasoning_param_format = settings.custom_reasoning_param_format;
@@ -6259,8 +6261,10 @@ async function getStatusOpen() {
         data.custom_include_body = substituteParams(oai_settings.custom_include_body);
         data.custom_exclude_body = substituteParams(oai_settings.custom_exclude_body);
         data.custom_auth = customAuth;
-        if (!customAuth && selected_custom_endpoint_preset?.secretId) {
-            data.secret_id = selected_custom_endpoint_preset.secretId;
+        // SillyBunny: names the key of the endpoint profile, for its own server only.
+        const endpointSecretId = getEndpointSecretId();
+        if (!customAuth && endpointSecretId) {
+            data.secret_id = endpointSecretId;
         }
     }
 
@@ -8235,6 +8239,8 @@ async function onConnectButtonClick(e) {
         const apiKey = String($(config.selector).val()).trim();
         const customEndpointPreset = oai_settings.chat_completion_source === chat_completion_sources.CUSTOM
             && selected_custom_endpoint_preset?.name !== 'None'
+            // SillyBunny: a key for an address that was typed over the profile's is not the profile's key.
+            && isSameServer(selected_custom_endpoint_preset?.url ?? '', oai_settings.custom_url)
             ? selected_custom_endpoint_preset
             : null;
 
@@ -9382,12 +9388,16 @@ $('#save_custom_endpoint').on('click', async function () {
     }
 
     const existingPreset = custom_endpoint_presets.find(preset => preset.name === presetName);
+    // SillyBunny: a new address does not take the key of the saved one. The active key is for it, once the change of the address has ended.
+    const url = String($('#custom_api_url_text').val());
+    const keepsKey = !keyInputValue && isSameServer(existingPreset?.url ?? '', url);
+    await prepareConnection();
     const preset = buildCustomEndpointPresetForSave({
         name: presetName,
-        url: $('#custom_api_url_text').val(),
+        url,
         key: keyInputValue,
         model: $('#custom_model_id').val(),
-        secretId: keyInputValue ? '' : existingPreset?.secretId,
+        secretId: keepsKey ? existingPreset.secretId : '',
         // SillyBunny: Save stores the Additional Parameters in effect, which are the live ones. The selected profile
         // can hold other values when a connection profile set its own.
         ...pickCustomEndpointParameters(oai_settings),
@@ -10012,9 +10022,19 @@ export async function connectChatCompletion() {
     await getStatusOpen();
 }
 
+/**
+ * SillyBunny: gets the key of the selected endpoint profile, which is for the server of that profile only. Another address that is typed over it
+ * gets the active key.
+ * @returns {string} Secret ID, or an empty string
+ */
+function getEndpointSecretId() {
+    const { url, secretId } = selected_custom_endpoint_preset ?? {};
+    return secretId && isSameServer(url, oai_settings.custom_url) ? secretId : '';
+}
+
 function currentCustomSecretId() {
     // SillyBunny: the selected endpoint can bind a different secret than the active vault entry.
-    const id = selected_custom_endpoint_preset?.secretId || (secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
+    const id = getEndpointSecretId() || (secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
     // SillyBunny: the No key entry is captured as the ID null, so that a profile still works after that entry is deleted.
     return isNoKeyEntry(secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.id === id)) ? null : id;
 }

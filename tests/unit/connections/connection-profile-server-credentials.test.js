@@ -16,6 +16,7 @@ const endpointProfiles = [{ name: 'None', secretId: '' }, { name: 'Endpoint A', 
 // A module mock copies its exports once, so the selection keeps its object and takes the fields of another endpoint profile.
 const selectedEndpoint = {};
 const listeners = new Map();
+const stored = new Map();
 
 const activate = (key, id) => secretState[key].forEach(entry => { entry.active = entry.id === id; });
 const clearTypedSecret = jest.fn();
@@ -25,13 +26,14 @@ const writeSecret = jest.fn();
 const selectEndpoint = name => Object.assign(selectedEndpoint, endpointProfiles.find(item => item.name === name));
 
 await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
-    event_types: { CONNECTION_PROFILE_UPDATED: 'connection_profile_updated' },
+    event_types: { CONNECTION_PROFILE_UPDATED: 'connection_profile_updated', SECRET_ROTATED: 'secret_rotated', SECRET_WRITTEN: 'secret_written' },
     eventSource: { on: (name, listener) => listeners.set(name, listener) },
 }));
 await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({ extension_settings: {}, getContext: () => ({ mainApi: app.mainApi }) }));
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     custom_endpoint_presets: endpointProfiles,
+    isCustomConnectionTransition: () => false,
     oai_settings: oaiSettings,
     restoreCustomEndpointPresetSelection: preset => selectEndpoint(preset.name),
     selected_custom_endpoint_preset: selectedEndpoint,
@@ -39,10 +41,15 @@ await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({
     SECRET_KEYS: { CUSTOM, KOBOLDCPP, VLLM },
     clearTypedSecret,
+    hasTypedSecret: () => false,
     readSecretState,
     rotateSecret,
     secret_state: secretState,
     writeSecret,
+}));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ notifyNoServerKey: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js', () => ({
+    accountStorage: { getItem: name => stored.get(name) ?? null, setItem: (name, value) => stored.set(name, value) },
 }));
 await jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', () => ({
     SERVER_INPUTS: { vllm: '#vllm', koboldcpp: '#koboldcpp', ollama: '#ollama' },
@@ -73,6 +80,7 @@ beforeEach(() => {
         secretState[key] = [{ id: 'ka', label: 'Key A', value: '*******aaa', active: true }, { id: 'kb', label: 'Key B', value: '*******bbb', active: false }];
     }
     selectEndpoint('None');
+    stored.clear();
     rotateSecret.mockImplementation(async (key, id) => activate(key, id));
     writeSecret.mockImplementation(async (key, value, label) => {
         secretState[key].push({ id: 'empty', label, value: '*'.repeat(10) });
@@ -113,7 +121,7 @@ describe('the key of a profile that brings another server', () => {
 
         await credentials.dropKey(profile);
 
-        expect(rotateSecret).toHaveBeenCalledWith(VLLM, 'empty');
+        expect(rotateSecret).toHaveBeenCalledWith(VLLM, 'empty', { reconnect: true });
         expect(writeSecret).not.toHaveBeenCalled();
     });
 

@@ -1,0 +1,390 @@
+/** @jest-environment jsdom */
+/* global globalThis */
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+
+const CUSTOM = 'api_key_custom';
+const KOBOLDCPP = 'api_key_koboldcpp';
+const VLLM = 'api_key_vllm';
+const URL_A = 'https://cloud.example/v1';
+const URL_B = 'http://192.168.1.20:8000';
+const URL_C = 'http://192.168.1.30:8000';
+
+const app = { mainApi: 'textgenerationwebui', inTransition: false };
+const oaiSettings = {};
+const textgenSettings = {};
+const secretState = {};
+const endpointProfiles = [];
+// A module mock copies its exports once, so the selection keeps its object and takes the fields of another endpoint profile.
+const selectedEndpoint = {};
+const listeners = new Map();
+/** The settings of the account, which outlive a reload of the page. */
+const account = new Map();
+
+const activate = (key, id) => secretState[key].forEach(entry => { entry.active = entry.id === id; });
+const activeId = key => secretState[key]?.find(entry => entry.active)?.id;
+const clearTypedSecret = jest.fn();
+const hasTypedSecret = jest.fn();
+const rotateSecret = jest.fn();
+const writeSecret = jest.fn();
+const notifyNoServerKey = jest.fn();
+const click = jest.fn();
+
+const pub = file => `../../../public/scripts/${file}`;
+await jest.unstable_mockModule(pub('events.js'), () => ({
+    event_types: { SECRET_ROTATED: 'secret_rotated', SECRET_WRITTEN: 'secret_written' },
+    eventSource: { on: (name, listener) => listeners.set(name, listener) },
+}));
+await jest.unstable_mockModule(pub('extensions.js'), () => ({ getContext: () => ({ mainApi: app.mainApi }) }));
+await jest.unstable_mockModule(pub('openai.js'), () => ({
+    custom_endpoint_presets: endpointProfiles,
+    isCustomConnectionTransition: () => app.inTransition,
+    oai_settings: oaiSettings,
+    selected_custom_endpoint_preset: selectedEndpoint,
+}));
+await jest.unstable_mockModule(pub('secrets.js'), () => ({
+    SECRET_KEYS: { CUSTOM, KOBOLDCPP, VLLM, AZURE_OPENAI: 'api_key_azure_openai' },
+    clearTypedSecret,
+    hasTypedSecret,
+    rotateSecret,
+    secret_state: secretState,
+    writeSecret,
+}));
+await jest.unstable_mockModule(pub('sillybunny-connection-notices.js'), () => ({ notifyNoServerKey }));
+await jest.unstable_mockModule(pub('textgen-settings.js'), () => ({
+    SERVER_INPUTS: { vllm: '#vllm', koboldcpp: '#koboldcpp', ollama: '#ollama' },
+    textgen_types: { VLLM: 'vllm', KOBOLDCPP: 'koboldcpp', OLLAMA: 'ollama', OPENROUTER: 'openrouter' },
+    textgenerationwebui_settings: textgenSettings,
+}));
+await jest.unstable_mockModule(pub('util/AccountStorage.js'), () => ({
+    accountStorage: { getItem: name => account.get(name) ?? null, setItem: (name, value) => account.set(name, value) },
+}));
+
+let serverKeys;
+
+/** Loads the module as a start of the page does. What is only in memory is lost. */
+async function reload() {
+    jest.resetModules();
+    serverKeys = await import('../../../public/scripts/sillybunny-server-keys.js');
+}
+
+function useText(type, url) {
+    app.mainApi = 'textgenerationwebui';
+    textgenSettings.type = type;
+    textgenSettings.server_urls = { ...textgenSettings.server_urls, [type]: url };
+}
+
+function useChat(source, settings) {
+    app.mainApi = 'openai';
+    Object.assign(oaiSettings, { chat_completion_source: source, ...settings });
+}
+
+/** Sets the vLLM server and gives its key, as each status check does. */
+async function connectTo(url) {
+    useText('vllm', url);
+    await serverKeys.settleServerKey();
+    return activeId(VLLM);
+}
+
+/** @returns {string[]} The server and the button of each notice so far */
+const notices = () => notifyNoServerKey.mock.calls.map(([{ server, isDeleted, previousKey }]) => `${server}: ${isDeleted ? 'deleted' : 'new'}, ${previousKey ?? 'no button'}`);
+const closeOf = index => notifyNoServerKey.mock.results[index].value;
+
+beforeEach(async () => {
+    for (const store of [oaiSettings, textgenSettings, secretState, selectedEndpoint]) {
+        for (const key of Object.keys(store)) delete store[key];
+    }
+    for (const key of [CUSTOM, KOBOLDCPP, VLLM]) {
+        secretState[key] = [{ id: 'ka', label: 'Cloud key', value: '*******aaa', active: true }, { id: 'kb', label: 'Home key', value: '*******bbb', active: false }];
+    }
+    endpointProfiles.length = 0;
+    account.clear();
+    app.inTransition = false;
+    rotateSecret.mockImplementation(async (key, id) => activate(key, id));
+    writeSecret.mockImplementation(async (key, value, label) => {
+        const id = `empty-${secretState[key].length}`;
+        secretState[key].push({ id, label, value: '*'.repeat(10) });
+        activate(key, id);
+        return id;
+    });
+    notifyNoServerKey.mockImplementation(() => jest.fn());
+    hasTypedSecret.mockReturnValue(false);
+    globalThis.$ = jest.fn(selector => ({ trigger: event => click(selector, event) }));
+    await reload();
+});
+
+afterEach(() => {
+    jest.clearAllMocks();
+    delete globalThis.$;
+});
+
+describe('the key of a server that replaces another one', () => {
+    test('is none for a new server, and its own again for a known one', async () => {
+        expect(await connectTo(URL_A)).toBe('ka');
+
+        expect(await connectTo(URL_B)).toBe('empty-2');
+        expect(secretState[VLLM].map(({ id, label }) => `${id} ${label}`)).toEqual(['ka Cloud key', 'kb Home key', 'empty-2 No key']);
+        expect(notices()).toEqual(['192.168.1.20:8000: new, Cloud key']);
+
+        expect(await connectTo(URL_A)).toBe('ka');
+        expect(closeOf(0)).toHaveBeenCalled();
+        // The user was told about server B, so nothing is new there.
+        expect(await connectTo(URL_B)).toBe('empty-2');
+        expect(writeSecret).toHaveBeenCalledTimes(1);
+        expect(notifyNoServerKey).toHaveBeenCalledTimes(1);
+    });
+
+    test('changes without a reconnect, which would drop a typed key', async () => {
+        await connectTo(URL_A);
+        await connectTo(URL_B);
+        await connectTo(URL_A);
+
+        expect(rotateSecret).toHaveBeenCalledWith(VLLM, 'ka', { reconnect: false });
+        expect(clearTypedSecret).not.toHaveBeenCalled();
+    });
+
+    test('is one that the user chose for it, with no notice when it was typed or picked before the check', async () => {
+        await connectTo(URL_A);
+        activate(VLLM, 'kb');
+        expect(await connectTo(URL_B)).toBe('kb');
+
+        expect(await connectTo(URL_A)).toBe('ka');
+        expect(await connectTo(URL_B)).toBe('kb');
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
+    });
+
+    test('can be the key of the other server, which then stays with both', async () => {
+        await connectTo(URL_A);
+        await connectTo(URL_B);
+
+        await notifyNoServerKey.mock.calls[0][0].onUse();
+        expect(click).toHaveBeenCalledWith('#api_button_textgenerationwebui', 'click');
+        // The click asks for a check, and the check for the key.
+        expect(await connectTo(URL_B)).toBe('ka');
+
+        expect(closeOf(0)).toHaveBeenCalled();
+        expect(await connectTo(URL_A)).toBe('ka');
+        expect(await connectTo(URL_B)).toBe('ka');
+        expect(await connectTo(URL_C)).toBe('empty-2');
+    });
+
+    test.each([
+        ['another port', 'http://192.168.1.20:8001'],
+        ['/v1 at the end', 'http://192.168.1.20:8000/v1/'],
+        ['https', 'https://192.168.1.20:8000'],
+    ])('stays with %s', async (_case, url) => {
+        await connectTo(URL_B);
+
+        useText('vllm', url);
+        expect(serverKeys.settleServerKey()).toBeNull();
+        expect(activeId(VLLM)).toBe('ka');
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
+    });
+
+    test('stays when the user writes localhost for 127.0.0.1', async () => {
+        await connectTo('http://localhost:8000');
+
+        expect(await connectTo('http://127.0.0.1:8001')).toBe('ka');
+    });
+
+    test('is the one of its own address when another port of the host has another key', async () => {
+        await connectTo('http://127.0.0.1:8000');
+        activate(VLLM, 'kb');
+        await connectTo('http://127.0.0.1:3000');
+
+        expect(await connectTo('http://127.0.0.1:8000')).toBe('ka');
+        expect(await connectTo('http://127.0.0.1:3000')).toBe('kb');
+        expect(await connectTo('http://127.0.0.1:9000')).toBe('kb');
+    });
+
+    test('is none after a reload that comes before the user leaves the address field', async () => {
+        await connectTo(URL_A);
+        useText('vllm', URL_B);
+
+        await reload();
+        await serverKeys.settleServerKey();
+
+        expect(activeId(VLLM)).toBe('empty-2');
+        expect(notices()).toEqual(['192.168.1.20:8000: new, Cloud key']);
+    });
+
+    test('is the active one on the first start, when nothing is remembered, and an empty one is told once', async () => {
+        expect(await connectTo(URL_A)).toBe('ka');
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
+
+        account.clear();
+        secretState[VLLM].push({ id: 'empty', label: 'No key', value: '**********', active: false });
+        activate(VLLM, 'empty');
+        await reload();
+
+        expect(await connectTo(URL_B)).toBe('empty');
+        expect(await connectTo(URL_B)).toBe('empty');
+        expect(notices()).toEqual(['192.168.1.20:8000: new, no button']);
+    });
+
+    test('shows no notice while a key is typed for it, and shows it when the typed key is not saved after all', async () => {
+        await connectTo(URL_A);
+        hasTypedSecret.mockReturnValue(true);
+        expect(await connectTo(URL_B)).toBe('empty-2');
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
+
+        hasTypedSecret.mockReturnValue(false);
+        await connectTo(URL_B);
+        expect(notices()).toEqual(['192.168.1.20:8000: new, Cloud key']);
+    });
+
+    test('is not taken for changed when it could not become active', async () => {
+        await connectTo(URL_A);
+        writeSecret.mockImplementation(async () => null);
+        useText('vllm', URL_B);
+
+        await expect(serverKeys.settleServerKey()).rejects.toThrow('did not become active');
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
+
+        writeSecret.mockImplementation(async (key, _value, label) => {
+            secretState[key].push({ id: 'late', label, value: '**********' });
+            activate(key, 'late');
+        });
+        expect(await connectTo(URL_B)).toBe('late');
+    });
+
+    test('of KoboldCpp follows a switch between its two APIs', async () => {
+        useChat('koboldcpp', { koboldcpp_url: URL_A });
+        await serverKeys.settleServerKey();
+
+        useText('koboldcpp', URL_B);
+        await serverKeys.settleServerKey();
+        expect(activeId(KOBOLDCPP)).toBe('empty-2');
+
+        useChat('koboldcpp', {});
+        await serverKeys.settleServerKey();
+        expect(activeId(KOBOLDCPP)).toBe('ka');
+    });
+
+    test.each([
+        ['a source with one server', () => useText('openrouter', undefined)],
+        ['a source without stored keys', () => { useText('vllm', URL_B); secretState[VLLM] = null; }],
+        ['an address that no request can use', () => useText('vllm', '192.168.1.20:8000')],
+        ['a managed Custom connection, which names its key', () => useChat('custom', { custom_url: URL_B, custom_provider_state: { active: {} } })],
+        ['a connection that a profile is restoring', () => { useChat('custom', { custom_url: URL_B }); app.inTransition = true; }],
+    ])('is left alone for %s', async (_case, use) => {
+        await connectTo(URL_A);
+        useChat('custom', { custom_url: URL_A });
+        await serverKeys.settleServerKey();
+        use();
+
+        expect(serverKeys.settleServerKey()).toBeNull();
+        expect([activeId(CUSTOM), activeId(VLLM) ?? 'ka']).toEqual(['ka', 'ka']);
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
+    });
+
+    test('a pick in the key list closes the notice, also when no check follows', async () => {
+        await connectTo(URL_A);
+        await connectTo(URL_B);
+        listeners.get('secret_rotated')(VLLM);
+        expect(closeOf(0)).not.toHaveBeenCalled();
+
+        activate(VLLM, 'kb');
+        listeners.get('secret_rotated')(VLLM);
+        expect(closeOf(0)).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('the key of a Custom server with an endpoint profile', () => {
+    beforeEach(() => {
+        const profiles = [{ name: 'Cloud', url: URL_A, secretId: 'ka' }, { name: 'Home', url: URL_B, secretId: 'kb' }];
+        endpointProfiles.push({ name: 'None', url: '', secretId: '' }, ...profiles);
+        Object.assign(selectedEndpoint, profiles[0]);
+        useChat('custom', { custom_url: URL_A });
+    });
+
+    async function typeUrl(url) {
+        oaiSettings.custom_url = url;
+        await serverKeys.settleServerKey();
+        return activeId(CUSTOM);
+    }
+
+    test('is none when a new address is typed over the one of the profile, also as the first change ever', async () => {
+        expect(await typeUrl(URL_C)).toBe('empty-2');
+        expect(notices()).toEqual(['192.168.1.30:8000: new, Cloud key']);
+    });
+
+    test('is the one of the endpoint profile that has the typed address', async () => {
+        expect(await typeUrl(URL_B)).toBe('kb');
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
+    });
+
+    test('does not change at the address of the selected profile, whose requests name its key', async () => {
+        activate(CUSTOM, 'kb');
+
+        expect(await typeUrl(`${URL_A}/`)).toBe('kb');
+        expect(await typeUrl(URL_C)).toBe('empty-2');
+    });
+});
+
+describe('the delete of the active key', () => {
+    test('makes no key active that was not used with the server, and says so', async () => {
+        await connectTo(URL_A);
+
+        await expect(serverKeys.replaceDeletedKey(VLLM, 'ka')).resolves.toBe('ka');
+
+        expect(activeId(VLLM)).toBe('empty-2');
+        expect(notices()).toEqual(['cloud.example: deleted, no button']);
+        // The check after the delete keeps the notice, and does not show another one.
+        secretState[VLLM].shift();
+        expect(serverKeys.settleServerKey()).toBeNull();
+        expect(notifyNoServerKey).toHaveBeenCalledTimes(1);
+        expect(closeOf(0)).not.toHaveBeenCalled();
+    });
+
+    test('brings back another key of the same server, and names the deleted one for a delete without an ID', async () => {
+        await connectTo(URL_A);
+        activate(VLLM, 'kb');
+        await connectTo(URL_A);
+
+        await expect(serverKeys.replaceDeletedKey(VLLM)).resolves.toBe('kb');
+
+        expect(activeId(VLLM)).toBe('ka');
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
+    });
+
+    test('replaces an empty key that is deleted by another empty one', async () => {
+        await connectTo(URL_A);
+        await connectTo(URL_B);
+
+        await serverKeys.replaceDeletedKey(VLLM, 'empty-2');
+
+        expect(activeId(VLLM)).toBe('empty-3');
+    });
+
+    test('of a source that is not in use tells nothing until its server is used', async () => {
+        await connectTo(URL_A);
+        useChat('custom', { custom_url: URL_A });
+
+        await serverKeys.replaceDeletedKey(VLLM, 'ka');
+        secretState[VLLM].shift();
+        expect(activeId(VLLM)).toBe('empty-2');
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
+
+        await connectTo(URL_A);
+        expect(notices()).toEqual(['cloud.example: new, no button']);
+    });
+
+    test.each([
+        ['another key is deleted', () => 'kb'],
+        ['no other key is stored', () => { secretState[VLLM].pop(); return 'ka'; }],
+        ['the source has no server yet', () => { useText('vllm', ''); return 'ka'; }],
+    ])('is left to the server when %s', async (_case, prepare) => {
+        await connectTo(URL_A);
+        const id = prepare();
+
+        await expect(serverKeys.replaceDeletedKey(VLLM, id)).resolves.toBe(id);
+        expect(activeId(VLLM)).toBe('ka');
+    });
+
+    test('is stopped when no other key could be made active, because the server would send the next one', async () => {
+        await connectTo(URL_A);
+        writeSecret.mockImplementation(async () => null);
+
+        await expect(serverKeys.replaceDeletedKey(VLLM, 'ka')).rejects.toThrow('did not become active');
+    });
+});

@@ -1,0 +1,230 @@
+import { event_types, eventSource } from './events.js';
+import { getContext } from './extensions.js';
+import { custom_endpoint_presets, isCustomConnectionTransition, oai_settings, selected_custom_endpoint_preset } from './openai.js';
+import { NO_KEY_LABEL, getServerHost, isNoKeyEntry, isSameServer } from './openai-preset-utils.js';
+import { SECRET_KEYS, clearTypedSecret, hasTypedSecret, rotateSecret, secret_state, writeSecret } from './secrets.js';
+import { notifyNoServerKey } from './sillybunny-connection-notices.js';
+import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from './textgen-settings.js';
+import { accountStorage } from './util/AccountStorage.js';
+
+// The servers of one source share one list of stored keys, and each request gets the active one. A server that replaces another one must not get
+// the key of the other one. SillyBunny remembers which key each server was used with: a known server gets its key back, and a new one gets none.
+
+const STORAGE_KEY = 'Connections_ServerKeys';
+/** Remembered servers of one key. A tunnel gives a home server a new address at each start, so the list has an end. */
+const SERVER_LIMIT = 50;
+
+/**
+ * @typedef {object} ServerConnection The connection of a source whose server the user sets
+ * @property {string} api Main API of the source
+ * @property {string} source Chat Completion source or Text Completion type
+ * @property {string} key Stored key that the servers of the source share. Both KoboldCpp APIs have the same one.
+ * @property {string} url Server URL
+ */
+
+/** @typedef {[url: string, id: string]} ServerKey A server URL, and the ID of a stored key that was used with it */
+
+/** @returns {{ servers: ServerConnection[], live: ServerConnection | undefined }} The connections as they are now, and the one in use */
+export function readServers() {
+    const chat = (/** @type {string} */ source, /** @type {string} */ key, /** @type {string | undefined} */ url) => ({ api: 'openai', source, key, url: url ?? '' });
+    const text = Object.entries(textgen_types)
+        .filter(([name, type]) => SERVER_INPUTS[type] && SECRET_KEYS[name])
+        .map(([name, type]) => ({ api: 'textgenerationwebui', source: type, key: SECRET_KEYS[name], url: textgenerationwebui_settings.server_urls?.[type] ?? '' }));
+    const servers = [
+        chat('custom', SECRET_KEYS.CUSTOM, oai_settings.custom_url),
+        chat('koboldcpp', SECRET_KEYS.KOBOLDCPP, oai_settings.koboldcpp_url),
+        chat('azure_openai', SECRET_KEYS.AZURE_OPENAI, oai_settings.azure_base_url),
+        ...text,
+    ];
+    const { mainApi } = getContext();
+    const source = mainApi === 'openai' ? oai_settings.chat_completion_source : textgenerationwebui_settings.type;
+    return { servers, live: servers.find(server => server.api === mainApi && server.source === source) };
+}
+
+const getActive = (/** @type {string | undefined} */ key) => secret_state[key]?.find(entry => entry.active);
+
+export const hasStoredKey = (/** @type {string} */ key) => Boolean(secret_state[key]?.some(entry => !isNoKeyEntry(entry)));
+
+/** A managed Custom connection names its key, or none, in each request, so the active key is not for it. */
+export const isManaged = (/** @type {ServerConnection} */ { source }) => source === 'custom' && Boolean(oai_settings.custom_provider_state?.active);
+
+/** @returns {Record<string, ServerKey[]>} By the name of the stored key, the last used one first */
+const readMemory = () => JSON.parse(accountStorage.getItem(STORAGE_KEY)) ?? {};
+
+const getEntry = (/** @type {string} */ key, /** @type {string | undefined} */ id) => secret_state[key]?.find(entry => entry.id === id);
+
+/**
+ * @param {ServerConnection} server
+ * @returns {ServerKey[]} The servers of the source with the key of each one, the last used one first. An endpoint profile of Custom names a
+ *   server and its key too.
+ */
+function readServerKeys({ source, key }) {
+    const endpoints = source === 'custom' ? custom_endpoint_presets.map(({ url, secretId }) => /** @type {ServerKey} */ ([url, secretId])) : [];
+    return [...readMemory()[key] ?? [], ...endpoints].filter(([url, id]) => getServerHost(url) && getEntry(key, id));
+}
+
+/** @type {Map<string, string>} ID of the active key when a server got it last, by the name of the stored key. Another active key was chosen since. */
+const settled = new Map();
+
+/**
+ * @param {ServerConnection} server
+ * @param {string} [id] Key that the server gets, the active one without it
+ */
+function remember(server, id = getActive(server.key).id) {
+    const memory = readMemory();
+    const others = (memory[server.key] ?? []).filter(([url, other]) => getEntry(server.key, other) && (other !== id || !isSameServer(url, server.url)));
+    /** @type {ServerKey} */
+    const used = [server.url, id];
+    memory[server.key] = [used, ...others].slice(0, SERVER_LIMIT);
+    accountStorage.setItem(STORAGE_KEY, JSON.stringify(memory));
+    settled.set(server.key, getActive(server.key).id);
+}
+
+/**
+ * Finds the key that a server was used with. Another port of one host is the same server, unless that address had a key of its own.
+ * @param {ServerKey[]} serverKeys
+ * @param {string} url Server URL
+ * @param {string} [activeId] Comes first when the host had several keys
+ * @returns {string | undefined} Key ID
+ */
+function findUsedKey(serverKeys, url, activeId) {
+    const onHost = serverKeys.filter(([other]) => getServerHost(other) === getServerHost(url));
+    const used = onHost.find(([other]) => isSameServer(other, url)) ?? onHost.find(([, id]) => id === activeId) ?? onHost[0];
+    return used?.[1];
+}
+
+/**
+ * @param {ServerConnection} server
+ * @returns {{ id: string } | undefined} The stored key for a server, undefined when it gets none
+ */
+function findKey(server) {
+    const active = getActive(server.key);
+    const serverKeys = readServerKeys(server);
+    const isChosen = settled.has(server.key) && settled.get(server.key) !== active.id;
+    const isUnused = !isNoKeyEntry(active) && !serverKeys.some(([, id]) => id === active.id);
+    return isChosen || isUnused ? active : getEntry(server.key, findUsedKey(serverKeys, server.url, active.id));
+}
+
+/**
+ * Makes a stored key, or the empty one, active. It starts no reconnect and keeps a typed key, which is for the new server.
+ * @param {string} key Stored key
+ * @param {string | undefined} id
+ * @param {string} [except] ID of an empty key that does not count, because it is about to be deleted
+ */
+async function activate(key, id, except) {
+    if (!id) return activateNoKey(key, { except, reconnect: false });
+    await rotateSecret(key, id, { reconnect: false });
+    if (getActive(key)?.id !== id) throw new Error('The key of the server did not become active.');
+}
+
+/**
+ * Makes an empty key active, because no request can make a stored key inactive. Rejects when it is not active afterwards.
+ * @param {string} key Stored key
+ * @param {{ except?: string, reconnect?: boolean }} [options]
+ */
+export async function activateNoKey(key, { except, reconnect = true } = {}) {
+    const stored = secret_state[key].find(entry => isNoKeyEntry(entry) && entry.id !== except);
+    if (stored) await rotateSecret(key, stored.id, { reconnect });
+    else await writeSecret(key, '', NO_KEY_LABEL, { allowEmpty: true });
+    // A failed rotation reports nothing, so the key state is the proof.
+    const active = getActive(key);
+    if (!isNoKeyEntry(active) || active.id === except) throw new Error('The empty key did not become active.');
+}
+
+/** @type {{ key: string, url: string, close: () => void } | null} The open notice that a server gets no key */
+let notice = null;
+
+function closeStaleNotice() {
+    const { live } = readServers();
+    if (!notice || live?.key === notice.key && isSameServer(live.url, notice.url) && isNoKeyEntry(getActive(live.key))) return;
+    notice.close();
+    notice = null;
+}
+
+// Text Completion starts no check when another key is chosen, so the notice listens as well.
+eventSource.on(event_types.SECRET_ROTATED, closeStaleNotice);
+eventSource.on(event_types.SECRET_WRITTEN, closeStaleNotice);
+
+/**
+ * @param {ServerConnection} server
+ * @param {{ isDeleted?: boolean }} [options]
+ */
+function showNotice(server, { isDeleted = false } = {}) {
+    notice?.close();
+    const previous = isDeleted ? undefined : readServerKeys(server).map(([, id]) => getEntry(server.key, id)).find(entry => !isNoKeyEntry(entry));
+    const close = notifyNoServerKey({
+        server: new URL(server.url).host,
+        isDeleted,
+        previousKey: previous?.label || previous?.value,
+        async onUse() {
+            clearTypedSecret(server.key);
+            await rotateSecret(server.key, previous.id, { reconnect: false });
+            startStatusCheck();
+        },
+    });
+    notice = { key: server.key, url: server.url, close };
+}
+
+/**
+ * Makes sure that the server of the connection gets the key that was used with it, or none.
+ * @returns {Promise<boolean> | null} Null when the right key is active. Else true once it is, or a rejection when it did not become active.
+ */
+export function settleServerKey() {
+    closeStaleNotice();
+    const { live } = readServers();
+    if (!live || !getServerHost(live.url) || !getActive(live.key) || !hasStoredKey(live.key) || isManaged(live) || isCustomConnectionTransition()) return null;
+    const endpoint = live.source === 'custom' ? selected_custom_endpoint_preset : null;
+    if (endpoint?.secretId && isSameServer(endpoint.url, live.url)) {
+        remember(live, endpoint.secretId);
+        return null;
+    }
+
+    const entry = findKey(live);
+    const settle = () => {
+        settled.set(live.key, getActive(live.key).id);
+        // A key that is typed and not saved is for this server, so there is nothing to tell.
+        if (!entry && hasTypedSecret(live.key)) return true;
+        remember(live);
+        if (!entry) showNotice(live);
+        return true;
+    };
+    const isActive = entry ? entry === getActive(live.key) : isNoKeyEntry(getActive(live.key));
+    if (!isActive) return activate(live.key, entry?.id).then(settle);
+    settle();
+    return null;
+}
+
+/** Records that the active key is for the server of the connection, for code that sets both. */
+export function confirmServerKey() {
+    const { live } = readServers();
+    if (live && getServerHost(live.url) && getActive(live.key)) remember(live);
+}
+
+/**
+ * Prepares the delete of a stored key. The server makes the first remaining key active when the active one goes, also when that key is for
+ * another server. So a key that was used with the same server, or none, becomes active before the delete.
+ * @param {string} key Stored key
+ * @param {string} [id] ID of the key to delete, the active one without it
+ * @returns {Promise<string | undefined>} ID of the key to delete. Rejects when no other key could be made active.
+ */
+export async function replaceDeletedKey(key, id) {
+    const deleted = id ? getEntry(key, id) : getActive(key);
+    const { servers, live } = readServers();
+    const server = [live, ...servers].find(item => item?.key === key && getServerHost(item.url));
+    const others = secret_state[key]?.filter(entry => entry !== deleted && !isNoKeyEntry(entry));
+    if (!deleted?.active || !server || !others.length) return id;
+
+    const next = findUsedKey(readServerKeys(server).filter(([, other]) => others.some(entry => entry.id === other)), server.url);
+    await activate(key, next, deleted.id);
+    settled.set(key, getActive(key).id);
+    if (server === live && !isManaged(live)) {
+        remember(live);
+        if (!next) showNotice(live, { isDeleted: true });
+    }
+    return deleted.id;
+}
+
+/** Connects with the button of the API in use. */
+export function startStatusCheck() {
+    $(getContext().mainApi === 'openai' ? '#api_button_openai' : '#api_button_textgenerationwebui').trigger('click');
+}

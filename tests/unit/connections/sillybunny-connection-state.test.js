@@ -287,6 +287,104 @@ describe('held status checks', () => {
     });
 });
 
+describe('a guarded connection', () => {
+    /** A guard whose connection needs one step to become ready. `end` ends the step. */
+    function createGuarded() {
+        const root = document.createElement('div');
+        const reflection = createConnectionReflection(() => root);
+        const steps = [];
+        const guard = {
+            needed: true,
+            prepare: jest.fn(() => {
+                if (!guard.needed) return null;
+                guard.needed = false;
+                return new Promise((resolve, reject) => steps.push({ resolve, reject }));
+            }),
+            cancelRunning: jest.fn(),
+            finish: jest.fn(),
+        };
+        reflection.setGuard(guard);
+        const end = async (how = 'resolve', value = true) => {
+            steps.shift()[how](value);
+            await new Promise(resolve => setTimeout(resolve, 0));
+        };
+        return { reflection, guard, end, state: () => root.getAttribute(CONNECTION_ATTRIBUTE) };
+    }
+
+    test('is made ready before a check, which then starts by itself', async () => {
+        const { reflection, guard, end, state } = createGuarded();
+        reflection.setStatus('no_connection');
+
+        expect(reflection.defer()).toBe(true);
+        expect(state()).toBe('connecting');
+        // A command that waits for the connection still waits, because the check needs nobody to start it.
+        expect(reflection.isDue()).toBe(false);
+        expect(guard.finish).not.toHaveBeenCalled();
+
+        await end();
+        expect(guard.finish.mock.calls).toEqual([[true]]);
+        expect(reflection.defer()).toBe(false);
+        expect(guard.prepare).toHaveBeenCalledTimes(2);
+    });
+
+    test('is not checked when it did not become ready', async () => {
+        const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const { reflection, guard, end } = createGuarded();
+
+        reflection.defer();
+        await end('resolve', false);
+        guard.needed = true;
+        reflection.defer();
+        await end('reject', new Error('no answer'));
+
+        expect(guard.finish.mock.calls).toEqual([[false], [false]]);
+        expect(errors).toHaveBeenCalledTimes(1);
+        expect(reflection.defer()).toBe(false);
+        errors.mockRestore();
+    });
+
+    test('starts no check for a change alone, but replaces a running one', async () => {
+        const { reflection, guard, end } = createGuarded();
+
+        const ready = reflection.prepare();
+        expect(guard.cancelRunning).not.toHaveBeenCalled();
+        await end();
+        await ready;
+        expect(guard.finish).not.toHaveBeenCalled();
+
+        guard.needed = true;
+        reflection.setPending(true);
+        reflection.prepare();
+        expect(guard.cancelRunning).toHaveBeenCalledTimes(1);
+        await end();
+        expect(guard.finish.mock.calls).toEqual([[true]]);
+    });
+
+    test('is made ready again when it changed meanwhile', async () => {
+        const { reflection, guard, end } = createGuarded();
+
+        const first = reflection.prepare();
+        guard.needed = true;
+        expect(reflection.prepare()).toBe(first);
+        expect(guard.prepare).toHaveBeenCalledTimes(1);
+
+        await end();
+        expect(guard.prepare).toHaveBeenCalledTimes(2);
+        expect(reflection.defer()).toBe(true);
+    });
+
+    test('is left to the owner of an open hold', () => {
+        const { reflection, guard } = createGuarded();
+        const release = reflection.hold(() => {});
+
+        expect(reflection.prepare()).toBeNull();
+        reflection.defer();
+        expect(reflection.isDue()).toBe(true);
+        expect(guard.prepare).not.toHaveBeenCalled();
+        expect(release()).toBe(true);
+    });
+});
+
 describe('the app-wide hooks', () => {
     afterEach(() => {
         setStatusCheckPending(false);

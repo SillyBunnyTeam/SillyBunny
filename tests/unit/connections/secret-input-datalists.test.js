@@ -17,6 +17,8 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
 }));
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({ chat_completion_sources: {}, bindCustomCredential: jest.fn(), oai_settings: {} }));
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ callGenericPopup: jest.fn(), Popup: {}, POPUP_RESULT: {}, POPUP_TYPE: {} }));
+const replaceDeletedKey = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ replaceDeletedKey, watchServerKeys: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/slash-commands/SlashCommand.js', () => ({ SlashCommand: {} }));
 await jest.unstable_mockModule('../../../public/scripts/slash-commands/SlashCommandArgument.js', () => ({ ARGUMENT_TYPE: {}, SlashCommandArgument: {}, SlashCommandNamedArgument: {} }));
 await jest.unstable_mockModule('../../../public/scripts/slash-commands/SlashCommandCommonEnumsProvider.js', () => ({ enumIcons: {} }));
@@ -29,7 +31,7 @@ await jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', ()
 await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({ getCurrentUserHandle: () => 'default-user' }));
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ copyText: jest.fn(), escapeHtml: value => String(value), isTrueBoolean: jest.fn(), uuidv4: jest.fn() }));
 
-const { readSecretState, rotateSecret } = await import('../../../public/scripts/secrets.js');
+const { deleteSecret, hasTypedSecret, readSecretState, rotateSecret, writeSecret } = await import('../../../public/scripts/secrets.js');
 
 // The keys whose only fields are the key rows of Image Generation sources and TTS providers.
 const EXTENSION_ONLY_KEYS = ['api_key_stability', 'api_key_bfl', 'api_key_falai', 'api_key_custom_openai_sd', 'api_key_comfy_runpod', 'api_key_fish_audio', 'api_key_azure_tts', 'api_key_elevenlabs', 'api_key_custom_openai_tts', 'volcengine_app_id', 'volcengine_access_key'];
@@ -68,4 +70,33 @@ test('choosing another stored key drops a key that is typed and not saved before
     expect(typedAtReconnect).toEqual(['']);
     expect(document.getElementById('api_key_openai').value).toBe('typed');
     warn.mockRestore();
+});
+
+test('a server change that brings its key starts no reconnect and keeps a key that is typed for the new server', async () => {
+    document.body.innerHTML = '<select id="main_api"></select><input id="api_key_custom" value="typed for the new server">';
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const reconnect = jest.fn();
+    $('#main_api').on('change', reconnect);
+
+    await rotateSecret('api_key_custom', 'kb', { reconnect: false });
+    await writeSecret('api_key_custom', '', 'No key', { allowEmpty: true });
+
+    expect(hasTypedSecret('api_key_custom')).toBe(true);
+    expect(reconnect).not.toHaveBeenCalled();
+    warn.mockRestore();
+});
+
+test('a delete waits until the active key is replaced, and does not happen when it could not be', async () => {
+    document.body.innerHTML = '<select id="main_api"></select>';
+    for (const method of ['warn', 'error']) jest.spyOn(console, method).mockImplementation(() => {});
+    const deletes = () => globalThis.fetch.mock.calls.filter(([url]) => url === '/api/secrets/delete').map(([, options]) => JSON.parse(options.body));
+
+    replaceDeletedKey.mockResolvedValueOnce('active');
+    await deleteSecret('api_key_custom');
+    expect(deletes()).toEqual([{ key: 'api_key_custom', id: 'active' }]);
+
+    replaceDeletedKey.mockRejectedValueOnce(new Error('no answer'));
+    await deleteSecret('api_key_custom', 'active');
+    expect(deletes()).toHaveLength(1);
+    jest.restoreAllMocks();
 });

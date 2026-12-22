@@ -504,6 +504,7 @@ export async function importScriptModule(options = {}) {
         'scripts/sillybunny-connection-state.js': {
             deferStatusCheck: jest.fn(() => false),
             isStatusCheckDue: jest.fn(() => false),
+            prepareConnection: jest.fn(() => null),
             setConnectionStatus: jest.fn(),
             setStatusCheckPending: jest.fn(),
         },

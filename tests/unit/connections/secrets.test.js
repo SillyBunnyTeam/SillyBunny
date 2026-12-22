@@ -60,4 +60,17 @@ describe('secret helpers', () => {
         manager.writeSecret(SECRET_KEYS.VLLM, '', 'No key');
         expect(readSecret(directories, SECRET_KEYS.VLLM)).toBe('');
     });
+
+    // The browser relies on both when it deletes the key of a server: the first key that remains can be for another server.
+    test('makes the first remaining secret active when the active one is deleted, and leaves the active one alone otherwise', async () => {
+        const { SECRET_KEYS, SecretManager } = await importSecrets();
+        const manager = new SecretManager(createUserDirectories());
+        const ids = ['first', 'second', 'third'].map(label => manager.writeSecret(SECRET_KEYS.VLLM, label, label));
+        const active = () => manager.getSecretState()[SECRET_KEYS.VLLM].find(secret => secret.active).label;
+
+        manager.deleteSecret(SECRET_KEYS.VLLM, ids[1]);
+        expect(active()).toBe('third');
+        manager.deleteSecret(SECRET_KEYS.VLLM, ids[2]);
+        expect(active()).toBe('first');
+    });
 });

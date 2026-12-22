@@ -486,6 +486,45 @@ export function isNoKeyEntry(entry) {
 }
 
 /**
+ * @param {string} value Server URL as the user wrote it
+ * @returns {string} The same text for each way to write one address
+ */
+function normalizeServer(value) {
+    try {
+        const url = new URL(value.trim());
+        if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
+        url.pathname = url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '');
+        return url.href;
+    } catch {
+        return value.trim();
+    }
+}
+
+/**
+ * Whether two server URLs name the same address. Another port is another address.
+ *
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export const isSameServer = (a, b) => normalizeServer(a) === normalizeServer(b);
+
+/**
+ * Gets the host of a server URL without its port.
+ *
+ * @param {string} value Server URL as the user wrote it
+ * @returns {string} An empty string when no request can use the URL
+ */
+export function getServerHost(value) {
+    try {
+        const { protocol, hostname } = new URL(normalizeServer(value));
+        return ['http:', 'https:'].includes(protocol) ? hostname : '';
+    } catch {
+        return '';
+    }
+}
+
+/**
  * Finds a Custom endpoint profile by its exact name. The name "none" in any case finds the None profile.
  * A fuzzy match could send a profile to a different endpoint, so there is none.
  *

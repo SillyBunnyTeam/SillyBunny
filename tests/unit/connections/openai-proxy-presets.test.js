@@ -598,6 +598,36 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         expect(generateBody.secret_id).toBe('custom-sec-99');
     });
 
+    test('keeps the key of the selected endpoint profile from an address that is typed over the one of the profile', async () => {
+        const profile = { name: 'MyCustom', url: 'https://my.custom/v1', model: 'm-1', key: '', secretId: 'own' };
+        await openai.loadCustomEndpointPresets({ custom_endpoint_presets: [profile], selected_custom_endpoint_preset: profile });
+        Object.assign(openai.oai_settings, { chat_completion_source: openai.chat_completion_sources.CUSTOM, stream_openai: false });
+        mocks.secrets.secret_state[mocks.secrets.SECRET_KEYS.CUSTOM] = [{ id: 'own', active: false }, { id: 'typed', active: true }];
+        $('#custom_api_url_text').val('https://other.example/v1').trigger('input');
+
+        await openai.getStatusOpen();
+        expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).not.toHaveProperty('secret_id');
+        mocks.fetchResumable.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'hi' } }] }) });
+        await openai.sendOpenAIRequest('normal', [{ role: 'user', content: 'hi' }], new AbortController().signal);
+        expect(JSON.parse(mocks.fetchResumable.mock.calls[0][1].body)).not.toHaveProperty('secret_id');
+        expect(openai.captureCurrentCustomConnection()).toMatchObject({ settings: { custom_url: 'https://other.example/v1' }, credential: { id: 'typed' } });
+
+        // Connect saves a typed key for the typed address, and the profile keeps its own.
+        $('#api_key_custom').val('a key for the other server');
+        $('#api_button_openai').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(mocks.secrets.writeSecret).toHaveBeenCalledTimes(1);
+        const saved = openai.custom_endpoint_presets.find(item => item.name === 'MyCustom');
+        expect(saved.secretId).toBe('own');
+
+        // Save gives the profile the new address with the key that is active for it.
+        $('#api_key_custom').val('');
+        $('#custom_endpoint_preset_name').val('MyCustom');
+        $('#save_custom_endpoint').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(saved).toMatchObject({ url: 'https://other.example/v1', secretId: 'typed' });
+    });
+
     test('preserves legacy Custom endpoint settings and skips load-time apply when None or no profile is saved, and shares array identity when loaded', async () => {
         openai.oai_settings.custom_url = 'https://legacy.example/v1';
         openai.oai_settings.custom_model = 'legacy-model';

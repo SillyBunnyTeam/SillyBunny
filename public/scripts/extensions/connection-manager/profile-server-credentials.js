@@ -1,10 +1,9 @@
 import { event_types, eventSource } from '../../events.js';
-import { getContext } from '../../extensions.js';
 import { t } from '../../i18n.js';
 import { custom_endpoint_presets, oai_settings, restoreCustomEndpointPresetSelection, selected_custom_endpoint_preset } from '../../openai.js';
-import { NO_KEY_LABEL, findCustomEndpointPresetByName, isNoKeyEntry, resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js';
-import { SECRET_KEYS, clearTypedSecret, readSecretState, rotateSecret, secret_state, writeSecret } from '../../secrets.js';
-import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from '../../textgen-settings.js';
+import { findCustomEndpointPresetByName, isSameServer, resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js';
+import { clearTypedSecret, readSecretState, secret_state } from '../../secrets.js';
+import { activateNoKey, confirmServerKey, hasStoredKey, isManaged, readServers } from '../../sillybunny-server-keys.js';
 import { describeAppliedContent } from './profile-dirty-read.js';
 
 // The servers of one source share one stored key, and each request that names no key gets the active one. A connection profile can bring
@@ -25,45 +24,22 @@ const UNKNOWN_KEY_ID = 'no-key';
 const KEY_FAILURE = 'Could not apply profile setting secret-id.';
 
 /**
- * @typedef {object} ServerConnection The connection of a source whose server the user sets
- * @property {string} api Main API of the source
- * @property {string} source Chat Completion source or Text Completion type
- * @property {string} key Stored key that the servers of the source share. Both KoboldCpp APIs have the same one.
- * @property {string} url Server URL
- * @property {Record<string, string>} parameters Additional Parameters by command, empty for Text Completion
+ * @typedef {import('../../sillybunny-server-keys.js').ServerConnection & { parameters: Record<string, string> }} ServerConnection
+ * The Additional Parameters are by command, and empty for Text Completion.
  */
 
-/** @returns {{ servers: ServerConnection[], live: ServerConnection | undefined }} The connections as they are now, and the one in use */
+/**
+ * A profile records no server for Azure OpenAI, and a request to it cannot name a key, so its server is not listed.
+ * @returns {{ servers: ServerConnection[], live: ServerConnection | undefined }} The connections as they are now, and the one in use
+ */
 function readConnections() {
-    const chat = (/** @type {'custom' | 'koboldcpp'} */ source, /** @type {string} */ key) => ({
-        api: 'openai',
-        source,
-        key,
-        url: oai_settings[`${source}_url`] ?? '',
-        parameters: Object.fromEntries(Object.entries(PARAMETERS).map(([command, field]) => [command, oai_settings[`${source}_${field}`] ?? ''])),
-    });
-    const text = Object.entries(textgen_types)
-        .filter(([name, type]) => SERVER_INPUTS[type] && SECRET_KEYS[name])
-        .map(([name, type]) => ({ api: 'textgenerationwebui', source: type, key: SECRET_KEYS[name], url: textgenerationwebui_settings.server_urls?.[type] ?? '', parameters: {} }));
-    const servers = [chat('custom', SECRET_KEYS.CUSTOM), chat('koboldcpp', SECRET_KEYS.KOBOLDCPP), ...text];
-    const { mainApi } = getContext();
-    const liveSource = mainApi === 'openai' ? oai_settings.chat_completion_source : textgenerationwebui_settings.type;
-    return { servers, live: servers.find(server => server.api === mainApi && server.source === liveSource) };
+    const { servers, live } = readServers();
+    const connections = servers.filter(({ source }) => source !== 'azure_openai').map(server => ({
+        ...server,
+        parameters: server.api === 'openai' ? Object.fromEntries(Object.entries(PARAMETERS).map(([command, field]) => [command, oai_settings[`${server.source}_${field}`] ?? ''])) : {},
+    }));
+    return { servers: connections, live: connections.find(({ api, source }) => api === live?.api && source === live.source) };
 }
-
-/** @param {string} value Server URL as the user wrote it */
-function normalizeServer(value) {
-    try {
-        const url = new URL(value.trim());
-        if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
-        url.pathname = url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '');
-        return url.href;
-    } catch {
-        return value.trim();
-    }
-}
-
-const isSameServer = (/** @type {string} */ a, /** @type {string} */ b) => normalizeServer(a) === normalizeServer(b);
 
 /**
  * Whether the active value of a shared key belongs to a server: it is the one in use, or, while a source with another key is in use, the only one
@@ -77,8 +53,6 @@ function belongsTo({ servers, live }, key, url) {
     return owners.length > 0 && owners.every(owner => isSameServer(owner.url, url));
 }
 
-const hasStoredKey = (/** @type {string} */ key) => Boolean(secret_state[key]?.some(entry => !isNoKeyEntry(entry)));
-
 /**
  * Whether a preset stores an Additional Parameter for a server. A preset without a server URL is for every server.
  * @param {object | null | undefined} preset Chat Completion preset
@@ -89,15 +63,6 @@ const hasStoredKey = (/** @type {string} */ key) => Boolean(secret_state[key]?.s
 function storesParameter(preset, source, field, url) {
     const presetUrl = preset?.[`${source}_url`];
     return preset?.[`${source}_${field}`] !== undefined && (!presetUrl || isSameServer(presetUrl, url));
-}
-
-/** Makes an empty key active, because no request can make a stored key inactive. */
-async function activateNoKey(/** @type {string} */ key) {
-    const stored = secret_state[key].find(isNoKeyEntry);
-    if (stored) await rotateSecret(key, stored.id);
-    else await writeSecret(key, '', NO_KEY_LABEL, { allowEmpty: true });
-    // A failed rotation reports nothing, so the key state is the proof.
-    if (!secret_state[key]?.some(entry => entry.active && isNoKeyEntry(entry))) throw new Error(KEY_FAILURE);
 }
 
 /**
@@ -164,6 +129,34 @@ export function followProfileCredentials() {
     let keyId = '';
     let namesEndpoint = false;
 
+    /**
+     * @param {object} profile Connection profile
+     * @param {ServerConnection} live
+     * @returns {Promise<void> | null} Null when the active key stays
+     */
+    function replaceKey(profile, live) {
+        if (profile.exclude?.includes('secret-id')) return null;
+        if (live.source === 'custom' && namesEndpoint && selected_custom_endpoint_preset?.secretId) return null;
+        const isActive = () => secret_state[live.key]?.some(entry => entry.active && entry.id === keyId);
+        if (keyId) {
+            return isActive() ? null : readSecretState().then(() => {
+                if (!isActive()) throw new Error(KEY_FAILURE);
+            });
+        }
+        if (belongsTo(before, live.key, live.url)) return null;
+        clearTypedSecret(live.key);
+        if (profile['secret-id']) dropped.key = 'deleted';
+        if (!hasStoredKey(live.key)) return null;
+        // The selected endpoint profile names its key in each request, whatever key is active.
+        if (live.source === 'custom' && selected_custom_endpoint_preset?.secretId) {
+            restoreCustomEndpointPresetSelection(custom_endpoint_presets.find(preset => preset.name === 'None'));
+        }
+        dropped.key ??= 'missing';
+        return activateNoKey(live.key).catch(() => {
+            throw new Error(KEY_FAILURE);
+        });
+    }
+
     return {
         /**
          * @param {string} command Command of the profile that ended
@@ -218,25 +211,12 @@ export function followProfileCredentials() {
          */
         dropKey(profile) {
             const { live } = readConnections();
-            // A managed Custom connection names its key, or none, in each request.
-            if (!live || live.source === 'custom' && oai_settings.custom_provider_state?.active || profile.exclude?.includes('secret-id')) return null;
-            if (live.source === 'custom' && namesEndpoint && selected_custom_endpoint_preset?.secretId) return null;
-            const isActive = () => secret_state[live.key]?.some(entry => entry.active && entry.id === keyId);
-            if (keyId) {
-                return isActive() ? null : readSecretState().then(() => {
-                    if (!isActive()) throw new Error(KEY_FAILURE);
-                });
-            }
-            if (belongsTo(before, live.key, live.url)) return null;
-            clearTypedSecret(live.key);
-            if (profile['secret-id']) dropped.key = 'deleted';
-            if (!hasStoredKey(live.key)) return null;
-            // The selected endpoint profile names its key in each request, whatever key is active.
-            if (live.source === 'custom' && selected_custom_endpoint_preset?.secretId) {
-                restoreCustomEndpointPresetSelection(custom_endpoint_presets.find(preset => preset.name === 'None'));
-            }
-            dropped.key ??= 'missing';
-            return activateNoKey(live.key);
+            if (!live || isManaged(live)) return null;
+            const replacing = replaceKey(profile, live);
+            // The profile set the server and its key, so the check that follows keeps them.
+            if (replacing) return replacing.then(confirmServerKey);
+            confirmServerKey();
+            return null;
         },
 
         /**
