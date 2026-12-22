@@ -29,7 +29,7 @@ await jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', ()
 await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({ getCurrentUserHandle: () => 'default-user' }));
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ copyText: jest.fn(), escapeHtml: value => String(value), isTrueBoolean: jest.fn(), uuidv4: jest.fn() }));
 
-const { readSecretState } = await import('../../../public/scripts/secrets.js');
+const { readSecretState, rotateSecret } = await import('../../../public/scripts/secrets.js');
 
 // The keys whose only fields are the key rows of Image Generation sources and TTS providers.
 const EXTENSION_ONLY_KEYS = ['api_key_stability', 'api_key_bfl', 'api_key_falai', 'api_key_custom_openai_sd', 'api_key_comfy_runpod', 'api_key_fish_audio', 'api_key_azure_tts', 'api_key_elevenlabs', 'api_key_custom_openai_tts', 'volcengine_app_id', 'volcengine_access_key'];
@@ -54,5 +54,18 @@ test('a secret read warns for a missing Connections field and not for a key row 
     const field = document.getElementById('sd_stability_api_key');
     expect(field.getAttribute('list')).toBe('api_key_stability_datalist');
     expect(document.querySelector('#api_key_stability_datalist option')?.value).toBe('qa');
+    warn.mockRestore();
+});
+
+test('choosing another stored key drops a key that is typed and not saved before the reconnect can save it', async () => {
+    document.body.innerHTML = '<select id="main_api"></select><input id="api_key_custom" value="typed for the old server"><input id="api_key_openai" value="typed">';
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const typedAtReconnect = [];
+    $('#main_api').on('change', () => typedAtReconnect.push(document.getElementById('api_key_custom').value));
+
+    await rotateSecret('api_key_custom', 'kb');
+
+    expect(typedAtReconnect).toEqual(['']);
+    expect(document.getElementById('api_key_openai').value).toBe('typed');
     warn.mockRestore();
 });

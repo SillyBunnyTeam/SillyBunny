@@ -77,6 +77,21 @@ export function getProfileCommandList(profile, { ccCommands, tcCommands }) {
     return [...new Set(commands)];
 }
 
+const CUSTOM_PARAMETER_COMMANDS = Object.freeze(['custom-include-body', 'custom-exclude-body', 'custom-include-headers']);
+/** The `api` names of the two sources that keep their own body parameters and request headers. */
+const CUSTOM_PARAMETER_APIS = Object.freeze(['custom', 'koboldcpp-chat', 'kcpp-chat']);
+
+/**
+ * Whether a recorded value belongs to another connection than the profile's. Before SillyTavern 1.20 a Chat Completion profile of any
+ * source recorded the body parameters and request headers of the Custom connection that was live, and the headers can hold its key.
+ * @param {object} profile Connection profile
+ * @param {string} id Command id
+ * @returns {boolean} True if a switch must not apply the value
+ */
+export function isForeignCustomParameter(profile, id) {
+    return CUSTOM_PARAMETER_COMMANDS.includes(id) && Boolean(profile?.api) && !CUSTOM_PARAMETER_APIS.includes(profile.api);
+}
+
 /**
  * Whether a command with this id is run on switch, judged by the profile's recorded value alone.
  * Empty values count only for commands that are allowed to record an empty value.
@@ -86,7 +101,7 @@ export function getProfileCommandList(profile, { ccCommands, tcCommands }) {
  * @returns {boolean} True if the command is applied
  */
 export function isAppliedOnSwitch(profile, id, { allowEmpty }) {
-    return Boolean(profile?.[id]) || (allowEmpty.includes(id) && profile?.[id] === '');
+    return !isForeignCustomParameter(profile, id) && (Boolean(profile?.[id]) || (allowEmpty.includes(id) && profile?.[id] === ''));
 }
 
 /**
