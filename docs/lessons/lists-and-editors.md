@@ -28,7 +28,7 @@
 
 ## Keyboard moves for upstream sortable lists
 
-- **Rule:** Call `adoptUpstreamSortables()` before any listed list becomes sortable (`firstLoadInit` in `public/script.js`, after `batchSortableHandleClasses()`). Add each new upstream sortable to `UPSTREAM_SORTABLES`. Keep the helper in `reorder-menu.js`, because each separate startup module is one more request.
+- **Rule:** Call `adoptUpstreamSortables()` before any listed list becomes sortable (`firstLoadInit` in `public/script.js`, after `batchSortableHandleClasses()`). Add each new upstream sortable to `UPSTREAM_SORTABLES`. Keep the helper in `reorder-menu.js`, because each separate startup module is one request.
 - **Why:** The helper wraps the widget's `_create`, so a list made earlier gets no Alt+Arrow moves.
 - **Guard:** `tests/unit/lists/sillybunny-sortable-keys.test.js` (`attaches the helper to a listed list when its sortable is created…`; `script.js adopts the upstream sortables right after the handle classes are batched…`)
 

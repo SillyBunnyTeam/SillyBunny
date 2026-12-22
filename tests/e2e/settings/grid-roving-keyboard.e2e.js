@@ -90,7 +90,7 @@ inEngines(() => {
                 .filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0).length);
             expect(stray, 'tiles other than the current one that Tab reaches').toBe(0);
 
-            const stops = await walkGrid(page, { before: '#bg-filter, #Backgrounds .sb-bg-search-field input', grid: '#bg_menu_content', cell: '#bg_menu_content .bg_example' });
+            const stops = await walkGrid(page, { before: '#bg-filter', grid: '#bg_menu_content', cell: '#bg_menu_content .bg_example' });
             expect(new Set(stops).size, 'the grid is one tile in the Tab order').toBe(1);
 
             const current = page.locator('#bg_menu_content .bg_example[tabindex="0"]');
