@@ -874,6 +874,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Generation lifecycle owner. |
 
+### `public/script.js` - Stop during the final token count of a streamed reply
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`updateMessageTokenAccounting()` `countTokens` option; final tick of `StreamingProcessor.onProgressStreaming()`] |
+| Area | Generation lifecycle and message token counts. |
+| Divergence reason | SillyBunny counts output and reasoning tokens apart through `updateMessageTokenAccounting()`, so upstream's `#getTokenCount()` (Stop ends a pending count) is passed in as its counter. Without it, Stop during a pending count left `Generate()` unsettled and the Send mutex busy. |
+| Target seam | `public/scripts/reasoning-token-accounting.js` (the accounting); `none: permanent hook` (the private counter of `StreamingProcessor`). |
+| Adapter shape | `updateMessageTokenAccounting()` takes an optional `countTokens`, defaulting to `getTokenCountAsync(text, 0)`. The final tick of `onProgressStreaming()` passes `text => this.#getTokenCount(text)`, which gives 0 when the abort signal fires while a count is pending. |
+| Protecting tests | `tests/unit/chat/streaming-final-token-count-stop.test.js` (Stop settles `Generate()`; a normal reply keeps its count); `tests/unit/chat/reasoning-token-accounting.test.js`. |
+| Validation | 2026-12-22: root and tests lint; `unit/chat`. |
+| Rollback path | Drop the `countTokens` argument of the final tick. Stop then cannot end a reply whose final count hangs. No stored data changes. |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
+| Owner | Generation lifecycle owner. |
+
 ### `public/script.js` - temporary response lengths
 
 | Field | Value |

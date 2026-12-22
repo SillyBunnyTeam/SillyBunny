@@ -5785,6 +5785,7 @@ function getActiveSwipeExtraValue(message, key) {
  * @param {number} [options.reasoningTokens] Provider-reported reasoning token count, if available.
  * @param {boolean} [options.countOutput] Whether to refresh the visible output token count.
  * @param {boolean} [options.countReasoning] Whether to estimate reasoning tokens when the provider did not report them.
+ * @param {(text: string) => Promise<number>} [options.countTokens] Token counter; the default asks the tokenizer.
  * @returns {Promise<{outputTokens: number, reasoningTokens: number}>}
  */
 export async function updateMessageTokenAccounting(
@@ -5794,10 +5795,11 @@ export async function updateMessageTokenAccounting(
         reasoningTokens = message?.extra?.reasoning_tokens ?? 0,
         countOutput = power_user.message_token_count_enabled,
         countReasoning = countOutput,
+        countTokens = text => getTokenCountAsync(text, 0),
     } = {},
 ) {
     return updateReasoningTokenAccounting(message, {
-        countTokens: text => getTokenCountAsync(text, 0),
+        countTokens,
         reasoning,
         reasoningTokens,
         countOutput,
@@ -7130,6 +7132,8 @@ class StreamingProcessor {
                     reasoningTokens: currentReasoningTokens,
                     countOutput: shouldRefreshTokenCount,
                     countReasoning: shouldRefreshTokenCount,
+                    // SillyBunny: a count that is still pending when Stop ends the reply gives 0, so that the stream can finish.
+                    countTokens: text => this.#getTokenCount(text),
                 });
                 if (!this.#isCurrent(messageId)) return;
                 currentTokenCount = outputTokens;
