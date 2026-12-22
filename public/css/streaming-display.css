@@ -10,9 +10,8 @@
     right: 20px;
     width: min(550px, calc(100vw - 40px));
     max-height: 70vh;
-    /* SillyBunny: keep the floating panel opaque and use the shared overlay layer and shadow. */
+    /* SillyBunny: keep the floating panel opaque on the Popover layer, with the ring of the Popover Shadow as its only edge. */
     background: var(--sb-layer-popover);
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 50%, transparent);
     border-radius: var(--sb-radius-overlay);
     padding: var(--spacing-md);
     z-index: var(--sb-z-streaming);

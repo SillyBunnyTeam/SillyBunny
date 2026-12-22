@@ -5,6 +5,26 @@ import { declarationsOf, parseStylesheet } from '../../support/helpers/css-colou
 
 const sheet = parseStylesheet(readFileSync(new URL('../../../public/css/streaming-display.css', import.meta.url), 'utf8'));
 const declarations = declarationsOf([sheet]);
+const forcedColourEdges = declarationsOf([parseStylesheet(readFileSync(new URL('../../../public/css/sillybunny-theme/350-dialog-states-and-forced-colours.css', import.meta.url), 'utf8'))])
+    .filter(item => item.path.some(condition => condition.includes('forced-colors: active')) && item.name === 'outline');
+
+/** The items of an `:is()` selector list, split at its top-level commas. */
+function isListOf(selector) {
+    const items = [];
+    let depth = 0;
+    let current = '';
+    for (const char of selector.replace(/^:is\(/, '').replace(/\)$/, '')) {
+        if ('(['.includes(char)) depth++;
+        if (')]'.includes(char)) depth--;
+        if (char === ',' && depth === 0) {
+            items.push(current.trim());
+            current = '';
+        } else {
+            current += char;
+        }
+    }
+    return [...items, current.trim()];
+}
 
 /** The last value of a property in a rule of the selector outside every at-rule. */
 function valueOf(selector, property) {
@@ -16,6 +36,11 @@ describe('streaming display panel surface', () => {
         expect(valueOf('.streaming-display', 'background')).toBe('var(--sb-layer-popover)');
         expect(valueOf('.streaming-display', 'border-radius')).toBe('var(--sb-radius-overlay)');
         expect(valueOf('.streaming-display', 'box-shadow')).toBe('var(--sb-shadow-popover)');
+    });
+
+    test('the ring of the Popover Shadow is the only edge, and forced colours, which remove shadows, draw it as an outline', () => {
+        expect(declarations.filter(item => item.selectors.includes('.streaming-display') && item.name.startsWith('border') && item.name !== 'border-radius')).toEqual([]);
+        expect(forcedColourEdges.some(item => item.selectors.some(selector => selector.startsWith(':is(') && isListOf(selector).includes('.streaming-display')))).toBe(true);
     });
 
     test.each([
