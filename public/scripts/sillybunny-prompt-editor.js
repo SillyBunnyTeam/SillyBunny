@@ -231,8 +231,9 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     const sortButton = listHeader.button('sort');
 
     // A bar that cannot hold the title, its state badges and every button keeps the list's name whole: the badges lead the subtitle as
-    // text first, and the Presets button moves into the list's menu (a Text Completion list has no menu, so its button stays). The need is
-    // measured from the natural widths of the title, the badges and an icon button, none of which depends on this state, so the choice does not flip back.
+    // text first, and the Presets and Sort buttons move into the list's menu (a Text Completion list has no menu and no Sort, so its Presets
+    // button stays). The need is measured from the natural widths of the title, the badges and an icon button, and from the buttons of the
+    // unfolded bar, none of which depends on this state, so the choice does not flip back.
     const headerTitle = listHeader.element.querySelector('.sb-list-header__title');
     const stateBadges = [readOnlyBadge, autosaveBadge];
     let fitFrame = 0;
@@ -244,12 +245,12 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         if (!bar.clientWidth || !unit) return;
         const px = (node, ...sides) => sides.reduce((sum, side) => sum + (parseFloat(getComputedStyle(node)[side]) || 0), 0);
         const gap = px(bar, 'columnGap');
-        const buttons = [presetsButton, searchButton, addPromptButton, sortButton, listActionsButton].filter(control => control && !control.hidden).length;
+        const buttons = [presetsButton, searchButton, ...textCompletion ? [] : [addPromptButton, sortButton, listActionsButton]].filter(Boolean).length;
         const shown = stateBadges.filter(badgeNode => !badgeNode.hidden);
         const badgesWidth = shown.reduce((sum, badgeNode) => sum + badgeNode.offsetWidth + gap, 0);
-        const baseRequired = px(bar, 'paddingLeft', 'paddingRight') + px(headerTitle.parentElement.parentElement, 'paddingLeft', 'paddingRight')
+        const required = px(bar, 'paddingLeft', 'paddingRight') + px(headerTitle.parentElement.parentElement, 'paddingLeft', 'paddingRight')
             + headerTitle.scrollWidth + badgesWidth + buttons * unit + (buttons + 1) * gap;
-        const narrow = baseRequired + unit + gap > bar.clientWidth;
+        const narrow = required > bar.clientWidth;
         if (bar.dataset.narrow !== String(narrow)) bar.dataset.narrow = String(narrow);
         const states = narrow ? shown.map(badgeNode => badgeNode.textContent.trim()).join(' · ') : '';
         if (statesLine.textContent !== states) statesLine.textContent = states;

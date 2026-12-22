@@ -657,6 +657,19 @@ describe('Prompt list sort', () => {
         expect(column.querySelector('.sb-prompt-sort-button').hidden).toBe(false);
     });
 
+    test('fits twice at one width to the same result, so Presets and Sort do not swap', async () => {
+        const column = await mountEditor({ openPresets: jest.fn() });
+        const folded = () => [column.querySelector('button[aria-label="Presets"]').hidden, column.querySelector('.sb-prompt-sort-button').hidden];
+        // Five 20px buttons need 100px here: 100px holds them all, and 99px folds Presets and Sort.
+        for (const [width, expected] of [[100, [false, false]], [99, [true, true]]]) {
+            for (let fit = 0; fit < 2; fit++) {
+                resizePromptHeader(column, width);
+                await jest.advanceTimersByTimeAsync(20);
+                expect(folded()).toEqual(expected);
+            }
+        }
+    });
+
     test('opens a Sort By section of radio items with the prompt order checked first', async () => {
         const column = await mountEditor();
         sortButton(column).click();
