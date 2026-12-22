@@ -153,10 +153,6 @@
     white-space: pre-line;
 }
 
-#sb-settings-page .sb-sampling-panel .sb-sampling-help[hidden] {
-    display: none;
-}
-
 /* Keep a field's explanation with its label, and keep capability icons in that heading. */
 #sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .ds-row-label > :is([data-cc-toggle], .flex-container:has([data-cc-toggle])) {
     display: inline-flex;

@@ -375,8 +375,8 @@ export function createUniversalSearchController({
         if (!['sampling', 'prompting', 'editor'].includes(tabState.id)) return true;
         if (!(entry.element instanceof HTMLElement) || !tabState.searchRoot.contains(entry.element)) return false;
         for (let element = entry.element; element && element !== tabState.searchRoot; element = element.parentElement) {
-            // Collapsed sampler help and closed expanders are searchable; their provider/card ancestors still gate availability.
-            if (element.matches('.sb-sampling-help[hidden], .ds-row-expander-content[hidden]')) continue;
+            // Closed expanders are searchable; their provider/card ancestors still gate availability.
+            if (element.matches('.ds-row-expander-content[hidden]')) continue;
             if (element.hidden || getComputedStyle(element).display === 'none') return false;
         }
         return true;

@@ -35,12 +35,12 @@ const HEADER_SELECTOR = ':scope > :is(.ds-pref-group-header, .sb-settings-catego
 const HEADING_SELECTOR = '.ds-pref-group-heading, .sb-settings-category-title, h3, h4, b';
 const DESCRIPTION_SELECTOR = '.ds-pref-group-subtitle, .sb-settings-category-heading > small, .sb-settings-flat-header small';
 // Text that is on the page but not on screen: closed content stays searchable and is opened when it holds the match.
-const CLOSED_CONTENT_SELECTOR = '.ds-row-expander-content[hidden], .sb-sampling-help[hidden]';
+const CLOSED_CONTENT_SELECTOR = '.ds-row-expander-content[hidden]';
 // Values a user typed and lines a program wrote are data, not the names of settings.
 const SKIPPED_TEXT_SELECTOR = [
     'option', 'script', 'style', 'template', 'textarea', 'pre', '.sb-console-log-frame',
     '[data-sb-copy-placeholder]', '[aria-hidden="true"]', '.displayNone',
-    '[hidden]:not(.ds-row-expander-content):not(.sb-sampling-help)',
+    '[hidden]:not(.ds-row-expander-content)',
 ].join(', ');
 const ATTRIBUTE_TEXT_NAMES = ['title', 'aria-label', 'placeholder', 'data-sb-search-label'];
 
@@ -151,7 +151,7 @@ export function findMatchRanges(text, tokens) {
  * and the placeholder. The values of a select are not part of it, and neither is anything that is hidden in
  * the row (the other backends' controls, placeholder copy).
  * @param {Element} element
- * @param {{includeClosed?: boolean}} [options] `includeClosed: false` leaves out closed expander and help content.
+ * @param {{includeClosed?: boolean}} [options] `includeClosed: false` leaves out the content of closed expanders.
  */
 export function getRowSearchText(element, { includeClosed = true } = {}) {
     const parts = [];
@@ -330,7 +330,7 @@ export function applyRowFilter(groups) {
     }
 }
 
-/** Opens what is closed in a row and holds a match: an expander, or the help of a sampler. */
+/** Opens the closed expanders of a row whose content holds a match. */
 export function revealClosedMatches(row, tokens, expand) {
     for (const closed of row.querySelectorAll(CLOSED_CONTENT_SELECTOR)) {
         const text = getRowSearchText(closed);
