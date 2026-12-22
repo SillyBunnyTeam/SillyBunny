@@ -1153,10 +1153,10 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | SillyBunny loads the Characters and Groups list stylesheet after startup, which upstream's static links do not. The placeholder and both loader URLs must carry the same cache key, or the browser keeps a stale stylesheet. |
 | Target seam | `public/scripts/dynamic-styles.js`; `public/scripts/sillybunny-character-list.js`; `public/scripts/sillybunny-settings-subpage-descriptors.js`. |
 | Adapter shape | The placeholder and both deferred loader URLs (`sillybunny-character-list.js`, `sillybunny-settings-subpage-descriptors.js`) carry the same cache version, so `loadStylesheetAsync` adopts the placeholder in place before `css/user.css`. |
-| Protecting tests | `tests/e2e/lists/character-list.e2e.js` (Groups filter toolbar padding at desktop and mobile widths); `tests/unit/settings/compositor-scroll-and-deferred-css.test.js`; `tests/unit/server/stylesheet-cache-keys.test.js`. |
-| Validation | Focused unit tests, `npm run check:frontend-budgets`, `npm run check:frontend-contracts`. No date recorded. |
+| Protecting tests | `tests/e2e/lists/character-list.e2e.js` (first visible frames, header fit and Groups filter toolbar padding); `tests/unit/settings/compositor-scroll-and-deferred-css.test.js`; `tests/unit/server/stylesheet-cache-keys.test.js`. |
+| Validation | Focused unit tests, `npm run stamp:css -- --check`, `npm run check:frontend-budgets`, character list E2E. |
 | Rollback path | Remove the deferred `<link>` for `sillybunny-character-list.css` and its `SillyBunny:` comments from `index.html`. The stylesheet then loads only through the two loaders; `npm run stamp:css` keeps their keys equal. |
-| Last reviewed | 2026-12-11, `build/content-stamped-css-cache-keys`. |
+| Last reviewed | 2026-12-22, `fix/list-sort-in-header`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - mobile stylesheet media gates

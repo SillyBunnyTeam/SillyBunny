@@ -18,7 +18,7 @@ import {
     MOBILE_LAYOUT_VIEWPORTS, PROPERTY_SHEETS, WIDE_LAYOUT_VIEWPORTS, closeBottomChatSheet, closePropertySheet,
     closeSidePanelById, openBottomChatSheet, openPropertySheet, openSidePanelById,
 } from './panel-steps.js';
-import { chooseMenuItem } from './steps.js';
+import { chooseMenuItem, openArchiveFromHeader } from './steps.js';
 import { settle } from './settle.js';
 import { openPage } from '../../app/open.js';
 
@@ -332,7 +332,7 @@ async function openArchiveList(page) {
         await closeArchive(page);
     }
     await openCharacterList(page);
-    await page.locator('#sbca_drawer_button').click();
+    await openArchiveFromHeader(page);
     await shown(page, ARCHIVE);
     await page.waitForFunction(() => !document.querySelector('.sbca-dialog[opening]'));
     await shown(page, '.sbca-location, .sbca-row');

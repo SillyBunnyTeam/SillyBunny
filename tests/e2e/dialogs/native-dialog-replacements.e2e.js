@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { activateButton } from '../../support/helpers/browser-neutral.js';
 import { openMenuItem } from '../../support/helpers/chats-archive.js';
+import { openArchiveFromHeader } from '../../support/helpers/surfaces/steps.js';
 import { bootApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
 import { inEngines } from '../../support/engines.js';
@@ -229,7 +230,7 @@ inEngines(() => {
                     return route.fulfill({ json: { result: 'ok' } });
                 });
                 await openPage(page, 'characters:characters');
-                await page.locator('#sbca_drawer_button').click();
+                await openArchiveFromHeader(page);
                 await expect(page.locator('.sbca-dialog')).toBeVisible();
                 await openMenuItem(page, 'Manage Organization');
                 const savedViews = page.locator('.sbca-organization-content section').filter({ has: page.getByRole('heading', { name: 'Saved Views' }) });

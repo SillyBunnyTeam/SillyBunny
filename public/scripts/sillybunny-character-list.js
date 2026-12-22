@@ -26,7 +26,7 @@ const CHARACTER_LIST_STYLESHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-editor-shell.css?v=1a371fadff', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
-    { href: 'css/sillybunny-character-list.css?v=a44289a82a', id: 'deferred-character-list-css' },
+    { href: 'css/sillybunny-character-list.css?v=939430c547', id: 'deferred-character-list-css' },
 ]);
 const DEFAULT_BATCH_SIZE = 50;
 export const CHARACTER_LIST_MAX_MOUNTED_ROWS = 60;
@@ -1289,16 +1289,16 @@ function createCharacterListController(container, dependencies, restoreDOM) {
     function openListMenu(trigger) {
         const filter = selector => document.querySelector(`#rm_characters_block ${selector}`);
         const sections = [];
-        if (overflowed.has('extensions') || extensionSlot?.hidden) {
-            const items = [...(extensionItems.size ? extensionItems : extensionSlot?.children ?? [])].map(control => {
+        if (overflowed.has('extensions')) {
+            const items = [...extensionItems].map(control => {
                 const label = control.getAttribute('aria-label') || control.getAttribute('title') || control.textContent.trim();
                 const iconClass = [...(control.querySelector('i')?.classList ?? [])].find(className => className.startsWith('fa-') && className !== 'fa-solid' && className !== 'fa-brands');
                 return makeMenuItem(label, iconClass?.slice(3) ?? 'puzzle-piece', () => control.click());
             }).filter(item => item.label);
             if (items.length) sections.push({ items });
         }
-        if (overflowed.has('search') || header.button('search')?.hidden) sections.push({ items: [makeMenuItem(t`Search`, 'magnifying-glass', () => search.toggle())] });
-        if (overflowed.has('sort') || header.button('sort')?.parentElement?.hidden) sections.push({ items: [makeMenuItem(t`View Options`, 'arrow-down-wide-short', () => openSortMenu(trigger, true))] });
+        if (overflowed.has('search')) sections.push({ items: [makeMenuItem(t`Search`, 'magnifying-glass', () => search.toggle())] });
+        if (overflowed.has('sort')) sections.push({ items: [makeMenuItem(t`View Options`, 'arrow-down-wide-short', () => openSortMenu(trigger, true))] });
         sections.push({ items: [makeMenuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !state.selectableKeys.length })] });
         sections.push({ items: [
             makeMenuItem(t`Manage Tags`, 'tags', () => filter('.manageTags')?.click()),
@@ -1618,11 +1618,11 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         for (const button of candidates) {
             if (required <= headerWidth) break;
             wanted.push(button.dataset.overflowId);
-            required -= (headerWidths.get(button) ?? 0) + headerGap;
+            required -= headerItemWidth(button) + headerGap;
         }
         overflowed = new Set(wanted);
         header.setOverflowed(wanted);
-        if (extensionSlot) extensionSlot.hidden = overflowed.has('extensions');
+        if (extensionSlot && extensionSlot.hidden !== overflowed.has('extensions')) extensionSlot.hidden = overflowed.has('extensions');
     }
 
     function finishFirstReveal() {
@@ -1789,7 +1789,8 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 if (entry.target === header.element) headerWidth = entry.contentRect.width;
                 else {
                     const width = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
-                    if (width > 0 || extensionItems.has(entry.target)) headerWidths.set(entry.target, width);
+                    // Folding hides the slot's children too. Their zero boxes are not their natural widths.
+                    if (width > 0 || (extensionItems.has(entry.target) && !extensionSlot.hidden)) headerWidths.set(entry.target, width);
                 }
             }
             setOverflow();

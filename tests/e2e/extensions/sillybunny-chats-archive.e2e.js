@@ -71,7 +71,7 @@ inEngines(() => {
 
         // The Characters list shell shows extension buttons as icons, so the accessible name and tooltip carry the label.
         test('the drawer button is an icon-only 44px touch target whose name and tooltip are its full label', async ({ page }) => {
-            await bootArchive(page, PHONE, { fixture: small([]) });
+            await bootArchive(page, { ...PHONE, width: 430 }, { fixture: small([]) });
             await showCharacterList(page);
             await expect(drawerButton(page)).toHaveAttribute('aria-haspopup', 'dialog');
             await expect(drawerButton(page)).toHaveAttribute('aria-label', 'Chat Archive');
@@ -103,7 +103,9 @@ inEngines(() => {
 
         test('on a phone the archive is a sheet inside the viewport with a 44 by 44 Close', async ({ page }) => {
             await bootArchive(page, PHONE, { fixture: small(['a-long-chat-name-that-must-wrap-without-widening-the-frame']) });
-            await openArchive(page);
+            const opener = await openArchive(page);
+            await expect(drawerButton(page)).toBeHidden();
+            await expect(opener).toHaveAttribute('data-action-id', 'more');
             await showList(page);
             const close = await page.locator('.sbca-dialog .sb-dialog__close:visible').last().boundingBox();
             expect(close.width).toBeGreaterThanOrEqual(44);
@@ -118,7 +120,7 @@ inEngines(() => {
             expect(overflow).toBeLessThanOrEqual(0);
             await page.locator('.sbca-dialog .sb-dialog__close:visible').last().click();
             await expect(dialog(page)).toHaveCount(0);
-            await expect(drawerButton(page)).toBeFocused();
+            await expect(opener).toBeFocused();
         });
     });
 

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { showList } from '../../support/helpers/chats-archive.js';
+import { openArchiveFromHeader } from '../../support/helpers/surfaces/steps.js';
 import { assetRouteRegex, readRawPublicAsset } from '../../support/helpers/frontend-asset-url.js';
 import { bootMiscDialogs } from '../../support/helpers/misc-dialogs.js';
 import { openPage } from '../../support/app/open.js';
@@ -143,7 +144,7 @@ async function openPromptInspector(page, input) {
 /** Opens the archive the way a user does, through its button in the Characters list header. */
 async function openArchive(page) {
     await openPage(page, 'characters:characters');
-    await page.locator('#sbca_drawer_button').click();
+    await openArchiveFromHeader(page);
     const surface = page.locator('.sbca-dialog');
     await expect(surface).toBeVisible();
     await expect(page.locator('dialog.sb-dialog-host[open]')).not.toHaveAttribute('opening');

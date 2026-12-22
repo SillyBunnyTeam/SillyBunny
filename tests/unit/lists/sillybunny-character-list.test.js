@@ -736,6 +736,32 @@ describe('shared Characters/Groups list', () => {
         expect(button('search').getAttribute('aria-pressed')).toBe('false');
     });
 
+    test('a folded slot keeps its natural width across observer deliveries and unfolds only when it fits', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        const archive = document.createElement('button');
+        archive.title = 'Chat Archive';
+        slot.append(archive);
+        await mount();
+        const header = document.querySelector('.sb-list-header');
+        const split = button('sort').parentElement;
+        const size = (target, width) => ({ target, contentRect: { width } });
+        resize([
+            size(header, 370), size(header.querySelector('.sb-list-header__titles'), 96),
+            size(button('search'), 44), size(button('new'), 44), size(button('more'), 44),
+            size(split, 88), size(slot, 20), size(archive, 44),
+        ]);
+        for (let frame = 0; frame < 4; frame++) {
+            expect([slot.hidden, split.hidden, button('search').hidden]).toEqual([true, false, false]);
+            resize([size(slot, 0), size(archive, 0)]);
+        }
+        resize([size(header, 390)]);
+        expect(slot.hidden).toBe(false);
+        resize([size(slot, 44), size(archive, 44)]);
+        expect(slot.hidden).toBe(false);
+        resize([size(header, 370)]);
+        expect([slot.hidden, split.hidden]).toEqual([true, false]);
+    });
+
     test('late extension buttons retain their intrinsic width when the slot flex-shrinks', async () => {
         const observe = jest.spyOn(globalThis.ResizeObserver.prototype, 'observe');
         const unobserve = jest.spyOn(globalThis.ResizeObserver.prototype, 'unobserve');
@@ -761,23 +787,28 @@ describe('shared Characters/Groups list', () => {
             { target: extensions, borderBoxSize: [{ inlineSize: 20 }] },
             { target: archive, borderBoxSize: [{ inlineSize: 40 }] },
         ]);
-        expect(button('search').hidden).toBe(true);
+        expect(extensions.hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
         resize([{ target: extensions, borderBoxSize: [{ inlineSize: 40 }] }]);
         expect(extensions.hidden).toBe(true);
         expect(button('search').hidden).toBe(false);
         resize([{ target: archive, borderBoxSize: [{ inlineSize: 84 }] }]);
-        expect(button('search').hidden).toBe(true);
+        expect(extensions.hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
         resize([
             { target: extensions, borderBoxSize: [{ inlineSize: 4 }] },
             { target: archive, borderBoxSize: [{ inlineSize: 0 }] },
         ]);
+        expect(extensions.hidden).toBe(true);
         expect(button('search').hidden).toBe(false);
         resize([{ target: archive, borderBoxSize: [{ inlineSize: 40 }] }]);
-        expect(button('search').hidden).toBe(true);
+        expect(extensions.hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
         archive.remove();
         await settle();
         expect(unobserve).toHaveBeenCalledWith(archive);
         resize([{ target: extensions, borderBoxSize: [{ inlineSize: 4 }] }]);
+        expect(extensions.hidden).toBe(false);
         expect(button('search').hidden).toBe(false);
         expect(styles).not.toHaveBeenCalled();
         expect(bounds).not.toHaveBeenCalled();

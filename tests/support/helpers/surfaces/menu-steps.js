@@ -10,7 +10,7 @@ import { applyFolderOps, getPersonaFolders, parseFolderOps, withPersonaFolders }
 import { alternatingMessages, seedConversation } from '../conversation-seed.js';
 import { FIXTURES } from './fixture-data.js';
 import { openPersonaEditorEntry } from './panel-steps.js';
-import { isBottomBarChipRow, selectBackend } from './steps.js';
+import { isBottomBarChipRow, openArchiveFromHeader, selectBackend } from './steps.js';
 import { settle } from './settle.js';
 
 /** An action menu or a popover: the popover on a desktop window, the sheet under the overlay breakpoint. */
@@ -484,8 +484,7 @@ export const ARCHIVE_MENU_BUTTON = '.sbca-dialog .sb-dialog__header:visible .sb-
 export async function openArchiveList(page) {
     if (!await page.locator('.sbca-dialog').first().isVisible()) {
         await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
-        await page.locator('#sbca_drawer_button').waitFor({ state: 'visible' });
-        await page.locator('#sbca_drawer_button').click();
+        await openArchiveFromHeader(page);
         await page.locator('.sbca-dialog').first().waitFor({ state: 'visible' });
         await page.waitForFunction(() => !document.querySelector('.sbca-dialog[opening]'));
     }

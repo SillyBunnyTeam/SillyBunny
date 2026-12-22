@@ -9,6 +9,17 @@ import { BACKENDS, DEFAULT_BACKEND } from './schema.js';
 import { pageLabel, settle } from './settle.js';
 import { fixture as LOGIT_BIAS } from './needs/logit-bias.js';
 
+export async function openArchiveFromHeader(page, keyboard = false) {
+    const drawer = page.locator('.sb-character-list:not(.sb-character-list--preparing) #sbca_drawer_button');
+    await drawer.waitFor({ state: 'attached' });
+    const folded = !await drawer.isVisible();
+    const opener = folded ? page.locator('.sb-character-list__header [data-action-id="more"]') : drawer;
+    const activate = control => keyboard ? control.press('Enter') : control.click();
+    await activate(opener);
+    if (folded) await activate(page.getByRole('menuitem', { name: 'Chat Archive', exact: true }));
+    return opener;
+}
+
 /**
  * Whether the bottom chat bar is its chip row and sheet (the shell's `data-sb-mobile-ui-mode="mobile"`) rather than the desktop bar.
  * That is every width up to 768px, and a touch screen under 450px tall, so the page says, not its width.
