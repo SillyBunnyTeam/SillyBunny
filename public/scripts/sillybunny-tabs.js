@@ -38,11 +38,11 @@ import { initializeColorPickers } from './sillybunny-color-picker.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { isApplePlatform } from './sillybunny-platform.js';
 import { initializePresetAutosave } from './sillybunny-preset-autosave.js';
-import { adoptComposerMenus, adoptLegacyPopup } from './sillybunny-editor/sheet-gestures.js';
+import { adoptComposerMenus, adoptLegacyPopup, FOCUSABLE_SELECTOR } from './sillybunny-editor/sheet-gestures.js';
 import { openAlert } from './sillybunny-editor/dialog.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, focusForTyping, isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusForTyping, isCoarseTouchDevice, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
 import {
     animateIn,
@@ -6549,6 +6549,21 @@ async function revealSearchMatch(shellKey, match) {
     }, 40);
 }
 
+/**
+ * Focuses the first control of `panel` that is shown, or the settings page's own focus target when it has none yet. A page that is
+ * still being built is hidden, and a text entry would open the on-screen keyboard of a touch device.
+ * @param {HTMLElement} panel
+ */
+function focusFirstControlOf(panel) {
+    for (const control of panel.querySelectorAll(FOCUSABLE_SELECTOR)) {
+        if (control instanceof HTMLElement && control.getClientRects().length > 0 && getComputedStyle(control).visibility === 'visible' && !shouldSkipAutoFocus(control)) {
+            control.focus({ preventScroll: true });
+            return;
+        }
+    }
+    restoreSettingsFocus();
+}
+
 function setActiveTab(shellKey, tabId) {
     const shellState = getShellState(shellKey);
     const shellConfig = getShellConfig(shellKey);
@@ -6599,11 +6614,9 @@ function setActiveTab(shellKey, tabId) {
         flattenSettingsPanelDrawers(shellKey, tabId);
         dispatchShellTabActivated(shellKey, activeTab);
         queueMobileShellActivationRefresh();
+        // A focus left in the page that has just been hidden falls to the document, where Escape no longer reaches the settings page.
         if (previousTab?.panel.contains(previousFocus) && !activeTab.panel.contains(previousFocus)) {
-            const target = activeTab.panel.querySelector('[tabindex="0"], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]');
-            if (target instanceof HTMLElement && target.getClientRects().length > 0) {
-                target.focus({ preventScroll: true });
-            }
+            focusFirstControlOf(activeTab.panel);
         }
     }
 }
