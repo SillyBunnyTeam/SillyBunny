@@ -1,6 +1,6 @@
 # Mobile viewport, touch and side panels
 
-**Read this when you change:** `public/scripts/viewport-coordinator.js`, `public/scripts/mobile-shell-lifecycle/`, `public/scripts/sillybunny-action-menu.js`, `public/scripts/browser-fixes.js`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-mobile-navigation.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-haptics.js`, `public/scripts/sillybunny-editor/side-panel.js`, `public/scripts/sillybunny-editor/breakpoints.js`, `public/css/sillybunny-side-panel.css`, `public/css/sillybunny-theme.css`.
+**Read this when you change:** `public/scripts/viewport-coordinator.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/mobile-shell-lifecycle/`, `public/scripts/sillybunny-action-menu.js`, `public/scripts/browser-fixes.js`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-mobile-navigation.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-haptics.js`, `public/scripts/sillybunny-editor/side-panel.js`, `public/scripts/sillybunny-editor/breakpoints.js`, `public/css/sillybunny-side-panel.css`, `public/css/sillybunny-theme.css`.
 
 ## Reading the visible viewport and the keyboard
 
@@ -67,3 +67,9 @@
 - **Rule:** A script that mirrors a stylesheet step imports the constant from `public/scripts/sillybunny-editor/breakpoints.js` (`LAYOUT_MOBILE_QUERY`, `MENU_SHEET_QUERY`, `BOTTOM_BAR_COMPACT_QUERY`). It does not write the pixel value again.
 - **Why:** A copy keeps the old value when the stylesheet moves the step. Script and CSS then lay out different widths between the two values.
 - **Guard:** `tests/unit/settings/sillybunny-breakpoints.test.js` (a `matchMedia('(max-width: …px')` literal, and a viewport size compared with a number, fail with the line)
+
+## A button that keeps the focus in a field
+
+- **Rule:** Do not cancel `pointerdown` on a button to keep the focus in the field beside it. Keep the field's text through its `focusout` instead, or cancel only a mouse press (`event.pointerType === 'mouse'`).
+- **Why:** WebKit sends no `click` after a touch whose `pointerdown` was cancelled, so the button does nothing on an iPhone.
+- **Guard:** partial: `tests/e2e/extensions/extension-key-rows.e2e.js` (Apply of the key rows, tapped, in the WebKit project); another button has no test.

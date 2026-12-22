@@ -991,11 +991,13 @@ function prepareProviderSlider(range) {
 }
 
 /**
- * The key row of a source: a secret entry row as the key rows of Connections build it (a masked text input, Reveal where the
- * browser can mask, the Caps Lock indicator and the key status), then Apply and the source's own key manager button. Enter or Apply writes the key with `writeSecret()` to the secret of the key manager button, as the key rows of
- * Connections do, and the field is emptied; the status then shows that a key is stored, from the placeholder that
- * `updateSecretDisplay()` writes for the field (`INPUT_MAP` in `secrets.js`). A stored key is never read back into the field. An
- * empty field writes nothing, so a key is deleted only in the key manager, and a key typed and left without Apply is dropped.
+ * The key row of a source, as libadwaita's entry row with an apply button: a secret entry row (a masked text input, Reveal
+ * where the browser can mask, the Caps Lock indicator and the key status), then Apply and the source's own key manager
+ * button. Only Enter or Apply writes the typed key, with `writeSecret()`, to the secret of the key manager button. The field
+ * keeps the text until the write returns an id, and after a failed write it keeps the text and shows the error under it. The
+ * status shows that a key is stored, from the placeholder that `updateSecretDisplay()` writes for the field (`INPUT_MAP` in
+ * `secrets.js`). A stored key is never read back into the field, and an empty field writes nothing, so a key is deleted only
+ * in the key manager.
  * @param {HTMLElement} button The `.manage-api-keys` button, whose `data-key` names the secret.
  * @param {string} id The id of the new field, which `INPUT_MAP` lists.
  * @param {{label?: string, revealLabel?: string, hint?: HTMLElement}} [options]
@@ -1054,19 +1056,27 @@ function keyEntryRow(button, id, { label = t`API Key`, revealLabel = t`Reveal AP
     }
 
     apply.hidden = true;
-    const clear = () => {
-        input.value = '';
-        apply.hidden = true;
-    };
+    let saving = false;
     const save = async () => {
         const value = input.value.trim();
-        clear();
-        if (!value || !secretKey) return;
-        const { writeSecret } = await import('../../secrets.js');
-        await writeSecret(secretKey, value);
+        if (!value || !secretKey || saving) return;
+        saving = true;
+        row.clearError();
+        try {
+            const { writeSecret } = await import('../../secrets.js');
+            if (await writeSecret(secretKey, value)) {
+                input.value = '';
+                apply.hidden = true;
+            } else {
+                row.setError(t`Could not save the connection key.`);
+            }
+        } finally {
+            saving = false;
+        }
     };
     input.addEventListener('input', () => {
         apply.hidden = !input.value;
+        row.clearError();
     });
     input.addEventListener('keydown', event => {
         if (event.key !== 'Enter' || event.isComposing) return;
@@ -1074,12 +1084,7 @@ function keyEntryRow(button, id, { label = t`API Key`, revealLabel = t`Reveal AP
         event.preventDefault();
         void save();
     });
-    // A press on Apply keeps the focus in the field, so the field does not lose its text to the focusout below before the click.
-    apply.addEventListener('pointerdown', event => event.preventDefault());
     apply.addEventListener('click', () => void save());
-    row.row.addEventListener('focusout', event => {
-        if (!(event.relatedTarget instanceof Node && row.row.contains(event.relatedTarget))) clear();
-    });
     // The status reads the placeholder, which secrets.js writes for the fields it knows only when the secret state is read.
     void import('../../secrets.js').then(({ updateSecretDisplay }) => updateSecretDisplay()).catch(() => {});
     return row;

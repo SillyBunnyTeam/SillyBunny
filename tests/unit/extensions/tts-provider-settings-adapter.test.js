@@ -109,10 +109,10 @@ test.each([
     const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
     input.dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(true);
-    expect(input.value).toBe('');
     await new Promise(resolve => setTimeout(resolve));
     expect(writeSecret).toHaveBeenCalledTimes(1);
     expect(writeSecret).toHaveBeenCalledWith(secret, 'qa-tts');
+    expect(input.value).toBe('');
 });
 
 describe('the Fish Audio settings', () => {
@@ -159,16 +159,16 @@ describe('the Fish Audio settings', () => {
         const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
         input.dispatchEvent(enter);
         expect(enter.defaultPrevented).toBe(true);
-        expect(input.value).toBe('');
         await new Promise(resolve => setTimeout(resolve));
         expect(writeSecret).toHaveBeenCalledWith('api_key_fish_audio', 'fa-secret');
+        expect(input.value).toBe('');
         expect(form.innerHTML).not.toContain('fa-secret');
         const status = input.closest('.ds-row-entry--floating').querySelector('.ds-row-entry__status');
         expect(status.dataset.state).toBe('saved');
         expect(status.hidden).toBe(false);
     });
 
-    test('an empty Apply writes nothing, and a key left without Apply is dropped', async () => {
+    test('an empty Apply writes nothing, and a key that the focus leaves stays in the field, unsaved', async () => {
         const form = mount(new FishAudioTtsProvider());
         const input = form.querySelector('#fish_audio_api_key');
         const apply = input.closest('.ds-row-entry--floating').querySelector('.ds-row-entry__apply');
@@ -177,10 +177,12 @@ describe('the Fish Audio settings', () => {
         input.value = '   ';
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
         input.value = 'left-behind';
+        input.dispatchEvent(new Event('input'));
         input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
         await new Promise(resolve => setTimeout(resolve));
         expect(writeSecret).not.toHaveBeenCalled();
-        expect(input.value).toBe('');
+        expect(input.value).toBe('left-behind');
+        expect(apply.hidden).toBe(false);
     });
 
     test('Saved Voices takes its title and its hint with the link from the provider, and Add Voice is a button row', () => {

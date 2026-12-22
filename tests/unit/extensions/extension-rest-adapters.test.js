@@ -406,9 +406,9 @@ describe('the Image Generation settings', () => {
         const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
         input.dispatchEvent(enter);
         expect(enter.defaultPrevented).toBe(true);
-        expect(input.value).toBe('');
         await new Promise(resolve => setTimeout(resolve));
         expect(writeSecret).toHaveBeenCalledWith(secret, 'sk-qa');
+        expect(input.value).toBe('');
         expect(root.innerHTML).not.toContain('sk-qa');
         const status = row.querySelector('.ds-row-entry__status');
         expect(status.dataset.state).toBe('saved');
@@ -431,6 +431,43 @@ describe('the Image Generation settings', () => {
         expect(writeSecret).toHaveBeenCalledTimes(1);
         expect(writeSecret.mock.calls[0][1]).toBe('sk-apply');
         expect(input.value).toBe('');
+    });
+
+    test('a key that the focus leaves keeps its text and Apply, and nothing is written', async () => {
+        const root = settings();
+        const outside = document.createElement('button');
+        document.body.append(outside);
+        const input = root.querySelector('#sd_custom_api_key');
+        const apply = input.closest('.ds-row-entry--floating').querySelector('.ds-row-entry__apply');
+        input.focus();
+        input.value = 'sk-typed';
+        input.dispatchEvent(new Event('input'));
+        outside.focus();
+        input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: outside }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(input.value).toBe('sk-typed');
+        expect(apply.hidden).toBe(false);
+        expect(writeSecret).not.toHaveBeenCalled();
+    });
+
+    test('a failed write keeps the typed key, says so under the field, and a new edit takes the error away', async () => {
+        const root = settings();
+        const input = root.querySelector('#sd_custom_api_key');
+        const row = input.closest('.ds-row-entry--floating');
+        writeSecret.mockImplementationOnce(async () => null);
+        input.value = 'sk-refused';
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+        await new Promise(resolve => setTimeout(resolve));
+        expect(writeSecret).toHaveBeenCalledWith('api_key_custom_openai_sd', 'sk-refused');
+        expect(input.value).toBe('sk-refused');
+        expect(row.querySelector('.ds-row-entry__apply').hidden).toBe(false);
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(row.textContent).toContain('Could not save the connection key.');
+        input.value = 'sk-refused2';
+        input.dispatchEvent(new Event('input'));
+        expect(input.hasAttribute('aria-invalid')).toBe(false);
+        expect(row.textContent).not.toContain('Could not save the connection key.');
     });
 
     test('the optional model is an expander row that keeps the id and the sources of the disclosure', () => {
