@@ -320,7 +320,6 @@ describe('Tier 1: provider hostname and secret exfiltration guards', () => {
 
         expect((await postJson('/api/google/generate-image', { api: 'vertexai', vertexai_region: 'evil.com#', prompt: 'cat' })).status).toBe(400);
         expect((await postJson('/api/google/generate-image', { api: 'vertexai', vertexai_region: 'us-central1', vertexai_express_project_id: '../other', prompt: 'cat' })).status).toBe(400);
-        expect((await postJson('/api/google/generate-native-tts', { text: 'hi', voice: 'Zephyr', model: '' })).status).toBe(400);
         expect((await postJson('/api/google/generate-native-tts', { text: 'hi', voice: 'Zephyr', model: '../evil' })).status).toBe(400);
         expect((await postJson('/api/google/caption-image', { image: 'data:image/png;base64,AA==', prompt: 'hi', model: '../evil' })).status).toBe(400);
 
@@ -328,6 +327,24 @@ describe('Tier 1: provider hostname and secret exfiltration guards', () => {
         await expect(getVertexBatchVector(['hello'], '', makeReq({ api: 'vertexai' }))).rejects.toThrow(/Invalid Vertex/);
         await expect(getVertexBatchVector(['hello'], 'text-embedding-005', makeReq({ api: 'vertexai', vertexai_region: 'evil.com#' }))).rejects.toThrow(/Invalid Vertex/);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    test('Google native TTS resolves an empty configured model to the Gemini default', async () => {
+        const audio = { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/wav', data: 'AA==' } }] } }] };
+        fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify(audio), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+        }));
+
+        const reply = await postJson('/api/google/generate-native-tts', {
+            api: 'makersuite',
+            text: 'hi',
+            voice: 'Zephyr',
+            model: '',
+        });
+
+        expect(reply.status).toBe(200);
+        expect(fetchMock.mock.calls[0][0]).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent');
     });
 
     test('Chat Completions rejects invalid Vertex region/projectId/model and Azure deployment names, and returns JSON for /bias', async () => {
@@ -651,6 +668,28 @@ describe('Tier 2: provider path traversal, linear parsing, and safe response typ
             const chubBookRes = await postJson('/api/content/importURL', { url: chubBookUrl });
             expect(chubBookRes.status).toBe(200);
             expect(fetchMock.mock.calls[0][0]).toBe('https://api.chub.ai/api/lorebooks/creator/my-book');
+        }
+    });
+
+    test('Content Manager requests the avatar that a Pygmalion card names with the strict agent on every redirect hop', async () => {
+        fetchMock.mockReset();
+        const card = { character: { data: { name: 'Bot', avatar: 'https://avatars.example.com/bot.png' } } };
+        fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify(card), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        fetchMock.mockResolvedValueOnce(makeMockResponse(302, '', { location: 'http://127.0.0.1:9/internal.png' }));
+        fetchMock.mockResolvedValueOnce(makeMockResponse(404));
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        try {
+            await postJson('/api/content/importURL', { url: 'https://pygmalion.chat/character/12345678-1234-1234-1234-1234567890ab' });
+        } finally {
+            consoleError.mockRestore();
+        }
+
+        const avatarRequests = fetchMock.mock.calls.slice(1);
+        expect(avatarRequests.map(([url]) => String(url))).toEqual(['https://avatars.example.com/bot.png', 'http://127.0.0.1:9/internal.png']);
+        for (const [, options] of avatarRequests) {
+            expect(options.agent).toBe(getUntrustedRequestAgent());
+            expect(options.redirect).toBe('manual');
         }
     });
 });

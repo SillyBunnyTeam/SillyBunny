@@ -5,7 +5,7 @@ jest.unstable_mockModule('../../../src/util.js', () => ({
     tryParse: (str) => { try { return JSON.parse(str); } catch { return undefined; } },
 }));
 
-/** @type {import('../src/prompt-converters.js')} */
+/** @type {import('../../../src/prompt-converters.js')} */
 let mod;
 
 beforeAll(async () => {
@@ -172,19 +172,13 @@ describe('calculateClaudeBudgetTokens', () => {
         });
 
         test('min returns "minimal"', () => expect(mod.calculateClaudeBudgetTokens(8192, 'min', true, true)).toBe('minimal'));
-
         test('low returns "low"', () => expect(mod.calculateClaudeBudgetTokens(8192, 'low', true, true)).toBe('low'));
-
         test('medium returns "medium"', () => expect(mod.calculateClaudeBudgetTokens(8192, 'medium', true, true)).toBe('medium'));
-
         test('high returns "high"', () => expect(mod.calculateClaudeBudgetTokens(8192, 'high', true, true)).toBe('high'));
-
         test('max returns "max"', () => expect(mod.calculateClaudeBudgetTokens(8192, 'max', true, true)).toBe('max'));
-
         // SillyBunny: every adaptive model gets the picked rung, so one that rejects it errors
         // instead of quietly dropping to a shallower one.
         test('xhigh returns "xhigh"', () => expect(mod.calculateClaudeBudgetTokens(8192, 'xhigh', true, true)).toBe('xhigh'));
-
         test('an unrecognized value is forwarded', () => expect(mod.calculateClaudeBudgetTokens(8192, 'banana', true, true)).toBe('banana'));
     });
 
@@ -240,37 +234,49 @@ describe('calculateGoogleBudgetTokens', () => {
         expect(mod.calculateGoogleBudgetTokens(8192, 'medium', 'gpt-4')).toBeNull();
     });
 
+    test('Gemini 4 Carbon and Argon use low, medium, and high thinking levels (no xhigh)', () => {
+        for (const model of ['gemini-4-carbon', 'gemini-4-argon']) {
+            expect(mod.calculateGoogleBudgetTokens(8192, 'auto', model)).toBeNull();
+            expect(mod.calculateGoogleBudgetTokens(8192, 'min', model)).toBe('low');
+            expect(mod.calculateGoogleBudgetTokens(8192, 'low', model)).toBe('low');
+            expect(mod.calculateGoogleBudgetTokens(8192, 'medium', model)).toBe('medium');
+            expect(mod.calculateGoogleBudgetTokens(8192, 'high', model)).toBe('high');
+            expect(mod.calculateGoogleBudgetTokens(8192, 'max', model)).toBe('high');
+        }
+    });
+
+    test('Gemini 4 Argon sends its highest documented level for the rungs above high', () => {
+        expect(mod.calculateGoogleBudgetTokens(8192, 'xhigh', 'gemini-4-argon')).toBe('high');
+    });
+
+    test('Gemini 4 Hydrogen and Neon support xhigh for max effort', () => {
+        for (const model of ['gemini-4-hydrogen', 'gemini-4-neon']) {
+            expect(mod.calculateGoogleBudgetTokens(8192, 'auto', model)).toBeNull();
+            expect(mod.calculateGoogleBudgetTokens(8192, 'min', model)).toBe('low');
+            expect(mod.calculateGoogleBudgetTokens(8192, 'low', model)).toBe('low');
+            expect(mod.calculateGoogleBudgetTokens(8192, 'medium', model)).toBe('medium');
+            expect(mod.calculateGoogleBudgetTokens(8192, 'high', model)).toBe('high');
+            expect(mod.calculateGoogleBudgetTokens(8192, 'max', model)).toBe('xhigh');
+        }
+    });
+
+    test('Gemini Helium supports minimal through xhigh thinking levels', () => {
+        expect(mod.calculateGoogleBudgetTokens(8192, 'auto', 'gemini-helium')).toBeNull();
+        expect(mod.calculateGoogleBudgetTokens(8192, 'min', 'gemini-helium')).toBe('minimal');
+        expect(mod.calculateGoogleBudgetTokens(8192, 'low', 'gemini-helium')).toBe('low');
+        expect(mod.calculateGoogleBudgetTokens(8192, 'medium', 'gemini-helium')).toBe('medium');
+        expect(mod.calculateGoogleBudgetTokens(8192, 'high', 'gemini-helium')).toBe('high');
+        expect(mod.calculateGoogleBudgetTokens(8192, 'max', 'gemini-helium')).toBe('xhigh');
+    });
+
     describe('gemini-3 flash', () => {
-        test('new AI Studio models use Gemini 3 thinking levels', () => {
-            for (const model of ['gemini-3.6-flash', 'gemini-3.5-flash-lite']) {
-                expect(mod.calculateGoogleBudgetTokens(8192, 'auto', model)).toBeNull();
-                expect(mod.calculateGoogleBudgetTokens(8192, 'min', model)).toBe('minimal');
-                expect(mod.calculateGoogleBudgetTokens(8192, 'medium', model)).toBe('medium');
-                expect(mod.calculateGoogleBudgetTokens(8192, 'max', model)).toBe('max');
-            }
-        });
-
-        test('Gemini 3.7 Flash maps min to its lowest supported level', () => {
-            expect(mod.calculateGoogleBudgetTokens(8192, 'auto', 'gemini-3.7-flash')).toBeNull();
-            expect(mod.calculateGoogleBudgetTokens(8192, 'min', 'gemini-3.7-flash')).toBe('low');
-            expect(mod.calculateGoogleBudgetTokens(8192, 'medium', 'gemini-3.7-flash')).toBe('medium');
-            expect(mod.calculateGoogleBudgetTokens(8192, 'max', 'gemini-3.7-flash')).toBe('max');
-        });
-
         test('auto returns null', () => expect(mod.calculateGoogleBudgetTokens(8192, 'auto', 'gemini-3.5-flash')).toBeNull());
-
         test('none returns null', () => expect(mod.calculateGoogleBudgetTokens(8192, 'none', 'gemini-3.5-flash')).toBeNull());
-
         test('min returns minimal', () => expect(mod.calculateGoogleBudgetTokens(8192, 'min', 'gemini-3.5-flash')).toBe('minimal'));
-
         test('low returns low', () => expect(mod.calculateGoogleBudgetTokens(8192, 'low', 'gemini-3.5-flash')).toBe('low'));
-
         test('medium returns medium', () => expect(mod.calculateGoogleBudgetTokens(8192, 'medium', 'gemini-3.5-flash')).toBe('medium'));
-
         test('high returns high', () => expect(mod.calculateGoogleBudgetTokens(8192, 'high', 'gemini-3.5-flash')).toBe('high'));
-
         test('max returns max', () => expect(mod.calculateGoogleBudgetTokens(8192, 'max', 'gemini-3.5-flash')).toBe('max'));
-
         test('xhigh returns xhigh', () => expect(mod.calculateGoogleBudgetTokens(8192, 'xhigh', 'gemini-3.5-flash')).toBe('xhigh'));
     });
 
@@ -284,20 +290,8 @@ describe('calculateGoogleBudgetTokens', () => {
     test('Gemini 3.8 Flash uses Gemini 3 thinking levels without minimal', () => {
         expect(mod.calculateGoogleBudgetTokens(8192, 'auto', 'gemini-3.8-flash')).toBeNull();
         expect(mod.calculateGoogleBudgetTokens(8192, 'min', 'gemini-3.8-flash')).toBe('low');
-        expect(mod.calculateGoogleBudgetTokens(8192, 'medium', 'gemini-3.8-flash')).toBe('medium');
+        expect(mod.calculateGoogleBudgetTokens(8192, 'low', 'gemini-3.8-flash')).toBe('low');
         expect(mod.calculateGoogleBudgetTokens(8192, 'max', 'gemini-3.8-flash')).toBe('max');
-    });
-
-    test('Gemini 4 Argon uses thinking levels without minimal', () => {
-        expect(mod.calculateGoogleBudgetTokens(8192, 'auto', 'gemini-4-argon')).toBeNull();
-        expect(mod.calculateGoogleBudgetTokens(8192, 'min', 'gemini-4-argon')).toBe('low');
-        expect(mod.calculateGoogleBudgetTokens(8192, 'medium', 'gemini-4-argon')).toBe('medium');
-        expect(mod.calculateGoogleBudgetTokens(8192, 'high', 'gemini-4-argon')).toBe('high');
-    });
-
-    test('Gemini 4 Argon sends its highest documented level for the rungs above high', () => {
-        expect(mod.calculateGoogleBudgetTokens(8192, 'xhigh', 'gemini-4-argon')).toBe('high');
-        expect(mod.calculateGoogleBudgetTokens(8192, 'max', 'gemini-4-argon')).toBe('high');
     });
 
     test('Gemini 3.6 Flash uses Gemini 3 thinking levels', () => {
@@ -335,19 +329,12 @@ describe('calculateGoogleBudgetTokens', () => {
 
     describe('gemini-3 pro', () => {
         test('auto returns null', () => expect(mod.calculateGoogleBudgetTokens(8192, 'auto', 'gemini-3.0-pro')).toBeNull());
-
         test('none returns null', () => expect(mod.calculateGoogleBudgetTokens(8192, 'none', 'gemini-3.0-pro')).toBeNull());
-
         test('min returns minimal', () => expect(mod.calculateGoogleBudgetTokens(8192, 'min', 'gemini-3.0-pro')).toBe('minimal'));
-
         test('low returns low', () => expect(mod.calculateGoogleBudgetTokens(8192, 'low', 'gemini-3.0-pro')).toBe('low'));
-
         test('medium returns medium', () => expect(mod.calculateGoogleBudgetTokens(8192, 'medium', 'gemini-3.0-pro')).toBe('medium'));
-
         test('high returns high', () => expect(mod.calculateGoogleBudgetTokens(8192, 'high', 'gemini-3.0-pro')).toBe('high'));
-
         test('max returns max', () => expect(mod.calculateGoogleBudgetTokens(8192, 'max', 'gemini-3.0-pro')).toBe('max'));
-
         test('xhigh returns xhigh', () => expect(mod.calculateGoogleBudgetTokens(8192, 'xhigh', 'gemini-3.0-pro')).toBe('xhigh'));
     });
 
@@ -1223,7 +1210,7 @@ describe('convertGooglePrompt', () => {
         expect(result.contents.filter(c => c.role === 'user')).toHaveLength(1);
     });
 
-    for (const model of ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-nano-banana-2.1']) {
+    for (const model of ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-4-argon', 'gemini-helium', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']) {
         test(`merges a trailing prefill into the user turn on ${model}`, () => {
             const messages = [
                 { role: 'user', content: 'Hi' },
@@ -1243,8 +1230,65 @@ describe('convertGooglePrompt', () => {
             { role: 'user', content: 'How are you?' },
         ];
         const result = mod.convertGooglePrompt(messages, 'gemini-3.6-flash', false, names);
-
         expect(result.contents.map(c => c.role)).toEqual(['user', 'model', 'user']);
+    });
+
+    test('attaches a Gemini 4 reply signature only to its last text part', () => {
+        const messages = [
+            { role: 'user', content: 'Hi' },
+            { role: 'assistant', signature: 'reply-signature', content: [
+                { type: 'text', text: 'First part' },
+                { type: 'text', text: 'Last part' },
+            ] },
+            { role: 'user', content: 'Go on' },
+        ];
+        const { contents } = mod.convertGooglePrompt(messages, 'gemini-4-carbon', false, names);
+        expect(contents[1]).toEqual({ role: 'model', parts: [
+            { text: 'First part' },
+            { text: 'Last part', thoughtSignature: 'reply-signature' },
+        ] });
+    });
+
+    test('keeps Gemini 4 signed parts intact when merging model turns', () => {
+        const messages = [
+            { role: 'user', content: 'Hi' },
+            { role: 'assistant', content: 'First reply', signature: 'first-signature' },
+            { role: 'assistant', content: 'Second reply', signature: 'second-signature' },
+            { role: 'assistant', content: 'Unsigned reply' },
+            { role: 'user', content: 'Go on' },
+        ];
+        const { contents } = mod.convertGooglePrompt(messages, 'gemini-4-neon', false, names);
+        expect(contents[1]).toEqual({ role: 'model', parts: [
+            { text: 'First reply', thoughtSignature: 'first-signature' },
+            { text: 'Second reply', thoughtSignature: 'second-signature' },
+            { text: 'Unsigned reply' },
+        ] });
+    });
+
+    test('omits a Gemini 4 reply signature when converting a trailing assistant turn to user', () => {
+        const messages = [
+            { role: 'user', content: 'Hi' },
+            { role: 'assistant', content: 'Continue this reply', signature: 'reply-signature' },
+        ];
+        const { contents } = mod.convertGooglePrompt(messages, 'gemini-4-carbon', false, names);
+        expect(contents).toEqual([{ role: 'user', parts: [{ text: 'Hi\n\nContinue this reply' }] }]);
+    });
+
+    test('injects skip_thought_signature_validator on Gemini 4 unsigned functionCall parts while preserving signed ones', () => {
+        const messages = [
+            { role: 'user', content: 'Load context' },
+            { role: 'assistant', tool_calls: [
+                { id: 'tc1', function: { name: 'load_ctx', arguments: '{"chapter":1}' } },
+                { id: 'tc2', signature: 'real-sig', function: { name: 'load_meta', arguments: '{}' } },
+            ] },
+            { role: 'tool', tool_call_id: 'tc1', content: 'Context text' },
+            { role: 'tool', tool_call_id: 'tc2', content: 'Meta text' },
+        ];
+        const { contents } = mod.convertGooglePrompt(messages, 'gemini-4-carbon', false, names);
+        expect(contents[1].parts).toEqual([
+            { functionCall: { name: 'load_ctx', args: { chapter: 1 } }, thoughtSignature: 'skip_thought_signature_validator' },
+            { functionCall: { name: 'load_meta', args: {} }, thoughtSignature: 'real-sig' },
+        ]);
     });
 
     test('converts image_url to inlineData', () => {
@@ -1293,19 +1337,6 @@ describe('convertGooglePrompt', () => {
         expect(funcResp.functionResponse.name).toBe('search');
     });
 
-    test('adds the thought signature bypass to Gemini 4 function calls', () => {
-        const messages = [
-            { role: 'user', content: 'search cats' },
-            { role: 'assistant', tool_calls: [
-                { id: 'tc1', function: { name: 'search', arguments: '{"q":"cats"}' } },
-            ] },
-            { role: 'tool', content: 'Results here', tool_call_id: 'tc1' },
-        ];
-        const result = mod.convertGooglePrompt(messages, 'gemini-4-argon', false, names);
-        const funcCall = result.contents.find(c => c.role === 'model')?.parts.find(p => p.functionCall);
-        expect(funcCall.thoughtSignature).toBe('skip_thought_signature_validator');
-    });
-
     test('adds the thought signature bypass to Nano Banana model turns', () => {
         const messages = [
             { role: 'user', content: 'Draw a cat' },
@@ -1335,6 +1366,56 @@ describe('convertGooglePrompt', () => {
         expect(result.system_instruction.parts).toHaveLength(0);
         // System message should be in contents as user
         expect(result.contents[0].role).toBe('user');
+    });
+
+    test('preserves signed text parts without duplicating or mutating on consecutive model turns', () => {
+        const result = mod.convertGooglePrompt([
+            { role: 'user', content: 'Hi' },
+            { role: 'assistant', content: 'First', signature: 'sig-1' },
+            { role: 'assistant', content: 'Second', signature: 'sig-2' },
+            { role: 'assistant', content: 'Unsigned' },
+            { role: 'assistant', content: '', signature: 'sig-empty' },
+            { role: 'user', content: 'Next' },
+        ], 'gemini-3.8-flash', true, names);
+        expect(result.contents[1].parts).toEqual([
+            { text: 'First', thoughtSignature: 'sig-1' },
+            { text: 'Second', thoughtSignature: 'sig-2' },
+            { text: 'Unsigned' },
+            { text: '', thoughtSignature: 'sig-empty' },
+        ]);
+    });
+
+    test('does not duplicate signed text after functionCall or on gemini-3 image models', () => {
+        const withTool = mod.convertGooglePrompt([
+            { role: 'user', content: 'Check weather' },
+            { role: 'assistant', content: '', tool_calls: [{ id: 'tc1', function: { name: 'get_weather', arguments: '{}' }, signature: 'sig-tc1' }] },
+            { role: 'assistant', content: 'Sunny', signature: 'sig-text' },
+        ], 'gemini-3.1-pro-preview', true, names);
+        expect(withTool.contents[1].parts).toEqual([
+            { functionCall: { name: 'get_weather', args: {} }, thoughtSignature: 'sig-tc1' },
+            { text: 'Sunny', thoughtSignature: 'sig-text' },
+        ]);
+        const imageModel = mod.convertGooglePrompt([
+            { role: 'user', content: 'Draw' },
+            { role: 'assistant', content: 'One' },
+            { role: 'assistant', content: 'Two' },
+        ], 'gemini-3.1-flash-image', true, names);
+        expect(imageModel.contents[1].parts).toEqual([
+            { text: 'One', thoughtSignature: 'skip_thought_signature_validator' },
+            { text: 'Two', thoughtSignature: 'skip_thought_signature_validator' },
+        ]);
+    });
+
+    test('preserves multimodal part order when merging consecutive same-role turns', () => {
+        const multimodal = mod.convertGooglePrompt([
+            { role: 'user', content: [{ type: 'text', text: 'A' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } }] },
+            { role: 'user', content: 'B' },
+        ], 'gemini-2.5-pro', true, names);
+        expect(multimodal.contents[0].parts).toEqual([
+            { text: 'A' },
+            { inlineData: { mimeType: 'image/png', data: 'AA==' } },
+            { text: 'B' },
+        ]);
     });
 });
 

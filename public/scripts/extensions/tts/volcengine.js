@@ -254,7 +254,7 @@ class VolcengineTtsProvider {
             return;
         }
         if (this.settings.customVoices.includes(name)) {
-            toastr.error('Voice name should be unique.');
+            toastr.error(t`Voice name should be unique.`);
             return;
         }
         this.settings.customVoices.push(name);
@@ -267,7 +267,7 @@ class VolcengineTtsProvider {
         const selectedVoiceName = $('#volcengine-tts-voice-select').val();
 
         if (!selectedVoiceName) {
-            toastr.error('Please select a voice first.');
+            toastr.error(t`Please select a voice first.`);
             return;
         }
 

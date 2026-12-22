@@ -162,6 +162,7 @@ describe('basic auth middleware', () => {
 
     describe('cookie session', () => {
         let accountsRoot;
+        let sessionVersion;
 
         beforeAll(() => {
             accountsRoot = createTempDirectory('sillybunny-basic-auth-session-accounts-');
@@ -174,7 +175,7 @@ describe('basic auth middleware', () => {
 
         const withSession = (request, _response, next) => {
             const handle = request.get('x-test-session-handle');
-            request.session = handle ? { handle } : {};
+            request.session = handle ? { handle, version: sessionVersion } : {};
             next();
         };
 
@@ -185,6 +186,9 @@ describe('basic auth middleware', () => {
         test('lets through a session with an enabled account handle when accounts are on', async () => {
             const app = await startApp(withSession, await loadBasicAuth(ACCOUNTS_ON));
             await seedAccounts(accountsRoot);
+            const users = await import('../../../src/users.js');
+            const storage = (await import('node-persist')).default;
+            sessionVersion = users.getAccountVersion(await storage.getItem(users.toKey('alice')));
 
             expect(await outcome(await sendSession(app, 'alice'))).toEqual(PASSED);
         });

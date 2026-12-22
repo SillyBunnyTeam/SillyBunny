@@ -209,6 +209,17 @@ html {
     overscroll-behavior: none;
 }
 
+/* The Chromium workaround above promotes the root element to its own
+   compositing layer. Firefox 157+ stops compositing backdrop-filter
+   correctly once that layer exists, so blurred surfaces lose their
+   transparency. Keep the workaround for Chromium/WebKit and opt Firefox
+   out of it. */
+@supports (-moz-appearance: none) {
+    html {
+        -webkit-transform: none;
+    }
+}
+
 body {
     margin: 0;
     padding: 0;
@@ -1026,10 +1037,26 @@ body .panelControlBar {
     overscroll-behavior-y: contain;
 }
 
+/* Not an element, so that the chat still contains only messages */
+#chat.chat_opened:not(:has(> .mes))::before {
+    content: attr(data-empty-hint);
+    max-width: 30em;
+    margin: auto;
+    padding: 1em;
+    text-align: center;
+    text-wrap: balance;
+    opacity: 0.7;
+}
+
+.empty_chat_preview {
+    font-style: italic;
+    opacity: 0.7;
+}
+
 #form_sheld {
     white-space: nowrap;
     width: 100%;
-    margin: 1px auto 0;
+    margin: 1px auto 0 auto;
     z-index: 30;
 }
 
@@ -3223,6 +3250,32 @@ select option:not(:checked) {
 
 select option[disabled]:not(:checked) {
     color: var(--white30a);
+}
+
+.custom_provider_card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    margin: 5px 0;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 10px;
+    background-color: var(--black30a);
+}
+
+.custom_provider_card .custom_provider_origin {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    opacity: 0.85;
+}
+
+select optgroup {
+    /* group headings of the dropdown list: same dark surface as the options, set apart by weight and colour */
+    background-color: var(--black70a);
+    color: var(--golden);
+    font-weight: bold;
+    font-style: normal;
 }
 
 /*#######################################################################*/
@@ -6014,13 +6067,15 @@ body:not(.movingUI) .drawer-content.maximized {
 
 .fillLeft,
 .fillRight {
+    /* Positive when the Chat Width is 75% or more, which leaves the side panels too narrow to use, so they go fullscreen like on mobile */
+    --fullscreenNavPanels: calc((var(--sheldWidth) - 74.5vw) * 1000);
     width: calc((100vw - var(--sheldWidth) - 2px) /2);
-    width: calc((100dvw - var(--sheldWidth) - 2px) /2);
+    width: max(calc((100dvw - var(--sheldWidth) - 2px) /2), min(100dvw, var(--fullscreenNavPanels)));
     max-height: calc(100vh - var(--topBarBlockSize));
     max-height: calc(100dvh - var(--topBarBlockSize));
     height: 0;
     position: fixed;
-    top: 0;
+    top: clamp(0px, var(--fullscreenNavPanels), var(--topBarBlockSize));
     margin: 0;
     box-shadow: none;
     overflow: hidden;
@@ -6048,6 +6103,31 @@ body:not(.movingUI) .drawer-content.maximized {
         height: 0;
     }
 }
+
+/* Move sliders onto more rows instead of squashing them when the side panel is narrow */
+#left-nav-panel .flexFlowColumn:has(> .neo-range-slider) {
+    min-width: calc(var(--mainFontSize) * 5);
+}
+
+/* Rows of sliders that share one line (Mirostat, DRY, etc.) split it equally and wrap when it gets too narrow */
+#left-nav-panel .flexFlowRow:has(> .flexFlowColumn > .neo-range-slider) {
+    flex-wrap: wrap;
+}
+
+#left-nav-panel .flexFlowRow > .flexFlowColumn:has(> .neo-range-slider) {
+    flex-basis: 0;
+}
+
+/*
+.fillRight #rm_print_characters_block {
+    overflow-y: hidden;
+}
+
+.fillRight.openDrawer #rm_print_characters_block {
+    overflow-y: auto;
+    animation: hide-scroll var(--animation-duration-2x) backwards;
+}
+*/
 
 .scrollableInner {
     overflow-x: hidden;
@@ -7203,4 +7283,27 @@ body.groupSpeakerControlsHidden #extensionsMenu>#wand_group_speaker_controls {
         margin: 0 !important;
         opacity: 1;
     }
+}
+
+/* Additional Parameters: visible on the connection panel whenever a source sends fields of its own */
+#customize_additional_parameters.additional_parameters_active {
+    border-color: var(--golden);
+    box-shadow: 0 0 3px var(--golden);
+}
+
+#customize_additional_parameters .additional_parameters_count:not(:empty) {
+    margin-left: 5px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background-color: var(--golden);
+    color: var(--black90a, #000);
+    font-weight: bold;
+    font-size: 0.85em;
+}
+
+.additional_parameters_summary {
+    margin: 5px 0;
+    padding: 2px 8px;
+    border-left: 3px solid var(--golden);
+    font-size: 0.9em;
 }

@@ -271,9 +271,10 @@ function presentFont(container) {
 
 /**
  * Custom CSS: a button row in the UI Theme group, ahead of Reset, that opens a Window with the editor. `#customCSS` is
- * the one store. It keeps its id, value and handlers and stays in the document, in a hidden home, while the Window is
- * closed, because `power-user.js`, saved themes and extensions read and write it at any time. The save indicator and
- * the AI wand keep their ids and handlers too and sit in the Window's header bar while it is open.
+ * the one store, and `#customCSSEnabled` is its switch. Both keep their ids, values and handlers and stay in the
+ * document, in a hidden home, while the Window is closed, because `power-user.js`, saved themes, `/custom-css` and
+ * extensions read and write them at any time. The save indicator and the AI wand keep their ids and handlers too and
+ * sit in the Window's header bar while it is open.
  */
 function presentCustomCss(container) {
     if (container.querySelector('[data-sb-editor-field="custom-css"]')) return;
@@ -293,6 +294,12 @@ function presentCustomCss(container) {
     if (copy.label) moveCaption(field.row.querySelector('.ds-row-label'), copy.label, { keepSource: true });
     const indicator = container.querySelector('#custom_css_save_state');
     const wand = container.querySelector('#custom_css_ai_wand');
+    const enabledInput = container.querySelector('#customCSSEnabled');
+    if (enabledInput instanceof HTMLInputElement) enabledInput.hidden = false;
+    const enabledRow = enabledInput instanceof HTMLInputElement
+        ? createSwitchRow({ label: t`Apply Custom CSS`, field: 'custom-css-enabled', input: enabledInput })
+        : null;
+    const windowRows = [enabledRow?.row, field.row].filter(Boolean);
     const actions = [indicator, wand].filter(Boolean);
     if (actions.length) field.expand.before(...actions);
     // The field's own Expand button replaces the upstream Expand icon and the toolbar line.
@@ -301,7 +308,7 @@ function presentCustomCss(container) {
     const home = document.createElement('div');
     home.hidden = true;
     home.dataset.sbCustomCssHome = '';
-    home.append(field.row);
+    home.append(...windowRows);
     themeGroup.closest('[data-sb-category="ui-theme"]').append(home);
 
     let dialog = null;
@@ -349,7 +356,7 @@ function presentCustomCss(container) {
                 tier: 'window',
                 size: 'fill',
                 className: 'sb-custom-css-window',
-                content: body => body.append(field.row),
+                content: body => body.append(...windowRows),
                 responses: null,
             });
             dialog = opened;
@@ -359,7 +366,7 @@ function presentCustomCss(container) {
                 field.expand.hidden = false;
                 dropRemovedActions();
                 field.expand.before(...actions);
-                home.append(field.row);
+                home.append(...windowRows);
                 if (dialog === opened) dialog = null;
                 // Safari does not focus a button on a click, so the dialog has no row to return to.
                 if (!document.activeElement || document.activeElement === document.body) openRow.row.focus();

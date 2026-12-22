@@ -166,7 +166,11 @@ describe('server security hardening regressions', () => {
             const requestHeaders = { 'Content-Type': 'application/json' };
 
             expect(() => setAdditionalHeadersByType(requestHeaders, maliciousType, null, directories)).not.toThrow();
-            expect(requestHeaders).toEqual({ 'Content-Type': 'application/json' });
+            expect(requestHeaders).toEqual({
+                'Content-Type': 'application/json',
+                'User-Agent': 'SillyTavern',
+                'X-Title': 'SillyTavern',
+            });
             expect(requestHeaders.root).toBeUndefined();
             expect(requestHeaders.characters).toBeUndefined();
         });

@@ -22,6 +22,7 @@ const CLIENT = '203.0.113.9';
 const OTHER_CLIENT = '203.0.113.10';
 const PREFER_REAL_IP = { SILLYTAVERN_RATELIMITING_PREFERREALIPHEADER: 'true' };
 
+// The trusted proxies stay at their loopback default unless a test sets them, so a whitelisted host is not a trusted proxy by accident.
 async function loadWhitelist(entries, env = {}) {
     await resetServerModules({
         SILLYTAVERN_WHITELIST: JSON.stringify(entries),
@@ -106,6 +107,62 @@ describe('whitelist with forwarded headers', () => {
     }, MODULE_RELOAD_TIMEOUT_MS);
 });
 
+describe('whitelist with a whitelisted proxy that is not a trusted proxy', () => {
+    const TRUSTED_ONLY = '198.51.100.5';
+    let dataRoot;
+    let app;
+    let middleware;
+
+    beforeAll(async () => {
+        dataRoot = createTempDirectory('sillybunny-untrusted-proxy-whitelist-');
+        writeErrorPage(dataRoot, 'forbidden-by-whitelist.html', 'blocked: {{ipDetails}}');
+        globalThis.DATA_ROOT = dataRoot;
+        middleware = await loadWhitelist([LOCAL, LISTED]);
+        app = await startApp(middleware);
+    }, MODULE_RELOAD_TIMEOUT_MS);
+
+    beforeEach(() => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    afterAll(async () => {
+        await closeApps();
+        removeTempDirectory(dataRoot);
+    });
+
+    test('blocks a client that names a listed address through a listed proxy that is not trusted', async () => {
+        const result = await callMiddleware(middleware, { socket: { remoteAddress: LISTED }, headers: { 'x-forwarded-for': `${LOCAL}, ${CLIENT}` }, path: '/' });
+
+        expect(result.status).toBe(403);
+        expect(result.body).toBe(`blocked: ${LISTED} (forwarded from ${CLIENT})`);
+    });
+
+    test('blocks a client behind a listed outer proxy and a trusted inner proxy', async () => {
+        const response = await fetch(app.url, { headers: { 'X-Forwarded-For': `${CLIENT}, ${LISTED}` } });
+
+        expect(response.status).toBe(403);
+        expect(await response.text()).toBe(`blocked: ${LOCAL} (forwarded from ${CLIENT})`);
+    });
+
+    test('lets through a listed client of a listed proxy that is not trusted', async () => {
+        const result = await callMiddleware(middleware, { socket: { remoteAddress: LISTED }, headers: { 'x-forwarded-for': LISTED }, path: '/' });
+
+        expect(result.passed).toBe(true);
+    });
+
+    test('does not need a trusted proxy in the whitelist', async () => {
+        const separateLists = await loadWhitelist([LOCAL, LISTED], { SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify([LOCAL, TRUSTED_ONLY]) });
+
+        const result = await callMiddleware(separateLists, { socket: { remoteAddress: LOCAL }, headers: { 'x-forwarded-for': `${LISTED}, ${TRUSTED_ONLY}` }, path: '/' });
+
+        expect(result.passed).toBe(true);
+    }, MODULE_RELOAD_TIMEOUT_MS);
+});
+
 describe('client address for rate limits', () => {
     let getIpAddress;
 
@@ -165,7 +222,7 @@ describe('rate limits behind a proxy', () => {
                 SILLYTAVERN_BASICAUTHUSER_USERNAME: 'test-user',
                 SILLYTAVERN_BASICAUTHUSER_PASSWORD: 'test-password',
                 SILLYTAVERN_RATELIMITING_BASICAUTHMAXATTEMPTS: '1',
-                SILLYTAVERN_WHITELIST: JSON.stringify(whitelist),
+                SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(whitelist),
                 ...PREFER_REAL_IP,
             });
             const { default: basicAuthMiddleware } = await import('../../../src/middleware/basicAuth.js');
@@ -221,7 +278,7 @@ describe('rate limits behind a proxy', () => {
         test('counts attempts against the proxy when X-Real-IP and X-Forwarded-For name different clients', async () => {
             await resetServerModules({
                 SILLYTAVERN_RATELIMITING_ACCOUNTSLOGINMAXATTEMPTS: '2',
-                SILLYTAVERN_WHITELIST: JSON.stringify([LOCAL]),
+                SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify([LOCAL]),
                 ...PREFER_REAL_IP,
             });
             await seedAccounts(accountsRoot);
@@ -280,7 +337,7 @@ describe('rate limits behind a proxy', () => {
         async function startRoute(whitelist = [LOCAL]) {
             await resetServerModules({
                 [limitKey]: '1',
-                SILLYTAVERN_WHITELIST: JSON.stringify(whitelist),
+                SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(whitelist),
                 ...PREFER_REAL_IP,
             });
             await seedAccounts(accountsRoot);
@@ -339,7 +396,7 @@ describe('rate limits behind a proxy', () => {
         test('locks out the address that failed step 2 and not a client that the proxy names', async () => {
             await resetServerModules({
                 SILLYTAVERN_RATELIMITING_ACCOUNTSRESETMAXATTEMPTS: '1',
-                SILLYTAVERN_WHITELIST: JSON.stringify([LOCAL]),
+                SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify([LOCAL]),
                 ...PREFER_REAL_IP,
             });
             await seedAccounts(accountsRoot);

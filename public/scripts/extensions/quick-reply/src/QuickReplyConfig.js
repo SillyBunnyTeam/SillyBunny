@@ -2,6 +2,7 @@ import { getSortableDelay } from '../../../utils.js';
 import { QuickReplySetLink } from './QuickReplySetLink.js';
 import { QuickReplySet } from './QuickReplySet.js';
 import { getQuickReplySetLinkNameKey, getQuickReplySetNameKey, getUniqueQuickReplySetLinksBySetName, getUniqueQuickReplySetsByName } from './quick-reply-set-list.js';
+import { t } from '../../../i18n.js';
 
 export class QuickReplyConfig {
     /**@type {QuickReplySetLink[]}*/ setList = [];
@@ -61,7 +62,7 @@ export class QuickReplyConfig {
             if (newSet) {
                 this.addSet(newSet);
             } else {
-                toastr.warning('All existing QR Sets have already been added.');
+                toastr.warning(t`All existing QR Sets have already been added.`);
             }
         });
         this.updateSetListDom();

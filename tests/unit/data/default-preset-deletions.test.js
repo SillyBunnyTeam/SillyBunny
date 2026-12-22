@@ -13,6 +13,7 @@ jest.unstable_mockModule('../../../src/util.js', () => ({
     getConfigValue: jest.fn((_key, defaultValue) => defaultValue),
     isValidUrl: jest.fn(() => false),
     recoverFileWriteSync: jest.fn(),
+    sanitizeFileName: value => typeof value === 'string' ? value : '',
     setPermissionsSync: jest.fn(),
 }));
 // content-manager loads the thumbnail module, which needs more of util.js than this mock gives.

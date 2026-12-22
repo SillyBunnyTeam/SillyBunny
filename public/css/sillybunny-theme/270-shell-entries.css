@@ -29,7 +29,9 @@
 /* Text entries match :focus-visible on every focus, including mouse clicks; they take the entry ring,
    which pairs with their accent border, instead of the 2px inset ring that buttons and controls use. */
 :is(textarea, input:not([type]), input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel']), select):focus-visible {
-    box-shadow: var(--sb-entry-focus-ring);
+    box-shadow: none;
+    outline: var(--sb-entry-focus-ring);
+    outline-offset: -2px;
 }
 
 /* libadwaita shell entries: transparent border at rest, accent focus ring.
@@ -42,6 +44,7 @@
 :is(.sb-shell-root, .sb-character-drawer-root, .sb-settings-subdrawer) :is(.text_pole:focus, textarea.text_pole:focus, select.text_pole:focus, input.text_pole:focus) {
     border-color: var(--sb-composer-focus-border);
     background-color: var(--sb-composer-input-bg);
+    outline: none;
     box-shadow: var(--sb-composer-focus-ring);
 }
 
@@ -53,15 +56,18 @@
 :is(.sb-shell-root, .sb-character-drawer-root, .sb-settings-subdrawer) select:where(:not([multiple]):not([size]):not(.select2-hidden-accessible)):focus {
     border-color: var(--sb-composer-focus-border);
     background-color: var(--sb-composer-input-bg);
+    outline: none;
     box-shadow: var(--sb-composer-focus-ring);
 }
 
 :is(.sb-shell-root, .sb-character-drawer-root, .sb-settings-subdrawer) :is(textarea, input:not([type]), input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel']), select):focus:not([disabled]):not([readonly]) {
     border-color: var(--sb-composer-focus-border);
+    outline: none;
     box-shadow: var(--sb-composer-focus-ring);
 }
 
 :is(.sb-shell-root, .sb-character-drawer-root, .sb-settings-subdrawer) :is(textarea, input:not([type]), input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel']), select):focus-visible {
+    outline: none;
     box-shadow: var(--sb-composer-focus-ring);
 }
 

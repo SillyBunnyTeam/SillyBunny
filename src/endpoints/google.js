@@ -12,6 +12,7 @@ import { abortOnRequestClose, delay, getConfigValue, getRelayedStatus, trimTrail
 import { isGoogleImageGenerationModel } from '../../public/scripts/image-model-catalogs.js';
 // SillyBunny: validate Vertex regions, project IDs, and model names before building Google API URLs.
 import { encodeSafePathSegment, InvalidProviderParameterError, isSafeVertexRegion } from '../provider-url-validation.js';
+import { isGeminiDeveloperTts, resolveGoogleTtsModel } from '../../public/scripts/extensions/tts/google-native-models.js';
 
 const API_MAKERSUITE = 'https://generativelanguage.googleapis.com';
 const API_VERTEX_AI = 'https://us-central1-aiplatform.googleapis.com';
@@ -554,7 +555,8 @@ router.post('/list-native-voices', async (_, response) => {
 
 router.post('/generate-native-tts', async (request, response) => {
     try {
-        const { text, voice, model } = request.body;
+        const { text, voice, model: configuredModel, api, reverse_proxy: reverseProxy } = request.body;
+        const model = resolveGoogleTtsModel(configuredModel, api, reverseProxy);
         // SillyBunny: require a non-empty valid model segment on TTS generation requests.
         if (!encodeSafePathSegment(model)) {
             return response.status(400).json({ error: 'Invalid Google model name.' });
@@ -578,7 +580,8 @@ router.post('/generate-native-tts', async (request, response) => {
                     },
                 },
             },
-            safetySettings: safetySettings,
+            // Use Google's defaults for direct speech requests; leave custom routes unchanged.
+            ...(!isGeminiDeveloperTts(api, reverseProxy) ? { safetySettings } : {}),
         };
 
         const result = await fetch(url, {

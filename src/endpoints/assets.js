@@ -7,7 +7,7 @@ import express from 'express';
 import sanitize from 'sanitize-filename';
 
 import { UNSAFE_EXTENSIONS } from '../constants.js';
-import { clientRelativePath, isValidUrl } from '../util.js';
+import { clientRelativePath, clientRelativeUrl, isValidUrl } from '../util.js';
 // SillyBunny: validate cached asset directory listings against settled file stamps so same-tick updates miss the cache.
 import { isFileStampCurrent, statFileStamp } from '../file-stamp.js';
 import { getHostFromUrl, isHostWhitelisted } from './content-manager.js';
@@ -22,8 +22,14 @@ const VALID_CATEGORIES = ['bgm', 'ambient', 'blip', 'live2d', 'vrm', 'character'
  * @returns {{error: boolean, message?: string}} Whether validation failed, and why if so
  */
 export function validateAssetFileName(inputFilename) {
-    // SillyBunny: the regular expression converts other values to text, which can throw, and later checks need a string.
-    if (typeof inputFilename !== 'string' || !/^[a-zA-Z0-9_\-.]+$/.test(inputFilename)) {
+    if (typeof inputFilename !== 'string') {
+        return {
+            error: true,
+            message: 'Filename is required.',
+        };
+    }
+
+    if (!/^[a-zA-Z0-9_\-.]+$/.test(inputFilename)) {
         return {
             error: true,
             message: 'Illegal character in filename; only alphanumeric, \'_\', \'-\' are accepted.',
@@ -360,18 +366,16 @@ router.post('/download', async (request, response) => {
         console.info('Request received to download', url, 'to', file_path);
 
         // Download to temp
-        // SillyBunny: use fetchUntrustedUrl so redirect hops stay inside whitelistImportDomains on both Node and Bun.
-        // The operator lists these hosts on purpose, so one may be local or on the LAN (the shipped list has localhost). The per-hop whitelist check is the boundary, not the private-address agent.
-        let res = null;
+        // SillyBunny: validate every redirect while allowing explicitly whitelisted private hosts.
+        const res = await fetchUntrustedUrl(url, {
+            validateUrl: nextUrl => isHostWhitelisted(nextUrl.hostname),
+            allowPrivateAddresses: true,
+        });
+        if (!res.ok || res.body === null) {
+            discardUntrustedResponseBody(res);
+            throw new Error(`Unexpected response ${res.statusText}`);
+        }
         try {
-            res = await fetchUntrustedUrl(url, {
-                validateUrl: nextUrl => isHostWhitelisted(nextUrl.hostname),
-                allowPrivateAddresses: true,
-            });
-            if (!res.ok || res.body === null) {
-                discardUntrustedResponseBody(res);
-                throw new Error(`Unexpected response ${res.statusText}`);
-            }
             const destination = path.resolve(temp_path);
             // Delete if previous download failed
             if (fs.existsSync(temp_path)) {
@@ -530,8 +534,9 @@ router.post('/character', async (request, response) => {
                     return filename != '.placeholder';
                 });
 
-            for (let i of files)
-                output.push(`/characters/${name}/${category}/${i}`);
+            for (let i of files) {
+                output.push(clientRelativeUrl(request.user.directories.root, path.join(folderPath, i)));
+            }
 
             // SillyBunny: populate bounded file-stamp cache with the pre-read stamp for the scanned directory.
             setCachedAssetsListing(cacheKey, dirStamps, output);

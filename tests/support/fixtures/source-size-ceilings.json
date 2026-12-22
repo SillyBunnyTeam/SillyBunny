@@ -30,7 +30,7 @@
     "upstream": {
         "repository": "SillyTavern/SillyTavern",
         "branch": "release",
-        "commit": "82b64a45c34facbc98ff4b9f33c067d3ccab6a17"
+        "commit": "591f1ebe607ef8939317be695b4c6235b98ae4fc"
     },
     "upstreamServerModules": [
         "src/additional-headers.js",

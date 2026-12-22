@@ -202,6 +202,7 @@ export async function loadSdModule(options = {}) {
         debounce: fn => fn,
         deepMerge: (target, source) => ({ ...target, ...source }),
         delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
+        escapeHtml: value => String(value).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`),
         getBase64Async: jest.fn(async () => ''),
         getCharaFilename: jest.fn((_chid, { manualAvatarKey } = {}) => {
             const avatar = manualAvatarKey || state.characters[state.this_chid]?.avatar || 'Seraphina.png';
