@@ -114,7 +114,7 @@ export function createListSearch({
             suspended.reopen = true;
             return;
         }
-        if (!field.hidden && field.dataset.state !== 'closing') {
+        if (!field.hidden) {
             if (focus) focusField(typing);
             return;
         }
