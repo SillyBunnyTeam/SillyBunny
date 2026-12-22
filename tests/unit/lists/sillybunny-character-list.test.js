@@ -824,6 +824,35 @@ describe('shared Characters/Groups list', () => {
         expect(clicked).toHaveBeenCalledTimes(1);
     });
 
+    test('More leaves out the extension buttons that their extension hides, and keeps a disabled one disabled', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        slot.innerHTML = '<button title="Shown"><i class="fa-solid fa-star"></i></button>'
+            + '<button title="Off" disabled><i class="fa-solid fa-ban"></i></button>'
+            + '<button title="Hidden" hidden><i class="fa-solid fa-eye-slash"></i></button>'
+            + '<button title="Hidden By Style" style="display: none"><i class="fa-solid fa-eye-slash"></i></button>';
+        await mount();
+        resize([{ target: document.querySelector('.sb-list-header'), contentRect: { width: 20 } }]);
+        expect(slot.hidden).toBe(true);
+        button('more').click();
+        expect(menu.sections[0].items.map(item => [item.label, Boolean(item.disabled)])).toEqual([['Shown', false], ['Off', true]]);
+    });
+
+    test('hidden extension buttons reserve no room, so the slot stays when its shown buttons fit', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        slot.innerHTML = '<button title="Shown"></button><button title="Hidden" hidden></button><button title="Hidden By Style" style="display: none"></button>';
+        const [shown, hidden, hiddenByStyle] = slot.children;
+        await mount();
+        const header = document.querySelector('.sb-list-header');
+        const size = (target, width) => ({ target, contentRect: { width } });
+        // The titles, the buttons, the split button and one 44px extension button need 384px with the 4px gaps.
+        resize([
+            size(header, 384), size(header.querySelector('.sb-list-header__titles'), 96),
+            size(button('search'), 44), size(button('new'), 44), size(button('more'), 44), size(button('sort').parentElement, 88),
+            size(slot, 44), size(shown, 44), size(hidden, 0), size(hiddenByStyle, 0),
+        ]);
+        expect(slot.hidden).toBe(false);
+    });
+
     test('late extension buttons retain their intrinsic width when the slot flex-shrinks', async () => {
         const observe = jest.spyOn(globalThis.ResizeObserver.prototype, 'observe');
         const unobserve = jest.spyOn(globalThis.ResizeObserver.prototype, 'unobserve');

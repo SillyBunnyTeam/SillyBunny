@@ -524,6 +524,14 @@ function extensionIcon(control) {
     return classes.some(name => ICON_STYLE_CLASSES.has(name)) ? classes.join(' ') : ['fa-solid', ...classes].join(' ');
 }
 
+/**
+ * Whether an extension shows its button: the `hidden` attribute and an inline `display: none` (jQuery's `.hide()`) hide it. A class
+ * that hides it is not seen, because the header fit reads no computed style while it handles a resize.
+ */
+function extensionShown(control) {
+    return !control.hidden && control.style.display !== 'none';
+}
+
 function clickTransport(selector) {
     document.querySelector(selector)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 }
@@ -1302,11 +1310,12 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         const filter = selector => document.querySelector(`#rm_characters_block ${selector}`);
         const sections = [];
         if (overflowed.has('extensions')) {
-            const items = [...extensionItems].map(control => {
+            const items = [...extensionItems].filter(extensionShown).map(control => {
                 const label = control.getAttribute('aria-label') || control.getAttribute('title') || control.textContent.trim();
+                const disabled = control.disabled || control.getAttribute('aria-disabled') === 'true';
                 return label
-                    ? makeMenuItem(label, 'puzzle-piece', () => control.click(), { icon: extensionIcon(control) })
-                    : makeMenuItem(t`Extension`, 'puzzle-piece', () => control.click());
+                    ? makeMenuItem(label, 'puzzle-piece', () => control.click(), { icon: extensionIcon(control), disabled })
+                    : makeMenuItem(t`Extension`, 'puzzle-piece', () => control.click(), { disabled });
             });
             if (items.length) sections.push({ items });
         }
@@ -1601,8 +1610,9 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         if (item !== extensionSlot) return allocatedWidth;
         // A slot can be measured before its controls; reserve each target floor until its natural width is known.
         const targetFloor = globalThis.matchMedia?.('(pointer: coarse)').matches ? 44 : 32;
-        const intrinsicWidth = [...extensionItems].reduce((sum, child) => sum + Math.max(targetFloor, headerWidths.get(child) ?? 0), 0)
-            + Math.max(0, extensionItems.size - 1) * extensionGap + extensionInsets;
+        const shown = [...extensionItems].filter(extensionShown);
+        const intrinsicWidth = shown.reduce((sum, child) => sum + Math.max(targetFloor, headerWidths.get(child) ?? 0), 0)
+            + Math.max(0, shown.length - 1) * extensionGap + extensionInsets;
         return Math.max(allocatedWidth, intrinsicWidth) + extensionMargin;
     }
 
@@ -1625,7 +1635,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         const element = header.element;
         const children = [...element.children].filter(child => !child.matches('.sb-list-header__spacer'));
         let required = children.reduce((sum, child) => sum + headerItemWidth(child), 0) + headerGap * children.length;
-        const candidates = children.filter(child => child.hasAttribute('data-overflow-priority') && (child !== extensionSlot || extensionItems.size > 0))
+        const candidates = children.filter(child => child.hasAttribute('data-overflow-priority') && (child !== extensionSlot || [...extensionItems].some(extensionShown)))
             .sort((first, second) => Number(first.dataset.overflowPriority) - Number(second.dataset.overflowPriority));
         const wanted = [];
         for (const button of candidates) {
