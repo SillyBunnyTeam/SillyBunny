@@ -43,23 +43,26 @@ describe('SillyBunny reasoning token display', () => {
         expect(count.lastElementChild.getAttribute('aria-hidden')).toBe('true');
     });
 
-    test('uses the active swipe count and changes it when the swipe changes', () => {
+    test('reads the shown swipe from the message, which a swipe refills from that swipe', () => {
         const messageElement = mountMessage({ hasContent: true });
+        const visible = () => messageElement.querySelector('.mesAvatarWrapper > .sb-reasoning-token-count .sb-reasoning-token-count__visible').textContent;
+        // A chat saved before edits wrote both copies keeps an older count in swipe_info for the shown swipe.
         const message = {
             swipe_id: 1,
-            extra: { reasoning_tokens: 500 },
+            extra: { reasoning_tokens: 12345 },
             swipe_info: [
                 { extra: { reasoning_tokens: 500 } },
-                { extra: { reasoning_tokens: 12345 } },
+                { extra: { reasoning_tokens: 9000 } },
             ],
         };
 
         updateReasoningTokenDisplay(messageElement, message);
-        expect(messageElement.querySelector('.mesAvatarWrapper > .sb-reasoning-token-count .sb-reasoning-token-count__visible').textContent).toBe('12345t');
+        expect(visible()).toBe('12345t');
 
         message.swipe_id = 0;
+        message.extra = { ...message.swipe_info[0].extra };
         updateReasoningTokenDisplay(messageElement, message);
-        expect(messageElement.querySelector('.mesAvatarWrapper > .sb-reasoning-token-count .sb-reasoning-token-count__visible').textContent).toBe('500t');
+        expect(visible()).toBe('500t');
     });
 
     test('updates the centred metadata count during streaming', () => {

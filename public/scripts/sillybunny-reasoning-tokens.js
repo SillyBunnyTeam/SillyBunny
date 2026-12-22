@@ -25,22 +25,12 @@ function updateCount(element, count) {
     }
 }
 
-function getPersistedReasoningCount(message) {
-    const swipe = typeof message?.swipe_id === 'number' && Array.isArray(message?.swipe_info)
-        ? message.swipe_info[message.swipe_id]
-        : null;
-    if (swipe?.extra && Object.hasOwn(swipe.extra, 'reasoning_tokens')) {
-        return swipe.extra.reasoning_tokens;
-    }
-    return message?.extra?.reasoning_tokens;
-}
-
 export function updateReasoningTokenDisplay(messageElement, message, liveCount = 0) {
     if (!(messageElement instanceof HTMLElement)) {
         return;
     }
 
-    const count = Math.max(positiveCount(getPersistedReasoningCount(message)), positiveCount(liveCount));
+    const count = Math.max(positiveCount(message?.extra?.reasoning_tokens), positiveCount(liveCount));
     let metadata = messageElement.querySelector('.mesAvatarWrapper > .sb-reasoning-token-count');
     if (count <= 0) {
         metadata?.remove();
