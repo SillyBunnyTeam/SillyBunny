@@ -238,7 +238,7 @@ class ConnectionManagerSpinner {
 /**
  * Waits for a profile command, or rejects as soon as a newer apply aborts this one.
  * SillyBunny: the selection queue runs one apply at a time, so a superseded apply that kept waiting on a command that
- * never settles would hold every later switch. The abandoned command keeps running, as it did before the queue.
+ * never settles would hold every later switch. The abandoned command keeps running.
  * @template T
  * @param {T|Promise<T>} promise Command result; /proxy, /service-tier and /model can return a plain value
  * @param {AbortSignal} signal Abort signal of the apply
@@ -1927,7 +1927,7 @@ export async function init() {
     /**
      * Applies a profile through the selection queue, or none for an empty id.
      * @param {string} profileId Profile to apply
-     * @param {{ reload?: boolean, kept?: any }} [reloadOf] A Reload, with the unsaved values it read before it was queued
+     * @param {{ reload?: boolean, kept?: any }} [options] A Reload, with the unsaved values it read before it was queued
      * @returns {Promise<boolean>} Whether this selection settled; false when a newer one or an out-of-band selection change won
      */
     function selectProfile(profileId, { reload = false, kept = null } = {}) {
