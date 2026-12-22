@@ -294,6 +294,19 @@ test.describe('a connection profile switch', () => {
         expect(mixed(log)).toEqual([]);
         expect(statusChecks(log).at(-1)).toMatchObject({ url: URL_B, key: 'kb' });
     });
+
+    test('drops a key that was typed for the old server and not saved', async ({ page }) => {
+        const keyName = 'api_key_custom';
+        const { log } = await setup(page, { keyName, backend: 'openai', settings: settings => plainCustom(settings) });
+        await page.evaluate(() => window.$('#api_key_custom').val('typed for server A').trigger('input'));
+
+        await choose(page, 'pb');
+        await expectConnectedTo(page, keyName, { customUrl: URL_B, selectedProfile: 'pb' });
+
+        expect(log.filter(entry => entry.what === 'write')).toEqual([]);
+        expect(mixed(log)).toEqual([]);
+        await expect(page.locator('#api_key_custom')).toHaveValue('');
+    });
 });
 
 test.describe('a rolled-back connection profile', () => {
