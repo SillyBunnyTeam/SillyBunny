@@ -40,20 +40,21 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
 
 // The default adapters read the library through script.js and the personas through power-user.js.
 const libraryCharacters = [{ name: 'Alice', avatar: 'alice.png' }, { name: 'Nobody', avatar: 'none' }];
+let listState;
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: libraryCharacters,
     name1: 'Alex',
     getCharacterRowData: character => ({ name: character.name, auxFieldValue: 'v2', creatorNotes: '{{char}} meets {{user}}' }),
-    getGroupRowData: group => ({ memberNamesText: group.names }),
+    getGroupRowData: group => listState.resolveGroupRowData(group, libraryCharacters),
     default_avatar: '/img/ai4.png',
     getMobileThumbnailUrl: (type, file) => `/small/${type}/${file}`,
     getThumbnailUrlForViewport: (type, file) => `/viewport/${type}/${file}`,
 }));
-await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({ groups: [{ id: 'crew', name: 'Crew', names: 'Alice, Bob' }] }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-list-state.js', () => ({
-    buildGroupMemberIndex: characters => ({ findMember: token => characters.find(character => character.avatar === token || character.name === token), findByAvatar: avatar => characters.find(character => character.avatar === avatar) }),
-    resolveGroupRowData: group => ({ memberNamesText: group.names ?? '' }),
-}));
+await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({ groups: [{ id: 'crew', name: 'Crew', members: ['alice.png', 'none'] }] }));
+// Only the imports of the group projection are mocked: a member index that a mock builds finds members in any list.
+await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js', () => ({ accountStorage: { getItem: () => null, setItem: () => {} } }));
+await jest.unstable_mockModule('../../../public/scripts/filters.js', () => ({ FILTER_TYPES: {} }));
+listState = await import('../../../public/scripts/sillybunny-character-list-state.js');
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: {
     personas: { 'a.png': 'Ikari', 'b.png': 'Ikari', 'c.png': 'Ikari', 'd.png': 'Ikari' },
     persona_descriptions: {
@@ -283,9 +284,21 @@ describe('Folder Manager persona scope', () => {
         expect(manager.root.querySelector('.sb-folder-manager__members').textContent).toContain('Captain');
     });
 
-    test.each([['characters', 'v2 · Alice meets Alex'], ['groups', 'Alice, Bob']])('the %s adapter uses the library row projection', async (scope, expected) => {
+    test.each([['characters', 'v2 · Alice meets Alex'], ['groups', 'Alice, Nobody']])('the %s adapter uses the library row projection', async (scope, expected) => {
         const source = await loadDefaultAdapter(scope);
         expect(source.getSubtitle(source.getItems()[0])).toBe(expected);
+    });
+
+    test('a group in a folder and in the Add picker shows the names of its characters', async () => {
+        const folder = folders.createFolder('groups', 'Crews');
+        folders.setFolder('groups', ['crew'], folder.id);
+        mount('groups', await loadDefaultAdapter('groups'));
+        manager.root.querySelector('.sb-folder-manager__folder-row').click();
+        const row = manager.root.querySelector('.sb-folder-manager__member-row');
+        expect(row.querySelector('.ds-entity-row__subtitle')?.textContent).toBe('Alice, Nobody');
+        expect(row.getAttribute('aria-description')).toBe('Alice, Nobody');
+        manager.root.querySelector('.sb-folder-manager__add-member').click();
+        expect(pickerOptions.items.map(item => [item.value, item.subtitle])).toEqual([['crew', 'In this folder · Alice, Nobody']]);
     });
 
     test('lists personas under their folder, adds and removes members, and counts personas', () => {
