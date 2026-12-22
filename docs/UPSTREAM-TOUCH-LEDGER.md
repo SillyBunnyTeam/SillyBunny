@@ -4064,9 +4064,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `lazyRouter()` (also exported as `createLazyRouter`) in `src/server-startup.js`; deferred `simple-git` and `command-exists` imports in `updatePlugins()` in `src/plugin-loader.js`. |
 | Adapter shape | `server-startup.js`: 21 optional routers (`novelai`, `chat-archive`, `stable-diffusion`, `horde`, `vectors`, `translate`, `classify`, `caption`, `search`, `openrouter`, `nanogpt`, `backends/kobold`, `backends/text-completions`, `speech`, `azure`, `minimax`, `data-maid`, `volcengine`, three `sillybunny-*`) mount through `lazyRouter(() => import(...))`; it caches the module and passes a synchronous throw or a load failure to `next(error)`. Core routers keep static imports; mount paths are unchanged. `plugin-loader.js`: three reserved names inlined; `simple-git` and `command-exists` imported inside `updatePlugins()`. `loadPlugins()` stays static in `src/server-main.js`. `initPlugin()` records the plugin folder with `realpathSyncWithFallback()`, as the plugin manager does. |
 | Protecting tests | `tests/unit/server/lazy-router-deferred-loading.test.js` (`createLazyRouter` defers loading; answers through `next(error)`); `tests/unit/extensions/plugin-loader.test.js`; `tests/unit/conversation/conversation-mode-scoped-profile.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-22: `plugin-loader`, `android-app-git-environment` and `lazy-router-deferred-loading` unit tests after the plugin update lost its private request filter checks, which never ran. |
 | Rollback path | Restore static imports of the 21 routers in `src/server-startup.js` and top-level `simple-git` and `command-exists` imports in `src/plugin-loader.js`, and `fs.realpathSync()` in `initPlugin()` (which drops the EISDIR fallback). Mount paths and plugin contracts stay the same. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server runtime integrator. |
 
 ### `src/endpoints/groups.js`, `src/endpoints/sprites.js`, and `src/endpoints/assets.js` - bounded file-stamp read caches
