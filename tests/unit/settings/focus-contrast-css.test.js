@@ -306,13 +306,16 @@ describe('the outer ring on solid fills and pictures', () => {
 });
 
 describe('the ring of an overlaid control on a picture', () => {
-    test('the enlarged avatar\'s Close draws the Conversation toolbar\'s OSD ring on its own fill, not a theme ring outside it', () => {
-        const osdFocusColour = read('public', 'css', 'sillybunny-conversation.css').match(/--sb-osd-focus-color:\s*([^;]+);/)[1];
-        const close = declarationsOf(themeCss, '.zoomed_avatar > .panelControlBar .dragClose:focus-visible');
-        expect(close).toContain(`box-shadow: inset 0 0 0 2px ${osdFocusColour};`);
-        expect(close).toContain('outline: 2px solid transparent;');
-        expect(close).not.toContain('--sb-focus-ring-color');
-        expect(declarationsOf(themeCss, '.zoomed_avatar > .panelControlBar .dragClose')).toContain('background: var(--sb-osd-bg);');
+    test('the enlarged avatar\'s Close declares the OSD ring of the Conversation toolbar and draws it on its own fill', () => {
+        const conversation = read('public', 'css', 'sillybunny-conversation.css');
+        const close = declarationsOf(themeCss, '.zoomed_avatar > .panelControlBar .dragClose');
+        for (const token of ['--sb-osd-focus-color', '--sb-osd-focus-ring']) {
+            const [toolbarDeclaration] = conversation.match(new RegExp(`${token}: [^;]+;`)) ?? [];
+            expect(toolbarDeclaration).toBeDefined();
+            expect(close).toContain(toolbarDeclaration);
+        }
+        expect(close).toContain('background: var(--sb-osd-bg);');
+        expect(declarationsOf(themeCss, '.zoomed_avatar > .panelControlBar .dragClose:focus-visible')).toBe('opacity: 1; outline: none; box-shadow: var(--sb-osd-focus-ring);');
     });
 });
 

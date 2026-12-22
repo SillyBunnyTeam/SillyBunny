@@ -48,7 +48,7 @@
 
 - **Rule:** `--sb-focus-ring-inset` is resolved at `:root`. Setting `--sb-focus-ring-color` on a component does not change it. Write the component's own `box-shadow` ring, as the toolbar does with `--sb-osd-focus-ring`.
 - **Why:** The ring keeps the theme colour and does not show on the OSD fill.
-- **Guard:** none: no test reads the toolbar's ring.
+- **Guard:** partial: `tests/unit/settings/focus-contrast-css.test.js` (the enlarged avatar's Close declares the toolbar's ring); no test reads the toolbar's own focus rule.
 
 ## A row takes its metrics from tokens
 
