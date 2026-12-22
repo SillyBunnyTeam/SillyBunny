@@ -2,7 +2,6 @@ import { t } from '../../i18n.js';
 import { openActionMenu } from '../../sillybunny-action-menu.js';
 import { bindListFocus } from '../list-focus.js';
 import { createListSearch } from '../list-search.js';
-import { watchHeaderButton } from '../list-header.js';
 import { createSelectionMode } from '../selection-mode.js';
 import { createStatusPage } from '../status-page.js';
 
@@ -162,7 +161,6 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     headerEnd.append(bulkToggle);
     bulkToggle.classList.remove('menu_button', 'menu_button_icon', 'margin0');
     bulkToggle.classList.add('sb-dialog__icon-button', 'sb-header-icon-button');
-    const stopFit = watchHeaderButton(header, sortButton, [headerStart, bulkToggle, closeButton].filter(Boolean), 84);
     bulkToggle.title = t`Bulk Edit`;
     bulkToggle.setAttribute('aria-label', t`Bulk Edit`);
     bulkToggle.setAttribute('role', 'button');
@@ -288,7 +286,6 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
             searchToggle.removeEventListener('click', toggleSearch);
             searchToggle.remove();
             sortSelect.removeEventListener('change', syncSort);
-            stopFit();
             sortButton.remove();
             searchField.remove();
             status.remove();
