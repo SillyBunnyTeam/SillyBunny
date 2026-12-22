@@ -25,16 +25,6 @@ function updateCount(element, count) {
     }
 }
 
-function hasVisibleReasoning(messageElement, details) {
-    if (!details || messageElement.dataset.reasoningState === 'hidden') {
-        const chat = messageElement.closest('#chat');
-        return details?.dataset.hasContent === 'true' && chat?.dataset.showHiddenReasoning === 'true';
-    }
-
-    return details.dataset.hasContent === 'true'
-        || messageElement.dataset.reasoningState === 'thinking';
-}
-
 function getPersistedReasoningCount(message) {
     const swipe = typeof message?.swipe_id === 'number' && Array.isArray(message?.swipe_info)
         ? message.swipe_info[message.swipe_id]
@@ -51,26 +41,7 @@ export function updateReasoningTokenDisplay(messageElement, message, liveCount =
     }
 
     const count = Math.max(positiveCount(getPersistedReasoningCount(message)), positiveCount(liveCount));
-    const details = messageElement.querySelector('.mes_reasoning_details');
-    const header = details?.querySelector('.mes_reasoning_header');
-    const arrow = header?.querySelector('.mes_reasoning_arrow');
-    const showInHeader = count > 0 && hasVisibleReasoning(messageElement, details) && header && arrow;
     let metadata = messageElement.querySelector('.mesAvatarWrapper > .sb-reasoning-token-count');
-    let headerCount = header?.querySelector('.sb-reasoning-header-count');
-
-    if (showInHeader) {
-        if (!headerCount) {
-            headerCount = makeCountElement(count);
-            headerCount.classList.add('sb-reasoning-header-count');
-            arrow.before(headerCount);
-        } else {
-            updateCount(headerCount, count);
-        }
-        metadata?.remove();
-        return;
-    }
-
-    headerCount?.remove();
     if (count <= 0) {
         metadata?.remove();
         return;

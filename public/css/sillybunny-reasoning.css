@@ -21,16 +21,6 @@
     line-height: 1;
 }
 
-#chat .mes .mes_reasoning_header .sb-reasoning-header-count {
-    flex: 0 0 auto;
-    margin-inline-start: 9px;
-    color: var(--sb-muted-fg);
-    font-size: var(--sb-type-caption);
-    font-variant-numeric: tabular-nums;
-    line-height: inherit;
-    white-space: nowrap;
-}
-
 #chat .mes .mes_reasoning_details .mes_reasoning_arrow {
     color: var(--sb-muted-fg);
     margin-inline-start: 3px;

@@ -42,7 +42,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Roleplay message reasoning token count and agent-change button. |
 | Divergence reason | The message renderer is upstream-owned, so it delegates this SillyBunny display to its module; SillyBunny replaces the decorative v1.x token pill and the undersized agent-change button with the chat shell's flat styling. |
 | Target seam | `public/scripts/sillybunny-reasoning-tokens.js` (`updateReasoningTokenDisplay`); `public/css/sillybunny-reasoning.css`. |
-| Adapter shape | `script.js` delegates count placement and updates to the SillyBunny module after reasoning UI updates. The old pill is removed from `style.css`; the dedicated stylesheet owns the header count, metadata fallback, agent-change button and reasoning chevron states. |
+| Adapter shape | `script.js` delegates count updates to the SillyBunny module after reasoning UI updates. The old pill is removed from `style.css`; the dedicated stylesheet owns the metadata count, agent-change button and reasoning chevron states. |
 | Protecting tests | `tests/unit/chat/sillybunny-reasoning-tokens.test.js` (placement, fallback, accessible name, swipe and stream updates); `tests/e2e/extensions/in-chat-agents-windows.e2e.js` (agent-change button opens its window). |
 | Validation | 2026-12-21: full unit suite (1,290 passed), root and tests lint, budgets, cache keys, design rules, and related e2e (25 passed, 4 skipped). |
 | Rollback path | Remove the marked delegation in `script.js`, restore the two badge rules from upstream history and remove the stylesheet link, the SillyBunny module, its tests and this ledger entry. |
