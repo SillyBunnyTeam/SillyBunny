@@ -244,7 +244,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         if (!bar.clientWidth || !unit) return;
         const px = (node, ...sides) => sides.reduce((sum, side) => sum + (parseFloat(getComputedStyle(node)[side]) || 0), 0);
         const gap = px(bar, 'columnGap');
-        const buttons = (listActionsButton.hidden ? 1 : 5) + Number(Boolean(presetsButton));
+        const buttons = [presetsButton, searchButton, addPromptButton, sortButton, listActionsButton].filter(control => control && !control.hidden).length;
         const shown = stateBadges.filter(badgeNode => !badgeNode.hidden);
         const badgesWidth = shown.reduce((sum, badgeNode) => sum + badgeNode.offsetWidth + gap, 0);
         const baseRequired = px(bar, 'paddingLeft', 'paddingRight') + px(headerTitle.parentElement.parentElement, 'paddingLeft', 'paddingRight')

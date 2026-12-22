@@ -103,6 +103,7 @@ await import('../../../public/lib/jquery-3.5.1.min.js');
 let recoveryActions;
 let pagehideListeners;
 let documentListeners;
+let resizeObservers;
 const flush = () => jest.advanceTimersByTimeAsync(0);
 
 function record(identifier, name, overrides = {}) {
@@ -126,6 +127,13 @@ async function openPrompt(column, identifier) {
     await flush();
     await flush();
     return column.querySelector('.sb-prompt-detail');
+}
+
+function resizePromptHeader(column, width) {
+    const header = column.querySelector('.sb-prompt-list-header');
+    Object.defineProperty(header, 'clientWidth', { configurable: true, value: width });
+    Object.defineProperty(header.querySelector('button[aria-label="Search Prompts"]'), 'offsetWidth', { configurable: true, value: 20 });
+    for (const observer of resizeObservers) observer.callback([{ target: header, contentRect: { width } }]);
 }
 
 function typeContent(column, value) {
@@ -164,7 +172,16 @@ beforeEach(() => {
     recoveryActions = new Map();
     global.structuredClone ??= value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
     window.matchMedia = jest.fn(() => ({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() }));
-    window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+    resizeObservers = [];
+    window.ResizeObserver = class {
+        constructor(callback) {
+            this.callback = callback;
+            resizeObservers.push(this);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    };
     window.CSS = { escape: value => String(value).replace(/["\\]/g, '\\$&') };
     window.SillyBunnyAssets = { loadStylesheetAsync: async () => {} };
     HTMLElement.prototype.scrollTo ??= () => {};
@@ -630,6 +647,14 @@ describe('Prompt list sort', () => {
         const sort = sortButton(column);
         expect([sort.title, sort.getAttribute('aria-label'), sort.getAttribute('aria-haspopup'), sort.getAttribute('aria-pressed')]).toEqual(['Sort', 'Sort', 'menu', 'false']);
         expect(column.querySelector('button[aria-label="Search Prompts"]').getAttribute('aria-pressed')).toBe('false');
+    });
+
+    test('keeps all five header buttons when their measured widths fit', async () => {
+        const column = await mountEditor({ openPresets: jest.fn() });
+        resizePromptHeader(column, 130);
+        await jest.advanceTimersByTimeAsync(20);
+        expect(column.querySelector('button[aria-label="Presets"]').hidden).toBe(false);
+        expect(column.querySelector('.sb-prompt-sort-button').hidden).toBe(false);
     });
 
     test('opens a Sort By section of radio items with the prompt order checked first', async () => {
