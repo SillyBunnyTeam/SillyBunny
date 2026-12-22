@@ -515,15 +515,22 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
             views.forEach((view, index) => { if (open[index]) view.setOpen(true, { animate: false }); });
             list.prepend(...views.map(view => view.row));
         };
-        /** The part of an item that has the focus: its toggle, or the field of the row that holds the focused control. */
+        /**
+         * The part of an item that has the focus: its toggle, or the row that holds the focused control and the place of that
+         * control in the row. A radio stands for its group, which takes the focus on its checked radio.
+         */
         const focusedPart = view => {
             const active = document.activeElement;
             if (!(active instanceof HTMLElement) || !view.row.contains(active)) return null;
-            return active === view.toggle ? 'toggle' : active.closest('[data-sb-editor-field]')?.dataset.sbEditorField ?? null;
+            if (active === view.toggle) return { field: 'toggle' };
+            const host = active.closest('[data-sb-editor-field]');
+            if (!(host instanceof HTMLElement)) return null;
+            return { field: host.dataset.sbEditorField, control: active.matches('input[type="radio"]') ? -1 : [...host.querySelectorAll('input, button')].indexOf(active) };
         };
-        const focusPart = (view, part) => {
-            const host = part === 'toggle' ? null : view.row.querySelector(`[data-sb-editor-field="${part}"]`);
-            const target = part === 'toggle' ? view.toggle : host?.matches('button') ? host : host?.querySelector('input:checked, input, button');
+        const focusPart = (view, { field, control }) => {
+            const host = field === 'toggle' ? null : view.row.querySelector(`[data-sb-editor-field="${field}"]`);
+            const inRow = () => host?.querySelectorAll('input, button')[control] ?? host?.querySelector('input:checked, input, button');
+            const target = field === 'toggle' ? view.toggle : host?.matches('button') ? host : inRow();
             target?.focus({ preventScroll: true });
         };
         const add = createButtonRow({

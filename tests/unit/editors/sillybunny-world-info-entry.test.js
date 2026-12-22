@@ -1009,6 +1009,20 @@ describe('the names of character filter items', () => {
         expect(harness.data.entries[0].characterFilter).toEqual([{ type: 'character', name: 'bob-card', state: 'oneOf' }]);
     });
 
+    test('a save that rebuilds the items gives the focus back to the list button that had it', async () => {
+        const harness = mountFilter([{ type: 'tag', name: 'tag-1', state: 'oneOf' }, { type: 'tag', name: 'tag-2', state: 'oneOf' }]);
+        const [first, second] = filterItems(harness.host);
+        for (const item of [first, second]) item.querySelector('.ds-row-expander__toggle').click();
+        const { name } = filterControls(first);
+        name.value = '';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        choose(second).focus();
+        await harness.controller.save();
+        const [kept] = filterItems(harness.host);
+        expect(filterControls(kept).name.value).toBe('Dark Fantasy');
+        expect(document.activeElement).toBe(choose(kept));
+    });
+
     test('an item type from a newer version has no list, and its name stays as stored', () => {
         const harness = mountFilter([{ type: 'future-type', name: 'kept', state: 'oneOf' }]);
         const [item] = filterItems(harness.host);
