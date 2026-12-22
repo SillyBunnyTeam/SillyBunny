@@ -373,7 +373,7 @@ const wireRows = new WeakMap();
 function addWireRow(card, wire) {
     const slider = card.querySelector(':scope > .ds-row-slider');
     const range = slider?.querySelector('input[type="range"][id]');
-    if (!slider || !range || card.querySelector(':scope > .sb-sampling-wire')) return;
+    if (!slider || !range || wireRows.has(card)) return;
 
     const view = wire.read();
     const toggle = createToggleRow({
