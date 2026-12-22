@@ -102,6 +102,11 @@ async function shot(page, name) {
     await page.screenshot({ path: `${SHOT_DIRECTORY}/${name}.png` });
 }
 
+async function shotForTextSize(page, style, viewport, size, state) {
+    if (!['echo', 'ripple'].includes(style)) return;
+    await shot(page, `${style}-${viewport.name}-${size}-${state}`);
+}
+
 for (const viewport of VIEWPORTS) {
     test.describe(`the sprite slot at ${viewport.title}`, () => {
         test.use(viewport.options);
@@ -166,6 +171,60 @@ test.describe('a changed expression', () => {
         await setExpression(page, 'anger');
         await expect.poll(() => characterMarks(page)).toEqual(['neutral', 'neutral']);
     });
+});
+
+test.describe('message text size in the Moonlit chat styles', () => {
+    for (const viewport of VIEWPORTS) {
+        test.describe(`at ${viewport.title}`, () => {
+            test.use(viewport.options);
+
+            test('follows the user text size and preserves a custom message size', async ({ page }) => {
+                await openChat(page, { chatDisplay: STYLES[0].value });
+                let customCss = await page.addStyleTag({ content: ':root { --messageTextFontSize: 15px; }' });
+
+                const messageText = page.locator('#chat .mes_text p').first();
+                const readFontSize = () => messageText.evaluate(element => getComputedStyle(element).fontSize);
+                const readLineHeight = () => messageText.evaluate(element => getComputedStyle(element).lineHeight);
+                for (const [style, bodyClass] of [
+                    ['echo', 'echostyle'],
+                    ['whisper', 'whisperstyle'],
+                    ['hush', 'hushstyle'],
+                    ['ripple', 'ripplestyle'],
+                    ['tide', 'tidestyle'],
+                ]) {
+                    await page.evaluate(className => {
+                        document.body.classList.remove('echostyle', 'whisperstyle', 'hushstyle', 'ripplestyle', 'tidestyle');
+                        document.body.classList.add(className);
+                    }, bodyClass);
+
+                    const lineHeights = [];
+                    for (const [scale, size] of [['0.5', '7.5px'], ['1.5', '22.5px']]) {
+                        await page.evaluate(fontScale => {
+                            const control = document.querySelector('#font_scale');
+                            control.value = fontScale;
+                            control.dispatchEvent(new Event('input', { bubbles: true }));
+                            control.dispatchEvent(new Event('mouseup', { bubbles: true }));
+                        }, scale);
+                        await expect.poll(readFontSize).toBe('15px');
+                        await shotForTextSize(page, style, viewport, size, 'before');
+
+                        await customCss.evaluate(style => style.remove());
+                        await expect.poll(readFontSize).toBe(size);
+                        customCss = await page.addStyleTag({ content: ':root { --messageTextFontSize: 15px; }' });
+                        const lineHeight = await readLineHeight();
+                        lineHeights.push(lineHeight);
+                        await shotForTextSize(page, style, viewport, size, 'after');
+                    }
+
+                    expect(lineHeights[0]).not.toBe(lineHeights[1]);
+                    await page.evaluate(() => document.documentElement.style.setProperty('--messageTextFontSize', '19px'));
+                    await expect.poll(readFontSize).toBe('19px');
+                    await expect.poll(readLineHeight).toBe(lineHeights[1]);
+                    await page.evaluate(() => document.documentElement.style.removeProperty('--messageTextFontSize'));
+                }
+            });
+        });
+    }
 });
 
 test.describe('a message that enters the chat without a render event', () => {
