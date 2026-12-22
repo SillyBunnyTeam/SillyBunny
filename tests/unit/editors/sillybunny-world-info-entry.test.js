@@ -881,6 +881,37 @@ describe('external changes and character filters', () => {
         expect(harness.data.entries[0].characterFilter).toEqual([filter[0], filter[2]]);
     });
 
+    test('a save keeps an open filter item open, and the focus in its Name', async () => {
+        const harness = mount({ data: { entries: { 0: entry({ characterFilter: [{ type: 'character', name: 'Alice', state: 'oneOf' }] }) } } });
+        const [item] = filterItems(harness.host);
+        item.querySelector('.ds-row-expander__toggle').click();
+        const { name } = filterControls(item);
+        name.focus();
+        name.value = 'Alicia';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        await harness.controller.save();
+        expect(harness.data.entries[0].characterFilter).toEqual([{ type: 'character', name: 'Alicia', state: 'oneOf' }]);
+        expect(filterItems(harness.host)[0]).toBe(item);
+        expect(item.querySelector('.ds-row-expander__toggle').getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement).toBe(name);
+    });
+
+    test('a save that drops an emptied item keeps the other items open, and moves the focus from it to Add Filter Item', async () => {
+        const filter = [{ type: 'character', name: 'Alice', state: 'oneOf' }, { type: 'tag', name: 'tag-1', state: 'required' }];
+        const harness = mount({ data: { entries: { 0: entry({ characterFilter: structuredClone(filter) }) } } });
+        for (const item of filterItems(harness.host)) item.querySelector('.ds-row-expander__toggle').click();
+        const { name } = filterControls(filterItems(harness.host)[1]);
+        name.focus();
+        name.value = '';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        await harness.controller.save();
+        expect(harness.data.entries[0].characterFilter).toEqual([filter[0]]);
+        const items = filterItems(harness.host);
+        expect(items).toHaveLength(1);
+        expect(items[0].querySelector('.ds-row-expander__toggle').getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement).toBe(row(harness.host, 'character-filter-add'));
+    });
+
     test('an unknown item type shows as its stored value and survives edits, and an unknown state reads as One Of', async () => {
         const filter = [{ type: 'future-type', name: 'kept', state: 'future-state', extra: 1 }];
         const harness = mount({ data: { entries: { 0: entry({ characterFilter: filter }) } } });

@@ -467,6 +467,17 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
             views.forEach((view, index) => { if (open[index]) view.setOpen(true, { animate: false }); });
             list.prepend(...views.map(view => view.row));
         };
+        /** The part of an item that has the focus: its toggle, or the field of the row that holds the focused control. */
+        const focusedPart = view => {
+            const active = document.activeElement;
+            if (!(active instanceof HTMLElement) || !view.row.contains(active)) return null;
+            return active === view.toggle ? 'toggle' : active.closest('[data-sb-editor-field]')?.dataset.sbEditorField ?? null;
+        };
+        const focusPart = (view, part) => {
+            const host = part === 'toggle' ? null : view.row.querySelector(`[data-sb-editor-field="${part}"]`);
+            const target = part === 'toggle' ? view.toggle : host?.matches('button') ? host : host?.querySelector('input:checked, input, button');
+            target?.focus({ preventScroll: true });
+        };
         const add = createButtonRow({
             label: t`Add Filter Item`, icon: 'plus', field: 'character-filter-add',
             onActivate: () => {
@@ -484,8 +495,30 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         return {
             ...row,
             setValue(value) {
+                // A save or Cancel sets the stored items again. Rows whose items did not change stay as they are, with their
+                // open state and the focus; a rebuild opens again each item that stays and was open, and gives the focus back.
+                // The fields of an item, in a fixed order: the save path can rebuild an item with its keys in another order.
+                const keyOf = item => JSON.stringify(Object.entries(item ?? {}).sort(([first], [second]) => first.localeCompare(second)));
+                const before = filter.items.map(keyOf);
                 filter = value;
-                renderItems([]);
+                const after = filter.items.map(keyOf);
+                if (after.length === before.length && after.every((key, index) => key === before[index])) return;
+                const open = [];
+                let focus = null;
+                views.forEach((view, index) => {
+                    if (view.isOpen()) open.push(before[index]);
+                    const part = focusedPart(view);
+                    if (part) focus = { key: before[index], part };
+                });
+                renderItems(after.map(key => {
+                    const at = open.indexOf(key);
+                    if (at !== -1) open.splice(at, 1);
+                    return at !== -1;
+                }));
+                if (!focus) return;
+                const target = views[after.indexOf(focus.key)];
+                if (target) focusPart(target, focus.part);
+                else add.row.focus({ preventScroll: true });
             },
         };
     }

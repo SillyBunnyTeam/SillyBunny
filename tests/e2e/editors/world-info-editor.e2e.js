@@ -219,9 +219,19 @@ test.describe('World Info editor', () => {
         await expect(items).toHaveCount(1);
         await expect(add).toBeFocused();
 
+        // A save from the Name field leaves the item open and the focus where it was.
+        await name.focus();
         await page.keyboard.press('Control+s');
         await expect(entry.locator('.sb-wi-entry-dirty')).toBeHidden();
         await expect.poll(async () => (await readEntries(page))[0].characterFilter).toEqual([{ type: 'character', name: 'Reisen', state: 'required' }]);
+        await expect(items.first().locator('.ds-row-expander__toggle')).toHaveAttribute('aria-expanded', 'true');
+        await expect(name).toBeFocused();
+
+        // So does a save from the editor's Save button.
+        await items.first().locator('[data-sb-editor-field="character-filter-state"]').getByRole('radio', { name: 'Excluded', exact: true }).click();
+        await entry.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect.poll(async () => (await readEntries(page))[0].characterFilter).toEqual([{ type: 'character', name: 'Reisen', state: 'excluded' }]);
+        await expect(items.first().locator('.ds-row-expander__toggle')).toHaveAttribute('aria-expanded', 'true');
     });
 
     test('guards switching entries and discards on request', async ({ page }) => {
