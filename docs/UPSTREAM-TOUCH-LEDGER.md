@@ -5413,11 +5413,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Appearance Custom CSS enable state and per-theme saved CSS. |
 | Divergence reason | SillyBunny stores CSS per theme but needs upstream's global enable state. The Appearance Window exposes one switch while preserving the hidden `#customCSSEnabled` element for extensions and upstream handlers. |
 | Target seam | `public/scripts/sillybunny-appearance.js` and `public/scripts/power-user.js`. |
-| Adapter shape | Keep `power_user.custom_css_enabled` defaulting to true. The Appearance adapter moves `#customCSSEnabled` into the Window switch row; `applyCustomCSS()` applies saved theme CSS only when enabled and keeps it when disabled. |
-| Protecting tests | `tests/unit/settings/theme-custom-css-import.test.js`; `tests/e2e/dialogs/custom-css-window.e2e.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | Keep `power_user.custom_css_enabled` defaulting to true. The Appearance adapter moves `#customCSSEnabled` into the Window switch row, which stays in the hidden home beside the `#customCSS` row while the Window is closed, so `applyCustomCSS()` keeps it current; `applyCustomCSS()` applies saved theme CSS only when enabled and keeps it when disabled. |
+| Protecting tests | `tests/unit/settings/theme-custom-css-import.test.js`; `tests/e2e/dialogs/custom-css-window.e2e.js` (the switch after `/custom-css` and a theme switch while the Window is closed). |
+| Validation | 2026-12-22: root and tests lint; `custom-css-window`, `toast-surface` and `sillybunny-theme-text-repair` specs at 1440 and 390 width. |
 | Rollback path | Remove the switch row and handler while retaining per-theme CSS; restore the compatibility input to its prior hidden stub location. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
 | Owner | UI and settings integrator. |
 
 ### `public/scripts/extensions/caption/settings.html` - Claude Opus 4.1 ids in the Caption model picker
