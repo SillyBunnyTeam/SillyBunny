@@ -69,6 +69,13 @@
     box-shadow: var(--sb-focus-ring-inset);
 }
 
+@media (forced-colors: active) {
+    #chat .mes .mesAvatarWrapper > .agent-transform-badge:not(:focus-visible) {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     #chat .mes .mes_reasoning_details .mes_reasoning_arrow,
     #chat .mes .mesAvatarWrapper > .agent-transform-badge {
