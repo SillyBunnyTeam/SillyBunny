@@ -762,6 +762,34 @@ describe('shared Characters/Groups list', () => {
         expect([slot.hidden, split.hidden]).toEqual([true, false]);
     });
 
+    test('a zero-width extension measurement folds the slot before the view button at 391px', async () => {
+        const previousMatchMedia = globalThis.matchMedia;
+        globalThis.matchMedia = jest.fn(() => ({ matches: true }));
+        const slot = document.getElementById('rm_buttons_container');
+        const archive = document.createElement('button');
+        archive.title = 'Chat Archive';
+        slot.append(archive);
+        await mount();
+        const header = document.querySelector('.sb-list-header');
+        const split = button('sort').parentElement;
+        resize([
+            { target: header, contentRect: { width: 391 } },
+            { target: header.querySelector('.sb-list-header__titles'), borderBoxSize: [{ inlineSize: 105 }] },
+            ...[...header.querySelectorAll('button')].map(target => ({ target, borderBoxSize: [{ inlineSize: 44 }] })),
+            { target: split, borderBoxSize: [{ inlineSize: 88 }] },
+            { target: slot, borderBoxSize: [{ inlineSize: 0 }] },
+            { target: archive, borderBoxSize: [{ inlineSize: 0 }] },
+        ]);
+        expect(slot.hidden).toBe(true);
+        expect(split.hidden).toBe(false);
+        expect(button('search').hidden).toBe(false);
+        expect(button('new').hidden).toBe(false);
+        resize([{ target: slot, borderBoxSize: [{ inlineSize: 0 }] }, { target: archive, borderBoxSize: [{ inlineSize: 0 }] }]);
+        expect(slot.hidden).toBe(true);
+        expect(split.hidden).toBe(false);
+        globalThis.matchMedia = previousMatchMedia;
+    });
+
     test('late extension buttons retain their intrinsic width when the slot flex-shrinks', async () => {
         const observe = jest.spyOn(globalThis.ResizeObserver.prototype, 'observe');
         const unobserve = jest.spyOn(globalThis.ResizeObserver.prototype, 'unobserve');

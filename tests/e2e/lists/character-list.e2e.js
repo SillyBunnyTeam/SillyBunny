@@ -866,26 +866,56 @@ inEngines(() => {
         await page.keyboard.press('Escape');
     }
 
-    for (const width of [360, 375, 390, 430, 768]) {
-        test(`header controls and Chat Archive fit and View Options stays reachable at ${width}px`, async ({ page }) => {
-            await prepareList(page, { width, height: 844 });
-            const header = list(page).locator('.sb-character-list__header');
-            await expect.poll(() => header.evaluate(element => {
-                const bounds = element.getBoundingClientRect();
-                return [...element.querySelectorAll('button, .menu_button, [role="button"]')]
-                    .filter(control => control.getClientRects().length && getComputedStyle(control).visibility !== 'hidden')
-                    .filter(control => {
-                        const rect = control.getBoundingClientRect();
-                        return rect.left < bounds.left - 0.5 || rect.right > bounds.right + 0.5;
-                    })
-                    .map(control => control.getAttribute('aria-label') || control.title);
-            })).toEqual([]);
-            await expect(header.locator('[data-action-id="view"]')).toBeVisible();
-            await expect(header.locator('.sb-character-list__sort')).toBeVisible();
-            await expectArchiveAction(page);
-            await openHeaderMenu(page, 'sort');
-            await expect(page.getByRole('menuitemradio', { name: 'Z-A', exact: true })).toBeVisible();
-            await expect(list(page).locator('.sb-character-list__search')).toBeHidden();
+    for (const width of [360, 375, 390, 412, 430, 768]) {
+        test.describe(`coarse pointer ${width}px header fit`, { tag: '@no-firefox' }, () => {
+            test.use({ hasTouch: true, isMobile: true, viewport: { width, height: 844 } });
+            test('header controls and Chat Archive fit and View Options stays reachable', async ({ page }) => {
+                await prepareList(page, { width, height: 844 });
+                const header = list(page).locator('.sb-character-list__header');
+                const headerSnapshot = () => header.evaluate(element => [...element.querySelectorAll(':scope > button, :scope > span.sb-split-button, :scope > #rm_buttons_container')]
+                    .filter(control => !control.hidden && control.getClientRects().length)
+                    .map(control => control.id || control.dataset.actionId || control.firstElementChild?.dataset.actionId || control.className));
+                await expect.poll(headerSnapshot).toEqual(await headerSnapshot());
+                const targetSize = await header.evaluate(element => matchMedia('(pointer: coarse)').matches ? 44 : 32);
+                const visibleButtons = header.locator('button:visible');
+                for (const target of await visibleButtons.all()) {
+                    const box = await target.boundingBox();
+                    expect(box.width).toBeGreaterThanOrEqual(targetSize);
+                    expect(box.height).toBeGreaterThanOrEqual(targetSize);
+                }
+                const initialButtons = await headerSnapshot();
+                const frames = await page.evaluate(async () => {
+                    const read = () => {
+                        const root = document.querySelector('.sb-character-list__header');
+                        return [...root.querySelectorAll(':scope > button, :scope > span.sb-split-button, :scope > #rm_buttons_container')]
+                            .filter(control => !control.hidden && control.getClientRects().length)
+                            .map(control => control.id || control.dataset.actionId || control.firstElementChild?.dataset.actionId || control.className);
+                    };
+                    const samples = [];
+                    for (let i = 0; i < 4; i++) {
+                        await new Promise(resolve => requestAnimationFrame(resolve));
+                        samples.push(read());
+                    }
+                    return samples;
+                });
+                expect(frames.every(frame => JSON.stringify(frame) === JSON.stringify(initialButtons))).toBe(true);
+                await expect.poll(() => header.evaluate(element => {
+                    const bounds = element.getBoundingClientRect();
+                    return [...element.querySelectorAll('button, .menu_button, [role="button"]')]
+                        .filter(control => control.getClientRects().length && getComputedStyle(control).visibility !== 'hidden')
+                        .filter(control => {
+                            const rect = control.getBoundingClientRect();
+                            return rect.left < bounds.left - 0.5 || rect.right > bounds.right + 0.5;
+                        })
+                        .map(control => control.getAttribute('aria-label') || control.title);
+                })).toEqual([]);
+                await expect(header.locator('[data-action-id="view"]')).toBeVisible();
+                await expect(header.locator('.sb-character-list__sort')).toBeVisible();
+                await expectArchiveAction(page);
+                await openHeaderMenu(page, 'sort');
+                await expect(page.getByRole('menuitemradio', { name: 'Z-A', exact: true })).toBeVisible();
+                await expect(list(page).locator('.sb-character-list__search')).toBeHidden();
+            });
         });
     }
 
