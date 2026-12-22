@@ -23,7 +23,6 @@ const OWN_CARD_KEY = 'assistant-own';
  * @property {string} id
  * @property {'bundled' | 'pointer'} kind
  * @property {string} name
- * @property {string} subtitle The library row subtitle, projected when the picker opens.
  * @property {{ name: string, avatar: string | null, framing?: import('./assistant-registry.js').CardFraming }} art
  *   `name` is the size key; an `avatar` is shown as the thumbnail of that card, zoomed by its `framing`.
  * @property {string | null} avatar The avatar the card has in the library, or null while it has none.
