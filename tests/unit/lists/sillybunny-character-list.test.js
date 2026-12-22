@@ -790,6 +790,25 @@ describe('shared Characters/Groups list', () => {
         globalThis.matchMedia = previousMatchMedia;
     });
 
+    test('a folded extension button keeps its icon in More, from its <i> or from itself', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        slot.innerHTML = '<div class="menu_button fa-solid fa-star" title="Star"></div>'
+            + '<div class="menu_button fa-brands fa-discord" title="Discord"></div>'
+            + '<button title="Heart"><i class="fa-regular fa-heart"></i></button>'
+            + '<button aria-label="Bolt"><i class="fa-solid fa-fw fa-bolt"></i></button>';
+        await mount();
+        // Narrower than the four buttons at their 32px floor, so the slot folds.
+        resize([{ target: document.querySelector('.sb-list-header'), contentRect: { width: 100 } }]);
+        expect(slot.hidden).toBe(true);
+        button('more').click();
+        expect(menu.sections[0].items.map(item => [item.label, item.icon])).toEqual([
+            ['Star', 'fa-solid fa-star'],
+            ['Discord', 'fa-brands fa-discord'],
+            ['Heart', 'fa-regular fa-heart'],
+            ['Bolt', 'fa-solid fa-fw fa-bolt'],
+        ]);
+    });
+
     test('late extension buttons retain their intrinsic width when the slot flex-shrinks', async () => {
         const observe = jest.spyOn(globalThis.ResizeObserver.prototype, 'observe');
         const unobserve = jest.spyOn(globalThis.ResizeObserver.prototype, 'unobserve');

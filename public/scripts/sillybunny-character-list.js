@@ -512,6 +512,18 @@ function makeMenuItem(label, glyph, onSelect, options = {}) {
     return { label, icon: `fa-solid fa-${glyph}`, onSelect: () => run(onSelect), ...options };
 }
 
+const ICON_STYLE_CLASSES = new Set(['fa-solid', 'fa-regular', 'fa-brands', 'fas', 'far', 'fab']);
+
+/**
+ * The Font Awesome classes of an extension button for its item in More. SillyTavern's own buttons carry the classes on the button and
+ * not on an `<i>`, and a brands or regular icon draws nothing under `fa-solid`, so the classes are kept as the button has them.
+ */
+function extensionIcon(control) {
+    const classes = [...(control.querySelector('i') ?? control).classList].filter(name => name.startsWith('fa-') || ICON_STYLE_CLASSES.has(name));
+    if (!classes.some(name => !ICON_STYLE_CLASSES.has(name))) return 'fa-solid fa-puzzle-piece';
+    return classes.some(name => ICON_STYLE_CLASSES.has(name)) ? classes.join(' ') : ['fa-solid', ...classes].join(' ');
+}
+
 function clickTransport(selector) {
     document.querySelector(selector)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 }
@@ -1292,8 +1304,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         if (overflowed.has('extensions')) {
             const items = [...extensionItems].map(control => {
                 const label = control.getAttribute('aria-label') || control.getAttribute('title') || control.textContent.trim();
-                const iconClass = [...(control.querySelector('i')?.classList ?? [])].find(className => className.startsWith('fa-') && className !== 'fa-solid' && className !== 'fa-brands');
-                return makeMenuItem(label, iconClass?.slice(3) ?? 'puzzle-piece', () => control.click());
+                return makeMenuItem(label, 'puzzle-piece', () => control.click(), { icon: extensionIcon(control) });
             }).filter(item => item.label);
             if (items.length) sections.push({ items });
         }
