@@ -60,4 +60,4 @@
 
 - **Rule:** To focus a control of a settings page that a control of another page opened, walk its focusable controls and take the first that `isVisibleFocusTarget()` accepts and `shouldSkipAutoFocus()` does not skip; with none, focus the page's sidebar tab (`focusFirstControlOf()` in `sillybunny-tabs.js`).
 - **Why:** The first match can be hidden, or its page still being built, and the focus then falls to the document, where Escape misses the settings page.
-- **Guard:** `tests/unit/settings/settings-page-switch-focus.test.js`, `tests/e2e/connections/sillybunny-backend-settings.e2e.js` (`Edit Prompts moves focus into the Prompt Editor…`)
+- **Guard:** `tests/unit/settings/settings-page-switch-focus.test.js`, `tests/e2e/connections/sillybunny-backend-settings.e2e.js` (`Edit Prompts keeps the focus in Settings…`)
