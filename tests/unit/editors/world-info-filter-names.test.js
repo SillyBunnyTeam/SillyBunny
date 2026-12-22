@@ -70,9 +70,10 @@ describe('a scan of items named as the editor names them', () => {
     });
 
     test('matches the active character, its tag and the persona, in each state, and nothing of another', async () => {
-        // The harness chat is with Bram (bram.png, tagged tag-bram), under the persona default-user.png.
+        // The harness chat is with Bram, under the persona default-user.png. The avatar files differ from the names, so a name
+        // stored as typed would match nothing.
         const names = {
-            characters: [{ name: 'Aster', avatar: 'aster.png' }, { name: 'Bram', avatar: 'bram.png' }],
+            characters: [{ name: 'Aster', avatar: 'aster-card.png' }, { name: 'Bram', avatar: 'bram-v2.png' }],
             tags: [{ id: 'tag-bram', name: 'Night Owl' }, { id: 'tag-day', name: 'Early Bird' }],
             powerUserSettings: { personas: { 'default-user.png': 'Roleplay User', 'other.png': 'Someone Else' } },
         };
@@ -94,7 +95,7 @@ describe('a scan of items named as the editor names them', () => {
             books: { 'Filter Book': { entries } },
             selectedWorldInfo: ['Filter Book'],
             charLore: [],
-            state: { this_chid: 1, name2: 'Bram', characters: [...names.characters], tagMap: { 'aster.png': [], 'bram.png': ['tag-bram'] } },
+            state: { this_chid: 1, name2: 'Bram', characters: [...names.characters], tagMap: { 'aster-card.png': [], 'bram-v2.png': ['tag-bram'] } },
             fresh: true,
         });
         const result = await harness.checkWorldInfo(['Roleplay User: A star.'], 8000, true, harness.defaultGlobalScanData);
