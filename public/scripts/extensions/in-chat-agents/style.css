@@ -14,8 +14,9 @@
 .ica--card-pill--tokens {
     font-variant-numeric: tabular-nums;
     background: var(--sb-flat-selected-bg);
-    color: var(--sb-muted-fg);
-    opacity: 0.86;
+    /* SillyBunny: token pills need the strong contrast ink over the selected fill in every bundled theme. */
+    color: var(--sb-contrast-strong, var(--SmartThemeBodyColor));
+    opacity: 1;
 }
 
 .ica--card-pill--tokens strong {
@@ -525,13 +526,18 @@ dialog.popup.sb-dialog--window .pf--settings:not(.pf--settings-embedded) {
     gap: var(--spacing-xs);
     padding: var(--spacing-2xs) var(--spacing-sm);
     border-radius: var(--sb-radius-pill);
-    background: var(--sb-flat-selected-bg);
-    color: var(--sb-muted-fg);
+    /* SillyBunny: status chips use the shared neutral tint and strong contrast ink. */
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+    color: var(--sb-contrast-strong, var(--SmartThemeBodyColor));
     font-size: var(--sb-type-caption);
 }
 
 .ica--companion-card--done .ica--companion-status {
     background: color-mix(in srgb, var(--color-success) 16%, transparent);
+    color: var(--sb-contrast-strong, var(--SmartThemeBodyColor));
+}
+
+.ica--companion-card--done .ica--companion-status > i {
     color: var(--color-success);
 }
 

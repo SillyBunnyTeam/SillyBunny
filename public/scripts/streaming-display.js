@@ -177,7 +177,7 @@ export class StreamingDisplay {
 
         const reasoningLabel = document.createElement('div');
         reasoningLabel.classList.add(`${CSS_PREFIX}-reasoning-label`);
-        reasoningLabel.textContent = t`Thinking…`; // SillyBunny: use the interface ellipsis glyph required by the writing style.
+        reasoningLabel.textContent = t`Thinking...`;
         this.#reasoningSection.appendChild(reasoningLabel);
 
         this.#reasoningContent = document.createElement('div');

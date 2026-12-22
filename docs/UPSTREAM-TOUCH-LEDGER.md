@@ -5194,18 +5194,18 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-21, RC2 v1-style audit. |
 | Owner | UI overhaul integrator. |
 
-### `public/css/streaming-display.css` and `public/scripts/streaming-display.js` - generation stream floating panel vocabulary
+### `public/css/streaming-display.css` - generation stream floating panel vocabulary
 
 | Field | Value |
 | --- | --- |
-| File | `public/css/streaming-display.css` [`streaming-display surface, status LED, reasoning label and controls`]; `public/scripts/streaming-display.js` [`reasoningLabel.textContent`] |
+| File | `public/css/streaming-display.css` [`streaming-display surface, status LED and controls`] |
 | Area | Floating generation stream panel. |
-| Divergence reason | SillyBunny's floating panel is an opaque Popover layer with the shared overlay radius and shadow. Its status colours, label role and flat controls follow the shell tokens, and the reasoning label uses the interface ellipsis glyph. |
-| Target seam | `public/css/streaming-display.css` (surface presentation); `public/scripts/streaming-display.js` (reasoning label text). |
-| Adapter shape | The panel keeps upstream generation, stop, minimize and close behaviour. CSS consumes layer, status, spacing, radius, shadow and flat-fill tokens; the script keeps the existing translated label and uses `Thinking…`. |
+| Divergence reason | SillyBunny's floating panel is an opaque Popover layer with the shared overlay radius and shadow. Its status colours and flat controls follow the shell tokens. |
+| Target seam | `public/css/streaming-display.css` (surface presentation). |
+| Adapter shape | The panel keeps upstream generation, stop, minimize and close behaviour. CSS consumes layer, status, spacing, radius, shadow and flat-fill tokens. |
 | Protecting tests | `tests/unit/settings/css-diet.test.js` (streaming panel blur diet); `tests/unit/chat/smooth-streaming-and-observer-firewalls.test.js` (streaming display module contract); `tests/unit/server/stylesheet-cache-keys.test.js` (stylesheet key). |
 | Validation | 2026-12-21: root lint and frontend budget checks; Chromium surface captures at desktop and phone sizes in dark and light tones. |
-| Rollback path | Restore the marked token rules and `Thinking...` string in the two files. Streaming state, generation requests and saved settings remain unchanged. |
+| Rollback path | Restore the marked token rules in `public/css/streaming-display.css`. Streaming state, generation requests and saved settings remain unchanged. |
 | Last reviewed | 2026-12-21, RC2 v1-style audit. |
 | Owner | UI shell and streaming integrator. |
 
