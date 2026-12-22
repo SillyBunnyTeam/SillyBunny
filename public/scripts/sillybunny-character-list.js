@@ -2,7 +2,7 @@ import { power_user } from './power-user.js';
 import { t } from './i18n.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { createEntityRow, entityKey, entityRowMotionKey, limitTagChips, releaseTagChips } from './sillybunny-editor/entity-row.js';
-import { createListHeader } from './sillybunny-editor/list-header.js';
+import { createListHeader, foldHeaderControl } from './sillybunny-editor/list-header.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
 import { reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
@@ -24,9 +24,9 @@ export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=ef2bed58a4', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
-    { href: 'css/sillybunny-character-list.css?v=ef968730b1', id: 'deferred-character-list-css' },
+    { href: 'css/sillybunny-character-list.css?v=a6ef0c3b77', id: 'deferred-character-list-css' },
 ]);
 const DEFAULT_BATCH_SIZE = 50;
 export const CHARACTER_LIST_MAX_MOUNTED_ROWS = 60;
@@ -508,6 +508,26 @@ function makeMenuItem(label, glyph, onSelect, options = {}) {
     return { label, icon: `fa-solid fa-${glyph}`, onSelect: () => run(onSelect), ...options };
 }
 
+const ICON_STYLE_CLASSES = new Set(['fa-solid', 'fa-regular', 'fa-brands', 'fas', 'far', 'fab']);
+
+/**
+ * The Font Awesome classes of an extension button for its item in More. SillyTavern's own buttons carry the classes on the button and
+ * not on an `<i>`, and a brands or regular icon draws nothing under `fa-solid`, so the classes are kept as the button has them.
+ */
+function extensionIcon(control) {
+    const classes = [...(control.querySelector('i') ?? control).classList].filter(name => name.startsWith('fa-') || ICON_STYLE_CLASSES.has(name));
+    if (!classes.some(name => !ICON_STYLE_CLASSES.has(name))) return 'fa-solid fa-puzzle-piece';
+    return classes.some(name => ICON_STYLE_CLASSES.has(name)) ? classes.join(' ') : ['fa-solid', ...classes].join(' ');
+}
+
+/**
+ * Whether an extension shows its button: the `hidden` attribute and an inline `display: none` (jQuery's `.hide()`) hide it. A class
+ * that hides it is not seen, because the header fit reads no computed style while it handles a resize.
+ */
+function extensionShown(control) {
+    return !control.hidden && control.style.display !== 'none';
+}
+
 function clickTransport(selector) {
     document.querySelector(selector)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 }
@@ -639,18 +659,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
     const searchInput = document.getElementById('character_search_bar');
     if (!(searchInput instanceof HTMLInputElement)) throw new Error('Character search input is missing.');
     searchEntry.append(icon('magnifying-glass'), searchInput);
-    // The sort button ends the search bar, as the other list editors' sort and filter buttons do.
-    const sortButton = node('button', 'sb-list-header__button sb-header-icon-button sb-character-list__sort');
-    sortButton.type = 'button';
-    sortButton.dataset.actionId = 'sort';
-    sortButton.title = t`Sort`;
-    sortButton.setAttribute('aria-label', t`Sort`);
-    sortButton.setAttribute('aria-haspopup', 'menu');
-    sortButton.setAttribute('aria-expanded', 'false');
-    sortButton.setAttribute('aria-pressed', 'false');
-    sortButton.append(icon('arrow-down-wide-short'));
-    sortButton.addEventListener('click', () => openSortMenu(sortButton));
-    searchField.append(searchEntry, sortButton);
+    searchField.append(searchEntry);
     searchInput.setAttribute('aria-label', t`Search`);
     const filters = document.querySelector('#rm_characters_block #charListFixedTop > .rm_tag_controls');
     if (!(filters instanceof HTMLElement)) throw new Error('Character list filters are missing.');
@@ -1266,35 +1275,48 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             .map(option => ({ field: option.dataset.field, order: option.dataset.order, rule: option.dataset.rule, label: option.textContent.trim() }));
     }
 
-    function openSortMenu(trigger) {
+    function openSortMenu(trigger, folded = false) {
         const current = dataModules.state.getListSort?.(state.view) ?? {};
         const sortItems = currentSortOptions().map(option => makeMenuItem(option.label || option.i18nKey || t`Sort`, 'arrow-down-wide-short', () => dataModules.state.setListSort?.(state.view, option), {
             kind: 'radio',
             checked: option.field === current.field && option.order === current.order && (option.rule ?? null) === (current.rule ?? null),
         }));
-        const viewItems = [
-            ['list', t`List`],
-            ['grid', t`Grid`],
-        ].map(([value, label]) => makeMenuItem(label, 'list', () => {
-            if (Boolean(power_user.charListGrid) !== (value === 'grid')) clickTransport('#charListGridToggle');
-        }, {
-            kind: 'radio',
-            checked: power_user.charListGrid === (value === 'grid'),
-        }));
-        menu(trigger, t`Sort`, [{ items: sortItems }, { title: t`View`, items: viewItems }]);
+        const sections = [{ title: t`Sort`, items: sortItems }];
+        if (folded) {
+            const items = [[false, t`List`], [true, t`Grid`]].map(([grid, label]) => makeMenuItem(label, grid ? 'table-cells-large' : 'list', () => {
+                if (Boolean(power_user.charListGrid) !== grid) clickTransport('#charListGridToggle');
+            }, { kind: 'radio', checked: Boolean(power_user.charListGrid) === grid }));
+            sections.unshift({ title: t`View`, items });
+        }
+        menu(trigger, t`View Options`, sections);
     }
 
-    /** The sort button shows that the list is not in its default order or view. */
     function syncSortState() {
         const sort = dataModules.state.getListSort?.(state.view) ?? {};
-        const altered = sort.field !== 'name' || sort.order !== 'asc' || (sort.rule ?? null) !== null || Boolean(power_user.charListGrid);
-        sortButton.setAttribute('aria-pressed', String(altered));
+        const altered = sort.field !== 'name' || sort.order !== 'asc' || (sort.rule ?? null) !== null;
+        header.button('sort').setAttribute('aria-pressed', String(altered));
+        const view = header.button('view');
+        const label = power_user.charListGrid ? t`List View` : t`Grid View`;
+        view.title = label;
+        view.setAttribute('aria-label', label);
+        view.firstElementChild.className = power_user.charListGrid ? 'fa-solid fa-list' : 'fa-solid fa-table-cells-large';
     }
 
     function openListMenu(trigger) {
         const filter = selector => document.querySelector(`#rm_characters_block ${selector}`);
         const sections = [];
+        if (overflowed.has('extensions')) {
+            const items = [...extensionItems].filter(extensionShown).map(control => {
+                const label = control.getAttribute('aria-label') || control.getAttribute('title') || control.textContent.trim();
+                const disabled = control.disabled || control.getAttribute('aria-disabled') === 'true';
+                return label
+                    ? makeMenuItem(label, 'puzzle-piece', () => control.click(), { icon: extensionIcon(control), disabled })
+                    : makeMenuItem(t`Extension`, 'puzzle-piece', () => control.click(), { disabled });
+            });
+            if (items.length) sections.push({ items });
+        }
         if (overflowed.has('search')) sections.push({ items: [makeMenuItem(t`Search`, 'magnifying-glass', () => search.toggle())] });
+        if (overflowed.has('sort')) sections.push({ items: [makeMenuItem(t`View Options`, 'arrow-down-wide-short', () => openSortMenu(trigger, true))] });
         sections.push({ items: [makeMenuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !state.selectableKeys.length })] });
         sections.push({ items: [
             makeMenuItem(t`Manage Tags`, 'tags', () => filter('.manageTags')?.click()),
@@ -1364,14 +1386,20 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 globalThis.SillyBunnyCharactersNavigation?.recordCreateOrigin?.(state.view);
                 clickTransport(state.view === 'groups' ? '#rm_button_group_chats' : '#rm_button_create');
             } },
+            {
+                id: 'sort', label: t`View Options`, icon: 'caret-down', menu: true, toggle: true, className: 'sb-character-list__sort',
+                onActivate: openSortMenu, overflowPriority: 1,
+                main: { id: 'view', label: t`Grid View`, icon: 'table-cells-large', onActivate: () => clickTransport('#charListGridToggle') },
+            },
             { id: 'more', label: t`More…`, icon: 'ellipsis-vertical', menu: true, onActivate: openListMenu },
         ];
         header = createListHeader({ title: t`Characters`, actions, className: 'sb-character-list__header' });
         extensionSlot = document.getElementById('rm_buttons_container');
         if (extensionSlot) {
             extensionSlot.classList.add('sb-character-list__extension-slot');
-            // The header ends on its menu button, as every list header does.
-            header.element.insertBefore(extensionSlot, header.button('more'));
+            extensionSlot.dataset.overflowPriority = '0';
+            extensionSlot.dataset.overflowId = 'extensions';
+            header.element.insertBefore(extensionSlot, header.button('sort').parentElement);
         }
         return header.element;
     }
@@ -1576,10 +1604,11 @@ function createCharacterListController(container, dependencies, restoreDOM) {
     function headerItemWidth(item) {
         const allocatedWidth = headerWidths.get(item) ?? 0;
         if (item !== extensionSlot) return allocatedWidth;
-        // A flex-shrunk slot can be narrower than its controls; reserve their observed border boxes instead.
-        const widths = [...extensionItems].map(child => headerWidths.get(child) ?? 0).filter(width => width > 0);
-        const intrinsicWidth = widths.reduce((sum, width) => sum + width, 0)
-            + Math.max(0, widths.length - 1) * extensionGap + extensionInsets;
+        // A slot can be measured before its controls; reserve each target floor until its natural width is known.
+        const targetFloor = globalThis.matchMedia?.('(pointer: coarse)').matches ? 44 : 32;
+        const shown = [...extensionItems].filter(extensionShown);
+        const intrinsicWidth = shown.reduce((sum, child) => sum + Math.max(targetFloor, headerWidths.get(child) ?? 0), 0)
+            + Math.max(0, shown.length - 1) * extensionGap + extensionInsets;
         return Math.max(allocatedWidth, intrinsicWidth) + extensionMargin;
     }
 
@@ -1602,16 +1631,18 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         const element = header.element;
         const children = [...element.children].filter(child => !child.matches('.sb-list-header__spacer'));
         let required = children.reduce((sum, child) => sum + headerItemWidth(child), 0) + headerGap * children.length;
-        const candidates = children.filter(child => child.hasAttribute('data-overflow-priority'))
+        const candidates = children.filter(child => child.hasAttribute('data-overflow-priority') && (child !== extensionSlot || [...extensionItems].some(extensionShown)))
             .sort((first, second) => Number(first.dataset.overflowPriority) - Number(second.dataset.overflowPriority));
         const wanted = [];
         for (const button of candidates) {
             if (required <= headerWidth) break;
-            wanted.push(button.dataset.actionId);
-            required -= (headerWidths.get(button) ?? 0) + headerGap;
+            wanted.push(button.dataset.overflowId);
+            required -= headerItemWidth(button) + headerGap;
         }
         overflowed = new Set(wanted);
-        header.setOverflowed(wanted);
+        const more = header.button('more');
+        header.setOverflowed(wanted, more);
+        if (extensionSlot) foldHeaderControl(extensionSlot, overflowed.has('extensions'), more);
     }
 
     function finishFirstReveal() {
@@ -1778,7 +1809,8 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 if (entry.target === header.element) headerWidth = entry.contentRect.width;
                 else {
                     const width = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
-                    if (width > 0 || extensionItems.has(entry.target)) headerWidths.set(entry.target, width);
+                    // Folding hides the slot's children too. Their zero boxes are not their natural widths.
+                    if (width > 0 || (extensionItems.has(entry.target) && !extensionSlot.hidden)) headerWidths.set(entry.target, width);
                 }
             }
             setOverflow();

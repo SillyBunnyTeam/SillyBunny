@@ -600,12 +600,13 @@ describe('tag manager batches, counts and refresh cost', () => {
     });
 });
 
-describe('tag manager sort in the search bar', () => {
-    test('the sort button ends the search bar and carries the sort menu; the header menu keeps no sort', () => {
+describe('tag manager sort in the header', () => {
+    test('the sort button precedes the header menu, which keeps no duplicate sort', () => {
         mount();
         const sort = manager.root.querySelector('.sb-tag-manager__sort');
         const bar = manager.root.querySelector('.sb-dialog__search');
-        expect(bar.lastElementChild).toBe(sort);
+        expect(bar.contains(sort)).toBe(false);
+        expect(sort.nextElementSibling).toBe(manager.root.querySelector('.sb-dialog__menu'));
         manager.root.querySelector('.sb-dialog__menu').click();
         const header = menuOptions.sections.flatMap(section => section.items);
         expect(header.map(item => item.label)).toEqual(['Select', 'Backup', 'Restore', 'Prune']);
@@ -615,7 +616,7 @@ describe('tag manager sort in the search bar', () => {
         expect(menuOptions.sections[0].items.filter(item => item.checked).map(item => item.label)).toEqual(['Manual (Drag & Drop)']);
     });
 
-    test('choosing a sort mode presses the Search toggle and the sort button, and manual releases them', async () => {
+    test('choosing a sort mode presses only the sort button, and manual releases it', async () => {
         mount();
         const sort = manager.root.querySelector('.sb-tag-manager__sort');
         const toggle = manager.root.querySelector('.sb-dialog__search-toggle');
@@ -624,7 +625,7 @@ describe('tag manager sort in the search bar', () => {
         menuOptions.sections[0].items.find(item => item.label === 'Alphabetical (A-Z)').onSelect();
         await settle();
         expect(state.settings.tag_sort_mode).toBe('alphabetical');
-        expect([sort.getAttribute('aria-pressed'), toggle.getAttribute('aria-pressed')]).toEqual(['true', 'true']);
+        expect([sort.getAttribute('aria-pressed'), toggle.getAttribute('aria-pressed')]).toEqual(['true', 'false']);
         sort.click();
         menuOptions.sections[0].items.find(item => item.label === 'Manual (Drag & Drop)').onSelect();
         await settle();

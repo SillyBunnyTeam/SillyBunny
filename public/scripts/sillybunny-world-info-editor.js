@@ -23,7 +23,7 @@ import { createListPagination } from './sillybunny-editor/list-pagination.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
-import { createListHeader } from './sillybunny-editor/list-header.js';
+import { createListHeader, foldedHeaderItems, watchHeaderButton } from './sillybunny-editor/list-header.js';
 import { openPicker, isPickerOpen } from './sillybunny-editor/picker.js';
 import { manageFooterItem } from './sillybunny-editor/select-row.js';
 import { characterTabGuardSelector, registerEditorNavigation } from './sillybunny-editor/navigation.js';
@@ -36,7 +36,7 @@ import { mountWorldInfoEntry, worldInfoDraftKey } from './sillybunny-world-info-
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-world-info-editor.css?v=e90f3f1d93', id: 'deferred-world-info-editor-css' },
+    { href: 'css/sillybunny-world-info-editor.css?v=27d1befb63', id: 'deferred-world-info-editor-css' },
 ];
 const WI_VIRTUAL_THRESHOLD = 100;
 const WI_VIRTUAL_OVERSCAN = 12;
@@ -336,6 +336,7 @@ export function mountWorldInfoEditor(container) {
         actions: [
             { id: 'search', label: t`Search`, icon: 'magnifying-glass', toggle: true, onActivate: () => run(() => searchControl.toggle()) },
             { id: 'new', label: t`New Entry`, icon: 'plus', onActivate: () => run(() => clickTransport('world_popup_new')) },
+            { id: 'sort', label: t`Sort`, icon: 'arrow-down-wide-short', menu: true, toggle: true, className: 'sb-wi-sort-button', onActivate: trigger => run(() => openFilterMenu(trigger)) },
             { id: 'book', label: t`World Info`, icon: 'ellipsis-vertical', menu: true, className: 'sb-wi-book-actions', onActivate: trigger => run(() => openBookMenu(trigger)) },
         ],
     });
@@ -351,20 +352,13 @@ export function mountWorldInfoEditor(container) {
         variant: 'bar', className: 'sb-wi-search-entry', inputClassName: 'sb-wi-search',
         placeholder: t`Search…`, label: t`Search`, clearOnEscape: false,
     });
-    const sortLabel = t`Sort`;
-    const filterButton = element('button', 'sb-list-header__button sb-header-icon-button sb-wi-sort-button');
-    filterButton.type = 'button';
-    filterButton.dataset.actionId = 'sort';
-    filterButton.title = sortLabel;
-    filterButton.setAttribute('aria-label', sortLabel);
-    filterButton.setAttribute('aria-haspopup', 'menu');
-    filterButton.setAttribute('aria-expanded', 'false');
-    filterButton.setAttribute('aria-pressed', 'false');
-    filterButton.append(icon('arrow-down-wide-short'));
-    const onSortClick = () => run(() => openFilterMenu(filterButton));
-    filterButton.addEventListener('click', onSortClick);
+    const filterButton = listHeader.button('sort');
+    const stopFit = watchHeaderButton({
+        bar: listHeader.element, button: filterButton, title: listHeader.element.querySelector('.sb-list-header__title'), menu: bookActions,
+        controls: [searchButton, newEntryButton, bookActions],
+    });
     const searchField = element('div', 'sb-wi-search-field sb-list-search-bar');
-    searchField.append(searchEntry.element, filterButton);
+    searchField.append(searchEntry.element);
     const searchInput = searchEntry.input;
     searchField.hidden = true;
     searchInput.value = transport('world_info_search')?.value ?? '';
@@ -489,7 +483,7 @@ export function mountWorldInfoEditor(container) {
     function openBookMenu(trigger) {
         const action = (label, glyph, id, danger = false) => menuItem(label, glyph, () => clickTransport(id), danger, !state.data);
         menu(trigger, state.name ?? t`World Info`, [
-            [menuItem(t`Global Settings`, 'gear', toggleSettings)],
+            [...foldedHeaderItems(filterButton, trigger, openFilterMenu), menuItem(t`Global Settings`, 'gear', toggleSettings)],
             [menuItem(t`Used By…`, 'link', () => openUsedByPicker(trigger), false, !state.name)],
             [menuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), false, !state.name || !Object.keys(state.data?.entries ?? {}).length)],
             [action(t`Rename World Info`, 'pencil', 'world_popup_name_button'), action(t`Duplicate World Info`, 'copy', 'world_duplicate'), action(t`Export World Info`, 'file-export', 'world_popup_export')],
@@ -529,7 +523,10 @@ export function mountWorldInfoEditor(container) {
             {
                 title: t`Show`,
                 items: viewButtons.map(control => ({
-                    ...menuItem(translate(control.textContent.trim()), 'list', () => control.click()),
+                    ...menuItem(translate(control.textContent.trim()), 'list', () => {
+                        control.click();
+                        if (viewFiltered(worldInfo)) searchControl.open({ focus: false, animate: false });
+                    }),
                     kind: 'radio',
                     checked: control.classList.contains('is-active'),
                 })),
@@ -1366,7 +1363,7 @@ export function mountWorldInfoEditor(container) {
             window.removeEventListener('pointercancel', onPressEnd, true);
             window.removeEventListener('blur', onPressEnd);
             unbindRows();
-            filterButton.removeEventListener('click', onSortClick);
+            stopFit();
             listHeader.destroy();
             searchControl.destroy();
             selection.destroy();

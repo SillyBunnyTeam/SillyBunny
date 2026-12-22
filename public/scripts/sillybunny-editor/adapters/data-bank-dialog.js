@@ -61,7 +61,7 @@ function getSortItems(select) {
 }
 
 /** Keep the upstream controls as the source of truth while giving the manager shared Window chrome. */
-export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
+export function frameDataBankManager(popup, { onSearch, onClose, sort = null } = {}) {
     const page = getFramePage(popup);
     page.classList.add('sb-data-bank-window');
     const header = page.querySelector(':scope > .sb-dialog__header');
@@ -134,6 +134,16 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     searchToggle.addEventListener('click', toggleSearch);
 
     const sortButton = iconButton(t`Sort`, 'arrow-down-wide-short', 'sb-data-bank-sort');
+    // SillyTavern sorts the rows by the saved order but leaves the select on its first option.
+    if (sort) {
+        for (const option of sortSelect.options) option.selected = option.dataset.sortField === sort.field && option.dataset.sortOrder === sort.order;
+    }
+    const syncSort = () => {
+        const option = sortSelect.selectedOptions[0];
+        sortButton.setAttribute('aria-pressed', String(option?.dataset.sortField !== 'created' || option?.dataset.sortOrder !== 'desc'));
+    };
+    syncSort();
+    sortSelect.addEventListener('change', syncSort);
     sortButton.setAttribute('aria-haspopup', 'menu');
     sortButton.setAttribute('aria-expanded', 'false');
     sortButton.addEventListener('click', () => {
@@ -279,6 +289,7 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
             search.destroy();
             searchToggle.removeEventListener('click', toggleSearch);
             searchToggle.remove();
+            sortSelect.removeEventListener('change', syncSort);
             sortButton.remove();
             searchField.remove();
             status.remove();

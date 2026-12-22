@@ -1258,10 +1258,10 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | SillyBunny loads the Characters and Groups list stylesheet after startup, which upstream's static links do not. The placeholder and both loader URLs must carry the same cache key, or the browser keeps a stale stylesheet. |
 | Target seam | `public/scripts/dynamic-styles.js`; `public/scripts/sillybunny-character-list.js`; `public/scripts/sillybunny-settings-subpage-descriptors.js`. |
 | Adapter shape | The placeholder and both deferred loader URLs (`sillybunny-character-list.js`, `sillybunny-settings-subpage-descriptors.js`) carry the same cache version, so `loadStylesheetAsync` adopts the placeholder in place before `css/user.css`. |
-| Protecting tests | `tests/e2e/lists/character-list.e2e.js` (Groups filter toolbar padding at desktop and mobile widths); `tests/unit/settings/compositor-scroll-and-deferred-css.test.js`; `tests/unit/server/stylesheet-cache-keys.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Protecting tests | `tests/e2e/lists/character-list.e2e.js` (first frames, header fit and Groups filter padding); `tests/unit/settings/compositor-scroll-and-deferred-css.test.js`; `tests/unit/server/stylesheet-cache-keys.test.js`. |
+| Validation | 2026-12-22: focused unit tests, `npm run stamp:css -- --check`, frontend budgets and character-list E2E. |
 | Rollback path | Remove the deferred `<link>` for `sillybunny-character-list.css` and its `SillyBunny:` comments from `index.html`. The stylesheet then loads only through the two loaders; `npm run stamp:css` keeps their keys equal. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, `fix/list-sort-in-header`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - mobile stylesheet media gates
@@ -3038,15 +3038,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/chats.js` [lazy `data-bank-dialog.js` import when `openAttachmentManager()` runs; `frameDataBankManager()` in `onOpening`; `loadDataBankStyles()` awaited before `callGenericPopup()`; `decorateDataBankRow()`]; `public/scripts/extensions/attachments/manager.html` [marked hunks]; `public/scripts/extensions/attachments/style.css` [scoped `.sb-data-bank-window [hidden]` rule] |
+| File | `public/scripts/chats.js` [lazy `data-bank-dialog.js` import when `openAttachmentManager()` runs; `frameDataBankManager()` in `onOpening`, given the saved sort field and order; `loadDataBankStyles()` awaited before `callGenericPopup()`; `decorateDataBankRow()`]; `public/scripts/extensions/attachments/manager.html` [marked hunks]; `public/scripts/extensions/attachments/style.css` [scoped `.sb-data-bank-window [hidden]` rule] |
 | Area | Data Bank attachment manager presentation and row actions. |
 | Divergence reason | Upstream shows the Data Bank as a popup with its own toolbar and fixed layout. SillyBunny frames the same manager as a Window with shared search, sort and row menus, while the original controls, IDs and drop target stay in place. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/data-bank-dialog.js`. |
-| Adapter shape | Keep source inputs, attachment IDs, scopes, render functions, existing action nodes and callbacks. Frame the manager as a Window, forward shared menu actions to the original controls, and keep the `.popup` drop target. `loadDataBankStyles()` loads the entity list sheet before the Window exists, because the rows are built first; a failed load still opens the manager. Rows take the shared entity-row classes on the upstream nodes. Bulk Edit is the shared selection mode, whose actions click the hidden `.bulkAction*` buttons. The Data Bank is a popup outside the dialog host's `[hidden]` rule, so `style.css` adds its own. |
-| Protecting tests | `tests/e2e/dialogs/window-dialogs.e2e.js` (search, sort, Close, keyboard, bulk, `.popup` drop, row overflow actions); `tests/e2e/dialogs/dialog-opening-layout.e2e.js` (opening size); `tests/unit/dialogs/data-bank-dialog-adapter.test.js` (source validation, forwarding, keyboard, sheet loader, Bulk Edit); `tests/e2e/lists/tag-manager.e2e.js`; `tests/e2e/lists/character-folders.e2e.js`; `tests/e2e/dialogs/sillybunny-overlays.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-frame.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/e2e/dialogs/popup-scroll.e2e.js`; `tests/e2e/dialogs/utility-dialog-first-paint.e2e.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | Keep source inputs, attachment IDs, scopes, render functions, existing action nodes and callbacks. Pass the saved sort to the adapter, which selects it in the adopted select. Load the entity list sheet before row construction; a load failure still opens the Window. Forward shared menu actions to original controls, keep the `.popup` drop target, and frame the manager as a Window. Rows use shared entity-row classes, while Bulk Edit clicks the hidden `.bulkAction*` buttons. Scope `[hidden]` because the popup sits outside the dialog host. |
+| Protecting tests | `tests/e2e/dialogs/window-dialogs.e2e.js` (search, sort, Close, keyboard, bulk, drop, overflow actions); `tests/e2e/dialogs/dialog-opening-layout.e2e.js` (opening size); `tests/unit/dialogs/data-bank-dialog-adapter.test.js` (source validation, forwarding, sort, keyboard, sheet loader, Bulk Edit); `tests/e2e/lists/tag-manager.e2e.js`; `tests/e2e/lists/character-folders.e2e.js`; `tests/e2e/dialogs/sillybunny-overlays.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-frame.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/e2e/dialogs/popup-scroll.e2e.js`; `tests/e2e/dialogs/utility-dialog-first-paint.e2e.js`. |
+| Validation | 2026-12-22: `data-bank-dialog-adapter` unit test, root lint and frontend budgets. |
 | Rollback path | In `public/scripts/chats.js`, remove the `frameDataBankManager()`, `decorateDataBankRow()` and `loadDataBankStyles()` calls and their import. Revert the marked hunks in `manager.html` and `style.css` of the attachments extension. Drop `tests/unit/dialogs/data-bank-dialog-adapter.test.js` and the Data Bank cases in `tests/e2e/dialogs/window-dialogs.e2e.js`. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1202 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css` - Home stylesheet import
@@ -4562,6 +4562,36 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts; key pair spec. |
 | Rollback path | Remove the `rollback` capture and the `noteKeyCommand()` hook, restore upstream's `restorePrevious()` and `catch`, and delete `restoreCustomEndpointPresetSelection()`, the module and its tests. A rolled-back apply then sends the profile's key to the restored URL again. |
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Owner | Built-in extensions and API compatibility integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/slash-commands.js`, `public/scripts/preset-manager.js` and `public/scripts/secrets.js` - one status check per connection profile switch
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [order of `CC_COMMANDS` and `TC_COMMANDS`; `checks` in `applyConnectionProfile()`, from a first-use import]; `public/scripts/openai.js` [`deferStatusCheck()` in `getStatusOpen()` and `onConnectButtonClick()`]; `public/scripts/textgen-settings.js` [`getStatusTextgen()`; click handler of `#api_button_textgenerationwebui`]; `public/scripts/slash-commands.js` [`/api`]; `public/scripts/preset-manager.js` [`waitForConnection()`]; `public/scripts/secrets.js` [`rotateSecret()`] |
+| Area | Status checks while an ordinary connection profile applies. |
+| Divergence reason | In upstream each profile command starts its own status check. The server adds its active key when a check arrives, so a check between the URL, key and header commands sent one server's credentials to another server. Upstream also leaves Text Completion offline after a key command. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-status-checks.js` (`holdProfileStatusChecks()`); `public/scripts/sillybunny-connection-state.js` (`holdStatusChecks()`, `deferStatusCheck()`, `isStatusCheckDue()`). |
+| Adapter shape | Both lists set the server, its key and its request headers before `model`. An ordinary `applyConnectionProfile()` opens the hold before its commands, calls `checks.replaceCheck()` before `api-url` and `secret-id`, `checks.connect()` at `model` and `checks.release()` in `finally`. `restorePrevious()` holds before its transition until the connection is restored, then checks it, Text Completion included. `getStatusOpen()`, `getStatusTextgen()` and both Connect handlers return while `deferStatusCheck()` is true, which also cancels the running check. `getStatusTextgen()` keeps its signal, so a canceled check reports nothing. `/api` and `waitForConnection()` wait for no connection while a check is due. `rotateSecret()` empties the key field before its reconnect. |
+| Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (switches and rollbacks with every request recorded); `tests/unit/connections/connection-profile-status-checks.test.js` (command order, hold, rollback); `tests/unit/connections/sillybunny-connection-state.test.js` (hold); `tests/unit/connections/openai-status-reconnect.test.js` and `tests/unit/connections/textgen-status-check.test.js` (held and canceled checks); `tests/unit/connections/secret-input-datalists.test.js` (typed key); `tests/unit/connections/connection-profile-change-notice.test.js` (command lists). |
+| Validation | 2026-12-22: root and tests lint; full unit suite; `tests/e2e/connections/`; the profile specs of `tests/frontend/`; each guard removed once to see its test fail. |
+| Rollback path | Restore upstream's command order. Remove the `checks` calls, the guards, the two wait conditions, the key field line, `profile-status-checks.js` and the three hold exports with their tests. A profile switch then checks one server with the key and headers of another again. |
+| Last reviewed | 2026-12-22, key leaks in a profile switch |
+| Owner | Built-in extensions and API compatibility integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js` - Custom parameters in old profiles of other sources
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`isForeignCustomParameter()` in the command loop of `applyConnectionProfile()`] |
+| Area | Connection profiles saved before SillyTavern 1.20. |
+| Divergence reason | Until SillyTavern 1.20, SillyBunny recorded the Custom body parameters and request headers in the profiles of every Chat Completion source. Applying them for another source wrote the headers of one Custom server, which can hold a token, into the live Custom connection. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-change-model.js` (`isForeignCustomParameter()`, `isAppliedOnSwitch()`). |
+| Adapter shape | The command loop skips `custom-include-body`, `custom-exclude-body` and `custom-include-headers` when the profile names an API other than Custom or KoboldCpp Chat Completion. A profile without an API keeps its values. The details of a profile and its mark of unsaved changes follow the same rule. |
+| Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (the headers of an old profile); `tests/unit/connections/connection-profile-status-checks.test.js` (commands per source); `tests/unit/connections/connection-profile-change-notice.test.js` (rule, unsaved changes). |
+| Validation | 2026-12-22: root and tests lint; full unit suite; key pair spec. |
+| Rollback path | Remove the check from the loop and from `isAppliedOnSwitch()`, and delete the helper and its tests. An old profile then writes its recorded headers into the live Custom connection again. |
+| Last reviewed | 2026-12-22, key leaks in a profile switch |
 | Owner | Built-in extensions and API compatibility integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/extensions/shared.js` - endpoint profile of an old Custom profile in mixed mode

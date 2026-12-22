@@ -8,8 +8,105 @@
  * @property {boolean} [toggle=false]
  * @property {boolean} [pressed=false]
  * @property {number} [overflowPriority]
+ * @property {HeaderAction} [main] Main action of a split menu button. The two parts fold together.
  * @property {string} [className] Extra classes for this action's button.
  */
+
+function createSplitButton(main, dropdown, cleanups) {
+    const group = document.createElement('span');
+    group.className = 'sb-split-button';
+    group.append(main, dropdown);
+    const onKey = event => {
+        if (event.key !== 'ArrowDown' || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dropdown.click();
+    };
+    dropdown.addEventListener('keydown', onKey);
+    cleanups.push(() => dropdown.removeEventListener('keydown', onKey));
+    return group;
+}
+
+/**
+ * Shows or folds a header control. A control that folds while it holds the focus would drop the focus to the page, so the focus
+ * moves to `menu`, the ⋮ button that now offers the control.
+ */
+export function foldHeaderControl(control, folded, menu) {
+    if (control.hidden === folded) return;
+    const focused = folded && control.contains(document.activeElement);
+    control.hidden = folded;
+    if (focused) menu.focus({ preventScroll: true });
+}
+
+/**
+ * The width that the bar's item for `title` needs to show the whole name: the name's natural width, and the padding, borders and
+ * row siblings (a chevron) on the way up to the bar. None of them depends on the room that the item gets.
+ */
+function nameWidth(bar, title) {
+    const px = value => parseFloat(value) || 0;
+    // scrollWidth is a whole number of pixels, and a name that is a fraction wider would still end in an ellipsis.
+    let width = title.scrollWidth + 1;
+    for (let node = title; node.parentElement && node.parentElement !== bar; node = node.parentElement) {
+        const style = getComputedStyle(node.parentElement);
+        width += px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth);
+        if (!style.display.endsWith('flex') || style.flexDirection.startsWith('column')) continue;
+        for (const sibling of node.parentElement.children) {
+            if (sibling !== node && sibling.getClientRects().length) width += sibling.getBoundingClientRect().width + px(style.columnGap);
+        }
+    }
+    return width;
+}
+
+/**
+ * Folds `button` while the bar cannot hold the whole name in `title` beside every control. The need comes from the name's natural
+ * width and from the other controls, never from the button's own state, so a fit cannot undo the one before it.
+ * @param {object} options
+ * @param {HTMLElement} options.bar
+ * @param {HTMLElement} options.button The button that folds.
+ * @param {HTMLElement[]} options.controls The bar's other controls. The first one's width stands for the width of `button`.
+ * @param {HTMLElement} options.title The element that holds the name. A change of its text or of the text size fits again.
+ * @param {HTMLElement} options.menu The ⋮ button that offers the folded button.
+ * @returns {() => void} Stops watching.
+ */
+export function watchHeaderButton({ bar, button, controls, title, menu }) {
+    if (typeof ResizeObserver !== 'function') return () => {};
+    const row = button.parentElement;
+    const widths = new Map();
+    let room = 0;
+    const fit = () => {
+        const unit = widths.get(controls[0]);
+        if (!room || !unit) return;
+        const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+        const others = controls.reduce((sum, control) => {
+            const width = widths.get(control);
+            return width ? sum + width + gap : sum;
+        }, 0);
+        // Two more gaps: after the title's item and after the spacer of a list header, or the two column gaps of a dialog header.
+        const folded = nameWidth(bar, title) + others + unit + 2 * gap > room;
+        foldHeaderControl(button, folded, menu);
+    };
+    const observer = new ResizeObserver(entries => {
+        for (const entry of entries) {
+            if (entry.target === bar) room = entry.contentRect.width;
+            else if (entry.target !== title) widths.set(entry.target, entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width);
+        }
+        fit();
+    });
+    const textObserver = new MutationObserver(fit);
+    observer.observe(bar);
+    observer.observe(title);
+    for (const control of controls) observer.observe(control, { box: 'border-box' });
+    textObserver.observe(title, { childList: true, characterData: true, subtree: true });
+    return () => {
+        observer.disconnect();
+        textObserver.disconnect();
+    };
+}
+
+export function foldedHeaderItems(button, trigger, open) {
+    if (!button.hidden) return [];
+    return [{ label: button.title, icon: button.querySelector('i').className, disabled: button.disabled, onSelect: () => open(trigger) }];
+}
 
 /**
  * @typedef {object} HeaderTitleButton
@@ -33,7 +130,7 @@
  * @returns {{ element: HTMLElement, titleButton: HTMLButtonElement|null, setTitle: (text: string) => void,
  *   setSubtitle: (text: string) => void, setSubtitleHidden: (hidden: boolean) => void,
  *   button: (id: string) => HTMLButtonElement|null,
- *   setOverflowed: (ids: string[]) => void, destroy: () => void }}
+ *   setOverflowed: (ids: string[], menu: HTMLElement) => void, destroy: () => void }}
  */
 export function createListHeader({
     title, subtitle = '', actions = [], className = '', titleButton: titleButtonOptions = null, titleClassName = '', subtitleClassName = '', titleBadges = [],
@@ -88,7 +185,7 @@ export function createListHeader({
     nameTitleButton();
 
     const buttons = new Map();
-    for (const action of actions) {
+    function createButton(action) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = ['sb-list-header__button', 'sb-header-icon-button', action.className].filter(Boolean).join(' ');
@@ -104,12 +201,22 @@ export function createListHeader({
             button.setAttribute('aria-expanded', 'false');
         }
         if (action.toggle) button.setAttribute('aria-pressed', String(Boolean(action.pressed)));
-        if (action.overflowPriority !== undefined) button.dataset.overflowPriority = String(action.overflowPriority);
         const onClick = () => action.onActivate(button);
         button.addEventListener('click', onClick);
         cleanups.push(() => button.removeEventListener('click', onClick));
         buttons.set(action.id, button);
-        element.append(button);
+        return button;
+    }
+    const controls = new Map();
+    for (const action of actions) {
+        const button = createButton(action);
+        const control = action.main ? createSplitButton(createButton(action.main), button, cleanups) : button;
+        if (action.overflowPriority !== undefined) {
+            control.dataset.overflowPriority = String(action.overflowPriority);
+            control.dataset.overflowId = action.id;
+        }
+        controls.set(action.id, control);
+        element.append(control);
     }
 
     return {
@@ -128,9 +235,9 @@ export function createListHeader({
             nameTitleButton();
         },
         button: id => buttons.get(id) ?? null,
-        setOverflowed(ids) {
+        setOverflowed(ids, menu) {
             const overflowed = new Set(ids);
-            for (const [id, button] of buttons) button.hidden = overflowed.has(id);
+            for (const [id, control] of controls) foldHeaderControl(control, overflowed.has(id), menu);
         },
         destroy() {
             for (const cleanup of cleanups) cleanup();

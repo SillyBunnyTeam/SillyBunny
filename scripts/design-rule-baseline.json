@@ -368,7 +368,7 @@
             "radius-literal": 1,
             "duration-literal": 1,
             "important": 5,
-            "spacing-off-scale": 75
+            "spacing-off-scale": 73
         },
         "public/scripts/extensions/in-chat-agents/ui/agent-editor.css": {
             "important": 3,

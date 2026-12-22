@@ -2,7 +2,7 @@
 /* eslint-disable playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 
-const { createListHeader } = await import('../../../public/scripts/sillybunny-editor/list-header.js');
+const { createListHeader, foldedHeaderItems, watchHeaderButton } = await import('../../../public/scripts/sillybunny-editor/list-header.js');
 
 beforeEach(() => {
     document.body.replaceChildren();
@@ -17,6 +17,181 @@ function actions() {
 }
 
 describe('createListHeader', () => {
+    test('a split button has two separate actions and focus stops, and folds as one', () => {
+        const controls = actions();
+        const main = { id: 'view', label: 'Grid View', icon: 'table-cells-large', onActivate: jest.fn() };
+        controls[1].main = main;
+        const header = createListHeader({ title: 'Characters', actions: controls });
+        const view = header.button('view');
+        const arrow = header.button('sort');
+        const split = arrow.parentElement;
+        expect([...split.children]).toEqual([view, arrow]);
+        expect([view.tabIndex, arrow.tabIndex]).toEqual([0, 0]);
+        expect(arrow.getAttribute('aria-haspopup')).toBe('menu');
+        expect(arrow.getAttribute('aria-expanded')).toBe('false');
+        view.click();
+        expect(main.onActivate).toHaveBeenCalledWith(view);
+        expect(controls[1].onActivate).not.toHaveBeenCalled();
+        arrow.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+        expect(controls[1].onActivate).toHaveBeenCalledWith(arrow);
+        header.setOverflowed(['sort']);
+        expect(split.hidden).toBe(true);
+        header.setOverflowed([]);
+        expect(split.hidden).toBe(false);
+        header.destroy();
+        arrow.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+        expect(controls[1].onActivate).toHaveBeenCalledTimes(1);
+    });
+
+    test('a narrow header offers the same menu on More until the button fits again', () => {
+        const header = createListHeader({ title: 'List', actions: actions() });
+        const sort = header.button('sort');
+        const more = header.button('more');
+        const title = header.element.querySelector('.sb-list-header__title');
+        // With one more pixel for rounding, the name needs 90px.
+        Object.defineProperty(title, 'scrollWidth', { configurable: true, value: 89 });
+        const open = jest.fn();
+        const previous = window.ResizeObserver;
+        let measure;
+        const disconnect = jest.fn();
+        window.ResizeObserver = class {
+            constructor(callback) { measure = callback; }
+            observe() {}
+            disconnect = disconnect;
+        };
+        try {
+            const stop = watchHeaderButton({ bar: header.element, button: sort, controls: [more, header.button('search')], title });
+            measure([more, header.button('search')].map(target => ({ target, contentRect: { width: 44 } })));
+            measure([{ target: header.element, contentRect: { width: 221 } }]);
+            expect(sort.hidden).toBe(true);
+            const [item] = foldedHeaderItems(sort, more, open);
+            expect(item.label).toBe('Sort');
+            item.onSelect();
+            expect(open).toHaveBeenCalledWith(more);
+            measure([{ target: header.element, contentRect: { width: 222 } }]);
+            expect(sort.hidden).toBe(false);
+            expect(foldedHeaderItems(sort, more, open)).toEqual([]);
+            stop();
+            expect(disconnect).toHaveBeenCalled();
+        } finally {
+            window.ResizeObserver = previous;
+        }
+    });
+
+    /** Watches Sort in a header whose name is 10px a letter, with 44px buttons and no gaps, and returns the observer callback. */
+    function watchSort(header) {
+        const title = header.element.querySelector('.sb-list-header__title');
+        Object.defineProperty(title, 'scrollWidth', { configurable: true, get: () => title.textContent.length * 10 });
+        let measure;
+        window.ResizeObserver = class {
+            constructor(callback) { measure = callback; }
+            observe() {}
+            disconnect() {}
+        };
+        const controls = [header.button('more'), header.button('search')];
+        const stop = watchHeaderButton({ bar: header.element, button: header.button('sort'), controls, title, menu: header.button('more') });
+        measure(controls.map(target => ({ target, contentRect: { width: 44 } })));
+        return { title, measure, stop };
+    }
+
+    test('a name that grows or shrinks fits again without a resize, and keeps the same result on a second fit', async () => {
+        const previous = window.ResizeObserver;
+        try {
+            const header = createListHeader({ title: 'List', actions: actions() });
+            const sort = header.button('sort');
+            const { measure, stop } = watchSort(header);
+            // "List" needs 41px, so the bar needs 41 + 44 + 44 + 44 = 173px.
+            for (let fit = 0; fit < 2; fit++) {
+                measure([{ target: header.element, contentRect: { width: 173 } }]);
+                expect(sort.hidden).toBe(false);
+            }
+            header.setTitle('Lists');
+            await Promise.resolve();
+            expect(sort.hidden).toBe(true);
+            header.setTitle('List');
+            await Promise.resolve();
+            expect(sort.hidden).toBe(false);
+            stop();
+        } finally {
+            window.ResizeObserver = previous;
+        }
+    });
+
+    test('a larger text size, which resizes the name, fits again', () => {
+        const previous = window.ResizeObserver;
+        try {
+            const header = createListHeader({ title: 'List', actions: actions() });
+            const { title, measure, stop } = watchSort(header);
+            measure([{ target: header.element, contentRect: { width: 173 } }]);
+            expect(header.button('sort').hidden).toBe(false);
+            Object.defineProperty(title, 'scrollWidth', { configurable: true, value: 60 });
+            measure([{ target: title, contentRect: { width: 60 } }]);
+            expect(header.button('sort').hidden).toBe(true);
+            stop();
+        } finally {
+            window.ResizeObserver = previous;
+        }
+    });
+
+    test('a title button counts its padding and the chevron beside the name', () => {
+        const previous = window.ResizeObserver;
+        try {
+            const header = createListHeader({ title: 'List', actions: actions(), titleButton: { label: 'Books', onActivate: jest.fn() } });
+            // Styled as the World Info sheet styles it: a row with a 6px gap, no border, and 6px of padding at its end.
+            Object.assign(header.titleButton.style, { display: 'inline-flex', columnGap: '6px', padding: '0 6px 0 0', border: '0' });
+            const chevron = header.titleButton.querySelector('.fa-chevron-down');
+            chevron.getClientRects = () => [{}];
+            chevron.getBoundingClientRect = () => ({ width: 10 });
+            const { measure, stop } = watchSort(header);
+            // "List" needs 41px, the button adds 6px of padding and a 10px chevron 6px away: 63 + 44 + 44 + 44 = 195px.
+            measure([{ target: header.element, contentRect: { width: 195 } }]);
+            expect(header.button('sort').hidden).toBe(false);
+            measure([{ target: header.element, contentRect: { width: 194 } }]);
+            expect(header.button('sort').hidden).toBe(true);
+            stop();
+        } finally {
+            window.ResizeObserver = previous;
+        }
+    });
+
+    test('a button that folds while it has the focus gives the focus to More, and other focus stays', () => {
+        const previous = window.ResizeObserver;
+        try {
+            const header = createListHeader({ title: 'List', actions: actions() });
+            document.body.append(header.element);
+            const { measure, stop } = watchSort(header);
+            measure([{ target: header.element, contentRect: { width: 173 } }]);
+            header.button('sort').focus();
+            measure([{ target: header.element, contentRect: { width: 172 } }]);
+            expect(header.button('sort').hidden).toBe(true);
+            expect(document.activeElement).toBe(header.button('more'));
+            measure([{ target: header.element, contentRect: { width: 173 } }]);
+            header.button('search').focus();
+            measure([{ target: header.element, contentRect: { width: 172 } }]);
+            expect(document.activeElement).toBe(header.button('search'));
+            stop();
+        } finally {
+            window.ResizeObserver = previous;
+        }
+    });
+
+    test('setOverflowed gives the focus of a folding split button, either part, to the menu', () => {
+        const controls = actions();
+        controls[1].main = { id: 'view', label: 'Grid View', icon: 'table-cells-large', onActivate: jest.fn() };
+        const header = createListHeader({ title: 'Characters', actions: controls });
+        document.body.append(header.element);
+        for (const part of ['view', 'sort']) {
+            header.setOverflowed([], header.button('more'));
+            header.button(part).focus();
+            header.setOverflowed(['sort'], header.button('more'));
+            expect(document.activeElement).toBe(header.button('more'));
+        }
+        header.setOverflowed([], header.button('more'));
+        header.button('search').focus();
+        header.setOverflowed(['sort'], header.button('more'));
+        expect(document.activeElement).toBe(header.button('search'));
+    });
+
     test('titleBadges follow the title on its own row and leave the subtitle under both', () => {
         const badge = document.createElement('span');
         badge.hidden = true;

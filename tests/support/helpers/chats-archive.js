@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { bootMiscDialogs } from './misc-dialogs.js';
+import { openArchiveFromHeader } from './surfaces/steps.js';
 
 export const ARCHIVE_CURSOR = 'a'.repeat(64);
 export const ORPHAN_CURSOR = 'b'.repeat(64);
@@ -269,18 +270,19 @@ export const filterCheck = (page, name) => page.locator('.sbca-filters').getByRo
 
 export async function showCharacterList(page) {
     await page.evaluate(async () => { await window.SillyBunnyShell.openTab('characters', 'characters'); });
-    await expect(drawerButton(page)).toBeVisible();
+    await expect(page.locator('.sb-character-list:not(.sb-character-list--preparing) .sb-character-list__header')).toBeVisible();
+    await expect(drawerButton(page)).toBeAttached();
 }
 
-/** Opens the archive the way a user does: through the drawer button in the Characters list header. */
 export async function openArchive(page, { waitForList = true } = {}) {
     await showCharacterList(page);
-    await drawerButton(page).click();
+    const opener = await openArchiveFromHeader(page);
     await dialog(page).waitFor();
     await page.waitForFunction(() => !document.querySelector('.sbca-dialog[opening]'));
     if (waitForList) {
         await expect(page.locator('.sbca-location').or(rows(page)).first()).toBeVisible();
     }
+    return opener;
 }
 
 /** True when the archive stacks its panes into pages, as it does on a phone or in a narrow frame. */

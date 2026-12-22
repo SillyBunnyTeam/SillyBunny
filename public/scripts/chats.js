@@ -1889,6 +1889,8 @@ async function openAttachmentManager() {
         tier: 'window', title: t`Data Bank`, wide: true, large: true, okButton: 'Close', allowVerticalScrolling: true,
         onOpening: popup => {
             dataBankFrame = dataBankAdapter.frameDataBankManager(popup, {
+                // SillyBunny: the saved sort lives in local variables, and the adapter shows it in the adopted select.
+                sort: { field: sortField, order: sortOrder },
                 onSearch() {
                     dataBankFrame.report(template.find('.attachmentsList > .attachmentListItem').length, getDataBankAttachments(true).length);
                 },

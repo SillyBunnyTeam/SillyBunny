@@ -137,13 +137,14 @@ inEngines(() => {
         return page.locator('#sb-action-menu:visible').last();
     }
 
-    /** The sort button ends the search bar, so the bar opens first. */
+    /** Opens Sort from the header, or from the header menu where the header has folded it to keep the title whole. */
     async function sortMenu(page) {
-    // A press outside the bar closes an empty search, so a bar that is closing is waited out before it is opened again.
-        const field = manager(page).locator('.sb-dialog__search');
-        await expect(field).not.toHaveAttribute('data-state', 'closing');
-        if (await field.getAttribute('data-state') !== 'open') await manager(page).locator('.sb-dialog__search-toggle').click();
-        await manager(page).locator('.sb-tag-manager__sort').click();
+        const sort = manager(page).locator('.sb-dialog__header .sb-tag-manager__sort');
+        if (await sort.isVisible()) await sort.click();
+        else {
+            await manager(page).locator('.sb-dialog__menu').click();
+            await page.getByRole('menuitem', { name: 'Sort', exact: true }).click();
+        }
         return page.locator('#sb-action-menu:visible').last();
     }
 
@@ -539,7 +540,8 @@ inEngines(() => {
                         reveal: () => manager(page).locator('.sb-dialog__search-toggle').click(),
                         field,
                         input: field.locator('.sb-dialog__search-input'),
-                        sort: field.locator('.sb-tag-manager__sort'),
+                        sort: manager(page).locator('.sb-tag-manager__sort:visible, .sb-tag-manager__sort[hidden] + .sb-dialog__menu'),
+                        openSort: () => sortMenu(page),
                         chooseSort: () => page.getByRole('menuitemradio', { name: 'Alphabetical (A-Z)', exact: true }).click(),
                         outside: manager(page).locator('.sb-dialog__titles'),
                         focusable: manager(page).locator('.sb-dialog__menu'),

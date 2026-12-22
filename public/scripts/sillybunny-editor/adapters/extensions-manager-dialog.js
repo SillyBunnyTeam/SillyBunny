@@ -2,6 +2,8 @@ import { t } from '../../i18n.js';
 import { openActionMenu } from '../../sillybunny-action-menu.js';
 import { loadStylesheetAsync } from '../../dynamic-styles.js';
 import { createStatusPage } from '../status-page.js';
+import { foldedHeaderItems, watchHeaderButton } from '../list-header.js';
+
 
 let extensionsManagerStyles;
 
@@ -107,15 +109,8 @@ function groupApiStatus(root) {
     header.append(heading);
 }
 
-function appendMenu(trigger, title, sections) {
-    trigger.addEventListener('click', () => {
-        openActionMenu({
-            trigger,
-            title,
-            sections,
-            bounds: trigger.closest('.sb-dialog'),
-        });
-    });
+function openMenu(trigger, title, sections) {
+    openActionMenu({ trigger, title, sections, bounds: trigger.closest('.sb-dialog') });
 }
 
 /** Keep extension actions in the frame header and use boxed preference groups for the list. */
@@ -156,15 +151,17 @@ export function adaptExtensionsManager(source, {
     headerMenus.className = 'sb-dialog__header-end extensions-header-menus';
     headerMenus.dataset.sbExtensionsHeaderMenus = 'true';
     const updateMenu = iconButton(t`Menu`, 'fa-ellipsis-vertical');
-    appendMenu(updateMenu, t`Extensions`, [{
+    updateMenu.addEventListener('click', () => openMenu(updateMenu, t`Extensions`, [{
         items: [
+            ...foldedHeaderItems(sortMenu, updateMenu, openSort),
             { label: updateAllButton.textContent.trim(), icon: 'fa-solid fa-rotate', onSelect: () => updateAllButton.click() },
             { label: updateEnabledOnlyButton.textContent.trim(), icon: 'fa-solid fa-rotate-right', onSelect: () => updateEnabledOnlyButton.click() },
         ],
-    }]);
+    }]));
 
     const sortMenu = iconButton(t`Sort`, 'fa-arrow-down-wide-short');
-    appendMenu(sortMenu, t`Sort`, [{
+    sortMenu.setAttribute('aria-pressed', String(sortByName));
+    const openSort = trigger => openMenu(trigger, t`Sort`, [{
         items: [
             {
                 label: t`Sort: Display Name`,
@@ -180,7 +177,9 @@ export function adaptExtensionsManager(source, {
             },
         ],
     }]);
+    sortMenu.addEventListener('click', () => openSort(sortMenu));
     headerMenus.append(sortMenu, updateMenu);
+    let stopFit;
 
     return {
         // The row actions measure the rows. The opening animation scales the dialog, so they start in onOpen.
@@ -196,7 +195,14 @@ export function adaptExtensionsManager(source, {
             }
             if (close && close.parentElement !== headerMenus) headerMenus.append(close);
             if (headerMenus.parentElement !== header) header.append(headerMenus);
+            stopFit?.();
+            // The popup frame names the window from its title or its first heading, and a window with neither has no name to keep whole.
+            const title = header.querySelector('.sb-dialog__title');
+            stopFit = title ? watchHeaderButton({ bar: header, button: sortMenu, title, menu: updateMenu, controls: [updateMenu, close].filter(Boolean) }) : null;
         },
-        onClose: () => document.dispatchEvent(new CustomEvent('sillybunny:extensions-manager-close', { detail: { container: root } })),
+        onClose: () => {
+            stopFit?.();
+            document.dispatchEvent(new CustomEvent('sillybunny:extensions-manager-close', { detail: { container: root } }));
+        },
     };
 }

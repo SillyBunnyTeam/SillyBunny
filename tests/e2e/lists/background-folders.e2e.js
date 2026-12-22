@@ -59,7 +59,7 @@ const serverFolders = page => page.evaluate(async () => {
 async function openGallery(page) {
     await openPage(page, 'right:appearance');
     await expect(page.locator('#bg_tabs')).toBeVisible();
-    await expect(page.locator('#Backgrounds .sb-bg-search-field')).toBeVisible();
+    await expect(page.locator('#Backgrounds .sb-bg-search-entry #bg-filter')).toBeVisible();
     await page.locator('#bg_tabs').scrollIntoViewIfNeeded();
 }
 
@@ -411,6 +411,7 @@ for (const { label, width, height, touch } of [
             await expect(page.locator('#bg_chat_tab')).toBeVisible();
             await expect(page.locator('#bg_chat_tab .sb-bg-section, #bg_chat_tab .sb-folder-row')).toHaveCount(0);
             await expect(page.getByRole('button', { name: 'Background', exact: true })).toBeHidden();
+            await expect(page.locator('#bg_tabs .sb-bg-sort-button')).toBeVisible();
             await page.locator('#bg_tabs a[href="#bg_global_tab"]').click();
             await expect(folderRow(page, `${PREFIX}One`)).toBeVisible();
         });
@@ -521,6 +522,18 @@ test.describe('Background thumbnails on a phone', () => {
         await expect(page.locator('#Backgrounds')).toHaveAttribute('data-selection-mode', 'false');
         await page.getByRole('menuitem', { name: 'Set as Background', exact: true }).click();
         await expect.poll(() => currentBackground(page)).toBe(NAMES[2]);
+    });
+
+    test('Sort that folds while it has the focus gives the focus to the gallery menu', async ({ page }) => {
+        await seed(page);
+        await openGallery(page);
+        const sort = page.locator('#bg_tabs .sb-bg-sort-button');
+        await expect(sort).toBeVisible();
+        await sort.focus();
+        // At 320px the tab row cannot hold its six controls, so Sort folds into the menu.
+        await page.setViewportSize({ width: 320, height: 844 });
+        await expect(sort).toBeHidden();
+        await expect(page.locator('#bg_tabs .sb-bg-list-menu')).toBeFocused();
     });
 
     test('the menu button shows when a thumbnail has keyboard focus', async ({ page }) => {

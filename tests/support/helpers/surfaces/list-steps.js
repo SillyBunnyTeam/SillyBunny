@@ -7,7 +7,7 @@
  */
 
 import { openAuditChat } from './panel-steps.js';
-import { chooseMenuItem, isBottomBarChipRow, selectBackend } from './steps.js';
+import { chooseMenuItem, isBottomBarChipRow, openArchiveFromHeader, selectBackend } from './steps.js';
 import { settle } from './settle.js';
 import { openPage } from '../../app/open.js';
 
@@ -381,7 +381,7 @@ export async function closeArchive(page) {
 export async function openArchiveList(page) {
     await closeArchive(page);
     await openCharacterListView(page, 'characters');
-    await page.locator('#sbca_drawer_button').click();
+    await openArchiveFromHeader(page);
     await shown(page, ARCHIVE);
     await page.waitForFunction(() => !document.querySelector('.sbca-dialog[opening]'));
     await shown(page, '.sbca-location, .sbca-row');
