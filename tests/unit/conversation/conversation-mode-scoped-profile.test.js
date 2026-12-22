@@ -921,6 +921,7 @@ describe('conversation mode scoped connection profile', () => {
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({
             utilityFormOptions: jest.fn(() => ({})),
+            adoptTtsProviderSettings: jest.fn(),
         }));
         let capturedAssistantActions = null;
         await jest.unstable_mockModule(pub('scripts/sillybunny-home/mount.js'), () => ({

@@ -102,7 +102,8 @@ async function boot(page, { library, accountStorage = {}, connection = 'none' })
     await page.route('**/api/secrets/read', async (route) => {
         const secrets = await fetchJsonOrSkip(route);
         if (!secrets) return;
-        return route.fulfill({ json: connection === 'held' ? { api_key_deepseek: true } : {} });
+        // The server answers a list of key entries per key; upstream's Custom provider setup loops over it at start-up.
+        return route.fulfill({ json: connection === 'held' ? { api_key_deepseek: [{ id: 'stub-key', value: '********', label: '', active: true }] } : {} });
     });
     await page.route('**/api/backends/chat-completions/status', async (route) => {
         world.statusRequests += 1;

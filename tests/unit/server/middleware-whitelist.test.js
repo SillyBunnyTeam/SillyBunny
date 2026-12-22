@@ -28,6 +28,7 @@ const REAL_CLIENT = '127.0.0.1';
 async function loadWhitelist(entries, env = {}) {
     await resetServerModules({
         SILLYTAVERN_WHITELIST: JSON.stringify(entries),
+        SILLYTAVERN_FORWARDEDHEADERS_TRUSTEDPROXIES: JSON.stringify(entries),
         SILLYTAVERN_ENABLEFORWARDEDWHITELIST: 'false',
         SILLYTAVERN_WHITELISTDOCKERHOSTS: 'false',
         ...env,

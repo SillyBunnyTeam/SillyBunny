@@ -19,6 +19,8 @@ const COMMAND_READS = {
     'secret-id': 'live',
     'service-tier': 'live',
     'custom-endpoint-profile': 'live',
+    'openrouter-providers': 'live',
+    'additional-parameters': 'live',
     // settings: one settings object each.
     'proxy': 'settings',
     'stop-strings': 'settings',
@@ -66,7 +68,8 @@ describe('profile commands that read the live Backend Type', () => {
 
     test('LIVE_API_COMMANDS names exactly the commands that read the live Backend Type', async () => {
         const { ids } = await readRegisteredCommands();
-        const live = ids.filter(id => COMMAND_READS[id] === 'live');
+        // The atomic Custom connection of #6101 is read from the live Custom connection, without a command of its own.
+        const live = [...ids.filter(id => COMMAND_READS[id] === 'live'), 'custom-connection'];
 
         expect([...LIVE_API_COMMANDS].sort()).toEqual(live.sort());
     });

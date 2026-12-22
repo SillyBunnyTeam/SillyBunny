@@ -13,7 +13,6 @@ import cors from 'cors';
 import { csrfSync } from 'csrf-sync';
 import express from 'express';
 import cookieSession from 'cookie-session';
-import multer from 'multer';
 import responseTime from 'response-time';
 import helmet from 'helmet';
 
@@ -72,9 +71,10 @@ import requireHttpsMiddleware from './middleware/requireHttps.js';
 import { isSessionAuthEnabled, registerSessionAuthRoutes } from './middleware/sessionAuth.js';
 import getWhitelistMiddleware from './middleware/whitelist.js';
 import accessLoggerMiddleware, { getAccessLogPath, migrateAccessLog } from './middleware/accessLogWriter.js';
-import multerMonkeyPatch from './middleware/multerMonkeyPatch.js';
+import multerMonkeyPatch, { getUploadMiddleware, removeUploadWhenDone } from './middleware/multerMonkeyPatch.js';
 import initRequestProxy from './request-proxy.js';
 import initPrivateRequestFilter from './private-request-filter.js';
+import { getDockerPrivateRanges } from './docker-networks.js';
 import cacheBuster from './middleware/cacheBuster.js';
 import restartCacheClear from './middleware/restartCacheClear.js';
 import corsProxyMiddleware from './middleware/corsProxy.js';
@@ -391,9 +391,6 @@ if (!cliArgs.disableCsrf) {
             }
             req.session.csrfToken = token;
         },
-        skipCsrfProtection: (req) => {
-            return cliArgs.enableCorsProxy ? /^\/proxy\//.test(req.path) : false;
-        },
         size: 32,
     });
 
@@ -601,8 +598,9 @@ if (cliArgs.enableCorsProxy) {
 const uploadsPath = path.join(cliArgs.dataRoot, UPLOADS_DIRECTORY);
 // SillyBunny: avoid Bun's recursive mkdir bug on ReadOnly Windows directories.
 const uploadStorage = createUploadStorage(uploadsPath);
-app.use(multer({ storage: uploadStorage, limits: { fieldSize: 500 * 1024 * 1024 } }).single('avatar'));
+app.use(getUploadMiddleware(uploadsPath, uploadStorage));
 app.use(multerMonkeyPatch);
+app.use(removeUploadWhenDone);
 
 app.get('/version', async function (_, response) {
     const data = await getVersion();
@@ -737,15 +735,17 @@ async function preSetupTasks() {
     // Add private request filter.
     const requestFilterOptions = {
         listen: cliArgs.listen,
-        enabled: !!getConfigValue('privateAddressWhitelist.enabled', false, 'boolean'),
+        userAccounts: !!getConfigValue('enableUserAccounts', false, 'boolean'),
+        mode: getConfigValue('privateAddressWhitelist.mode', 'auto'),
         privateAddressWhitelist: getConfigValue('privateAddressWhitelist.allowedRanges', ['127.0.0.0/8', '::1/128']),
+        dockerRanges: await getDockerPrivateRanges(),
         logBlocked: !!getConfigValue('privateAddressWhitelist.log.blockedRequests', true, 'boolean'),
         logAllowed: !!getConfigValue('privateAddressWhitelist.log.allowedRequests', false, 'boolean'),
         allowUnresolvedHosts: !!getConfigValue('privateAddressWhitelist.allowUnresolvedHosts', false, 'boolean'),
         enableKeepAlive: cliArgs.enableKeepAlive,
         requestProxyEnabled: !!cliArgs.requestProxyEnabled,
     };
-    initPrivateRequestFilter(requestFilterOptions);
+    const privateRequestFilterEnabled = initPrivateRequestFilter(requestFilterOptions);
 
     // Add request proxy.
     initRequestProxy({
@@ -753,7 +753,7 @@ async function preSetupTasks() {
         url: cliArgs.requestProxyUrl,
         bypass: cliArgs.requestProxyBypass,
         enableKeepAlive: cliArgs.enableKeepAlive,
-        privateRequestFilterEnabled: requestFilterOptions.enabled,
+        privateRequestFilterEnabled,
     });
 
     // Wait for frontend libs to compile
@@ -875,7 +875,8 @@ async function postSetupTasks(result) {
 }
 
 /**
- * Registers a not-found error response if a not-found error page exists. Should only be called after all other middlewares have been registered.
+ * Registers a not-found error response if a not-found error page exists, and the response for failed requests.
+ * Should only be called after all other middlewares have been registered.
  */
 function apply404Middleware() {
     const notFoundWebpage = safeReadFileSync(path.join(serverDirectory, 'public/error/url-not-found.html')) ?? '';

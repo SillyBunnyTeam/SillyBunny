@@ -10,6 +10,7 @@ import extract from 'png-chunks-extract';
 import { read as readCardImage } from '../../../src/character-card-parser.js';
 import { TavernCardValidator } from '../../../src/validator/TavernCardValidator.js';
 import { importWorldInfoModule } from '../../support/util/world-info-module-harness.js';
+import { CHARACTER_FILTER_STATES, CHARACTER_FILTER_TYPES } from '../../../public/scripts/world-info-character-filter.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const contentDirectory = path.join(repoRoot, 'default', 'content');
@@ -84,6 +85,8 @@ const loadedWorldInfoRules = {
     fieldTypes: Object.fromEntries(
         Object.entries(worldInfo.newWorldInfoEntryDefinition).map(([key, def]) => [key, def.type]),
     ),
+    // The definition types characterFilter as a plain array, but its items are `{ type, name, state }` objects.
+    characterFilter: { types: Object.values(CHARACTER_FILTER_TYPES), states: Object.values(CHARACTER_FILTER_STATES) },
     positions: Object.values(worldInfo.world_info_position),
     logics: Object.values(worldInfo.world_info_logic),
 };
@@ -132,7 +135,7 @@ const knownCardFailures = new Map([
 // Older files may hold delayUntilRecursion as a boolean and role as null, and the app still accepts both.
 const alternativeFieldTypes = { delayUntilRecursion: 'boolean', role: 'null' };
 
-const typeLabels = { 'array': 'array of strings', 'number?': 'number or null', 'boolean?': 'boolean or null', 'enum': 'integer' };
+const typeLabels = { 'array': 'array of strings', 'characterFilter': 'array of { type, name, state }', 'number?': 'number or null', 'boolean?': 'boolean or null', 'enum': 'integer' };
 
 const bookEntryFields = {
     keys: 'array',
@@ -234,8 +237,14 @@ function readInstructRules() {
 
 const getWorldInfoRules = () => loadedWorldInfoRules;
 
+function isCharacterFilter(value) {
+    const { types, states } = loadedWorldInfoRules.characterFilter;
+    return Array.isArray(value) && value.every(item => isPlainObject(item) && types.includes(item.type) && typeof item.name === 'string' && states.includes(item.state));
+}
+
 function matchesFieldType(value, type) {
     switch (type) {
+        case 'characterFilter': return isCharacterFilter(value);
         case 'array': return Array.isArray(value) && value.every(item => typeof item === 'string');
         case 'object': return isPlainObject(value);
         case 'null': return value === null;
@@ -318,7 +327,7 @@ function findWorldInfoEntryProblems(key, entry, rules) {
         }
     }
     for (const [field, value] of Object.entries(entry)) {
-        const type = rules.fieldTypes[field];
+        const type = field === 'characterFilter' ? 'characterFilter' : rules.fieldTypes[field];
         const alternative = alternativeFieldTypes[field];
         if (type !== undefined && !matchesFieldType(value, type) && !(alternative !== undefined && matchesFieldType(value, alternative))) {
             problems.push(`${field} is ${describeType(value)}, expected ${expectation(type)}`);
@@ -670,6 +679,11 @@ describe('rules for bundled data', () => {
         expect(findWorldInfoEntryProblems('7', { ...goodWorldInfoEntry, role: 1, delayUntilRecursion: 2 }, rules)).toEqual([]);
     });
 
+    test('accepts a World Info entry with a character filter of { type, name, state } items', () => {
+        const characterFilter = [{ type: 'character', name: 'a', state: 'excluded' }, { type: 'tag', name: 't', state: 'oneOf' }];
+        expect(findWorldInfoEntryProblems('7', { ...goodWorldInfoEntry, characterFilter }, getWorldInfoRules())).toEqual([]);
+    });
+
     test.each([
         ['a uid that differs from its key', { uid: 8 }, 'uid 8 does not match the key 7'],
         ['no content', { content: undefined }, 'has no content'],
@@ -679,6 +693,8 @@ describe('rules for bundled data', () => {
         ['a logic that does not exist', { selectiveLogic: 9 }, 'selectiveLogic 9 is not a known logic'],
         ['a probability above 100', { probability: 101 }, 'probability 101 is outside 0 to 100'],
         ['a scan depth stored as text', { scanDepth: '4' }, 'scanDepth is string, expected number or null'],
+        ['a character filter in the legacy object form', { characterFilter: { isExclude: true, names: ['a'], tags: [] } }, 'characterFilter is object, expected array of { type, name, state }'],
+        ['a character filter item with an unknown state', { characterFilter: [{ type: 'character', name: 'a', state: 'maybe' }] }, 'characterFilter is array, expected array of { type, name, state }'],
     ])('rejects a World Info entry with %s', (_name, change, expected) => {
         expect(findWorldInfoEntryProblems('7', withChanges(goodWorldInfoEntry, change), getWorldInfoRules())).toEqual([expected]);
     });

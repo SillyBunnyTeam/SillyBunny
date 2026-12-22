@@ -159,7 +159,7 @@ describe('an injection position', () => {
         const { root } = positions();
         const select = root.querySelector('select#vectors_file_position_db');
         expect(select.value).toBe('0');
-        expect([...select.options].map(option => option.value)).toEqual(['2', '0', '1']);
+        expect([...select.options].map(option => option.value)).toEqual(['-1', '2', '0', '1']);
         expect(root.querySelector('label[for="vectors_file_position_db"]').nextElementSibling).toBe(select);
         expect(root.querySelector('input[name="vectors_file_position_db"]').closest('.radio_group').hidden).toBe(true);
     });

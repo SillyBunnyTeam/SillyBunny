@@ -105,7 +105,8 @@ describe('text sampling policy request integration', () => {
         expect(settings).toEqual(preset);
     });
 
-    test('Ollama capability removes both flat typical fields, and Send puts the value back', async () => {
+    // SillyTavern #6051: recent Ollama releases reject typical_p, so no state sends it, Send included.
+    test('Ollama never receives either flat typical field, even with Send', async () => {
         const { textgen } = await setupSamplingRuntime({ api: 'textgenerationwebui' });
         const settings = textgen.textgenerationwebui_settings;
         Object.assign(settings, { type: 'ollama', ollama_model: 'llama-3.1-8b', typical_p: 0.85 });
@@ -114,8 +115,9 @@ describe('text sampling policy request integration', () => {
         expect(withoutSend).not.toHaveProperty('typical');
 
         textgen.setTextSamplingParameterTransmissionState('typical_p', 'include');
-        const withSend = textgen.createTextGenGenerationData(settings, null, 'Hello', 120);
-        expect(withSend.typical_p).toBe(0.85);
+        const sent = JSON.parse(JSON.stringify(textgen.createTextGenGenerationData(settings, null, 'Hello', 120)));
+        expect(sent).not.toHaveProperty('typical_p');
+        expect(sent).not.toHaveProperty('typical');
         expect(settings.typical_p).toBe(0.85);
     });
 

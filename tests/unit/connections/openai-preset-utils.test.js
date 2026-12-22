@@ -19,6 +19,7 @@ import {
     pickCustomEndpointParameters,
     removeCustomEndpointPreset,
     resolveCustomEndpointSelectionBySecretId,
+    resolveNamedCustomEndpointProfile,
     resolveSavedCustomEndpointSelection,
     setModelFavoritesForSource,
     shouldIncludeConnectionFieldsInPreset,
@@ -766,6 +767,66 @@ describe('Custom endpoint profile state changes', () => {
 
         test('finds no None profile when the array lacks one', () => {
             expect(findCustomEndpointPresetByName([profile('Production')], 'none')).toBeUndefined();
+        });
+    });
+
+    describe('a connection profile that names an endpoint profile and records no URL', () => {
+        const beta = () => profile('Beta', { secretId: 'sec-b', custom_include_body: 'top_k: 20', custom_exclude_body: 'stop', custom_include_headers: 'X-Team: beta' });
+        const legacy = (extra = {}) => ({ id: 'p', mode: 'cc', api: 'custom', 'secret-id': 'sec-stale', 'custom-endpoint-profile': 'Beta', ...extra });
+
+        test('takes the URL, the key, the model and the Additional Parameters of the endpoint profile', () => {
+            const { profile: resolved, unbound } = resolveNamedCustomEndpointProfile(legacy(), withNone(beta()));
+
+            expect(unbound).toBe(false);
+            expect(resolved).toMatchObject({
+                'api-url': 'https://Beta.example/v1',
+                'secret-id': 'sec-b',
+                model: 'Beta-model',
+                'custom-include-body': 'top_k: 20',
+                'custom-exclude-body': 'stop',
+                'custom-include-headers': 'X-Team: beta',
+            });
+        });
+
+        test('takes them over the values it excludes, as applying the endpoint profile set them', () => {
+            const excluded = legacy({ 'api-url': 'https://live.example/v1', model: 'own-model', exclude: ['api-url', 'secret-id', 'model', 'custom-include-headers'] });
+
+            const { profile: resolved } = resolveNamedCustomEndpointProfile(excluded, withNone(beta()));
+
+            expect(resolved).toMatchObject({ 'api-url': 'https://Beta.example/v1', 'secret-id': 'sec-b', model: 'Beta-model', 'custom-include-headers': 'X-Team: beta' });
+            expect(resolved.exclude).toEqual([]);
+            expect(excluded.exclude).toEqual(['api-url', 'secret-id', 'model', 'custom-include-headers']);
+        });
+
+        test('keeps the model and the Additional Parameters that it records itself', () => {
+            const own = legacy({ model: 'own-model', 'custom-include-body': 'own: 1' });
+
+            const { profile: resolved } = resolveNamedCustomEndpointProfile(own, withNone(beta()));
+
+            expect(resolved).toMatchObject({ 'api-url': 'https://Beta.example/v1', model: 'own-model', 'custom-include-body': 'own: 1', 'custom-exclude-body': 'stop' });
+        });
+
+        test('leaves the key unbound when the endpoint profile is gone or stores no key', () => {
+            const original = legacy();
+            expect(resolveNamedCustomEndpointProfile(original, withNone())).toEqual({ profile: original, unbound: true });
+
+            const keyless = resolveNamedCustomEndpointProfile(legacy(), withNone(profile('Beta')));
+            expect(keyless.unbound).toBe(true);
+            expect(keyless.profile['api-url']).toBe('https://Beta.example/v1');
+        });
+
+        test('leaves a profile with its own URL, without an endpoint profile, with None or with the endpoint profile excluded as it is', () => {
+            const unchanged = [
+                legacy({ 'api-url': 'https://own.example/v1' }),
+                legacy({ 'api-url': 'https://own.example/v1', 'custom-endpoint-profile': 'Deleted' }),
+                legacy({ 'custom-endpoint-profile': undefined }),
+                legacy({ 'custom-endpoint-profile': 'None' }),
+                legacy({ exclude: ['custom-endpoint-profile'] }),
+            ];
+
+            for (const original of unchanged) {
+                expect(resolveNamedCustomEndpointProfile(original, withNone(beta()))).toEqual({ profile: original, unbound: false });
+            }
         });
     });
 });
