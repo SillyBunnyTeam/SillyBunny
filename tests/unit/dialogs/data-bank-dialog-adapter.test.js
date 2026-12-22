@@ -109,10 +109,10 @@ describe('Data Bank dialog adapter', () => {
         frame.destroy();
     });
 
-    test('shows a restored non-default sort as pressed', () => {
+    test('selects the saved sort that the caller passes, and shows a non-default one as pressed', () => {
         const { popup, sort } = makePopup();
-        sort.selectedIndex = 1;
-        const frame = frameDataBankManager(popup);
+        const frame = frameDataBankManager(popup, { sort: { field: 'name', order: 'asc' } });
+        expect(sort.selectedOptions[0].textContent).toBe('Name');
         expect(popup.dlg.querySelector('.sb-data-bank-sort').getAttribute('aria-pressed')).toBe('true');
         frame.destroy();
     });
