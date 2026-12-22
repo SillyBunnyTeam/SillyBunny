@@ -4,39 +4,50 @@ Never ignore, delete or rename `AGENTS.md` or `CLAUDE.md`, which imports it with
 
 ## Required reading
 
-Read each document that matches your task in full before you start. A linked document wins over this file: follow it and report the mismatch to the user.
+Only read each document that matches your task in full before you start. All documentation found in `docs/` is kept the most up-to-date. If there is a mismatch with our skills or this AGENTS.md file, please report it to the user.
 
 | When | Read |
 |---|---|
-| Always | `docs/CONTRIBUTING.md` (workflow, code rules, checks) and `docs/PRODUCT.md` (what SillyBunny is and how its shell is built) |
-| UI, CSS, markup or copy placement | `docs/DESIGN.md`, `docs/DESIGN.json` |
-| Any text that users see | `.agents/skills/sb-ui-text/SKILL.md` |
+| Always | `docs/CONTRIBUTING.md` (workflow, code rules, checks) and `docs/PRODUCT.md` (SillyBunny's program direction and its feature philosophy) |
+| UI, CSS, markup, copy placement or any text that users see | `docs/DESIGN.md`, `docs/DESIGN.json` |
 | A dialog, menu or sheet | `docs/DIALOGS.md` |
 | A feature that has its own design rules | `docs/FEATURE-DESIGN-RULES.md` |
 | Server routes, file or path handling, updater, launchers, secrets, extensions, sanitisation, remote requests | `docs/SECURITY.md` |
-| Any non-trivial change | `docs/LESSONS.md`, then the lesson files it names for the paths you change |
-| Writing, running or fixing a test | `docs/TESTING.md`, `.agents/skills/sb-testing/SKILL.md` |
-| Prompts, presets, Connection Profiles, model APIs or providers | `.agents/skills/sb-generation/SKILL.md` |
-| World Info | `.agents/skills/sb-world-info/SKILL.md` |
-| Macros | `.agents/skills/sb-macros/SKILL.md` |
-| Slash commands or STscript | `.agents/skills/sb-stscript/SKILL.md` |
-| A UI extension or an in-chat agent template | `.agents/skills/sb-writing-extensions/SKILL.md` |
+| Any non-trivial change | `docs/LESSONS.md`, then the lesson files it names for any paths you change |
+| Writing, running or fixing a test | `docs/TESTING.md` |
 | Install, launcher, runtime or update behaviour | `docs/INSTALLATION.md`, and `README.md` when its steps or its feature list change |
 | An upstream-origin file | `docs/UPSTREAM-TOUCH-LEDGER.md` |
 | An upstream SillyTavern sync | `docs/UPSTREAM-SYNC.md` |
 | Build, cache keys or generated assets | `docs/FRONTEND-BUILD.md` |
 | A user-facing feature, setting or Help topic | `docs/LEXICON.md` |
 | Writing, checking or adding a Help topic | `docs/HELP-GUIDE.md` |
-| The records and documents that a change reaches | `.agents/skills/sb-documentation/SKILL.md` |
 | Release, hotfix, tag, APK version or CI workflow work | `docs/RELEASE-PROCESS.md` |
 
 `https://deepwiki.com/SillyBunnyTeam/SillyBunny` is SillyBunny's AI-generated technical wiki. DeepWiki builds it from `release` at the commit that the page shows as last indexed, so it can be older than `staging`. Use it for orientation only: SillyBunny's code and our `docs/` take priority. Read it through the DeepWiki MCP server at `https://mcp.deepwiki.com/mcp`. `.devin/wiki.json` defines its structure.
 
 ## Skills
 
-`.agents/skills/` contains SillyBunny's specialised task skills for agents. Each skill is a short entry point into `docs/` that names the task, the required documents and sections, and the order of the steps. Our documents take priority over skills. When a skill and a document disagree, follow the document and fix the skill.
+`.agents/skills/` contains SillyBunny's specialised task skills for agents. Each skill is a short entry point into `docs/` that names the required task, documents and sections, and the execution order. Our documents always take priority over skills. When a skill and a document disagree, follow the document and fix the skill. Agents write these skills, and a maintainer reviews each new or changed skill.
 
-`.agents/sillytavern-skills/` contains upstream SillyTavern's skills, unchanged, for any shared SillyTavern code. Read one when a SillyBunny skill names it. `docs/` and the SillyBunny skills always take priority over these.
+After your required reading, read any skill that matches your task in full before you start:
+
+| When | Skill |
+|---|---|
+| UI, CSS, markup, dialogs, menus or motion | `.agents/skills/sb-ui/SKILL.md` |
+| Any text that users see | `.agents/skills/sb-ui-text/SKILL.md` |
+| Writing, running or fixing a test | `.agents/skills/sb-testing/SKILL.md` |
+| Conversation mode | `.agents/skills/sb-conversation/SKILL.md` |
+| Server routes, storage, accounts or security | `.agents/skills/sb-server/SKILL.md` |
+| Prompts, presets, Connection Profiles, model APIs or providers | `.agents/skills/sb-generation/SKILL.md` |
+| World Info | `.agents/skills/sb-world-info/SKILL.md` |
+| Macros | `.agents/skills/sb-macros/SKILL.md` |
+| Slash commands or STscript | `.agents/skills/sb-stscript/SKILL.md` |
+| A UI extension or an in-chat agent template | `.agents/skills/sb-writing-extensions/SKILL.md` |
+| Install, launcher, runtime, update or dependency work | `.agents/skills/sb-installs/SKILL.md` |
+| The Android app or an APK input | `.agents/skills/sb-android/SKILL.md` |
+| The records and documents that a change reaches | `.agents/skills/sb-documentation/SKILL.md` |
+
+`.agents/sillytavern-skills/` contains upstream SillyTavern's skills, unchanged, for any shared SillyTavern code. Read one when a SillyBunny skill references it. `docs/` and the SillyBunny skills always take priority over these.
 
 ## Hard rules
 
@@ -108,4 +119,4 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 - The user writes the project's prose: documentation, changelogs, release notes, PR titles and bodies, and marketing copy. Ask for it.
 - Where code needs text that the user has not supplied, put `TODO(copy)`; in markup, also add `data-sb-copy-placeholder="true"`.
 - Comments follow CONTRIBUTING § Code Rules, and hold no drafts of documentation.
-- Every root `*.md` file and every file in `docs/` except the agent-maintained ones below is human-written, including this file. Agents write `docs/LESSONS.md`, `docs/lessons/`, `docs/UPSTREAM-TOUCH-LEDGER.md`, `docs/DIALOGS.md`, `docs/FEATURE-DESIGN-RULES.md` and `.agents/skills/`; a maintainer reviews each new or changed skill. In the others, make only mechanical edits (paths, command names, links, versions) unless a maintainer authorises or supplies the wording.
+- Every root `*.md` file and every file in `docs/` except the agent-maintained ones below is human-written, including this file. Agents write `docs/LESSONS.md`, `docs/lessons/`, `docs/UPSTREAM-TOUCH-LEDGER.md`, `docs/DIALOGS.md` and `docs/FEATURE-DESIGN-RULES.md`. In the others, make only mechanical edits (paths, command names, links, versions) unless a maintainer authorises or supplies the wording.
