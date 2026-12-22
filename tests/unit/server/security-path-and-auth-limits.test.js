@@ -159,9 +159,14 @@ describe('character and chat dot-stem path containment and create content type',
         ['...png.png', ''],
         ['....png', ''],
         [' .png', ''],
-        ['foo..png', 'foo'],
-        ['foo .png', 'foo'],
-    ])('getPngName(%j) rejects empty sanitised stems and strips the extension', (input, expected) => {
+        ['???', ''],
+        ['?.png', ''],
+        ['???.png', ''],
+        ['CON', ''],
+        ['foo..png', 'foo_'],
+        ['foo .png', 'foo_'],
+        ['Re:Zero Emilia', 'Re_Zero Emilia'],
+    ])('getPngName(%j) gives %j: a name with nothing left is refused, and a character that a file name cannot hold becomes _', (input, expected) => {
         expect(getPngName(input, directories)).toBe(expected);
     });
 

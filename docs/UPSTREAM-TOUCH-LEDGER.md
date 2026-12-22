@@ -1660,13 +1660,13 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `src/endpoints/characters.js` [`getPngName()`; `writeCharacterData()`; `importFromJson()` V2/V3 branch; `getPreservedName()`; `POST /create`] |
 | Area | Character import, create and rename file names. |
-| Divergence reason | Character file names must be sanitised on every platform, and a card must be written only as a PNG directly inside the characters folder. A name that sanitises to nothing or loses its extension to the 255-byte cut would otherwise decide where the card is written. |
+| Divergence reason | Character file names must be sanitised on every platform, keep SillyBunny's `_` replacements, and a card must be written only as a PNG directly inside the characters folder. A name that sanitises to nothing or loses its extension to the 255-byte cut would otherwise decide where the card is written. |
 | Target seam | `none: permanent hook` (file name guards inside upstream character functions). |
-| Adapter shape | `getPngName()` sanitises on every platform with `sanitizeSafeCharacterReplacements` (empty becomes `character`) and drops a trailing `.png`. `writeCharacterData()` fails when `resolveCharacterAvatarPath()` rejects the target. The V2/V3 JSON branch of `importFromJson()` sanitises `data.name` and `name` before `readFromV2()`. `getPreservedName()` keeps `sanitiseFilenameForWindows()`. `POST /create` answers 400 when `sanitize()` turns a given `file_name` into an empty string. |
-| Protecting tests | `tests/unit/data/character-card-metadata-preservation.test.js`, `tests/unit/data/entity-date-added-endpoints.test.js`, `tests/unit/chat/entity-last-chat-endpoints.test.js` (create, edit, rename through `getPngName()`, `writeCharacterData()`); `tests/unit/server/character-route-names.test.js` (empty-sanitised `file_name`) |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | `getPngName()` refuses a name whose stem is empty after the default sanitiser and the `.png` strip, as upstream refuses it; any other name is sanitised on every platform with `sanitizeSafeCharacterReplacements` (`_` for each character that a file name cannot hold), and a trailing `.png` is dropped. `writeCharacterData()` fails when `resolveCharacterAvatarPath()` rejects the target. The V2/V3 JSON branch of `importFromJson()` sanitises `data.name` and `name` before `readFromV2()`. `getPreservedName()` keeps `sanitiseFilenameForWindows()`. `POST /create` answers 400 when `sanitize()` turns a given `file_name` into an empty string. |
+| Protecting tests | `tests/unit/server/security-path-and-auth-limits.test.js` (`getPngName()`: refused names, also before `.png`; `_` replacements); `tests/unit/data/character-card-metadata-preservation.test.js`, `tests/unit/data/entity-date-added-endpoints.test.js`, `tests/unit/chat/entity-last-chat-endpoints.test.js` (create, edit, rename through `getPngName()`, `writeCharacterData()`); `tests/unit/server/character-route-names.test.js` (empty-sanitised `file_name`) |
+| Validation | 2026-12-22: `security-path-and-auth-limits` unit test, its new rows also against the code without the replacement. |
 | Rollback path | Revert the `getPngName()`, `writeCharacterData()` and `importFromJson()` hunks and the `file_name` check in `POST /create`. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js` - archive card assets and import formats
