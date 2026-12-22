@@ -2183,7 +2183,6 @@
             "c8f18de5e65e": "} = await import('../../../public/scripts/nai-settings.js'));"
         },
         "tests/unit/connections/nanogpt-host.test.js": {
-            "fc29bf8deba9": "jest.unstable_mockModule('../../../src/transformers.js', () => ({ getP",
             "fd14d01998ea": "const { setConfigFilePath } = await import('../../../src/util.js');",
             "e73a89aa28d9": "const { NANOGPT_HOST } = await import('../../../src/nanogpt-host.js');",
             "3923f6432119": "const base = await start(value, '../../../src/endpoints/nanogpt.js', '",
@@ -2271,7 +2270,6 @@
         },
         "tests/unit/extensions/llamacpp-caption.test.js": {
             "921697652874": "import * as util from '../../../src/util.js';",
-            "30a65de95812": "jest.unstable_mockModule('../../../src/util.js', () => ({ ...util, get",
             "b31579249009": "const { router } = await import('../../../src/endpoints/openai.js');"
         },
         "tests/unit/extensions/sprite-urls.test.js": {

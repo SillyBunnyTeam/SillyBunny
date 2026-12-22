@@ -4609,6 +4609,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | Built-in extensions and API compatibility integrator. |
 
+### `src/custom-auth.js` - an empty stored key of a Custom connection
+
+| Field | Value |
+| --- | --- |
+| File | `src/custom-auth.js` [`isStored` and its two conditions in `resolveCustomAuth()`; the `SecretManager` import]; `tests/unit/server/custom-auth.test.js` [the block `an empty stored key at %s`]; `tests/unit/connections/nanogpt-host.test.js` and `tests/unit/extensions/llamacpp-caption.test.js` [`SecretManager` in the mock of the key store] |
+| Area | Custom connections to a server that needs no key. |
+| Divergence reason | SillyBunny stores an empty key for an endpoint profile without one, and a connection profile captures its ID. Upstream takes an empty stored key for a deleted one, so the status check and every request of that profile failed. |
+| Target seam | `none: permanent hook` (two conditions of an upstream function). |
+| Adapter shape | When `readSecret()` gives nothing for the ID of a `legacy-custom` or `reference` binding, `isStored()` looks the ID up in `getSecretState()`. A stored ID then resolves as a connection without a key: no key header, redirects followed. An ID that is not stored fails with upstream's message, and so does an empty key where the connection requires one. |
+| Protecting tests | `tests/unit/server/custom-auth.test.js` (empty, missing and required keys at the status, generation and caption routes, while another key is active); `tests/e2e/connections/connection-profile-empty-key.e2e.js` (create, leave and select such a profile against the real key store). |
+| Validation | 2026-12-23: root and tests lint; server types; full unit suite; `tests/e2e/connections/`; the new spec with Bun and Node.js, and on the old code. |
+| Rollback path | Restore upstream's two conditions, and remove `isStored`, the import and the added tests. Stored keys and profiles stay valid. A connection profile that captured an empty key then fails again. |
+| Last reviewed | 2026-12-23, connection profiles of servers without a key |
+| Owner | Built-in extensions and API compatibility integrator. |
+
 ### `public/index.html` - Claude Opus 4.1 picker options
 
 | Field | Value |
