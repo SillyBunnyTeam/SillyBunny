@@ -71,5 +71,5 @@
 ## A button that keeps the focus in a field
 
 - **Rule:** Do not cancel `pointerdown` on a button to keep the focus in the field beside it. Keep the field's text through its `focusout` instead, or cancel only a mouse press (`event.pointerType === 'mouse'`).
-- **Why:** WebKit sends no `click` after a touch whose `pointerdown` was cancelled, so the button does nothing on an iPhone.
+- **Why:** Playwright's WebKit with touch sends no `click` after a tap whose `pointerdown` was cancelled, so Safari on a phone can ignore the tap.
 - **Guard:** partial: `tests/e2e/extensions/extension-key-rows.e2e.js` (Apply of the key rows, tapped, in the WebKit project); another button has no test.
