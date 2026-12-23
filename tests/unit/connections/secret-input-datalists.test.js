@@ -18,7 +18,8 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({ chat_completion_sources: {}, bindCustomCredential: jest.fn(), oai_settings: {} }));
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ callGenericPopup: jest.fn(), Popup: {}, POPUP_RESULT: {}, POPUP_TYPE: {} }));
 const replaceDeletedKey = jest.fn();
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ replaceDeletedKey, watchServerKeys: jest.fn() }));
+const finishDeletedKey = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ finishDeletedKey, replaceDeletedKey, watchServerKeys: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/slash-commands/SlashCommand.js', () => ({ SlashCommand: {} }));
 await jest.unstable_mockModule('../../../public/scripts/slash-commands/SlashCommandArgument.js', () => ({ ARGUMENT_TYPE: {}, SlashCommandArgument: {}, SlashCommandNamedArgument: {} }));
 await jest.unstable_mockModule('../../../public/scripts/slash-commands/SlashCommandCommonEnumsProvider.js', () => ({ enumIcons: {} }));
@@ -92,11 +93,31 @@ test('a delete waits until the active key is replaced, and does not happen when 
     const deletes = () => globalThis.fetch.mock.calls.filter(([url]) => url === '/api/secrets/delete').map(([, options]) => JSON.parse(options.body));
 
     replaceDeletedKey.mockResolvedValueOnce('active');
+    finishDeletedKey.mockClear();
     await deleteSecret('api_key_custom');
     expect(deletes()).toEqual([{ key: 'api_key_custom', id: 'active' }]);
+    expect(finishDeletedKey).toHaveBeenCalledWith('api_key_custom', 'active');
 
     replaceDeletedKey.mockRejectedValueOnce(new Error('no answer'));
+    finishDeletedKey.mockClear();
     await deleteSecret('api_key_custom', 'active');
     expect(deletes()).toHaveLength(1);
+    expect(finishDeletedKey).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+});
+
+test('a delete that the server rejects leaves the endpoint profile binding and the connection alone', async () => {
+    document.body.innerHTML = '<select id="main_api"></select>';
+    for (const method of ['warn', 'error']) jest.spyOn(console, method).mockImplementation(() => {});
+    const changes = [];
+    $('#main_api').on('change', () => changes.push('change'));
+    globalThis.fetch.mockResolvedValueOnce({ ok: false, json: async () => ({}) });
+    replaceDeletedKey.mockResolvedValueOnce('active');
+    finishDeletedKey.mockClear();
+
+    await deleteSecret('api_key_custom');
+
+    expect(finishDeletedKey).not.toHaveBeenCalled();
+    expect(changes).toEqual([]);
     jest.restoreAllMocks();
 });

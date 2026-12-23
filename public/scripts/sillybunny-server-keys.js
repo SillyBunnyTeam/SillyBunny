@@ -53,7 +53,11 @@ export const isManaged = (/** @type {ServerConnection} */ { source }) => source 
 const getNamedKey = (/** @type {ServerConnection} */ { source }) => source === 'custom' ? getEndpointSecretId() : '';
 
 /** An endpoint profile that still names a deleted key would keep the key that the user chooses next from its server. */
-const forgetKey = (/** @type {string} */ id) => custom_endpoint_presets.filter(({ secretId }) => secretId === id).forEach(preset => { preset.secretId = ''; });
+function forgetKey(id) {
+    for (const preset of custom_endpoint_presets) {
+        if (preset.secretId === id) preset.secretId = '';
+    }
+}
 
 /** @returns {Record<string, ServerKey[]>} By the name of the stored key, the last used one first */
 const readMemory = () => JSON.parse(accountStorage.getItem(STORAGE_KEY)) ?? {};
@@ -78,7 +82,6 @@ function readServerKeys({ source, key }) {
 /** @type {Map<string, string>} ID of the active key when a server got it last, by the name of the stored key. If another one is active, it was chosen since. */
 const settled = new Map();
 
-/** Records the active key as the one of a server. */
 function remember(/** @type {ServerConnection} */ server) {
     const memory = readMemory();
     const { id } = getActive(server.key);
@@ -199,11 +202,10 @@ export function settleServerKey() {
     const named = getEntry(live.key, namedId);
     const isOwn = named && readRemembered(live.key).some(([url, id]) => id === active.id && isSameServer(url, live.url));
     const isDeleted = Boolean(namedId && !named);
-    if (isDeleted) forgetKey(namedId);
-
     const entry = isChosen || isOwn ? active : named ?? (isDeleted ? undefined : findKey(live));
     const settle = () => {
         settled.set(live.key, getActive(live.key).id);
+        if (isDeleted) forgetKey(namedId);
         // A key that is typed and not saved is for this server, so there is nothing to tell.
         if (!entry && hasTypedSecret(live.key)) return true;
         remember(live);
@@ -236,18 +238,25 @@ export async function replaceDeletedKey(key, id) {
     const others = secret_state[key]?.filter(entry => entry !== deleted && !isNoKeyEntry(entry));
     const isLive = Boolean(server) && server === live && !isManaged(server);
     const isNamed = isLive && deleted && getNamedKey(server) === deleted.id;
-    if (isNamed) forgetKey(deleted.id);
-    if (!deleted?.active && !isNamed || !others.length) return id;
+    if (!deleted?.active && !isNamed) return id;
+    if (!others.length) return id;
 
-    const next = server && findUsedKey(readServerKeys(server).filter(([, other]) => others.some(entry => entry.id === other)), server.url);
+    const next = server
+        ? findUsedKey(readServerKeys(server).filter(([, other]) => others.some(entry => entry.id === other)), server.url)
+        : undefined;
     // The change settles the server in use through its own events. The next key counts as chosen there, so that the deleted one does not come back.
     settled.set(key, deleted.id);
     await activate(key, next, deleted.id);
     settled.set(key, getActive(key).id);
-    if (!isLive) return deleted.id;
-    remember(live);
-    if (!next) showNotice(live, { isDeleted: true });
+    if (isLive) remember(live);
     return deleted.id;
+}
+
+export function finishDeletedKey(key, id) {
+    const { live } = readServers();
+    if (key === SECRET_KEYS.CUSTOM) forgetKey(id);
+    const active = getActive(key);
+    if (live?.key === key && !isManaged(live) && (!active || isNoKeyEntry(active))) showNotice(live, { isDeleted: true });
 }
 
 export function startStatusCheck() {

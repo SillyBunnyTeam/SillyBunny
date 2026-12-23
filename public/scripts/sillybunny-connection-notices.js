@@ -192,7 +192,7 @@ export function watchServerKeys() {
     });
     $(document).on('input change', SERVER_FIELDS, event => {
         // A typed address is complete when the user leaves the field. Code sets the whole address at once and sends no `change`.
-        if (event.type === 'change' || !event.originalEvent) prepareConnection();
+        if (event.type === 'change' || !event.originalEvent) void prepareConnection();
     });
     eventSource.on(event_types.MAIN_API_CHANGED, prepareConnection);
 }
@@ -205,4 +205,8 @@ export function watchServerKeys() {
  */
 export async function replaceDeletedKey(key, id) {
     return isServerKey(key) ? (await loadServerKeys()).replaceDeletedKey(key, id) : id;
+}
+
+export async function finishDeletedKey(key, id) {
+    if (isServerKey(key)) (await loadServerKeys()).finishDeletedKey(key, id);
 }

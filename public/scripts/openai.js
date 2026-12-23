@@ -10306,7 +10306,16 @@ function initCustomProviderSetup() {
     eventSource.on(event_types.CUSTOM_PROVIDER_REGISTRY_CHANGED, renderCustomProviderSetup);
     eventSource.on(event_types.SETTINGS_LOADED_AFTER, renderCustomProviderSetup);
     eventSource.on(event_types.SECRET_WRITTEN, renderCustomProviderSetup);
-    eventSource.on(event_types.SECRET_DELETED, renderCustomProviderSetup);
+    // SillyBunny: an endpoint profile that still names a deleted key would keep the key that the user chooses next from its server, and the cleared binding must be saved.
+    eventSource.on(event_types.SECRET_DELETED, (key, id) => {
+        if (key === SECRET_KEYS.CUSTOM && id) {
+            for (const preset of custom_endpoint_presets) {
+                if (preset.secretId === id) preset.secretId = '';
+            }
+            saveSettingsDebounced();
+        }
+        renderCustomProviderSetup();
+    });
     eventSource.on(event_types.CHATCOMPLETION_SOURCE_CHANGED, renderCustomProviderSetup);
     renderCustomProviderSetup();
 }

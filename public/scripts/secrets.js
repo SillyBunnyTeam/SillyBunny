@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 import { chat_completion_sources, oai_settings, bindCustomCredential } from './openai.js';
 import { isNoKeyEntry } from './openai-preset-utils.js'; // SillyBunny: tells the empty key of a server without a key from a saved one.
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
-import { replaceDeletedKey, watchServerKeys } from './sillybunny-connection-notices.js'; // SillyBunny: keeps the key of one server from another server.
+import { finishDeletedKey, replaceDeletedKey, watchServerKeys } from './sillybunny-connection-notices.js'; // SillyBunny: keeps the key of one server from another server.
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommand } from './slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from './slash-commands/SlashCommandArgument.js';
@@ -463,20 +463,23 @@ export async function writeSecret(key, value, label, { allowEmpty, activate = tr
  * @param {string} [id] (Optional) ID of the secret key to delete. If not provided, deletes an active key.
  */
 export async function deleteSecret(key, id) {
+    let preparedId;
     try {
-        id = await replaceDeletedKey(key, id); // SillyBunny: the server makes the next key active, also when it is for another server.
+        preparedId = await replaceDeletedKey(key, id); // SillyBunny: the server makes the next key active, also when it is for another server.
         const response = await fetch('/api/secrets/delete', {
             method: 'POST',
             headers: getRequestHeaders(),
-            body: JSON.stringify({ key, id }),
+            body: JSON.stringify({ key, id: preparedId }),
         });
 
-        if (response.ok) {
-            await readSecretState();
-            // Force reconnection to the API with the new key
-            $('#main_api').trigger('change');
-            await eventSource.emit(event_types.SECRET_DELETED, key);
+        if (!response.ok) {
+            return;
         }
+        await readSecretState();
+        await finishDeletedKey(key, preparedId);
+        // Force reconnection to the API with the new key
+        $('#main_api').trigger('change');
+        await eventSource.emit(event_types.SECRET_DELETED, key, preparedId);
     } catch (error) {
         console.error(`Could not delete secret value: ${key}`, error);
     }

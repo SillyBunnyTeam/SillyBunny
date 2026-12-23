@@ -437,7 +437,9 @@ describe('the key of a Custom server with an endpoint profile', () => {
         await typeUrl(URL_A);
 
         await expect(serverKeys.replaceDeletedKey(CUSTOM, 'ka')).resolves.toBe('ka');
+        expect(endpointProfiles[1].secretId).toBe('ka');
         secretState[CUSTOM].shift();
+        serverKeys.finishDeletedKey(CUSTOM, 'ka');
         expect(activeId(CUSTOM)).toBe('empty-2');
         expect(notices()).toEqual(['cloud.example: deleted, no button']);
         // The profile names no key any more, so its requests take the one that is chosen now.
@@ -447,12 +449,32 @@ describe('the key of a Custom server with an endpoint profile', () => {
         expect(await typeUrl(URL_A)).toBe('kb');
     });
 
+    test('keeps the endpoint binding when its replacement key cannot become active', async () => {
+        endpointProfiles[1].secretId = 'ka';
+        writeSecret.mockImplementation(async () => null);
+
+        await expect(serverKeys.replaceDeletedKey(CUSTOM, 'ka')).rejects.toThrow('did not become active');
+
+        expect(endpointProfiles[1].secretId).toBe('ka');
+    });
+
+    test('keeps a deleted endpoint binding when its replacement key cannot become active', async () => {
+        await typeUrl(URL_A);
+        writeSecret.mockImplementation(async () => null);
+
+        await expect(serverKeys.replaceDeletedKey(CUSTOM, 'ka')).rejects.toThrow('did not become active');
+
+        expect(endpointProfiles[1].secretId).toBe('ka');
+    });
+
     test('is the one that the user picked there when the one of the profile is deleted', async () => {
         await typeUrl(URL_A);
         await rotateSecret(CUSTOM, 'kb');
 
         await serverKeys.replaceDeletedKey(CUSTOM, 'ka');
+        expect(endpointProfiles[1].secretId).toBe('ka');
         secretState[CUSTOM].shift();
+        serverKeys.finishDeletedKey(CUSTOM, 'ka');
 
         expect(await typeUrl(URL_A)).toBe('kb');
         expect(getEndpointSecretId()).toBe('');
@@ -465,6 +487,7 @@ describe('the delete of the active key', () => {
         await connectTo(URL_A);
 
         await expect(serverKeys.replaceDeletedKey(VLLM, 'ka')).resolves.toBe('ka');
+        serverKeys.finishDeletedKey(VLLM, 'ka');
 
         expect(activeId(VLLM)).toBe('empty-2');
         expect(notices()).toEqual(['cloud.example: deleted, no button']);
