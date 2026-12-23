@@ -79,10 +79,10 @@
 #sb-bottom-chat-bar {
     display: flex;
     align-items: center;
-    gap: calc(4px * var(--sb-bottom-bar-scale));
+    gap: var(--sb-chatbar-gap);
     box-sizing: border-box;
-    margin-block-end: 4px;
-    padding: calc(3px * var(--sb-bottom-bar-scale)) calc(8px * var(--sb-bottom-bar-scale));
+    margin-block-end: var(--sb-chatbar-gap);
+    padding: var(--sb-chatbar-padding-y) var(--sb-chatbar-padding-x);
     /* Same view-layer surface as #send_form so the two read as one stack, distinct from the top bar. */
     border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 80%, transparent);
     border-radius: var(--sb-radius-overlay);
@@ -148,13 +148,13 @@ html:not([data-sb-mobile-ui-mode='mobile']) #form_sheld:not(:has(> #group_speake
     isolation: isolate;
     display: flex;
     align-items: center;
-    gap: calc(4px * var(--sb-bottom-bar-scale));
+    gap: var(--sb-chatbar-gap);
     flex: 2 1 140px;
     min-width: 140px;
     height: max(var(--sb-bottom-chat-min-touch), calc(23px * var(--sb-bottom-bar-scale)));
     min-height: max(var(--sb-bottom-chat-min-touch), calc(23px * var(--sb-bottom-bar-scale)));
     margin: 0;
-    padding: 0 calc(8px * var(--sb-bottom-bar-scale));
+    padding: 0 var(--sb-chatbar-padding-x);
     box-sizing: border-box;
     color: var(--SmartThemeBodyColor);
     /* libadwaita search entry: borderless raised fill, same as the chat select beside it. */

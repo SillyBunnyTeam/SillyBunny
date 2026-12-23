@@ -32,9 +32,9 @@ html:not([data-sb-mobile-ui-mode='mobile']) #form_sheld {
     #sb-bottom-chat-bar {
         --sb-bottom-chat-mobile-gutter: max(14px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
         --sb-bottom-chat-mobile-width: calc(100% - (var(--sb-bottom-chat-mobile-gutter) * 2));
-        --sb-bottom-chat-mobile-gap: clamp(1px, calc(2px * var(--sb-bottom-bar-scale)), 4px);
-        --sb-bottom-chat-mobile-padding-block: clamp(1px, calc(2px * var(--sb-bottom-bar-scale)), 3px);
-        --sb-bottom-chat-mobile-padding-inline: clamp(4px, calc(5px * var(--sb-bottom-bar-scale)), 7px);
+        --sb-bottom-chat-mobile-gap: var(--sb-chatbar-gap);
+        --sb-bottom-chat-mobile-padding-block: var(--sb-chatbar-padding-y);
+        --sb-bottom-chat-mobile-padding-inline: var(--sb-chatbar-padding-x);
         --sb-bottom-chat-mobile-button-size: clamp(32px, calc(30px * var(--sb-bottom-bar-scale)), 34px);
         --sb-bottom-chat-mobile-select-height: clamp(32px, calc(30px * var(--sb-bottom-bar-scale)), 34px);
         --sb-bottom-chat-mobile-persona-size: clamp(32px, calc(30px * var(--sb-bottom-bar-scale)), 34px);
@@ -71,7 +71,7 @@ html:not([data-sb-mobile-ui-mode='mobile']) #form_sheld {
         height: var(--sb-bottom-chat-mobile-select-height);
         min-height: var(--sb-bottom-chat-mobile-select-height);
         max-height: var(--sb-bottom-chat-mobile-select-height);
-        padding: 0 clamp(6px, calc(8px * var(--sb-bottom-bar-scale)), 10px);
+        padding: 0 var(--sb-chatbar-padding-x);
         font-size: clamp(calc(var(--mainFontSize) * 0.68), calc(var(--mainFontSize) * 0.76 * var(--sb-bottom-bar-scale)), calc(var(--mainFontSize) * 0.86));
         line-height: var(--sb-bottom-chat-mobile-select-height);
     }
@@ -127,7 +127,7 @@ html:not([data-sb-mobile-ui-mode='mobile']) #form_sheld {
         height: var(--sb-bottom-chat-mobile-select-height);
         min-height: var(--sb-bottom-chat-mobile-select-height);
         max-height: var(--sb-bottom-chat-mobile-select-height);
-        padding: 0 clamp(8px, calc(9px * var(--sb-bottom-bar-scale)), 11px);
+        padding: 0 var(--sb-chatbar-padding-x);
     }
 
     #sb-bottom-chat-bar:not(.sb-bottom-chat-search-open) .sb-bottom-chat-search-field {

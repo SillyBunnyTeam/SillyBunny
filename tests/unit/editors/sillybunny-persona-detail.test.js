@@ -8,7 +8,10 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     translate,
 }));
 await jest.unstable_mockModule('../../../public/script.js', () => ({
-    characters: [{ name: 'Alice', avatar: 'alice.png' }], default_avatar: '/default.png', default_user_avatar: '/user.png',
+    characters: [{ name: 'Alice', avatar: 'alice.png', creatorNotes: 'Navigator' }], default_avatar: '/default.png', default_user_avatar: '/user.png',
+    name1: 'User',
+    getCharacterRowData: character => character,
+    getGroupRowData: group => ({ ...group, memberNamesText: 'Alice, Bob' }),
     getThumbnailUrl: (type, id) => `/thumbnail/${type}/${id}`,
     getMobileThumbnailUrl: (type, id) => `/small/${type}/${id}`,
     getThumbnailUrlForViewport: (type, id) => `/thumbnail/${type}/${id}`,
@@ -16,6 +19,10 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({
     groups: [{ id: 'group-1', name: 'Test group' }],
     getGroupAvatar: () => [Object.assign(document.createElement('img'), { src: '/group.png', alt: '' })],
+}));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-list-state.js', () => ({
+    buildGroupMemberIndex: characters => ({ findMember: token => characters.find(character => character.avatar === token || character.name === token), findByAvatar: avatar => characters.find(character => character.avatar === avatar) }),
+    resolveGroupRowData: group => ({ memberNamesText: group.members?.join(', ') ?? '' }),
 }));
 await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({ getCurrentUserHandle: () => 'test-user' }));
 const countTokens = jest.fn(async () => 12);
@@ -142,6 +149,35 @@ test('ordinary metadata/state refreshes keep avatar URLs stable; overwrites inva
     jest.advanceTimersByTime(1);
     controller.refresh('persona', 'first.png');
     expect(image.getAttribute('src')).toBe(overwritten);
+});
+
+test('connections show the character and group subtitle used by their library rows', () => {
+    state.persona_descriptions['first.png'].connections = [{ type: 'character', id: 'alice.png' }, { type: 'group', id: 'group-1' }];
+    const { host } = mount();
+    expect([...host.querySelectorAll('.sb-persona-connections .ds-entity-row__subtitle')].map(node => node.textContent)).toEqual(['Navigator', 'Alice, Bob']);
+});
+
+test('a character connection keeps its chat-switch description as its library subtitle changes', async () => {
+    const { characters } = await import('../../../public/script.js');
+    const card = { name: 'Alice', avatar: 'other-alice.png', creatorNotes: '' };
+    characters.push(card);
+    try {
+        state.persona_descriptions['first.png'].connections = [{ type: 'character', id: card.avatar }];
+        const { host, controller } = mount();
+        const row = host.querySelector('[data-sb-editor-field="connection"]');
+        const hint = 'Opens the character and its chat';
+        for (const notes of ['', 'Navigator', '']) {
+            card.creatorNotes = notes;
+            controller.refresh('states');
+            expect(row.querySelector('.ds-entity-row__subtitle').textContent).toBe(notes || hint);
+            const descriptions = row.getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id));
+            expect(descriptions.map(node => node.textContent)).toEqual(notes ? [notes, hint] : [hint]);
+            expect(descriptions.at(-1).hidden).toBe(Boolean(notes));
+            expect(descriptions.every(node => row.contains(node))).toBe(true);
+        }
+    } finally {
+        characters.pop();
+    }
 });
 
 test('destroy releases row reservations owned by the Persona detail', () => {
@@ -509,6 +545,13 @@ describe('Scenario notes and immediate state', () => {
         expect(names).toEqual(['Note one', 'Scenario Note 2', 'Scenario Note 3']);
     });
 
+    test('Import shows the first line when the source persona has no title', () => {
+        Object.assign(state.persona_descriptions['other.png'], { title: '', description: 'Navigator\nMore details' });
+        const { host } = mount();
+        host.querySelector('[data-sb-editor-field="appendix-import"]').click();
+        expect(openPicker.mock.calls.at(-1)[0].items).toEqual([{ value: 'other.png', label: 'Other', subtitle: 'Navigator' }]);
+    });
+
     test('Import uses the shared picker and copies only the source base description', () => {
         const { host, controller } = mount();
         host.querySelector('[data-sb-editor-field="appendix-import"]').click();
@@ -731,7 +774,7 @@ describe('Scenario notes and immediate state', () => {
         state.persona_descriptions['first.png'].connections = [{ type: 'character', id: 'alice.png' }];
         const { host } = mount();
         const row = host.querySelector('[data-sb-editor-field="connection"]');
-        expect(row.querySelector('.ds-entity-row__subtitle').textContent).toBe('Opens the character and its chat');
+        expect(row.querySelector('.ds-entity-row__subtitle').textContent).toBe('Navigator');
         expect(row.querySelector('.ds-entity-row__chevron')).not.toBeNull();
         if (activation === 'click') row.querySelector('.ds-entity-row__title').click();
         else keydown(row, activation);
@@ -747,7 +790,7 @@ describe('Scenario notes and immediate state', () => {
         state.persona_descriptions['first.png'].connections = [{ type: 'group', id: 'group-1' }];
         const { host, controller } = mount();
         const row = host.querySelector('[data-sb-editor-field="connection"]');
-        expect(row.querySelector('.ds-entity-row__subtitle')).toBeNull();
+        expect(row.querySelector('.ds-entity-row__subtitle').textContent).toBe('Alice, Bob');
         keydown(row.querySelector('button'), 'Enter');
         keydown(row.querySelector('button'), ' ');
         expect(navigate).not.toHaveBeenCalled();

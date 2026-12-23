@@ -21,6 +21,7 @@ jest.unstable_mockModule('../../../public/scripts/extensions/in-chat-agents/ui/a
 const { mountAgentsPanel, registerAgentsPanelAdapter } = await import('../../../public/scripts/extensions/in-chat-agents/ui/agent-list.js');
 
 const index = fs.readFileSync(fileURLToPath(new URL('../../../public/index.html', import.meta.url)), 'utf8');
+const agentStyles = fs.readFileSync(fileURLToPath(new URL('../../../public/scripts/extensions/in-chat-agents/style.css', import.meta.url)), 'utf8');
 
 const adapter = {
     categories: {},
@@ -83,13 +84,16 @@ describe('the entity list sheet of the Agents list', () => {
     test('has to apply before the list shows its rows, whichever sheets came first', async () => {
         const { sheet, requested } = holdEntityListSheet();
         const { controller, root, body } = connectPanel();
+        expect(root.querySelector('.sb-list-header .ica-agents-filter')).not.toBeNull();
+        expect(root.querySelector('.ica-agents-search .ica-agents-filter')).toBeNull();
+        expect(agentStyles).not.toMatch(/\.ica-agents-search\s*>\s*\.sb-search-entry/);
         await flush();
 
         const entityList = requested.filter(request => request.id === ENTITY_LIST_ID);
         expect(entityList).toHaveLength(1);
         expect(entityList[0].href).toMatch(ENTITY_LIST_HREF);
         // The shell sheets have applied by now, so only the entity list sheet is holding the list back.
-        expect(requested.length).toBeGreaterThan(1);
+        expect(requested.length).toBeGreaterThan(2);
         expect(root.hidden).toBe(true);
         expect(body.children).toHaveLength(0);
 

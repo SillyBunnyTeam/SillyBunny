@@ -38,11 +38,12 @@ import { initializeColorPickers } from './sillybunny-color-picker.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { isApplePlatform } from './sillybunny-platform.js';
 import { initializePresetAutosave } from './sillybunny-preset-autosave.js';
-import { adoptComposerMenus, adoptLegacyPopup } from './sillybunny-editor/sheet-gestures.js';
+import { adoptComposerMenus, adoptLegacyPopup, FOCUSABLE_SELECTOR } from './sillybunny-editor/sheet-gestures.js';
 import { openAlert } from './sillybunny-editor/dialog.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, focusForTyping, isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
+import { isVisibleFocusTarget } from './sillybunny-editor/selection-mode.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusForTyping, isCoarseTouchDevice, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
 import {
     animateIn,
@@ -145,11 +146,11 @@ const samplingPanelLoader = createLazyController(new URL('./sillybunny-tabs/samp
     samplingPanelController = module.createSamplingPanelController({
         createElement,
         createShellPanel,
-        createBackendSectionHeader,
         createBackendGroupHeader,
         getCurrentMainApiValue,
         isShellTabOpen,
         loadSamplingModule,
+        openShell,
         hideEmptyGroupedSettingsDrawers: () => backendPanelsController?.hideEmptyGroupedSettingsDrawers(),
     });
     return samplingPanelController;
@@ -162,7 +163,6 @@ function loadSamplingPanelController() {
 const backendPanelsLoader = createLazyController(new URL('./sillybunny-tabs/backend-panels.js', import.meta.url), module => {
     backendPanelsController = module.createBackendPanelsController({
         createElement,
-        createBackendSectionHeader,
         createBackendGroupHeader,
         createBackendPromptGroup,
         getShellState,
@@ -1032,7 +1032,7 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot6: 'Slot 6 (Desktop)',
 });
 // SillyBunny: the rules that only the settings page needs are one deferred sheet, loaded when the page first opens.
-const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=5219a90392', id: 'deferred-settings-css' });
+const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=83e3144fe7', id: 'deferred-settings-css' });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';
 /**
  * Drawers whose open state is written by their own code rather than by the generic persistence
@@ -6021,17 +6021,6 @@ function syncBackgroundSettingsSection() {
     backendPanelsController?.syncBackgroundSettingsSection();
 }
 
-// SillyBunny: one line under the page header, without a box: the backend label, and a note when the page has one.
-function createBackendSectionHeader({ title = '', modeAttrs = {}, note = '' }) {
-    const header = createElement('div', { className: 'sb-backend-section-header' });
-    const titleRow = createElement('div', { className: 'sb-backend-title-row' });
-    const mode = createElement('span', { className: 'sb-sampling-mode-pill', text: title, attrs: modeAttrs });
-    titleRow.append(mode);
-    header.append(titleRow);
-    if (note) header.append(createElement('p', { className: 'sb-sampling-header-note', text: note, attrs: { 'data-i18n': note } }));
-    return header;
-}
-
 // SillyBunny: manually built Backend groups share the Messages category-heading anatomy.
 function createBackendGroupHeader(title, attrs = {}, description = '') {
     const header = createElement('div', { className: 'sb-settings-flat-header sb-settings-category-header' });
@@ -6296,6 +6285,7 @@ function getPersonaSearchEntries(tabState) {
             searchText,
             displayText: name,
             sectionLabel: 'Persona',
+            personaDescriptor: personaDescriptions[avatarId],
             tabId: tabState.id,
             tabLabel: tabState.label,
             dedupeKey: getSearchEntryDedupeKey(tabState, 'Persona', name, { avatarId }),
@@ -6342,12 +6332,6 @@ function expandHiddenAccordions(target) {
     // overriding the store hide rule and bleeding the old panel into view.
     if (target?.closest('.' + SB_SUBPAGE_STORE_CLASS)) {
         return;
-    }
-
-    const helpRow = target.closest('.sb-sampling-help-row');
-    const help = helpRow?.querySelector(':scope > .sb-sampling-help');
-    if (help?.hidden) {
-        helpRow.querySelector('.sb-sampling-help-toggle')?.click();
     }
 
     const hiddenContents = [];
@@ -6561,6 +6545,24 @@ async function revealSearchMatch(shellKey, match) {
     }, 40);
 }
 
+/**
+ * Focuses the first control of `panel` that is shown, or the sidebar tab of its page when it has none yet. A page that is still
+ * being built is hidden, and a text entry would open the on-screen keyboard of a touch device.
+ * @param {HTMLElement} panel
+ * @param {string} tabId The page of `panel`. The sidebar marks its tab selected only after `setActiveTab()` has run.
+ */
+function focusFirstControlOf(panel, tabId) {
+    for (const control of panel.querySelectorAll(FOCUSABLE_SELECTOR)) {
+        if (isVisibleFocusTarget(control) && !shouldSkipAutoFocus(control)) {
+            control.focus({ preventScroll: true });
+            return;
+        }
+    }
+    const tab = [...document.querySelectorAll('.sb-settings-tab')].find(node => node instanceof HTMLElement && node.dataset.sbSettingsTab === tabId);
+    if (tab instanceof HTMLElement && !tab.closest('[inert]')) tab.focus({ preventScroll: true });
+    else restoreSettingsFocus();
+}
+
 function setActiveTab(shellKey, tabId) {
     const shellState = getShellState(shellKey);
     const shellConfig = getShellConfig(shellKey);
@@ -6585,6 +6587,7 @@ function setActiveTab(shellKey, tabId) {
     }
 
     const previousTab = shellState.tabs.get(shellState.activeTabId);
+    const previousFocus = document.activeElement;
     shellState.activeTabId = tabId;
     safeSetItem(shellConfig.storageKey, tabId);
 
@@ -6610,6 +6613,10 @@ function setActiveTab(shellKey, tabId) {
         flattenSettingsPanelDrawers(shellKey, tabId);
         dispatchShellTabActivated(shellKey, activeTab);
         queueMobileShellActivationRefresh();
+        // A focus left in the page that has just been hidden falls to the document, where Escape no longer reaches the settings page.
+        if (previousTab?.panel.contains(previousFocus) && !activeTab.panel.contains(previousFocus)) {
+            focusFirstControlOf(activeTab.panel, tabId);
+        }
     }
 }
 

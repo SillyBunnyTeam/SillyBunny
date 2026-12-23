@@ -237,10 +237,6 @@
             "b735489fbae7": "color: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 88%, "
         },
         "public/css/streaming-display.css": {
-            "7ddacd3252b7": "-webkit-user-select: none;",
-            "5c781fffefc2": "transition: opacity var(--sb-transition-fast), background-color var(--",
-            "f9c34fb4aa2f": "transition: max-height var(--sb-transition-fast), opacity var(--sb-tra",
-            "d594b3e2cf00": "background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transpar",
             "4a5595af45f6": "}"
         },
         "public/css/tags.css": {
@@ -1588,10 +1584,8 @@
             "f1b72dd603ee": "- background-color: var(--grey7070a);",
             "917e52d8ac45": "- -webkit-animation-duration: var(--animation-duration, 3s) !important",
             "fd1643704e22": "padding: 5px 5px 5px 14px;",
-            "0294df546eaa": "/* Keep chat disclosures aligned with the shell's short, low-distance ",
             "7ddacd3252b7": "-webkit-user-select: none;",
             "650352b8e1d5": "color: var(--reasoning-em-color);",
-            "e5b843f6efca": "color: var(--SmartThemeQuoteColor);",
             "ea0550364e85": "- /* word-wrap: break-word; */",
             "e8cd3879c230": "- /* background-color: #eeeeee; */",
             "c4cd6cad5ba8": "background: linear-gradient(90deg, transparent, var(--color-border, va",

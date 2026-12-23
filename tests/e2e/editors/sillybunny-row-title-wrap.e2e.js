@@ -83,7 +83,7 @@ for (const width of [390, 360, 320]) {
                 }, backend);
                 await expect(page.locator(`${panel} .ds-row-label:visible`).getByText('Temperature', { exact: true }).first()).toBeVisible();
                 await page.evaluate((panel) => {
-                    for (const button of document.querySelectorAll(`${panel} .sb-sampling-help-toggle`)) {
+                    for (const button of document.querySelectorAll(`${panel} .ds-row-expander__toggle`)) {
                         if (button.getAttribute('aria-expanded') !== 'true') button.click();
                     }
                 }, panel);

@@ -595,15 +595,14 @@ describe('World Info shell', () => {
         expect(switcher.title).toBe('Worlds/Lorebooks');
     });
 
-    test('the sort button sits in the search bar beside the entry, and the header keeps search, new and the book menu', async () => {
+    test('the sort button sits before the book menu, apart from the search entry', async () => {
         await mount({ name: 'Book A', data: book() });
         const bar = container.querySelector('.sb-wi-search-field');
-        expect([...bar.children].map(node => node.className.split(' ')[0])).toEqual(['sb-search-entry', 'sb-list-header__button']);
-        const sort = bar.querySelector('.sb-wi-sort-button');
+        expect([...bar.children].map(node => node.className.split(' ')[0])).toEqual(['sb-search-entry']);
+        const sort = container.querySelector('.sb-wi-list-header .sb-wi-sort-button');
         expect(sort.getAttribute('aria-label')).toBe('Sort');
         expect(sort.getAttribute('aria-haspopup')).toBe('menu');
-        expect(container.querySelector('.sb-wi-list-header .sb-wi-sort-button')).toBeNull();
-        expect([...container.querySelectorAll('.sb-wi-list-header .sb-list-header__button')].map(button => button.dataset.actionId)).toEqual(['search', 'new', 'book']);
+        expect([...container.querySelectorAll('.sb-wi-list-header .sb-list-header__button')].map(button => button.dataset.actionId)).toEqual(['search', 'new', 'sort', 'book']);
     });
 
     test('the search toggle is pressed while the search field is shown, and the sort button while the sort or the view filter is not the default', async () => {
@@ -642,7 +641,7 @@ describe('World Info shell', () => {
         expect(pressed()).toEqual(['false', 'false']);
     });
 
-    test('an empty search bar closes when the focus leaves it, but not for the sort button beside it', async () => {
+    test('an empty search bar closes when the focus moves to Sort or to a row', async () => {
         await mount({ name: 'Book A', data: book() });
         const toggle = container.querySelector('.sb-wi-list-header [aria-label="Search"]');
         const bar = container.querySelector('.sb-wi-search-field');
@@ -651,7 +650,11 @@ describe('World Info shell', () => {
         await settle();
         input.focus();
         expect(bar.hidden).toBe(false);
-        input.dispatchEvent(new FocusEvent('focusout', { relatedTarget: bar.querySelector('.sb-wi-sort-button'), bubbles: true }));
+        input.dispatchEvent(new FocusEvent('focusout', { relatedTarget: container.querySelector('.sb-wi-sort-button'), bubbles: true }));
+        await settle();
+        expect(bar.hidden).toBe(true);
+        toggle.click();
+        await settle();
         expect(bar.hidden).toBe(false);
         input.dispatchEvent(new FocusEvent('focusout', { relatedTarget: container.querySelector('.sb-wi-row'), bubbles: true }));
         await settle();

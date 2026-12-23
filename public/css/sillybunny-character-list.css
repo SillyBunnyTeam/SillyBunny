@@ -102,15 +102,15 @@
     font-size: var(--sb-type-control);
 }
 
-#rm_characters_block .sb-character-list #rm_buttons_container {
+#rm_characters_block .sb-character-list #rm_buttons_container:not([hidden]) {
     display: flex !important;
     align-items: center;
-    flex: 0 1 auto;
-    min-width: 4px;
+    flex: 0 0 auto;
+    min-width: 0;
     min-height: 40px;
-    max-width: 40%;
+    max-width: none;
     margin-inline-start: 2px;
-    overflow: auto hidden;
+    overflow: visible;
     scrollbar-width: none;
 }
 

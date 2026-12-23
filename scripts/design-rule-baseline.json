@@ -22,7 +22,7 @@
             "shadow-literal": 1,
             "letter-spacing": 1,
             "important": 208,
-            "spacing-off-scale": 72
+            "spacing-off-scale": 71
         },
         "public/css/sillybunny-color-picker.css": {
             "color-literal": 5,
@@ -99,7 +99,7 @@
         },
         "public/css/sillybunny-settings/110-openai-drawer-and-sampling.css": {
             "important": 1,
-            "spacing-off-scale": 4
+            "spacing-off-scale": 2
         },
         "public/css/sillybunny-settings/120-sampling-and-openai-mobile.css": {
             "important": 1,
@@ -140,7 +140,7 @@
         },
         "public/css/sillybunny-settings/240-settings-categories-and-rows.css": {
             "important": 1,
-            "spacing-off-scale": 9
+            "spacing-off-scale": 7
         },
         "public/css/sillybunny-settings/260-subpage-hosts.css": {
             "important": 1
@@ -179,8 +179,7 @@
         },
         "public/css/sillybunny-tabs/100-composer-bar.css": {
             "radius-literal": 2,
-            "important": 57,
-            "spacing-off-scale": 1
+            "important": 57
         },
         "public/css/sillybunny-tabs/110-bottom-chat-fold.css": {
             "important": 1
@@ -192,7 +191,7 @@
         "public/css/sillybunny-tabs/130-persona-and-mode-menus.css": {
             "radius-literal": 2,
             "shadow-literal": 2,
-            "spacing-off-scale": 14
+            "spacing-off-scale": 9
         },
         "public/css/sillybunny-tabs/140-embedded-drawers.css": {
             "shadow-literal": 2,
@@ -222,9 +221,6 @@
             "radius-literal": 1,
             "spacing-off-scale": 2
         },
-        "public/css/sillybunny-tabs/220-row-controls-and-expanders.css": {
-            "spacing-off-scale": 1
-        },
         "public/css/sillybunny-tabs/275-settings-mobile-layout.css": {
             "important": 4,
             "spacing-off-scale": 1
@@ -244,7 +240,6 @@
             "spacing-off-scale": 3
         },
         "public/css/sillybunny-theme/020-document-text-and-links.css": {
-            "shadow-literal": 1,
             "important": 3
         },
         "public/css/sillybunny-theme/040-chat-columns.css": {
@@ -276,7 +271,7 @@
             "spacing-off-scale": 11
         },
         "public/css/sillybunny-theme/130-message-cards.css": {
-            "shadow-literal": 6,
+            "shadow-literal": 2,
             "important": 21,
             "spacing-off-scale": 5
         },
@@ -303,10 +298,6 @@
         },
         "public/css/sillybunny-theme/230-quick-context-size.css": {
             "spacing-off-scale": 2
-        },
-        "public/css/sillybunny-theme/250-accent-presets.css": {
-            "shadow-literal": 4,
-            "spacing-off-scale": 1
         },
         "public/css/sillybunny-theme/260-user-settings-and-subdrawers.css": {
             "important": 4,
@@ -370,7 +361,6 @@
             "spacing-off-scale": 20
         },
         "public/scripts/extensions/guided-generations/style.css": {
-            "shadow-literal": 1,
             "important": 11,
             "spacing-off-scale": 6
         },
@@ -378,7 +368,7 @@
             "radius-literal": 1,
             "duration-literal": 1,
             "important": 5,
-            "spacing-off-scale": 81
+            "spacing-off-scale": 73
         },
         "public/scripts/extensions/in-chat-agents/ui/agent-editor.css": {
             "important": 3,

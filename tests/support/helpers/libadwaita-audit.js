@@ -418,6 +418,7 @@ export const LIBADWAITA_AUDIT_ALLOWLIST = Object.freeze([
     // SillyBunny: measured exceptions, each narrowed to the element that fails.
     { selector: '.ds-row--spin > .ds-row-suffix', rule: 'content-inset', reason: 'The buttons of a spin row draw inside the row (right inset 5px at 390px), and their hit area reaches out through the negative margin of the suffix' },
     { selector: '.sb-subpage-row > .ds-row-text', rule: 'content-inset', reason: 'A subpage row leads with an icon, so its text starts after the icon (38px) and not at the row inset' },
+    { selector: '.ds-row--activatable > .ds-row-suffix', rule: 'content-inset', reason: 'An activatable row ends with its chevron at the row inset, so a value before the chevron (the Backend row of Sampling and Presets) sits further from the group edge' },
     { selector: '#user-settings-utility-actions', rule: 'content-inset', reason: 'The suffix of the utility-actions row sits 32px from the group edge at 390px, not 12px' },
     { selector: '#sb-slider-mode', rule: 'content-inset', reason: 'The mode switch of the slider row sits 43px from the group edge at 390px, not 12px' },
     { selector: '#sb-markdown-engine', rule: 'content-inset', reason: 'The engine switch of the Markdown Engine row wraps under the title at 390px, so it starts at the row inset and its right edge is far from the group edge' },

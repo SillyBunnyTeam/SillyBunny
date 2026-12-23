@@ -22,7 +22,7 @@
     padding: 0;
 }
 
-#sb-settings-page #Backgrounds #bg_tabs .heading-controls > .sb-bg-list-menu[hidden] {
+#sb-settings-page #Backgrounds #bg_tabs .heading-controls > :is(.sb-bg-list-menu, .sb-bg-sort-button)[hidden] {
     display: none;
 }
 
@@ -36,24 +36,13 @@
     display: none;
 }
 
-/* The search bar: the search entry with Sort at its end. */
 #sb-settings-page #Backgrounds .sb-bg-bar {
     padding-inline: var(--sb-density-row-padding-inline, 12px);
 }
 
-#sb-settings-page #Backgrounds .sb-bg-search-field {
+#sb-settings-page #Backgrounds .sb-bg-search-entry {
     flex: 1 1 auto;
     min-width: 0;
-    padding-inline-end: 0;
-}
-
-#sb-settings-page #Backgrounds .sb-bg-sort-button {
-    flex: none;
-    width: var(--sb-bg-icon-size);
-    min-width: var(--sb-bg-icon-size);
-    padding: 0;
-    margin-inline-start: 6px;
-    background: transparent;
 }
 
 #sb-settings-page #Backgrounds .sb-bg-sort-button[aria-pressed='true'] {

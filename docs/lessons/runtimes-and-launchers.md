@@ -56,11 +56,11 @@
 - **Why:** On Windows with those Bun versions, a git process that an update started inherits the listen socket and keeps the port bound after the server exits.
 - **Guard:** partial: `tests/unit/server/server-listen.test.js` (retry window; `hasBunSocketInheritBug()`), `tests/unit/server/server-admin-status-restore.test.js` (`GIT_OPTIONS` reach git and git reads them).
 
-## A process tree on Windows outlives `taskkill`
+## A process tree on Windows
 
-- **Rule:** Before you report that a process tree is gone on Windows, wait until `process.kill(pid, 0)` fails for each of its processes. Run one `taskkill` per tree, as `killWindowsTree()` in `tests/android-smoke/git-server.js` does.
-- **Why:** `taskkill` starts the end of a process and does not wait for it, so files and ports can stay in use for a moment.
-- **Guard:** partial: `tests/unit/android/android-smoke-fixtures.test.js`, only the fixture Git server.
+- **Rule:** Wait until `process.kill(pid, 0)` fails for each process of a tree that you ended, with one `taskkill` per tree. Identify a process by its PID and its start time, and do not count a process that is older than its parent as a child.
+- **Why:** `taskkill` does not wait, and Windows gives the PID of an ended process, or of an ended parent, to a new process.
+- **Guard:** partial: `tests/unit/android/android-smoke-fixtures.test.js`, only the fixture Git server and the fixture launcher.
 
 ## Git environment in simple-git
 

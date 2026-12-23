@@ -300,7 +300,7 @@ function updateRow(row, entry) {
     }
     button.querySelector('.sb-conversation-list-item-name').textContent = entry.name;
     button.querySelector('.sb-conversation-list-item-muted').hidden = !entry.muted;
-    button.querySelector('.sb-conversation-list-item-preview').textContent = entry.preview;
+    button.querySelector('.sb-conversation-list-item-preview').textContent = entry.preview || 'Conversation ready';
     const badge = button.querySelector('.sb-conversation-list-item-unread');
     badge.textContent = entry.badge;
     badge.hidden = entry.unread <= 0;

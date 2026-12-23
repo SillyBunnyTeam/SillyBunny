@@ -2,6 +2,7 @@ import { t, translate } from './i18n.js';
 import { createEntityRow, entityKey } from './sillybunny-editor/entity-row.js';
 import { reconcileRows, bindListKeyboard, bindSortable } from './sillybunny-editor/list-rows.js';
 import { bindListFocus } from './sillybunny-editor/list-focus.js';
+import { foldedHeaderItems, watchHeaderButton } from './sillybunny-editor/list-header.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { openPicker } from './sillybunny-editor/picker.js';
 import { openDialog, createIconButton } from './sillybunny-editor/dialog.js';
@@ -12,8 +13,8 @@ import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=ef2bed58a4', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-tag-manager.css?v=ecb20f3d9e', id: 'deferred-tag-manager-css' },
 ];
 const BATCH_SIZE = 50;
@@ -21,6 +22,7 @@ const BATCH_SIZE = 50;
 let createListShowMore = null;
 /** @type {typeof import('./sillybunny-editor/selection-mode.js').createSelectionMode|null} */
 let createSelectionMode = null;
+let subtitles;
 let activeManager = null;
 let opening = null;
 let refreshQueued = false;
@@ -97,9 +99,10 @@ export function updateTagColors(tag, root = document) {
 
 /** The Show More row and the selection mode are only needed once the dialog opens, so their modules stay out of the startup graph. */
 export async function loadTagManagerModules() {
-    [{ createListShowMore }, { createSelectionMode }] = await Promise.all([
+    [{ createListShowMore }, { createSelectionMode }, subtitles] = await Promise.all([
         import('./sillybunny-editor/list-show-more.js'),
         import('./sillybunny-editor/selection-mode.js'),
+        import('./sillybunny-library-subtitles.js'),
     ]);
 }
 
@@ -199,8 +202,10 @@ export function createTagManager(adapter) {
     const selectionBar = element('div', 'sb-tag-manager__selection-bar');
     const sortButton = createIconButton(t`Sort`, 'arrow-down-wide-short', 'sb-header-icon-button sb-tag-manager__sort');
     sortButton.setAttribute('aria-haspopup', 'menu');
+    sortButton.setAttribute('aria-expanded', 'false');
     sortButton.setAttribute('aria-pressed', 'false');
-    sortButton.addEventListener('click', () => openMenu(sortButton, sortSections(), t`Sort`));
+    const openSort = trigger => openMenu(trigger, sortSections(), t`Sort`);
+    sortButton.addEventListener('click', () => openSort(sortButton));
     const restoreInput = element('input');
     restoreInput.type = 'file';
     restoreInput.id = 'tag_view_restore_input';
@@ -280,7 +285,7 @@ export function createTagManager(adapter) {
 
     function headerSections(trigger) {
         return [
-            { items: [item(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !getState().tags.length })] },
+            { items: [...foldedHeaderItems(sortButton, trigger, openSort), item(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !getState().tags.length })] },
             { items: [item(t`Backup`, 'file-export', actions.backup), item(t`Restore`, 'file-import', actions.restore), item(t`Prune`, 'scissors', actions.prune)] },
         ];
     }
@@ -292,11 +297,9 @@ export function createTagManager(adapter) {
         ].map(([mode, label]) => item(label, 'arrow-down-wide-short', () => mutate(() => settings.tag_sort_mode = mode), { kind: 'radio', checked: settings.tag_sort_mode === mode })) }];
     }
 
-    /** The Search toggle and the sort button show that the list is not in its manual order. */
     function syncSortState() {
         const altered = getState().settings.tag_sort_mode !== 'manual';
-        sortButton?.setAttribute('aria-pressed', String(altered));
-        frame?.searchToggle?.setAttribute('aria-pressed', String(altered));
+        sortButton.setAttribute('aria-pressed', String(altered));
     }
 
     const existingSelected = (keys = selection.selectedKeys) => {
@@ -379,29 +382,38 @@ export function createTagManager(adapter) {
         ] }, { items: moves }, { items: [item(t`Delete`, 'trash-can', () => actions.delete(row), { danger: true })] }];
     }
 
-    function renderTagMembers(tag, container, onAdd) {
+    function tagItems(tag, assigned) {
         const state = getState();
+        const memberIndex = subtitles.buildGroupMemberIndex(state.characters);
         const keySet = new Set(Object.entries(state.tagMap).filter(([, ids]) => Array.isArray(ids) && ids.includes(tag.id)).map(([key]) => key));
-        const members = [
-            ...state.characters.filter(character => keySet.has(String(character.avatar))).map(character => ({
-                key: String(character.avatar), name: String(character.name ?? character.avatar), avatar: adapter.getAvatar?.(character),
+        return [
+            ...state.characters.filter(character => keySet.has(String(character.avatar)) === assigned).map(character => ({
+                value: String(character.avatar), label: String(character.name ?? character.avatar),
+                subtitle: subtitles.getCharacterSubtitle(character), avatar: assigned ? adapter.getAvatar?.(character) : null,
             })),
-            ...state.groups.filter(group => keySet.has(String(group.id))).map(group => ({
-                key: String(group.id), name: String(group.name ?? group.id), avatar: adapter.getGroupAvatar?.(group),
+            ...state.groups.filter(group => keySet.has(String(group.id)) === assigned).map(group => ({
+                value: String(group.id), label: String(group.name ?? group.id),
+                subtitle: subtitles.getGroupSubtitle(group, memberIndex), avatar: assigned ? adapter.getGroupAvatar?.(group) : null,
             })),
         ];
+    }
+
+    function renderTagMembers(tag, container, onAdd) {
+        const members = tagItems(tag, true);
         const fragment = document.createDocumentFragment();
         if (members.length) {
             for (const member of members) {
                 const remove = rowButton(t`Remove`, 'minus', () => {
-                    actions.removeMember(tag, member.key);
+                    actions.removeMember(tag, member.value);
                     renderTagMembers(tag, container, onAdd);
                     commit();
                 }, 'sb-tag-manager__member-remove');
                 fragment.append(createEntityRow({
-                    key: `tag-member:${tag.id}:${member.key}`,
-                    label: member.name,
-                    title: member.name,
+                    key: `tag-member:${tag.id}:${member.value}`,
+                    label: member.label,
+                    title: member.label,
+                    subtitle: member.subtitle || null,
+                    attributes: { 'aria-description': member.subtitle || null },
                     avatar: member.avatar ?? null,
                     suffix: [remove],
                     compatClasses: { row: ['ds-entity-row--surface'] },
@@ -424,22 +436,16 @@ export function createTagManager(adapter) {
         list.setAttribute('role', 'list');
         const add = createIconButton(t`Add`, 'plus', 'sb-tag-manager__member-add');
         const onAdd = () => {
-            const state = getState();
-            const assigned = new Set(Object.entries(state.tagMap).filter(([, ids]) => Array.isArray(ids) && ids.includes(tag.id)).map(([key]) => key));
-            const items = [
-                ...state.characters.filter(character => !assigned.has(String(character.avatar))).map(character => ({ value: String(character.avatar), label: String(character.name ?? character.avatar) })),
-                ...state.groups.filter(group => !assigned.has(String(group.id))).map(group => ({ value: String(group.id), label: String(group.name ?? group.id) })),
-            ];
             openPicker({
                 trigger: add,
                 title: t`Add`,
-                items,
+                items: tagItems(tag, false),
                 selected: null,
                 searchLabel: t`Search`,
                 emptyText: t`No Results`,
                 bounds: frame?.surface ?? null,
                 onSelect: key => {
-                    if (assigned.has(key)) return;
+                    if (getState().tagMap[key]?.includes(tag.id)) return;
                     actions.addMember(tag, key);
                     commit();
                     renderTagMembers(tag, list, onAdd);
@@ -742,7 +748,7 @@ export function createTagManager(adapter) {
                 title: t`Tag Management`,
                 className: 'sb-tag-manager',
                 content,
-                search: { placeholder: t`Search…`, label: t`Search`, collapsed: true, escapeClearsFirst: true, closeEmptyOnBlur: true, typeToSearchSelector: '.tag_view_item', debounce: 300, controls: [sortButton], onChange: () => refresh() },
+                search: { placeholder: t`Search…`, label: t`Search`, collapsed: true, escapeClearsFirst: true, closeEmptyOnBlur: true, typeToSearchSelector: '.tag_view_item', debounce: 300, onChange: () => refresh() },
                 // A pending invalid rename blocks the menus as it blocks closing.
                 menu: trigger => (canClose() ? headerSections(trigger) : []),
                 menuLabel: t`Tag Management`,
@@ -775,7 +781,13 @@ export function createTagManager(adapter) {
                 if (event.key === 'Enter') event.stopPropagation();
             });
             addButton = add;
-            frame.header.querySelector('.sb-dialog__header-end').prepend(add);
+            frame.searchToggle.setAttribute('aria-pressed', String(frame.search.isOpen));
+            frame.menuButton.before(add, sortButton);
+            const stopFit = watchHeaderButton({
+                bar: frame.header, button: sortButton, title: frame.titleNode, menu: frame.menuButton,
+                controls: [add, frame.headerStart, frame.menuButton, frame.closeButton].filter(Boolean),
+            });
+            frame.closed.then(stopFit);
             frame.closed.then(dispose);
             lastView = null;
             refresh();

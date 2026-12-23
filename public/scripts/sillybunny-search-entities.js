@@ -134,7 +134,7 @@ function getWorldNames(context) {
     }
 }
 
-function createEntry(searchText, displayText, tabId, tabLabel, dedupeKey, action) {
+function createEntry(searchText, displayText, tabId, tabLabel, dedupeKey, action, entity) {
     return {
         element: null,
         searchText,
@@ -144,6 +144,7 @@ function createEntry(searchText, displayText, tabId, tabLabel, dedupeKey, action
         tabLabel,
         dedupeKey,
         headingMatch: true,
+        entity,
         action,
     };
 }
@@ -340,7 +341,7 @@ export function collectEntitySearchEntries(normalizedQuery, { limit = DEFAULT_EN
         if (!matches(searchText)) continue;
         const characterIdentity = String(character.avatar ?? '').trim() || name || index;
         entries.push(createEntry(searchText, name, 'characters', 'Characters',
-            `charentity::${characterIdentity}`, async () => openCharacter(index)));
+            `charentity::${characterIdentity}`, async () => openCharacter(index), character));
     }
 
     const groups = Array.isArray(context?.groups) ? context.groups : [];
@@ -365,7 +366,7 @@ export function collectEntitySearchEntries(normalizedQuery, { limit = DEFAULT_EN
         const searchText = getCachedEntitySearchText(group, fingerprint, () => parts.join(' '));
         if (!matches(searchText)) continue;
         entries.push(createEntry(searchText, name, 'groups', 'Groups',
-            `grpentity::${group.id}`, async () => openGroup(group)));
+            `grpentity::${group.id}`, async () => openGroup(group), group));
     }
 
     const names = entries.length < scanLimit ? getWorldNames(context) : [];

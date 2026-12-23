@@ -184,7 +184,6 @@ describe('focus outlines', () => {
     test.each([
         ['sillybunny-message-actions.css', '#chat .mes :is(.mes_buttons .mes_button, .extraMesButtons > div):focus-visible', 'opacity: 1; ' + ring],
         ['sillybunny-tabs.css', '.sb-subpage-back:focus-visible', ring],
-        ['sillybunny-settings.css', '#sb-settings-page .sb-sampling-panel .sb-sampling-help-toggle:focus-visible', ring],
     ])('%s: %s draws the inset ring and no outline', (name, selector, expected) => {
         expect(declarationsOf(sheet(name), selector)).toBe(expected);
     });
@@ -303,6 +302,24 @@ describe('the outer ring on solid fills and pictures', () => {
             expect(declarationsOf(sheet(name), selector)).not.toMatch(/outline[^;]*!important/);
         }
         expect(declarationsOf(forcedColorsBlocks.join('\n'), ':focus-visible')).toContain('outline: 2px solid Highlight !important;');
+    });
+});
+
+describe('the ring of an overlaid control on a picture', () => {
+    test('the enlarged avatar\'s Close draws the OSD ring of the Conversation toolbar on its own fill', () => {
+        const conversation = read('public', 'css', 'sillybunny-conversation.css');
+        expect(declarationsOf(themeCss, '.zoomed_avatar > .panelControlBar .dragClose:focus-visible')).toBe('opacity: 1; outline: none; box-shadow: var(--sb-osd-focus-ring);');
+        expect(declarationsOf(conversation, '.sb-conversation-reaction-button:focus-visible')).toBe('outline: none; box-shadow: var(--sb-osd-focus-ring);');
+        expect(declarationsOf(themeCss, '.zoomed_avatar > .panelControlBar .dragClose')).toContain('background: var(--sb-osd-bg);');
+    });
+
+    test('the theme sheet declares the OSD ring once, as an inset ring of Accent mixed half with white', () => {
+        const declarations = sheet => [...sheet.matchAll(/--sb-osd-focus-(?:color|ring):[^;]+;/g)].map(([declaration]) => declaration);
+        expect(declarations(themeCss)).toEqual([
+            '--sb-osd-focus-color: color-mix(in srgb, var(--sb-accent) 50%, white);',
+            '--sb-osd-focus-ring: inset 0 0 0 2px var(--sb-osd-focus-color);',
+        ]);
+        expect(declarations(read('public', 'css', 'sillybunny-conversation.css'))).toEqual([]);
     });
 });
 

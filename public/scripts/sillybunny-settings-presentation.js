@@ -583,8 +583,6 @@ function setRowInsensitive(row, insensitive) {
     row.setAttribute('aria-disabled', String(insensitive));
     for (const control of row.querySelectorAll('input, select, textarea, button')) {
         if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement || control instanceof HTMLButtonElement)) continue;
-        // SillyBunny: a control marked data-sb-keeps-sensitive (the Sampling details button) explains the row, so it keeps working in an insensitive row.
-        if (control.hasAttribute('data-sb-keeps-sensitive')) continue;
         // A control that something else disables stays disabled when the row becomes sensitive again.
         if (insensitive && !control.disabled) {
             control.disabled = true;

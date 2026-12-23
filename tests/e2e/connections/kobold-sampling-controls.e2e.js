@@ -26,9 +26,9 @@ for (const backend of ['kobold', 'koboldhorde']) {
             const card = algorithms.locator(`[data-sb-sampling-control="#${id}"]`);
             await expect(card).toBeVisible();
             await expect(card.locator('.ds-row-slider .ds-row-label')).toHaveText(label);
-            // A slider row keeps its explanation behind the row's Details toggle.
-            await card.locator('.ds-row-slider .sb-sampling-help-toggle').click();
-            const explanation = card.locator('.ds-row-slider > .ds-row-subtitle');
+            // The explanation is in the sampler's expander, which the name in its header opens.
+            await card.locator(':scope > .ds-row-expander__header > .ds-row-expander__toggle').click();
+            const explanation = card.locator(':scope > .ds-row-expander-content .sb-sampling-help');
             await expect(explanation).toBeVisible();
             await expect(explanation).toHaveText(help);
             await expect(explanation).toHaveAttribute('data-i18n', key);

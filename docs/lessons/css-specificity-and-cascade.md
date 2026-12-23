@@ -121,3 +121,9 @@
 - **Rule:** When an adapter gives an upstream `<small>` a shell text class or puts it inside a row caption, also reset its `opacity` to 1, and in a caption set `color: inherit`.
 - **Why:** `style.css` draws every `small` in the body colour at 0.7 opacity, so the text is dimmed twice and falls under 4.5:1 in most themes.
 - **Guard:** partial: `tests/unit/settings/adopted-small-text-contrast.test.js` (the provider note and help captions of Connections and the Fish Audio notes only)
+
+## Classes of rendered message HTML
+
+- **Rule:** The message sanitizer (`uponSanitizeAttribute` in `public/scripts/chats.js`) prefixes every class of message HTML with `custom-`. A rule for markup that a message renders selects the prefixed class; markup that the phone's streaming preview adds after its sanitizer pass keeps the bare one.
+- **Why:** A rule on the bare class reaches no rendered message.
+- **Guard:** partial: `tests/unit/chat/ooc-block-css.test.js` (the OOC block only)

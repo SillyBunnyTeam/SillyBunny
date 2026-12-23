@@ -29,7 +29,7 @@ export const EDITOR_TYPES = Object.freeze(['single', 'list']);
  * The backends that change a page (Connections, Sampling and Presets differ between them). `api` is the value of
  * `#main_api`; `source` is the value of `#chat_completion_source` or `#textgen_type` that is picked next, where the
  * backend has one (`text-completion` is ooba). `connector` is the connection block that the app shows for the backend (the `apiConnector` of
- * `script.js`), and `modeLabel` is the name that the Presets and Sampling pages print in their "Backend: ..." pill. A
+ * `script.js`), and `modeLabel` is the backend name shown in the value column of the Presets and Sampling rows. A
  * surface that depends on the backend lists the ids in `backends` and reads `ctx.backend` in `open`.
  */
 export const BACKENDS = Object.freeze({

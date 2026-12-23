@@ -367,7 +367,7 @@ import { initAccessibility } from './scripts/a11y.js';
 import { initQuickContextSizeEnhancer } from './scripts/quick-context-size-enhancer.js';
 // SillyBunny: wire incremental block formatter alongside stream DOM patching and tail-only fade-in.
 import { applyStreamDomPatch, applyStreamFadeIn, createIncrementalBlockFormatter } from './scripts/util/stream-fadein.js';
-import { formatTokenCounterText, getPositiveTokenCount, updateReasoningTokenAccounting } from './scripts/reasoning-token-accounting.js';
+import { formatTokenCounterText, getPositiveTokenCount, updateReasoningTokenAccounting, updateReasoningTokenDisplay } from './scripts/reasoning-token-accounting.js';
 import { initDomHandlers } from './scripts/dom-handlers.js';
 import { SimpleMutex } from './scripts/util/SimpleMutex.js';
 import { AudioPlayer } from './scripts/audio-player.js';
@@ -5736,20 +5736,9 @@ export function updateMessageMetaBadges(messageElement, message) {
     const liveStreamingProcessor = Number.isInteger(messageId) && streamingProcessor && Number(streamingProcessor.messageId) === messageId
         ? streamingProcessor
         : null;
-    const persistedReasoningTokens = Number(message?.extra?.reasoning_tokens ?? 0);
     const liveReasoningTokens = Number(liveStreamingProcessor?.reasoningTokens ?? 0);
-    const reasoningTokens = Math.max(persistedReasoningTokens, liveReasoningTokens);
-    if (reasoningTokens > 0) {
-        let badge = $messageElement.find('.reasoning-tokens-badge');
-        if (!badge.length) {
-            // SillyBunny: capitalisation by DESIGN.md
-            badge = $('<span class="reasoning-tokens-badge" title="Thought Tokens"></span>');
-            $tokenCounter.after(badge);
-        }
-        badge.html(`<i class="fa-solid fa-brain" aria-hidden="true"></i><span class="reasoning-tokens-count">${reasoningTokens}</span>`);
-    } else {
-        $messageElement.find('.reasoning-tokens-badge').remove();
-    }
+    // SillyBunny: updateReasoningTokenDisplay() in reasoning-token-accounting.js draws the thought-token count in the metadata column.
+    updateReasoningTokenDisplay($messageElement[0], message, liveReasoningTokens);
 
     const hasTransformHistory = hasPromptTransformHistoryForActiveSwipe(message);
     if (hasTransformHistory) {

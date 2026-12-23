@@ -345,7 +345,7 @@ test('the Agents On switch turns agents off and on at the first press while an e
 });
 
 for (const width of [1440, 390]) {
-    test(`${width}px filters live beside search and end with it, and the search toggle is pressed while the field is shown`, async ({ page, baseURL }) => {
+    test(`${width}px filters open from the header and end with search, and the search toggle is pressed while the field is shown`, async ({ page, baseURL }) => {
         const { root, saves } = await openAgents(page, baseURL, width);
         const trigger = root.getByRole('button', { name: 'Search Agents', exact: true });
         const filter = root.getByRole('button', { name: 'Filter Agents', exact: true });
@@ -354,12 +354,10 @@ for (const width of [1440, 390]) {
         await expect(page.getByRole('menuitemcheckbox')).toHaveCount(0);
         await expect(page.getByRole('menuitem', { name: 'Settings', exact: true }).locator('i')).toHaveClass(/fa-gear/);
         await page.keyboard.press('Escape');
-        await expect(filter).toBeHidden();
+        await expect(search).toBeHidden();
         await expect(trigger).toHaveAttribute('aria-pressed', 'false');
-        await trigger.click();
-        await expect(trigger).toHaveAttribute('aria-pressed', 'true');
         await expect(filter).toBeVisible();
-        await expect(root.locator('.ica-agents-search').getByRole('button', { name: 'Filter Agents', exact: true })).toBeVisible();
+        await expect(root.locator('.sb-list-header').getByRole('button', { name: 'Filter Agents', exact: true })).toBeVisible();
         await menu(page, root, 'Filter Agents');
         await expect(page.getByRole('menuitem')).toHaveCount(0);
         await expect(page.getByRole('menuitemcheckbox')).toHaveCount(7);
@@ -409,7 +407,7 @@ for (const width of [1440, 390]) {
         setup: async ({ page, baseURL }) => {
             const { root } = await openAgents(page, baseURL, width);
             const field = root.locator('.ica-agents-search');
-            const filterButton = field.getByRole('button', { name: 'Filter Agents', exact: true });
+            const filterButton = root.getByRole('button', { name: 'Filter Agents', exact: true });
             const tracker = page.getByRole('menuitemcheckbox', { name: 'Tracker', exact: true });
             const onlyOn = page.getByRole('menuitemcheckbox', { name: 'Only Agents That Are On', exact: true });
             return {
@@ -980,8 +978,8 @@ test('390px coarse controls meet 44px and interim pages keep shell and in-pane B
     try {
         const page = await context.newPage();
         const { root } = await openAgents(page, baseURL, 390);
-        await root.getByRole('button', { name: 'Search Agents', exact: true }).click();
         await expect(root.getByRole('button', { name: 'Filter Agents', exact: true })).toBeVisible();
+        await root.getByRole('button', { name: 'Search Agents', exact: true }).click();
         const targets = root.locator('.sb-list-header__button:visible, .ica-agents-search button:visible, .ica-agent-row .ds-entity-row__button, .ica-agent-grip');
         for (const target of await targets.all()) {
             const box = await target.boundingBox();

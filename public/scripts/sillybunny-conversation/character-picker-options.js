@@ -1,4 +1,5 @@
 import { characters, getMobileThumbnailUrl } from '../../script.js';
+import { getCharacterSubtitle } from '../sillybunny-library-subtitles.js';
 import { tag_map, tags } from '../tags.js';
 import { createLazyImage } from '../sillybunny-editor/lazy-image.js';
 import { buildLibraryItems, listTagChips, matchesAllTags } from './character-library.js';
@@ -16,7 +17,7 @@ const CHARACTER_PICKER_PAGE_SIZE = 50;
 export function getCharacterPickerOptions({ exclude = [] } = {}) {
     const left = new Set(exclude);
     const cards = (Array.isArray(characters) ? characters : []).filter(card => !left.has(card?.avatar));
-    const items = buildLibraryItems(cards, { tagMap: tag_map }).map(item => ({
+    const items = buildLibraryItems(cards, { tagMap: tag_map, getSubtitle: getCharacterSubtitle }).map(item => ({
         ...item,
         icon: () => createLazyImage(getMobileThumbnailUrl('avatar', item.value), 'sb-conversation-picker-avatar'),
     }));

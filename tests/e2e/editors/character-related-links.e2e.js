@@ -147,6 +147,18 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         expect(await chatIdentity(page)).toEqual(chat);
     });
 
+    test(`a character connection describes both the card and the chat switch at ${viewport.width}px`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await page.evaluate(async avatar => {
+            const { characters } = await import('/script.js');
+            characters.find(character => character.avatar === avatar).data.creator_notes = 'Navigator';
+        }, CHARACTER);
+        await openPersona(page);
+        const row = page.locator('.sb-persona-connections [data-sb-editor-field="connection"]');
+        await expect(row).toHaveAccessibleName('QA related character');
+        await expect(row).toHaveAccessibleDescription('Navigator Opens the character and its chat');
+    });
+
     test(`persona connection → character editor → Back restores the persona at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
         await openPersona(page);

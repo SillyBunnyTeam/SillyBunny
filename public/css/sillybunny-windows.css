@@ -1080,6 +1080,22 @@ body.reduced-motion .sbHomeFlatButton {
     display: none;
 }
 
+/* The subtitle keeps to one line and ends in an ellipsis. Its text column may shrink below that line and the row does not
+   wrap, so a long subtitle cannot push the name under the picture. */
+.sbAssistantPickerDialog .ds-row {
+    flex-wrap: nowrap;
+}
+
+.sbAssistantPickerDialog .ds-row-text {
+    min-width: 0;
+}
+
+.sbAssistantPickerDialog .ds-row-subtitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .sbAssistantPickerThumb {
     flex: none;
     width: 40px;

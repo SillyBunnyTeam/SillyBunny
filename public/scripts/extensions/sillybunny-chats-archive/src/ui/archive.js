@@ -11,7 +11,7 @@ import { mountArchive } from './root.js';
 import { closeMentionsOnEscape, createSearchField, handleQueryChange } from './search.js';
 import { createViewModel } from './view-model.js';
 
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' };
 
 export let dialog = null;
 
@@ -93,6 +93,7 @@ export async function openArchive(ctx, opener = null) {
     const ui = {
         pages: [],
         filterButtons: new Set(),
+        sortButtons: new Set(),
         listPage: null,
         organizationPage: null,
         queryTimer: null,

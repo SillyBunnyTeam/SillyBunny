@@ -13,8 +13,8 @@ import {
     AUDIT_FOLDERS,
 } from './menu-steps.js';
 import { FIXTURES } from './fixture-data.js';
-import { characterSearch, openSearch } from './list-steps.js';
 import { selectBackend } from './steps.js';
+import { openBackgrounds } from './list-steps.js';
 import { settle } from './settle.js';
 import { openPage } from '../../app/open.js';
 
@@ -182,9 +182,11 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-character-list.js`, ACTION_MENU],
         async open(page) {
             await openCharacterList(page);
-            // The Sort button ends the search bar, so the bar opens first.
-            await openSearch(page, characterSearch);
-            await openFrom(page, '.sb-character-list__sort');
+            if (await page.locator('.sb-character-list__sort').isVisible()) await openFrom(page, '.sb-character-list__sort');
+            else {
+                await openFrom(page, '.sb-character-list__header [data-action-id="more"]');
+                await chooseItem(page, 'View Options');
+            }
         },
     }),
     menu({
@@ -388,9 +390,11 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-tag-manager.js`, ACTION_MENU],
         async open(page) {
             await openManagerFromList(page, 'Manage Tags', TAG_MANAGER);
-            // The Sort button ends the manager's search bar, so the bar opens first.
-            await openSearch(page, { input: `${TAG_MANAGER} .sb-dialog__search-input`, toggle: `${TAG_MANAGER} .sb-dialog__search-toggle` });
-            await openFrom(page, `${TAG_MANAGER} .sb-tag-manager__sort`);
+            if (await page.locator(`${TAG_MANAGER} .sb-tag-manager__sort`).isVisible()) await openFrom(page, `${TAG_MANAGER} .sb-tag-manager__sort`);
+            else {
+                await openFrom(page, `${TAG_MANAGER} .sb-dialog__menu`);
+                await chooseItem(page, 'Sort');
+            }
         },
     }),
     menu({
@@ -515,6 +519,20 @@ export const surfaces = [
             await selectBackend(page, 'text-completion');
             await openPage(page, 'left:prompting');
             await openFrom(page, '[data-sb-panel="prompting"] .ds-row:has(#reasoning_select) button[aria-label="Template Actions"]');
+        },
+    }),
+    menu({
+        id: 'backgrounds.sort',
+        title: 'Backgrounds sort menu',
+        sources: [`${SCRIPTS}/sillybunny-background-gallery.js`, ACTION_MENU],
+        async open(page) {
+            await openBackgrounds(page);
+            const sort = page.locator('#Backgrounds .sb-bg-sort-button');
+            if (await sort.isVisible()) await openFrom(page, '#Backgrounds .sb-bg-sort-button');
+            else {
+                await openFrom(page, '#Backgrounds .sb-bg-list-menu');
+                await chooseItem(page, 'Sort');
+            }
         },
     }),
     menu({
@@ -946,8 +964,11 @@ export const surfaces = [
         sources: ['public/scripts/extensions/in-chat-agents/ui/agent-list.js', ACTION_MENU],
         async open(page) {
             await openAgentList(page);
-            await page.locator('.ica-agents-editor [data-action-id="search"]').click();
-            await openFrom(page, '.ica-agents-editor button[aria-label="Filter Agents"]');
+            if (await page.locator('.ica-agents-filter').isVisible()) await openFrom(page, '.ica-agents-filter');
+            else {
+                await openFrom(page, '.ica-agents-list [data-action-id="more"]');
+                await chooseItem(page, 'Filter Agents');
+            }
         },
     }),
     menu({

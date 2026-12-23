@@ -37,7 +37,8 @@ export async function expectSharedDialogEntryStyles(entry) {
         referenceHost.append(referenceSurface);
         document.body.append(referenceHost);
         // A search that closes when its focus leaves (closeEmptyOnBlur) stays open if the focus moves to a control inside its own field.
-        const sibling = node.closest('.sb-dialog__search')?.querySelector('button');
+        const sibling = node.closest('.sb-dialog__search')?.querySelector('button')
+            ?? node.closest('.sb-dialog')?.querySelector('.sb-dialog__search-toggle');
         if (sibling) sibling.focus();
         else node.blur();
         reference.blur();

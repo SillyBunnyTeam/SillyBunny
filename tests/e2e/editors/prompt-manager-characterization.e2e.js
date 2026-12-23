@@ -10,6 +10,7 @@ import { expectRowMenuStartsSelection } from '../../support/helpers/row-menu-sel
 import { bootApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
 import { inEngines } from '../../support/engines.js';
+import { waitForQuietFrames } from '../../support/helpers/quiet-frames.js';
 
 // Characterizes Prompt Manager behaviour through what it persists (the /api/settings/save payload).
 // UI interactions stay in the driver; persisted-data assertions are unchanged by the replacement UI.
@@ -116,8 +117,10 @@ const fixtureSettings = new WeakMap();
 /**
  * Installs the fixture and write interception. Must run before `open()` of the driver.
  * @param {import('@playwright/test').Page} page
+ * @param {{ dragLocked?: boolean, autosave?: boolean, presetName?: string }} [options] `presetName` is the preset that the
+ *   select shows; the prompts stay the fixture's.
  */
-async function installFixture(page, { dragLocked = false } = {}) {
+async function installFixture(page, { dragLocked = false, autosave = false, presetName = FIXTURE_PRESET_NAME } = {}) {
     const store = { settingsSaves: [], presetSaves: [] };
     const preset = buildFixturePreset();
     let settingsVersion = 1_000_000_000_000_000;
@@ -125,14 +128,14 @@ async function installFixture(page, { dragLocked = false } = {}) {
         settings.firstRun = false;
         applyWelcomeSettings(settings);
         settings._version = settingsVersion;
-        settings.power_user = { ...settings.power_user, sb_preset_autosave: false, prompt_manager_drag_locked: dragLocked };
+        settings.power_user = { ...settings.power_user, sb_preset_autosave: autosave, prompt_manager_drag_locked: dragLocked };
         settings.extension_settings ??= {};
         settings.extension_settings.variables = { global: { [SETTER_VARIABLE]: 'on' } };
         settings.oai_settings = {
             ...settings.oai_settings,
             ...structuredClone(preset),
             chat_completion_source: 'openrouter',
-            preset_settings_openai: FIXTURE_PRESET_NAME,
+            preset_settings_openai: presetName,
         };
         answer.openai_setting_names = [...answer.openai_setting_names, FIXTURE_PRESET_NAME];
         answer.openai_settings = [...answer.openai_settings, JSON.stringify(preset)];
@@ -1079,11 +1082,10 @@ test.describe('Prompt Manager characterization', () => {
         const storedOrder = await ui.visibleOrder();
         const names = () => page.locator(`${ROW_SELECTOR}:not([data-prompt-id="sillybunnyRuntimeAgents"]) .sb-prompt-row-name`).allTextContents();
         const chooseSort = async label => {
-            await page.locator('.sb-prompt-search-field .sb-prompt-sort-button').click();
+            await page.locator('.sb-prompt-list-header .sb-prompt-sort-button').click();
             await page.getByRole('menuitemradio', { name: label, exact: true }).click();
         };
         const sortable = () => page.evaluate(() => window.$('.sb-prompt-order .sb-prompt-box').sortable('option', 'disabled'));
-        await page.getByRole('button', { name: 'Search Prompts', exact: true }).click();
         await expect(page.getByRole('button', { name: 'Sort', exact: true })).toHaveAttribute('aria-pressed', 'false');
         expect(await sortable()).toBe(false);
 
@@ -1098,7 +1100,7 @@ test.describe('Prompt Manager characterization', () => {
         expect([...await ui.visibleOrder()].sort()).toEqual([...storedOrder].sort());
         expect(await page.locator(ROW_SELECTOR).last().evaluate(row => row.dataset.promptId)).toBe('sillybunnyRuntimeAgents');
         await expect(page.getByRole('button', { name: 'Sort', exact: true })).toHaveAttribute('aria-pressed', 'true');
-        await expect(page.getByRole('button', { name: 'Search Prompts', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByRole('button', { name: 'Search Prompts', exact: true })).toHaveAttribute('aria-pressed', 'false');
         await expect(ui.row('sbFixtureRelative').locator('.sb-prompt-grip')).toHaveAttribute('aria-disabled', 'true');
         expect(await sortable()).toBe(true);
         await ui.row('sbFixtureRelative').locator('.sb-prompt-row-menu').click();
@@ -1114,9 +1116,7 @@ test.describe('Prompt Manager characterization', () => {
         expect((await readLiveOai(page)).prompt_order).toEqual(baseline.prompt_order);
         expect(store.settingsSaves.every(save => JSON.stringify(orderFor(save.oai_settings, GLOBAL_ORDER_ID)) === JSON.stringify(orderFor(baseline, GLOBAL_ORDER_ID)))).toBe(true);
 
-        // The press on the row menu closed the empty search bar, and the sort button is in it.
         await expect(page.locator('.sb-prompt-search-field')).toBeHidden();
-        await page.getByRole('button', { name: 'Search Prompts', exact: true }).click();
         await chooseSort('Tokens ↘');
         await expect.poll(async () => {
             const counts = await page.locator(`${ROW_SELECTOR} .sb-prompt-token`).allTextContents();
@@ -1145,7 +1145,7 @@ test.describe('Prompt Manager characterization', () => {
                 reveal: () => page.getByRole('button', { name: 'Search Prompts', exact: true }).click(),
                 field,
                 input: page.getByRole('searchbox', { name: 'Search Prompts', exact: true }),
-                sort: field.locator('.sb-prompt-sort-button'),
+                sort: page.locator('.sb-prompt-sort-button'),
                 chooseSort: () => page.getByRole('menuitemradio', { name: 'Title Z-A', exact: true }).click(),
                 outside: page.locator('.sb-prompt-list-header'),
                 focusable: page.getByRole('button', { name: 'Prompt List Actions', exact: true }),
@@ -1428,3 +1428,35 @@ test.describe('Prompt editor mobile interaction', () => {
         });
     }
 });
+
+// A fit that counts only the buttons on screen, which it folds itself, reverses the pass before, so Sort and Presets would blink at every
+// list sync. A bundled preset with autosave off shows both state badges; the fixture's own preset with autosave on shows none.
+for (const { width, touch, presetName, autosave, badges } of [
+    { width: 500, touch: false, presetName: 'Default', autosave: false, badges: ['Read-only', 'Autosave off'] },
+    { width: 390, touch: true, presetName: FIXTURE_PRESET_NAME, autosave: true, badges: [] },
+    { width: 360, touch: true, presetName: FIXTURE_PRESET_NAME, autosave: true, badges: [] },
+]) {
+    test.describe(`Prompt list header at ${width}px`, () => {
+        test.use({ viewport: { width, height: 844 }, hasTouch: touch, isMobile: touch });
+
+        test('a prompt switch press leaves Sort and Presets where they are', async ({ page }) => {
+            await installFixture(page, { presetName, autosave });
+            const ui = promptEditorDriver(page);
+            await ui.open();
+            const header = page.locator('.sb-prompt-list-header');
+            await expect(header.locator('.sb-prompt-header-badge:not([hidden])')).toHaveText(badges);
+            await waitForQuietFrames(page);
+            await header.evaluate(bar => {
+                const folds = () => ['presets', 'sort'].map(id => bar.querySelector(`[data-action-id="${id}"]`).hidden).join();
+                window.sbHeaderFolds = [folds()];
+                new MutationObserver(() => window.sbHeaderFolds.push(folds())).observe(bar, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+            });
+            const enable = page.getByRole('switch', { name: 'Enable Main Prompt', exact: true });
+            for (let press = 0; press < 2; press++) {
+                await enable.click();
+                await waitForQuietFrames(page, { frames: 20 });
+            }
+            expect(new Set(await page.evaluate(() => window.sbHeaderFolds)).size).toBe(1);
+        });
+    });
+}
