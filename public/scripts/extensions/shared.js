@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { chat_completion_sources, custom_endpoint_presets, oai_settings, proxies, isCustomConnectionTransition, ZAI_ENDPOINT, POLLINATIONS_ENDPOINT } from '../openai.js';
 import { getCustomEndpointProfileRequestOverrides, resolveNamedCustomEndpointProfile } from '../openai-preset-utils.js';
 import { SECRET_KEYS, secret_state } from '../secrets.js';
+import { waitForServerKey } from '../sillybunny-connection-state.js'; // SillyBunny: a request for the server in use names the active key.
 import { getCustomAuth, getProfileCustomConnection, resolveLegacyCustomConnection } from '../custom-providers.js';
 import { getPresetManager } from '../preset-manager.js';
 import { textgen_types, textgenerationwebui_settings } from '../textgen-settings.js';
@@ -604,6 +605,9 @@ export class ConnectionManagerRequestService {
         const profile = this.getProfile(profileId);
         const selectedApiMap = this.validateProfile(profile);
         const profileRequestOverrides = getChatCompletionProfileRequestOverrides(profile, overridePayload);
+        // SillyBunny: the server gives a request without a key ID the active key, which can belong to another server than the one of the profile.
+        const { getRequestConnection, replaceResolvedParameters } = await import('./connection-manager/profile-server-credentials.js');
+        await waitForServerKey(); // SillyBunny: the active key can still be the one of the server that was used before.
 
         try {
             switch (selectedApiMap.selected) {
@@ -628,6 +632,7 @@ export class ConnectionManagerRequestService {
                         const { profile: legacyProfile, unbound } = resolveNamedCustomEndpointProfile(profile, custom_endpoint_presets);
                         customConnection = resolveLegacyCustomConnection(oai_settings, legacyProfile, preset ?? {}, secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
                         if (customConnection && unbound) customConnection.credential = { mode: 'unbound' };
+                        if (customConnection) replaceResolvedParameters(customConnection, legacyProfile, preset); // SillyBunny: the live headers can hold the token of another server.
                     }
                     if (customConnection) {
                         // SillyBunny: retain profile behaviour, but compatibility projections cannot replace the tuple.
@@ -646,16 +651,22 @@ export class ConnectionManagerRequestService {
                             ...overrides, __connectionProfileRequestFields: profileRequestOverrides.profileFieldNames,
                         }, { presetName: includePreset ? profile.preset : undefined, customConnection }, extractData, signal);
                     }
+                    // SillyBunny: the server, its key and its headers, which can be missing in the profile.
+                    const connection = getRequestConnection(profile, selectedApiMap, {
+                        url: overridePayload[`${selectedApiMap.source}_url`] || undefined,
+                        preset: includePreset ? getProfileCompletionPreset(profile) : null,
+                    });
                     const ccRequestData = {
                         stream,
                         messages,
                         max_tokens: maxTokens,
-                        model,
+                        model: model ?? connection.model,
                         chat_completion_source: selectedApiMap.source,
                         ...getProfileAdditionalParameters(profile),
                         ...(selectedApiMap.source === 'openrouter' && profile['openrouter-providers']
                             ? { provider: JSON.parse(profile['openrouter-providers']) } : {}),
-                        secret_id: profile['secret-id'],
+                        secret_id: connection.secretId,
+                        ...connection.parameters,
                         // SillyBunny: direct profile requests do not run the profile's slash commands,
                         // so recover reverse proxy fields from the profile preset or current proxy state.
                         ...reverseProxyFields,
@@ -674,7 +685,7 @@ export class ConnectionManagerRequestService {
                     // unrelated source URL fields that may be read from global settings
                     switch (selectedApiMap.source) {
                         case 'custom':
-                            ccRequestData.custom_url = overridePayload.custom_url || profile['api-url'];
+                            ccRequestData.custom_url = connection.url;
                             break;
                         case 'vertexai':
                             ccRequestData.vertexai_region = overridePayload.vertexai_region || profile['api-url'];
@@ -697,7 +708,7 @@ export class ConnectionManagerRequestService {
                             break;
                         // SillyBunny: KoboldCpp's own Chat Completions API.
                         case 'koboldcpp':
-                            ccRequestData.koboldcpp_url = overridePayload.koboldcpp_url || profile['api-url'];
+                            ccRequestData.koboldcpp_url = connection.url;
                             break;
                     }
 
@@ -712,6 +723,7 @@ export class ConnectionManagerRequestService {
                         throw new Error(`API type ${selectedApiMap.selected} does not support text completions`);
                     }
 
+                    const connection = getRequestConnection(profile, selectedApiMap, { url: overridePayload.api_server }); // SillyBunny: the server and its key, which can be missing in the profile.
                     return await context.TextCompletionService.processRequest({
                         stream,
                         prompt,
@@ -719,8 +731,8 @@ export class ConnectionManagerRequestService {
                         model: profile.model,
                         api_type: selectedApiMap.type,
                         service_tier: getProfileServiceTier(profile),
-                        api_server: profile['api-url'],
-                        secret_id: profile['secret-id'],
+                        api_server: connection.url,
+                        secret_id: connection.secretId,
                         ...overridePayload,
                     }, {
                         instructName: includeInstruct ? profile.instruct : undefined,

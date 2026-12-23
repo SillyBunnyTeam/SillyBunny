@@ -1,5 +1,5 @@
 import yaml from 'yaml';
-import { readSecret, SECRET_KEYS } from './endpoints/secrets.js';
+import { readSecret, SECRET_KEYS, SecretManager } from './endpoints/secrets.js'; // SillyBunny: SecretManager shows whether a key is stored.
 // A dependency-free module shared with the client, so both sides validate the same shapes.
 import { CUSTOM_CREDENTIAL_KEYS, captureCustomFields, normalizeCustomEndpoint, validateCustomSnapshot } from '../public/scripts/custom-connection.js';
 
@@ -47,15 +47,17 @@ export function resolveCustomAuth(directories, body, endpoint = body.custom_url)
         const legacy = credential.mode === 'legacy-custom';
         validateParameters(body, !legacy, auth);
         let key = '';
+        // SillyBunny: a server that needs no key can have an empty stored key, so an empty value alone does not show that the key was deleted.
+        const isStored = name => new SecretManager(directories).getAllSecrets()[name]?.some(secret => secret.id === credential.id);
         if (credential.mode === 'unbound' || auth.mode !== 'none' && auth.required && credential.mode === 'none') throw new CustomAuthError('Choose a stored key before making this request.');
         if (credential.mode === 'reference') {
             if (!CUSTOM_CREDENTIAL_KEYS.includes(credential.key) || credential.endpoint !== root) throw new CustomAuthError('The key is not approved for this exact API root. Select it again.');
             if (auth.mode === 'none') throw new CustomAuthError('This connection does not accept a key.');
             key = readSecret(directories, credential.key, credential.id);
-            if (!key) throw new CustomAuthError('The selected key no longer exists. Choose a stored key.');
+            if (!key && (auth.required || !isStored(credential.key))) throw new CustomAuthError('The selected key no longer exists. Choose a stored key.');
         } else if (legacy && credential.id !== null) {
             key = readSecret(directories, SECRET_KEYS.CUSTOM, credential.id);
-            if (!key) throw new CustomAuthError('The captured Custom key no longer exists.');
+            if (!key && !isStored(SECRET_KEYS.CUSTOM)) throw new CustomAuthError('The captured Custom key no longer exists.');
         }
         const headers = !key ? {} : auth.mode === 'header' ? { [auth.name]: key } : { Authorization: `Bearer ${key}` };
         return { key, endpoint: root, headers, redirect: key ? 'error' : 'follow' };

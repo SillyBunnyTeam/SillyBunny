@@ -2,7 +2,9 @@ import { moment, sha256 } from '../lib.js';
 import { event_types, eventSource, getRequestHeaders, saveSettings } from '../script.js';
 import { t } from './i18n.js';
 import { chat_completion_sources, oai_settings, bindCustomCredential } from './openai.js';
+import { isNoKeyEntry } from './openai-preset-utils.js'; // SillyBunny: tells the empty key of a server without a key from a saved one.
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
+import { finishDeletedKey, replaceDeletedKey, watchServerKeys } from './sillybunny-connection-notices.js'; // SillyBunny: keeps the key of one server from another server.
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommand } from './slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from './slash-commands/SlashCommandArgument.js';
@@ -301,7 +303,9 @@ export function updateSecretDisplay() {
         const validSecret = !!secret_state[secret_key];
         const placeholder = $('#viewSecrets').attr(validSecret ? 'key_saved_text' : 'missing_key_text');
         const label = getActiveSecretLabel(secret_key);
-        const placeholderWithLabel = label ? `${placeholder} (${label})` : placeholder;
+        // SillyBunny: an active key that is empty on purpose is not a saved key, so its field does not show the saved mark.
+        const placeholderWithLabel = secret_state[secret_key]?.some(entry => entry.active && isNoKeyEntry(entry)) ? t`No key`
+            : label ? `${placeholder} (${label})` : placeholder;
         $(input_selector).attr('placeholder', placeholderWithLabel);
     }
     const binding = oai_settings.custom_provider_state?.active?.credential;
@@ -443,7 +447,7 @@ export async function writeSecret(key, value, label, { allowEmpty, activate = tr
 
         const { id } = await response.json();
         // Clear the input field
-        $(INPUT_MAP[key]).val('').trigger('input');
+        if (value) $(INPUT_MAP[key]).val('').trigger('input'); // SillyBunny: an empty key is not the typed one, which its server still needs.
         await readSecretState();
         await eventSource.emit(event_types.SECRET_WRITTEN, key);
         return id;
@@ -459,19 +463,23 @@ export async function writeSecret(key, value, label, { allowEmpty, activate = tr
  * @param {string} [id] (Optional) ID of the secret key to delete. If not provided, deletes an active key.
  */
 export async function deleteSecret(key, id) {
+    let preparedId;
     try {
+        preparedId = await replaceDeletedKey(key, id); // SillyBunny: the server makes the next key active, also when it is for another server.
         const response = await fetch('/api/secrets/delete', {
             method: 'POST',
             headers: getRequestHeaders(),
-            body: JSON.stringify({ key, id }),
+            body: JSON.stringify({ key, id: preparedId }),
         });
 
-        if (response.ok) {
-            await readSecretState();
-            // Force reconnection to the API with the new key
-            $('#main_api').trigger('change');
-            await eventSource.emit(event_types.SECRET_DELETED, key);
+        if (!response.ok) {
+            return;
         }
+        await readSecretState();
+        await finishDeletedKey(key, preparedId);
+        // Force reconnection to the API with the new key
+        $('#main_api').trigger('change');
+        await eventSource.emit(event_types.SECRET_DELETED, key, preparedId);
     } catch (error) {
         console.error(`Could not delete secret value: ${key}`, error);
     }
@@ -525,11 +533,30 @@ export async function findSecret(key, id) {
 }
 
 /**
+ * SillyBunny: empties the fields of a key. A key that is typed but not saved belongs to the old connection, and the next connect would
+ * save it and send it to the new server.
+ * @param {string} key Secret key
+ */
+export function clearTypedSecret(key) {
+    $(INPUT_MAP[key]).val('').trigger('input');
+}
+
+/**
+ * SillyBunny: tells whether a key is typed but not saved. The next connect saves it.
+ * @param {string} key Secret key
+ * @returns {boolean}
+ */
+export function hasTypedSecret(key) {
+    return $(INPUT_MAP[key]).get().some(input => input.value.trim());
+}
+
+/**
  * Changes the active value for a given secret key.
  * @param {string} key Secret key to rotate
  * @param {string} id ID of the secret to rotate
+ * @param {{ reconnect?: boolean }} [options] SillyBunny: without the reconnect, a typed key stays in its field
  */
-export async function rotateSecret(key, id) {
+export async function rotateSecret(key, id, { reconnect = true } = {}) {
     try {
         const response = await fetch('/api/secrets/rotate', {
             method: 'POST',
@@ -539,11 +566,12 @@ export async function rotateSecret(key, id) {
 
         if (response.ok) {
             await readSecretState();
-            // SillyBunny: a key that is typed but not saved belongs to the old connection. The reconnect would save it and make it active
-            // in place of the chosen key.
-            $(INPUT_MAP[key]).val('').trigger('input');
-            // Force reconnection to the API with the new key
-            $('#main_api').trigger('change');
+            // SillyBunny: a server change brings its key before the check, so it starts no reconnect.
+            if (reconnect) {
+                clearTypedSecret(key); // SillyBunny: the reconnect would save a typed key and make it active in place of the chosen one.
+                // Force reconnection to the API with the new key
+                $('#main_api').trigger('change');
+            }
             await eventSource.emit(event_types.SECRET_ROTATED, key);
         }
     } catch (error) {
@@ -1267,4 +1295,5 @@ export async function initSecrets() {
     });
     $('.openrouter_authorize').on('click', authorizeOpenRouter);
     registerSecretSlashCommands();
+    watchServerKeys(); // SillyBunny: the first status check follows, and a saved address can be another server than the one of the active key.
 }

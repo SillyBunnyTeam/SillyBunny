@@ -11,6 +11,9 @@ import { importScriptModule } from '../../support/util/script-harness.js';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const indexHtml = readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
 const jquerySource = readFileSync(path.join(repoRoot, 'public', 'lib', 'jquery-3.5.1.min.js'), 'utf8');
+const settle = async () => {
+    for (let index = 0; index < 5; index++) await Promise.resolve();
+};
 
 (0, eval)(jquerySource);
 $.fn.select2 = function () { return this; };
@@ -499,7 +502,7 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
     test('saves Custom endpoint profiles with URL, key, model, and secret id while allowing keyless profiles and rejecting empty names', async () => {
         $('#custom_endpoint_preset_name').val('');
         $('#save_custom_endpoint').trigger('click');
-        await new Promise(resolve => setTimeout(resolve, 10));
+        await settle();
         expect(mocks.secrets.writeSecret).not.toHaveBeenCalled();
         expect(global.toastr.error).toHaveBeenCalled();
 
@@ -510,7 +513,7 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         mocks.secrets.writeSecret.mockResolvedValueOnce('empty-secret-id');
 
         $('#save_custom_endpoint').trigger('click');
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await settle();
 
         expect(mocks.secrets.writeSecret).toHaveBeenCalledWith(
             mocks.secrets.SECRET_KEYS.CUSTOM,
@@ -527,6 +530,19 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         });
         expect($('#api_key_custom').val()).toBe('');
         expect($('#api_key_custom').attr('placeholder')).toBe('(saved secret)');
+    });
+
+    test('does not throw when a new endpoint profile has no URL', async () => {
+        $('#custom_endpoint_preset_name').val('Blank endpoint');
+        $('#custom_api_url_text').val('');
+        $('#api_key_custom').val('');
+        mocks.secrets.writeSecret.mockResolvedValueOnce('empty-secret-id');
+
+        $('#save_custom_endpoint').trigger('click');
+        await settle();
+
+        expect(global.toastr.error).not.toHaveBeenCalled();
+        expect(openai.custom_endpoint_presets.find(p => p.name === 'Blank endpoint')).toMatchObject({ url: '', secretId: 'empty-secret-id' });
     });
 
     test('activates Custom endpoint secrets by rotation (skipping already-active secrets) and applies values before reconnecting', async () => {
@@ -549,7 +565,7 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         });
 
         $('#custom_endpoint_preset').val('Profile B').trigger('change');
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await settle();
 
         expect(events[0]).toBe('rotate:sec-b');
         expect(events[1]).toBe('reconnect:https://b.example/v1:model-b');
@@ -558,7 +574,7 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         mocks.secrets.rotateSecret.mockClear();
         mocks.secrets.secret_state[mocks.secrets.SECRET_KEYS.CUSTOM] = [{ id: 'sec-a', active: true }];
         $('#custom_endpoint_preset').val('Profile A').trigger('change');
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await settle();
 
         expect(mocks.secrets.rotateSecret).not.toHaveBeenCalled();
     });
@@ -596,6 +612,43 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         await openai.sendOpenAIRequest('normal', [{ role: 'user', content: 'hi' }], new AbortController().signal);
         const generateBody = JSON.parse(mocks.fetchResumable.mock.calls[0][1].body);
         expect(generateBody.secret_id).toBe('custom-sec-99');
+    });
+
+    test('keeps the key of the selected endpoint profile from an address that is typed over the one of the profile', async () => {
+        const profile = { name: 'MyCustom', url: 'https://my.custom/v1', model: 'm-1', key: '', secretId: 'own' };
+        await openai.loadCustomEndpointPresets({ custom_endpoint_presets: [profile], selected_custom_endpoint_preset: profile });
+        Object.assign(openai.oai_settings, { chat_completion_source: openai.chat_completion_sources.CUSTOM, stream_openai: false });
+        mocks.secrets.secret_state[mocks.secrets.SECRET_KEYS.CUSTOM] = [{ id: 'own', active: false }, { id: 'typed', active: true }];
+        $('#custom_api_url_text').val('https://other.example/v1').trigger('input');
+
+        await openai.getStatusOpen();
+        expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).not.toHaveProperty('secret_id');
+        mocks.fetchResumable.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'hi' } }] }) });
+        await openai.sendOpenAIRequest('normal', [{ role: 'user', content: 'hi' }], new AbortController().signal);
+        expect(JSON.parse(mocks.fetchResumable.mock.calls[0][1].body)).not.toHaveProperty('secret_id');
+        expect(openai.captureCurrentCustomConnection()).toMatchObject({ settings: { custom_url: 'https://other.example/v1' }, credential: { id: 'typed' } });
+
+        // Connect saves a typed key for the typed address, and the profile keeps its own.
+        $('#api_key_custom').val('a key for the other server');
+        $('#api_button_openai').trigger('click');
+        await settle();
+        expect(mocks.secrets.writeSecret).toHaveBeenCalledTimes(1);
+        const saved = openai.custom_endpoint_presets.find(item => item.name === 'MyCustom');
+        expect(saved.secretId).toBe('own');
+
+        // When the change of the key failed, the key of the old server is still active, so Save stops.
+        const { prepareConnection } = await import('../../../public/scripts/sillybunny-connection-state.js');
+        prepareConnection.mockReturnValueOnce(Promise.resolve(false));
+        $('#api_key_custom').val('');
+        $('#custom_endpoint_preset_name').val('MyCustom');
+        $('#save_custom_endpoint').trigger('click');
+        await settle();
+        expect(saved).toMatchObject({ url: 'https://my.custom/v1', secretId: 'own' });
+
+        // Save gives the profile the new address with the key that is active for it.
+        $('#save_custom_endpoint').trigger('click');
+        await settle();
+        expect(saved).toMatchObject({ url: 'https://other.example/v1', secretId: 'typed' });
     });
 
     test('preserves legacy Custom endpoint settings and skips load-time apply when None or no profile is saved, and shares array identity when loaded', async () => {

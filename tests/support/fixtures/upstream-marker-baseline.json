@@ -863,8 +863,7 @@
             "a7fcb70c9c05": "display: grid;"
         },
         "public/scripts/extensions/shared.js": {
-            "a4fc6af0e3a9": "modelOverride: '',",
-            "1c25d1bd1dfe": "service_tier: getProfileServiceTier(profile),"
+            "a4fc6af0e3a9": "modelOverride: '',"
         },
         "public/scripts/extensions/stable-diffusion/index.js": {
             "f9628fe9588f": "$('#sd_model_custom').val(extension_settings.sd.model || '');",
@@ -1267,8 +1266,7 @@
         },
         "public/scripts/secrets.js": {
             "e0a449d80458": "LINKAPI: 'api_key_linkapi',",
-            "19ebf68670a4": "[SECRET_KEYS.LINKAPI]: 'LinkAPI',",
-            "ef493e3b435c": "- $(document).on('click', '.openrouter_view_credits', async function ("
+            "19ebf68670a4": "[SECRET_KEYS.LINKAPI]: 'LinkAPI',"
         },
         "public/scripts/server-history.js": {
             "e833d03ddb2b": "if (inputElement.autocomplete('instance')) return;"
@@ -2178,7 +2176,6 @@
             "c8f18de5e65e": "} = await import('../../../public/scripts/nai-settings.js'));"
         },
         "tests/unit/connections/nanogpt-host.test.js": {
-            "fc29bf8deba9": "jest.unstable_mockModule('../../../src/transformers.js', () => ({ getP",
             "fd14d01998ea": "const { setConfigFilePath } = await import('../../../src/util.js');",
             "e73a89aa28d9": "const { NANOGPT_HOST } = await import('../../../src/nanogpt-host.js');",
             "3923f6432119": "const base = await start(value, '../../../src/endpoints/nanogpt.js', '",
@@ -2266,7 +2263,6 @@
         },
         "tests/unit/extensions/llamacpp-caption.test.js": {
             "921697652874": "import * as util from '../../../src/util.js';",
-            "30a65de95812": "jest.unstable_mockModule('../../../src/util.js', () => ({ ...util, get",
             "b31579249009": "const { router } = await import('../../../src/endpoints/openai.js');"
         },
         "tests/unit/extensions/sprite-urls.test.js": {

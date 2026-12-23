@@ -113,6 +113,8 @@ describe('reading the unsaved values of the selected profile', () => {
         expect(values.steps).toHaveLength(1);
         expect(values.steps[0].model).toBe('gpt-5');
         expect(source.readNext).toHaveBeenCalledTimes(1);
+        // The values are applied later, so they need the key of the address that they hold.
+        expect(source.readNext).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), { settleKey: true });
         expect(source.readNextInMode).not.toHaveBeenCalled();
     });
 

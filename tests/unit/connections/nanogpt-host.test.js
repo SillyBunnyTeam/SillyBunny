@@ -14,6 +14,7 @@ jest.unstable_mockModule('../../../src/transformers.js', () => ({ getPipeline: j
 jest.unstable_mockModule('../../../src/endpoints/secrets.js', () => ({
     readSecret: jest.fn(() => 'test-key'),
     SECRET_KEYS: { NANOGPT: 'api_key_nanogpt' },
+    SecretManager: jest.fn(), // SillyBunny: the router's check of Custom keys imports it.
     SECRETS_FILE: 'secrets.json',
     allowKeysExposure: false,
     writeSecret: jest.fn(),

@@ -297,6 +297,7 @@ export async function importConnectionManagerModule(options = {}) {
         maybeApplyModelSamplingProfile: jest.fn(),
         oai_settings: state.oai_settings,
         get selected_custom_endpoint_preset() { return state.selected_custom_endpoint_preset; },
+        getEndpointSecretId: jest.fn(() => state.selected_custom_endpoint_preset.secretId),
         syncCustomEndpointPresetSelectionBySecretId: jest.fn(),
         restoreCustomConnection: jest.fn(),
         refreshCustomConnection: jest.fn(),
@@ -368,6 +369,18 @@ export async function importConnectionManagerModule(options = {}) {
         ...(options.rollback ?? {}),
     };
 
+    // The real module reads keys and server URLs that these mocks do not hold. A suite that tests what a profile does not bring passes its own.
+    const credentialsMock = {
+        followProfileCredentials: jest.fn(() => ({
+            noteResult: jest.fn(),
+            replaceParameter: jest.fn(),
+            replaceResolvedParameters: jest.fn(),
+            dropKey: jest.fn(() => null),
+            notify: jest.fn(),
+        })),
+        ...(options.credentials ?? {}),
+    };
+
     const dialogsMock = {
         adaptProfileDetails: jest.fn(),
         adaptProfileFolders: jest.fn(),
@@ -405,6 +418,9 @@ export async function importConnectionManagerModule(options = {}) {
         ensureSpinnerStyles: jest.fn(),
         createStatusPage: jest.fn(() => ({ element: globalThis.document?.createElement?.('div') ?? {} })),
     }));
+    if (options.configureConnectionState) {
+        await options.configureConnectionState();
+    }
     await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({
         callGenericPopup,
         Popup: PopupMock,
@@ -451,6 +467,7 @@ export async function importConnectionManagerModule(options = {}) {
     await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-kept-values.js'), () => keptValuesMock);
     await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-kept-notices.js'), () => keptNoticesMock);
     await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-connection-rollback.js'), () => rollbackMock);
+    await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/profile-server-credentials.js'), () => credentialsMock);
     if (options.useRealDialogs !== true) {
         await jest.unstable_mockModule(pub('scripts/extensions/connection-manager/sillybunny-dialogs.js'), () => dialogsMock);
     }
@@ -529,6 +546,7 @@ export async function importConnectionManagerModule(options = {}) {
             keptValues: keptValuesMock,
             keptNotices: keptNoticesMock,
             rollback: rollbackMock,
+            credentials: credentialsMock,
             dialogs: dialogsMock,
             shared: sharedMock,
             toastr,

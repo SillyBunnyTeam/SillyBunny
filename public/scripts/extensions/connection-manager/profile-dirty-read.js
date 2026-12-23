@@ -9,7 +9,9 @@ import { getProfileDirtyCommands, getProfileEditsOutsideLiveApi } from './profil
 
 /**
  * @typedef {object} ProfileDirtySource What the Connection Manager lends.
- * @property {(profile: object) => Promise<object>} readNext Gives the profile as Update would write it, on a clone.
+ * @property {(profile: object, options?: { settleKey?: boolean }) => Promise<object>} readNext Gives the profile as Update would write it, on a clone.
+ * A copy that is applied later needs `settleKey`: the server gets its own key first. Without it, the copy of an address that is still being typed
+ * holds the key of the previous server.
  * @property {(profile: object, mode: string) => Promise<object>} readNextInMode Gives the profile read in the given mode
  * whatever backend is live, on a clone, with the mode left as it is.
  * @property {() => boolean} isApplying Whether a profile apply is running.
@@ -133,7 +135,7 @@ export async function isSelectedProfileDirtyNow() {
  */
 export async function readSelectedProfileChangesNow() {
     try {
-        return await readChanges((current, profile) => current.readNext(profile), getProfileDirtyCommands);
+        return await readChanges((current, profile) => current.readNext(profile, { settleKey: true }), getProfileDirtyCommands);
     } catch (error) {
         console.warn('[SillyBunny] Could not compare the selected connection profile with the live settings', error);
         return null;

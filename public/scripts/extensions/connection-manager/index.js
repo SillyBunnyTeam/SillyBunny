@@ -3,7 +3,7 @@ import { DOMPurify, Fuse } from '../../../lib.js';
 import { activateSendButtons, cancelStatusCheck, resultCheckStatus, CONNECT_API_MAP, deactivateSendButtons, event_types, eventSource, main_api, online_status, saveSettings, saveSettingsDebounced } from '../../../script.js'; // SillyBunny: CONNECT_API_MAP names the backend of a profile's api.
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../extensions.js';
 import { ensureSpinnerStyles } from '../../sillybunny-editor/status-page.js'; // SillyBunny: the profile spinner is the shared spinner
-import { waitForPendingStatusCheck } from '../../sillybunny-connection-state.js'; // SillyBunny: wait for key/endpoint reconnects before model selection.
+import { waitForKeyChange, waitForPendingStatusCheck, waitForServerKey } from '../../sillybunny-connection-state.js'; // SillyBunny: wait for key/endpoint reconnects before a profile read and model selection.
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from '../../popup.js';
 import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
@@ -18,7 +18,7 @@ import { SlashCommandScope } from '../../slash-commands/SlashCommandScope.js';
 import { cancelDebounce, collapseSpaces, escapeHtml, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { getSecretLabelById } from '../../secrets.js';
-import { beginDeferUnboundPresetContextCap, chat_completion_sources, custom_endpoint_presets, endDeferUnboundPresetContextCap, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionForSnapshot, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
+import { beginDeferUnboundPresetContextCap, chat_completion_sources, custom_endpoint_presets, endDeferUnboundPresetContextCap, getEndpointSecretId, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionForSnapshot, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
 import { resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js'; // SillyBunny: an old Custom profile takes its endpoint profile's URL and key.
 import { performFuzzySearch } from '/scripts/power-user.js';
 import { StreamingDisplay } from '/scripts/streaming-display.js';
@@ -679,8 +679,9 @@ function getCustomEndpointProfileSecretId(mode) {
         return '';
     }
 
-    // SillyBunny: Custom endpoint profiles bind to their saved preset secret, not the active fallback key.
-    return String(selected_custom_endpoint_preset?.secretId ?? '').trim();
+    // SillyBunny: Custom endpoint profiles bind to their saved preset secret, not the active fallback key. An address that is typed over the one of
+    // the endpoint profile has the active key.
+    return getEndpointSecretId().trim();
 }
 
 function syncAppliedCustomEndpointProfileSecret(mode, secretId) {
@@ -709,8 +710,9 @@ function excludeCustomConnection(profile) {
  * @param {string} mode Mode of the connection profile
  * @param {ConnectionProfile} profile Connection profile
  * @param {boolean} [cleanUp] Whether to clean up the profile
+ * @param {() => Promise<void>} [waitForKey] SillyBunny: how to wait for the key of the server. A read that saves nothing must not change it.
  */
-async function readProfileFromCommands(mode, profile, cleanUp = false) {
+async function readProfileFromCommands(mode, profile, cleanUp = false, waitForKey = waitForServerKey) {
     const commands = mode === 'cc' ? CC_COMMANDS : TC_COMMANDS;
     const opposingCommands = mode === 'cc' ? TC_COMMANDS : CC_COMMANDS;
     const excludeList = Array.isArray(profile.exclude) ? profile.exclude : [];
@@ -719,6 +721,8 @@ async function readProfileFromCommands(mode, profile, cleanUp = false) {
     const partial = profile.api === 'custom' && (!Object.hasOwn(profile, 'api-url') || !Object.hasOwn(profile, 'model'));
     const atomic = Object.hasOwn(profile, 'custom-connection') || custom && !partial && !CUSTOM_CONNECTION_COMMANDS.some(command => excludeList.includes(command));
     const dedicatedYaml = custom || oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP;
+    // A typed address starts the key change without a wait, so reading the active key before it ends records the key of the old server.
+    if (mode === (main_api === 'openai' ? 'cc' : 'tc') && commands.includes('secret-id') && !excludeList.includes('secret-id')) await waitForKey();
     for (const command of commands) {
         try {
             if (excludeList.includes(command)) {
@@ -1055,8 +1059,11 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
     const previousMainApi = main_api;
     // SillyBunny: a rollback restores the active key and the endpoint profile with the URL. The modules load on the first apply,
     // because the start-up module set does not grow without the maintainer.
-    const [{ captureProfileConnection }, { holdProfileStatusChecks }] = await Promise.all([import('./profile-connection-rollback.js'), import('./profile-status-checks.js')]);
+    const [{ captureProfileConnection }, { holdProfileStatusChecks }, { followProfileCredentials }] = await Promise.all([
+        import('./profile-connection-rollback.js'), import('./profile-status-checks.js'), import('./profile-server-credentials.js'),
+    ]);
     const rollback = captureProfileConnection();
+    const credentials = followProfileCredentials(); // SillyBunny: what the profile does not bring must not come from the previous server.
     const previousProviderId = previous.custom_provider_state?.active?.provider?.id ?? null;
     const previousApi = await SlashCommandParser.commands.api.callback(getNamedArguments(), '');
     if (!isCurrent()) throw new Error(PROFILE_APPLICATION_ABORTED);
@@ -1072,6 +1079,7 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
             const id = field.replaceAll('_', '-');
             if (!legacyProfile.exclude?.includes(id) && typeof legacyProfile[id] === 'string') legacy.settings[field] = legacyProfile[id];
         }
+        credentials.replaceResolvedParameters(legacy, legacyProfile, preset);
     }
     const resolvedCustomConnection = snapshot ?? legacy;
     const compositional = snapshot === null;
@@ -1160,6 +1168,11 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
 
             // SillyBunny: the server, its key and its headers are set by now, and /model picks from the model list that this check loads.
             if (command === 'model' && checks) {
+                const dropping = credentials.dropKey(profile);
+                if (dropping) {
+                    rollback.noteKeyCommand('secret-id', dropping);
+                    await untilProfileAbort(dropping, spinner.abortController.signal);
+                }
                 checks.connect();
                 cancelDebounce(saveSettingsDebounced);
             }
@@ -1181,6 +1194,8 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
             if (command === 'proxy' && !argument && !profile.exclude?.includes(command)) {
                 argument = 'None';
             }
+            // SillyBunny: an old profile records no request headers, and the live ones can hold the token of the previous server.
+            if (argument === undefined) argument = credentials.replaceParameter(profile, command, preset);
             if (!argument && !(allowEmpty && argument === '')) {
                 continue;
             }
@@ -1207,6 +1222,7 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
                 cancelDebounce(saveSettingsDebounced);
                 try {
                     const result = await untilProfileAbort(commandPromise, spinner.abortController.signal);
+                    credentials.noteResult(command, result); // SillyBunny: tells whether the profile brought a key or an endpoint profile.
 
                     if (command === 'secret-id') {
                         syncAppliedCustomEndpointProfileSecret(mode, result || argument);
@@ -1287,16 +1303,18 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
         // A newer selection may have arrived while commands or final events were awaited.
         if (isCurrent()) await qualifyConnection();
     }
+    credentials.notify(profile); // SillyBunny: a server that needs a key or headers fails without them, so the user is told.
 }
 
 /**
  * Updates the selected connection profile.
  * @param {ConnectionProfile} profile Connection profile
+ * @param {() => Promise<void>} [waitForKey] SillyBunny: see `readProfileFromCommands()`
  * @returns {Promise<void>}
  */
-async function updateConnectionProfile(profile) {
+async function updateConnectionProfile(profile, waitForKey) {
     profile.mode = main_api === 'openai' ? 'cc' : 'tc';
-    await readProfileFromCommands(profile.mode, profile, true);
+    await readProfileFromCommands(profile.mode, profile, true, waitForKey);
 }
 
 /**
@@ -1709,15 +1727,15 @@ export async function init() {
     // live backend with the map from a profile's api to its backend, the Update action itself, and kept-value application (`applyValues`).
     let qualifyingProfile = false;
     registerProfileDirtySource({
-        readNext: async profile => {
+        readNext: async (profile, { settleKey = false } = {}) => {
             const next = structuredClone(profile);
-            await updateConnectionProfile(next);
+            await updateConnectionProfile(next, settleKey ? waitForServerKey : waitForKeyChange);
             return next;
         },
         // Update reads in the live mode. The profile's own mode shows its settings that do not depend on the live API while another Backend Type is live.
         readNextInMode: async (profile, mode) => {
             const next = structuredClone(profile);
-            await readProfileFromCommands(mode, next, true);
+            await readProfileFromCommands(mode, next, true, waitForKeyChange);
             return next;
         },
         isApplying: () => qualifyingProfile || ConnectionManagerSpinner.abortControllers.length > 0,
@@ -1990,6 +2008,10 @@ export async function init() {
         profiles.value = extension_settings.connectionManager.selectedProfile ?? '';
         toastr.error(error.message, t`Could not load connection profile`);
     }
+    /** SillyBunny: New and Update save the profile, so their failure is not one of a load. */
+    function saveError(error) {
+        toastr.error(error.message, t`Could not save connection profile`);
+    }
     profiles.addEventListener('change', () => { void selectProfile(profiles.value).catch(selectionError); });
 
     const reloadButton = document.getElementById('reload_connection_profile');
@@ -2017,19 +2039,21 @@ export async function init() {
 
     const createButton = document.getElementById('create_connection_profile');
     createButton.addEventListener('click', async () => {
-        const profile = await createConnectionProfile();
-        if (!profile) {
-            return;
+        try {
+            const profile = await createConnectionProfile();
+            if (!profile) return;
+            extension_settings.connectionManager.profiles.push(profile);
+            extension_settings.connectionManager.selectedProfile = profile.id;
+            noteUserSwitch(); // SillyBunny: creating a profile via UI selects it as a user switch.
+            await saveSettings();
+            renderConnectionProfiles(profiles);
+            await renderDetailsContent(detailsContent);
+            toggleProfileSpecificButtons();
+            await eventSource.emit(event_types.CONNECTION_PROFILE_CREATED, profile);
+            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
+        } catch (error) {
+            saveError(error);
         }
-        extension_settings.connectionManager.profiles.push(profile);
-        extension_settings.connectionManager.selectedProfile = profile.id;
-        noteUserSwitch(); // SillyBunny: creating a profile via UI selects it as a user switch.
-        await saveSettings();
-        renderConnectionProfiles(profiles);
-        await renderDetailsContent(detailsContent);
-        toggleProfileSpecificButtons();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_CREATED, profile);
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
     });
 
     // SillyBunny: the Update action is a named function, so the Update button and the switch guard's Save run the same code.
@@ -2074,7 +2098,7 @@ export async function init() {
             return;
         }
 
-        await updateSelectedProfile();
+        await updateSelectedProfile().catch(saveError);
     });
 
     // SillyBunny: the Manage window deletes and moves profiles outside this extension's own controls and announces it here, so the drop-down, the details and the buttons redraw, and LOADED(NONE) goes out only when the active profile was cleared.

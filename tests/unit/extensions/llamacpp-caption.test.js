@@ -13,6 +13,7 @@ jest.unstable_mockModule('../../../src/util.js', () => ({ ...util, getConfigValu
 jest.unstable_mockModule('../../../src/endpoints/secrets.js', () => ({
     readSecret: () => '',
     SECRET_KEYS: {},
+    SecretManager: jest.fn(), // SillyBunny: the router's check of Custom keys imports it.
 }));
 jest.unstable_mockModule('../../../public/script.js', () => ({
     CONNECT_API_MAP: {},

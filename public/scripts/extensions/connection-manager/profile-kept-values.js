@@ -219,7 +219,7 @@ export async function readKeptValuesOfSelected({ carriedSequence = undefined } =
             if (!own || (!carried && own.ids.length === 0)) {
                 return null;
             }
-            const live = await source.readNext(profile);
+            const live = await source.readNext(profile, { settleKey: true });
             steps = [mergeOwnModeValues(profile, carried?.values, own.next, source.tables), live];
         }
         if (getSelectedProfileId() !== profile.id || source.getApplySequence() !== sequence) {

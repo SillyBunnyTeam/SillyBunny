@@ -28,6 +28,13 @@ export function getConnectionState({ status, pending }) {
 }
 
 /**
+ * @typedef {object} ConnectionGuard Makes a connection ready before each of its status checks
+ * @property {() => Promise<boolean> | null} prepare Null when the connection is ready. Else whether it became ready.
+ * @property {() => void} cancelRunning Cancels the check that runs, because it describes the connection before the change
+ * @property {(ready: boolean) => void} finish Starts the check that is due, or ends its loading state when the connection is not ready
+ */
+
+/**
  * @param {() => HTMLElement} [getRoot] Read when a value is set, so this module needs no document when it loads.
  */
 export function createConnectionReflection(getRoot = () => document.documentElement) {
@@ -39,6 +46,10 @@ export function createConnectionReflection(getRoot = () => document.documentElem
     let due = false;
     /** @type {Set<(finished: boolean) => void>} */
     const idleWaiters = new Set();
+    /** @type {ConnectionGuard | null} */
+    let guard = null;
+    /** @type {Promise<boolean> | null} */
+    let preparing = null;
 
     function notifyIdleWaiters() {
         if (pending || idleWaiters.size === 0) {
@@ -63,7 +74,7 @@ export function createConnectionReflection(getRoot = () => document.documentElem
         }
     }
 
-    return {
+    const reflection = {
         /** @param {string | undefined} value The `online_status` of the app. Call it on every set, not only on a change. */
         setStatus(value) {
             status = value;
@@ -103,6 +114,7 @@ export function createConnectionReflection(getRoot = () => document.documentElem
          * @returns {boolean} `true` while a hold is open: the check is due, and it must not start now.
          */
         defer() {
+            reflection.prepare();
             if (holds.size === 0) {
                 return false;
             }
@@ -111,9 +123,45 @@ export function createConnectionReflection(getRoot = () => document.documentElem
             holds.forEach(hold => hold.cancelRunning());
             return true;
         },
-        /** @returns {boolean} Whether a status check waits for the end of a hold. */
+        /** @returns {boolean} Whether a status check waits for the end of a hold. One that waits for the guard starts by itself. */
         isDue() {
-            return due;
+            return due && !preparing;
+        },
+        /** @param {ConnectionGuard} value */
+        setGuard(value) {
+            guard = value;
+        },
+        /**
+         * Lets the guard make the connection ready, and holds the status checks meanwhile. Each check asks for it. Call it when the server
+         * changed and no check follows, and before a request that is no check. Nothing runs during another hold, because its owner sets the
+         * server and the key together.
+         * @returns {Promise<boolean> | null} Null when the connection is ready. Else whether it became ready.
+         */
+        prepare() {
+            const task = holds.size === 0 ? guard?.prepare() : null;
+            if (!task) {
+                return preparing;
+            }
+            const release = reflection.hold(guard.cancelRunning);
+            if (pending) {
+                reflection.defer();
+            }
+            preparing = task.catch(error => {
+                console.error('[SillyBunny] The connection is not checked, because it could not be made ready.', error);
+                return false;
+            }).then(ready => {
+                preparing = null;
+                if (release()) {
+                    guard.finish(ready);
+                }
+                // The server can have changed again during the hold.
+                return ready && (reflection.prepare() ?? true);
+            });
+            return preparing;
+        },
+        /** @returns {Promise<boolean> | null} The preparation that runs, null when none does. It starts none. */
+        getPreparing() {
+            return preparing;
         },
         /**
          * Resolves once no status check is in flight, when `signal` aborts, or after `timeoutMs`.
@@ -149,6 +197,7 @@ export function createConnectionReflection(getRoot = () => document.documentElem
             });
         },
     };
+    return reflection;
 }
 
 const reflection = createConnectionReflection();
@@ -162,3 +211,23 @@ export const waitForPendingStatusCheck = reflection.waitForIdle;
 export const holdStatusChecks = reflection.hold;
 export const deferStatusCheck = reflection.defer;
 export const isStatusCheckDue = reflection.isDue;
+export const guardConnection = reflection.setGuard;
+export const prepareConnection = reflection.prepare;
+
+/**
+ * Waits until the server of the connection has its own key. A request that is no status check calls it before it reads the server URL, because
+ * SillyBunny's server adds the active key when the request arrives. Rejects when the change of the key failed.
+ */
+export async function waitForServerKey() {
+    if (await prepareConnection() === false) {
+        throw new Error('This server\'s API key could not be selected');
+    }
+}
+
+/**
+ * Waits for a change of the key that runs, and starts none. Code that only compares the connection calls it, because it also runs while the
+ * user is still typing the address.
+ */
+export async function waitForKeyChange() {
+    await reflection.getPreparing();
+}

@@ -101,7 +101,7 @@ import { hasTextOrArrayPayload, shouldRetainContextAtDepth, stripHtmlTagsFromCon
 import { checkPostInterceptChatBudget, shouldCheckPostInterceptChatBudget } from './openai-prompt-budget.js';
 // SillyBunny: Connect with an empty key marks the key field and says what is missing.
 import { flagMissingKey } from './sillybunny-connection-notices.js';
-import { deferStatusCheck } from './sillybunny-connection-state.js'; // SillyBunny: a connection profile holds status checks until its server URL and key are set.
+import { deferStatusCheck, prepareConnection, waitForServerKey } from './sillybunny-connection-state.js'; // SillyBunny: a status check waits until the server URL and its key are set.
 // SillyBunny: keep Chat Completion preset, endpoint profile, favorites, and model search logic out of this upstream-origin file.
 import {
     buildChatCompletionPresetForSave,
@@ -114,6 +114,8 @@ import {
     ensureModelFavoritesStore,
     findCustomEndpointPresetByName,
     getChatCompletionSamplingProfileLookupKeys,
+    isNoKeyEntry,
+    isSameServer,
     migrateNanoGptProviderSettings,
     normalizeCustomEndpointPreset,
     normalizeReverseProxyPreset,
@@ -3625,6 +3627,7 @@ export function applyOpenAITokenLimit(payload, settings, limit) {
  */
 // SillyBunny: Auxiliary requests can opt out of chat-scoped caching.
 export async function createGenerationParameters(settings, model, type, messages, { jsonSchema = null, cacheScope = null } = {}) {
+    await waitForServerKey(); // SillyBunny: the server adds the active key to a request, so the request waits for the end of a change of that key.
     if (settings === oai_settings && customConnectionTransition) throw new Error('A connection profile is still being applied.');
     // The provider this request belongs to, fixed now: by the time the request is ready, another one may be selected.
     const customProviderId = settings.chat_completion_source === chat_completion_sources.CUSTOM
@@ -3864,7 +3867,8 @@ export async function createGenerationParameters(settings, model, type, messages
         // SillyBunny: a Custom endpoint profile binds the request to its saved secret, not to the last active CUSTOM key. The secret
         // is read here with the URL, because a profile switch while bias or tools are awaited would pair one endpoint's key with the
         // other endpoint's URL.
-        if (settings === oai_settings && !generate_data.custom_auth && selected_custom_endpoint_preset?.secretId) generate_data.secret_id = selected_custom_endpoint_preset.secretId;
+        const endpointSecretId = settings === oai_settings && !generate_data.custom_auth && getEndpointSecretId();
+        if (endpointSecretId) generate_data.secret_id = endpointSecretId;
         generate_data.custom_reasoning_preset = settings.custom_reasoning_preset;
         generate_data.custom_reasoning_param_name = settings.custom_reasoning_param_name;
         generate_data.custom_reasoning_param_format = settings.custom_reasoning_param_format;
@@ -6258,8 +6262,10 @@ async function getStatusOpen() {
         data.custom_include_body = substituteParams(oai_settings.custom_include_body);
         data.custom_exclude_body = substituteParams(oai_settings.custom_exclude_body);
         data.custom_auth = customAuth;
-        if (!customAuth && selected_custom_endpoint_preset?.secretId) {
-            data.secret_id = selected_custom_endpoint_preset.secretId;
+        // SillyBunny: names the key of the endpoint profile, for its own server only.
+        const endpointSecretId = getEndpointSecretId();
+        if (!customAuth && endpointSecretId) {
+            data.secret_id = endpointSecretId;
         }
     }
 
@@ -8234,6 +8240,8 @@ async function onConnectButtonClick(e) {
         const apiKey = String($(config.selector).val()).trim();
         const customEndpointPreset = oai_settings.chat_completion_source === chat_completion_sources.CUSTOM
             && selected_custom_endpoint_preset?.name !== 'None'
+            // SillyBunny: a key for an address that was typed over the profile's is not the profile's key.
+            && isSameServer(selected_custom_endpoint_preset?.url ?? '', oai_settings.custom_url)
             ? selected_custom_endpoint_preset
             : null;
 
@@ -9381,12 +9389,16 @@ $('#save_custom_endpoint').on('click', async function () {
     }
 
     const existingPreset = custom_endpoint_presets.find(preset => preset.name === presetName);
+    // SillyBunny: a new address does not take the key of the saved one. The active key is for it, once the change of the address has ended.
+    const url = String($('#custom_api_url_text').val());
+    const keepsKey = Boolean(existingPreset) && !keyInputValue && isSameServer(existingPreset.url, url);
+    if (await prepareConnection() === false) return;
     const preset = buildCustomEndpointPresetForSave({
         name: presetName,
-        url: $('#custom_api_url_text').val(),
+        url,
         key: keyInputValue,
         model: $('#custom_model_id').val(),
-        secretId: keyInputValue ? '' : existingPreset?.secretId,
+        secretId: keepsKey ? existingPreset.secretId : '',
         // SillyBunny: Save stores the Additional Parameters in effect, which are the live ones. The selected profile
         // can hold other values when a connection profile set its own.
         ...pickCustomEndpointParameters(oai_settings),
@@ -9400,7 +9412,11 @@ $('#save_custom_endpoint').on('click', async function () {
 
     // Write a secret when a key was typed, or mint a stable empty secret for keyless endpoints
     if (keyInputValue || !preset.secretId) {
+        const selected = selected_custom_endpoint_preset;
+        const selectedSecretId = selected?.secretId;
         await activateCustomEndpointPresetSecret(preset, { forceWrite: true });
+        // SillyBunny: the selected endpoint profile takes a key that the user chooses at its server, and this one is for the saved profile only.
+        if (selected && selected.name !== preset.name) selected.secretId = selectedSecretId;
         // SillyBunny: a failed secret write must not fall back to the old profile binding.
         if (!preset.secretId) {
             return;
@@ -10011,9 +10027,21 @@ export async function connectChatCompletion() {
     await getStatusOpen();
 }
 
+/**
+ * SillyBunny: gets the key of the selected endpoint profile, which is for the server of that profile only. Another address that is typed over it
+ * gets the active key.
+ * @returns {string} Secret ID, or an empty string
+ */
+export function getEndpointSecretId() {
+    const { url, secretId } = selected_custom_endpoint_preset ?? {};
+    return secretId && isSameServer(url, oai_settings.custom_url) ? secretId : '';
+}
+
 function currentCustomSecretId() {
     // SillyBunny: the selected endpoint can bind a different secret than the active vault entry.
-    return selected_custom_endpoint_preset?.secretId || (secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
+    const id = getEndpointSecretId() || (secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
+    // SillyBunny: the No key entry is captured as the ID null, so that a profile still works after that entry is deleted.
+    return isNoKeyEntry(secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.id === id)) ? null : id;
 }
 
 /** Capture the active tuple for private Profile persistence. */
@@ -10282,7 +10310,16 @@ function initCustomProviderSetup() {
     eventSource.on(event_types.CUSTOM_PROVIDER_REGISTRY_CHANGED, renderCustomProviderSetup);
     eventSource.on(event_types.SETTINGS_LOADED_AFTER, renderCustomProviderSetup);
     eventSource.on(event_types.SECRET_WRITTEN, renderCustomProviderSetup);
-    eventSource.on(event_types.SECRET_DELETED, renderCustomProviderSetup);
+    // SillyBunny: an endpoint profile that still names a deleted key would keep the key that the user chooses next from its server, and the cleared binding must be saved.
+    eventSource.on(event_types.SECRET_DELETED, (key, id) => {
+        if (key === SECRET_KEYS.CUSTOM && id) {
+            for (const preset of custom_endpoint_presets) {
+                if (preset.secretId === id) preset.secretId = '';
+            }
+            saveSettingsDebounced();
+        }
+        renderCustomProviderSetup();
+    });
     eventSource.on(event_types.CHATCOMPLETION_SOURCE_CHANGED, renderCustomProviderSetup);
     renderCustomProviderSetup();
 }

@@ -36,6 +36,8 @@ await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
     POPUP_TYPE: {},
 }));
 
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ finishDeletedKey: jest.fn(), replaceDeletedKey: jest.fn(async (_key, id) => id), watchServerKeys: jest.fn() }));
+
 await jest.unstable_mockModule('../../../public/scripts/slash-commands/SlashCommand.js', () => ({
     SlashCommand: {},
 }));

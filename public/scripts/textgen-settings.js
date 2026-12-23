@@ -55,7 +55,7 @@ import { getSortableDelay, onlyUnique, arraysEqual, isObject } from './utils.js'
 import { createSettingsDrawer } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
 import { createFailedResponseError, extractProviderMessage, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
-import { deferStatusCheck } from './sillybunny-connection-state.js'; // SillyBunny: a connection profile holds status checks until its server URL and key are set.
+import { deferStatusCheck, waitForServerKey } from './sillybunny-connection-state.js'; // SillyBunny: status checks and requests wait until the server URL and its key are set.
 
 export const textgen_types = {
     OOBA: 'ooba',
@@ -2251,6 +2251,7 @@ function groupTextGenSettingsIntoDrawers() {
 }
 
 export async function getTextGenGenerationData(finalPrompt, maxTokens, isImpersonate, isContinue, cfgValues, type, generationOptions = {}) {
+    await waitForServerKey(); // SillyBunny: the server adds the active key to a request, so the request waits for the end of a change of that key.
     const model = getTextGenModel(textgenerationwebui_settings);
     const params = createTextGenGenerationData(textgenerationwebui_settings, model, finalPrompt, maxTokens, isImpersonate, isContinue, cfgValues, type, generationOptions);
     await eventSource.emit(event_types.TEXT_COMPLETION_SETTINGS_READY, params);

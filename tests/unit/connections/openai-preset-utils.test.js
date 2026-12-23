@@ -12,6 +12,8 @@ import {
     getChatCompletionSamplingProfileLookupKeys,
     getChatCompletionSamplingSettingsKeys,
     getCustomEndpointFavoritesKey,
+    getServerWithoutPort,
+    isSameServer,
     getCustomEndpointProfileRequestOverrides,
     getModelFavoritesForSource,
     normalizeCustomEndpointPreset,
@@ -566,6 +568,30 @@ describe('Custom endpoint favorites keys', () => {
     test('keeps legacy Custom key for empty endpoint URLs', () => {
         expect(getCustomEndpointFavoritesKey('custom', '')).toBe('custom');
         expect(getCustomEndpointFavoritesKey('custom', '  ///  ')).toBe('custom');
+    });
+});
+
+describe('Server addresses', () => {
+    test.each([
+        ['http://localhost:8000', 'http://127.0.0.1:8000/', true],
+        [' https://Host.example/v1/ ', 'https://host.example', true],
+        ['http://127.0.0.1:8000', 'http://127.0.0.1:8001', false],
+        ['https://host.example/a/v1', 'https://host.example/b/v1', false],
+        ['not a url', 'not a url ', true],
+    ])('%s and %s are one address: %s', (a, b, expected) => {
+        expect(isSameServer(a, b)).toBe(expected);
+    });
+
+    test.each([
+        ['http://localhost:8000/v1', '127.0.0.1/'],
+        ['https://Host.example', 'host.example/'],
+        ['https://gateway.example:8443/openai/v1/', 'gateway.example/openai'],
+        ['https://gateway.example/v1?tenant=a', 'gateway.example/?tenant=a'],
+        ['host.example:8000', ''],
+        ['ftp://host.example', ''],
+        ['', ''],
+    ])('%s without its port is "%s"', (url, expected) => {
+        expect(getServerWithoutPort(url)).toBe(expected);
     });
 });
 

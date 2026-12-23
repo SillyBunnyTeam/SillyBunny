@@ -471,6 +471,59 @@ export function removeCustomEndpointPreset(presets, name) {
     return { next };
 }
 
+/** Label of the empty stored key that a connection profile switch makes active for a server without a key. */
+export const NO_KEY_LABEL = 'No key';
+
+/**
+ * Whether an entry of the key state is the empty key of `NO_KEY_LABEL`. The server masks an empty key and a short one in the same way, so only
+ * the label tells those two apart. A longer key that has the label does not match.
+ *
+ * @param {{ label?: string, value?: string }|null|undefined} entry Entry of the key state
+ * @returns {boolean}
+ */
+export function isNoKeyEntry(entry) {
+    return entry?.label === NO_KEY_LABEL && /^\**$/.test(entry.value ?? '');
+}
+
+/**
+ * @param {string} value Server URL as the user wrote it
+ * @returns {string} The same text for each way to write one address
+ */
+function normalizeServer(value) {
+    try {
+        const url = new URL(value.trim());
+        if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
+        url.pathname = url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '');
+        return url.href;
+    } catch {
+        return value.trim();
+    }
+}
+
+/**
+ * Whether two server URLs name the same address. Another port is another address.
+ *
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export const isSameServer = (a, b) => normalizeServer(a) === normalizeServer(b);
+
+/**
+ * Gets the part of a server URL that two ports of one host have in common.
+ *
+ * @param {string} value Server URL as the user wrote it
+ * @returns {string} Host, path and query, or an empty string when no request can use the URL
+ */
+export function getServerWithoutPort(value) {
+    try {
+        const { protocol, hostname, pathname, search } = new URL(normalizeServer(value));
+        return ['http:', 'https:'].includes(protocol) ? `${hostname}${pathname}${search}` : '';
+    } catch {
+        return '';
+    }
+}
+
 /**
  * Finds a Custom endpoint profile by its exact name. The name "none" in any case finds the None profile.
  * A fuzzy match could send a profile to a different endpoint, so there is none.

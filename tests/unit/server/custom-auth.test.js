@@ -120,6 +120,41 @@ describe('exact per-account Custom credentials', () => {
         expect(captured.headers.Authorization === 'Bearer synthetic-custom').toBe(true);
         expect(resolveCustomAuth({ root: directory }, { custom_url: endpoint })).toBeUndefined();
     });
+    // SillyBunny: a server that needs no key can have an empty stored key. A connection profile captures its ID, and the key picker can bind it.
+    describe.each(['/chat/status', '/chat/generate', '/openai/caption-image'])('an empty stored key at %s', route => {
+        const send = (credential, required = false) => post(route, { api: 'custom', chat_completion_source: 'custom', custom_url: endpoint, server_url: endpoint, custom_auth: { version: 1, auth: { mode: 'bearer', required }, credential }, messages: [{ role: 'user', content: 'Hello' }], model: 'model' });
+        const bindings = {
+            captured: id => ({ mode: 'legacy-custom', id }),
+            chosen: (id, key = SECRET_KEYS.CUSTOM) => ({ mode: 'reference', key, id, endpoint }),
+        };
+        let emptyId;
+        beforeEach(() => { emptyId = manager.writeSecret(SECRET_KEYS.CUSTOM, '', 'Empty', { activate: false }); });
+        test.each(['captured', 'chosen'])('that is %s sends no key, although another key is active', async binding => {
+            const response = await send(bindings[binding](emptyId));
+            expect(response.status).toBe(200);
+            expect(upstream).toHaveBeenCalledTimes(1);
+            const [, { headers, body }] = upstream.mock.calls[0];
+            expect(headers.Authorization).toBeUndefined();
+            expect(JSON.stringify({ headers, body })).not.toContain('synthetic');
+        });
+        test.each(['captured', 'chosen'])('does not stand in for a deleted key that is %s', async binding => {
+            const response = await send(bindings[binding]('deleted'));
+            expect(response.status).toBe(400);
+            expect((await response.json()).error).toEqual({ code: 'CUSTOM_AUTH', message: expect.stringContaining('no longer exists') });
+            expect(upstream).not.toHaveBeenCalled();
+        });
+        test('does not stand in for a key of another provider', async () => {
+            const response = await send(bindings.chosen(emptyId, SECRET_KEYS.OPENAI));
+            expect(response.status).toBe(400);
+            expect(upstream).not.toHaveBeenCalled();
+        });
+        test('is refused where the connection requires a key', async () => {
+            const response = await send(bindings.chosen(emptyId), true);
+            expect(response.status).toBe(400);
+            expect((await response.json()).error.code).toBe('CUSTOM_AUTH');
+            expect(upstream).not.toHaveBeenCalled();
+        });
+    });
     test.each([
         { custom_include_headers: 'Authorization: conflict' },
         { custom_include_headers: '- authorization: conflict' },
