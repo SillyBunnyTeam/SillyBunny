@@ -2,6 +2,7 @@ import http from 'node:http';
 import { expect, test } from '@playwright/test';
 import { bootApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
+import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { fetchBodyOrSkip } from '../../support/helpers/route-fetch.js';
 import { toastWithText } from '../../support/helpers/toasts.js';
 
@@ -146,6 +147,29 @@ function readActiveKey(page, key) {
     return page.evaluate(async key => (await import('/scripts/secrets.js')).secret_state[key].find(entry => entry.active).label, key);
 }
 
+/** Opens the key list of a source, and gives the row of a key. */
+async function openKeyRow(page, source, label) {
+    await page.locator(`.manage-api-keys[data-key="${source.key}"]:visible`).click();
+    return page.locator('dialog[open] .secretKeyManagerItem').filter({ hasText: label });
+}
+
+/** Deletes a key in the key list, which stays open. */
+async function deleteKey(page, source, label) {
+    const row = await openKeyRow(page, source, label);
+    await row.locator('.sb-secret-row__menu').click();
+    await page.locator('#sb-action-menu [role="menuitem"][data-action="delete-secret"]').click();
+    await page.locator('dialog[open] .popup-button-ok.is-destructive').click();
+    await expect(row).toHaveCount(0);
+}
+
+/** Saves the Custom connection as an endpoint profile, which connects. */
+async function saveEndpointProfile(page, server) {
+    const before = server.count();
+    await page.locator('#save_custom_endpoint').click();
+    await expect.poll(() => server.count()).toBeGreaterThan(before);
+    await waitUntilConnected(page);
+}
+
 const notice = (page, message, server) => toastWithText(page, message).filter({ hasText: server.host });
 
 for (const source of Object.values(SOURCES)) {
@@ -175,12 +199,7 @@ for (const source of Object.values(SOURCES)) {
         const cloud = await startCloud();
         await connect(page, source, cloud, { keys: [[HOME_KEY, 'Home key'], [CLOUD_KEY, 'Cloud key']] });
 
-        await page.locator(`.manage-api-keys[data-key="${source.key}"]:visible`).click();
-        const row = page.locator('dialog[open] .secretKeyManagerItem').filter({ hasText: 'Cloud key' });
-        await row.locator('.sb-secret-row__menu').click();
-        await page.locator('#sb-action-menu [role="menuitem"][data-action="delete-secret"]').click();
-        await page.locator('dialog[open] .popup-button-ok.is-destructive').click();
-        await expect(row).toHaveCount(0);
+        await deleteKey(page, source, 'Cloud key');
         await expect(notice(page, DELETED_KEY, cloud)).toHaveCount(1);
         expect(await readActiveKey(page, source.key)).toBe('No key');
 
@@ -194,18 +213,25 @@ for (const source of Object.values(SOURCES)) {
     });
 }
 
-test('a message that is sent before Connect takes no key of the old server along', async ({ page }) => {
-    const cloud = await startCloud();
-    const home = await startHome();
-    await connect(page, SOURCES.vllm, cloud);
+for (const source of [SOURCES.vllm, SOURCES.custom]) {
+    test(`${source.name}: a message that is sent right after the address is typed waits until the key of the old server is away`, async ({ page }) => {
+        const cloud = await startCloud();
+        const home = await startHome();
+        await connect(page, source, cloud);
+        // A slow answer of the key store, during which the message could overtake the change of the key.
+        await page.route(/\/api\/secrets\/(?:write|rotate)$/, async route => {
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            await route.fallback();
+        });
 
-    await page.locator(SOURCES.vllm.field).fill(home.url);
-    await page.locator(SOURCES.vllm.field).press('Tab');
-    await expect(notice(page, NEW_SERVER, home)).toHaveCount(1);
-    await sendMessage(page);
+        await page.locator(source.field).fill(home.url);
+        await page.locator(source.field).press('Tab');
+        await sendMessage(page);
 
-    expect(home.keys()).toEqual(['none']);
-});
+        expect(home.keys()).toEqual(['none']);
+        await expect(notice(page, NEW_SERVER, home)).toHaveCount(1);
+    });
+}
 
 test('the button of the notice uses the old key with the new server, and both servers keep it', async ({ page }) => {
     const cloud = await startCloud();
@@ -214,7 +240,8 @@ test('the button of the notice uses the old key with the new server, and both se
     await typeAddress(page, SOURCES.vllm, home);
     home.clear();
 
-    await notice(page, NEW_SERVER, home).getByRole('button', { name: 'Use “Cloud key”' }).dispatchEvent('click');
+    await showToasts(page);
+    await notice(page, NEW_SERVER, home).getByRole('button', { name: 'Use “Cloud key”' }).click();
     await expect.poll(() => home.keys()).toEqual([CLOUD_KEY]);
     await expect(toastWithText(page, NEW_SERVER)).toHaveCount(0);
 
@@ -293,17 +320,36 @@ test('Custom: an address that is typed over the one of an endpoint profile gets 
     await connect(page, SOURCES.custom, cloud);
     await page.getByRole('button', { name: 'Custom Endpoint Profiles' }).click();
     await page.locator('#custom_endpoint_preset_name').fill('Cloud endpoint');
-    await page.locator('#save_custom_endpoint').click();
-    await expect(toastWithText(page, 'Custom endpoint profile saved')).toHaveCount(1);
+    await saveEndpointProfile(page, cloud);
 
     await typeAddress(page, SOURCES.custom, home);
     await sendMessage(page);
-    await page.locator('#save_custom_endpoint').click();
-    await expect(toastWithText(page, 'Custom endpoint profile saved')).toHaveCount(2);
-    await waitUntilConnected(page);
+    await expect(notice(page, NEW_SERVER, home)).toHaveCount(1);
+    await saveEndpointProfile(page, home);
     await sendMessage(page);
 
     expect(home.keys()).toEqual(['none']);
+    await expect(toastWithText(page, NEW_SERVER)).toHaveCount(0);
+});
+
+test('Custom: a key that is chosen after the one of an endpoint profile was deleted goes to its server', async ({ page }) => {
+    const cloud = await startCloud();
+    await connect(page, SOURCES.custom, cloud, { keys: [[HOME_KEY, 'Home key'], [CLOUD_KEY, 'Cloud key']] });
+    await page.getByRole('button', { name: 'Custom Endpoint Profiles' }).click();
+    await page.locator('#custom_endpoint_preset_name').fill('Cloud endpoint');
+    await saveEndpointProfile(page, cloud);
+    cloud.clear();
+
+    await deleteKey(page, SOURCES.custom, 'Cloud key');
+    await expect(notice(page, DELETED_KEY, cloud)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await sendMessage(page);
+    expect(cloud.keys()).toEqual(['none']);
+    cloud.clear();
+
+    await (await openKeyRow(page, SOURCES.custom, 'Home key')).click();
+    await expect.poll(() => cloud.keys()).toEqual([HOME_KEY]);
+    await expect(toastWithText(page, DELETED_KEY)).toHaveCount(0);
 });
 
 test('/api-url brings no key of the other server along', async ({ page }) => {

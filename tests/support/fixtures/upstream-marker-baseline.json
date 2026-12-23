@@ -1270,8 +1270,7 @@
         },
         "public/scripts/secrets.js": {
             "e0a449d80458": "LINKAPI: 'api_key_linkapi',",
-            "19ebf68670a4": "[SECRET_KEYS.LINKAPI]: 'LinkAPI',",
-            "ef493e3b435c": "- $(document).on('click', '.openrouter_view_credits', async function ("
+            "19ebf68670a4": "[SECRET_KEYS.LINKAPI]: 'LinkAPI',"
         },
         "public/scripts/server-history.js": {
             "e833d03ddb2b": "if (inputElement.autocomplete('instance')) return;"

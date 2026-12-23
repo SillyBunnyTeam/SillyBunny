@@ -1,6 +1,6 @@
 import { event_types, eventSource } from './events.js';
 import { getContext } from './extensions.js';
-import { custom_endpoint_presets, isCustomConnectionTransition, oai_settings, selected_custom_endpoint_preset } from './openai.js';
+import { custom_endpoint_presets, getEndpointSecretId, isCustomConnectionTransition, oai_settings } from './openai.js';
 import { NO_KEY_LABEL, getServerHost, isNoKeyEntry, isSameServer } from './openai-preset-utils.js';
 import { SECRET_KEYS, clearTypedSecret, hasTypedSecret, rotateSecret, secret_state, writeSecret } from './secrets.js';
 import { notifyNoServerKey } from './sillybunny-connection-notices.js';
@@ -47,6 +47,9 @@ export const hasStoredKey = (/** @type {string} */ key) => Boolean(secret_state[
 
 /** A managed Custom connection names its key, or none, in each request, so the active key is not for it. */
 export const isManaged = (/** @type {ServerConnection} */ { source }) => source === 'custom' && Boolean(oai_settings.custom_provider_state?.active);
+
+/** @returns {string} ID of the key that each request to a Custom server names, because its endpoint profile is selected */
+const getNamedKey = (/** @type {ServerConnection} */ { source }) => source === 'custom' ? getEndpointSecretId() : '';
 
 /** @returns {Record<string, ServerKey[]>} By the name of the stored key, the last used one first */
 const readMemory = () => JSON.parse(accountStorage.getItem(STORAGE_KEY)) ?? {};
@@ -136,7 +139,7 @@ let notice = null;
 
 function closeStaleNotice() {
     const { live } = readServers();
-    if (!notice || live?.key === notice.key && isSameServer(live.url, notice.url) && isNoKeyEntry(getActive(live.key))) return;
+    if (!notice || live?.key === notice.key && isSameServer(live.url, notice.url) && isNoKeyEntry(getActive(live.key)) && !getNamedKey(live)) return;
     notice.close();
     notice = null;
 }
@@ -173,9 +176,9 @@ export function settleServerKey() {
     closeStaleNotice();
     const { live } = readServers();
     if (!live || !getServerHost(live.url) || !getActive(live.key) || !hasStoredKey(live.key) || isManaged(live) || isCustomConnectionTransition()) return null;
-    const endpoint = live.source === 'custom' ? selected_custom_endpoint_preset : null;
-    if (endpoint?.secretId && isSameServer(endpoint.url, live.url)) {
-        remember(live, endpoint.secretId);
+    const named = getNamedKey(live);
+    if (named) {
+        remember(live, named);
         return null;
     }
 
@@ -212,15 +215,18 @@ export async function replaceDeletedKey(key, id) {
     const { servers, live } = readServers();
     const server = [live, ...servers].find(item => item?.key === key && getServerHost(item.url));
     const others = secret_state[key]?.filter(entry => entry !== deleted && !isNoKeyEntry(entry));
-    if (!deleted?.active || !server || !others.length) return id;
+    const isLive = server === live && !isManaged(server);
+    const isNamed = isLive && deleted && getNamedKey(server) === deleted.id;
+    if (!deleted?.active && !isNamed || !server || !others.length) return id;
 
     const next = findUsedKey(readServerKeys(server).filter(([, other]) => others.some(entry => entry.id === other)), server.url);
     await activate(key, next, deleted.id);
     settled.set(key, getActive(key).id);
-    if (server === live && !isManaged(live)) {
-        remember(live);
-        if (!next) showNotice(live, { isDeleted: true });
-    }
+    if (!isLive) return deleted.id;
+    // An endpoint profile that still names the deleted key would keep the key that the user chooses next from its server.
+    if (isNamed) custom_endpoint_presets.filter(({ secretId }) => secretId === deleted.id).forEach(preset => { preset.secretId = ''; });
+    remember(live);
+    if (!next) showNotice(live, { isDeleted: true });
     return deleted.id;
 }
 

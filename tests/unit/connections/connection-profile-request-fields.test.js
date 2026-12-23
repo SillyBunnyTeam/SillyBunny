@@ -34,6 +34,7 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     chat_completion_sources: { CUSTOM: 'custom' },
     custom_endpoint_presets: mockEndpointProfiles,
+    getEndpointSecretId: () => '',
     isCustomConnectionTransition: () => false,
     oai_settings: mockOpenAiSettings,
     proxies: mockProxies,

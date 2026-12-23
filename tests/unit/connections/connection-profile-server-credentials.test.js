@@ -33,6 +33,7 @@ await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     custom_endpoint_presets: endpointProfiles,
+    getEndpointSecretId: () => '',
     isCustomConnectionTransition: () => false,
     oai_settings: oaiSettings,
     restoreCustomEndpointPresetSelection: preset => selectEndpoint(preset.name),

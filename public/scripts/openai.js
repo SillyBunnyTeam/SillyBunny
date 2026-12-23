@@ -10030,7 +10030,7 @@ export async function connectChatCompletion() {
  * gets the active key.
  * @returns {string} Secret ID, or an empty string
  */
-function getEndpointSecretId() {
+export function getEndpointSecretId() {
     const { url, secretId } = selected_custom_endpoint_preset ?? {};
     return secretId && isSameServer(url, oai_settings.custom_url) ? secretId : '';
 }
