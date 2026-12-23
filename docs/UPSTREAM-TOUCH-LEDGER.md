@@ -2239,36 +2239,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Defaults and release integrator. |
 
-### `public/scripts/extensions/guided-generations/style.css` and `public/css/sillybunny-theme/130-message-cards.css` - flat active Guided Generations toolbar state
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/extensions/guided-generations/style.css` [active flush button shadow removed and marked]; `public/css/sillybunny-theme/130-message-cards.css` [shared toolbar active state reset] |
-| Area | Guided Generations toolbar. |
-| Divergence reason | The count badge already communicates the active guide, so the toolbar button follows the Flat Toolbar Rule without an extra Quote-colour ring. |
-| Target seam | `public/css/sillybunny-theme/130-message-cards.css`. |
-| Adapter shape | The extension keeps its active class and badge; SillyBunny's theme removes only the button's decorative ring. |
-| Protecting tests | `tests/unit/extensions/guided-generations-steering.test.js`. |
-| Validation | Root lint, tests lint, frontend budgets, stylesheet stamping and the related e2e suite. |
-| Rollback path | Restore the active flush button shadow in both stylesheets. |
-| Last reviewed | 2026-12-21. |
-| Owner | UI shell integrator. |
-
-### `public/style.css` and `public/css/sillybunny-theme/150-bubbles-and-reasoning.css` - OOC disclosure styling moved into the SillyBunny theme
-
-| Field | Value |
-| --- | --- |
-| File | `public/style.css` [OOC disclosure rules removed and marked]; `public/css/sillybunny-theme/150-bubbles-and-reasoning.css` [OOC disclosure rules moved into the SillyBunny theme] |
-| Area | OOC disclosure blocks in chat messages. |
-| Divergence reason | The upstream OOC block styling used a permanent accent frame, wash and divider. SillyBunny keeps the disclosure as a neutral expander row so it follows the reasoning block pattern. |
-| Target seam | `public/css/sillybunny-theme/150-bubbles-and-reasoning.css`. |
-| Adapter shape | The existing `.ooc_block` markup keeps its native disclosure behavior; the SillyBunny theme owns its frame, row and content spacing. The rules name `.custom-ooc_block` and `.custom-ooc_content`, because the message sanitiser prefixes the classes. |
-| Protecting tests | `tests/unit/chat/ooc-blocks.test.js`; `tests/e2e/chat/ooc-block-style.e2e.js` (the style of a formatted message). |
-| Validation | Root lint, tests lint, frontend budgets, stylesheet stamping and the related e2e suite. 2026-12-23: the style spec fails with the unprefixed names. |
-| Rollback path | Restore the OOC rules in `public/style.css` and remove their SillyBunny theme rules. |
-| Last reviewed | 2026-12-23. |
-| Owner | UI shell integrator. |
-
 ### `public/style.css`, `public/css/toggle-dependent.css` and `public/scripts/popup.js` - rules of removed markup, and a popup without an exit animation
 
 | Field | Value |
@@ -2618,11 +2588,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/style.css` [`:root` variable swaps including `--sb-line-body`; checkbox rule block; `sb-chat-disclosure-in` keyframe with its two selectors] |
+| File | `public/style.css` [`:root` variable swaps including `--sb-line-body`; checkbox rule block; `sb-chat-disclosure-in` keyframe and the reasoning reveal that plays it] |
 | Area | Shell typography, status colors, controls, and chat disclosures. |
-| Divergence reason | The libadwaita shell needs root-level defaults that load before fork sheets: Adwaita Sans and Mono font stacks, libadwaita dark status colours, the 1.81 display step, libadwaita check buttons, the Body line height token and short reasoning and OOC disclosure reveals. |
+| Divergence reason | The libadwaita shell needs root-level defaults that load before fork sheets: Adwaita Sans and Mono font stacks, libadwaita dark status colours, the 1.81 display step, libadwaita check buttons, the Body line height token and a short reasoning disclosure reveal. |
 | Target seam | `public/css/sillybunny-theme.css` owns layer, radius, motion and light-tone tokens; `style.css` keeps only root defaults and base control styling. |
-| Adapter shape | Variable value swaps in `:root`, the checkbox rule block, and one `sb-chat-disclosure-in` keyframe with its two selectors. The status-colour and checkbox blocks carry inline `SillyBunny` comments. |
+| Adapter shape | Variable value swaps in `:root`, the checkbox rule block, and one `sb-chat-disclosure-in` keyframe with the reasoning reveal that plays it; theme part 150 plays it for OOC blocks. The status-colour, checkbox, reveal and keyframe blocks carry inline `SillyBunny` comments. |
 | Protecting tests | `tests/unit/settings/ui-motion-css-compliance.test.js`; `tests/unit/ci/mobile-css-budgets.test.js`; `tests/unit/server/frontend-assets.test.js`; `tests/unit/settings/body-line-height-token.test.js` (Body line height token and its readers); `tests/e2e/editors/field-height-body-line.e2e.js`. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Revert the variable values, checkbox block and disclosure keyframe. Persisted themes and user CSS are unaffected. |

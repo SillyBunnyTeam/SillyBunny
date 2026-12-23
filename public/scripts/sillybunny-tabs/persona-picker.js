@@ -361,6 +361,7 @@ export function createPersonaPickerController({ createElement, getSelection, upd
         }
 
         option.append(img, info);
+        if (isActive) option.append(createElement('i', { className: 'fa-solid fa-check sb-persona-option-check', attrs: { 'aria-hidden': 'true' } }));
 
         option.addEventListener('click', () => { void selectPersonaOption(option, picker, avatarId, context); });
         option.addEventListener('keydown', event => {

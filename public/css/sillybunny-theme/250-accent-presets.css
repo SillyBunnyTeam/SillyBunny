@@ -44,13 +44,10 @@
     box-shadow: var(--sb-focus-ring-inset);
 }
 
-@media (hover: hover) {
-    .sb-accent-preset:hover {
-        transform: none;
-        border-color: transparent;
-        background: var(--sb-flat-hover-bg);
-        box-shadow: none;
-    }
+/* The shared pressed state of `100-buttons-and-states.css` sets the shadow behind a long `:not()` chain, so the ring of a pressed
+   swatch carries the same chain, or a pressed swatch with the focus looks like one without it. */
+.sb-accent-presets > .sb-accent-preset[aria-pressed='true']:focus-visible:not([aria-current='false']):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
+    box-shadow: var(--sb-focus-ring-inset);
 }
 
 .sb-accent-preset[data-accent='blue'] {

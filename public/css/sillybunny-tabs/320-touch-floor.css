@@ -34,7 +34,7 @@
     .sb-persona-picker-manage,
     .sb-persona-picker-appendix-toggle,
     #sb-settings-page .ds-row-suffix :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select),
-    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel :is(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), .menu_button) {
+    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel :is(button:not(.ds-row), select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), .menu_button) {
         min-height: 44px;
     }
 

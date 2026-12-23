@@ -305,6 +305,24 @@ describe('the outer ring on solid fills and pictures', () => {
     });
 });
 
+describe('the ring of an overlaid control on a picture', () => {
+    test('the enlarged avatar\'s Close draws the OSD ring of the Conversation toolbar on its own fill', () => {
+        const conversation = read('public', 'css', 'sillybunny-conversation.css');
+        expect(declarationsOf(themeCss, '.zoomed_avatar > .panelControlBar .dragClose:focus-visible')).toBe('opacity: 1; outline: none; box-shadow: var(--sb-osd-focus-ring);');
+        expect(declarationsOf(conversation, '.sb-conversation-reaction-button:focus-visible')).toBe('outline: none; box-shadow: var(--sb-osd-focus-ring);');
+        expect(declarationsOf(themeCss, '.zoomed_avatar > .panelControlBar .dragClose')).toContain('background: var(--sb-osd-bg);');
+    });
+
+    test('the theme sheet declares the OSD ring once, as an inset ring of Accent mixed half with white', () => {
+        const declarations = sheet => [...sheet.matchAll(/--sb-osd-focus-(?:color|ring):[^;]+;/g)].map(([declaration]) => declaration);
+        expect(declarations(themeCss)).toEqual([
+            '--sb-osd-focus-color: color-mix(in srgb, var(--sb-accent) 50%, white);',
+            '--sb-osd-focus-ring: inset 0 0 0 2px var(--sb-osd-focus-color);',
+        ]);
+        expect(declarations(read('public', 'css', 'sillybunny-conversation.css'))).toEqual([]);
+    });
+});
+
 describe('the focus ring of a toast', () => {
     test('is the ring of the app, as the ring of a notification is: no rule of the overlay or of a toast declares the ring, its colour or its inset form', () => {
         const rules = [...themeCss.matchAll(/([^{}]*(?:#sb-toast-overlay|\.sb-form-toast)[^{}]*)\{([^{}]*)\}/g)];

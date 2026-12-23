@@ -309,7 +309,11 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
             ]) {
                 await selectBackend(page, api, source);
                 const prompting = await openPanel(page, 'prompting');
-                await expect(prompting.locator('[data-sb-prompting-mode] .sb-backend-section-value')).toHaveText(label);
+                const promptingRow = prompting.locator('[data-sb-prompting-mode]');
+                await expect(promptingRow.locator('.sb-backend-section-value')).toHaveText(label);
+                // The row has no aria-label, so its content names it and the name follows the backend.
+                await expect(promptingRow).not.toHaveAttribute('aria-label');
+                await expect(promptingRow).toHaveAccessibleName(new RegExp(`^Backend\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
                 const promptingHeader = prompting.locator('#ai_response_configuration > .sb-backend-section-header');
                 await expect(promptingHeader).toBeVisible();
                 await expect(promptingHeader.locator('.sb-backend-section-value')).toBeVisible();
@@ -633,6 +637,36 @@ test('Backend row moves focus into Connections so Escape closes Settings', async
     const connections = page.locator('[data-sb-panel="connections"]');
     await expect(connections).toHaveAttribute('aria-hidden', 'false');
     await expect(connections.locator(':focus')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#sb-settings-page')).toBeHidden();
+});
+
+// On a fresh page the Prompt Editor is still being built when Edit Prompts opens it, so the focus falls back to its sidebar tab.
+test('Edit Prompts keeps the focus in Settings so Escape closes them', async ({ page, baseURL }) => {
+    await loadSettings(page, baseURL);
+    await selectBackend(page, 'openai', 'openrouter');
+    const prompting = await openPanel(page, 'prompting');
+    await prompting.locator('[data-sb-edit-prompts]').focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('[data-sb-panel="editor"]')).toHaveAttribute('aria-hidden', 'false');
+    await expect(page.locator('#sb-settings-page :focus')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#sb-settings-page')).toBeHidden();
+});
+
+// A built Prompt Editor's first focusable control is a hidden upstream button, so the focus must pass over it into the page.
+test('Edit Prompts moves the focus into a built Prompt Editor', async ({ page, baseURL }) => {
+    await loadSettings(page, baseURL);
+    await selectBackend(page, 'openai', 'openrouter');
+    await openPanel(page, 'editor');
+    const prompting = await openPanel(page, 'prompting');
+    await prompting.locator('[data-sb-edit-prompts]').focus();
+    await page.keyboard.press('Enter');
+
+    const editor = page.locator('[data-sb-panel="editor"]');
+    await expect(editor).toHaveAttribute('aria-hidden', 'false');
+    await expect(editor.locator(':focus')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#sb-settings-page')).toBeHidden();
 });

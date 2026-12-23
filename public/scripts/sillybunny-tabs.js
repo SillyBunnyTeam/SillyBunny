@@ -38,12 +38,12 @@ import { initializeColorPickers } from './sillybunny-color-picker.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { isApplePlatform } from './sillybunny-platform.js';
 import { initializePresetAutosave } from './sillybunny-preset-autosave.js';
-import { adoptComposerMenus, adoptLegacyPopup } from './sillybunny-editor/sheet-gestures.js';
+import { adoptComposerMenus, adoptLegacyPopup, FOCUSABLE_SELECTOR } from './sillybunny-editor/sheet-gestures.js';
 import { openAlert } from './sillybunny-editor/dialog.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
-import { createRow } from './sillybunny-editor/rows.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, focusForTyping, isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
+import { isVisibleFocusTarget } from './sillybunny-editor/selection-mode.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusForTyping, isCoarseTouchDevice, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
 import {
     animateIn,
@@ -146,11 +146,11 @@ const samplingPanelLoader = createLazyController(new URL('./sillybunny-tabs/samp
     samplingPanelController = module.createSamplingPanelController({
         createElement,
         createShellPanel,
-        createBackendSectionHeader,
         createBackendGroupHeader,
         getCurrentMainApiValue,
         isShellTabOpen,
         loadSamplingModule,
+        openShell,
         hideEmptyGroupedSettingsDrawers: () => backendPanelsController?.hideEmptyGroupedSettingsDrawers(),
     });
     return samplingPanelController;
@@ -163,7 +163,6 @@ function loadSamplingPanelController() {
 const backendPanelsLoader = createLazyController(new URL('./sillybunny-tabs/backend-panels.js', import.meta.url), module => {
     backendPanelsController = module.createBackendPanelsController({
         createElement,
-        createBackendSectionHeader,
         createBackendGroupHeader,
         createBackendPromptGroup,
         getShellState,
@@ -1033,7 +1032,7 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot6: 'Slot 6 (Desktop)',
 });
 // SillyBunny: the rules that only the settings page needs are one deferred sheet, loaded when the page first opens.
-const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=0bb3eeee36', id: 'deferred-settings-css' });
+const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=83e3144fe7', id: 'deferred-settings-css' });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';
 /**
  * Drawers whose open state is written by their own code rather than by the generic persistence
@@ -6022,20 +6021,6 @@ function syncBackgroundSettingsSection() {
     backendPanelsController?.syncBackgroundSettingsSection();
 }
 
-function createBackendSectionHeader({ title = '', modeAttrs = {}, note = '' }) {
-    const row = createRow({ activatable: true, label: 'Backend', subtitle: note, onActivate: () => openShell('left', 'connections') }).row;
-    row.classList.add('sb-backend-context-row');
-    row.setAttribute('aria-label', `Backend: ${title}`);
-    Object.entries(modeAttrs).forEach(([name, value]) => row.setAttribute(name, value));
-    const value = createElement('span', { className: 'sb-backend-section-value', text: title });
-    const suffix = createElement('span', { className: 'ds-row-suffix' });
-    suffix.append(value);
-    row.querySelector('.ds-row__chevron')?.before(suffix);
-    const group = createElement('div', { className: 'ds-pref-group sb-backend-section-header' });
-    group.append(row);
-    return group;
-}
-
 // SillyBunny: manually built Backend groups share the Messages category-heading anatomy.
 function createBackendGroupHeader(title, attrs = {}, description = '') {
     const header = createElement('div', { className: 'sb-settings-flat-header sb-settings-category-header' });
@@ -6560,6 +6545,24 @@ async function revealSearchMatch(shellKey, match) {
     }, 40);
 }
 
+/**
+ * Focuses the first control of `panel` that is shown, or the sidebar tab of its page when it has none yet. A page that is still
+ * being built is hidden, and a text entry would open the on-screen keyboard of a touch device.
+ * @param {HTMLElement} panel
+ * @param {string} tabId The page of `panel`. The sidebar marks its tab selected only after `setActiveTab()` has run.
+ */
+function focusFirstControlOf(panel, tabId) {
+    for (const control of panel.querySelectorAll(FOCUSABLE_SELECTOR)) {
+        if (isVisibleFocusTarget(control) && !shouldSkipAutoFocus(control)) {
+            control.focus({ preventScroll: true });
+            return;
+        }
+    }
+    const tab = [...document.querySelectorAll('.sb-settings-tab')].find(node => node instanceof HTMLElement && node.dataset.sbSettingsTab === tabId);
+    if (tab instanceof HTMLElement && !tab.closest('[inert]')) tab.focus({ preventScroll: true });
+    else restoreSettingsFocus();
+}
+
 function setActiveTab(shellKey, tabId) {
     const shellState = getShellState(shellKey);
     const shellConfig = getShellConfig(shellKey);
@@ -6610,11 +6613,9 @@ function setActiveTab(shellKey, tabId) {
         flattenSettingsPanelDrawers(shellKey, tabId);
         dispatchShellTabActivated(shellKey, activeTab);
         queueMobileShellActivationRefresh();
+        // A focus left in the page that has just been hidden falls to the document, where Escape no longer reaches the settings page.
         if (previousTab?.panel.contains(previousFocus) && !activeTab.panel.contains(previousFocus)) {
-            const target = activeTab.panel.querySelector('[tabindex="0"], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]');
-            if (target instanceof HTMLElement && target.getClientRects().length > 0) {
-                target.focus({ preventScroll: true });
-            }
+            focusFirstControlOf(activeTab.panel, tabId);
         }
     }
 }

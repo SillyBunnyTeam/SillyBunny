@@ -1,12 +1,18 @@
 # Accessible names, roles and descriptions
 
-**Read this when you change:** `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/entity-row.js`, `public/scripts/sillybunny-editor/folder-row.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-conversation/details/**`, `public/scripts/sillybunny-home/tiles-view.js`, `public/scripts/chats.js`.
+**Read this when you change:** `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/entity-row.js`, `public/scripts/sillybunny-editor/folder-row.js`, `public/scripts/sillybunny-editor/list-header.js`, `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/backend-row.js`, `public/scripts/sillybunny-conversation/details/**`, `public/scripts/sillybunny-home/tiles-view.js`, `public/scripts/chats.js`.
 
 ## Accessible name holds the visible text
 
 - **Rule:** Name a control that shows its value with `nameByValue(control, label, value)`, and call it again when the value changes. A folder row has no `aria-label`: `entity-row.js` writes one on every `update({ label })`, so the folder row removes it after each update. A header toggle takes its visible word as name (`createProxyButton`), and its tooltip is the description.
 - **Why:** The name lacks the visible text, and axe reports `label-content-name-mismatch` (WCAG 2.5.3).
 - **Guard:** partial: `tests/unit/lists/sillybunny-folder-row.test.js` (the name is the visible name and count), `tests/e2e/dialogs/dialogs-accessibility.e2e.js` (`structure: … (Label in Name)`); the editors' detail pages are not scanned
+
+## A row that shows its label is named by its content
+
+- **Rule:** A row that shows its label beside its value, as the Backend row of Sampling and Presets does, has no `aria-label`. Its content names it, so the name follows the value.
+- **Why:** axe joins the row's spans with no space between them, so no `<label>: <value>` name holds that text, and `label-content-name-mismatch` fails.
+- **Guard:** `tests/unit/settings/backend-section-header.test.js` (no `aria-label`), `tests/e2e/settings/sillybunny-settings-consistency.e2e.js` (`Sampling Backend row follows the active backend for every backend`)
 
 ## Names of title buttons and choice buttons
 

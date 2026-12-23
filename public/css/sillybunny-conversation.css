@@ -1568,8 +1568,6 @@ body.movingUI #sheld[data-sb-conversation-mode='on'] #sb_conversation_header {
    own message; a message that continues a group places it below. A fine pointer shows it on hover or focus; a coarse pointer
    has the gutter trigger instead (below). */
 .sb-conversation-message-actions {
-    --sb-osd-focus-color: color-mix(in srgb, var(--sb-accent) 50%, white);
-    --sb-osd-focus-ring: inset 0 0 0 2px var(--sb-osd-focus-color);
     --sb-osd-contrast-ring: 0 0 0 1px var(--sb-osd-ink);
     grid-area: 1 / 1;
     align-self: start;

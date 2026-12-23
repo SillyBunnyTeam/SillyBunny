@@ -319,15 +319,6 @@ body.bubblechat #chat .mes[is_user='true']:has(.reasoning_edit_textarea)::before
     box-shadow: var(--sb-focus-ring-inset);
 }
 
-/* GG flush state is carried by the adjacent count badge. */
-#send_form .gg-action-button.menu_button.gg-flush-guides-active {
-    box-shadow: none;
-}
-
-#send_form .gg-action-button.menu_button.gg-flush-guides-active:focus-visible {
-    box-shadow: var(--sb-focus-ring-inset);
-}
-
 #chat .mes .swipeRightBlock {
     inline-size: 44px;
     align-items: center;

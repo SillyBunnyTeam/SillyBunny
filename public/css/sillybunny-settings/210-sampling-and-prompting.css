@@ -141,8 +141,9 @@
     display: none;
 }
 
+/* The Backend row is a button, and a row takes its height from the row tokens. */
 @media (pointer: fine) {
-    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel :is(button, select, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), .menu_button) {
+    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel :is(button:not(.ds-row), select, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), .menu_button) {
         min-height: 32px;
     }
 }

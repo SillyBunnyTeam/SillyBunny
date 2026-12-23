@@ -211,6 +211,10 @@
     /* OSD colours of overlaid controls: black 70%, white 90%. */
     --sb-osd-bg: color-mix(in srgb, black 70%, transparent);
     --sb-osd-ink: color-mix(in srgb, white 90%, transparent);
+    /* The focus ring of an overlaid control sits on its OSD fill: a ring outside it, in the theme's focus colour, can match the
+       picture around it. */
+    --sb-osd-focus-color: color-mix(in srgb, var(--sb-accent) 50%, white);
+    --sb-osd-focus-ring: inset 0 0 0 2px var(--sb-osd-focus-color);
     --sb-state-favorite: color-mix(in srgb, var(--color-warning, var(--sb-color-warning)) 82%, var(--SmartThemeBodyColor) 18%);
     --sb-state-favorite-bg: color-mix(in srgb, var(--sb-state-favorite) 14%, var(--sb-button-bg));
     --sb-state-favorite-border: color-mix(in srgb, var(--sb-state-favorite) 40%, var(--sb-shell-border));
