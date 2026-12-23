@@ -620,9 +620,16 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         const saved = openai.custom_endpoint_presets.find(item => item.name === 'MyCustom');
         expect(saved.secretId).toBe('own');
 
-        // Save gives the profile the new address with the key that is active for it.
+        // When the change of the key failed, the key of the old server is still active, so Save stops.
+        const { prepareConnection } = await import('../../../public/scripts/sillybunny-connection-state.js');
+        prepareConnection.mockReturnValueOnce(Promise.resolve(false));
         $('#api_key_custom').val('');
         $('#custom_endpoint_preset_name').val('MyCustom');
+        $('#save_custom_endpoint').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(saved).toMatchObject({ url: 'https://my.custom/v1', secretId: 'own' });
+
+        // Save gives the profile the new address with the key that is active for it.
         $('#save_custom_endpoint').trigger('click');
         await new Promise(resolve => setTimeout(resolve, 20));
         expect(saved).toMatchObject({ url: 'https://other.example/v1', secretId: 'typed' });

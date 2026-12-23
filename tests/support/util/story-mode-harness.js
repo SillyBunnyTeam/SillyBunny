@@ -96,6 +96,7 @@ function buildStoryModeMocks({
             deferStatusCheck: jest.fn(() => false),
             isStatusCheckDue: jest.fn(() => false),
             prepareConnection: jest.fn(() => null),
+            waitForServerKey: jest.fn(async () => {}),
             setConnectionStatus: jest.fn(),
             setStatusCheckPending: jest.fn(),
         },

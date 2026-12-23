@@ -101,7 +101,7 @@ import { hasTextOrArrayPayload, shouldRetainContextAtDepth, stripHtmlTagsFromCon
 import { checkPostInterceptChatBudget, shouldCheckPostInterceptChatBudget } from './openai-prompt-budget.js';
 // SillyBunny: Connect with an empty key marks the key field and says what is missing.
 import { flagMissingKey } from './sillybunny-connection-notices.js';
-import { deferStatusCheck, prepareConnection } from './sillybunny-connection-state.js'; // SillyBunny: a status check waits until the server URL and its key are set.
+import { deferStatusCheck, prepareConnection, waitForServerKey } from './sillybunny-connection-state.js'; // SillyBunny: a status check waits until the server URL and its key are set.
 // SillyBunny: keep Chat Completion preset, endpoint profile, favorites, and model search logic out of this upstream-origin file.
 import {
     buildChatCompletionPresetForSave,
@@ -3627,9 +3627,7 @@ export function applyOpenAITokenLimit(payload, settings, limit) {
  */
 // SillyBunny: Auxiliary requests can opt out of chat-scoped caching.
 export async function createGenerationParameters(settings, model, type, messages, { jsonSchema = null, cacheScope = null } = {}) {
-    // SillyBunny: the server adds the active key to a request, so the request waits for the end of a change of that key.
-    const connection = settings === oai_settings ? prepareConnection() : null;
-    if (connection && !await connection) throw new Error('The server of the connection did not get its own key.');
+    await waitForServerKey(); // SillyBunny: the server adds the active key to a request, so the request waits for the end of a change of that key.
     if (settings === oai_settings && customConnectionTransition) throw new Error('A connection profile is still being applied.');
     // The provider this request belongs to, fixed now: by the time the request is ready, another one may be selected.
     const customProviderId = settings.chat_completion_source === chat_completion_sources.CUSTOM
@@ -9394,7 +9392,7 @@ $('#save_custom_endpoint').on('click', async function () {
     // SillyBunny: a new address does not take the key of the saved one. The active key is for it, once the change of the address has ended.
     const url = String($('#custom_api_url_text').val());
     const keepsKey = !keyInputValue && isSameServer(existingPreset?.url ?? '', url);
-    await prepareConnection();
+    if (await prepareConnection() === false) return;
     const preset = buildCustomEndpointPresetForSave({
         name: presetName,
         url,

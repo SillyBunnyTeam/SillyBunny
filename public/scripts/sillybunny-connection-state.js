@@ -209,3 +209,13 @@ export const deferStatusCheck = reflection.defer;
 export const isStatusCheckDue = reflection.isDue;
 export const guardConnection = reflection.setGuard;
 export const prepareConnection = reflection.prepare;
+
+/**
+ * Waits until the server of the connection has its own key. A request that is no status check calls it before it reads the server URL, because
+ * SillyBunny's server adds the active key when the request arrives. Rejects when the change of the key failed.
+ */
+export async function waitForServerKey() {
+    if (await prepareConnection() === false) {
+        throw new Error('The server of the connection did not get its own key.');
+    }
+}

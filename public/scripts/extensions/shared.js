@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { chat_completion_sources, custom_endpoint_presets, oai_settings, proxies, isCustomConnectionTransition, ZAI_ENDPOINT, POLLINATIONS_ENDPOINT } from '../openai.js';
 import { getCustomEndpointProfileRequestOverrides, resolveNamedCustomEndpointProfile } from '../openai-preset-utils.js';
 import { SECRET_KEYS, secret_state } from '../secrets.js';
+import { waitForServerKey } from '../sillybunny-connection-state.js'; // SillyBunny: a request for the server in use names the active key.
 import { getCustomAuth, getProfileCustomConnection, resolveLegacyCustomConnection } from '../custom-providers.js';
 import { getPresetManager } from '../preset-manager.js';
 import { textgen_types, textgenerationwebui_settings } from '../textgen-settings.js';
@@ -606,6 +607,7 @@ export class ConnectionManagerRequestService {
         const profileRequestOverrides = getChatCompletionProfileRequestOverrides(profile, overridePayload);
         // SillyBunny: the server gives a request without a key ID the active key, which can belong to another server than the one of the profile.
         const { getRequestConnection, replaceResolvedParameters } = await import('./connection-manager/profile-server-credentials.js');
+        await waitForServerKey(); // SillyBunny: the active key can still be the one of the server that was used before.
 
         try {
             switch (selectedApiMap.selected) {

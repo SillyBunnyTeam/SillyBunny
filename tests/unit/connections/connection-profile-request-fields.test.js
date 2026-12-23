@@ -522,6 +522,40 @@ test('LinkAPI profiles pass their region endpoint and honor a caller endpoint ov
     }
 });
 
+test('a request through a profile for the server in use waits until the active key is the one of that server', async () => {
+    const { guardConnection } = await import('../../../public/scripts/sillybunny-connection-state.js');
+    const { secret_state } = await import('../../../public/scripts/secrets.js');
+    const url = 'http://127.0.0.1:5001';
+    const profile = { id: 'live', mode: 'cc', api: 'koboldcpp-chat', model: '', 'api-url': url };
+    Object.assign(mockOpenAiSettings, { chat_completion_source: 'koboldcpp', koboldcpp_url: url });
+    const [old, own] = secret_state.api_key_koboldcpp = [{ id: 'old', value: '***', active: true }, { id: 'own', value: '***', active: false }];
+    const originalContext = global.SillyTavern;
+    global.SillyTavern = {
+        getContext: () => ({
+            extensionSettings: { disabledExtensions: [], connectionManager: { profiles: [profile] } },
+            ChatCompletionService: { processRequest: async payload => payload },
+            CONNECT_API_MAP: { 'koboldcpp-chat': { selected: 'openai', source: 'koboldcpp' } },
+        }),
+    };
+    guardConnection({
+        prepare: () => own.active ? null : new Promise(resolve => setTimeout(() => {
+            [old.active, own.active] = [false, true];
+            resolve(true);
+        }, 0)),
+        cancelRunning: jest.fn(),
+        finish: jest.fn(),
+    });
+
+    try {
+        const result = await ConnectionManagerRequestService.sendRequest(profile.id, 'Hello', 100);
+        expect(result).toMatchObject({ koboldcpp_url: url, secret_id: 'own' });
+    } finally {
+        global.SillyTavern = originalContext;
+        guardConnection(null);
+        delete secret_state.api_key_koboldcpp;
+    }
+});
+
 test('KoboldCpp Chat Completion profiles send their URL and honor a caller URL override', async () => {
     const profile = { id: 'koboldcpp-profile', mode: 'cc', api: 'koboldcpp-chat', model: '', 'api-url': 'http://127.0.0.1:5001' };
     const processRequest = jest.fn(async payload => payload);
