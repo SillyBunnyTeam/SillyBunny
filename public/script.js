@@ -432,6 +432,7 @@ import {
     waitForNextFrame,
 } from './scripts/chat-render-lifecycle/index.js';
 import {
+    createHeldSend,
     resolveGenerationUiLockState,
     resolveGenerationOutputBufferState,
     resolveGenerationUnblockState,
@@ -4080,7 +4081,9 @@ export async function sendTextareaMessage({ forceChId } = {}) {
         toastr.warning(t`Confirm the edit to start a generation.`, t`You cannot send a message during a swipe-edit.`);
         return;
     }
-    if (swipeState !== SWIPE_STATE.NONE) return; // don't proceed if mid-swipe.
+    // SillyBunny: Send shows again before a swipe or a group round has ended, so a press in between waits for the end. Upstream ignores it without a word.
+    const isLastReplyOver = () => swipeState === SWIPE_STATE.NONE && !is_group_generating;
+    if (!isLastReplyOver() && !await heldSend.waitUntil(isLastReplyOver)) return;
     if (is_send_press) return;
     if (isExecutingCommandsFromChatInput) return;
 
@@ -4247,10 +4250,21 @@ function sanitizeMessageHtml(mes, sanitizerOverrides = {}) {
 }
 
 const userInputGenerateMutex = new SimpleMutex(sendTextareaMessage);
+// SillyBunny: a press on Send that waits is given up when the text, the files or the chat are no longer those of the press.
+const heldSend = createHeldSend({
+    isReplying: () => is_send_press,
+    getDraft: () => JSON.stringify([$('#send_textarea').val(), hasPendingFileAttachment()]),
+    watchChat: () => {
+        const chatId = getCurrentChatId();
+        const isChatOutdated = watchChatLoads();
+        return () => isChatOutdated() || getCurrentChatId() !== chatId;
+    },
+});
 
 /**
  * Sends from the chat box exactly like the send button: slash commands run, attachments go along,
  * and a generation starts. A send that is already running wins, so concurrent calls are ignored.
+ * SillyBunny: once the reply of the running send is complete and Send shows again, a call goes out as Enter does.
  * @param {string} [text] Text to put into the chat box first. Leave it out to send what is already typed.
  * @param {object} [options] Send options
  * @param {number} [options.forceChId] In a group chat, the character ID of the member who replies, instead of the group's reply order. Ignored if that character is not a member
@@ -4261,6 +4275,11 @@ export async function sendChatInput(text, { forceChId } = {}) {
         const textarea = /** @type {HTMLTextAreaElement} */ (document.getElementById('send_textarea'));
         textarea.value = text;
         textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    // SillyBunny: a new send ends the rest of the old run. So a call is still ignored while an agent works on the complete reply, when Stop shows in place of Send.
+    if (userInputGenerateMutex.isBusy && activeGenerationRun?.terminal && !$('#send_form').hasClass('sb-generating-controls')) {
+        await sendTextareaMessage({ forceChId });
+        return;
     }
     await userInputGenerateMutex.update({ forceChId });
 }
@@ -9984,6 +10003,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
  * Stops the generation and any streaming if it is currently running.
  */
 export function stopGeneration() {
+    heldSend.drop(); // SillyBunny: a press on Send that waits must not go out after Stop.
     const activeStreamingProcessor = streamingProcessor;
     const stopState = resolveStopGenerationState({
         isSendPressed: is_send_press || Boolean(activeGenerationRun),

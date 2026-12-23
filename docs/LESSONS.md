@@ -111,7 +111,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (9): seeding, managed versions, theme revisions, default config lists, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (8): golden prompts, cache markers, token estimates, macros, parser errors
 - [Provider connections and requests](lessons/provider-connections.md) (14): status checks, provider errors, reasoning effort, parameter exclusions, keep-alive, proxy idle timeout, context maximum, key and URL pairs, requests without a key ID, typed server addresses
-- [Generation events, response length and streaming](lessons/generation-and-streaming.md) (8): dry runs, response length, streamed blocks, auto-continue, busy token, scroll flags and listener order
+- [Generation events, response length and streaming](lessons/generation-and-streaming.md) (9): dry runs, response length, streamed blocks, auto-continue, busy token, Send before the run has ended, scroll flags and listener order
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (17): launchers, Bun and Node.js differences, Windows files and processes, stash pop
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (10): workflow copies, required checks, pins, typecheck ratchet, markers on upstream files
@@ -140,7 +140,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (15): shared data root, save stubs, seen flags, saves as a test ends, the account after real writes
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (22): polling, timers, clocks, animation waits
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
-- [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
+- [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (15): locators, routes, recorded requests, the data of one dry run
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (15): harnesses, module mocks, jsdom, worker memory, coverage
 - [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (23): route harnesses, git, servers, storage timers, process locks, Windows paths, the conversation index, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists

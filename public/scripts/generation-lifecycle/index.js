@@ -5,6 +5,10 @@ export const GENERATION_LIFECYCLE_UI_STATE = Object.freeze({
 
 export const GENERATION_LIFECYCLE_ABORT_REASON = 'Clicked stop button';
 
+const HELD_SEND_CHECK_MS = 20;
+// A press must not go out long after it was made.
+const HELD_SEND_LIMIT_MS = 60_000;
+
 const OUTPUT_INTERCEPT_EXCLUDED_TYPES = new Set(['quiet', 'impersonate', 'first_message']);
 
 function normalizeGenerationType(type) {
@@ -128,6 +132,42 @@ export function resolveGenerationOutputBufferState({
         canInterceptMainOutput,
         shouldBuffer: Boolean(canInterceptMainOutput && isStreaming && hasPostMainInterceptors),
     };
+}
+
+/**
+ * Keeps a press on Send that comes when Send shows again but the app has not ended the last swipe or group round.
+ * @param {object} deps Dependencies.
+ * @param {() => boolean} deps.isReplying Whether a reply is being written.
+ * @param {() => string} deps.getDraft Reads what the press would send, as text that can be compared.
+ * @param {() => (() => boolean)} deps.watchChat Starts a watch that tells whether another chat has started to load since.
+ * @returns {{ waitUntil: (isReady: () => boolean) => Promise<boolean>, drop: () => void }} `waitUntil` resolves to whether the
+ *   press may go out: not when an earlier press waits, a new reply starts, the draft or the chat changes, or a minute passes.
+ *   `drop` gives up the press that waits.
+ */
+export function createHeldSend({ isReplying, getDraft, watchChat }) {
+    let heldPress = null;
+
+    async function waitUntil(isReady) {
+        if (heldPress || isReplying()) {
+            return false;
+        }
+
+        const press = { draft: getDraft(), isChatOutdated: watchChat(), deadline: Date.now() + HELD_SEND_LIMIT_MS };
+        heldPress = press;
+        const isValid = () => heldPress === press && !isReplying() && !press.isChatOutdated() && getDraft() === press.draft && Date.now() < press.deadline;
+
+        while (isValid() && !isReady()) {
+            await new Promise(resolve => setTimeout(resolve, HELD_SEND_CHECK_MS));
+        }
+
+        const mayGoOut = isValid();
+        if (heldPress === press) {
+            heldPress = null;
+        }
+        return mayGoOut;
+    }
+
+    return { waitUntil, drop: () => { heldPress = null; } };
 }
 
 /**
