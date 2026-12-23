@@ -1727,9 +1727,9 @@ export async function init() {
     // live backend with the map from a profile's api to its backend, the Update action itself, and kept-value application (`applyValues`).
     let qualifyingProfile = false;
     registerProfileDirtySource({
-        readNext: async profile => {
+        readNext: async (profile, { settleKey = false } = {}) => {
             const next = structuredClone(profile);
-            await updateConnectionProfile(next, waitForKeyChange);
+            await updateConnectionProfile(next, settleKey ? waitForServerKey : waitForKeyChange);
             return next;
         },
         // Update reads in the live mode. The profile's own mode shows its settings that do not depend on the live API while another Backend Type is live.

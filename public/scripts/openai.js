@@ -9412,7 +9412,11 @@ $('#save_custom_endpoint').on('click', async function () {
 
     // Write a secret when a key was typed, or mint a stable empty secret for keyless endpoints
     if (keyInputValue || !preset.secretId) {
+        const selected = selected_custom_endpoint_preset;
+        const selectedSecretId = selected?.secretId;
         await activateCustomEndpointPresetSecret(preset, { forceWrite: true });
+        // SillyBunny: the selected endpoint profile takes a key that the user chooses at its server, and this one is for the saved profile only.
+        if (selected && selected.name !== preset.name) selected.secretId = selectedSecretId;
         // SillyBunny: a failed secret write must not fall back to the old profile binding.
         if (!preset.secretId) {
             return;

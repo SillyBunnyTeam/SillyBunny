@@ -284,6 +284,10 @@ describe('connection manager profile save behaviour', () => {
         await source.readNextInMode(saved, 'cc');
 
         expect(prepare).not.toHaveBeenCalled();
+
+        // A copy that is applied later must hold the key of the address that it holds.
+        await source.readNext(saved, { settleKey: true });
+        expect(prepare).toHaveBeenCalledTimes(1);
     });
 
     test('records nothing when the server key could not be changed', async () => {

@@ -394,6 +394,47 @@ for (const { title, choose } of [
     });
 }
 
+test('Custom: an endpoint profile that is saved under another name with a typed key gives that key to the new one only', async ({ page }) => {
+    const cloud = await startCloud();
+    const home = await startHome();
+    await connect(page, SOURCES.custom, cloud);
+    await page.getByRole('button', { name: 'Custom Endpoint Profiles' }).click();
+    await page.locator('#custom_endpoint_preset_name').fill('Without a key');
+    await page.locator(SOURCES.custom.field).fill(home.url);
+    await saveEndpointProfile(page, home);
+
+    await page.locator('#custom_endpoint_preset_name').fill('With a key');
+    await page.locator('#api_key_custom').fill(HOME_KEY);
+    await saveEndpointProfile(page, home);
+    await expect.poll(() => home.keys()).toEqual(['none', HOME_KEY]);
+
+    home.clear();
+    await page.locator('#custom_endpoint_preset').selectOption('Without a key');
+    await expect.poll(() => home.keys()).toEqual(['none']);
+});
+
+for (const source of [SOURCES.vllm, SOURCES.custom]) {
+    test(`${source.name}: a script that leaves a profile and returns while an address is typed does not send it the old key`, async ({ page }) => {
+        const cloud = await startCloud();
+        const home = await startHome();
+        const other = await startServer(['127.0.0.3', '::1']);
+        const isText = source.backend === 'textgenerationwebui';
+        const profile = (id, url) => ({ id, name: `Profile ${id}`, mode: isText ? 'tc' : 'cc', api: isText ? 'vllm' : 'custom', exclude: [], folderId: null, fav: false, 'api-url': url, model: 'local-model' });
+        await connect(page, source, cloud, {
+            settings: all => { all.extension_settings.connectionManager = { folders: [], selectedProfile: 'a', profiles: [profile('a', cloud.url), profile('b', other.url)] }; },
+        });
+
+        // The field keeps the focus, so nothing says that the address is complete.
+        await page.locator(source.field).fill(home.url);
+        for (const name of ['Profile b', 'Profile a']) {
+            await page.evaluate(async name => (await import('/scripts/slash-commands.js')).executeSlashCommandsWithOptions(`/profile await=true ${name}`), name);
+        }
+
+        await expect(page.locator(source.field)).toHaveValue(home.url);
+        await expect.poll(() => home.keys()).toEqual(['none']);
+    });
+}
+
 test('Custom: a key that is chosen after the one of an endpoint profile was deleted goes to its server', async ({ page }) => {
     const cloud = await startCloud();
     await connect(page, SOURCES.custom, cloud, { keys: [[HOME_KEY, 'Home key'], [CLOUD_KEY, 'Cloud key']] });
