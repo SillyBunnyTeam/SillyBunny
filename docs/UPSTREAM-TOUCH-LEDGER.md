@@ -4617,10 +4617,10 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Custom connections to a server that needs no key. |
 | Divergence reason | SillyBunny stores an empty key for an endpoint profile without one, and a connection profile captures its ID. Upstream takes an empty stored key for a deleted one, so the status check and every request of that profile failed. |
 | Target seam | `none: permanent hook` (two conditions of an upstream function). |
-| Adapter shape | When `readSecret()` gives nothing for the ID of a `legacy-custom` or `reference` binding, `isStored()` looks the ID up in `getSecretState()`. A stored ID then resolves as a connection without a key: no key header, redirects followed. An ID that is not stored fails with upstream's message, and so does an empty key where the connection requires one. |
+| Adapter shape | When `readSecret()` gives nothing for the ID of a `legacy-custom` or `reference` binding, `isStored()` looks the ID up in `getAllSecrets()`. A stored ID then resolves as a connection without a key: no key header, redirects followed. An ID that is not stored fails with upstream's message, and so does an empty key where the connection requires one. |
 | Protecting tests | `tests/unit/server/custom-auth.test.js` (empty, missing and required keys at the status, generation and caption routes, while another key is active); `tests/e2e/connections/connection-profile-empty-key.e2e.js` (create, leave and select such a profile against the real key store). |
 | Validation | 2026-12-23: root and tests lint; server types; full unit suite; `tests/e2e/connections/`; the new spec with Bun and Node.js, and on the old code. |
-| Rollback path | Restore upstream's two conditions, and remove `isStored`, the import and the added tests. Stored keys and profiles stay valid. A connection profile that captured an empty key then fails again. |
+| Rollback path | Restore upstream's two conditions, and remove `isStored`, the import, the two mock entries and the added tests. Stored keys and profiles stay valid. A connection profile that captured an empty key then fails again. |
 | Last reviewed | 2026-12-23, connection profiles of servers without a key |
 | Owner | Built-in extensions and API compatibility integrator. |
 

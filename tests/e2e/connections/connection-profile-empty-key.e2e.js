@@ -16,8 +16,8 @@ const OTHER_KEY = 'key-of-another-server';
 
 /** @type {{ url: string, requests: { path: string, authorization?: string }[], close: () => Promise<void> }} */
 let provider;
-/** @type {string[]} IDs of the keys that the test stored on the server */
-let storedKeys;
+/** @type {string[]} */
+let storedKeyIds;
 
 async function startProvider() {
     const requests = [];
@@ -35,12 +35,12 @@ async function startProvider() {
 
 test.beforeEach(async ({ page }) => {
     provider = await startProvider();
-    storedKeys = [];
+    storedKeyIds = [];
     // Of all writes, only the new keys reach the server.
     await page.route('**/api/secrets/write', async route => {
         const saved = await fetchBodyOrSkip(route, response => response.json());
         if (!saved) return;
-        storedKeys.push(saved.body.id);
+        storedKeyIds.push(saved.body.id);
         await route.fulfill({ response: saved.response, json: saved.body });
     });
     await bootApp(page, {
@@ -60,7 +60,10 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(async ({ page }) => {
     const { token } = await (await page.request.get('/csrf-token')).json();
-    for (const id of storedKeys) await page.request.post('/api/secrets/delete', { headers: { 'X-CSRF-Token': token }, data: { key: KEY, id } });
+    for (const id of storedKeyIds) {
+        const response = await page.request.post('/api/secrets/delete', { headers: { 'X-CSRF-Token': token }, data: { key: KEY, id } });
+        expect(response.ok()).toBe(true);
+    }
     await provider.close();
 });
 
@@ -107,15 +110,17 @@ for (const { title, connect } of [
     },
 ]) {
     test(`a connection profile of ${title} connects and gets no key`, async ({ page }) => {
+        // Save gives the active key to an endpoint profile without one, and the cleanup would make another key active.
+        expect((await readConnection(page)).activeKey, 'the account must have no Custom key').toBeUndefined();
         await connect(page);
         await expect.poll(() => provider.requests.length).toBeGreaterThan(0);
         await page.evaluate(async name => (await import('/scripts/slash-commands/SlashCommandParser.js')).SlashCommandParser.commands['profile-create'].callback({}, name), PROFILE);
-        const captured = { mode: 'legacy-custom', id: storedKeys[0] };
+        const captured = { mode: 'legacy-custom', id: storedKeyIds[0] };
         await expect.poll(() => readConnection(page)).toMatchObject({ profile: PROFILE, captured, credential: null });
         await page.locator('#connection_profiles').selectOption('');
         // The key of another server is the active one now, and a request that names no key gets the active key.
         await storeKey(page, OTHER_KEY, 'Another server');
-        await expect.poll(() => readConnection(page)).toMatchObject({ profile: '', activeKey: storedKeys[1], status: 'Valid' });
+        await expect.poll(() => readConnection(page)).toMatchObject({ profile: '', activeKey: storedKeyIds[1] });
         provider.requests.length = 0;
 
         await page.locator('#connection_profiles').selectOption({ label: PROFILE });

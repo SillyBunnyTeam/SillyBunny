@@ -1,5 +1,5 @@
 import yaml from 'yaml';
-import { readSecret, SECRET_KEYS, SecretManager } from './endpoints/secrets.js'; // SillyBunny: SecretManager tells an empty stored key from a missing one.
+import { readSecret, SECRET_KEYS, SecretManager } from './endpoints/secrets.js'; // SillyBunny: SecretManager shows whether a key is stored.
 // A dependency-free module shared with the client, so both sides validate the same shapes.
 import { CUSTOM_CREDENTIAL_KEYS, captureCustomFields, normalizeCustomEndpoint, validateCustomSnapshot } from '../public/scripts/custom-connection.js';
 
@@ -47,8 +47,8 @@ export function resolveCustomAuth(directories, body, endpoint = body.custom_url)
         const legacy = credential.mode === 'legacy-custom';
         validateParameters(body, !legacy, auth);
         let key = '';
-        // SillyBunny: a server that needs no key can have an empty stored key, which readSecret() does not tell from a missing one.
-        const isStored = name => new SecretManager(directories).getSecretState()[name]?.some(secret => secret.id === credential.id);
+        // SillyBunny: a server that needs no key can have an empty stored key, so an empty value alone does not show that the key was deleted.
+        const isStored = name => new SecretManager(directories).getAllSecrets()[name]?.some(secret => secret.id === credential.id);
         if (credential.mode === 'unbound' || auth.mode !== 'none' && auth.required && credential.mode === 'none') throw new CustomAuthError('Choose a stored key before making this request.');
         if (credential.mode === 'reference') {
             if (!CUSTOM_CREDENTIAL_KEYS.includes(credential.key) || credential.endpoint !== root) throw new CustomAuthError('The key is not approved for this exact API root. Select it again.');

@@ -125,7 +125,7 @@ describe('exact per-account Custom credentials', () => {
         const send = (credential, required = false) => post(route, { api: 'custom', chat_completion_source: 'custom', custom_url: endpoint, server_url: endpoint, custom_auth: { version: 1, auth: { mode: 'bearer', required }, credential }, messages: [{ role: 'user', content: 'Hello' }], model: 'model' });
         const bindings = {
             captured: id => ({ mode: 'legacy-custom', id }),
-            chosen: id => ({ mode: 'reference', key: SECRET_KEYS.CUSTOM, id, endpoint }),
+            chosen: (id, key = SECRET_KEYS.CUSTOM) => ({ mode: 'reference', key, id, endpoint }),
         };
         let emptyId;
         beforeEach(() => { emptyId = manager.writeSecret(SECRET_KEYS.CUSTOM, '', 'Empty', { activate: false }); });
@@ -141,6 +141,11 @@ describe('exact per-account Custom credentials', () => {
             const response = await send(bindings[binding]('deleted'));
             expect(response.status).toBe(400);
             expect((await response.json()).error).toEqual({ code: 'CUSTOM_AUTH', message: expect.stringContaining('no longer exists') });
+            expect(upstream).not.toHaveBeenCalled();
+        });
+        test('does not stand in for a key of another provider', async () => {
+            const response = await send(bindings.chosen(emptyId, SECRET_KEYS.OPENAI));
+            expect(response.status).toBe(400);
             expect(upstream).not.toHaveBeenCalled();
         });
         test('is refused where the connection requires a key', async () => {

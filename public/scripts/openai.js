@@ -10015,7 +10015,7 @@ export async function connectChatCompletion() {
 function currentCustomSecretId() {
     // SillyBunny: the selected endpoint can bind a different secret than the active vault entry.
     const id = selected_custom_endpoint_preset?.secretId || (secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
-    // SillyBunny: a captured connection without a key has the ID null, so that it still works after its empty key is deleted.
+    // SillyBunny: the No key entry is captured as the ID null, so that a profile still works after that entry is deleted.
     return isNoKeyEntry(secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.id === id)) ? null : id;
 }
 
