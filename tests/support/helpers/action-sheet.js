@@ -8,3 +8,6 @@
  * exit. `:visible` does not, because the exit keeps the sheet displayed.
  */
 export const OPEN_ACTION_SHEET = '.sb-action-sheet:not([hidden])';
+
+/** The menu of `openActionMenu` that is open now, as a popover or as a phone sheet. A leaving popover is `hidden` at once too. */
+export const OPEN_ACTION_MENU = ':is(.sb-action-popover, .sb-action-sheet):not([hidden])';

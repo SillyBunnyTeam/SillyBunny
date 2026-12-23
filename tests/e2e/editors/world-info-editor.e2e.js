@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { OPEN_ACTION_MENU } from '../../support/helpers/action-sheet.js';
 import { acceptPopup } from '../../support/helpers/popup.js';
 import { gunzipSync } from 'node:zlib';
 import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, reviewScreenshot } from '../../support/helpers/button-state-review.js';
@@ -115,13 +116,13 @@ async function openSortMenu(editor) {
     if (await sort.isVisible()) await sort.click();
     else {
         await editor.locator('.sb-wi-book-actions').click();
-        await editor.page().getByRole('menuitem', { name: 'Sort', exact: true }).click();
+        await editor.page().locator(OPEN_ACTION_MENU).getByRole('menuitem', { name: 'Sort', exact: true }).click();
     }
 }
 
 async function selectSortOrFilter(page, editor, label) {
     await openSortMenu(editor);
-    await page.locator('.sb-action-menu').last().getByRole('menuitemradio', { name: label, exact: true }).click();
+    await page.locator(OPEN_ACTION_MENU).getByRole('menuitemradio', { name: label, exact: true }).click();
 }
 
 for (const width of [1440, 390]) {
@@ -527,7 +528,7 @@ for (const width of [1440, 390]) {
                 expect(Math.abs(button.y + button.height / 2 - (entry.y + entry.height / 2))).toBeLessThanOrEqual(1);
             } else {
                 await editor.locator('.sb-wi-book-actions').click();
-                await expect(page.getByRole('menuitem', { name: 'Sort', exact: true })).toBeVisible();
+                await expect(page.locator(OPEN_ACTION_MENU).getByRole('menuitem', { name: 'Sort', exact: true })).toBeVisible();
                 await page.keyboard.press('Escape');
             }
 

@@ -4,7 +4,7 @@
 
 ## A locator that matches an element that is leaving
 
-- **Rule:** Match the open element only: `dialog.popup[open]:not([closing])`, `OPEN_ACTION_SHEET` (`tests/support/helpers/action-sheet.js`), `openPicker()` (`tests/support/helpers/open-picker.js`) or `.sb-action-popover:not([hidden])`. Or wait for the old element to go. Do not use `:visible` for a leaving sheet.
+- **Rule:** Match the open element only: `dialog.popup[open]:not([closing])`, `OPEN_ACTION_MENU` or `OPEN_ACTION_SHEET` (`tests/support/helpers/action-sheet.js`), `openPicker()` (`tests/support/helpers/open-picker.js`) or `.sb-action-popover:not([hidden])`. Or wait for the old element to go. Do not use `:visible` for a leaving sheet.
 - **Why:** With motion on, a closing popup, sheet or popover stays in the DOM until its exit ends, so a bare locator matches two elements and strict mode fails. Role matching does not skip inert nodes.
 - **Guard:** none: the specs and `tests/support/helpers/action-sheet.js` apply it.
 

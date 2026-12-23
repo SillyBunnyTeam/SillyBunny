@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { OPEN_ACTION_SHEET } from '../../support/helpers/action-sheet.js';
+import { OPEN_ACTION_MENU, OPEN_ACTION_SHEET } from '../../support/helpers/action-sheet.js';
 import { expectSharedDialogEntryStyles } from '../../support/helpers/dialog-entry-parity.js';
 import { visiblePageClose } from '../../support/helpers/dialog-pages.js';
 import { declareSearchDismissTests } from '../../support/helpers/list-search-dismiss.js';
@@ -143,7 +143,7 @@ inEngines(() => {
         if (await sort.isVisible()) await sort.click();
         else {
             await manager(page).locator('.sb-dialog__menu').click();
-            await page.getByRole('menuitem', { name: 'Sort', exact: true }).click();
+            await page.locator(OPEN_ACTION_MENU).getByRole('menuitem', { name: 'Sort', exact: true }).click();
         }
         return page.locator('#sb-action-menu:visible').last();
     }
@@ -542,7 +542,7 @@ inEngines(() => {
                         input: field.locator('.sb-dialog__search-input'),
                         sort: manager(page).locator('.sb-tag-manager__sort:visible, .sb-tag-manager__sort[hidden] + .sb-dialog__menu'),
                         openSort: () => sortMenu(page),
-                        chooseSort: () => page.getByRole('menuitemradio', { name: 'Alphabetical (A-Z)', exact: true }).click(),
+                        chooseSort: () => page.locator(OPEN_ACTION_MENU).getByRole('menuitemradio', { name: 'Alphabetical (A-Z)', exact: true }).click(),
                         outside: manager(page).locator('.sb-dialog__titles'),
                         focusable: manager(page).locator('.sb-dialog__menu'),
                     };

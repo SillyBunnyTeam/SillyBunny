@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
+import { OPEN_ACTION_MENU } from '../../support/helpers/action-sheet.js';
 import { declareSearchDismissTests } from '../../support/helpers/list-search-dismiss.js';
 import { reviewScreenshot } from '../../support/helpers/button-state-review.js';
 import { selectionCheckAppearance } from '../../support/helpers/selection-check-appearance.js';
 import { selectTheme } from '../../support/helpers/page-contrast.js';
 import { expectRowMenuStartsSelection } from '../../support/helpers/row-menu-select.js';
 import { parseComputedColor, readBodyColor, readSelectionCheckOutline, SELECTION_TONES } from '../../support/helpers/selection-forms.js';
+import { settledRead } from '../../support/helpers/settled-read.js';
 import { TOAST_CONTAINERS } from '../../support/helpers/toasts.js';
 import { bootApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
@@ -379,7 +381,7 @@ inEngines(() => {
             return;
         }
         await list(page).locator('[data-action-id="more"]').click();
-        await page.getByRole('menuitem', { name: action === 'sort' ? 'View Options' : 'Search', exact: true }).click();
+        await page.locator(OPEN_ACTION_MENU).getByRole('menuitem', { name: action === 'sort' ? 'View Options' : 'Search', exact: true }).click();
     }
 
     async function chooseSortItem(page, label) {
@@ -389,7 +391,7 @@ inEngines(() => {
             return;
         }
         await openHeaderMenu(page, 'sort');
-        await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+        await page.locator(OPEN_ACTION_MENU).getByRole('menuitemradio', { name: label, exact: true }).click();
     }
 
     async function setSearch(page, query) {
@@ -735,7 +737,7 @@ inEngines(() => {
                     input: page.locator('#character_search_bar'),
                     sort: list(page).locator('.sb-character-list__sort:visible, .sb-split-button[hidden] + [data-action-id="more"]'),
                     openSort: () => openHeaderMenu(page, 'sort'),
-                    chooseSort: () => page.getByRole('menuitemradio', { name: 'Z-A', exact: true }).click(),
+                    chooseSort: () => page.locator(OPEN_ACTION_MENU).getByRole('menuitemradio', { name: 'Z-A', exact: true }).click(),
                     outside: list(page).locator('.sb-character-list__header'),
                     focusable: list(page).locator('[data-action-id="more"]'),
                 };
@@ -847,7 +849,7 @@ inEngines(() => {
         for (const key of ['Enter', 'Space', 'ArrowDown']) {
             await arrow.press(key);
             await expect(arrow).toHaveAttribute('aria-expanded', 'true');
-            await expect(page.getByRole('menuitemradio', { name: 'Z-A', exact: true })).toBeVisible();
+            await expect(page.locator(OPEN_ACTION_MENU).getByRole('menuitemradio', { name: 'Z-A', exact: true })).toBeVisible();
             await page.keyboard.press('Escape');
             await expect(arrow).toHaveAttribute('aria-expanded', 'false');
             await expect(arrow).toBeFocused();
@@ -861,8 +863,10 @@ inEngines(() => {
         const folded = await header.locator('#rm_buttons_container').evaluate(slot => slot.hidden);
         await expect(archive).toBeVisible({ visible: !folded });
         await header.locator('[data-action-id="more"]').click();
-        await expect(page.getByRole('menuitem', { name: 'Chat Archive', exact: true })).toHaveCount(Number(folded));
-        await expect(page.getByRole('menuitem', { name: 'View Options', exact: true })).toHaveCount(0);
+        const menu = page.locator(OPEN_ACTION_MENU);
+        await expect(menu).toBeVisible();
+        await expect(menu.getByRole('menuitem', { name: 'Chat Archive', exact: true })).toHaveCount(Number(folded));
+        await expect(menu.getByRole('menuitem', { name: 'View Options', exact: true })).toHaveCount(0);
         await page.keyboard.press('Escape');
     }
 
@@ -875,7 +879,8 @@ inEngines(() => {
                 const headerSnapshot = () => header.evaluate(element => [...element.querySelectorAll(':scope > button, :scope > span.sb-split-button, :scope > #rm_buttons_container')]
                     .filter(control => !control.hidden && control.getClientRects().length)
                     .map(control => control.id || control.dataset.actionId || control.firstElementChild?.dataset.actionId || control.className));
-                await expect.poll(headerSnapshot).toEqual(await headerSnapshot());
+                // The header folds buttons after its first layout, so a first read can still list one that folds.
+                await settledRead(page, headerSnapshot);
                 const targetSize = await header.evaluate(element => matchMedia('(pointer: coarse)').matches ? 44 : 32);
                 const visibleButtons = header.locator('button:visible');
                 for (const target of await visibleButtons.all()) {
@@ -913,7 +918,7 @@ inEngines(() => {
                 await expect(header.locator('.sb-character-list__sort')).toBeVisible();
                 await expectArchiveAction(page);
                 await openHeaderMenu(page, 'sort');
-                await expect(page.getByRole('menuitemradio', { name: 'Z-A', exact: true })).toBeVisible();
+                await expect(page.locator(OPEN_ACTION_MENU).getByRole('menuitemradio', { name: 'Z-A', exact: true })).toBeVisible();
                 await expect(list(page).locator('.sb-character-list__search')).toBeHidden();
             });
         });
