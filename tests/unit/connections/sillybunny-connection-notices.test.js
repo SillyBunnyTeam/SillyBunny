@@ -195,17 +195,19 @@ describe('watchServerKeys', () => {
         secretState.api_key_vllm = [{}];
         expect(deferStatusCheck()).toBe(true);
         await settle();
-        expect(serverKeys.settleServerKey).toHaveBeenCalledTimes(1);
+        expect(serverKeys.settleServerKey).toHaveBeenCalled();
         expect(serverKeys.startStatusCheck).toHaveBeenCalledTimes(1);
 
         // From now on the answer is there at once.
+        serverKeys.settleServerKey.mockClear();
         expect(deferStatusCheck()).toBe(false);
-        expect(serverKeys.settleServerKey).toHaveBeenCalledTimes(2);
+        expect(serverKeys.settleServerKey).toHaveBeenCalledTimes(1);
         await expect(replaceDeletedKey('api_key_vllm')).resolves.toBe('deleted');
     });
 
     test('ends the loading state without a check when the key of the server could not be changed', async () => {
         const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+        window.toastr = { error: jest.fn() };
         serverKeys.settleServerKey.mockReturnValueOnce(Promise.reject(new Error('no answer')));
         serverKeys.startStatusCheck.mockClear();
 
@@ -214,6 +216,8 @@ describe('watchServerKeys', () => {
 
         expect(resultCheckStatus).toHaveBeenCalledTimes(1);
         expect(serverKeys.startStatusCheck).not.toHaveBeenCalled();
+        expect(window.toastr.error.mock.calls).toEqual([['Could not save the connection key.']]);
+        delete window.toastr;
         errors.mockRestore();
     });
 

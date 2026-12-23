@@ -177,9 +177,12 @@ export function watchServerKeys() {
     guardConnection({
         prepare() {
             const key = resolveSecretKey();
-            if (serverKeys) return serverKeys.settleServerKey();
-            if (!isServerKey(key) || !secret_state[key]) return null;
-            return loadServerKeys().then(loaded => loaded ? loaded.settleServerKey() ?? true : false);
+            if (!serverKeys && (!isServerKey(key) || !secret_state[key])) return null;
+            const change = serverKeys ? serverKeys.settleServerKey() : loadServerKeys().then(loaded => loaded ? loaded.settleServerKey() ?? true : false);
+            return change?.catch(error => {
+                toastr.error(t`Could not save the connection key.`);
+                throw error;
+            }) ?? null;
         },
         cancelRunning: () => cancelStatusCheck('Canceled because the server gets another key'),
         finish(ready) {

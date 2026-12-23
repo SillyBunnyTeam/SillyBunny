@@ -324,7 +324,6 @@ describe('a guarded connection', () => {
         await end();
         expect(guard.finish.mock.calls).toEqual([[true]]);
         expect(reflection.defer()).toBe(false);
-        expect(guard.prepare).toHaveBeenCalledTimes(2);
     });
 
     test('is not checked when it did not become ready', async () => {
@@ -335,8 +334,10 @@ describe('a guarded connection', () => {
         await end('resolve', false);
         guard.needed = true;
         reflection.defer();
+        const ready = reflection.prepare();
         await end('reject', new Error('no answer'));
 
+        await expect(ready).resolves.toBe(false);
         expect(guard.finish.mock.calls).toEqual([[false], [false]]);
         expect(errors).toHaveBeenCalledTimes(1);
         expect(reflection.defer()).toBe(false);
@@ -349,7 +350,7 @@ describe('a guarded connection', () => {
         const ready = reflection.prepare();
         expect(guard.cancelRunning).not.toHaveBeenCalled();
         await end();
-        await ready;
+        await expect(ready).resolves.toBe(true);
         expect(guard.finish).not.toHaveBeenCalled();
 
         guard.needed = true;
@@ -360,17 +361,22 @@ describe('a guarded connection', () => {
         expect(guard.finish.mock.calls).toEqual([[true]]);
     });
 
-    test('is made ready again when it changed meanwhile', async () => {
+    test('is made ready again when it changed meanwhile, and a request waits for the last change', async () => {
         const { reflection, guard, end } = createGuarded();
+        const waited = jest.fn();
 
         const first = reflection.prepare();
+        first.then(waited);
         guard.needed = true;
         expect(reflection.prepare()).toBe(first);
         expect(guard.prepare).toHaveBeenCalledTimes(1);
 
         await end();
         expect(guard.prepare).toHaveBeenCalledTimes(2);
-        expect(reflection.defer()).toBe(true);
+        expect(waited).not.toHaveBeenCalled();
+        await end();
+        expect(waited).toHaveBeenCalledWith(true);
+        expect(reflection.prepare()).toBeNull();
     });
 
     test('is left to the owner of an open hold', () => {

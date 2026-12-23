@@ -3627,6 +3627,9 @@ export function applyOpenAITokenLimit(payload, settings, limit) {
  */
 // SillyBunny: Auxiliary requests can opt out of chat-scoped caching.
 export async function createGenerationParameters(settings, model, type, messages, { jsonSchema = null, cacheScope = null } = {}) {
+    // SillyBunny: the server adds the active key to a request, so the request waits for the end of a change of that key.
+    const connection = settings === oai_settings ? prepareConnection() : null;
+    if (connection && !await connection) throw new Error('The server of the connection did not get its own key.');
     if (settings === oai_settings && customConnectionTransition) throw new Error('A connection profile is still being applied.');
     // The provider this request belongs to, fixed now: by the time the request is ready, another one may be selected.
     const customProviderId = settings.chat_completion_source === chat_completion_sources.CUSTOM

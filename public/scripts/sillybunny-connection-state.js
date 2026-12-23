@@ -48,7 +48,7 @@ export function createConnectionReflection(getRoot = () => document.documentElem
     const idleWaiters = new Set();
     /** @type {ConnectionGuard | null} */
     let guard = null;
-    /** @type {Promise<void> | null} */
+    /** @type {Promise<boolean> | null} */
     let preparing = null;
 
     function notifyIdleWaiters() {
@@ -133,8 +133,9 @@ export function createConnectionReflection(getRoot = () => document.documentElem
         },
         /**
          * Lets the guard make the connection ready, and holds the status checks meanwhile. Each check asks for it. Call it when the server
-         * changed and no check follows. Nothing runs during another hold, because its owner sets the server and the key together.
-         * @returns {Promise<void> | null} Null when the connection is ready
+         * changed and no check follows, and before a request that is no check. Nothing runs during another hold, because its owner sets the
+         * server and the key together.
+         * @returns {Promise<boolean> | null} Null when the connection is ready. Else whether it became ready.
          */
         prepare() {
             const task = holds.size === 0 ? guard?.prepare() : null;
@@ -152,10 +153,9 @@ export function createConnectionReflection(getRoot = () => document.documentElem
                 preparing = null;
                 if (release()) {
                     guard.finish(ready);
-                } else if (ready) {
-                    // The server can have changed again during the hold.
-                    reflection.prepare();
                 }
+                // The server can have changed again during the hold.
+                return ready && (reflection.prepare() ?? true);
             });
             return preparing;
         },
