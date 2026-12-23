@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { MODULE_RELOAD_TIMEOUT_MS } from '../../support/util/module-reload-timeout.js';
+
+jest.setTimeout(MODULE_RELOAD_TIMEOUT_MS);
+
 const tempDirs = [];
 
 async function importSecrets() {

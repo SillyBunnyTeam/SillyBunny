@@ -184,6 +184,15 @@ describe('watchServerKeys', () => {
         watchServerKeys();
     });
 
+    beforeEach(() => {
+        resolveSecretKey.mockReturnValue('api_key_vllm');
+        delete secretState.api_key_vllm;
+        loadServerKeys.mockClear();
+        serverKeys.settleServerKey.mockClear().mockReturnValue(null);
+        serverKeys.startStatusCheck.mockClear();
+        resultCheckStatus.mockClear();
+    });
+
     test('loads its code with the first server that the user sets and that has a stored key, and not before', async () => {
         resolveSecretKey.mockReturnValue('api_key_openai');
         secretState.api_key_openai = [{}];
@@ -209,6 +218,7 @@ describe('watchServerKeys', () => {
     test('ends the loading state without a check when the key of the server could not be changed', async () => {
         const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
         window.toastr = { error: jest.fn() };
+        secretState.api_key_vllm = [{}];
         serverKeys.settleServerKey.mockReturnValueOnce(Promise.reject(new Error('no answer')));
         serverKeys.startStatusCheck.mockClear();
 
@@ -222,8 +232,12 @@ describe('watchServerKeys', () => {
         errors.mockRestore();
     });
 
-    test('looks at an address when the user leaves its field or code sets it, and not at each key press', () => {
+    test('looks at an address when the user leaves its field or code sets it, and not at each key press', async () => {
         document.body.innerHTML = '<input id="vllm_api_url_text" data-server-history="vllm"><input id="custom_api_url_text"><input id="other">';
+        secretState.api_key_vllm = [{}];
+        // Load the module first, so that every check runs the mocked settleServerKey at once.
+        deferStatusCheck();
+        await settle();
         const field = document.getElementById('vllm_api_url_text');
         serverKeys.settleServerKey.mockClear();
 

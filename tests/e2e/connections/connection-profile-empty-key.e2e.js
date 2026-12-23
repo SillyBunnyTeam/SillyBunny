@@ -117,13 +117,15 @@ for (const { title, connect } of [
         await page.evaluate(async name => (await import('/scripts/slash-commands/SlashCommandParser.js')).SlashCommandParser.commands['profile-create'].callback({}, name), PROFILE);
         const captured = { mode: 'legacy-custom', id: storedKeyIds[0] };
         await expect.poll(() => readConnection(page)).toMatchObject({ profile: PROFILE, captured, credential: null });
-        await page.locator('#connection_profiles').selectOption('');
+        await page.locator('.sb-connections-profile .ds-profile-row .ds-select-row__trigger').click();
+        await page.locator('.sb-picker:visible, .sb-picker-sheet:visible').last().getByRole('option', { name: 'None', exact: true }).click();
         // The key of another server is the active one now, and a request that names no key gets the active key.
         await storeKey(page, OTHER_KEY, 'Another server');
         await expect.poll(() => readConnection(page)).toMatchObject({ profile: '', activeKey: storedKeyIds[1] });
         provider.requests.length = 0;
 
-        await page.locator('#connection_profiles').selectOption({ label: PROFILE });
+        await page.locator('.sb-connections-profile .ds-profile-row .ds-select-row__trigger').click();
+        await page.locator('.sb-picker:visible, .sb-picker-sheet:visible').last().getByRole('option', { name: PROFILE, exact: true }).click();
         await expect.poll(() => readConnection(page), { timeout: 15_000 }).toMatchObject({ profile: PROFILE, credential: captured, status: 'Valid', error: '' });
         const reply = await page.evaluate(() => window.SillyTavern.getContext().generateRaw({ prompt: 'Hello', systemPrompt: '' }));
 
