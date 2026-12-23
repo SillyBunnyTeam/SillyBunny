@@ -2262,11 +2262,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | OOC disclosure blocks in chat messages. |
 | Divergence reason | The upstream OOC block styling used a permanent accent frame, wash and divider. SillyBunny keeps the disclosure as a neutral expander row so it follows the reasoning block pattern. |
 | Target seam | `public/css/sillybunny-theme/150-bubbles-and-reasoning.css`. |
-| Adapter shape | The existing `.ooc_block` markup keeps its native disclosure behavior; the SillyBunny theme owns its frame, row and content spacing. |
-| Protecting tests | `tests/unit/chat/ooc-blocks.test.js`. |
-| Validation | Root lint, tests lint, frontend budgets, stylesheet stamping and the related e2e suite. |
+| Adapter shape | The existing `.ooc_block` markup keeps its native disclosure behavior; the SillyBunny theme owns its frame, row and content spacing. The rules name `.custom-ooc_block` and `.custom-ooc_content`, because the message sanitiser prefixes the classes. |
+| Protecting tests | `tests/unit/chat/ooc-blocks.test.js`; `tests/e2e/chat/ooc-block-style.e2e.js` (the style of a formatted message). |
+| Validation | Root lint, tests lint, frontend budgets, stylesheet stamping and the related e2e suite. 2026-12-23: the style spec fails with the unprefixed names. |
 | Rollback path | Restore the OOC rules in `public/style.css` and remove their SillyBunny theme rules. |
-| Last reviewed | 2026-12-21. |
+| Last reviewed | 2026-12-23. |
 | Owner | UI shell integrator. |
 
 ### `public/style.css`, `public/css/toggle-dependent.css` and `public/scripts/popup.js` - rules of removed markup, and a popup without an exit animation

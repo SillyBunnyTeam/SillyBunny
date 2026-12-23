@@ -180,13 +180,14 @@ body.bubblechat .mes[is_user='true'] .mes_block {
     font-size: calc(var(--mainFontSize) * 0.74);
 }
 
-#chat .mes_text .ooc_block {
+/* `renderOocBlock()` writes `ooc_block`. The message sanitiser then puts `custom-` before every class of a message. */
+#chat .mes_text .custom-ooc_block {
     color: var(--SmartThemeBodyColor);
     margin: 0.5em 0;
     overflow: hidden;
 }
 
-#chat .mes_text .ooc_block summary {
+#chat .mes_text .custom-ooc_block summary {
     box-sizing: border-box;
     cursor: pointer;
     font-weight: 700;
@@ -197,16 +198,16 @@ body.bubblechat .mes[is_user='true'] .mes_block {
     user-select: none;
 }
 
-#chat .mes_text .ooc_block summary:focus-visible {
+#chat .mes_text .custom-ooc_block summary:focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);
 }
 
-#chat .mes_text .ooc_block summary::marker {
+#chat .mes_text .custom-ooc_block summary::marker {
     color: var(--SmartThemeBodyColor);
 }
 
-#chat .mes_text .ooc_block .ooc_content {
+#chat .mes_text .custom-ooc_block .custom-ooc_content {
     padding: 0 12px 9px;
     white-space: normal;
 }
