@@ -9,5 +9,8 @@
  */
 export const OPEN_ACTION_SHEET = '.sb-action-sheet:not([hidden])';
 
-/** The menu of `openActionMenu` that is open now, as a popover or as a phone sheet. A leaving popover is `hidden` at once too. */
+/**
+ * The popover or phone sheet that is open now, whether it shows an action menu, a picker or a custom popover.
+ * Closing sets `hidden` on the surface at once, so `:not([hidden])` excludes a surface that is leaving.
+ */
 export const OPEN_ACTION_MENU = ':is(.sb-action-popover, .sb-action-sheet):not([hidden])';
