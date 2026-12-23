@@ -297,6 +297,7 @@ export async function importConnectionManagerModule(options = {}) {
         maybeApplyModelSamplingProfile: jest.fn(),
         oai_settings: state.oai_settings,
         get selected_custom_endpoint_preset() { return state.selected_custom_endpoint_preset; },
+        getEndpointSecretId: jest.fn(() => state.selected_custom_endpoint_preset.secretId),
         syncCustomEndpointPresetSelectionBySecretId: jest.fn(),
         restoreCustomConnection: jest.fn(),
         refreshCustomConnection: jest.fn(),

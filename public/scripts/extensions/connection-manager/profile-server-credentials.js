@@ -1,6 +1,6 @@
 import { event_types, eventSource } from '../../events.js';
 import { t } from '../../i18n.js';
-import { custom_endpoint_presets, oai_settings, restoreCustomEndpointPresetSelection, selected_custom_endpoint_preset } from '../../openai.js';
+import { custom_endpoint_presets, getEndpointSecretId, oai_settings, restoreCustomEndpointPresetSelection, selected_custom_endpoint_preset } from '../../openai.js';
 import { findCustomEndpointPresetByName, isSameServer, resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js';
 import { clearTypedSecret, readSecretState, secret_state } from '../../secrets.js';
 import { activateNoKey, confirmServerKey, hasStoredKey, isManaged, readServers } from '../../sillybunny-server-keys.js';
@@ -136,7 +136,7 @@ export function followProfileCredentials() {
      */
     function replaceKey(profile, live) {
         if (profile.exclude?.includes('secret-id')) return null;
-        if (live.source === 'custom' && namesEndpoint && selected_custom_endpoint_preset?.secretId) return null;
+        if (live.source === 'custom' && namesEndpoint && getEndpointSecretId()) return null;
         const isActive = () => secret_state[live.key]?.some(entry => entry.active && entry.id === keyId);
         if (keyId) {
             return isActive() ? null : readSecretState().then(() => {
@@ -276,7 +276,9 @@ export function getRequestConnection(profile, api, { url, preset = null } = {}) 
     const { profile: own } = isCustom ? resolveNamedCustomEndpointProfile(profile, custom_endpoint_presets) : { profile };
     const presetUrl = oai_settings.bind_preset_to_connection ? preset?.[`${server.source}_url`] : '';
     const requestUrl = url || own['api-url'] || presetUrl || server.url;
-    const ownKey = own['secret-id'] || endpoint?.secretId;
+    // An address that replaces the one of the endpoint profile does not get its key.
+    const endpointKey = endpoint && isSameServer(endpoint.url, requestUrl) ? endpoint.secretId : '';
+    const ownKey = own['secret-id'] || endpointKey;
     const stored = secret_state[server.key];
     const keepsActiveKey = own.exclude?.includes('secret-id') || belongsTo(connections, server.key, requestUrl) || !hasStoredKey(server.key);
     const secretId = ownKey || (keepsActiveKey ? stored?.find(entry => entry.active)?.id : UNKNOWN_KEY_ID);

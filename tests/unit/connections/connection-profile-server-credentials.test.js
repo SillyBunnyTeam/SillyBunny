@@ -7,12 +7,13 @@ const KOBOLDCPP = 'api_key_koboldcpp';
 const VLLM = 'api_key_vllm';
 const URL_A = 'http://host-a:5000/v1';
 const URL_B = 'http://host-b:5000/v1';
+const URL_C = 'http://host-c:5000/v1';
 
 const app = { mainApi: 'textgenerationwebui' };
 const oaiSettings = {};
 const textgenSettings = {};
 const secretState = {};
-const endpointProfiles = [{ name: 'None', secretId: '' }, { name: 'Endpoint A', secretId: 'ka' }, { name: 'Endpoint B', secretId: 'kb' }];
+const endpointProfiles = [{ name: 'None', url: '', secretId: '' }, { name: 'Endpoint A', url: URL_A, secretId: 'ka' }, { name: 'Endpoint B', url: URL_B, secretId: 'kb' }];
 // A module mock copies its exports once, so the selection keeps its object and takes the fields of another endpoint profile.
 const selectedEndpoint = {};
 const listeners = new Map();
@@ -33,7 +34,7 @@ await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     custom_endpoint_presets: endpointProfiles,
-    getEndpointSecretId: () => '',
+    getEndpointSecretId: () => selectedEndpoint.url === oaiSettings.custom_url ? selectedEndpoint.secretId : '',
     isCustomConnectionTransition: () => false,
     oai_settings: oaiSettings,
     restoreCustomEndpointPresetSelection: preset => selectEndpoint(preset.name),
@@ -265,6 +266,18 @@ describe('the key of a profile that brings another server', () => {
         selectEndpoint('Endpoint B');
         named.noteResult('custom-endpoint-profile', 'Endpoint B');
         expect(named.dropKey(profile)).toBeNull();
+
+        // The profile was saved after another address was typed over the one of its endpoint profile.
+        selectEndpoint('None');
+        activate(CUSTOM, 'ka');
+        useChat('custom', { custom_url: URL_A });
+        const typedOver = followProfileCredentials();
+        selectEndpoint('Endpoint B');
+        activate(CUSTOM, 'kb');
+        typedOver.noteResult('custom-endpoint-profile', 'Endpoint B');
+        oaiSettings.custom_url = URL_C;
+        await typedOver.dropKey(profile);
+        expect(activeId(CUSTOM)).toBe('empty');
     });
 
     test('is left to a managed Custom connection, which names its key in each request', () => {
@@ -490,7 +503,7 @@ describe('a request that uses a profile without a switch to it', () => {
 
     test('goes with the key, the model and the headers of the endpoint profile to its server when the profile names it and records no URL', () => {
         useChat('custom', { custom_url: URL_A, custom_include_headers: 'X-Token: a' });
-        Object.assign(endpointProfiles[2], { url: URL_B, model: 'model-b', custom_include_headers: 'X-Token: b' });
+        Object.assign(endpointProfiles[2], { model: 'model-b', custom_include_headers: 'X-Token: b' });
         const profile = { id: 'named', name: 'Named', 'custom-endpoint-profile': 'Endpoint B', 'secret-id': 'ka' };
 
         expect(getRequestConnection(profile, CUSTOM_API)).toEqual({ url: URL_B, secretId: 'kb', model: 'model-b', parameters: { custom_include_body: '', custom_exclude_body: '' } });
@@ -499,7 +512,14 @@ describe('a request that uses a profile without a switch to it', () => {
         getRequestConnection(profile, CUSTOM_API);
         getRequestConnection(profile, CUSTOM_API);
         expect(noticeText()).toEqual([`Named: ${NOTICE}`]);
-        for (const field of ['url', 'model', 'custom_include_headers']) delete endpointProfiles[2][field];
+        for (const field of ['model', 'custom_include_headers']) delete endpointProfiles[2][field];
+    });
+
+    test('gets no key of the endpoint profile that it names when it records another address', () => {
+        useChat('custom', { custom_url: URL_A });
+
+        expect(getRequestConnection({ id: 'typed-over', name: 'Typed', 'custom-endpoint-profile': 'Endpoint B', 'api-url': URL_C }, CUSTOM_API)).toMatchObject({ url: URL_C, secretId: 'no-key' });
+        expect(noticeText()).toEqual([`Typed: ${NOTICE}`]);
     });
 
     test('goes to the server of the caller, of the profile, of its bound preset or in use, in this order, and gets the key for that one', () => {

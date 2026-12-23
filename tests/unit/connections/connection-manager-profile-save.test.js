@@ -224,6 +224,22 @@ describe('connection manager profile save behaviour', () => {
         expect(state.extension_settings.connectionManager.profiles[0]['secret-id']).toBe('fallback-active-secret');
     });
 
+    test('records the active key for an address that is typed over the one of the selected endpoint profile', async () => {
+        const { state } = await importConnectionManagerModule({
+            extension_settings: { connectionManager: { selectedProfile: 'p1', profiles: [{ id: 'p1', name: 'Typed', mode: 'cc', api: 'custom', exclude: ['model'] }], folders: [], favorites: [] } },
+            oai_settings: { chat_completion_source: 'custom' },
+            selected_custom_endpoint_preset: { name: 'My Endpoint', secretId: 'key-of-the-endpoint' },
+            commands: { 'secret-id': jest.fn(async () => 'active-key') },
+            openai: { getEndpointSecretId: jest.fn(() => '') },
+            commandValues: { api: 'custom', 'api-url': 'https://typed.example/v1' },
+        });
+
+        document.getElementById('update_connection_profile').click();
+        await settle();
+
+        expect(state.extension_settings.connectionManager.profiles[0]).toMatchObject({ 'api-url': 'https://typed.example/v1', 'secret-id': 'active-key' });
+    });
+
     test('binds Custom endpoint profile secret before custom-endpoint-profile, api-url and model, and syncs OpenAI preset selection', async () => {
         const callOrder = [];
         const profile = {
