@@ -194,7 +194,7 @@ export function followProfileCredentials() {
         },
 
         /**
-         * Does the same for a connection that `resolveLegacyCustomConnection()` built from the live one.
+         * Empties the Additional Parameters that a Custom connection snapshot took from another server and notes that they were dropped.
          * @param {import('../../custom-providers.js').CustomConnectionSnapshot} resolved Changed in place
          * @param {object} profile Connection profile
          * @param {object} preset Preset of the profile
@@ -235,7 +235,7 @@ export function followProfileCredentials() {
 
 /**
  * Replaces each Additional Parameter that a profile does not record and that is for another server.
- * @param {import('../../custom-providers.js').CustomConnectionSnapshot} resolved Result of `resolveLegacyCustomConnection()`, changed in place
+ * @param {import('../../custom-providers.js').CustomConnectionSnapshot} resolved Changed in place
  * @param {object} profile Connection profile
  * @param {object} preset Preset of the profile
  * @returns {boolean} Whether a value of another server was emptied
@@ -261,7 +261,7 @@ export function replaceResolvedParameters(resolved, profile, preset) {
  * Gets the server, the key and the Additional Parameters for a request that uses a profile without a switch to it. They are read in one step,
  * so that a switch that starts while the request is built does not change the key.
  * @param {object} profile Connection profile
- * @param {{ selected: string, source?: string, type?: string }} api Entry of the profile's API in `CONNECT_API_MAP`
+ * @param {{ selected: string, source?: string, type?: string }} api API of the profile
  * @param {{ url?: string, preset?: object | null }} [options] Server URL when the caller replaces the profile's, and the preset that the request starts from
  * @returns {{ url: string | undefined, secretId: string | undefined, model: string | undefined, parameters: Record<string, string> }} The server
  *   URL, the key ID, the model, and the request fields that replace a value for another server
