@@ -3,7 +3,7 @@ import { DOMPurify, Fuse } from '../../../lib.js';
 import { activateSendButtons, cancelStatusCheck, resultCheckStatus, CONNECT_API_MAP, deactivateSendButtons, event_types, eventSource, main_api, online_status, saveSettings, saveSettingsDebounced } from '../../../script.js'; // SillyBunny: CONNECT_API_MAP names the backend of a profile's api.
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../extensions.js';
 import { ensureSpinnerStyles } from '../../sillybunny-editor/status-page.js'; // SillyBunny: the profile spinner is the shared spinner
-import { waitForPendingStatusCheck, waitForServerKey } from '../../sillybunny-connection-state.js'; // SillyBunny: wait for key/endpoint reconnects before a profile read and model selection.
+import { waitForKeyChange, waitForPendingStatusCheck, waitForServerKey } from '../../sillybunny-connection-state.js'; // SillyBunny: wait for key/endpoint reconnects before a profile read and model selection.
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from '../../popup.js';
 import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
@@ -710,8 +710,9 @@ function excludeCustomConnection(profile) {
  * @param {string} mode Mode of the connection profile
  * @param {ConnectionProfile} profile Connection profile
  * @param {boolean} [cleanUp] Whether to clean up the profile
+ * @param {() => Promise<void>} [waitForKey] SillyBunny: how to wait for the key of the server. A read that saves nothing must not change it.
  */
-async function readProfileFromCommands(mode, profile, cleanUp = false) {
+async function readProfileFromCommands(mode, profile, cleanUp = false, waitForKey = waitForServerKey) {
     const commands = mode === 'cc' ? CC_COMMANDS : TC_COMMANDS;
     const opposingCommands = mode === 'cc' ? TC_COMMANDS : CC_COMMANDS;
     const excludeList = Array.isArray(profile.exclude) ? profile.exclude : [];
@@ -721,7 +722,7 @@ async function readProfileFromCommands(mode, profile, cleanUp = false) {
     const atomic = Object.hasOwn(profile, 'custom-connection') || custom && !partial && !CUSTOM_CONNECTION_COMMANDS.some(command => excludeList.includes(command));
     const dedicatedYaml = custom || oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP;
     // A typed address starts the key change without a wait, so reading the active key before it ends records the key of the old server.
-    if (mode === (main_api === 'openai' ? 'cc' : 'tc') && commands.includes('secret-id') && !excludeList.includes('secret-id')) await waitForServerKey();
+    if (mode === (main_api === 'openai' ? 'cc' : 'tc') && commands.includes('secret-id') && !excludeList.includes('secret-id')) await waitForKey();
     for (const command of commands) {
         try {
             if (excludeList.includes(command)) {
@@ -1308,11 +1309,12 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
 /**
  * Updates the selected connection profile.
  * @param {ConnectionProfile} profile Connection profile
+ * @param {() => Promise<void>} [waitForKey] SillyBunny: see `readProfileFromCommands()`
  * @returns {Promise<void>}
  */
-async function updateConnectionProfile(profile) {
+async function updateConnectionProfile(profile, waitForKey) {
     profile.mode = main_api === 'openai' ? 'cc' : 'tc';
-    await readProfileFromCommands(profile.mode, profile, true);
+    await readProfileFromCommands(profile.mode, profile, true, waitForKey);
 }
 
 /**
@@ -1727,13 +1729,13 @@ export async function init() {
     registerProfileDirtySource({
         readNext: async profile => {
             const next = structuredClone(profile);
-            await updateConnectionProfile(next);
+            await updateConnectionProfile(next, waitForKeyChange);
             return next;
         },
         // Update reads in the live mode. The profile's own mode shows its settings that do not depend on the live API while another Backend Type is live.
         readNextInMode: async (profile, mode) => {
             const next = structuredClone(profile);
-            await readProfileFromCommands(mode, next, true);
+            await readProfileFromCommands(mode, next, true, waitForKeyChange);
             return next;
         },
         isApplying: () => qualifyingProfile || ConnectionManagerSpinner.abortControllers.length > 0,

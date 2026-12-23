@@ -265,6 +265,27 @@ describe('connection manager profile save behaviour', () => {
         expect(profile['secret-id']).toBe('active-key');
     });
 
+    test('changes no server key for a read that only compares the profile, as it runs while the user types an address', async () => {
+        const prepare = jest.fn(() => null);
+        const { mocks } = await importConnectionManagerModule({
+            configureConnectionState: async () => {
+                const connectionState = await import('../../../public/scripts/sillybunny-connection-state.js');
+                connectionState.guardConnection({ prepare, cancelRunning: jest.fn(), finish: jest.fn() });
+            },
+            extension_settings: { connectionManager: { selectedProfile: 'p1', profiles: [{ id: 'p1', name: 'Typing', mode: 'cc', api: 'custom', exclude: [] }], folders: [], favorites: [] } },
+            oai_settings: { chat_completion_source: 'custom' },
+            commandValues: { api: 'custom', 'api-url': 'https://half-typed.exam', 'secret-id': 'active-key' },
+        });
+        const [source] = mocks.dirtyState.registerProfileDirtySource.mock.calls[0];
+        const saved = { id: 'p1', name: 'Typing', mode: 'cc', api: 'custom', exclude: [] };
+        prepare.mockClear();
+
+        await expect(source.readNext(saved)).resolves.toMatchObject({ 'api-url': 'https://half-typed.exam' });
+        await source.readNextInMode(saved, 'cc');
+
+        expect(prepare).not.toHaveBeenCalled();
+    });
+
     test('records nothing when the server key could not be changed', async () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
         const profile = { id: 'p1', name: 'Waiting', mode: 'cc', api: 'custom', exclude: [] };

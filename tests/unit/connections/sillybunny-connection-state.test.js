@@ -379,6 +379,18 @@ describe('a guarded connection', () => {
         expect(reflection.prepare()).toBeNull();
     });
 
+    test('is not made ready by code that only waits for a change that runs', async () => {
+        const { reflection, guard, end } = createGuarded();
+
+        expect(reflection.getPreparing()).toBeNull();
+        expect(guard.prepare).not.toHaveBeenCalled();
+
+        const change = reflection.prepare();
+        expect(reflection.getPreparing()).toBe(change);
+        await end();
+        expect(reflection.getPreparing()).toBeNull();
+    });
+
     test('is left to the owner of an open hold', () => {
         const { reflection, guard } = createGuarded();
         const release = reflection.hold(() => {});

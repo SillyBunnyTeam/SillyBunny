@@ -159,6 +159,10 @@ export function createConnectionReflection(getRoot = () => document.documentElem
             });
             return preparing;
         },
+        /** @returns {Promise<boolean> | null} The preparation that runs, null when none does. It starts none. */
+        getPreparing() {
+            return preparing;
+        },
         /**
          * Resolves once no status check is in flight, when `signal` aborts, or after `timeoutMs`.
          * A `timeoutMs` that is not a finite positive number means the default, so a bad value never waits without a limit.
@@ -218,4 +222,12 @@ export async function waitForServerKey() {
     if (await prepareConnection() === false) {
         throw new Error('The server of the connection did not get its own key.');
     }
+}
+
+/**
+ * Waits for a change of the key that runs, and starts none. Code that only compares the connection calls it, because it also runs while the
+ * user is still typing the address.
+ */
+export async function waitForKeyChange() {
+    await reflection.getPreparing();
 }
