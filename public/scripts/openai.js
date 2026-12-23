@@ -9391,7 +9391,7 @@ $('#save_custom_endpoint').on('click', async function () {
     const existingPreset = custom_endpoint_presets.find(preset => preset.name === presetName);
     // SillyBunny: a new address does not take the key of the saved one. The active key is for it, once the change of the address has ended.
     const url = String($('#custom_api_url_text').val());
-    const keepsKey = !keyInputValue && isSameServer(existingPreset?.url ?? '', url);
+    const keepsKey = Boolean(existingPreset) && !keyInputValue && isSameServer(existingPreset.url, url);
     if (await prepareConnection() === false) return;
     const preset = buildCustomEndpointPresetForSave({
         name: presetName,

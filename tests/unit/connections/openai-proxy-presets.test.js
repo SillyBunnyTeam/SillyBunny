@@ -11,6 +11,9 @@ import { importScriptModule } from '../../support/util/script-harness.js';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const indexHtml = readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
 const jquerySource = readFileSync(path.join(repoRoot, 'public', 'lib', 'jquery-3.5.1.min.js'), 'utf8');
+const settle = async () => {
+    for (let index = 0; index < 5; index++) await Promise.resolve();
+};
 
 (0, eval)(jquerySource);
 $.fn.select2 = function () { return this; };
@@ -499,7 +502,7 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
     test('saves Custom endpoint profiles with URL, key, model, and secret id while allowing keyless profiles and rejecting empty names', async () => {
         $('#custom_endpoint_preset_name').val('');
         $('#save_custom_endpoint').trigger('click');
-        await new Promise(resolve => setTimeout(resolve, 10));
+        await settle();
         expect(mocks.secrets.writeSecret).not.toHaveBeenCalled();
         expect(global.toastr.error).toHaveBeenCalled();
 
@@ -510,7 +513,7 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         mocks.secrets.writeSecret.mockResolvedValueOnce('empty-secret-id');
 
         $('#save_custom_endpoint').trigger('click');
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await settle();
 
         expect(mocks.secrets.writeSecret).toHaveBeenCalledWith(
             mocks.secrets.SECRET_KEYS.CUSTOM,
@@ -527,6 +530,19 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         });
         expect($('#api_key_custom').val()).toBe('');
         expect($('#api_key_custom').attr('placeholder')).toBe('(saved secret)');
+    });
+
+    test('does not throw when a new endpoint profile has no URL', async () => {
+        $('#custom_endpoint_preset_name').val('Blank endpoint');
+        $('#custom_api_url_text').val('');
+        $('#api_key_custom').val('');
+        mocks.secrets.writeSecret.mockResolvedValueOnce('empty-secret-id');
+
+        $('#save_custom_endpoint').trigger('click');
+        await settle();
+
+        expect(global.toastr.error).not.toHaveBeenCalled();
+        expect(openai.custom_endpoint_presets.find(p => p.name === 'Blank endpoint')).toMatchObject({ url: '', secretId: 'empty-secret-id' });
     });
 
     test('activates Custom endpoint secrets by rotation (skipping already-active secrets) and applies values before reconnecting', async () => {
@@ -549,7 +565,7 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         });
 
         $('#custom_endpoint_preset').val('Profile B').trigger('change');
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await settle();
 
         expect(events[0]).toBe('rotate:sec-b');
         expect(events[1]).toBe('reconnect:https://b.example/v1:model-b');
@@ -558,7 +574,7 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         mocks.secrets.rotateSecret.mockClear();
         mocks.secrets.secret_state[mocks.secrets.SECRET_KEYS.CUSTOM] = [{ id: 'sec-a', active: true }];
         $('#custom_endpoint_preset').val('Profile A').trigger('change');
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await settle();
 
         expect(mocks.secrets.rotateSecret).not.toHaveBeenCalled();
     });
@@ -615,7 +631,7 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         // Connect saves a typed key for the typed address, and the profile keeps its own.
         $('#api_key_custom').val('a key for the other server');
         $('#api_button_openai').trigger('click');
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await settle();
         expect(mocks.secrets.writeSecret).toHaveBeenCalledTimes(1);
         const saved = openai.custom_endpoint_presets.find(item => item.name === 'MyCustom');
         expect(saved.secretId).toBe('own');
@@ -626,12 +642,12 @@ describe('OpenAI proxy and Custom endpoint preset behaviour', () => {
         $('#api_key_custom').val('');
         $('#custom_endpoint_preset_name').val('MyCustom');
         $('#save_custom_endpoint').trigger('click');
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await settle();
         expect(saved).toMatchObject({ url: 'https://my.custom/v1', secretId: 'own' });
 
         // Save gives the profile the new address with the key that is active for it.
         $('#save_custom_endpoint').trigger('click');
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await settle();
         expect(saved).toMatchObject({ url: 'https://other.example/v1', secretId: 'typed' });
     });
 
