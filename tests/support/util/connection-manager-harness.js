@@ -418,6 +418,9 @@ export async function importConnectionManagerModule(options = {}) {
         ensureSpinnerStyles: jest.fn(),
         createStatusPage: jest.fn(() => ({ element: globalThis.document?.createElement?.('div') ?? {} })),
     }));
+    if (options.configureConnectionState) {
+        await options.configureConnectionState();
+    }
     await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({
         callGenericPopup,
         Popup: PopupMock,

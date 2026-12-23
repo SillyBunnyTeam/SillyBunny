@@ -3,7 +3,7 @@ import { DOMPurify, Fuse } from '../../../lib.js';
 import { activateSendButtons, cancelStatusCheck, resultCheckStatus, CONNECT_API_MAP, deactivateSendButtons, event_types, eventSource, main_api, online_status, saveSettings, saveSettingsDebounced } from '../../../script.js'; // SillyBunny: CONNECT_API_MAP names the backend of a profile's api.
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../extensions.js';
 import { ensureSpinnerStyles } from '../../sillybunny-editor/status-page.js'; // SillyBunny: the profile spinner is the shared spinner
-import { waitForPendingStatusCheck } from '../../sillybunny-connection-state.js'; // SillyBunny: wait for key/endpoint reconnects before model selection.
+import { waitForPendingStatusCheck, waitForServerKey } from '../../sillybunny-connection-state.js'; // SillyBunny: wait for key/endpoint reconnects before a profile read and model selection.
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from '../../popup.js';
 import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
@@ -720,6 +720,8 @@ async function readProfileFromCommands(mode, profile, cleanUp = false) {
     const partial = profile.api === 'custom' && (!Object.hasOwn(profile, 'api-url') || !Object.hasOwn(profile, 'model'));
     const atomic = Object.hasOwn(profile, 'custom-connection') || custom && !partial && !CUSTOM_CONNECTION_COMMANDS.some(command => excludeList.includes(command));
     const dedicatedYaml = custom || oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP;
+    // A typed address starts the key change without a wait, so reading the active key before it ends records the key of the old server.
+    if (mode === (main_api === 'openai' ? 'cc' : 'tc') && commands.includes('secret-id') && !excludeList.includes('secret-id')) await waitForServerKey();
     for (const command of commands) {
         try {
             if (excludeList.includes(command)) {
@@ -2031,19 +2033,21 @@ export async function init() {
 
     const createButton = document.getElementById('create_connection_profile');
     createButton.addEventListener('click', async () => {
-        const profile = await createConnectionProfile();
-        if (!profile) {
-            return;
+        try {
+            const profile = await createConnectionProfile();
+            if (!profile) return;
+            extension_settings.connectionManager.profiles.push(profile);
+            extension_settings.connectionManager.selectedProfile = profile.id;
+            noteUserSwitch(); // SillyBunny: creating a profile via UI selects it as a user switch.
+            await saveSettings();
+            renderConnectionProfiles(profiles);
+            await renderDetailsContent(detailsContent);
+            toggleProfileSpecificButtons();
+            await eventSource.emit(event_types.CONNECTION_PROFILE_CREATED, profile);
+            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
+        } catch (error) {
+            selectionError(error);
         }
-        extension_settings.connectionManager.profiles.push(profile);
-        extension_settings.connectionManager.selectedProfile = profile.id;
-        noteUserSwitch(); // SillyBunny: creating a profile via UI selects it as a user switch.
-        await saveSettings();
-        renderConnectionProfiles(profiles);
-        await renderDetailsContent(detailsContent);
-        toggleProfileSpecificButtons();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_CREATED, profile);
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
     });
 
     // SillyBunny: the Update action is a named function, so the Update button and the switch guard's Save run the same code.
@@ -2088,7 +2092,7 @@ export async function init() {
             return;
         }
 
-        await updateSelectedProfile();
+        await updateSelectedProfile().catch(selectionError);
     });
 
     // SillyBunny: the Manage window deletes and moves profiles outside this extension's own controls and announces it here, so the drop-down, the details and the buttons redraw, and LOADED(NONE) goes out only when the active profile was cleared.

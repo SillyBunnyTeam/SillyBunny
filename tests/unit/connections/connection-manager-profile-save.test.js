@@ -240,6 +240,53 @@ describe('connection manager profile save behaviour', () => {
         expect(state.extension_settings.connectionManager.profiles[0]).toMatchObject({ 'api-url': 'https://typed.example/v1', 'secret-id': 'active-key' });
     });
 
+    test('waits for the active server key before recording a profile', async () => {
+        let release;
+        let pending = true;
+        const profile = { id: 'p1', name: 'Waiting', mode: 'cc', api: 'custom', exclude: [] };
+        await importConnectionManagerModule({
+            configureConnectionState: async () => {
+                const connectionState = await import('../../../public/scripts/sillybunny-connection-state.js');
+                connectionState.guardConnection({ prepare: () => pending ? new Promise(resolve => { release = resolve; }) : null, cancelRunning: jest.fn(), finish: jest.fn() });
+            },
+            extension_settings: { connectionManager: { selectedProfile: 'p1', profiles: [profile], folders: [], favorites: [] } },
+            oai_settings: { chat_completion_source: 'custom' },
+            commandValues: { api: 'custom', 'api-url': 'https://typed.example/v1', 'secret-id': 'active-key' },
+        });
+
+        document.getElementById('update_connection_profile').click();
+        await settle();
+        expect(profile['api-url']).toBeUndefined();
+
+        pending = false;
+        release();
+        await settle();
+        expect(profile['api-url']).toBe('https://typed.example/v1');
+        expect(profile['secret-id']).toBe('active-key');
+    });
+
+    test('records nothing when the server key could not be changed', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const profile = { id: 'p1', name: 'Waiting', mode: 'cc', api: 'custom', exclude: [] };
+        const { mocks } = await importConnectionManagerModule({
+            configureConnectionState: async () => {
+                const connectionState = await import('../../../public/scripts/sillybunny-connection-state.js');
+                connectionState.guardConnection({ prepare: () => Promise.reject(new Error('no answer')), cancelRunning: jest.fn(), finish: jest.fn() });
+            },
+            extension_settings: { connectionManager: { selectedProfile: 'p1', profiles: [profile], folders: [], favorites: [] } },
+            oai_settings: { chat_completion_source: 'custom' },
+            commandValues: { api: 'custom', 'api-url': 'https://typed.example/v1', 'secret-id': 'active-key' },
+        });
+
+        document.getElementById('update_connection_profile').click();
+        await settle();
+
+        expect(profile['api-url']).toBeUndefined();
+        expect(profile['secret-id']).toBeUndefined();
+        expect(mocks.toastr.error).toHaveBeenCalledTimes(1);
+        expect(mocks.toastr.error.mock.calls[0][0]).toContain('did not get its own key');
+    });
+
     test('binds Custom endpoint profile secret before custom-endpoint-profile, api-url and model, and syncs OpenAI preset selection', async () => {
         const callOrder = [];
         const profile = {
@@ -423,6 +470,10 @@ describe('connection manager profile save behaviour', () => {
 
         let setPending;
         await importConnectionManagerModule({
+            configureConnectionState: async () => {
+                const connectionState = await import('../../../public/scripts/sillybunny-connection-state.js');
+                setPending = connectionState.setStatusCheckPending;
+            },
             extension_settings: {
                 connectionManager: {
                     selectedProfile: '',
@@ -445,8 +496,6 @@ describe('connection manager profile save behaviour', () => {
                 },
             },
         });
-        const connectionState = await import('../../../public/scripts/sillybunny-connection-state.js');
-        setPending = connectionState.setStatusCheckPending;
 
         try {
             const select = document.getElementById('connection_profiles');
