@@ -220,7 +220,7 @@ export const prepareConnection = reflection.prepare;
  */
 export async function waitForServerKey() {
     if (await prepareConnection() === false) {
-        throw new Error('The server of the connection did not get its own key.');
+        throw new Error('This server\'s API key could not be selected');
     }
 }
 

@@ -122,7 +122,7 @@ describe('the key of a profile that brings another server', () => {
         expect(writeSecret).toHaveBeenCalledWith(VLLM, '', 'No key', { allowEmpty: true });
         expect(secretState[VLLM].map(entry => [entry.id, entry.active])).toEqual([['ka', false], ['kb', false], ['empty', true]]);
         expect(clearTypedSecret).toHaveBeenCalledWith(VLLM);
-        expect(noticeText()).toEqual(['Server B: No API key was sent to this server. If it needs one, please choose it and press Update']);
+        expect(noticeText()).toEqual(['Server B: This profile has no API key. Choose one and press Update']);
     });
 
     test('is the same empty one on the next switch', async () => {
@@ -190,7 +190,7 @@ describe('the key of a profile that brings another server', () => {
         deleted.notify({ ...profile, 'secret-id': 'gone' });
 
         expect(activeId(VLLM)).toBe('empty');
-        expect(noticeText()).toEqual(['Server B: The API key of this profile was deleted, so no key is sent. Please choose another one, and press Update']);
+        expect(noticeText()).toEqual(['Server B: This profile\'s API key was deleted. Choose another one and press Update']);
     });
 
     test('fails the switch when its key did not become active, unless the key state was old', async () => {
@@ -254,7 +254,7 @@ describe('the key of a profile that brings another server', () => {
         expect(credentials.dropKey(named)).toBeNull();
         credentials.notify(named);
 
-        expect(noticeText()).toEqual(['Server B: The API key of this profile was deleted, so no key is sent. Please choose another one, and press Update']);
+        expect(noticeText()).toEqual(['Server B: This profile\'s API key was deleted. Choose another one and press Update']);
         expect(writeSecret).not.toHaveBeenCalled();
     });
 
@@ -368,7 +368,7 @@ describe('the Additional Parameters that a profile does not record', () => {
         expect([HEADERS, 'custom-include-body', 'custom-exclude-body', 'model'].map(command => credentials.replaceParameter(profile, command, {}))).toEqual(['', undefined, '', undefined]);
 
         credentials.notify(profile);
-        expect(noticeText()).toEqual(['Server B: The Additional Parameters of the previous server were removed. Please set them and press Update if this server needs them']);
+        expect(noticeText()).toEqual(['Server B: The previous server\'s Additional Parameters weren\'t sent to this server. Set them and press Update']);
     });
 
     test('are the ones that the server was used with last after a switch back, also when an unbound preset stores empty ones', () => {
@@ -547,7 +547,7 @@ describe('a request that uses a profile without a switch to it', () => {
     const VLLM_API = { selected: 'textgenerationwebui', type: 'vllm' };
     const KOBOLD_API = { selected: 'openai', source: 'koboldcpp' };
     const CUSTOM_API = { selected: 'openai', source: 'custom' };
-    const NOTICE = 'No API key was sent to this server. If it needs one, please switch to this profile, choose the key and press Update';
+    const NOTICE = 'A request through this profile was sent without an API key. Switch to it, choose a key and press Update';
 
     beforeEach(() => {
         useText('vllm', { vllm: URL_A });

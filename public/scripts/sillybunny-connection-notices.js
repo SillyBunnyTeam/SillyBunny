@@ -126,8 +126,8 @@ export function flagMissingKey(keyInput, { toast = globalThis.toastr } = {}) {
 export function notifyNoServerKey({ server, isDeleted, previousKey, onUse }, { toast = globalThis.toastr } = {}) {
     const message = document.createElement('div');
     message.append(createNoticeBody(CONNECTION_NOTICE_KINDS.noServerKey, isDeleted
-        ? t`The API key of this server was deleted, so no key is sent. Please choose another one`
-        : t`No API key is sent to this server. If it needs one, please choose it`));
+        ? t`The server's API key was deleted. Choose another one in Manage API keys`
+        : t`No API key was sent to this server. Choose one in Manage API keys`));
     if (previousKey) {
         const use = document.createElement('button');
         use.type = 'button';
@@ -180,7 +180,7 @@ export function watchServerKeys() {
             if (!serverKeys && (!isServerKey(key) || !secret_state[key])) return null;
             const change = serverKeys ? serverKeys.settleServerKey() : loadServerKeys().then(loaded => loaded ? loaded.settleServerKey() ?? true : false);
             return change?.catch(error => {
-                toastr.error(t`Could not save the connection key.`);
+                toastr.error(t`Could not select this server's API key`);
                 throw error;
             }) ?? null;
         },

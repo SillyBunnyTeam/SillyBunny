@@ -309,7 +309,7 @@ describe('connection manager profile save behaviour', () => {
         expect(profile['api-url']).toBeUndefined();
         expect(profile['secret-id']).toBeUndefined();
         expect(mocks.toastr.error).toHaveBeenCalledTimes(1);
-        expect(mocks.toastr.error.mock.calls[0][0]).toContain('did not get its own key');
+        expect(mocks.toastr.error).toHaveBeenCalledWith('This server\'s API key could not be selected', 'Could not save connection profile');
     });
 
     test('binds Custom endpoint profile secret before custom-endpoint-profile, api-url and model, and syncs OpenAI preset selection', async () => {

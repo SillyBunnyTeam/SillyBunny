@@ -153,7 +153,7 @@ describe('notifyNoServerKey', () => {
         expect(options).toMatchObject({ timeOut: 0, extendedTimeOut: 0 });
         const body = message.querySelector('[data-sb-connection-notice]');
         expect(body.dataset.sbConnectionNotice).toBe(CONNECTION_NOTICE_KINDS.noServerKey);
-        expect(body.textContent).toBe('No API key is sent to this server. If it needs one, please choose it');
+        expect(body.textContent).toBe('No API key was sent to this server. Choose one in Manage API keys');
 
         const button = message.querySelector('button');
         expect(button.textContent).toBe('Use “Cloud key”');
@@ -167,7 +167,7 @@ describe('notifyNoServerKey', () => {
         const close = notifyNoServerKey({ server: 'host', isDeleted: true, onUse: jest.fn() }, { toast });
 
         const [message, , { onHidden }] = toast.warning.mock.calls[0];
-        expect(message.textContent).toBe('The API key of this server was deleted, so no key is sent. Please choose another one');
+        expect(message.textContent).toBe('The server\'s API key was deleted. Choose another one in Manage API keys');
         expect(message.querySelector('button')).toBeNull();
         onHidden();
         expect(fixToastrForDialogs).toHaveBeenCalledTimes(1);
@@ -227,7 +227,7 @@ describe('watchServerKeys', () => {
 
         expect(resultCheckStatus).toHaveBeenCalledTimes(1);
         expect(serverKeys.startStatusCheck).not.toHaveBeenCalled();
-        expect(window.toastr.error.mock.calls).toEqual([['Could not save the connection key.']]);
+        expect(window.toastr.error.mock.calls).toEqual([['Could not select this server\'s API key']]);
         delete window.toastr;
         errors.mockRestore();
     });

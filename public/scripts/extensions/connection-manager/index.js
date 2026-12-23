@@ -2008,6 +2008,10 @@ export async function init() {
         profiles.value = extension_settings.connectionManager.selectedProfile ?? '';
         toastr.error(error.message, t`Could not load connection profile`);
     }
+    /** SillyBunny: New and Update save the profile, so their failure is not one of a load. */
+    function saveError(error) {
+        toastr.error(error.message, t`Could not save connection profile`);
+    }
     profiles.addEventListener('change', () => { void selectProfile(profiles.value).catch(selectionError); });
 
     const reloadButton = document.getElementById('reload_connection_profile');
@@ -2048,7 +2052,7 @@ export async function init() {
             await eventSource.emit(event_types.CONNECTION_PROFILE_CREATED, profile);
             await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
         } catch (error) {
-            selectionError(error);
+            saveError(error);
         }
     });
 
@@ -2094,7 +2098,7 @@ export async function init() {
             return;
         }
 
-        await updateSelectedProfile().catch(selectionError);
+        await updateSelectedProfile().catch(saveError);
     });
 
     // SillyBunny: the Manage window deletes and moves profiles outside this extension's own controls and announces it here, so the drop-down, the details and the buttons redraw, and LOADED(NONE) goes out only when the active profile was cleared.

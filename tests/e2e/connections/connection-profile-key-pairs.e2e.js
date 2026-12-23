@@ -522,10 +522,10 @@ test.describe('a rolled-back connection profile', () => {
 });
 
 test.describe('a profile without a key or headers of its own', () => {
-    const NO_KEY = 'No API key was sent to this server. If it needs one, please choose it and press Update';
-    const DELETED_KEY = 'The API key of this profile was deleted, so no key is sent. Please choose another one, and press Update';
-    const NO_KEY_IN_REQUEST = 'No API key was sent to this server. If it needs one, please switch to this profile, choose the key and press Update';
-    const NO_PARAMETERS = 'The Additional Parameters of the previous server were removed. Please set them and press Update if this server needs them';
+    const NO_KEY = 'This profile has no API key. Choose one and press Update';
+    const DELETED_KEY = 'This profile\'s API key was deleted. Choose another one and press Update';
+    const NO_KEY_IN_REQUEST = 'A request through this profile was sent without an API key. Switch to it, choose a key and press Update';
+    const NO_PARAMETERS = 'The previous server\'s Additional Parameters weren\'t sent to this server. Set them and press Update';
 
     /** The sources whose servers share one stored key: the settings of a connection to server A, and a profile for server B. */
     const SOURCES = {
