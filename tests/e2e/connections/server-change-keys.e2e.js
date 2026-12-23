@@ -360,6 +360,40 @@ test('Custom: an address that is typed over the one of an endpoint profile gets 
     await expect(toastWithText(page, NEW_SERVER)).toHaveCount(0);
 });
 
+for (const { title, choose } of [
+    {
+        title: 'the button of the notice',
+        choose: async page => {
+            await showToasts(page);
+            await toastWithText(page, NEW_SERVER).getByRole('button', { name: 'Use “Cloud key”' }).click();
+        },
+    },
+    { title: 'the key list', choose: async page => (await openKeyRow(page, SOURCES.custom, 'Cloud key')).click() },
+]) {
+    test(`Custom: an endpoint profile that is saved with a new address gets the key that the user chooses in ${title}`, async ({ page }) => {
+        const cloud = await startCloud();
+        const home = await startHome();
+        await connect(page, SOURCES.custom, cloud);
+        await page.getByRole('button', { name: 'Custom Endpoint Profiles' }).click();
+        await page.locator('#custom_endpoint_preset_name').fill('My endpoint');
+        await saveEndpointProfile(page, cloud);
+
+        // The press of Save is what ends the typing, so the notice comes during the save.
+        await page.locator(SOURCES.custom.field).fill(home.url);
+        await saveEndpointProfile(page, home);
+        expect(home.keys()).toEqual(['none']);
+        await expect(notice(page, NEW_SERVER, home)).toHaveCount(1);
+        home.clear();
+
+        await choose(page);
+        await expect.poll(() => home.keys()).toEqual([CLOUD_KEY]);
+        await waitUntilConnected(page);
+        await sendMessage(page);
+        expect(home.keys()).toEqual([CLOUD_KEY]);
+        await expect(toastWithText(page, NEW_SERVER)).toHaveCount(0);
+    });
+}
+
 test('Custom: a key that is chosen after the one of an endpoint profile was deleted goes to its server', async ({ page }) => {
     const cloud = await startCloud();
     await connect(page, SOURCES.custom, cloud, { keys: [[HOME_KEY, 'Home key'], [CLOUD_KEY, 'Cloud key']] });

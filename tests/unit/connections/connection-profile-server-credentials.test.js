@@ -59,6 +59,7 @@ await jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', ()
     textgenerationwebui_settings: textgenSettings,
 }));
 
+const { confirmServerKey } = await import('../../../public/scripts/sillybunny-server-keys.js');
 const { followProfileCredentials, getRequestConnection } = await import('../../../public/scripts/extensions/connection-manager/profile-server-credentials.js');
 
 function useText(type, serverUrls) {
@@ -101,6 +102,15 @@ afterEach(() => {
 describe('the key of a profile that brings another server', () => {
     const profile = { id: 'pb', name: 'Server B', 'api-url': URL_B };
 
+    /** Switches to a profile that records a vLLM server and no key. */
+    async function switchTo(url) {
+        const credentials = followProfileCredentials();
+        textgenSettings.server_urls.vllm = url;
+        const old = { id: url, name: url, 'api-url': url };
+        await credentials.dropKey(old);
+        credentials.notify(old);
+    }
+
     test('is an empty one when the profile has none, and the stored keys stay', async () => {
         useText('vllm', { vllm: URL_A });
         const credentials = followProfileCredentials();
@@ -125,6 +135,32 @@ describe('the key of a profile that brings another server', () => {
 
         expect(rotateSecret).toHaveBeenCalledWith(VLLM, 'empty', { reconnect: true });
         expect(writeSecret).not.toHaveBeenCalled();
+    });
+
+    test('is the one that its server was used with last, also when no status check came before the first switch', async () => {
+        useText('vllm', { vllm: URL_A });
+        await switchTo(URL_B);
+        expect(activeId(VLLM)).toBe('empty');
+        toastr.warning.mockClear();
+
+        await switchTo(URL_A);
+        expect(activeId(VLLM)).toBe('ka');
+        expect(toastr.warning).not.toHaveBeenCalled();
+
+        // The user chooses a key for server B, and does not record it in the profile.
+        await switchTo(URL_B);
+        activate(VLLM, 'kb');
+        confirmServerKey();
+        await switchTo(URL_A);
+        await switchTo(URL_B);
+        expect(activeId(VLLM)).toBe('kb');
+    });
+
+    test('is an empty one for another port of the same host, where another server can answer', async () => {
+        useText('vllm', { vllm: URL_A });
+        await switchTo('http://host-a:6000/v1');
+
+        expect(activeId(VLLM)).toBe('empty');
     });
 
     test('is not a real key that has the label of the empty one', async () => {
@@ -305,6 +341,7 @@ describe('the Additional Parameters that a profile does not record', () => {
     const profile = { id: 'pb', name: 'Server B', 'secret-id': 'kb' };
     const HEADERS = 'custom-include-headers';
     const headersOf = letter => `X-Token: ${letter}`;
+    const PARAMETERS_OF_A = { [HEADERS]: headersOf('a'), 'custom-include-body': '', 'custom-exclude-body': '- seed' };
 
     /**
      * Runs the commands of a switch from server A, whose headers are `headersOf('a')`, and gives the value that replaces the headers.
@@ -332,6 +369,33 @@ describe('the Additional Parameters that a profile does not record', () => {
 
         credentials.notify(profile);
         expect(noticeText()).toEqual(['Server B: The Additional Parameters of the previous server were removed. Please set them and press Update if this server needs them']);
+    });
+
+    test('are the ones that the server was used with last after a switch back, also when an unbound preset stores empty ones', () => {
+        expect(replacedHeaders({ custom_url: URL_B })).toBe('');
+        Object.assign(oaiSettings, { custom_include_headers: '', custom_exclude_body: '' });
+        toastr.warning.mockClear();
+
+        for (const preset of [{}, { custom_include_headers: '' }]) {
+            const credentials = followProfileCredentials();
+            oaiSettings.custom_url = URL_A;
+            expect(Object.keys(PARAMETERS_OF_A).map(command => credentials.replaceParameter(profile, command, preset))).toEqual([headersOf('a'), undefined, '- seed']);
+            credentials.notify(profile);
+            oaiSettings.custom_url = URL_B;
+        }
+        expect(toastr.warning).not.toHaveBeenCalled();
+
+        // A bound preset replaces the live value, so an empty one is its own.
+        oaiSettings.bind_preset_to_connection = true;
+        expect(replacedHeaders({ custom_url: URL_A }, { preset: { custom_include_headers: '' } })).toBeUndefined();
+    });
+
+    test('stay empty for a server whose Additional Parameters the user emptied', () => {
+        replacedHeaders({ custom_url: URL_B, custom_include_headers: '', custom_exclude_body: '' });
+        replacedHeaders({ custom_url: URL_A });
+        replacedHeaders({ custom_url: URL_B });
+
+        expect(replacedHeaders({ custom_url: URL_A })).toBeUndefined();
     });
 
     test('stay for the same server', () => {
@@ -404,7 +468,12 @@ describe('the Additional Parameters that a profile does not record', () => {
         expect(replaced(resolve(URL_A, headersOf('c')), presetOfC)).toBe('');
         expect(toastr.warning).not.toHaveBeenCalled();
 
+        oaiSettings.custom_include_headers = headersOf('a');
         expect(replaced(resolve(URL_B, headersOf('a')), {})).toBe('');
+        expect(noticeText()).toHaveLength(1);
+
+        Object.assign(oaiSettings, { custom_url: URL_B, custom_include_headers: '' });
+        expect(replaced(resolve(URL_A, ''), {})).toBe(headersOf('a'));
         expect(noticeText()).toHaveLength(1);
     });
 
@@ -493,6 +562,18 @@ describe('a request that uses a profile without a switch to it', () => {
         expect(secretState[VLLM].some(entry => entry.id === 'no-key')).toBe(false);
         expect(noticeText()).toEqual([`Server B: ${NOTICE}`]);
         expect(activeId(VLLM)).toBe('ka');
+    });
+
+    test('goes with the key and the headers that its server was used with last, while another server is in use', () => {
+        useChat('koboldcpp', { koboldcpp_url: URL_A, koboldcpp_include_headers: 'X-Token: a' });
+        followProfileCredentials();
+        useChat('koboldcpp', { koboldcpp_url: URL_B, koboldcpp_include_headers: '' });
+        activate(KOBOLDCPP, 'kb');
+
+        expect(getRequestConnection({ id: 'back', name: 'Server A', 'api-url': URL_A }, KOBOLD_API)).toEqual({
+            url: URL_A, secretId: 'ka', model: undefined, parameters: { custom_include_headers: 'X-Token: a', custom_include_body: '', custom_exclude_body: '' },
+        });
+        expect(toastr.warning).not.toHaveBeenCalled();
     });
 
     test('names its own key that was deleted, for which the server sends none, and says so', () => {

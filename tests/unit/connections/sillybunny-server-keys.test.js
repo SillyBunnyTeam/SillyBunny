@@ -14,6 +14,8 @@ const oaiSettings = {};
 const textgenSettings = {};
 const secretState = {};
 const endpointProfiles = [];
+/** A module mock copies its exports once, so the selected endpoint profile keeps its object. */
+const selectedEndpoint = {};
 /** The key that requests name for the selected endpoint profile, an empty string at another address. */
 const getEndpointSecretId = jest.fn();
 const listeners = new Map();
@@ -40,6 +42,7 @@ await jest.unstable_mockModule(pub('openai.js'), () => ({
     getEndpointSecretId,
     isCustomConnectionTransition: () => app.inTransition,
     oai_settings: oaiSettings,
+    selected_custom_endpoint_preset: selectedEndpoint,
 }));
 await jest.unstable_mockModule(pub('secrets.js'), () => ({
     SECRET_KEYS: { CUSTOM, KOBOLDCPP, VLLM, AZURE_OPENAI: 'api_key_azure_openai' },
@@ -94,7 +97,7 @@ const notices = () => notifyNoServerKey.mock.calls.map(([{ server, isDeleted, pr
 const closeOf = index => notifyNoServerKey.mock.results[index].value;
 
 beforeEach(async () => {
-    for (const store of [oaiSettings, textgenSettings, secretState]) {
+    for (const store of [oaiSettings, textgenSettings, secretState, selectedEndpoint]) {
         for (const key of Object.keys(store)) delete store[key];
     }
     for (const key of [CUSTOM, KOBOLDCPP, VLLM]) {
@@ -423,14 +426,35 @@ describe('the key of a Custom server with an endpoint profile', () => {
         expect(await typeUrl(URL_A)).toBe('ka');
     });
 
-    test('is the empty one after the user saves the new address without a key, which closes the notice', async () => {
+    test('is the empty one after the user saves the new address without a key, and the notice stays', async () => {
         await typeUrl(URL_C);
-        expect(closeOf(0)).not.toHaveBeenCalled();
 
         getEndpointSecretId.mockReturnValue('empty-2');
         expect(await typeUrl(URL_C)).toBe('empty-2');
-        expect(closeOf(0)).toHaveBeenCalledTimes(1);
+        expect(closeOf(0)).not.toHaveBeenCalled();
         expect(notifyNoServerKey).toHaveBeenCalledTimes(1);
+    });
+
+    test('replaces the empty one that the selected profile names when the user chooses it, and closes the notice', async () => {
+        await typeUrl(URL_C);
+        Object.assign(selectedEndpoint, { name: 'Cloud', url: URL_C, secretId: 'empty-2' });
+        getEndpointSecretId.mockImplementation(() => selectedEndpoint.secretId);
+
+        await notifyNoServerKey.mock.calls[0][0].onUse();
+
+        expect(selectedEndpoint.secretId).toBe('ka');
+        expect(closeOf(0)).toHaveBeenCalledTimes(1);
+        await reload();
+        expect(await typeUrl(URL_C)).toBe('ka');
+    });
+
+    test('is not taken over by the selected profile that names a key of its own', async () => {
+        await typeUrl(URL_A);
+        Object.assign(selectedEndpoint, { name: 'Cloud', url: URL_A, secretId: 'ka' });
+        await rotateSecret(CUSTOM, 'kb');
+
+        expect(await typeUrl(URL_A)).toBe('kb');
+        expect(selectedEndpoint.secretId).toBe('ka');
     });
 
     test('is none after it was deleted, until the user chooses one', async () => {
@@ -564,6 +588,14 @@ describe('the delete of the active key', () => {
 
         await expect(serverKeys.replaceDeletedKey(VLLM, id)).resolves.toBe(id);
         expect(activeId(VLLM)).toBe('ka');
+    });
+
+    test('of the only key tells nothing when the source has no server, and does not fail', async () => {
+        useText('vllm', '');
+        secretState[VLLM] = null;
+
+        expect(() => serverKeys.finishDeletedKey(VLLM, 'ka')).not.toThrow();
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
     });
 
     test('is stopped when no other key could be made active, because the server would send the next one', async () => {

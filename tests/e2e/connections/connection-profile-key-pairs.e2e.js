@@ -706,6 +706,25 @@ test.describe('a profile without a key or headers of its own', () => {
         await expect(toastWithText(page, NO_KEY)).toHaveCount(0);
     });
 
+    for (const source of Object.keys(SOURCES)) {
+        test(`${source}: a switch back to a profile without a key or headers uses the ones of its server again`, async ({ page }) => {
+            const { keyName, log } = await connectedToA(page, source, {}, {
+                settings: settings => settings.extension_settings.connectionManager.profiles.push(profile({ ...SOURCES[source].profileB, id: 'pa', name: 'Server A', 'api-url': URL_A })),
+            });
+            await choose(page, 'pb');
+            await expectSelected(page, keyName, { online: true });
+            await expect(toastWithText(page, NO_KEY)).toContainText('Server B');
+
+            await choose(page, 'pa');
+            await expectSelected(page, keyName, { selectedProfile: 'pa', activeKey: 'ka', online: true });
+            await sendQuietRequest(page);
+
+            expect(requestsTo(log, URL_A).at(-1)).toEqual({ what: 'generate', url: URL_A, key: 'ka', headers: SOURCES[source].chatSource && HEADERS_OF[URL_A] });
+            expect(leaksTo(log, URL_B)).toEqual([]);
+            await expect(toastWithText(page, 'press Update')).toHaveCount(0);
+        });
+    }
+
     for (const source of ['Custom without an endpoint profile', 'vLLM']) {
         test(`${source}: Update records that the server gets no key, and the next switch says nothing`, async ({ page }) => {
             const { keyName, log } = await connectedToA(page, source, {}, {

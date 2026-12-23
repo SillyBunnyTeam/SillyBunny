@@ -3,13 +3,14 @@ import { t } from '../../i18n.js';
 import { custom_endpoint_presets, getEndpointSecretId, oai_settings, restoreCustomEndpointPresetSelection, selected_custom_endpoint_preset } from '../../openai.js';
 import { findCustomEndpointPresetByName, isSameServer, resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js';
 import { clearTypedSecret, readSecretState, secret_state } from '../../secrets.js';
-import { activateNoKey, confirmServerKey, hasStoredKey, isManaged, readServers } from '../../sillybunny-server-keys.js';
+import { SERVER_LIMIT, activate, activateNoKey, confirmServerKey, findRememberedKey, hasStoredKey, isManaged, readServers, rememberServerInUse } from '../../sillybunny-server-keys.js';
+import { accountStorage } from '../../util/AccountStorage.js';
 import { describeAppliedContent } from './profile-dirty-read.js';
 
 // The servers of one source share one stored key, and each request that names no key gets the active one. A connection profile can bring
 // another server without a key of its own: none was recorded, or it was deleted. A profile from before SillyBunny recorded the Additional
 // Parameters brings none of them, and the request headers can hold a token. What the profile does not bring must not come from the server
-// that was used before.
+// that was used before. SillyBunny remembers the key and the Additional Parameters of each server, so a switch back brings them back.
 
 /** The commands of the Additional Parameters, with the end of the name of their setting. */
 const PARAMETERS = Object.freeze({
@@ -17,6 +18,8 @@ const PARAMETERS = Object.freeze({
     'custom-exclude-body': 'exclude_body',
     'custom-include-headers': 'include_headers',
 });
+
+const PARAMETERS_STORAGE_KEY = 'Connections_ServerParameters';
 
 /** A key ID that names no stored key. The server sends no key for it, while a request without an ID gets the active key. */
 const UNKNOWN_KEY_ID = 'no-key';
@@ -28,6 +31,15 @@ const KEY_FAILURE = 'Could not apply profile setting secret-id.';
  * The Additional Parameters are by command, and empty for Text Completion.
  */
 
+/** @returns {Record<string, string>} The Additional Parameters of a Chat Completion source by command */
+const readParameters = (/** @type {string} */ source, /** @type {object} */ settings) => Object.fromEntries(Object.entries(PARAMETERS).map(([command, field]) => [command, settings[`${source}_${field}`] ?? '']));
+
+/** @returns {object | undefined} The settings with the Custom connection that the user entered. The live ones are for the Custom provider while one is in use. */
+function readManualSettings() {
+    const state = oai_settings.custom_provider_state;
+    return state?.active?.provider ? state.manual?.settings : oai_settings;
+}
+
 /**
  * A profile records no server for Azure OpenAI, and a request to it cannot name a key, so its server is not listed.
  * @returns {{ servers: ServerConnection[], live: ServerConnection | undefined }} The connections as they are now, and the one in use
@@ -36,10 +48,38 @@ function readConnections() {
     const { servers, live } = readServers();
     const connections = servers.filter(({ source }) => source !== 'azure_openai').map(server => ({
         ...server,
-        parameters: server.api === 'openai' ? Object.fromEntries(Object.entries(PARAMETERS).map(([command, field]) => [command, oai_settings[`${server.source}_${field}`] ?? ''])) : {},
+        parameters: server.api === 'openai' ? readParameters(server.source, oai_settings) : {},
     }));
     return { servers: connections, live: connections.find(({ api, source }) => api === live?.api && source === live.source) };
 }
+
+/** @returns {Record<string, [url: string, parameters: Record<string, string>][]>} Servers with their Additional Parameters by source, the last used one first */
+const readParameterMemory = () => JSON.parse(accountStorage.getItem(PARAMETERS_STORAGE_KEY)) ?? {};
+
+/**
+ * Remembers the Additional Parameters of a server, because a switch to another server empties the only copy of what no profile records.
+ * @param {string} source Chat Completion source
+ * @param {object | undefined} settings Settings with the server
+ */
+function rememberParameters(source, settings) {
+    const url = settings?.[`${source}_url`];
+    if (!url) return;
+    const parameters = readParameters(source, settings);
+    const memory = readParameterMemory();
+    const known = memory[source] ?? [];
+    const others = known.filter(([other]) => !isSameServer(other, url));
+    const isSet = Object.values(parameters).some(Boolean);
+    if (!isSet && others.length === known.length) return;
+    memory[source] = (isSet ? [[url, parameters], ...others] : others).slice(0, SERVER_LIMIT);
+    accountStorage.setItem(PARAMETERS_STORAGE_KEY, JSON.stringify(memory));
+}
+
+/**
+ * @param {string} source Chat Completion source
+ * @param {string} url Server URL
+ * @returns {Record<string, string> | undefined} The Additional Parameters that the server was used with last, undefined when it had none
+ */
+const findParameters = (source, url) => readParameterMemory()[source]?.find(([other]) => isSameServer(other, url))?.[1];
 
 /**
  * Whether the active value of a shared key belongs to a server: it is the one in use, or, while a source with another key is in use, the only one
@@ -123,6 +163,9 @@ function showNotice(profile, { key, parameters }) {
  */
 export function followProfileCredentials() {
     const before = readConnections();
+    rememberServerInUse();
+    rememberParameters('custom', readManualSettings());
+    rememberParameters('koboldcpp', oai_settings);
     const endpointBefore = selected_custom_endpoint_preset?.name;
     /** @type {DroppedCredentials} */
     const dropped = { key: null, parameters: false };
@@ -152,8 +195,9 @@ export function followProfileCredentials() {
         if (live.source === 'custom' && selected_custom_endpoint_preset?.secretId) {
             restoreCustomEndpointPresetSelection(custom_endpoint_presets.find(preset => preset.name === 'None'));
         }
-        dropped.key ??= 'missing';
-        return activateNoKey(live.key).catch(() => {
+        const remembered = dropped.key ? undefined : findRememberedKey(live.key, live.url);
+        if (!remembered) dropped.key ??= 'missing';
+        return (remembered ? activate(live.key, remembered) : activateNoKey(live.key)).catch(() => {
             throw new Error(KEY_FAILURE);
         });
     }
@@ -173,24 +217,27 @@ export function followProfileCredentials() {
          * @param {object} profile Connection profile
          * @param {string} command Command without a recorded value
          * @param {object} preset Preset of the profile
-         * @returns {string | undefined} Undefined when the live value is for the server of the profile
+         * @returns {string | undefined} The value that the server was used with last, empty for none. Undefined when the live value is right.
          */
         replaceParameter(profile, command, preset) {
             const field = PARAMETERS[command];
             if (!field) return undefined;
             const { live } = readConnections();
             const value = live?.parameters[command];
-            if (!value) return undefined;
+            if (value === undefined) return undefined;
             // The profile selects an endpoint profile by its name or by its key. One that stores no value leaves the live one.
             const selectsEndpoint = live.source === 'custom' && (namesEndpoint || selected_custom_endpoint_preset?.name !== endpointBefore);
             if (selectsEndpoint && selected_custom_endpoint_preset?.[`custom_${field}`] !== undefined) return undefined;
-            // An unbound preset does not change the live value.
-            if (storesParameter(preset, live.source, field, live.url) && preset[`${live.source}_${field}`] === value) return undefined;
+            // An unbound preset does not change the live value. An empty one says nothing about that, because the previous server can have none.
+            const isPresetValue = storesParameter(preset, live.source, field, live.url) && preset[`${live.source}_${field}`] === value;
+            if (isPresetValue && (value || oai_settings.bind_preset_to_connection)) return undefined;
             const previous = before.servers.find(server => server.api === live.api && server.source === live.source);
-            if (isSameServer(previous.url, live.url)) return previous.parameters[command] === value ? undefined : previous.parameters[command];
             // A profile from SillyTavern can record all three in `additional-parameters`, and that command runs later.
-            if (profile['additional-parameters'] === undefined) dropped.parameters = true;
-            return '';
+            const isRecorded = profile['additional-parameters'] !== undefined;
+            const known = isSameServer(previous.url, live.url) ? previous.parameters : isRecorded ? undefined : findParameters(live.source, live.url);
+            if (value && !known && !isRecorded) dropped.parameters = true;
+            const own = known?.[command] ?? '';
+            return own === value ? undefined : own;
         },
 
         /**
@@ -234,24 +281,24 @@ export function followProfileCredentials() {
 }
 
 /**
- * Replaces each Additional Parameter that a profile does not record and that is for another server.
+ * Replaces each Additional Parameter that a profile does not record and that is for another server by the one that its server was used with last.
  * @param {import('../../custom-providers.js').CustomConnectionSnapshot} resolved Changed in place
  * @param {object} profile Connection profile
  * @param {object} preset Preset of the profile
- * @returns {boolean} Whether a value of another server was emptied
+ * @returns {boolean} Whether a value of another server was emptied, and SillyBunny remembers none for the server of the profile
  */
 export function replaceResolvedParameters(resolved, profile, preset) {
-    const state = oai_settings.custom_provider_state;
-    const live = state?.active?.provider ? state.manual?.settings : oai_settings;
+    const live = readManualSettings();
     const url = resolved.settings.custom_url;
     const keepsLive = isSameServer(live?.custom_url ?? '', url);
+    const known = findParameters('custom', url);
     const appliedPreset = profile.exclude?.includes('preset') ? null : preset;
     let emptied = false;
     for (const [command, field] of Object.entries(PARAMETERS)) {
         const setting = `custom_${field}`;
         if (profile[command] !== undefined || profile.exclude?.includes(command) || storesParameter(appliedPreset, 'custom', field, url)) continue;
-        const value = keepsLive ? live[setting] ?? '' : '';
-        if (resolved.settings[setting] && !keepsLive) emptied = true;
+        const value = (keepsLive ? live[setting] : known?.[command]) ?? '';
+        if (resolved.settings[setting] && !keepsLive && !known) emptied = true;
         resolved.settings[setting] = value;
     }
     return emptied;
@@ -282,7 +329,7 @@ export function getRequestConnection(profile, api, { url, preset = null } = {}) 
     const ownKey = own['secret-id'] || endpointKey;
     const stored = secret_state[server.key];
     const keepsActiveKey = own.exclude?.includes('secret-id') || belongsTo(connections, server.key, requestUrl) || !hasStoredKey(server.key);
-    const secretId = ownKey || (keepsActiveKey ? stored?.find(entry => entry.active)?.id : UNKNOWN_KEY_ID);
+    const secretId = ownKey || (keepsActiveKey ? stored?.find(entry => entry.active)?.id : findRememberedKey(server.key, requestUrl) ?? UNKNOWN_KEY_ID);
     const isDeleted = ownKey && stored !== undefined && !stored?.some(entry => entry.id === ownKey);
     if ((isDeleted || secretId === UNKNOWN_KEY_ID) && !reported.has(profile.id)) {
         reported.add(profile.id);
@@ -292,10 +339,11 @@ export function getRequestConnection(profile, api, { url, preset = null } = {}) 
     /** @type {Record<string, string>} */
     const parameters = {};
     const keepsLive = isSameServer(server.url, requestUrl);
+    const known = findParameters(server.source, requestUrl);
     for (const [command, value] of Object.entries(server.parameters)) {
         const field = PARAMETERS[command];
         if (own[command] !== undefined || storesParameter(preset, server.source, field, requestUrl)) continue;
-        if (!keepsLive && !own.exclude?.includes(command)) parameters[`custom_${field}`] = '';
+        if (!keepsLive && !own.exclude?.includes(command)) parameters[`custom_${field}`] = known?.[command] ?? '';
         else if (preset?.[`${server.source}_${field}`] !== undefined) parameters[`custom_${field}`] = value;
     }
     return { url: requestUrl, secretId, model: own.model, parameters };

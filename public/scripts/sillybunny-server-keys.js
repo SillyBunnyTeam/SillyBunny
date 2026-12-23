@@ -1,6 +1,6 @@
 import { event_types, eventSource } from './events.js';
 import { getContext } from './extensions.js';
-import { custom_endpoint_presets, getEndpointSecretId, isCustomConnectionTransition, oai_settings } from './openai.js';
+import { custom_endpoint_presets, getEndpointSecretId, isCustomConnectionTransition, oai_settings, selected_custom_endpoint_preset } from './openai.js';
 import { NO_KEY_LABEL, getServerWithoutPort, isNoKeyEntry, isSameServer } from './openai-preset-utils.js';
 import { SECRET_KEYS, clearTypedSecret, hasTypedSecret, rotateSecret, secret_state, writeSecret } from './secrets.js';
 import { notifyNoServerKey } from './sillybunny-connection-notices.js';
@@ -13,7 +13,7 @@ import { accountStorage } from './util/AccountStorage.js';
 
 const STORAGE_KEY = 'Connections_ServerKeys';
 /** Remembered servers of one key. A tunnel gives a home server a new address at each start, so the list has an end. */
-const SERVER_LIMIT = 50;
+export const SERVER_LIMIT = 50;
 
 /**
  * @typedef {object} ServerConnection The connection of a source whose server the user sets
@@ -121,12 +121,24 @@ function findKey(server) {
 }
 
 /**
+ * Finds the key for a connection profile that records a server and no key. Only the same address counts, because the profile does not say that
+ * another port is the same server.
+ * @param {string} key Stored key
+ * @param {string} url Server URL
+ * @returns {string | undefined} ID of the key that the server was used with last, undefined when it had none
+ */
+export function findRememberedKey(key, url) {
+    const id = readRemembered(key).find(([other]) => isSameServer(other, url))?.[1];
+    return isNoKeyEntry(getEntry(key, id)) ? undefined : id;
+}
+
+/**
  * Makes a stored key, or the empty one, active. It starts no reconnect and keeps a typed key, which is for the new server.
  * @param {string} key Stored key
  * @param {string | undefined} id
  * @param {string} [except] ID of an empty key that does not count, because it is about to be deleted
  */
-async function activate(key, id, except) {
+export async function activate(key, id, except) {
     if (!id) return activateNoKey(key, { except, reconnect: false });
     await rotateSecret(key, id, { reconnect: false });
     if (getActive(key)?.id !== id) throw new Error('The key of the server did not become active.');
@@ -149,9 +161,10 @@ export async function activateNoKey(key, { except, reconnect = true } = {}) {
 /** @type {{ key: string, url: string, close: () => void } | null} The open notice that a server gets no key */
 let notice = null;
 
+/** Save binds the empty key to an endpoint profile and keeps the notice, because the press of Save can be what ends the typing of the address. */
 function closeStaleNotice() {
     const { live } = readServers();
-    if (!notice || live?.key === notice.key && isSameServer(live.url, notice.url) && isNoKeyEntry(getActive(live.key)) && !getNamedKey(live)) return;
+    if (!notice || live?.key === notice.key && isSameServer(live.url, notice.url) && isNoKeyEntry(getActive(live.key))) return;
     notice.close();
     notice = null;
 }
@@ -206,6 +219,8 @@ export function settleServerKey() {
     const settle = () => {
         settled.set(live.key, getActive(live.key).id);
         if (isDeleted) forgetKey(namedId);
+        // The requests to the server of an endpoint profile name its key, so a key that the user chooses there replaces the empty one.
+        if (isChosen && isNoKeyEntry(named) && !isNoKeyEntry(active)) selected_custom_endpoint_preset.secretId = active.id;
         // A key that is typed and not saved is for this server, so there is nothing to tell.
         if (!entry && hasTypedSecret(live.key)) return true;
         remember(live);
@@ -222,6 +237,13 @@ export function settleServerKey() {
 export function confirmServerKey() {
     const { live } = readServers();
     if (live && getServerWithoutPort(live.url) && getActive(live.key)) remember(live);
+}
+
+/** Remembers the server in use when its key is not known yet, as the first status check does. A profile switch can come before that check. */
+export function rememberServerInUse() {
+    const { live } = readServers();
+    if (!live || !getServerWithoutPort(live.url) || !getActive(live.key) || isManaged(live) || getNamedKey(live)) return;
+    if (findKey(live) === getActive(live.key)) remember(live);
 }
 
 /**
@@ -256,7 +278,7 @@ export function finishDeletedKey(key, id) {
     const { live } = readServers();
     if (key === SECRET_KEYS.CUSTOM) forgetKey(id);
     const active = getActive(key);
-    if (live?.key === key && !isManaged(live) && (!active || isNoKeyEntry(active))) showNotice(live, { isDeleted: true });
+    if (live?.key === key && getServerWithoutPort(live.url) && !isManaged(live) && (!active || isNoKeyEntry(active))) showNotice(live, { isDeleted: true });
 }
 
 export function startStatusCheck() {
