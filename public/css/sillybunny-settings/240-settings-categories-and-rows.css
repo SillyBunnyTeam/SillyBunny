@@ -132,68 +132,26 @@
     padding: 10px var(--sb-density-row-padding-inline) 4px;
 }
 
-#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .ds-row.sb-sampling-help-row {
-    flex-wrap: wrap;
-    row-gap: 4px;
-}
-
-#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-help-row > .ds-row-text {
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-}
-
-#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-help-row > .sb-sampling-help {
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .ds-row-expander-content > .ds-row:has(> .sb-sampling-help),
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-help,
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire > .ds-row-text,
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire > .ds-row-text > .ds-row-subtitle {
+    display: block;
     flex: 0 0 100%;
     width: 100%;
     max-width: 100%;
-    padding: 0 0 4px;
     white-space: normal;
     text-align: start;
     font-weight: 400;
 }
 
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire {
+    flex-wrap: wrap;
+}
+
 /* The explanation of the wire row lists its three choices on lines of their own. */
-#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire.sb-sampling-help-row > .sb-sampling-help {
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-wire > .ds-row-text > .ds-row-subtitle {
     white-space: pre-line;
-}
-
-#sb-settings-page .sb-sampling-panel .sb-sampling-help[hidden] {
-    display: none;
-}
-
-#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-help-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 32px;
-    width: 32px;
-    min-width: 32px;
-    height: 32px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--sb-radius-inner);
-    background: transparent;
-    color: var(--sb-input-placeholder);
-    cursor: pointer;
-}
-
-#sb-settings-page .sb-sampling-panel .sb-sampling-help-toggle[aria-expanded='true'] {
-    background: var(--sb-flat-hover-bg);
-    color: var(--SmartThemeBodyColor);
-}
-
-@media (hover: hover) {
-    #sb-settings-page .sb-sampling-panel .sb-sampling-help-toggle:hover {
-        background: var(--sb-flat-hover-bg);
-        color: var(--SmartThemeBodyColor);
-    }
-}
-
-#sb-settings-page .sb-sampling-panel .sb-sampling-help-toggle:focus-visible {
-    outline: none;
-    box-shadow: var(--sb-focus-ring-inset);
 }
 
 /* Keep a field's explanation with its label, and keep capability icons in that heading. */

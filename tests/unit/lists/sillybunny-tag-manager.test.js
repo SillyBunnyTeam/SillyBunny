@@ -12,6 +12,10 @@ let menuOptions;
 let popoverOptions;
 const openActionMenu = jest.fn(options => menuOptions = options);
 const closeActionMenu = jest.fn();
+await jest.unstable_mockModule('../../../public/script.js', () => ({
+    getCharacterRowData: character => ({ creatorNotes: character.notes }),
+    getGroupRowData: group => ({ memberNamesText: group.names }),
+}));
 const openPopover = jest.fn(options => { popoverOptions = options; return { close: jest.fn(), get isOpen() { return true; } }; });
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
     openActionMenu, openPopover, closeActionMenu, positionPopover: jest.fn(),
@@ -21,6 +25,10 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-delete-confir
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
     translate: text => text,
+}));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-list-state.js', () => ({
+    buildGroupMemberIndex: characters => ({ findMember: token => characters.find(character => character.avatar === token || character.name === token), findByAvatar: avatar => characters.find(character => character.avatar === avatar) }),
+    resolveGroupRowData: group => ({ memberNamesText: group.names ?? '' }),
 }));
 const { createTagManager, parseTagName, countLiveTagEntities, updateTagColors, loadTagManagerStyles, loadTagManagerModules, openTagManager, refreshTagManager } = await import('../../../public/scripts/sillybunny-tag-manager.js');
 const settle = async () => { for (let index = 0; index < 15; index++) await Promise.resolve(); };
@@ -108,6 +116,15 @@ describe('tag manager model', () => {
 });
 
 describe('tag manager interactions', () => {
+    test('the members page shows the character notes and group member names', () => {
+        state.characters[0].notes = 'Navigator';
+        state.groups[0].names = 'Alice, Bob';
+        mount();
+        manager.root.querySelector('.tag_view_item').click();
+        const subtitles = manager.root.querySelectorAll('.sb-tag-manager__members .ds-entity-row__subtitle');
+        expect([...subtitles].map(node => node.textContent)).toEqual(['Navigator', 'Alice, Bob']);
+    });
+
     test('does not save while typing; commits trimmed value once on Enter, not again on blur', () => {
         mount();
         const field = input('alpha');
@@ -583,12 +600,13 @@ describe('tag manager batches, counts and refresh cost', () => {
     });
 });
 
-describe('tag manager sort in the search bar', () => {
-    test('the sort button ends the search bar and carries the sort menu; the header menu keeps no sort', () => {
+describe('tag manager sort in the header', () => {
+    test('the sort button precedes the header menu, which keeps no duplicate sort', () => {
         mount();
         const sort = manager.root.querySelector('.sb-tag-manager__sort');
         const bar = manager.root.querySelector('.sb-dialog__search');
-        expect(bar.lastElementChild).toBe(sort);
+        expect(bar.contains(sort)).toBe(false);
+        expect(sort.nextElementSibling).toBe(manager.root.querySelector('.sb-dialog__menu'));
         manager.root.querySelector('.sb-dialog__menu').click();
         const header = menuOptions.sections.flatMap(section => section.items);
         expect(header.map(item => item.label)).toEqual(['Select', 'Backup', 'Restore', 'Prune']);
@@ -598,7 +616,7 @@ describe('tag manager sort in the search bar', () => {
         expect(menuOptions.sections[0].items.filter(item => item.checked).map(item => item.label)).toEqual(['Manual (Drag & Drop)']);
     });
 
-    test('choosing a sort mode presses the Search toggle and the sort button, and manual releases them', async () => {
+    test('choosing a sort mode presses only the sort button, and manual releases it', async () => {
         mount();
         const sort = manager.root.querySelector('.sb-tag-manager__sort');
         const toggle = manager.root.querySelector('.sb-dialog__search-toggle');
@@ -607,7 +625,7 @@ describe('tag manager sort in the search bar', () => {
         menuOptions.sections[0].items.find(item => item.label === 'Alphabetical (A-Z)').onSelect();
         await settle();
         expect(state.settings.tag_sort_mode).toBe('alphabetical');
-        expect([sort.getAttribute('aria-pressed'), toggle.getAttribute('aria-pressed')]).toEqual(['true', 'true']);
+        expect([sort.getAttribute('aria-pressed'), toggle.getAttribute('aria-pressed')]).toEqual(['true', 'false']);
         sort.click();
         menuOptions.sections[0].items.find(item => item.label === 'Manual (Drag & Drop)').onSelect();
         await settle();

@@ -10,7 +10,6 @@ import { makeCharacterCard, REISEN_AVATAR, withoutAssistantAccount } from './ass
 import {
     bootArchive,
     dialog as archiveDialog,
-    drawerButton,
     isCollapsed,
     linkedRow,
     openMenuItem,
@@ -18,6 +17,7 @@ import {
     showCharacterList,
     waitForDetail,
 } from './chats-archive.js';
+import { openArchiveFromHeader } from './surfaces/steps.js';
 import { hasCoarsePointer } from './coarse-pointer.js';
 import { installProbes, settleTransitions } from './dialog-accessibility.js';
 import { waitForFocusInside } from './overlay-focus.js';
@@ -726,9 +726,7 @@ export const SURFACES = [
         // The character list opens through the shell, then the archive button is pressed from the keyboard.
         async open(page) {
             await showCharacterList(page);
-            const opener = drawerButton(page);
-            await opener.focus();
-            await pressKey(page, 'Enter');
+            const opener = await openArchiveFromHeader(page, true);
             await archiveDialog(page).waitFor();
             await waitForSettled(page);
             await expect(page.locator('.sbca-location').or(rows(page)).first()).toBeVisible();

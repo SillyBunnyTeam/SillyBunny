@@ -20,7 +20,8 @@ export function isFavoriteCard(card) {
  * @typedef {object} LibraryItem
  * @property {string} value The card's avatar file name.
  * @property {string} label The name on the card.
- * @property {string} searchText The name in lower case; a query is matched against it.
+ * @property {string} subtitle
+ * @property {string} searchText The name and subtitle in lower case.
  * @property {boolean} favorite
  * @property {string[]} tagIds
  */
@@ -28,19 +29,21 @@ export function isFavoriteCard(card) {
 /**
  * Favourites first, then by name, then by avatar file so that the order is total.
  * @param {Array<Record<string, any>|null>} cards
- * @param {{ tagMap?: Record<string, string[]|null> }} [options] `tagMap` maps an avatar file to the ids of its tags.
+ * @param {{ tagMap?: Record<string, string[]|null>, getSubtitle?: (card: object) => string }} [options] `tagMap` maps an avatar file to the ids of its tags.
  * @returns {LibraryItem[]}
  */
-export function buildLibraryItems(cards, { tagMap = {} } = {}) {
+export function buildLibraryItems(cards, { tagMap = {}, getSubtitle } = {}) {
     const items = [];
     for (const card of cards) {
         if (!card?.avatar) continue;
         const label = card.name || 'Character';
+        const subtitle = getSubtitle?.(card) ?? '';
         const tagIds = tagMap[card.avatar];
         items.push({
             value: card.avatar,
             label,
-            searchText: label.toLocaleLowerCase(),
+            subtitle,
+            searchText: (subtitle ? `${label} ${subtitle}` : label).toLocaleLowerCase(),
             favorite: isFavoriteCard(card),
             tagIds: Array.isArray(tagIds) ? tagIds : [],
         });

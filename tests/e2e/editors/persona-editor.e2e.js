@@ -196,20 +196,19 @@ test.describe('Persona editor', () => {
         }, { avatarId: persona.avatarId, title: persona.descriptor.title ?? '' });
     });
 
-    test('Sort ends the search bar, and Select files the selected personas into a folder', async ({ page }) => {
+    test('Sort opens from the header, and Select files the selected personas into a folder', async ({ page }) => {
         const persona = await currentPersona(page);
         const folderId = await page.evaluate(async () => (await import('./scripts/sillybunny-folders.js')).createFolder('personas', 'Cast').id);
         const editor = await openList(page);
         const searchToggle = editor.locator('.sb-persona-list-header').getByRole('button', { name: 'Search', exact: true });
-        await expect(editor.locator('.sb-persona-list-header .sb-persona-sort-button')).toHaveCount(0);
-        await searchToggle.click();
-        const sort = editor.locator('.sb-persona-search-field > .sb-persona-sort-button');
+        await expect(editor.locator('.sb-persona-search-field')).toBeHidden();
+        const sort = editor.locator('.sb-persona-list-header > .sb-persona-sort-button');
         await expect(sort).toBeVisible();
         await expect(sort).toHaveAttribute('aria-pressed', 'false');
         await sort.click();
         await page.getByRole('menuitemradio', { name: 'Z-A', exact: true }).click();
         await expect(sort).toHaveAttribute('aria-pressed', 'true');
-        await expect(searchToggle).toHaveAttribute('aria-pressed', 'true');
+        await expect(searchToggle).toHaveAttribute('aria-pressed', 'false');
         await expect(page.getByRole('menuitemradio')).toHaveCount(0);
         await sort.click();
         await page.getByRole('menuitemradio', { name: 'A-Z', exact: true }).click();
@@ -252,7 +251,7 @@ test.describe('Persona editor', () => {
                 reveal: () => toggle.click(),
                 field,
                 input: field.getByRole('searchbox'),
-                sort: field.locator('.sb-persona-sort-button'),
+                sort: editor.locator('.sb-persona-sort-button'),
                 chooseSort: () => page.getByRole('menuitemradio', { name: 'Z-A', exact: true }).click(),
                 outside: editor.locator('.sb-persona-list-header'),
                 focusable: editor.getByRole('button', { name: 'Persona Management', exact: true }),

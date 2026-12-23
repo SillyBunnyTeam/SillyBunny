@@ -218,6 +218,7 @@ inEngines(() => {
     }
 
     for (const { label, width, reducedMotion, appReducedMotion = false } of [
+        { label: 'mobile at 375px', width: 375, reducedMotion: 'no-preference' },
         { label: 'mobile', width: 390, reducedMotion: 'no-preference' },
         { label: 'desktop', width: 1440, reducedMotion: 'no-preference' },
         { label: 'mobile reduced motion', width: 390, reducedMotion: 'reduce' },
@@ -225,7 +226,7 @@ inEngines(() => {
     ]) {
         const motionExpected = reducedMotion !== 'reduce' && !appReducedMotion;
         test.describe(`Characters first open on ${label}`, () => {
-            test.use({ viewport: { width, height: 844 }, hasTouch: width === 390, isMobile: width === 390, reducedMotion });
+            test.use({ viewport: { width, height: 844 }, hasTouch: width < 768, isMobile: width < 768, reducedMotion });
 
             test('first visible frames have settled panes, header actions and single-line rows', async ({ page }) => {
                 await page.emulateMedia({ reducedMotion });
@@ -278,7 +279,7 @@ inEngines(() => {
                                 reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
                                 paneMotion: animations.some(animation => panes.includes(animation.effect?.target) && animation.transitionProperty === 'transform'),
                                 list: visible ? rect(section) : null,
-                                buttons: visible ? [...section.querySelectorAll('.sb-character-list__header button')].filter(button => button.getClientRects().length).length : null,
+                                buttons: visible ? [...section.querySelectorAll('.sb-character-list__header button')].filter(button => button.getClientRects().length).map(button => button.dataset.actionId ?? button.id).join(',') : null,
                                 rows: visible ? [...section.querySelectorAll('.ds-entity-row')].slice(0, 2).map(rect) : [],
                                 strips: visible ? [...section.querySelectorAll('.ds-entity-row__tags')].slice(0, 2).map(strip => ({ wrap: getComputedStyle(strip).flexWrap, overflow: getComputedStyle(strip).overflowX })) : [],
                                 styled: visible ? ['deferred-entity-list-css', 'deferred-editor-shell-css', 'deferred-character-list-css'].every(id => Boolean(document.getElementById(id)?.sheet)) : null,
@@ -372,22 +373,21 @@ inEngines(() => {
     }
 
     async function openHeaderMenu(page, action) {
-        if (action === 'sort') {
-            // The Sort button ends the search bar.
-            await openSearchBar(page);
-            await list(page).locator('.sb-character-list__sort').click();
-            return;
-        }
         const button = list(page).locator(`[data-action-id="${action}"]`);
         if (await button.isVisible()) {
             await button.click();
             return;
         }
         await list(page).locator('[data-action-id="more"]').click();
-        await page.getByRole('menuitem', { name: 'Search', exact: true }).click();
+        await page.getByRole('menuitem', { name: action === 'sort' ? 'View Options' : 'Search', exact: true }).click();
     }
 
     async function chooseSortItem(page, label) {
+        const main = list(page).getByRole('button', { name: `${label} View`, exact: true });
+        if (await main.isVisible()) {
+            await main.click();
+            return;
+        }
         await openHeaderMenu(page, 'sort');
         await page.getByRole('menuitemradio', { name: label, exact: true }).click();
     }
@@ -733,7 +733,8 @@ inEngines(() => {
                     reveal: () => openHeaderMenu(page, 'search'),
                     field: list(page).locator('.sb-character-list__search'),
                     input: page.locator('#character_search_bar'),
-                    sort: list(page).locator('.sb-character-list__sort'),
+                    sort: list(page).locator('.sb-character-list__sort:visible, .sb-split-button[hidden] + [data-action-id="more"]'),
+                    openSort: () => openHeaderMenu(page, 'sort'),
                     chooseSort: () => page.getByRole('menuitemradio', { name: 'Z-A', exact: true }).click(),
                     outside: list(page).locator('.sb-character-list__header'),
                     focusable: list(page).locator('[data-action-id="more"]'),
@@ -755,8 +756,8 @@ inEngines(() => {
                 const retained = list(page).locator(`[data-sb-list-key=${JSON.stringify(key)}]`);
                 await expect.poll(() => retained.evaluate(element => element.classList.contains('is_fav'))).toBe(!before);
                 await expectActionMenusGone(page);
-                await expect(page.locator('#rm_buttons_container')).toBeVisible();
-                await expect(list(page).locator('.sb-character-list__header #rm_buttons_container')).toBeVisible();
+                await expect(list(page).locator('.sb-character-list__header #rm_buttons_container')).toBeAttached();
+                await expectArchiveAction(page);
             }
             await enterSelection(page);
             await expect(page.locator('#bulkEditButton')).toBeHidden();
@@ -836,36 +837,90 @@ inEngines(() => {
         });
     }
 
-    for (const width of [375, 390, 430, 768]) {
-        test(`header controls and Chat Archive fit within the list and Sort ends the search bar at ${width}px`, async ({ page }) => {
-            await prepareList(page, { width, height: 844 });
-            const header = list(page).locator('.sb-character-list__header');
-            await expect(header.locator('#sbca_drawer_button')).toBeVisible();
-            await expect.poll(() => header.evaluate(element => {
-                const bounds = element.getBoundingClientRect();
-                return [...element.querySelectorAll('button, .menu_button, [role="button"]')]
-                    .filter(control => control.getClientRects().length && getComputedStyle(control).visibility !== 'hidden')
-                    .filter(control => {
-                        const rect = control.getBoundingClientRect();
-                        return rect.left < bounds.left - 0.5 || rect.right > bounds.right + 0.5;
-                    })
-                    .map(control => control.getAttribute('aria-label') || control.title);
-            })).toEqual([]);
-            await expect(header.locator('[data-action-id="sort"]')).toHaveCount(0);
-            await header.locator('[data-action-id="more"]').click();
-            await expect(page.getByRole('menuitem', { name: 'Sort', exact: true })).toHaveCount(0);
+    test('the split button has two Tab stops and opens View Options with Enter, Space and Down', async ({ page }) => {
+        await prepareList(page, { width: 1440, height: 900 });
+        const main = list(page).getByRole('button', { name: 'Grid View', exact: true });
+        const arrow = list(page).getByRole('button', { name: 'View Options', exact: true });
+        await main.focus();
+        await page.keyboard.press('Tab');
+        await expect(arrow).toBeFocused();
+        for (const key of ['Enter', 'Space', 'ArrowDown']) {
+            await arrow.press(key);
+            await expect(arrow).toHaveAttribute('aria-expanded', 'true');
+            await expect(page.getByRole('menuitemradio', { name: 'Z-A', exact: true })).toBeVisible();
             await page.keyboard.press('Escape');
-            await openHeaderMenu(page, 'search');
-            const sort = list(page).locator('.sb-character-list__search > .sb-character-list__sort');
-            await expect(sort).toBeVisible();
-            const [bar, button] = await Promise.all([list(page).locator('.sb-character-list__search').boundingBox(), sort.boundingBox()]);
-            expect(button.x).toBeGreaterThan(bar.x);
-            expect(button.x + button.width).toBeLessThanOrEqual(bar.x + bar.width + 0.5);
+            await expect(arrow).toHaveAttribute('aria-expanded', 'false');
+            await expect(arrow).toBeFocused();
+        }
+    });
+
+    async function expectArchiveAction(page) {
+        const header = list(page).locator('.sb-character-list__header');
+        const archive = header.locator('#sbca_drawer_button');
+        await expect(archive).toBeAttached();
+        const folded = await header.locator('#rm_buttons_container').evaluate(slot => slot.hidden);
+        await expect(archive).toBeVisible({ visible: !folded });
+        await header.locator('[data-action-id="more"]').click();
+        await expect(page.getByRole('menuitem', { name: 'Chat Archive', exact: true })).toHaveCount(Number(folded));
+        await expect(page.getByRole('menuitem', { name: 'View Options', exact: true })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+    }
+
+    for (const width of [360, 375, 390, 412, 430, 768]) {
+        test.describe(`coarse pointer ${width}px header fit`, { tag: '@no-firefox' }, () => {
+            test.use({ hasTouch: true, isMobile: true, viewport: { width, height: 844 } });
+            test('header controls and Chat Archive fit and View Options stays reachable', async ({ page }) => {
+                await prepareList(page, { width, height: 844 });
+                const header = list(page).locator('.sb-character-list__header');
+                const headerSnapshot = () => header.evaluate(element => [...element.querySelectorAll(':scope > button, :scope > span.sb-split-button, :scope > #rm_buttons_container')]
+                    .filter(control => !control.hidden && control.getClientRects().length)
+                    .map(control => control.id || control.dataset.actionId || control.firstElementChild?.dataset.actionId || control.className));
+                await expect.poll(headerSnapshot).toEqual(await headerSnapshot());
+                const targetSize = await header.evaluate(element => matchMedia('(pointer: coarse)').matches ? 44 : 32);
+                const visibleButtons = header.locator('button:visible');
+                for (const target of await visibleButtons.all()) {
+                    const box = await target.boundingBox();
+                    expect(box.width).toBeGreaterThanOrEqual(targetSize);
+                    expect(box.height).toBeGreaterThanOrEqual(targetSize);
+                }
+                const initialButtons = await headerSnapshot();
+                const frames = await page.evaluate(async () => {
+                    const read = () => {
+                        const root = document.querySelector('.sb-character-list__header');
+                        return [...root.querySelectorAll(':scope > button, :scope > span.sb-split-button, :scope > #rm_buttons_container')]
+                            .filter(control => !control.hidden && control.getClientRects().length)
+                            .map(control => control.id || control.dataset.actionId || control.firstElementChild?.dataset.actionId || control.className);
+                    };
+                    const samples = [];
+                    for (let i = 0; i < 4; i++) {
+                        await new Promise(resolve => requestAnimationFrame(resolve));
+                        samples.push(read());
+                    }
+                    return samples;
+                });
+                expect(frames.every(frame => JSON.stringify(frame) === JSON.stringify(initialButtons))).toBe(true);
+                await expect.poll(() => header.evaluate(element => {
+                    const bounds = element.getBoundingClientRect();
+                    return [...element.querySelectorAll('button, .menu_button, [role="button"]')]
+                        .filter(control => control.getClientRects().length && getComputedStyle(control).visibility !== 'hidden')
+                        .filter(control => {
+                            const rect = control.getBoundingClientRect();
+                            return rect.left < bounds.left - 0.5 || rect.right > bounds.right + 0.5;
+                        })
+                        .map(control => control.getAttribute('aria-label') || control.title);
+                })).toEqual([]);
+                await expect(header.locator('[data-action-id="view"]')).toBeVisible();
+                await expect(header.locator('.sb-character-list__sort')).toBeVisible();
+                await expectArchiveAction(page);
+                await openHeaderMenu(page, 'sort');
+                await expect(page.getByRole('menuitemradio', { name: 'Z-A', exact: true })).toBeVisible();
+                await expect(list(page).locator('.sb-character-list__search')).toBeHidden();
+            });
         });
     }
 
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-        test(`the header ends on More, the Sort sheet has one heading and a group count sits in its subtitle at ${viewport.width}px`, async ({ page }) => {
+        test(`the header ends on More, View Options has one Sort heading and a group count sits in its subtitle at ${viewport.width}px`, async ({ page }) => {
             await prepareList(page, viewport);
             const header = list(page).locator('.sb-character-list__header');
             const rightmost = await header.evaluate(element => {
@@ -874,8 +929,10 @@ inEngines(() => {
             });
             expect(rightmost).toBe('more');
 
+            const split = await header.locator('.sb-character-list__sort').isVisible();
             await openHeaderMenu(page, 'sort');
-            await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['View']);
+            if (split) await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['Sort']);
+            else await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['View', 'Sort']);
             await page.keyboard.press('Escape');
 
             await showView(page, 'groups');

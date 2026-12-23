@@ -16,7 +16,7 @@ import { alternatingMessages, seedConversation } from '../conversation-seed.js';
 import { FIXTURES } from './fixture-data.js';
 import { openAuditChat as openAuditChatAfterFocus } from './dialog-steps.js';
 import { closeSidePanelById, MOBILE_LAYOUT_VIEWPORTS, openAuditChat } from './panel-steps.js';
-import { chooseMenuItem, selectBackend, selectLogitBiasPreset } from './steps.js';
+import { chooseMenuItem, openArchiveFromHeader, selectBackend, selectLogitBiasPreset } from './steps.js';
 import { settle } from './settle.js';
 import { openPage } from '../../app/open.js';
 
@@ -641,7 +641,7 @@ async function routeArchive(page, inventory) {
  */
 async function openArchive(page) {
     await showCharacterView(page, 'characters');
-    await page.locator('#sbca_drawer_button').click();
+    await openArchiveFromHeader(page);
     await page.locator(ARCHIVE).waitFor();
     await page.waitForFunction(() => !document.querySelector('.sbca-dialog[opening]'));
     const collapsed = await page.locator('.sbca-shell').getAttribute('data-collapsed') === 'true';

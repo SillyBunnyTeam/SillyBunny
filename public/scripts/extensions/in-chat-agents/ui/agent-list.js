@@ -1,7 +1,7 @@
 import { createListEditor, loadListEditorStyles } from '../../../sillybunny-editor/list-shell.js';
 import { createEntityRow } from '../../../sillybunny-editor/entity-row.js';
 import { reconcileRows, rowEntry, bindListKeyboard, bindSortable } from '../../../sillybunny-editor/list-rows.js';
-import { createListHeader } from '../../../sillybunny-editor/list-header.js';
+import { createListHeader, foldedHeaderItems, watchHeaderButton } from '../../../sillybunny-editor/list-header.js';
 import { createListSearch } from '../../../sillybunny-editor/list-search.js';
 import { createSearchEntry } from '../../../sillybunny-editor/search-entry.js';
 import { createStatusPage } from '../../../sillybunny-editor/status-page.js';
@@ -25,11 +25,11 @@ import { agentDestructiveActionCopy } from './agent-labels.js';
 
 const ONLY_ON_KEY = 'ica--agent-list-only-on';
 // SillyBunny: the rows are shared entity rows. Their sheet is a panel sheet, which the idle activation skips and which only a panel that needs it loads.
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' };
 
 const AGENT_EDITOR_STYLESHEETS = [
     'css/sillybunny-persona-detail.css?v=b098693f06',
-    'css/sillybunny-prompt-editor.css?v=bc0b293cea',
+    'css/sillybunny-prompt-editor.css?v=066992967b',
     'scripts/extensions/in-chat-agents/ui/agent-editor.css',
 ];
 
@@ -256,12 +256,14 @@ export function mountAgentsPanel(column) {
                     ],
                 }], t`Add Agent`),
             },
+            { id: 'filter', label: t`Filter Agents`, icon: 'filter', className: 'ica-agents-filter', menu: true, toggle: true, onActivate: openFilterMenu },
             {
                 id: 'more', label: t`Agents Menu`, icon: 'ellipsis-vertical', menu: true, onActivate: trigger => {
                     const state = adapter.state();
                     const count = state.updates;
                     showMenu(trigger, [{
                         items: [
+                            ...foldedHeaderItems(filterButton, trigger, openFilterMenu),
                             { label: t`Settings`, icon: 'fa-solid fa-gear', onSelect: () => run(() => openPage('settings')) },
                             { label: t`Companions Overview`, icon: 'fa-solid fa-comments', onSelect: () => run(openCompanionsOverview) },
                             { label: t`Agent Groups`, icon: 'fa-solid fa-layer-group', onSelect: () => run(() => openPage('groups')) },
@@ -282,7 +284,8 @@ export function mountAgentsPanel(column) {
     const globalSwitch = switchControl(t`Agents On`, false, checked => run(async () => {
         await adapter.setGlobalEnabled(checked); refresh();
     }));
-    header.element.insertBefore(switchTarget(globalSwitch), header.button('stop'));
+    const globalTarget = switchTarget(globalSwitch);
+    header.element.insertBefore(globalTarget, header.button('stop'));
     const banner = createBanner({
         title: t`Agents are off`, actionLabel: t`Turn On`, onActivate: () => run(async () => {
             await adapter.setGlobalEnabled(true); refresh();
@@ -295,6 +298,7 @@ export function mountAgentsPanel(column) {
                     label: t`Only Agents That Are On`, kind: 'check', checked: filters.onlyOn, onSelect: () => {
                         filters.onlyOn = !filters.onlyOn;
                         accountStorage.setItem(ONLY_ON_KEY, String(filters.onlyOn));
+                        if (filtersActive()) search.open({ focus: false, animate: false });
                         refresh();
                     },
                 },
@@ -303,23 +307,21 @@ export function mountAgentsPanel(column) {
             items: Object.entries(adapter.categories).map(([key, value]) => ({
                 label: translate(value.label), kind: 'check', checked: filters.categories.includes(key), onSelect: () => {
                     filters.categories = filters.categories.includes(key) ? filters.categories.filter(category => category !== key) : [...filters.categories, key];
+                    if (filtersActive()) search.open({ focus: false, animate: false });
                     refresh();
                 },
             })),
         }];
     }
-    const filterButton = element('button', 'sb-list-header__button sb-header-icon-button ica-agents-filter');
-    filterButton.type = 'button';
-    filterButton.title = t`Filter Agents`;
-    filterButton.setAttribute('aria-label', t`Filter Agents`);
-    filterButton.setAttribute('aria-haspopup', 'menu');
-    filterButton.setAttribute('aria-expanded', 'false');
-    filterButton.setAttribute('aria-pressed', 'false');
-    const filterIcon = element('i', 'fa-solid fa-filter');
-    filterIcon.setAttribute('aria-hidden', 'true');
-    filterButton.append(filterIcon);
-    filterButton.addEventListener('click', () => showMenu(filterButton, filterSections(), t`Filter Agents`));
-    searchField.append(searchEntry.element, filterButton);
+    function openFilterMenu(trigger) {
+        showMenu(trigger, filterSections(), t`Filter Agents`);
+    }
+    const filterButton = header.button('filter');
+    const stopFit = watchHeaderButton({
+        bar: header.element, button: filterButton, title: header.element.querySelector('.sb-list-header__title'), menu: header.button('more'),
+        controls: [header.button('search'), globalTarget, header.button('stop'), header.button('add'), header.button('more')],
+    });
+    searchField.append(searchEntry.element);
     const search = createListSearch({
         field: searchField, input, trigger: header.button('search'), scope: list, scroller: body, onChange: refreshSoon, closeEmptyOnBlur: true,
         filters: {
@@ -825,6 +827,7 @@ export function mountAgentsPanel(column) {
             if (isActionMenuOpen() && shell.root.contains(document.activeElement)) closeActionMenu({ animate: false });
             pageController?.destroy();
             groups.forEach(group => group.sortable?.destroy());
+            stopFit();
             unregisterNavigation(); unbindRows(); selection.destroy(); search.destroy(); searchEntry.destroy(); header.destroy(); banner.destroy(); shell.destroy();
             controllers.delete(controller);
             mounts.delete(column);

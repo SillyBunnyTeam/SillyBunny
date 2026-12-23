@@ -198,6 +198,7 @@ async function createStreamingSession({
                 formatTokenCounterText: () => '',
                 getPositiveTokenCount: value => Number(value) || 0,
                 updateReasoningTokenAccounting,
+                updateReasoningTokenDisplay: () => {},
             },
         },
     });

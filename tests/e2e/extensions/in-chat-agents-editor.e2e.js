@@ -1298,6 +1298,11 @@ for (const width of [1440, 390]) {
             await expect(dialog.locator('.sb-dialog__title')).toHaveText('Refine');
             await expect(dialog.locator('h4').last()).toHaveText('Refined');
             await expect(dialog.locator('pre').last()).toHaveText('Mock refined prompt');
+            for (const box of await dialog.locator('pre').all()) {
+                await expect(box).toHaveCSS('overflow-y', 'auto');
+                await expect(box).not.toHaveCSS('max-height', 'none');
+                await expect(box).toHaveAttribute('tabindex', '0');
+            }
             await acceptPopup(dialog);
             await expect(editor.prompt).toHaveValue('Mock refined prompt');
             await editor.detail.getByRole('button', {

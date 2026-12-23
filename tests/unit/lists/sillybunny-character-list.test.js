@@ -623,6 +623,12 @@ describe('shared Characters/Groups list', () => {
     });
 
     test('header actions, menus, overflow order and grid use existing transports', async () => {
+        const archive = document.createElement('button');
+        archive.title = 'Chat Archive';
+        archive.setAttribute('aria-label', 'Chat Archive');
+        const archiveClick = jest.fn();
+        archive.onclick = archiveClick;
+        document.getElementById('rm_buttons_container').append(archive);
         await mount();
         const create = jest.fn();
         document.getElementById('rm_button_create').onclick = create;
@@ -630,18 +636,20 @@ describe('shared Characters/Groups list', () => {
         expect(create).toHaveBeenCalledTimes(1);
         button('sort').click();
         const sortItems = menu.sections[0].items;
-        expect(menu.sections[0].title).toBeUndefined();
-        expect(menu.title).toBe('Sort');
+        expect(menu.sections.map(section => section.title)).toEqual(['Sort']);
+        expect(menu.title).toBe('View Options');
         const checkedSortItems = sortItems.filter(item => item.checked);
         expect(checkedSortItems).toHaveLength(1);
         expect(checkedSortItems[0].label).toBe('Name (A-Z)');
         expect(checkedSortItems[0].kind).toBe('radio');
         expect(checkedSortItems[0].icon).not.toContain('fa-check');
         expect(action('Name (A-Z)').checked).toBe(true);
-        expect(action('Grid').checked).toBe(false);
-        action('Grid').onSelect();
+        expect(action('Grid')).toBeUndefined();
+        expect(button('view').title).toBe('Grid View');
+        button('view').click();
         await settle();
         expect(document.body.classList.contains('charListGrid')).toBe(true);
+        expect(button('view').title).toBe('List View');
         const header = document.querySelector('.sb-list-header');
         header.style.padding = '8px';
         header.style.columnGap = '4px';
@@ -650,6 +658,8 @@ describe('shared Characters/Groups list', () => {
         const widths = new Map([...header.querySelectorAll('button')].map(button => [button, 44]));
         widths.set(titles, 96);
         widths.set(extensions, 40);
+        const split = button('sort').parentElement;
+        widths.set(split, 88);
         [...header.children].forEach(child => {
             const width = widths.get(child) ?? 0;
             jest.spyOn(child, 'getBoundingClientRect').mockReturnValue({ width });
@@ -658,16 +668,24 @@ describe('shared Characters/Groups list', () => {
             { target: header, contentRect: { width: available - 16 } },
             ...[...widths].map(([target, width]) => ({ target, contentRect: { width } })),
         ]);
-        measure(375);
+        measure(450);
+        expect(split.hidden).toBe(false);
+        measure(310);
+        expect(extensions.hidden).toBe(true);
+        expect(split.hidden).toBe(true);
         expect(button('search').hidden).toBe(false);
-        measure(320);
+        measure(280);
         expect(button('search').hidden).toBe(false);
-        measure(270);
+        measure(240);
         expect(button('search').hidden).toBe(true);
         expect(button('new').hidden).toBe(false);
         const openFolderManager = jest.fn();
         globalThis.SillyBunnyFolderManager = { open: openFolderManager };
         button('more').click();
+        expect(action('Chat Archive')).toBeDefined();
+        action('Chat Archive').onSelect();
+        await settle();
+        expect(archiveClick).toHaveBeenCalledTimes(1);
         expect(action('Show Tag List')).toBeUndefined();
         expect(action('Tags as Folders')).toBeUndefined();
         expect(action('Manage Folders')).toBeDefined();
@@ -676,19 +694,31 @@ describe('shared Characters/Groups list', () => {
         expect(openFolderManager).toHaveBeenCalledWith('characters');
         expect(action('Sort')).toBeUndefined();
         expect(action('Search')).toBeDefined();
+        const viewOptions = action('View Options');
+        // The action menu closes before it calls onSelect, so the same trigger can open the next menu.
+        menu = null;
+        viewOptions.onSelect();
+        await settle();
+        expect(menu.sections.map(section => section.title)).toEqual(['View', 'Sort']);
+        expect(action('Grid').checked).toBe(true);
+        action('List').onSelect();
+        await settle();
+        expect(power_user.charListGrid).toBe(false);
         measure(375);
         expect(button('search').hidden).toBe(false);
-        widths.set(extensions, 120);
-        measure(375);
-        expect(button('search').hidden).toBe(true);
+        widths.set(extensions, 220);
+        measure(450);
+        expect(extensions.hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
     });
 
-    test('the sort button ends the search bar and shows a non-default sort or grid, and the Search toggle shows only whether the search field is shown', async () => {
+    test('the header arrow shows a non-default sort, the main icon names the next view and Search shows the field state', async () => {
         await mount();
         const field = document.querySelector('.sb-character-list__search');
         const sort = button('sort');
-        expect(field.lastElementChild).toBe(sort);
-        expect(document.querySelector('.sb-list-header').contains(sort)).toBe(false);
+        expect(field.contains(sort)).toBe(false);
+        expect(document.querySelector('.sb-list-header').contains(sort)).toBe(true);
+        expect(sort.getAttribute('aria-label')).toBe('View Options');
         expect(sort.getAttribute('aria-haspopup')).toBe('menu');
         expect([sort.getAttribute('aria-pressed'), button('search').getAttribute('aria-pressed')]).toEqual(['false', 'false']);
         sorts.characters = { field: 'create_date', order: 'desc' };
@@ -697,11 +727,158 @@ describe('shared Characters/Groups list', () => {
         sorts.characters = { field: 'name', order: 'asc' };
         power_user.charListGrid = true;
         await mounted.render(model);
-        expect(sort.getAttribute('aria-pressed')).toBe('true');
+        expect(sort.getAttribute('aria-pressed')).toBe('false');
+        expect(button('view').getAttribute('aria-label')).toBe('List View');
+        expect(button('view').querySelector('.fa-list')).not.toBeNull();
         button('search').click();
         expect(button('search').getAttribute('aria-pressed')).toBe('true');
         button('search').click();
         expect(button('search').getAttribute('aria-pressed')).toBe('false');
+    });
+
+    test('a folded slot keeps its natural width across observer deliveries and unfolds only when it fits', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        const archive = document.createElement('button');
+        archive.title = 'Chat Archive';
+        slot.append(archive);
+        await mount();
+        const header = document.querySelector('.sb-list-header');
+        const split = button('sort').parentElement;
+        const size = (target, width) => ({ target, contentRect: { width } });
+        resize([
+            size(header, 370), size(header.querySelector('.sb-list-header__titles'), 96),
+            size(button('search'), 44), size(button('new'), 44), size(button('more'), 44),
+            size(split, 88), size(slot, 20), size(archive, 44),
+        ]);
+        for (let frame = 0; frame < 4; frame++) {
+            expect([slot.hidden, split.hidden, button('search').hidden]).toEqual([true, false, false]);
+            resize([size(slot, 0), size(archive, 0)]);
+        }
+        resize([size(header, 390)]);
+        expect(slot.hidden).toBe(false);
+        resize([size(slot, 44), size(archive, 44)]);
+        expect(slot.hidden).toBe(false);
+        resize([size(header, 370)]);
+        expect([slot.hidden, split.hidden]).toEqual([true, false]);
+    });
+
+    test('a zero-width extension measurement folds the slot before the view button at 391px', async () => {
+        const previousMatchMedia = globalThis.matchMedia;
+        globalThis.matchMedia = jest.fn(() => ({ matches: true }));
+        const slot = document.getElementById('rm_buttons_container');
+        const archive = document.createElement('button');
+        archive.title = 'Chat Archive';
+        slot.append(archive);
+        await mount();
+        const header = document.querySelector('.sb-list-header');
+        const split = button('sort').parentElement;
+        resize([
+            { target: header, contentRect: { width: 391 } },
+            { target: header.querySelector('.sb-list-header__titles'), borderBoxSize: [{ inlineSize: 105 }] },
+            ...[...header.querySelectorAll('button')].map(target => ({ target, borderBoxSize: [{ inlineSize: 44 }] })),
+            { target: split, borderBoxSize: [{ inlineSize: 88 }] },
+            { target: slot, borderBoxSize: [{ inlineSize: 0 }] },
+            { target: archive, borderBoxSize: [{ inlineSize: 0 }] },
+        ]);
+        expect(slot.hidden).toBe(true);
+        expect(split.hidden).toBe(false);
+        expect(button('search').hidden).toBe(false);
+        expect(button('new').hidden).toBe(false);
+        resize([{ target: slot, borderBoxSize: [{ inlineSize: 0 }] }, { target: archive, borderBoxSize: [{ inlineSize: 0 }] }]);
+        expect(slot.hidden).toBe(true);
+        expect(split.hidden).toBe(false);
+        globalThis.matchMedia = previousMatchMedia;
+    });
+
+    test('a folded extension button keeps its icon in More, from its <i> or from itself', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        slot.innerHTML = '<div class="menu_button fa-solid fa-star" title="Star"></div>'
+            + '<div class="menu_button fa-brands fa-discord" title="Discord"></div>'
+            + '<button title="Heart"><i class="fa-regular fa-heart"></i></button>'
+            + '<button aria-label="Bolt"><i class="fa-solid fa-fw fa-bolt"></i></button>';
+        await mount();
+        // Narrower than the four buttons at their 32px floor, so the slot folds.
+        resize([{ target: document.querySelector('.sb-list-header'), contentRect: { width: 100 } }]);
+        expect(slot.hidden).toBe(true);
+        button('more').click();
+        expect(menu.sections[0].items.map(item => [item.label, item.icon])).toEqual([
+            ['Star', 'fa-solid fa-star'],
+            ['Discord', 'fa-brands fa-discord'],
+            ['Heart', 'fa-regular fa-heart'],
+            ['Bolt', 'fa-solid fa-fw fa-bolt'],
+        ]);
+    });
+
+    test('a folded extension button with no name is offered in More as Extension', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        slot.innerHTML = '<button><i class="fa-solid fa-ghost"></i></button>';
+        const clicked = jest.fn();
+        slot.firstElementChild.addEventListener('click', clicked);
+        await mount();
+        resize([{ target: document.querySelector('.sb-list-header'), contentRect: { width: 20 } }]);
+        expect(slot.hidden).toBe(true);
+        button('more').click();
+        expect(menu.sections[0].items.map(item => [item.label, item.icon])).toEqual([['Extension', 'fa-solid fa-puzzle-piece']]);
+        action('Extension').onSelect();
+        await settle();
+        expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
+    test('More leaves out the extension buttons that their extension hides, and keeps a disabled one disabled', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        slot.innerHTML = '<button title="Shown"><i class="fa-solid fa-star"></i></button>'
+            + '<button title="Off" disabled><i class="fa-solid fa-ban"></i></button>'
+            + '<button title="Hidden" hidden><i class="fa-solid fa-eye-slash"></i></button>'
+            + '<button title="Hidden By Style" style="display: none"><i class="fa-solid fa-eye-slash"></i></button>';
+        await mount();
+        resize([{ target: document.querySelector('.sb-list-header'), contentRect: { width: 20 } }]);
+        expect(slot.hidden).toBe(true);
+        button('more').click();
+        expect(menu.sections[0].items.map(item => [item.label, Boolean(item.disabled)])).toEqual([['Shown', false], ['Off', true]]);
+    });
+
+    test('hidden extension buttons reserve no room, so the slot stays when its shown buttons fit', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        slot.innerHTML = '<button title="Shown"></button><button title="Hidden" hidden></button><button title="Hidden By Style" style="display: none"></button>';
+        const [shown, hidden, hiddenByStyle] = slot.children;
+        await mount();
+        const header = document.querySelector('.sb-list-header');
+        const size = (target, width) => ({ target, contentRect: { width } });
+        // The titles, the buttons, the split button and one 44px extension button need 384px with the 4px gaps.
+        resize([
+            size(header, 384), size(header.querySelector('.sb-list-header__titles'), 96),
+            size(button('search'), 44), size(button('new'), 44), size(button('more'), 44), size(button('sort').parentElement, 88),
+            size(slot, 44), size(shown, 44), size(hidden, 0), size(hiddenByStyle, 0),
+        ]);
+        expect(slot.hidden).toBe(false);
+    });
+
+    test('an extension button or a split button part that folds while it has the focus gives the focus to More', async () => {
+        const slot = document.getElementById('rm_buttons_container');
+        slot.innerHTML = '<button title="Archive"><i class="fa-solid fa-box-archive"></i></button>';
+        const archive = slot.firstElementChild;
+        await mount();
+        const header = document.querySelector('.sb-list-header');
+        const split = button('sort').parentElement;
+        const size = (target, width) => ({ target, contentRect: { width } });
+        // Everything fits in 384px; 370px folds the slot, and 250px folds the split button too.
+        resize([
+            size(header, 384), size(header.querySelector('.sb-list-header__titles'), 96),
+            size(button('search'), 44), size(button('new'), 44), size(button('more'), 44), size(split, 88),
+            size(slot, 44), size(archive, 44),
+        ]);
+        archive.focus();
+        resize([size(header, 370)]);
+        expect(slot.hidden).toBe(true);
+        expect(document.activeElement).toBe(button('more'));
+        button('view').focus();
+        resize([size(header, 250)]);
+        expect([split.hidden, button('search').hidden]).toEqual([true, false]);
+        expect(document.activeElement).toBe(button('more'));
+        resize([size(header, 384)]);
+        button('search').focus();
+        resize([size(header, 250)]);
+        expect(document.activeElement).toBe(button('search'));
     });
 
     test('late extension buttons retain their intrinsic width when the slot flex-shrinks', async () => {
@@ -729,22 +906,28 @@ describe('shared Characters/Groups list', () => {
             { target: extensions, borderBoxSize: [{ inlineSize: 20 }] },
             { target: archive, borderBoxSize: [{ inlineSize: 40 }] },
         ]);
-        expect(button('search').hidden).toBe(true);
+        expect(extensions.hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
         resize([{ target: extensions, borderBoxSize: [{ inlineSize: 40 }] }]);
-        expect(button('search').hidden).toBe(true);
+        expect(extensions.hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
         resize([{ target: archive, borderBoxSize: [{ inlineSize: 84 }] }]);
-        expect(button('search').hidden).toBe(true);
+        expect(extensions.hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
         resize([
             { target: extensions, borderBoxSize: [{ inlineSize: 4 }] },
             { target: archive, borderBoxSize: [{ inlineSize: 0 }] },
         ]);
+        expect(extensions.hidden).toBe(true);
         expect(button('search').hidden).toBe(false);
         resize([{ target: archive, borderBoxSize: [{ inlineSize: 40 }] }]);
-        expect(button('search').hidden).toBe(true);
+        expect(extensions.hidden).toBe(true);
+        expect(button('search').hidden).toBe(false);
         archive.remove();
         await settle();
         expect(unobserve).toHaveBeenCalledWith(archive);
         resize([{ target: extensions, borderBoxSize: [{ inlineSize: 4 }] }]);
+        expect(extensions.hidden).toBe(false);
         expect(button('search').hidden).toBe(false);
         expect(styles).not.toHaveBeenCalled();
         expect(bounds).not.toHaveBeenCalled();

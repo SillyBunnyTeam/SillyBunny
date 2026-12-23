@@ -292,6 +292,24 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
         expect(options[2].querySelector('.sb-persona-appendix-chip')).toBeNull();
     });
 
+    test('shows the same first-description-line subtitle as the persona list', async () => {
+        loaded = await importTabsModule({
+            power_user: {
+                personas: { 'alice.png': 'Ikari', 'bob.png': 'Ikari' },
+                persona_descriptions: { 'alice.png': { description: 'Navigator\nOther details' }, 'bob.png': { title: 'Pilot', description: 'Longer text' } },
+                default_persona: 'alice.png',
+            },
+            context: { userAvatar: 'alice.png' },
+            mocks: { 'scripts/personas.js': { getPersonaAppendixList: jest.fn(() => []), getPersonaActiveAppendixIds: jest.fn(() => []) } },
+        });
+        document.getElementById('sb-persona-bubble').click();
+        await waitForPicker(loaded);
+        const options = [...document.querySelectorAll('#sb-persona-picker .sb-persona-option')];
+        expect(options.map(option => [option.querySelector('.sb-persona-option-name').textContent, option.querySelector('.sb-persona-option-description')?.textContent])).toEqual([
+            ['Ikari', 'Navigator'], ['Ikari', 'Pilot'],
+        ]);
+    });
+
     function createDeferredPickerMock() {
         const loads = [];
         return {

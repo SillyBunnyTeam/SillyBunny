@@ -34,6 +34,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 ## Active Entries
 
+### `public/script.js` - reasoning token metadata and agent-change control
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [import of `updateReasoningTokenDisplay()`; `updateMessageMetaBadges()` calls it] |
+| Area | Roleplay message reasoning token count and agent-change button. |
+| Divergence reason | The message renderer is upstream-owned, so it delegates this SillyBunny display to a SillyBunny module; SillyBunny replaces the decorative v1.x token pill and the undersized agent-change button with the chat shell's flat styling. |
+| Target seam | `public/scripts/reasoning-token-accounting.js` (`updateReasoningTokenDisplay`); `public/css/sillybunny-theme/150-bubbles-and-reasoning.css`; `public/css/sillybunny-chat-styles.css` (metadata lists of Echo, Whisper, Hush and Tide). |
+| Adapter shape | `script.js` imports `updateReasoningTokenDisplay()` with the other accounting helpers and calls it in `updateMessageMetaBadges()`. Theme part 150 styles the count, the agent-change button and the reasoning chevron states. |
+| Protecting tests | `tests/unit/chat/reasoning-token-display.test.js` (placement, name and tooltip, shown swipe, long counts, stream updates); `tests/e2e/chat/reasoning-token-count.e2e.js` (a six-digit count shows whole in its column in every chat style at 1440 and 390); `tests/e2e/extensions/in-chat-agents-windows.e2e.js` (the button opens its window). |
+| Validation | 2026-12-22: lint, cache keys, budgets, design rules, contracts, copy placeholders, 25 related unit suites, and reasoning, metadata, chat-style and agent-window e2e specs. |
+| Rollback path | Remove the marked import and call in `script.js`, and remove `updateReasoningTokenDisplay()`, its rules in theme part 150 and `sillybunny-chat-styles.css`, its tests and this entry. |
+| Last reviewed | 2026-12-22, PR #1200 review. |
+| Owner | UI shell and message rendering integrator. |
+
 ### `src/endpoints/image-metadata.js` - atomic index replacement on Windows
 
 | Field | Value |
@@ -1258,10 +1273,10 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | SillyBunny loads the Characters and Groups list stylesheet after startup, which upstream's static links do not. The placeholder and both loader URLs must carry the same cache key, or the browser keeps a stale stylesheet. |
 | Target seam | `public/scripts/dynamic-styles.js`; `public/scripts/sillybunny-character-list.js`; `public/scripts/sillybunny-settings-subpage-descriptors.js`. |
 | Adapter shape | The placeholder and both deferred loader URLs (`sillybunny-character-list.js`, `sillybunny-settings-subpage-descriptors.js`) carry the same cache version, so `loadStylesheetAsync` adopts the placeholder in place before `css/user.css`. |
-| Protecting tests | `tests/e2e/lists/character-list.e2e.js` (Groups filter toolbar padding at desktop and mobile widths); `tests/unit/settings/compositor-scroll-and-deferred-css.test.js`; `tests/unit/server/stylesheet-cache-keys.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Protecting tests | `tests/e2e/lists/character-list.e2e.js` (first frames, header fit and Groups filter padding); `tests/unit/settings/compositor-scroll-and-deferred-css.test.js`; `tests/unit/server/stylesheet-cache-keys.test.js`. |
+| Validation | 2026-12-22: focused unit tests, `npm run stamp:css -- --check`, frontend budgets and character-list E2E. |
 | Rollback path | Remove the deferred `<link>` for `sillybunny-character-list.css` and its `SillyBunny:` comments from `index.html`. The stylesheet then loads only through the two loaders; `npm run stamp:css` keeps their keys equal. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, `fix/list-sort-in-header`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - mobile stylesheet media gates
@@ -2573,11 +2588,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/style.css` [`:root` variable swaps including `--sb-line-body`; checkbox rule block; `sb-chat-disclosure-in` keyframe with its two selectors] |
+| File | `public/style.css` [`:root` variable swaps including `--sb-line-body`; checkbox rule block; `sb-chat-disclosure-in` keyframe and the reasoning reveal that plays it] |
 | Area | Shell typography, status colors, controls, and chat disclosures. |
-| Divergence reason | The libadwaita shell needs root-level defaults that load before fork sheets: Adwaita Sans and Mono font stacks, libadwaita dark status colours, the 1.81 display step, libadwaita check buttons, the Body line height token and short reasoning and OOC disclosure reveals. |
+| Divergence reason | The libadwaita shell needs root-level defaults that load before fork sheets: Adwaita Sans and Mono font stacks, libadwaita dark status colours, the 1.81 display step, libadwaita check buttons, the Body line height token and a short reasoning disclosure reveal. |
 | Target seam | `public/css/sillybunny-theme.css` owns layer, radius, motion and light-tone tokens; `style.css` keeps only root defaults and base control styling. |
-| Adapter shape | Variable value swaps in `:root`, the checkbox rule block, and one `sb-chat-disclosure-in` keyframe with its two selectors. The status-colour and checkbox blocks carry inline `SillyBunny` comments. |
+| Adapter shape | Variable value swaps in `:root`, the checkbox rule block, and one `sb-chat-disclosure-in` keyframe with the reasoning reveal that plays it; theme part 150 plays it for OOC blocks. The status-colour, checkbox, reveal and keyframe blocks carry inline `SillyBunny` comments. |
 | Protecting tests | `tests/unit/settings/ui-motion-css-compliance.test.js`; `tests/unit/ci/mobile-css-budgets.test.js`; `tests/unit/server/frontend-assets.test.js`; `tests/unit/settings/body-line-height-token.test.js` (Body line height token and its readers); `tests/e2e/editors/field-height-body-line.e2e.js`. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Revert the variable values, checkbox block and disclosure keyframe. Persisted themes and user CSS are unaffected. |
@@ -3038,15 +3053,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/chats.js` [lazy `data-bank-dialog.js` import when `openAttachmentManager()` runs; `frameDataBankManager()` in `onOpening`; `loadDataBankStyles()` awaited before `callGenericPopup()`; `decorateDataBankRow()`]; `public/scripts/extensions/attachments/manager.html` [marked hunks]; `public/scripts/extensions/attachments/style.css` [scoped `.sb-data-bank-window [hidden]` rule] |
+| File | `public/scripts/chats.js` [lazy `data-bank-dialog.js` import when `openAttachmentManager()` runs; `frameDataBankManager()` in `onOpening`, given the saved sort field and order; `loadDataBankStyles()` awaited before `callGenericPopup()`; `decorateDataBankRow()`]; `public/scripts/extensions/attachments/manager.html` [marked hunks]; `public/scripts/extensions/attachments/style.css` [scoped `.sb-data-bank-window [hidden]` rule] |
 | Area | Data Bank attachment manager presentation and row actions. |
 | Divergence reason | Upstream shows the Data Bank as a popup with its own toolbar and fixed layout. SillyBunny frames the same manager as a Window with shared search, sort and row menus, while the original controls, IDs and drop target stay in place. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/data-bank-dialog.js`. |
-| Adapter shape | Keep source inputs, attachment IDs, scopes, render functions, existing action nodes and callbacks. Frame the manager as a Window, forward shared menu actions to the original controls, and keep the `.popup` drop target. `loadDataBankStyles()` loads the entity list sheet before the Window exists, because the rows are built first; a failed load still opens the manager. Rows take the shared entity-row classes on the upstream nodes. Bulk Edit is the shared selection mode, whose actions click the hidden `.bulkAction*` buttons. The Data Bank is a popup outside the dialog host's `[hidden]` rule, so `style.css` adds its own. |
-| Protecting tests | `tests/e2e/dialogs/window-dialogs.e2e.js` (search, sort, Close, keyboard, bulk, `.popup` drop, row overflow actions); `tests/e2e/dialogs/dialog-opening-layout.e2e.js` (opening size); `tests/unit/dialogs/data-bank-dialog-adapter.test.js` (source validation, forwarding, keyboard, sheet loader, Bulk Edit); `tests/e2e/lists/tag-manager.e2e.js`; `tests/e2e/lists/character-folders.e2e.js`; `tests/e2e/dialogs/sillybunny-overlays.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-frame.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/e2e/dialogs/popup-scroll.e2e.js`; `tests/e2e/dialogs/utility-dialog-first-paint.e2e.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | Keep source inputs, attachment IDs, scopes, render functions, existing action nodes and callbacks. Pass the saved sort to the adapter, which selects it in the adopted select. Load the entity list sheet before row construction; a load failure still opens the Window. Forward shared menu actions to original controls, keep the `.popup` drop target, and frame the manager as a Window. Rows use shared entity-row classes, while Bulk Edit clicks the hidden `.bulkAction*` buttons. Scope `[hidden]` because the popup sits outside the dialog host. |
+| Protecting tests | `tests/e2e/dialogs/window-dialogs.e2e.js` (search, sort, Close, keyboard, bulk, drop, overflow actions); `tests/e2e/dialogs/dialog-opening-layout.e2e.js` (opening size); `tests/unit/dialogs/data-bank-dialog-adapter.test.js` (source validation, forwarding, sort, keyboard, sheet loader, Bulk Edit); `tests/e2e/lists/tag-manager.e2e.js`; `tests/e2e/lists/character-folders.e2e.js`; `tests/e2e/dialogs/sillybunny-overlays.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-frame.e2e.js`; `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/e2e/dialogs/popup-scroll.e2e.js`; `tests/e2e/dialogs/utility-dialog-first-paint.e2e.js`. |
+| Validation | 2026-12-22: `data-bank-dialog-adapter` unit test, root lint and frontend budgets. |
 | Rollback path | In `public/scripts/chats.js`, remove the `frameDataBankManager()`, `decorateDataBankRow()` and `loadDataBankStyles()` calls and their import. Revert the marked hunks in `manager.html` and `style.css` of the attachments extension. Drop `tests/unit/dialogs/data-bank-dialog-adapter.test.js` and the Data Bank cases in `tests/e2e/dialogs/window-dialogs.e2e.js`. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-22, PR #1202 review fixes. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css` - Home stylesheet import
@@ -5719,6 +5734,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the import and the guarded call in `index.js`, restore VoxSherpa's inline colour, and delete the marked `EXTENSION_KEY_INPUTS` block after `INPUT_MAP`, `EXTENSION_ONLY_KEYS` and its check in `updateInputDataLists()`, together with the rows. Keep the Connections selectors and stored secrets. |
 | Last reviewed | 2026-12-22, PR #1196 extension key rows (review fixes) |
 | Owner | Extensions settings integrator. |
+
+### `public/css/streaming-display.css` - generation stream floating panel vocabulary
+
+| Field | Value |
+| --- | --- |
+| File | `public/css/streaming-display.css` [`.streaming-display` surface, `.streaming-display-led` states, `.streaming-display-btn` rules] |
+| Area | Floating generation stream panel. |
+| Divergence reason | SillyBunny's floating panel is an opaque Popover layer with the shared overlay radius and shadow. Its status colours and flat controls follow the shell tokens. |
+| Target seam | `none: permanent hook` (the panel's look is CSS of the upstream sheet); `public/css/sillybunny-theme/350-dialog-states-and-forced-colours.css` draws its edge under forced colours. |
+| Adapter shape | The panel keeps upstream generation, stop, minimize and close behaviour. `.streaming-display` takes the Popover layer, overlay radius and Popover Shadow and has no border, because the shadow's ring is its edge. The lights take `--color-warning`, `--color-success` and `--color-danger` with no glow. Buttons are flat, sized by `--sb-control-min-height`, with a hover fill only under `(hover: hover)` and a press fill; Stop keeps the body colour, so upstream's 10px size and orange hover stay out. Gaps and padding use the spacing scale. |
+| Protecting tests | `tests/unit/settings/streaming-display-surface.test.js` (Popover layer, radius and shadow; no border and the forced-colours edge; status lights without glows; hover fill only with a hover pointer; press fill); `tests/unit/settings/focus-contrast-css.test.js` (a ring surface without a border is in the forced-colours edge list). |
+| Validation | 2026-12-22: `streaming-display-surface`, `focus-contrast-css`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; Chromium captures at 1440 and 390 px in both tones. |
+| Rollback path | Restore upstream's tint, border, light colours, glows and button rules in `public/css/streaming-display.css`, and remove `.streaming-display` from the forced-colours edge list. Streaming state, generation requests and saved settings remain unchanged. |
+| Last reviewed | 2026-12-22, PR #1205 review fixes |
+| Owner | UI shell and streaming integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

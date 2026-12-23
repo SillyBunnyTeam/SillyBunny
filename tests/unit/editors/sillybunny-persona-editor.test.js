@@ -826,15 +826,15 @@ describe('Persona editor shell', () => {
         });
     });
 
-    describe('sort in the search bar', () => {
-        test('the sort button ends the search bar and the header keeps its other buttons', async () => {
+    describe('sort in the header', () => {
+        test('the sort button precedes the header menu and the header keeps its other buttons', async () => {
             await mount();
             const field = container.querySelector('.sb-persona-search-field');
             const sort = container.querySelector('.sb-persona-sort-button');
-            expect(field.lastElementChild).toBe(sort);
-            expect(container.querySelector('.sb-persona-list-header').contains(sort)).toBe(false);
+            expect(field.contains(sort)).toBe(false);
+            expect(container.querySelector('.sb-persona-list-header').contains(sort)).toBe(true);
             expect([...container.querySelectorAll('.sb-persona-list-header button')].map(node => node.getAttribute('aria-label')))
-                .toEqual(['Search', 'New', 'Persona Management']);
+                .toEqual(['Search', 'New', 'Sort', 'Persona Management']);
         });
 
         test('the sort button shows a non-default order, and the Search toggle shows only whether the search field is shown', async () => {
@@ -854,7 +854,7 @@ describe('Persona editor shell', () => {
             expect(search.getAttribute('aria-pressed')).toBe('false');
         });
 
-        test('pressing the sort button keeps an empty search open', async () => {
+        test('pressing the sort button keeps an empty search open only until the click', async () => {
             await mount();
             const search = container.querySelector('.sb-persona-list-header button[aria-label="Search"]');
             search.click();
@@ -866,6 +866,9 @@ describe('Persona editor shell', () => {
             container.querySelector('.sb-persona-sort-button').dispatchEvent(new Event('pointerdown', { bubbles: true }));
             input.dispatchEvent(new FocusEvent('focusout', { relatedTarget: null, bubbles: true }));
             expect(container.querySelector('.sb-persona-search-field').hidden).toBe(false);
+            container.querySelector('.sb-persona-sort-button').click();
+            await settle();
+            expect(container.querySelector('.sb-persona-search-field').hidden).toBe(true);
         });
     });
 

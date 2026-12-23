@@ -23,7 +23,7 @@ const PRESET_BACKEND_IDS = ['chat-completion', 'text-completion', 'novelai', 'ho
 const SCRIPTS = 'public/scripts';
 
 const backendOf = ctx => BACKENDS[ctx.backend ?? DEFAULT_BACKEND];
-const modePill = (selector, ctx) => `${selector}:has-text("Backend: ${backendOf(ctx).modeLabel}")`;
+const backendRow = (selector, ctx) => `${selector} .sb-backend-section-value:text-is("${backendOf(ctx).modeLabel}")`;
 
 /** Runs a wait after the open step of an entry, for content that the page fills in after it shows. */
 function afterOpen(entry, wait) {
@@ -178,7 +178,7 @@ export const surfaces = [
         title: 'Backend: Sampling',
         shell: 'left',
         tab: 'sampling',
-        ready: ctx => modePill('[data-sb-panel="sampling"] .sb-sampling-mode-pill:visible', ctx),
+        ready: ctx => backendRow('[data-sb-panel="sampling"] .sb-backend-section-header:visible', ctx),
         upstreamMarkup: true,
         backends: BACKEND_IDS,
         needs: ['logit-bias'],
@@ -194,7 +194,7 @@ export const surfaces = [
         title: 'Backend: Presets',
         shell: 'left',
         tab: 'prompting',
-        ready: ctx => modePill('[data-sb-panel="prompting"] [data-sb-prompting-mode]', ctx),
+        ready: ctx => backendRow('[data-sb-panel="prompting"] [data-sb-prompting-mode]', ctx),
         upstreamMarkup: true,
         backends: PRESET_BACKEND_IDS,
         sources: [`${SCRIPTS}/sillybunny-tabs.js`],

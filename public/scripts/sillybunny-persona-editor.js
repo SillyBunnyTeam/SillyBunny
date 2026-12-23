@@ -13,12 +13,14 @@ import { isPickerOpen } from './sillybunny-editor/picker.js';
 import { createListEditor, LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET } from './sillybunny-editor/list-shell.js';
 import { reconcileRows, rowEntry, bindListKeyboard } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
+import { foldedHeaderItems, watchHeaderButton } from './sillybunny-editor/list-header.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { createEntityRow, entityKey } from './sillybunny-editor/entity-row.js';
+import { personaSubtitle } from './sillybunny-entity-subtitles.js';
 import { createFolderMotion, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { getFolderId, getFolders, setFolder, setFolderExpanded, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { characterTabGuardSelector, registerEditorNavigation } from './sillybunny-editor/navigation.js';
@@ -27,7 +29,7 @@ import { mountPersonaSettings } from './sillybunny-persona-settings.js';
 import { mountPersonaDetail, personaDraftKey } from './sillybunny-persona-detail.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-persona-editor.css?v=1c6e4c0ade', id: 'deferred-persona-editor-css' },
     { href: 'css/sillybunny-persona-detail.css?v=b098693f06', id: 'deferred-persona-detail-css' },
 ];
@@ -162,7 +164,8 @@ export function mountPersonaEditor(container) {
     const listHeader = element('header', 'sb-persona-list-header');
     const titles = element('div', 'sb-persona-list-titles');
     const subtitle = element('span', 'sb-persona-list-subtitle');
-    titles.append(element('span', 'sb-persona-list-title', t`Persona`), subtitle);
+    const listTitle = element('span', 'sb-persona-list-title', t`Persona`);
+    titles.append(listTitle, subtitle);
     const spacer = element('span', 'sb-persona-list-header-spacer');
     spacer.setAttribute('aria-hidden', 'true');
     const searchButton = button(t`Search`, 'magnifying-glass', () => searchControl.toggle());
@@ -175,16 +178,16 @@ export function mountPersonaEditor(container) {
         control.setAttribute('aria-expanded', 'false');
     }
     for (const control of [searchButton, sortButton]) control.setAttribute('aria-pressed', 'false');
-    listHeader.append(titles, spacer, searchButton, newButton, listMenu);
+    listHeader.append(titles, spacer, searchButton, newButton, sortButton, listMenu);
+    const stopFit = watchHeaderButton({ bar: listHeader, button: sortButton, title: listTitle, menu: listMenu, controls: [searchButton, newButton, listMenu] });
 
     const searchEntry = createSearchEntry({
         clearLabel: t`Clear Entry`,
         variant: 'bar', className: 'sb-persona-search-entry', inputClassName: 'sb-persona-search',
         placeholder: t`Search…`, label: t`Search`, clearOnEscape: false,
     });
-    // The sort button ends the search bar, so the header keeps its other buttons and the title keeps its room.
     const searchField = element('div', 'sb-persona-search-field sb-list-search-bar');
-    searchField.append(searchEntry.element, sortButton);
+    searchField.append(searchEntry.element);
     const searchInput = searchEntry.input;
     searchField.hidden = true;
     const listBody = element('div', 'sb-persona-list-body');
@@ -251,7 +254,7 @@ export function mountPersonaEditor(container) {
 
     function openListMenu(trigger) {
         menu(trigger, t`Persona Management`, [
-            [menuItem(t`Global Settings`, 'gear', () => shell.selectedKey === 'settings' ? shell.deselectItem() : shell.selectItem({ kind: 'settings' }))],
+            [...foldedHeaderItems(sortButton, trigger, openSortMenu), menuItem(t`Global Settings`, 'gear', () => shell.selectedKey === 'settings' ? shell.deselectItem() : shell.selectItem({ kind: 'settings' }))],
             [menuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), false, bulkBusy || !allIds.length)],
             [menuItem(t`Manage Folders`, 'folder', openFolderManager)],
             [menuItem(t`Backup`, 'file-export', () => clickTransport('#personas_backup')), menuItem(t`Restore`, 'file-import', () => clickTransport('#personas_restore'))],
@@ -404,7 +407,7 @@ export function mountPersonaEditor(container) {
         const entity = createEntityRow({
             key: entityKey('persona', avatarId), label: name,
             avatar: { src: getThumbnailUrlForViewport('persona', avatarId, isFirefox()), alt: '' },
-            subtitle: descriptor?.title || descriptor?.description?.split(/\r?\n/, 1)[0] || '',
+            subtitle: personaSubtitle(descriptor),
             badges: badges(avatarId), suffix: [more], activation: 'activate',
             compatClasses: { row: ['sb-persona-row'], badge: ['sb-persona-row-badges'] },
             attributes: { 'data-avatar-id': avatarId, 'data-avatar-revision': String(avatarRevision) },
@@ -499,7 +502,7 @@ export function mountPersonaEditor(container) {
                 const entity = entityRows.get(row);
                 const changes = {
                     label: name, badges: badges(avatarId),
-                    subtitle: descriptor?.title || descriptor?.description?.split(/\r?\n/, 1)[0] || '',
+                    subtitle: personaSubtitle(descriptor),
                 };
                 if (row.dataset.avatarRevision !== String(avatarRevision)) {
                     changes.avatar = { src: getThumbnailUrlForViewport('persona', avatarId, true), alt: '' };
@@ -770,6 +773,7 @@ export function mountPersonaEditor(container) {
             setPersonaEditorAdapter(null);
             unregister();
             subscriptions.forEach(dispose => dispose());
+            stopFit();
             shell.root.removeEventListener('keydown', onEscape);
             unbindRows();
             selection.destroy();

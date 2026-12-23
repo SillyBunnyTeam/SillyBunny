@@ -37,45 +37,22 @@
 }
 
 .sb-backend-section-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     align-self: stretch;
-    gap: 4px 12px;
     min-width: 0;
 }
 
-.sb-backend-section-header > p {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    font-size: var(--sb-type-caption, 12px);
-}
-
-.sb-backend-section-header p,
 .sb-sampling-note {
     margin: 0;
     color: var(--sb-contrast-muted, var(--SmartThemeEmColor));
 }
 
-.sb-backend-title-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
+.sb-backend-section-header .sb-backend-section-value {
     min-width: 0;
-}
-
-.sb-sampling-mode-pill {
-    display: inline-flex;
-    align-items: center;
-    width: fit-content;
-    padding: 3px 8px;
-    border: 1px solid color-mix(in srgb, var(--sb-accent) 34%, var(--sb-shell-border) 66%);
-    border-radius: var(--sb-radius-pill);
-    background: color-mix(in srgb, var(--sb-accent) 10%, transparent);
-    color: var(--sb-contrast-strong, var(--SmartThemeBodyColor));
-    font-size: var(--sb-type-control);
-    font-weight: 600;
+    overflow: hidden;
+    color: var(--sb-muted-fg);
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* Mobile/touch: keep dense controls scroll-friendly during vertical drags. */

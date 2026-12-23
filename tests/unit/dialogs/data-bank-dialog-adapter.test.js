@@ -47,9 +47,11 @@ function makePopup() {
     search.id = 'attachmentSearch';
     const sort = document.createElement('select');
     sort.id = 'attachmentSort';
-    for (const label of ['Date', 'Name']) {
+    for (const [label, field, order] of [['Date', 'created', 'desc'], ['Name', 'name', 'asc']]) {
         const option = document.createElement('option');
         option.textContent = label;
+        option.dataset.sortField = field;
+        option.dataset.sortOrder = order;
         sort.append(option);
     }
     const bulk = document.createElement('label');
@@ -104,6 +106,14 @@ describe('Data Bank dialog adapter', () => {
         expect(sort.selectedIndex).toBe(1);
         expect(change).toHaveBeenCalledTimes(1);
         expect(createListSearch).toHaveBeenCalledTimes(1);
+        frame.destroy();
+    });
+
+    test('selects the saved sort that the caller passes, and shows a non-default one as pressed', () => {
+        const { popup, sort } = makePopup();
+        const frame = frameDataBankManager(popup, { sort: { field: 'name', order: 'asc' } });
+        expect(sort.selectedOptions[0].textContent).toBe('Name');
+        expect(popup.dlg.querySelector('.sb-data-bank-sort').getAttribute('aria-pressed')).toBe('true');
         frame.destroy();
     });
 
@@ -220,6 +230,7 @@ describe('Data Bank dialog adapter', () => {
         test('the toggle is no label, so that WebKit cannot lose its focus to the hidden input, and a click on it starts and ends the mode', () => {
             const { popup, bulkInput, frame, lists, makeBankRow } = framedManager();
             makeBankRow(lists[0], '/a.txt');
+            expect(popup.dlg.querySelector('.sb-data-bank-sort').hidden).toBe(false);
             const toggle = popup.dlg.querySelector('.attachmentsBulkEditButton');
 
             expect(toggle.localName).toBe('div');
@@ -228,9 +239,11 @@ describe('Data Bank dialog adapter', () => {
             toggle.click();
             expect(bulkInput.checked).toBe(true);
             expect(popup.dlg.dataset.selectionMode).toBe('true');
+            expect(popup.dlg.querySelector('.sb-data-bank-sort').hidden).toBe(true);
             popup.dlg.querySelector('.sb-dialog__selection-cancel').click();
             expect(bulkInput.checked).toBe(false);
             expect(toggle.getAttribute('aria-pressed')).toBe('false');
+            expect(popup.dlg.querySelector('.sb-data-bank-sort').hidden).toBe(false);
             frame.destroy();
         });
 

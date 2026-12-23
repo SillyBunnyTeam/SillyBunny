@@ -154,7 +154,7 @@
     max-height: min(260px, 48dvh);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
@@ -167,10 +167,10 @@
     border: 0;
     background: transparent;
     display: grid;
-    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-columns: 28px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 7px;
-    padding: 5px 8px;
+    gap: 6px;
+    padding: 6px 12px;
     border-radius: var(--sb-radius-control);
     cursor: pointer;
     text-align: left;
@@ -194,7 +194,12 @@
 }
 
 .sb-persona-option.is-active {
-    background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 20%, transparent);
+    background: var(--sb-flat-selected-bg);
+}
+
+/* The keyboard selection takes the same fill, so the current persona carries the check of the shared picker (.sb-picker__check). */
+.sb-persona-option-check {
+    color: var(--sb-accent);
 }
 
 .sb-persona-option-avatar {
@@ -223,7 +228,7 @@
 .sb-persona-option-info {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
 }
 

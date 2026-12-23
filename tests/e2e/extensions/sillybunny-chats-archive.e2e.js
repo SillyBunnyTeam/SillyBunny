@@ -71,7 +71,7 @@ inEngines(() => {
 
         // The Characters list shell shows extension buttons as icons, so the accessible name and tooltip carry the label.
         test('the drawer button is an icon-only 44px touch target whose name and tooltip are its full label', async ({ page }) => {
-            await bootArchive(page, PHONE, { fixture: small([]) });
+            await bootArchive(page, { ...PHONE, width: 430 }, { fixture: small([]) });
             await showCharacterList(page);
             await expect(drawerButton(page)).toHaveAttribute('aria-haspopup', 'dialog');
             await expect(drawerButton(page)).toHaveAttribute('aria-label', 'Chat Archive');
@@ -103,7 +103,9 @@ inEngines(() => {
 
         test('on a phone the archive is a sheet inside the viewport with a 44 by 44 Close', async ({ page }) => {
             await bootArchive(page, PHONE, { fixture: small(['a-long-chat-name-that-must-wrap-without-widening-the-frame']) });
-            await openArchive(page);
+            const opener = await openArchive(page);
+            await expect(drawerButton(page)).toBeHidden();
+            await expect(opener).toHaveAttribute('data-action-id', 'more');
             await showList(page);
             const close = await page.locator('.sbca-dialog .sb-dialog__close:visible').last().boundingBox();
             expect(close.width).toBeGreaterThanOrEqual(44);
@@ -118,7 +120,7 @@ inEngines(() => {
             expect(overflow).toBeLessThanOrEqual(0);
             await page.locator('.sbca-dialog .sb-dialog__close:visible').last().click();
             await expect(dialog(page)).toHaveCount(0);
-            await expect(drawerButton(page)).toBeFocused();
+            await expect(opener).toBeFocused();
         });
     });
 
@@ -378,7 +380,7 @@ inEngines(() => {
         await expect(loading).toHaveCount(0);
     });
 
-    test('the View menu offers nine sorts and each one reorders the list', async ({ page }) => {
+    test('the Sort menu offers nine sorts and each one reorders the list', async ({ page }) => {
         const names = [
             ['b-middle', { mtime: 2_000, size: '20 KB', count: 20 }],
             ['a-first', { mtime: 3_000, size: '10 KB', count: 30 }],
@@ -399,6 +401,7 @@ inEngines(() => {
             owner: ['a-first', 'b-middle', 'c-last'],
         };
         const view = page.locator('.sbca-dialog .sbca-view-button:visible').first();
+        await expect(view).toHaveAccessibleName('Sort');
         await view.click();
         const radios = page.getByRole('menuitemradio');
         await expect(radios).toHaveCount(9);
@@ -410,10 +413,22 @@ inEngines(() => {
             await view.click();
             await page.getByRole('menuitemradio').nth(index).click();
             await expect(filenames(page), `sort ${key}`).toHaveText(order);
+            await expect(view).toHaveAttribute('aria-pressed', String(key !== 'recent'));
             index += 1;
         }
         await view.click();
         await expect(page.getByRole('menuitemradio').nth(8)).toHaveAttribute('aria-checked', 'true');
+    });
+
+    test('Back returns sort state to the root header after sorting on a phone location page', async ({ page }) => {
+        await bootArchive(page, PHONE, { fixture: small(['first-chat', 'second-chat']) });
+        await openArchive(page);
+        await page.locator('.sbca-location').filter({ hasText: 'Alice' }).first().click();
+        const pageSort = page.locator('.sbca-list-page .sbca-view-button');
+        await pageSort.click();
+        await page.getByRole('menuitemradio', { name: 'Oldest', exact: true }).click();
+        await goBack(page);
+        await expect(page.locator('.sbca-dialog .sbca-view-button:visible').first()).toHaveAttribute('aria-pressed', 'true');
     });
 
     test('a failed organization load is explained in Manage Organization only, and Retry recovers', async ({ page }) => {

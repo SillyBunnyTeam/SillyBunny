@@ -125,6 +125,25 @@ describe('start-of-word matching', () => {
     });
 });
 
+describe('closed settings expanders', () => {
+    test('a help-text match opens the containing sampler expander', () => {
+        const root = html('<div class="ds-row-expander"><div class="ds-row-expander__header"><button class="ds-row-expander__toggle" aria-expanded="false"></button></div><div class="ds-row-expander-content" hidden><div class="ds-row"><small class="sb-sampling-help">Controls temperature range</small></div></div></div>');
+        const row = root.querySelector('.ds-row-expander');
+        const content = row.querySelector('.ds-row-expander-content');
+        const opened = [];
+
+        revealClosedMatches(row, ['temperature'], target => {
+            opened.push(target);
+            row.querySelector('.ds-row-expander__toggle').setAttribute('aria-expanded', 'true');
+            content.hidden = false;
+        });
+
+        expect(opened).toEqual([content.firstElementChild]);
+        expect(content.hidden).toBe(false);
+        expect(row.querySelector('.ds-row-expander__toggle').getAttribute('aria-expanded')).toBe('true');
+    });
+});
+
 describe('row text', () => {
     test('reads titles and labels, and leaves out select options, textareas and placeholder copy', () => {
         const root = html(`

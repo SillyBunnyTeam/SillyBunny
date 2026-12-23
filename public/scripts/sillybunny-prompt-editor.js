@@ -20,7 +20,7 @@ import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { announceReorder, reorderMenuItems } from './sillybunny-editor/reorder-menu.js';
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
-import { createListHeader } from './sillybunny-editor/list-header.js';
+import { createListHeader, foldedHeaderItems, foldHeaderControl } from './sillybunny-editor/list-header.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
@@ -193,6 +193,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             ...openPresets ? [{ id: 'presets', label: t`Presets`, icon: 'sliders', onActivate: () => openPresets() }] : [],
             { id: 'search', label: t`Search Prompts`, icon: 'magnifying-glass', toggle: true, onActivate: () => searchControl.toggle() },
             { id: 'add', label: t`Add Prompt`, icon: 'plus', menu: true, onActivate: trigger => openAddMenu(trigger) },
+            { id: 'sort', label: t`Sort`, icon: 'arrow-down-wide-short', menu: true, toggle: true, className: 'sb-prompt-sort-button', onActivate: openSortMenu },
             { id: 'more', label: t`Prompt List Actions`, icon: 'ellipsis-vertical', menu: true, onActivate: trigger => openListMenu(trigger) },
         ],
     });
@@ -227,31 +228,35 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     const searchButton = listHeader.button('search');
     const addPromptButton = listHeader.button('add');
     const listActionsButton = listHeader.button('more');
+    const sortButton = listHeader.button('sort');
 
     // A bar that cannot hold the title, its state badges and every button keeps the list's name whole: the badges lead the subtitle as
-    // text first, and the Presets button moves into the list's menu (a Text Completion list has no menu, so its button stays). The need is
-    // measured from the natural widths of the title, the badges and an icon button, none of which depends on this state, so the choice does not flip back.
+    // text first, and the Presets and Sort buttons move into the list's menu (a Text Completion list has no menu and no Sort, so its Presets
+    // button stays). The need is measured from the natural widths of the title, the badges and an icon button, and from the buttons of the
+    // unfolded bar, none of which depends on this state, so the choice does not flip back.
     const headerTitle = listHeader.element.querySelector('.sb-list-header__title');
     const stateBadges = [readOnlyBadge, autosaveBadge];
     let fitFrame = 0;
     const presetsInMenu = () => Boolean(presetsButton?.hidden);
     function fitHeader() {
         const bar = listHeader.element;
+        const textCompletion = textCompletionView();
         const unit = searchButton.offsetWidth;
         if (!bar.clientWidth || !unit) return;
         const px = (node, ...sides) => sides.reduce((sum, side) => sum + (parseFloat(getComputedStyle(node)[side]) || 0), 0);
         const gap = px(bar, 'columnGap');
-        const buttons = [addPromptButton, listActionsButton].filter(control => !control.hidden).length + 1 + Number(Boolean(presetsButton));
+        const buttons = [presetsButton, searchButton, ...textCompletion ? [] : [addPromptButton, sortButton, listActionsButton]].filter(Boolean).length;
         const shown = stateBadges.filter(badgeNode => !badgeNode.hidden);
+        const badgesWidth = shown.reduce((sum, badgeNode) => sum + badgeNode.offsetWidth + gap, 0);
         const required = px(bar, 'paddingLeft', 'paddingRight') + px(headerTitle.parentElement.parentElement, 'paddingLeft', 'paddingRight')
-            + headerTitle.scrollWidth + shown.reduce((sum, badgeNode) => sum + badgeNode.offsetWidth + gap, 0)
-            + buttons * unit + (buttons + 1) * gap;
+            + headerTitle.scrollWidth + badgesWidth + buttons * unit + (buttons + 1) * gap;
         const narrow = required > bar.clientWidth;
         if (bar.dataset.narrow !== String(narrow)) bar.dataset.narrow = String(narrow);
         const states = narrow ? shown.map(badgeNode => badgeNode.textContent.trim()).join(' · ') : '';
         if (statesLine.textContent !== states) statesLine.textContent = states;
         const moved = narrow && Boolean(presetsButton) && !listActionsButton.hidden;
-        if (presetsButton && presetsButton.hidden !== moved) presetsButton.hidden = moved;
+        if (presetsButton) foldHeaderControl(presetsButton, moved, listActionsButton);
+        foldHeaderControl(sortButton, textCompletion || narrow, listActionsButton);
     }
     function scheduleFit() {
         if (fitFrame) return;
@@ -267,20 +272,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         variant: 'bar', className: 'sb-prompt-search-entry', inputClassName: 'sb-prompt-search',
         placeholder: t`Search…`, label: t`Search Prompts`, clearOnEscape: false,
     });
-    // The sort button ends the search bar, as in the other list editors, so the header keeps its three buttons.
-    const sortLabel = t`Sort`;
-    const sortButton = element('button', 'sb-list-header__button sb-header-icon-button sb-prompt-sort-button');
-    sortButton.type = 'button';
-    sortButton.dataset.actionId = 'sort';
-    sortButton.title = sortLabel;
-    sortButton.setAttribute('aria-label', sortLabel);
-    sortButton.setAttribute('aria-haspopup', 'menu');
-    sortButton.setAttribute('aria-expanded', 'false');
-    sortButton.setAttribute('aria-pressed', 'false');
-    sortButton.append(icon('arrow-down-wide-short'));
-    sortButton.addEventListener('click', () => openSortMenu(sortButton));
     const searchField = element('div', 'sb-prompt-search-field sb-list-search-bar');
-    searchField.append(searchEntry.element, sortButton);
+    searchField.append(searchEntry.element);
     const search = searchEntry.input;
     searchField.hidden = true;
     const listBody = element('div', 'sb-prompt-list-body');
@@ -893,7 +886,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         const textCompletion = textCompletionView();
         // The templates are a fixed set of nine in three groups by role, two to four in each; the user neither adds nor moves
         // them, so they have no sort.
-        for (const control of [addPromptButton, listActionsButton, sortButton]) {
+        if (textCompletion) sortButton.hidden = true;
+        for (const control of [addPromptButton, listActionsButton]) {
             if (control.hidden !== textCompletion) control.hidden = textCompletion;
         }
         const sortOrder = readSortOrder();
@@ -1110,6 +1104,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     function openListMenu(trigger) {
         menu(trigger, t`Prompt List`, [
             presetsInMenu() ? [{ ...menuItem(t`Presets`, 'sliders', openPresets), data: { sbEditorPresets: '' } }] : [],
+            foldedHeaderItems(sortButton, trigger, openSortMenu),
             [menuItem(t`Import Prompt List`, 'file-import', async () => { if (await allowLeave()) model.importList(); }), menuItem(t`Export Prompt List`, 'file-export', () => model.exportList()), state.strategy === 'character' && state.character && menuItem(t`Export Character Prompts`, 'file-export', () => model.exportCharacter())],
             [menuItem(t`Select`, 'list-check', () => selection.enter(null, trigger)), menuItem(t`Reset Order`, 'rotate-left', async () => { if (await allowLeave()) model.resetOrder(); })],
         ]);
@@ -1962,8 +1957,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     window.addEventListener('pagehide', () => session.flushDraft());
     Promise.all([
         loadListEditorStyles(),
-        window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-entity-list.css?v=9f07c2a9b6', { id: 'deferred-entity-list-css' }),
-        window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-prompt-editor.css?v=bc0b293cea', { id: 'deferred-prompt-editor-css' }),
+        window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-entity-list.css?v=fe55225fef', { id: 'deferred-entity-list-css' }),
+        window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-prompt-editor.css?v=066992967b', { id: 'deferred-prompt-editor-css' }),
     ])
         .then(() => { stylesReady = true; synchronize(); })
         .catch(error => toastr.error(error.message));

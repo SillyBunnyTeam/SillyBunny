@@ -23,6 +23,12 @@
     background: transparent;
 }
 
+/* A sampler's slider row that heads its expander keeps the wrap of a slider row, which an expander header turns off: the
+   range and its number field move under the title when the two do not fit, and the arrow follows them. */
+#sb-settings-page .sb-sampling-panel .ds-row-slider.ds-row-expander__header {
+    flex-wrap: wrap;
+}
+
 #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-group > .ds-pref-group > .sb-sampling-control-card:not([hidden]) ~ .sb-sampling-control-card:not([hidden]),
 #sb-settings-page .sb-sampling-panel .sb-sampling-group > .ds-pref-group > .sb-sampling-control-card:not([hidden]) ~ .sb-sampling-control-card:not([hidden]) {
     border-top: 1px solid var(--sb-shell-border);
@@ -122,11 +128,11 @@
 }
 
 #sb-settings-page .sb-sampling-panel .sb-capability-forbidden-badge {
-    padding: 3px 6px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeQuoteColor) 35%, transparent);
-    border-radius: var(--sb-radius-inner);
-    background: color-mix(in srgb, var(--SmartThemeQuoteColor) 12%, transparent);
-    color: var(--SmartThemeBodyColor);
+    padding: 3px 9px;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+    color: var(--sb-contrast-strong, var(--SmartThemeBodyColor));
     font-size: var(--sb-type-meta);
     font-weight: 600;
 }
@@ -135,8 +141,9 @@
     display: none;
 }
 
+/* The Backend row is a button, and a row takes its height from the row tokens. */
 @media (pointer: fine) {
-    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel :is(button, select, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), .menu_button) {
+    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel :is(button:not(.ds-row), select, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), .menu_button) {
         min-height: 32px;
     }
 }
