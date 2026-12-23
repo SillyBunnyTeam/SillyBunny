@@ -4609,6 +4609,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
 | Owner | Built-in extensions and API compatibility integrator. |
 
+### `public/scripts/secrets.js`, `public/scripts/openai.js` and `public/scripts/textgen-settings.js` - one key for each server of a source
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/secrets.js` [`writeSecret()`; `deleteSecret()`; `hasTypedSecret()`; `rotateSecret()`; `initSecrets()`]; `public/scripts/openai.js` [`getEndpointSecretId()` and its uses in `getStatusOpen()`, `createGenerationParameters()` and `currentCustomSecretId()`; the wait in `createGenerationParameters()`; the typed Custom key in `onConnectButtonClick()`; click handler of `#save_custom_endpoint`]; `public/scripts/textgen-settings.js` [the wait in `getTextGenGenerationData()`] |
+| Area | Stored API keys when the server of a connection changes without a connection profile. |
+| Divergence reason | The servers of one source share one list of keys, and each request gets the active one. In upstream, a new address or the delete of the active key sends the key of one server to another. SillyBunny remembers which key each server was used with. |
+| Target seam | `public/scripts/sillybunny-server-keys.js`; `public/scripts/sillybunny-connection-state.js` (`guardConnection()`, `prepareConnection()`); `public/scripts/sillybunny-connection-notices.js` (`watchServerKeys()`, `notifyNoServerKey()`, `replaceDeletedKey()`); `public/scripts/openai-preset-utils.js` (`isSameServer()`, `getServerHost()`). |
+| Adapter shape | `initSecrets()` calls `watchServerKeys()`, so that `deferStatusCheck()` gives the server its key before each check. `deleteSecret()` deletes the ID that `replaceDeletedKey()` returns once another key is active. `rotateSecret()` with `reconnect: false` keeps a typed key and starts no check, and `writeSecret()` empties the key field only when it stored a value. `createGenerationParameters()`, for the live settings, and `getTextGenGenerationData()` await `prepareConnection()` first. `getEndpointSecretId()` gives the key of the selected endpoint profile for the address of that profile only. Connect binds a typed key to the endpoint profile, and Save keeps its key, for that address only. |
+| Protecting tests | `tests/e2e/connections/server-change-keys.e2e.js` (typed addresses, deletes, endpoint profiles, presets, a message during the change; real key store); `tests/unit/connections/sillybunny-server-keys.test.js`; `tests/unit/connections/sillybunny-connection-state.test.js` (guard); `tests/unit/connections/sillybunny-connection-notices.test.js` (loading, notice); `tests/unit/connections/openai-proxy-presets.test.js` (endpoint profile, Connect, Save); `tests/unit/connections/secret-input-datalists.test.js` (rotate, delete); `tests/unit/connections/openai-preset-utils.test.js` (addresses); `tests/unit/connections/secrets.test.js` (server contract). |
+| Validation | 2026-12-23: root and tests lint; full unit suite; `tests/e2e/connections/`; the new spec on the old and the new code. |
+| Rollback path | Remove the calls, the waits and `getEndpointSecretId()`. Delete `sillybunny-server-keys.js`, the guard, the notice and their tests, and give `profile-server-credentials.js` its own copies of the shared functions. Stored keys stay valid. A typed address then gets the active key again. |
+| Last reviewed | 2026-12-23, keys of typed servers and deleted keys |
+| Owner | Built-in extensions and API compatibility integrator. |
+
 ### `src/custom-auth.js` - an empty stored key of a Custom connection
 
 | Field | Value |
@@ -4647,7 +4662,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Chat Completion requests of a Custom connection with an endpoint profile. |
 | Divergence reason | A Custom endpoint profile binds each request to its saved secret, which upstream does not have. The secret is read with the URL, because bias and tool preparation can await, and a profile switch in between paired one endpoint's key with the other endpoint's URL. |
 | Target seam | none: permanent hook (upstream's `createGenerationParameters()` builds the request body). |
-| Adapter shape | Right after `custom_auth`, the Custom block sets `generate_data.secret_id` to the selected endpoint profile's `secretId` when the settings are the live `oai_settings` and no managed `custom_auth` applies. `sendOpenAIRequest()` sets no `secret_id` of its own. |
+| Adapter shape | Right after `custom_auth`, the Custom block sets `generate_data.secret_id` from `getEndpointSecretId()` when the settings are the live `oai_settings` and no managed `custom_auth` applies. `sendOpenAIRequest()` sets no `secret_id` of its own. |
 | Protecting tests | `tests/e2e/connections/connection-profile-key-pairs.e2e.js` (a profile switch during a held logit bias request). |
 | Validation | 2026-12-22: root and tests lint; key pair spec; request-building unit suites. |
 | Rollback path | Remove the `secret_id` line, so that requests use the active Custom key. Do not read the secret before the awaits again: that pairs the old key with the new URL after a profile switch. |

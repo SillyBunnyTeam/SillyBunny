@@ -1,6 +1,6 @@
 # Provider connections and requests
 
-**Read this when you change:** `public/script.js` (`cancelStatusCheck`, `startStatusLoading`, `stopStatusLoading`, `changeMainAPI`), `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-koboldcpp-models.js`, `public/scripts/sillybunny-connection-state.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/connection-manager/profile-server-credentials.js`, `public/scripts/extensions/connection-manager/profile-status-checks.js`, `src/util.js` (`forwardFetchResponse`), `src/endpoints/backends/**`, `src/server-main.js`, `src/outbound-keep-alive.js`, `src/request-proxy.js`, `src/private-request-filter.js`.
+**Read this when you change:** `public/script.js` (`cancelStatusCheck`, `startStatusLoading`, `stopStatusLoading`, `changeMainAPI`), `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-koboldcpp-models.js`, `public/scripts/sillybunny-connection-state.js`, `public/scripts/sillybunny-server-keys.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/connection-manager/profile-server-credentials.js`, `public/scripts/extensions/connection-manager/profile-status-checks.js`, `src/util.js` (`forwardFetchResponse`), `src/endpoints/backends/**`, `src/server-main.js`, `src/outbound-keep-alive.js`, `src/request-proxy.js`, `src/private-request-filter.js`.
 
 ## Cancelling a status check ends the loading state
 
@@ -79,3 +79,9 @@
 - **Rule:** The servers of one source share one stored key. A request to a connection profile's server takes its URL, key ID and headers from `getRequestConnection()`, also when the profile records none. A switch to a server without a key makes the empty key active (`dropKey()`) and drops the headers that the profile does not record.
 - **Why:** The new server gets the key or the token of the server used before.
 - **Guard:** partial: `tests/e2e/connections/connection-profile-key-pairs.e2e.js`, `tests/unit/connections/connection-profile-server-credentials.test.js`; a new request builder is not found.
+
+## The active key follows the server address
+
+- **Rule:** Code that sets the server URL of a source triggers `input` on its field. Code that sets the URL and its key together calls `confirmServerKey()` afterwards. A function that builds a request for the live connection awaits `prepareConnection()` before it reads the URL.
+- **Why:** The active key belongs to the server that the connection had before, until SillyBunny makes the key of the new server active, or none.
+- **Guard:** partial: `tests/e2e/connections/server-change-keys.e2e.js`, `tests/unit/connections/sillybunny-server-keys.test.js`; new code that sets a URL or builds a request is not found.
