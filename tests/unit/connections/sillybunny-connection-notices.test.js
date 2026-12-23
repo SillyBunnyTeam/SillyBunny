@@ -15,6 +15,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({ cancelStatu
 const secretState = {};
 const resolveSecretKey = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({ SECRET_KEYS: { VLLM: 'api_key_vllm', OPENAI: 'api_key_openai' }, resolveSecretKey, secret_state: secretState }));
+await jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', () => ({ SERVER_INPUTS: { vllm: '#vllm_api_url_text' }, textgen_types: { VLLM: 'vllm', OPENROUTER: 'openrouter' } }));
 const serverKeys = { settleServerKey: jest.fn(() => null), replaceDeletedKey: jest.fn(async () => 'deleted'), startStatusCheck: jest.fn() };
 const loadServerKeys = jest.fn(() => serverKeys);
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-server-keys.js', loadServerKeys);

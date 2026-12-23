@@ -17,6 +17,7 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ fixToastrForDialogs: jest.fn() }));
 await jest.unstable_mockModule('../../../public/script.js', () => ({ cancelStatusCheck: jest.fn(), resultCheckStatus: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({ SECRET_KEYS: {}, resolveSecretKey: jest.fn(), secret_state: {} }));
+await jest.unstable_mockModule('../../../public/scripts/textgen-settings.js', () => ({ SERVER_INPUTS: {}, textgen_types: {} }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
     openActionMenu: jest.fn(),
     closeActionMenu: jest.fn(),

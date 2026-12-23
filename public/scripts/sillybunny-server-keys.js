@@ -1,9 +1,10 @@
 import { event_types, eventSource } from './events.js';
 import { getContext } from './extensions.js';
 import { custom_endpoint_presets, getEndpointSecretId, isCustomConnectionTransition, oai_settings } from './openai.js';
-import { NO_KEY_LABEL, getServerHost, isNoKeyEntry, isSameServer } from './openai-preset-utils.js';
+import { NO_KEY_LABEL, getServerWithoutPort, isNoKeyEntry, isSameServer } from './openai-preset-utils.js';
 import { SECRET_KEYS, clearTypedSecret, hasTypedSecret, rotateSecret, secret_state, writeSecret } from './secrets.js';
 import { notifyNoServerKey } from './sillybunny-connection-notices.js';
+import { prepareConnection } from './sillybunny-connection-state.js';
 import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from './textgen-settings.js';
 import { accountStorage } from './util/AccountStorage.js';
 
@@ -56,6 +57,11 @@ const readMemory = () => JSON.parse(accountStorage.getItem(STORAGE_KEY)) ?? {};
 
 const getEntry = (/** @type {string} */ key, /** @type {string | undefined} */ id) => secret_state[key]?.find(entry => entry.id === id);
 
+const isUsable = (/** @type {string} */ key) => (/** @type {ServerKey} */ [url, id]) => Boolean(getServerWithoutPort(url) && getEntry(key, id));
+
+/** @returns {ServerKey[]} The remembered servers of a key whose own key is still stored */
+const readRemembered = (/** @type {string} */ key) => (readMemory()[key] ?? []).filter(isUsable(key));
+
 /**
  * @param {ServerConnection} server
  * @returns {ServerKey[]} The servers of the source with the key of each one, the last used one first. An endpoint profile of Custom names a
@@ -63,10 +69,10 @@ const getEntry = (/** @type {string} */ key, /** @type {string | undefined} */ i
  */
 function readServerKeys({ source, key }) {
     const endpoints = source === 'custom' ? custom_endpoint_presets.map(({ url, secretId }) => /** @type {ServerKey} */ ([url, secretId])) : [];
-    return [...readMemory()[key] ?? [], ...endpoints].filter(([url, id]) => getServerHost(url) && getEntry(key, id));
+    return [...readRemembered(key), ...endpoints.filter(isUsable(key))];
 }
 
-/** @type {Map<string, string>} ID of the active key when a server got it last, by the name of the stored key. Another active key was chosen since. */
+/** @type {Map<string, string>} ID of the active key when a server got it last, by the name of the stored key. If another one is active, it was chosen since. */
 const settled = new Map();
 
 /**
@@ -91,7 +97,7 @@ function remember(server, id = getActive(server.key).id) {
  * @returns {string | undefined} Key ID
  */
 function findUsedKey(serverKeys, url, activeId) {
-    const onHost = serverKeys.filter(([other]) => getServerHost(other) === getServerHost(url));
+    const onHost = serverKeys.filter(([other]) => getServerWithoutPort(other) === getServerWithoutPort(url));
     const used = onHost.find(([other]) => isSameServer(other, url)) ?? onHost.find(([, id]) => id === activeId) ?? onHost[0];
     return used?.[1];
 }
@@ -102,10 +108,13 @@ function findUsedKey(serverKeys, url, activeId) {
  */
 function findKey(server) {
     const active = getActive(server.key);
+    if (settled.has(server.key) && settled.get(server.key) !== active.id) return active;
     const serverKeys = readServerKeys(server);
-    const isChosen = settled.has(server.key) && settled.get(server.key) !== active.id;
     const isUnused = !isNoKeyEntry(active) && !serverKeys.some(([, id]) => id === active.id);
-    return isChosen || isUnused ? active : getEntry(server.key, findUsedKey(serverKeys, server.url, active.id));
+    // Nothing tells which server an unused key is for, as after an update. It stays, unless SillyBunny remembers another one for the server:
+    // settings that come back from a backup or another device do not bring the active key along.
+    const known = isUnused ? readRemembered(server.key) : serverKeys;
+    return getEntry(server.key, findUsedKey(known, server.url, active.id)) ?? (isUnused ? active : undefined);
 }
 
 /**
@@ -144,9 +153,13 @@ function closeStaleNotice() {
     notice = null;
 }
 
-// Text Completion starts no check when another key is chosen, so the notice listens as well.
-eventSource.on(event_types.SECRET_ROTATED, closeStaleNotice);
-eventSource.on(event_types.SECRET_WRITTEN, closeStaleNotice);
+/** Records a key that was chosen for the server in use, because the page can close before the next check. */
+function noteKeyChange() {
+    // Not returned: a change of this module waits for the listeners of its own events.
+    prepareConnection();
+}
+eventSource.on(event_types.SECRET_ROTATED, noteKeyChange);
+eventSource.on(event_types.SECRET_WRITTEN, noteKeyChange);
 
 /**
  * @param {ServerConnection} server
@@ -160,6 +173,8 @@ function showNotice(server, { isDeleted = false } = {}) {
         isDeleted,
         previousKey: previous?.label || previous?.value,
         async onUse() {
+            // A notice that fades out still takes a click, after the connection went to another server.
+            if (notice?.url !== server.url) return;
             clearTypedSecret(server.key);
             await rotateSecret(server.key, previous.id, { reconnect: false });
             startStatusCheck();
@@ -175,7 +190,7 @@ function showNotice(server, { isDeleted = false } = {}) {
 export function settleServerKey() {
     closeStaleNotice();
     const { live } = readServers();
-    if (!live || !getServerHost(live.url) || !getActive(live.key) || !hasStoredKey(live.key) || isManaged(live) || isCustomConnectionTransition()) return null;
+    if (!live || !getServerWithoutPort(live.url) || !getActive(live.key) || !hasStoredKey(live.key) || isManaged(live) || isCustomConnectionTransition()) return null;
     const named = getNamedKey(live);
     if (named) {
         remember(live, named);
@@ -200,7 +215,7 @@ export function settleServerKey() {
 /** Records that the active key is for the server of the connection, for code that sets both. */
 export function confirmServerKey() {
     const { live } = readServers();
-    if (live && getServerHost(live.url) && getActive(live.key)) remember(live);
+    if (live && getServerWithoutPort(live.url) && getActive(live.key)) remember(live);
 }
 
 /**
@@ -213,13 +228,13 @@ export function confirmServerKey() {
 export async function replaceDeletedKey(key, id) {
     const deleted = id ? getEntry(key, id) : getActive(key);
     const { servers, live } = readServers();
-    const server = [live, ...servers].find(item => item?.key === key && getServerHost(item.url));
+    const server = [live, ...servers].find(item => item?.key === key && getServerWithoutPort(item.url));
     const others = secret_state[key]?.filter(entry => entry !== deleted && !isNoKeyEntry(entry));
-    const isLive = server === live && !isManaged(server);
+    const isLive = Boolean(server) && server === live && !isManaged(server);
     const isNamed = isLive && deleted && getNamedKey(server) === deleted.id;
-    if (!deleted?.active && !isNamed || !server || !others.length) return id;
+    if (!deleted?.active && !isNamed || !others.length) return id;
 
-    const next = findUsedKey(readServerKeys(server).filter(([, other]) => others.some(entry => entry.id === other)), server.url);
+    const next = server && findUsedKey(readServerKeys(server).filter(([, other]) => others.some(entry => entry.id === other)), server.url);
     await activate(key, next, deleted.id);
     settled.set(key, getActive(key).id);
     if (!isLive) return deleted.id;
@@ -230,7 +245,8 @@ export async function replaceDeletedKey(key, id) {
     return deleted.id;
 }
 
-/** Connects with the button of the API in use. */
 export function startStatusCheck() {
-    $(getContext().mainApi === 'openai' ? '#api_button_openai' : '#api_button_textgenerationwebui').trigger('click');
+    // The other APIs have no server of this module, and they check by themselves.
+    const button = { openai: '#api_button_openai', textgenerationwebui: '#api_button_textgenerationwebui' }[getContext().mainApi];
+    if (button) $(button).trigger('click');
 }

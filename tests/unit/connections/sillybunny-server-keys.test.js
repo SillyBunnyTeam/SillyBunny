@@ -65,6 +65,8 @@ let serverKeys;
 async function reload() {
     jest.resetModules();
     serverKeys = await import('../../../public/scripts/sillybunny-server-keys.js');
+    const { guardConnection } = await import('../../../public/scripts/sillybunny-connection-state.js');
+    guardConnection({ prepare: () => serverKeys.settleServerKey(), cancelRunning: jest.fn(), finish: jest.fn() });
 }
 
 function useText(type, url) {
@@ -158,7 +160,7 @@ describe('the key of a server that replaces another one', () => {
         await connectTo(URL_B);
 
         await notifyNoServerKey.mock.calls[0][0].onUse();
-        expect(click).toHaveBeenCalledWith('#api_button_textgenerationwebui', 'click');
+        expect(click.mock.calls).toEqual([['#api_button_textgenerationwebui', 'click']]);
         // The click asks for a check, and the check for the key.
         expect(await connectTo(URL_B)).toBe('ka');
 
@@ -166,6 +168,24 @@ describe('the key of a server that replaces another one', () => {
         expect(await connectTo(URL_A)).toBe('ka');
         expect(await connectTo(URL_B)).toBe('ka');
         expect(await connectTo(URL_C)).toBe('empty-2');
+    });
+
+    test('does not come from a notice that is on its way out after the next server change', async () => {
+        await connectTo(URL_A);
+        await connectTo(URL_B);
+        await connectTo(URL_C);
+
+        await notifyNoServerKey.mock.calls[0][0].onUse();
+
+        expect(activeId(VLLM)).toBe('empty-2');
+        expect(click).not.toHaveBeenCalled();
+    });
+
+    test('is none for another path of the same host, where another server can answer', async () => {
+        await connectTo('https://gateway.example/openai/v1');
+
+        expect(await connectTo('https://gateway.example/anthropic/v1')).toBe('empty-2');
+        expect(await connectTo('https://gateway.example:8443/openai')).toBe('ka');
     });
 
     test.each([
@@ -206,6 +226,26 @@ describe('the key of a server that replaces another one', () => {
 
         expect(activeId(VLLM)).toBe('empty-2');
         expect(notices()).toEqual(['192.168.1.20:8000: new, Cloud key']);
+    });
+
+    test('is the remembered one at a start with an active key that no server is known for', async () => {
+        await connectTo(URL_A);
+        // Another device used its own key with its own server, and the settings of this one came back.
+        secretState[VLLM].push({ id: 'other', label: 'Other device', value: '*******ccc', active: false });
+        activate(VLLM, 'other');
+        await reload();
+
+        expect(await connectTo(URL_A)).toBe('ka');
+    });
+
+    test('is one that was added just before the page closed, with no check in between', async () => {
+        await connectTo(URL_A);
+        secretState[VLLM].push({ id: 'added', label: 'Added key', value: '*******ddd', active: false });
+        activate(VLLM, 'added');
+        listeners.get('secret_written')(VLLM);
+        await reload();
+
+        expect(await connectTo(URL_A)).toBe('added');
     });
 
     test('is the active one on the first start, when nothing is remembered, and an empty one is told once', async () => {
@@ -278,10 +318,20 @@ describe('the key of a server that replaces another one', () => {
         expect(notifyNoServerKey).not.toHaveBeenCalled();
     });
 
+    test('a check is started for the two APIs that have such servers only', () => {
+        for (const mainApi of ['openai', 'textgenerationwebui', 'kobold', 'novel']) {
+            app.mainApi = mainApi;
+            serverKeys.startStatusCheck();
+        }
+
+        expect(click.mock.calls.map(([button]) => button)).toEqual(['#api_button_openai', '#api_button_textgenerationwebui']);
+    });
+
     test('a pick in the key list closes the notice, also when no check follows', async () => {
         await connectTo(URL_A);
         await connectTo(URL_B);
-        listeners.get('secret_rotated')(VLLM);
+        // The answer is not awaited, because the change of a key waits for the listeners of its event.
+        expect(listeners.get('secret_rotated')(VLLM)).toBeUndefined();
         expect(closeOf(0)).not.toHaveBeenCalled();
 
         activate(VLLM, 'kb');
@@ -307,6 +357,14 @@ describe('the key of a Custom server with an endpoint profile', () => {
     test('is none when a new address is typed over the one of the profile, also as the first change ever', async () => {
         expect(await typeUrl(URL_C)).toBe('empty-2');
         expect(notices()).toEqual(['192.168.1.30:8000: new, Cloud key']);
+    });
+
+    test('is the active one on the first start, also when an endpoint profile has another key for the same server', async () => {
+        getEndpointSecretId.mockReturnValue('');
+        secretState[CUSTOM].push({ id: 'private', label: 'Private account', value: '*******eee', active: false });
+        activate(CUSTOM, 'private');
+
+        expect(await typeUrl(URL_A)).toBe('private');
     });
 
     test('is the one of the endpoint profile that has the typed address', async () => {
@@ -395,10 +453,24 @@ describe('the delete of the active key', () => {
         expect(notices()).toEqual(['cloud.example: new, no button']);
     });
 
+    test('makes no key active when the source has no server, because the one that is typed next can be any', async () => {
+        await connectTo(URL_B);
+        activate(VLLM, 'kb');
+        await connectTo(URL_A);
+        useText('vllm', '');
+
+        await serverKeys.replaceDeletedKey(VLLM, 'kb');
+        secretState[VLLM].splice(1, 1);
+
+        expect(activeId(VLLM)).toBe('empty-2');
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
+        expect(await connectTo(URL_A)).toBe('empty-2');
+        expect(await connectTo(URL_B)).toBe('ka');
+    });
+
     test.each([
         ['another key is deleted', () => 'kb'],
         ['no other key is stored', () => { secretState[VLLM].pop(); return 'ka'; }],
-        ['the source has no server yet', () => { useText('vllm', ''); return 'ka'; }],
     ])('is left to the server when %s', async (_case, prepare) => {
         await connectTo(URL_A);
         const id = prepare();

@@ -12,7 +12,7 @@ import {
     getChatCompletionSamplingProfileLookupKeys,
     getChatCompletionSamplingSettingsKeys,
     getCustomEndpointFavoritesKey,
-    getServerHost,
+    getServerWithoutPort,
     isSameServer,
     getCustomEndpointProfileRequestOverrides,
     getModelFavoritesForSource,
@@ -583,13 +583,15 @@ describe('Server addresses', () => {
     });
 
     test.each([
-        ['http://localhost:8000/v1', '127.0.0.1'],
-        ['https://Host.example', 'host.example'],
+        ['http://localhost:8000/v1', '127.0.0.1/'],
+        ['https://Host.example', 'host.example/'],
+        ['https://gateway.example:8443/openai/v1/', 'gateway.example/openai'],
+        ['https://gateway.example/v1?tenant=a', 'gateway.example/?tenant=a'],
         ['host.example:8000', ''],
         ['ftp://host.example', ''],
         ['', ''],
-    ])('the host of %s is "%s"', (url, expected) => {
-        expect(getServerHost(url)).toBe(expected);
+    ])('%s without its port is "%s"', (url, expected) => {
+        expect(getServerWithoutPort(url)).toBe(expected);
     });
 });
 

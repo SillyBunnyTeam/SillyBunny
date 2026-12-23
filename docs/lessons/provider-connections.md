@@ -82,6 +82,6 @@
 
 ## The active key follows the server address
 
-- **Rule:** Code that sets the server URL of a source triggers `input` on its field. Code that sets the URL and its key together calls `confirmServerKey()` afterwards. A function that builds a request for the live connection awaits `prepareConnection()` before it reads the URL.
+- **Rule:** Code that sets the server URL of a source triggers `input` on its field. Code that sets the URL and its key together calls `confirmServerKey()` afterwards. A function that builds a request for the live connection awaits `waitForServerKey()` before it reads the URL.
 - **Why:** The active key belongs to the server that the connection had before, until SillyBunny makes the key of the new server active, or none.
 - **Guard:** partial: `tests/e2e/connections/server-change-keys.e2e.js`, `tests/unit/connections/sillybunny-server-keys.test.js`; new code that sets a URL or builds a request is not found.

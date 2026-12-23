@@ -6,6 +6,7 @@ import { fixToastrForDialogs } from './popup.js';
 import { SECRET_KEYS, resolveSecretKey, secret_state } from './secrets.js';
 import { guardConnection, prepareConnection } from './sillybunny-connection-state.js';
 import { openShellTarget } from './sillybunny-home/shell-targets.js';
+import { SERVER_INPUTS, textgen_types } from './textgen-settings.js';
 
 /** Marks the body of each notice, so a test or a stylesheet can find it without depending on its wording. */
 export const CONNECTION_NOTICE_KINDS = Object.freeze({
@@ -152,7 +153,6 @@ export function notifyNoServerKey({ server, isDeleted, previousKey, onUse }, { t
     return () => toast.clear(shown, { force: true });
 }
 
-/** The fields that hold the address of a server. */
 const SERVER_FIELDS = '[data-server-history], #custom_api_url_text, #azure_base_url';
 
 /** @type {typeof import('./sillybunny-server-keys.js') | undefined} */
@@ -165,8 +165,8 @@ async function loadServerKeys() {
 
 /** @param {string | null} key Stored key @returns {boolean} Whether its source has more than one server, because the user sets the address */
 function isServerKey(key) {
-    const { CUSTOM, AZURE_OPENAI, KOBOLDCPP, OOBA, VLLM, APHRODITE, TABBY, LLAMACPP, HUGGINGFACE, GENERIC } = SECRET_KEYS;
-    return [CUSTOM, AZURE_OPENAI, KOBOLDCPP, OOBA, VLLM, APHRODITE, TABBY, LLAMACPP, HUGGINGFACE, GENERIC].includes(key);
+    return key === SECRET_KEYS.CUSTOM || key === SECRET_KEYS.AZURE_OPENAI
+        || Object.entries(textgen_types).some(([name, type]) => SERVER_INPUTS[type] && SECRET_KEYS[name] === key);
 }
 
 /**

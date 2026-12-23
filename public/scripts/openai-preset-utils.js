@@ -510,15 +510,15 @@ function normalizeServer(value) {
 export const isSameServer = (a, b) => normalizeServer(a) === normalizeServer(b);
 
 /**
- * Gets the host of a server URL without its port.
+ * Gets the part of a server URL that two ports of one host have in common.
  *
  * @param {string} value Server URL as the user wrote it
- * @returns {string} An empty string when no request can use the URL
+ * @returns {string} Host and path, or an empty string when no request can use the URL
  */
-export function getServerHost(value) {
+export function getServerWithoutPort(value) {
     try {
-        const { protocol, hostname } = new URL(normalizeServer(value));
-        return ['http:', 'https:'].includes(protocol) ? hostname : '';
+        const { protocol, hostname, pathname, search } = new URL(normalizeServer(value));
+        return ['http:', 'https:'].includes(protocol) ? `${hostname}${pathname}${search}` : '';
     } catch {
         return '';
     }
