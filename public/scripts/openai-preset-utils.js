@@ -513,7 +513,7 @@ export const isSameServer = (a, b) => normalizeServer(a) === normalizeServer(b);
  * Gets the part of a server URL that two ports of one host have in common.
  *
  * @param {string} value Server URL as the user wrote it
- * @returns {string} Host and path, or an empty string when no request can use the URL
+ * @returns {string} Host, path and query, or an empty string when no request can use the URL
  */
 export function getServerWithoutPort(value) {
     try {

@@ -136,7 +136,8 @@ export function followProfileCredentials() {
      */
     function replaceKey(profile, live) {
         if (profile.exclude?.includes('secret-id')) return null;
-        if (live.source === 'custom' && namesEndpoint && getEndpointSecretId()) return null;
+        const endpointKey = live.source === 'custom' && namesEndpoint ? getEndpointSecretId() : '';
+        if (secret_state[live.key]?.some(entry => entry.id === endpointKey)) return null;
         const isActive = () => secret_state[live.key]?.some(entry => entry.active && entry.id === keyId);
         if (keyId) {
             return isActive() ? null : readSecretState().then(() => {

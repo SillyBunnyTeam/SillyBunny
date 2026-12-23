@@ -348,7 +348,11 @@ test('Custom: an address that is typed over the one of an endpoint profile gets 
 
     await typeAddress(page, SOURCES.custom, home);
     await sendMessage(page);
-    await expect(notice(page, NEW_SERVER, home)).toHaveCount(1);
+    // A request that names no key gets the active one, so at the address of the profile that is the key of the profile.
+    await typeAddress(page, SOURCES.custom, cloud);
+    expect(await readActiveKey(page, SOURCES.custom.key)).toBe('Cloud key');
+    await typeAddress(page, SOURCES.custom, home);
+    expect(await readActiveKey(page, SOURCES.custom.key)).toBe('No key');
     await saveEndpointProfile(page, home);
     await sendMessage(page);
 

@@ -679,7 +679,8 @@ function getCustomEndpointProfileSecretId(mode) {
         return '';
     }
 
-    // SillyBunny: Custom endpoint profiles bind to their saved preset secret, not the active fallback key. An address that is typed over theirs does not.
+    // SillyBunny: Custom endpoint profiles bind to their saved preset secret, not the active fallback key. An address that is typed over the one of
+    // the endpoint profile has the active key.
     return getEndpointSecretId().trim();
 }
 

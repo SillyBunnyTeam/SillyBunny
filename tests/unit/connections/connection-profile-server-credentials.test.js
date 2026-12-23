@@ -278,6 +278,17 @@ describe('the key of a profile that brings another server', () => {
         oaiSettings.custom_url = URL_C;
         await typedOver.dropKey(profile);
         expect(activeId(CUSTOM)).toBe('empty');
+
+        // The key of the endpoint profile was deleted, so the active one is still the one of the old server.
+        selectEndpoint('None');
+        activate(CUSTOM, 'ka');
+        useChat('custom', { custom_url: URL_A });
+        const deletedKey = followProfileCredentials();
+        Object.assign(selectedEndpoint, { name: 'Endpoint B', url: URL_B, secretId: 'gone' });
+        deletedKey.noteResult('custom-endpoint-profile', 'Endpoint B');
+        oaiSettings.custom_url = URL_B;
+        await deletedKey.dropKey(profile);
+        expect(activeId(CUSTOM)).toBe('empty');
     });
 
     test('is left to a managed Custom connection, which names its key in each request', () => {

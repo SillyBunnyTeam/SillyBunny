@@ -60,13 +60,15 @@ await jest.unstable_mockModule(pub('util/AccountStorage.js'), () => ({
 }));
 
 let serverKeys;
+let prepareConnection;
 
 /** Loads the module as a start of the page does. What is only in memory is lost. */
 async function reload() {
     jest.resetModules();
     serverKeys = await import('../../../public/scripts/sillybunny-server-keys.js');
-    const { guardConnection } = await import('../../../public/scripts/sillybunny-connection-state.js');
-    guardConnection({ prepare: () => serverKeys.settleServerKey(), cancelRunning: jest.fn(), finish: jest.fn() });
+    const state = await import('../../../public/scripts/sillybunny-connection-state.js');
+    prepareConnection = state.prepareConnection;
+    state.guardConnection({ prepare: () => serverKeys.settleServerKey(), cancelRunning: jest.fn(), finish: jest.fn() });
 }
 
 function useText(type, url) {
@@ -83,7 +85,7 @@ function useChat(source, settings) {
 /** Sets the vLLM server and gives its key, as each status check does. */
 async function connectTo(url) {
     useText('vllm', url);
-    await serverKeys.settleServerKey();
+    await prepareConnection();
     return activeId(VLLM);
 }
 
@@ -101,11 +103,18 @@ beforeEach(async () => {
     endpointProfiles.length = 0;
     account.clear();
     app.inTransition = false;
-    rotateSecret.mockImplementation(async (key, id) => activate(key, id));
+    // As in the app, both wait for the answer of the server first, and for the listeners of their event last.
+    rotateSecret.mockImplementation(async (key, id) => {
+        await Promise.resolve();
+        activate(key, id);
+        await listeners.get('secret_rotated')(key);
+    });
     writeSecret.mockImplementation(async (key, value, label) => {
+        await Promise.resolve();
         const id = `empty-${secretState[key].length}`;
         secretState[key].push({ id, label, value: '*'.repeat(10) });
         activate(key, id);
+        await listeners.get('secret_written')(key);
         return id;
     });
     notifyNoServerKey.mockImplementation(() => jest.fn());
@@ -222,7 +231,7 @@ describe('the key of a server that replaces another one', () => {
         useText('vllm', URL_B);
 
         await reload();
-        await serverKeys.settleServerKey();
+        await prepareConnection();
 
         expect(activeId(VLLM)).toBe('empty-2');
         expect(notices()).toEqual(['192.168.1.20:8000: new, Cloud key']);
@@ -290,14 +299,14 @@ describe('the key of a server that replaces another one', () => {
 
     test('of KoboldCpp follows a switch between its two APIs', async () => {
         useChat('koboldcpp', { koboldcpp_url: URL_A });
-        await serverKeys.settleServerKey();
+        await prepareConnection();
 
         useText('koboldcpp', URL_B);
-        await serverKeys.settleServerKey();
+        await prepareConnection();
         expect(activeId(KOBOLDCPP)).toBe('empty-2');
 
         useChat('koboldcpp', {});
-        await serverKeys.settleServerKey();
+        await prepareConnection();
         expect(activeId(KOBOLDCPP)).toBe('ka');
     });
 
@@ -310,7 +319,7 @@ describe('the key of a server that replaces another one', () => {
     ])('is left alone for %s', async (_case, use) => {
         await connectTo(URL_A);
         useChat('custom', { custom_url: URL_A });
-        await serverKeys.settleServerKey();
+        await prepareConnection();
         use();
 
         expect(serverKeys.settleServerKey()).toBeNull();
@@ -350,7 +359,7 @@ describe('the key of a Custom server with an endpoint profile', () => {
 
     async function typeUrl(url) {
         oaiSettings.custom_url = url;
-        await serverKeys.settleServerKey();
+        await prepareConnection();
         return activeId(CUSTOM);
     }
 
@@ -372,11 +381,46 @@ describe('the key of a Custom server with an endpoint profile', () => {
         expect(notifyNoServerKey).not.toHaveBeenCalled();
     });
 
-    test('does not change at the address of the selected profile, whose requests name its key', async () => {
+    test('is the one of the selected profile at its address, because a request that names no key gets the active one', async () => {
+        // At a start, the address of the profile replaces another one that was typed over it, and the active key is for that one.
         activate(CUSTOM, 'kb');
 
+        expect(await typeUrl(URL_A)).toBe('ka');
+        expect(await typeUrl(URL_C)).toBe('empty-2');
+        expect(await typeUrl(URL_A)).toBe('ka');
+    });
+
+    test('is the one that the selected profile names, also when its address was used with another key without the profile', async () => {
+        const nameKey = getEndpointSecretId.getMockImplementation();
+        getEndpointSecretId.mockImplementation(() => '');
+        await typeUrl(URL_A);
+        await rotateSecret(CUSTOM, 'kb');
+        await typeUrl(URL_C);
+
+        getEndpointSecretId.mockImplementation(nameKey);
+        expect(await typeUrl(URL_A)).toBe('ka');
+    });
+
+    test('stays the one that the user picks at the address of the selected profile, and does not go to the next address', async () => {
+        await typeUrl(URL_A);
+        await rotateSecret(CUSTOM, 'kb');
+
+        expect(await typeUrl(URL_A)).toBe('kb');
+        await reload();
         expect(await typeUrl(URL_A)).toBe('kb');
         expect(await typeUrl(URL_C)).toBe('empty-2');
+    });
+
+    test('is none when the profile still names a key that was deleted while another server was in use, until the user chooses one', async () => {
+        endpointProfiles[1].secretId = 'deleted';
+        activate(CUSTOM, 'kb');
+
+        expect(await typeUrl(URL_A)).toBe('empty-2');
+        expect(notices()).toEqual(['cloud.example: deleted, no button']);
+        expect(getEndpointSecretId()).toBe('');
+
+        await rotateSecret(CUSTOM, 'ka');
+        expect(await typeUrl(URL_A)).toBe('ka');
     });
 
     test('is the empty one after the user saves the new address without a key, which closes the notice', async () => {
@@ -389,8 +433,7 @@ describe('the key of a Custom server with an endpoint profile', () => {
         expect(notifyNoServerKey).toHaveBeenCalledTimes(1);
     });
 
-    test('is none after it was deleted, also when another one is active, until the user chooses one', async () => {
-        activate(CUSTOM, 'kb');
+    test('is none after it was deleted, until the user chooses one', async () => {
         await typeUrl(URL_A);
 
         await expect(serverKeys.replaceDeletedKey(CUSTOM, 'ka')).resolves.toBe('ka');
@@ -400,8 +443,20 @@ describe('the key of a Custom server with an endpoint profile', () => {
         // The profile names no key any more, so its requests take the one that is chosen now.
         expect(getEndpointSecretId()).toBe('');
 
-        activate(CUSTOM, 'kb');
+        await rotateSecret(CUSTOM, 'kb');
         expect(await typeUrl(URL_A)).toBe('kb');
+    });
+
+    test('is the one that the user picked there when the one of the profile is deleted', async () => {
+        await typeUrl(URL_A);
+        await rotateSecret(CUSTOM, 'kb');
+
+        await serverKeys.replaceDeletedKey(CUSTOM, 'ka');
+        secretState[CUSTOM].shift();
+
+        expect(await typeUrl(URL_A)).toBe('kb');
+        expect(getEndpointSecretId()).toBe('');
+        expect(notifyNoServerKey).not.toHaveBeenCalled();
     });
 });
 
@@ -418,6 +473,15 @@ describe('the delete of the active key', () => {
         expect(serverKeys.settleServerKey()).toBeNull();
         expect(notifyNoServerKey).toHaveBeenCalledTimes(1);
         expect(closeOf(0)).not.toHaveBeenCalled();
+    });
+
+    test('does not bring the deleted key back when its server was not checked in this session', async () => {
+        await connectTo(URL_A);
+        await reload();
+
+        await serverKeys.replaceDeletedKey(VLLM, 'ka');
+
+        expect(activeId(VLLM)).toBe('empty-2');
     });
 
     test('brings back another key of the same server, and names the deleted one for a delete without an ID', async () => {
