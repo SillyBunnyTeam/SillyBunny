@@ -27,7 +27,7 @@ function loadHordeLibrary() {
  */
 async function getClientAgent() {
     const version = await getVersion();
-    return version?.agent || 'SillyBunny:2.0.0-rc.1';
+    return version?.agent || 'SillyBunny:2.0.0-rc.2';
 }
 
 /**
