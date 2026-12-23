@@ -15,6 +15,8 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     translate: value => value,
 }));
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ fixToastrForDialogs: jest.fn() }));
+await jest.unstable_mockModule('../../../public/script.js', () => ({ cancelStatusCheck: jest.fn(), resultCheckStatus: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({ SECRET_KEYS: {}, resolveSecretKey: jest.fn(), secret_state: {} }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
     openActionMenu: jest.fn(),
     closeActionMenu: jest.fn(),
@@ -31,7 +33,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', (
 const libRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'public', 'lib');
 const { classifyToast } = await import('../../../public/scripts/sillybunny-toast-form.js');
 const { showCompletionToast } = await import('../../../public/scripts/sillybunny-home/getting-started-toast.js');
-const { flagMissingKey, notifyNotConnected } = await import('../../../public/scripts/sillybunny-connection-notices.js');
+const { flagMissingKey, notifyNoServerKey, notifyNotConnected } = await import('../../../public/scripts/sillybunny-connection-notices.js');
 const { showDraftRecoveryToast } = await import('../../../public/scripts/sillybunny-editor/chrome.js');
 
 const KINDS = ['info', 'success', 'warning', 'error'];
@@ -303,6 +305,12 @@ const rows = [
         expect(element.querySelectorAll('.toast-message button.menu_button')).toHaveLength(1);
     }),
     row('markup: connection notice, missing key (sillybunny-connection-notices.js:95)', () => flagMissingKey(null, { toast: toastr }), 'notification', 'title'),
+    row('markup: connection notice, no key for a server (sillybunny-connection-notices.js)', () => {
+        notifyNoServerKey({ server: '192.168.1.20:8000', isDeleted: false, previousKey: 'Cloud key', onUse: jest.fn() }, { toast: toastr });
+    }, 'notification', 'title', element => {
+        expect(element.querySelectorAll('.toast-message button.menu_button')).toHaveLength(1);
+        expect(element.querySelector('.toast-title').textContent).toBe('192.168.1.20:8000');
+    }),
     row('markup: draft recovery with Restore and Discard (sillybunny-editor/chrome.js:539)', () => showDraftRecoveryToast({ ts: 1700000000000 }, { restore: jest.fn(), discard: jest.fn() }), 'notification', 'buttons', element => {
         expect(element.querySelectorAll('.toast-message button.menu_button')).toHaveLength(2);
         expect(element.querySelector('.toast-title')).toBeNull();

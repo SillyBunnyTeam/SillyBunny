@@ -95,6 +95,20 @@ test.afterEach(async ({ page }) => {
     for (const server of servers) await server.close();
 });
 
+/** Starts the app with a server address and without connection profiles, and opens Connections. */
+async function boot(page, source, url, settings = () => {}) {
+    await bootApp(page, {
+        writes: 'stubbed',
+        backend: source.backend,
+        settings: (all, answer) => {
+            source.use(all, url);
+            all.extension_settings.connectionManager = { folders: [], selectedProfile: null, profiles: [] };
+            settings(all, answer);
+        },
+    });
+    await openPage(page, 'left:connections');
+}
+
 /**
  * Connects to a server with a stored key, and opens Connections.
  * @param {import('@playwright/test').Page} page
@@ -103,17 +117,8 @@ test.afterEach(async ({ page }) => {
  * @param {{ keys?: [value: string, label: string][], settings?: (settings: any, answer: any) => void }} [options] Stored keys, the active one last
  */
 async function connect(page, source, server, { keys = [[CLOUD_KEY, 'Cloud key']], settings = () => {} } = {}) {
-    await bootApp(page, {
-        writes: 'stubbed',
-        backend: source.backend,
-        settings: (all, answer) => {
-            // The first check must not come before the key is stored.
-            source.use(all, '');
-            all.extension_settings.connectionManager = { folders: [], selectedProfile: null, profiles: [] };
-            settings(all, answer);
-        },
-    });
-    await openPage(page, 'left:connections');
+    // The first check must not come before the key is stored.
+    await boot(page, source, '', settings);
     for (const [value, label] of keys) {
         await page.evaluate(async args => (await import('/scripts/secrets.js')).writeSecret(...args), [source.key, value, label]);
     }
@@ -249,6 +254,25 @@ test('the button of the notice uses the old key with the new server, and both se
     await typeAddress(page, SOURCES.vllm, home);
     expect([cloud.keys(), home.keys()]).toEqual([[CLOUD_KEY], [CLOUD_KEY]]);
 });
+
+for (const source of [SOURCES.vllm, SOURCES.custom]) {
+    test(`${source.name}: the first address that is typed after an update gets no key, also without auto-connect`, async ({ page }) => {
+        const cloud = await startCloud();
+        const home = await startHome();
+        // An older version stored the key, and nothing tells yet which server it is for.
+        const { token } = await (await page.request.get('/csrf-token')).json();
+        const written = await page.request.post('/api/secrets/write', { headers: { 'X-CSRF-Token': token }, data: { key: source.key, value: CLOUD_KEY, label: 'Cloud key' } });
+        storedKeys.push({ key: source.key, id: (await written.json()).id });
+        await boot(page, source, cloud.url, all => { all.power_user.auto_connect = false; });
+
+        await typeAddress(page, source, home);
+        await sendMessage(page);
+
+        expect(home.keys()).toEqual(['none']);
+        await typeAddress(page, source, cloud);
+        expect(cloud.keys()).toEqual([CLOUD_KEY]);
+    });
+}
 
 for (const source of [SOURCES.vllm, SOURCES.custom]) {
     test(`${source.name}: a key that is typed with the address of its server goes there, and nothing is reported`, async ({ page }) => {
