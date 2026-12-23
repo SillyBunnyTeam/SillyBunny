@@ -76,12 +76,12 @@
 
 ## A request without a key ID gets the active key
 
-- **Rule:** The servers of one source share one stored key. A request to a connection profile's server takes its URL, key ID and headers from `getRequestConnection()`, also when the profile records none. A switch to a server without a key makes the empty key active (`dropKey()`) and drops the headers that the profile does not record.
+- **Rule:** The servers of one source share one stored key. A request to a connection profile's server takes its URL, key ID and headers from `getRequestConnection()`, also when the profile records none. A switch to such a profile applies the ones that its server was used with last, or none (`dropKey()`, `replaceParameter()`).
 - **Why:** The new server gets the key or the token of the server used before.
 - **Guard:** partial: `tests/e2e/connections/connection-profile-key-pairs.e2e.js`, `tests/unit/connections/connection-profile-server-credentials.test.js`; a new request builder is not found.
 
 ## The active key follows the server address
 
-- **Rule:** Code that sets the server URL of a source triggers `input` on its field. Code that sets the URL and its key together calls `confirmServerKey()` afterwards. A function that builds a request for the live connection awaits `waitForServerKey()` before it reads the URL.
-- **Why:** The active key belongs to the server that the connection had before, until SillyBunny makes the key of the new server active, or none.
+- **Rule:** Code that sets a server URL triggers `input` on its field, or calls `confirmServerKey()` when it sets the key too. Code that builds a request for the live connection awaits `waitForServerKey()` before it reads the URL. Code that only compares awaits `waitForKeyChange()`.
+- **Why:** The active key is for the old server until `waitForServerKey()` changes it, also for an address that is still being typed.
 - **Guard:** partial: `tests/e2e/connections/server-change-keys.e2e.js`, `tests/unit/connections/sillybunny-server-keys.test.js`; new code that sets a URL or builds a request is not found.
