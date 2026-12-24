@@ -51,7 +51,7 @@ labels:
         body: >
           ❗ This PR targets the `release` branch.
 
-          Only `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>` branches from this repository can target `release`. Every other change goes to `staging`.
+          Only `releases/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>` branches from this repository can target `release`. Every other change goes to `staging`.
 
           You can change the target **without a new PR**: select **Edit** next to the PR title, and choose `staging` as the base branch.
 

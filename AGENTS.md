@@ -51,7 +51,7 @@ After your required reading, read any skill that matches your task in full befor
 
 ## Hard rules
 
-- Target `staging`. Only `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>` branches of this repository target `release`; CI enforces this. Every change goes through a PR that another maintainer merges. → CONTRIBUTING § Review and Merge
+- Target `staging`. Only `releases/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>` branches of this repository target `release`; CI enforces this. Every change goes through a PR that another maintainer merges. → CONTRIBUTING § Review and Merge
 - Keep upstream SillyTavern data, settings, characters, chats, presets and extensions working. Keep existing IDs, metadata keys, state formats and migration paths, and reuse a format before you add one. → CONTRIBUTING § Code Rules
 - Put SillyBunny behaviour in its own files. Mark each change to an upstream-origin file with a `SillyBunny: <why>` comment, and update its entry in `docs/UPSTREAM-TOUCH-LEDGER.md`, every field.
 - Keep a module deep, write only what the change needs, and replace old code instead of layering on it. → CONTRIBUTING § Code Rules

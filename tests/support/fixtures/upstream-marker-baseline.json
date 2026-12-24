@@ -86,7 +86,6 @@
             "447ec7a31ca8": "# A label is added only when every pattern under it matches the body o"
         },
         ".github/pr-auto-labels-by-branch.yml": {
-            "261e1935686c": "##########################################################",
             "8f2e0f8b7e03": "- head-branch: ['^perf[/-]', '\\bperformance\\b']",
             "84017177c89a": "- head-branch: ['^refactor[/-]', '\\brefactor(s|ed)?\\b']"
         },

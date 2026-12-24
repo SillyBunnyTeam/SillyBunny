@@ -147,7 +147,7 @@ describe('pull request manager workflow', () => {
 
         // Both pr-auto-manager.yml and .github/pr-auto-labels-by-branch.yml must agree on every allowed release prefix.
         const expectedPrefixes = getExpectedReleasePrefixes();
-        expect(expectedPrefixes).toEqual(['release/v', 'hotfix/', 'rollback/v', 'actions/']);
+        expect(expectedPrefixes).toEqual(['releases/v', 'hotfix/', 'rollback/v', 'actions/']);
 
         const onStaging = await runClearReleaseScript({ baseRef: 'staging', headRef: 'fix/button' });
         expect(onStaging).toHaveBeenCalledWith({
