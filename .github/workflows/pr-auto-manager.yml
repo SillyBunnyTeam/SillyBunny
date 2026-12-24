@@ -159,7 +159,7 @@ jobs:
             const pr = context.payload.pull_request;
             const sameRepo = pr.head.repo?.full_name?.toLowerCase() === `${owner}/${repo}`.toLowerCase();
             const againstRelease = pr.base.ref === 'release'
-              && (!sameRepo || !/^(?:release\/v|hotfix\/|rollback\/v|actions\/)/.test(pr.head.ref));
+              && (!sameRepo || !/^(?:releases\/v|hotfix\/|rollback\/v|actions\/)/.test(pr.head.ref));
             if (againstRelease) {
               return;
             }

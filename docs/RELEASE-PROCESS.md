@@ -55,7 +55,7 @@ npm run version:check
 1. A maintainer merges your PR into `staging`.
 2. The push refreshes the Docker image tag `staging`. It does not when the push changes only Markdown files, `.github/`, `tests/`, `docs/`, `screenshots/` or `assets-src/`. Markdown files under `public/` and `default/` count as code.
 3. The nightly CI run tests `staging`.
-4. A maintainer starts the **Prepare Release** workflow. It cuts a `release/vX.Y.Z` branch from `staging`, so your change joins that release.
+4. A maintainer starts the **Prepare Release** workflow. It cuts a `releases/vX.Y.Z` branch from `staging`, so your change joins that release.
 5. After the maintainers publish the release, your change is in a stable version. The release body lists your PR in GitHub's generated list of merged PRs.
 
 ---
@@ -88,14 +88,14 @@ Please note that releases are immutable once published, and you must check them 
 
 1. Open the **Prepare Release** workflow in GitHub Actions. Choose "Run workflow", and enter the version as `X.Y.Z`.
    - Use a plain `X.Y.Z` version. The workflow rejects a release candidate version.
-   - The workflow stops when the tag `vX.Y.Z` or the branch `release/vX.Y.Z` exists already.
+   - The workflow stops when the tag `vX.Y.Z` or the branch `releases/vX.Y.Z` exists already.
    - For v2.0.0 only, choose "Use workflow from: `staging`". The copy on `release` is older. It still calls a script that PR #1093 removes. Delete this note after v2.0.0 is on `release`.
-2. Wait for the workflow to finish. Check that it opened a PR named `chore: release vX.Y.Z` from `release/vX.Y.Z` into `release`.
+2. Wait for the workflow to finish. Check that it opened a PR named `chore: release vX.Y.Z` from `releases/vX.Y.Z` into `release`.
    - The workflow cuts the branch from `staging`.
    - The commit sets the version in `package.json`, `package-lock.json`, `public/script.js` and `src/endpoints/horde.js`.
    - The commit also adds the section to `docs/CHANGELOG.md` and writes `public/scripts/sillybunny-whats-new.js`.
    - The PR body is a checklist. Use it.
-3. Check out `release/vX.Y.Z`. In the new section of `docs/CHANGELOG.md`, replace each `TODO(copy)` with the release notes. Also name the SillyTavern release that this version is based on. See [docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md).
+3. Check out `releases/vX.Y.Z`. In the new section of `docs/CHANGELOG.md`, replace each `TODO(copy)` with the release notes. Also name the SillyTavern release that this version is based on. See [docs/UPSTREAM-SYNC.md](UPSTREAM-SYNC.md).
 4. Run this command, and commit both files:
 
    ```
@@ -260,7 +260,7 @@ The APK contains GPL and LGPL software, including `git` and `bash`. We must prov
 
 You can open a PR into `release` from a branch in this repository, in these cases:
 
-- **`release/vX.Y.Z`** — preparing a release. The Prepare Release workflow opens it.
+- **`releases/vX.Y.Z`** — preparing a release. The Prepare Release workflow opens it.
 - **`hotfix/<name>`** — fixing a critical bug.
 - **`rollback/vX.Y.Z`** — rolling back a release.
 - **`actions/<name>`** — changing GitHub Actions only. The PR may change only `.github/`, `tests/`, `scripts/bump-version.js`, `scripts/check-copy-placeholders.js` and `scripts/release-notes.js`.

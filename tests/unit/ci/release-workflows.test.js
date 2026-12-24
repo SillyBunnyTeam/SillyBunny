@@ -378,7 +378,7 @@ describe('release pipeline workflows', () => {
         });
     });
 
-    test('release-checks.yml adds the What\'s New check as a job that checks release/v* and hotfix/* branches only', () => {
+    test('release-checks.yml adds the What\'s New check as a job that checks releases/v* and hotfix/* branches only', () => {
         const workflow = parse(readWorkflow('release-checks.yml'));
         const jobIds = Object.keys(workflow.jobs);
         expect(jobIds.indexOf('check-whats-new')).toBeGreaterThan(jobIds.indexOf('check-copy-placeholders'));
@@ -401,7 +401,7 @@ describe('release pipeline workflows', () => {
         }
 
         const run = step.run;
-        const checkedArm = 'release/v* | hotfix/*)';
+        const checkedArm = 'releases/v* | hotfix/*)';
         const releaseArm = run.indexOf(checkedArm);
         const checkCall = run.indexOf('node scripts/release-notes.js check --release --base-ref FETCH_HEAD');
         const otherArm = run.indexOf('*)', releaseArm + checkedArm.length);
@@ -441,7 +441,7 @@ describe('release pipeline workflows', () => {
             }
         }
 
-        test.each(['release/v2.0.0', 'hotfix/x'])('fetches the base commit and runs the release check on %s', (headRef) => {
+        test.each(['releases/v2.0.0', 'hotfix/x'])('fetches the base commit and runs the release check on %s', (headRef) => {
             const { result, calls } = runCheckStep(headRef);
             expect(result.status).toBe(0);
             expect(calls).toEqual([
@@ -450,13 +450,13 @@ describe('release pipeline workflows', () => {
             ]);
         });
 
-        test.each(['release/v2.0.0', 'hotfix/x'])('fails the job on %s with the exit code of the release check', (headRef) => {
+        test.each(['releases/v2.0.0', 'hotfix/x'])('fails the job on %s with the exit code of the release check', (headRef) => {
             const { result, calls } = runCheckStep(headRef, 1);
             expect(result.status).toBe(1);
             expect(calls).toHaveLength(2);
         });
 
-        test.each(['rollback/v1.2.3', 'actions/x', 'feature/release/v2.0.0', 'feature/hotfix/x', 'staging'])('reports success without a check on %s', (headRef) => {
+        test.each(['rollback/v1.2.3', 'actions/x', 'feature/releases/v2.0.0', 'feature/hotfix/x', 'staging'])('reports success without a check on %s', (headRef) => {
             const { result, calls } = runCheckStep(headRef, 1);
             expect(result.status).toBe(0);
             expect(calls).toEqual([]);
@@ -486,14 +486,14 @@ describe('release pipeline workflows', () => {
         expect(step.run).not.toContain('--exclude-tag');
     });
 
-    test('prepare-release branches from staging into a release/v* branch that pr-metadata accepts', () => {
+    test('prepare-release branches from staging into a releases/v* branch that pr-metadata accepts', () => {
         const source = readWorkflow('prepare-release.yml');
         const prMetadata = readWorkflow('pr-metadata.yml');
         expect(source).toContain('ref: staging');
-        expect(source).toContain('echo "branch=release/v$version"');
+        expect(source).toContain('echo "branch=releases/v$version"');
         expect(source).toContain('--base release');
         expect(source).toContain('--title "chore: release v$VERSION"');
-        expect(prMetadata).toContain('release/v* | hotfix/* | rollback/v*');
+        expect(prMetadata).toContain('releases/v* | hotfix/* | rollback/v*');
     });
 
     test('prepare-release scaffolds and syncs the release notes and stages exactly the files they write', () => {

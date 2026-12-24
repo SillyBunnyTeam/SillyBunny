@@ -5600,6 +5600,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | CI maintainers. |
 
+### `.github/pr-auto-labels-by-branch.yml` - release branch allowlist and Android label
+
+| Field | Value |
+| --- | --- |
+| File | `.github/pr-auto-labels-by-branch.yml` [the `❗ Against Release Branch` rule; the Android rule] |
+| Area | Pull request labels by branch name. |
+| Divergence reason | Upstream labels every pull request into `release`. SillyBunny warns only when the head branch may not target `release`, and gives branches that name Android an Android label. |
+| Target seam | `.github/workflows/pr-auto-manager.yml` (the clear-label script) and `.github/workflows/pr-metadata.yml` (allowed release branches). |
+| Adapter shape | The `❗ Against Release Branch` rule requires the base branch `release` and a head branch outside `releases/v*`, `hotfix/*`, `rollback/v*` and `actions/*`. The Android rule matches a branch that names Android. Upstream's other label rules stay. |
+| Protecting tests | `tests/unit/ci/pr-auto-manager-workflow.test.js` (the release prefixes match the clear-label script). |
+| Validation | 2026-12-25: `tests/unit/ci/upstream-markers.test.js`, `tests/unit/ci/upstream-touch-ledger-format.test.js`, `tests/unit/ci/pr-auto-manager-workflow.test.js`. |
+| Rollback path | Restore upstream's `base-branch: 'release'` rule and remove the Android rule. The labeler then warns on every pull request into `release` and adds no Android label. |
+| Last reviewed | 2026-12-25, v2.0.0 release preparation. |
+| Owner | CI maintainers. |
+
 ### SillyBunny route errors replace the unused upstream middleware
 
 | Field | Value |

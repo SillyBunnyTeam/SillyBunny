@@ -218,7 +218,7 @@ A PR of 3,000 changed lines or more gets a size warning. Keep each PR to one sub
 
 Open every PR against the `staging` branch. We test changes there before a release. Documentation goes to `staging` like everything else.
 
-Only these branches from this repository can target `release`: `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>`. CI enforces this. See [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md) for more detailed explanations.
+Only these branches from this repository can target `release`: `releases/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>`. CI enforces this. See [docs/RELEASE-PROCESS.md](RELEASE-PROCESS.md) for more detailed explanations.
 
 Nobody can commit directly to `staging` or `release`. Every change must go through a PR.
 
