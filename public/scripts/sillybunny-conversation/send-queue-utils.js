@@ -80,6 +80,27 @@ export function createConversationQueueReplyTarget(triggerMessages, messages) {
     } : null;
 }
 
+export function createResumedRoundQueueItem({ view, address, round, messages, avatar, createdAt }) {
+    const triggerMessages = round.triggers.map(id => messages.find(message => message.id === id));
+    if (!triggerMessages.every(Boolean)) {
+        return null;
+    }
+    return createConversationQueueItem({
+        avatar,
+        chatId: address.chatId,
+        coalesced: true,
+        createdAt,
+        groupId: view.id,
+        messageIds: round.triggers,
+        messageRevisions: createConversationMessageRevisionEntries(triggerMessages),
+        personaId: view.personaId,
+        replyTarget: createConversationQueueReplyTarget(triggerMessages, messages),
+        round: { remaining: round.remaining, started: round.started },
+        conversationKey: view.id,
+        text: triggerMessages.at(-1).mes ?? '',
+    });
+}
+
 export function createForcedConversationQueueItem(identity, messages) {
     const triggeringMessage = [...(Array.isArray(messages) ? messages : [])].reverse().find(message => message?.role === 'user');
     return createConversationQueueItem({
