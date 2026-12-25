@@ -22,7 +22,7 @@ const BLOCK_OPEN_TAG_RE = new RegExp(`<(${SHOWDOWN_BLOCK_TAGS.join('|')})\\b[^>]
 const SHOWDOWN_FENCE_SOURCE = '(?:^|\\n) {0,3}(```+|~~~+) *([^\\s`~]*)\\n([\\s\\S]*?)\\n {0,3}\\1';
 const SHOWDOWN_FENCE_RANGES_RE = new RegExp(SHOWDOWN_FENCE_SOURCE, 'g');
 const HTML_BLOCK_FENCE_RE = new RegExp(SHOWDOWN_FENCE_SOURCE, 'g');
-const HTML_COMMENT_MARKER_RE = /\n {0,3}<!--|-->/g;
+const HTML_COMMENT_MARKER_RE = /\n {0,3}<!--|--!?>/g;
 /** @type {Map<string, RegExp>} */
 const blockTagMarkerRegexCache = new Map();
 
@@ -134,7 +134,7 @@ function matchShowdownHtmlBlock(state, startLine, endLine) {
 
     // As in Showdown, a comment nests only where `<!--` starts a line.
     if (src.startsWith('<!--', start)) {
-        const end = findMatchingEnd(src, HTML_COMMENT_MARKER_RE, marker => marker === '-->', start + 4, limit, getShowdownFenceRanges(state));
+        const end = findMatchingEnd(src, HTML_COMMENT_MARKER_RE, marker => marker === '-->' || marker === '--!>', start + 4, limit, getShowdownFenceRanges(state));
         return end < 0 ? null : { end };
     }
 
