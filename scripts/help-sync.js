@@ -22,11 +22,11 @@ import { HELP_MODEL, findGroupingProblems } from '../public/scripts/sillybunny-h
 
 const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export const PLACEHOLDER = 'TODO(copy)';
+const PLACEHOLDER = 'TODO(copy)';
 const SOURCE_DIRECTORY = 'docs/help';
 const SECTIONS_FILE = 'SECTIONS.md';
 const MODEL_FILE = 'public/scripts/sillybunny-help/help-model.js';
-export const TEMPLATE_DIRECTORY = 'public/scripts/templates/help';
+const TEMPLATE_DIRECTORY = 'public/scripts/templates/help';
 const COPY_MODULE_FILE = 'public/scripts/sillybunny-help/help-copy.generated.js';
 
 /** The `##` headings of each topic type, in the order they must appear. A type with null takes any heading. */
@@ -38,7 +38,7 @@ export const FIXED_HEADINGS = Object.freeze({
 });
 
 /** The cap of a sentence in words, by where the sentence stands (ASD-STE100 rules 5.1, 5.5 and 6.3), and of a paragraph in sentences (6.6). */
-export const LIMITS = Object.freeze({ stepSentence: 20, sentence: 25, paragraphSentences: 6 });
+const LIMITS = Object.freeze({ stepSentence: 20, sentence: 25, paragraphSentences: 6 });
 
 const STEPS_HEADING = 'Steps';
 
@@ -88,7 +88,7 @@ export function slotName(id, heading) {
  * @param {{ code?: boolean, marks?: boolean }} [options] `code: false` leaves out typed text, which is not prose; `marks` wraps atoms for word counting.
  * @returns {string}
  */
-export function inlineText(nodes, { code = true, marks = false } = {}) {
+function inlineText(nodes, { code = true, marks = false } = {}) {
     let text = '';
     for (const node of nodes) {
         if (node.type === 'text') {

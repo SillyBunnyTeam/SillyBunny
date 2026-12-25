@@ -10,7 +10,7 @@ export { isEntryPoint };
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(scriptDirectory, '..');
 
-export const E2E_COVERAGE_DIR_VARIABLE = 'SILLYBUNNY_E2E_COVERAGE_DIR';
+const E2E_COVERAGE_DIR_VARIABLE = 'SILLYBUNNY_E2E_COVERAGE_DIR';
 const defaultRawDir = path.join(defaultRepoRoot, 'coverage', 'e2e-raw');
 
 // Exclude vendored, third-party, and minified bundles so reach metrics cover only first-party client modules.
@@ -33,7 +33,7 @@ export function isExcludedClientModule(relativePath) {
     return EXCLUDED_CLIENT_PATTERNS.some(pattern => pattern.test(normalized));
 }
 
-export function mergeIntervals(intervals) {
+function mergeIntervals(intervals) {
     const valid = (intervals ?? [])
         .filter(pair => Array.isArray(pair) && pair.length >= 2
             && Number.isFinite(pair[0]) && Number.isFinite(pair[1]) && pair[1] > pair[0])
@@ -61,7 +61,7 @@ export function mergeIntervals(intervals) {
     return merged;
 }
 
-export function countCoveredBytes(intervals) {
+function countCoveredBytes(intervals) {
     let total = 0;
     for (const [start, end] of mergeIntervals(intervals)) {
         total += end - start;
@@ -349,7 +349,7 @@ export function formatMarkdownSummary(report) {
     return lines.join('\n');
 }
 
-export function parseArguments(argumentsList) {
+function parseArguments(argumentsList) {
     const options = {
         json: false,
         markdown: false,

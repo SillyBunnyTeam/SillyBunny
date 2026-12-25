@@ -538,7 +538,7 @@ function runCheck(root, { release, baseRef }) {
  * @param {string[]} argv Arguments after the script name.
  * @returns {Promise<number>} The exit code.
  */
-export async function main(argv) {
+async function main(argv) {
     try {
         const options = parseArguments(argv);
         if (options.help) {

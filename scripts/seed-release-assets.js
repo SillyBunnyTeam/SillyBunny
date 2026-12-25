@@ -1469,7 +1469,7 @@ export async function seedReleaseAssets({
     }
 }
 
-export function parseSeedReleaseAssetsArgs(argv) {
+function parseSeedReleaseAssetsArgs(argv) {
     let optional = false;
     let repoDir = DEFAULT_REPO_DIR;
     let tag = '';

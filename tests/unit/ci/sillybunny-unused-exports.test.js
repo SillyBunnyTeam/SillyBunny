@@ -47,7 +47,8 @@ const VENDORED_FOLDERS = [
 ];
 const NOT_MODULE_FOLDERS = [...LIBRARY_FOLDERS, ...VENDORED_FOLDERS];
 
-const MODULE_ROOTS = ['public/scripts/', 'src/'];
+// Scripts have no production importer by nature, so a test caller is their interface and does not use the tests-only ratchet.
+const MODULE_ROOTS = ['public/scripts/', 'src/', 'scripts/'];
 const IN_CHAT_AGENTS_FOLDER = 'public/scripts/extensions/in-chat-agents/';
 
 // Match SillyBunny-owned prefixes and folders so upstream SillyTavern files stay out of unused-export checks during upstream syncs.
@@ -187,6 +188,9 @@ function startsWithAny(relativePath, folders) {
 function isSillyBunnyModule(relativePath) {
     if (!/\.(?:js|mjs)$/.test(relativePath) || startsWithAny(relativePath, NOT_MODULE_FOLDERS)) {
         return false;
+    }
+    if (relativePath.startsWith('scripts/')) {
+        return true;
     }
     if (!MODULE_ROOTS.some(root => relativePath.startsWith(root))) {
         return false;
@@ -1205,10 +1209,11 @@ describe('exports of SillyBunny modules', () => {
     });
 
     test('exports used only by tests stay within the ratchet ceiling', () => {
-        const failure = scan.testsOnly.length > MAX_TESTS_ONLY_EXPORTS
-            ? `Found ${scan.testsOnly.length} tests-only exports and the ratchet ceiling is ${MAX_TESTS_ONLY_EXPORTS}. `
+        const ratchetedTestsOnly = scan.testsOnly.filter(({ file }) => !file.startsWith('scripts/'));
+        const failure = ratchetedTestsOnly.length > MAX_TESTS_ONLY_EXPORTS
+            ? `Found ${ratchetedTestsOnly.length} tests-only exports and the ratchet ceiling is ${MAX_TESTS_ONLY_EXPORTS}. `
               + 'Avoid exporting internal helpers solely for unit tests, or lower MAX_TESTS_ONLY_EXPORTS when test-only exports shrink.\n'
-              + scan.testsOnly.slice(0, 20).map(({ file, name, callers }) => `  ${file} :: ${name} (${callers[0]})`).join('\n')
+              + ratchetedTestsOnly.slice(0, 20).map(({ file, name, callers }) => `  ${file} :: ${name} (${callers[0]})`).join('\n')
             : '';
         expect(failure).toBe('');
     });
@@ -1380,6 +1385,32 @@ describe('exports of SillyBunny modules', () => {
         expect(scan.htmlScriptTargets.has('public/script.js')).toBe(true);
         for (const folder of ['coverage', 'playwright-report', 'test-results']) {
             expect(SKIPPED_FOLDERS.has(folder)).toBe(true);
+        }
+    });
+
+    test('scripts exports need a caller, and their test callers do not use the ratchet', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-unused-exports-scripts-'));
+        const write = (relativePath, text) => {
+            fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true });
+            fs.writeFileSync(path.join(root, relativePath), text);
+        };
+        try {
+            write('scripts/x.js', 'export const unused = 1;\n');
+            write('scripts/only-tested.mjs', 'export const testOnly = 1;\n');
+            write('scripts/art/test/caller.test.js', 'import { testOnly } from \"../../only-tested.mjs\";\nvoid testOnly;\n');
+
+            const fixtureScan = scanRepository(root);
+            const ratchetedTestsOnly = fixtureScan.testsOnly.filter(({ file }) => !file.startsWith('scripts/'));
+
+            expect(fixtureScan.exportsByModule.has('scripts/x.js')).toBe(true);
+            expect(fixtureScan.totallyUnused).toEqual([{ file: 'scripts/x.js', name: 'unused' }]);
+            expect(fixtureScan.testsOnly).toEqual([
+                { file: 'scripts/only-tested.mjs', name: 'testOnly', callers: ['scripts/art/test/caller.test.js'] },
+            ]);
+            expect(ratchetedTestsOnly).toEqual([]);
+            expect(isTestCaller('scripts/art/test/caller.test.js')).toBe(true);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
         }
     });
 
