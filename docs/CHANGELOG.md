@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.0.0
+
+### Highlights
+
+TODO(copy)
+
+### Breaking Changes and Upgrade Notes
+
+TODO(copy)
+
+### Known Issues
+
+TODO(copy)
+
 ## v1.8.4: Security Hotfix
 
 This is an interim bump for security reasons while we work to release version 2.0.0 in the near future, so please expect a major update soon!
