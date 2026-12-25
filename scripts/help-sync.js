@@ -23,11 +23,11 @@ import { HELP_MODEL, findGroupingProblems } from '../public/scripts/sillybunny-h
 const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const PLACEHOLDER = 'TODO(copy)';
-export const SOURCE_DIRECTORY = 'docs/help';
-export const SECTIONS_FILE = 'SECTIONS.md';
-export const MODEL_FILE = 'public/scripts/sillybunny-help/help-model.js';
+const SOURCE_DIRECTORY = 'docs/help';
+const SECTIONS_FILE = 'SECTIONS.md';
+const MODEL_FILE = 'public/scripts/sillybunny-help/help-model.js';
 export const TEMPLATE_DIRECTORY = 'public/scripts/templates/help';
-export const COPY_MODULE_FILE = 'public/scripts/sillybunny-help/help-copy.generated.js';
+const COPY_MODULE_FILE = 'public/scripts/sillybunny-help/help-copy.generated.js';
 
 /** The `##` headings of each topic type, in the order they must appear. A type with null takes any heading. */
 export const FIXED_HEADINGS = Object.freeze({
@@ -72,7 +72,7 @@ const escapeHtml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').rep
 const escapeAttribute = text => escapeHtml(text).replace(/"/g, '&quot;');
 
 /** @returns {string} The part of a slot name that a heading adds. */
-export function headingSlotSuffix(heading) {
+function headingSlotSuffix(heading) {
     return heading.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
@@ -446,7 +446,7 @@ const isPlaceholderText = text => text.trim() === PLACEHOLDER;
  * @param {Part} part
  * @returns {'unwritten' | 'written' | 'empty'} Unwritten is one paragraph, or one list with one item, of the placeholder and nothing else.
  */
-export function partState(part) {
+function partState(part) {
     if (part.blocks.length === 0) return 'empty';
     if (part.blocks.length > 1) return 'written';
     const [block] = part.blocks;
@@ -560,7 +560,7 @@ export function renderTopic(document, id) {
  * @param {{ type: import('../public/scripts/sillybunny-help/help-model.js').HelpTopicType, file: string }} options
  * @returns {Problem[]} The problems of the document that parsing does not find: headings, the placeholder, and the text rules.
  */
-export function checkDocument(document, { type, file }) {
+function checkDocument(document, { type, file }) {
     const problems = [];
     const add = (line, message) => problems.push({ file, line, message });
     const fixed = FIXED_HEADINGS[type];
@@ -991,7 +991,7 @@ export function checkRepository(options = {}) {
  * Writes the generated files, and deletes a template that no topic owns. Nothing is written while a source has a problem.
  * @returns {{ problems: Problem[], written: string[], removed: string[] }}
  */
-export function syncRepository(options = {}) {
+function syncRepository(options = {}) {
     const repoRoot = options.repoRoot ?? defaultRepoRoot;
     const inputs = readRepository(options);
     const { files, problems } = buildHelpFiles(inputs);
@@ -1009,14 +1009,14 @@ export function syncRepository(options = {}) {
 }
 
 /** @returns {{ created: string[] }} */
-export function scaffoldRepository(options = {}) {
+function scaffoldRepository(options = {}) {
     const repoRoot = options.repoRoot ?? defaultRepoRoot;
     const { files } = scaffoldMissing(readRepository(options));
     return { created: writeFiles(repoRoot, files) };
 }
 
 /** @returns {{ file: string, line: number, message: string }[]} */
-export function reportRepository(options = {}) {
+function reportRepository(options = {}) {
     const { model, sources, sectionsSource } = readRepository(options);
     const findings = [];
     for (const topic of model.flatMap(section => section.topics)) {
