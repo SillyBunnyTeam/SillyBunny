@@ -124,7 +124,7 @@
         "type": "git",
         "url": "https://github.com/SillyBunnyTeam/SillyBunny.git"
     },
-    "version": "2.0.0-rc.2",
+    "version": "2.0.0",
     "scripts": {
         "start": "bun server.js",
         "start:node": "node --no-warnings server.js",

@@ -114,10 +114,13 @@ describe('the release notes page', () => {
         const blocks = parseReleaseNotes(WHATS_NEW.notes);
         const host = render(WHATS_NEW.notes);
         const expectedTags = blocks.map(block => (block.type === 'heading' ? 'H4' : block.type === 'list' ? 'UL' : 'P'));
+        // Inline code keeps its text as written, so a literal marker quoted in code is not a leak.
+        const textOutsideCode = host.cloneNode(true);
+        textOutsideCode.querySelectorAll('code').forEach(code => code.remove());
 
         expect(blocks.length).toBeGreaterThan(0);
         expect([...host.children].map(child => child.tagName)).toEqual(expectedTags);
-        expect(host.textContent).not.toContain('###');
-        expect(host.textContent).not.toContain('**');
+        expect(textOutsideCode.textContent).not.toContain('###');
+        expect(textOutsideCode.textContent).not.toContain('**');
     });
 });
