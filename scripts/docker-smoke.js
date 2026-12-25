@@ -10,6 +10,8 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 
+import { isEntryPoint } from './ratchet-common.js';
+
 export const DEFAULT_CONTAINER_PORT = 4444;
 export const DEFAULT_CONTAINER_DATA_DIR = '/home/bun/app/data';
 const DEFAULT_STARTUP_TIMEOUT_MS = 120_000;
@@ -1168,26 +1170,6 @@ export async function runDockerSmoke(image, {
         detachSignalHandlers();
         await cleanupResources();
     }
-}
-
-function resolveEntryPath(targetPath) {
-    const resolved = path.resolve(targetPath);
-    try {
-        return fs.realpathSync.native(resolved);
-    } catch {
-        return resolved;
-    }
-}
-
-export function isEntryPoint(entryArg, moduleUrl) {
-    if (!entryArg) {
-        return false;
-    }
-    const left = resolveEntryPath(entryArg);
-    const right = resolveEntryPath(fileURLToPath(moduleUrl));
-    return process.platform === 'win32'
-        ? left.toLowerCase() === right.toLowerCase()
-        : left === right;
 }
 
 export async function main(
