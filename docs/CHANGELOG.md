@@ -6,7 +6,7 @@ After months of work, we're proud to release SillyBunny v2.0.0! v2.0.0 is our la
 
 Due to the extensive changes in this update, these release notes do not cover everything that we've changed. For a full list of merged PRs, see [our GitHub release page](https://github.com/SillyBunnyTeam/SillyBunny/releases/tag/v2.0.0).
 
-Feel free to [join our discord](https://discord.gg/dXr2KtFrpC) to discuss, collaborate, or keep up with project updates!
+Feel free to [join our Discord](https://discord.gg/dXr2KtFrpC) to discuss, collaborate, or keep up with project updates!
 
 ### Before You Update
 
@@ -34,7 +34,7 @@ Don't worry, we've made it easy to migrate your existing data over. To do so, ru
   - If your server listens on the network or has user accounts, it no longer sends requests to private network addresses that you haven't allowed.
   - Untrusted text is escaped in chat previews, dialogs, toasts, group avatars and the Prompt Manager.
   - Updates check that downloaded release files were built by our release workflow, and the Android app checks that updates are signed with our certificate.
-  - We updated our dependencies and fixed the findings of GitHub's code scanning.
+  - We updated our dependencies and fixed a number of findings from GitHub's code scanning.
   
 - **SillyTavern 1.20.1.** For this update, we've synced with SillyTavern's latest release and ported its features to our interface. See [SillyTavern's release notes](https://github.com/SillyTavern/SillyTavern/releases/tag/1.20.0) for everything that changed upstream.
 
