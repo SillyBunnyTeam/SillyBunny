@@ -1,5 +1,3 @@
-import { registerDebugFunction } from './power-user.js';
-import { updateSecretDisplay } from './secrets.js';
 import { formatSettingsMacroExamples } from './sillybunny-settings-macros.js';
 
 const storageKey = 'language';
@@ -406,8 +404,15 @@ export function addLanguagesToDropdown(root = document) {
 }
 
 export async function initLocales() {
+    // SillyBunny: power-user.js and secrets.js are part of the import cycle around script.js. A static import of them
+    // puts this module into that cycle, and with it every module that imports t() and that a cycle member imports.
+    // script.js has loaded both before it calls initLocales(), so these imports wait for no request.
+    // SillyTavern's static import of power-user.js also made power-user.js the first module of the cycle to start,
+    // which the cycle needs. A module script in index.html does that now.
+    const startupHelpers = Promise.all([import('./power-user.js'), import('./secrets.js')]);
     langs = await fetch('/locales/lang.json').then(response => response.json());
     localeData = await getLocaleData(localeFile);
+    const [{ registerDebugFunction }, { updateSecretDisplay }] = await startupHelpers;
     document.documentElement.lang = localeFile;
     applyLocale();
     // SillyBunny: the language change handler is bound inside addLanguagesToDropdown, per select.

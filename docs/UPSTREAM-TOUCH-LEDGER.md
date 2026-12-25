@@ -3484,6 +3484,20 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-20, PR #870 audit. |
 | Owner | UI and localization integrator. |
 
+### `public/scripts/i18n.js` - start-up helpers loaded inside `initLocales()`
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/i18n.js` [`initLocales()`; the removed static imports of `./power-user.js` and `./secrets.js`]; `public/index.html` [the module script of `public/scripts/power-user.js`] |
+| Area | The browser's module graph and the order in which start-up modules load. |
+| Divergence reason | `power-user.js` and `secrets.js` are in the import cycle around `script.js`. A static import of them puts `i18n.js` into that cycle, and with it every module that imports `t()` and that a cycle member imports. |
+| Target seam | None: the two `import()` calls and the module script are the adapter. |
+| Adapter shape | `initLocales()` starts `import('./power-user.js')` and `import('./secrets.js')` beside the locale fetch and awaits both before use; `script.js` has loaded both. `index.html` runs `scripts/power-user.js` as a module script after `scripts/i18n.js`, so `power-user.js` still starts the cycle. |
+| Protecting tests | `tests/unit/ci/startup-evaluation-order.test.js` (no read before initialisation at start-up); `tests/unit/chat/smooth-streaming-and-observer-firewalls.test.js` (`initLocales()` calls both helpers); `tests/unit/ci/import-cycle-ratchet.test.js`. |
+| Validation | 2026-12-25: root and tests lint, unit suite, budgets, production build, a start in Chromium. |
+| Rollback path | Restore the two static imports, remove the hunk in `initLocales()` and the module script in `index.html`. Then add the modules that `tests/unit/ci/import-cycle-ratchet.test.js` names to `tests/support/fixtures/import-cycles.json`. |
+| Last reviewed | 2026-12-25, architecture sweep. |
+| Owner | UI and localization integrator. |
 ### `public/scripts/bulk-edit.js` and `public/scripts/filters.js` - selection and filter state of the shared character list
 
 | Field | Value |
