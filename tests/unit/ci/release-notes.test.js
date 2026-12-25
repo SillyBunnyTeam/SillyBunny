@@ -5,8 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, jest, test } from '@jest/globals';
 import { ESLint } from 'eslint';
+import { parse } from 'yaml';
 
-import { renderWhatsNewModule } from '../../../scripts/release-notes.js';
+import { renderPullRequestList, renderWhatsNewModule } from '../../../scripts/release-notes.js';
 import { isolatedGitEnv } from '../../support/util/isolated-git-env.js';
 
 jest.setTimeout(60_000);
@@ -116,6 +117,166 @@ describe('release-notes extract', () => {
         const root = makeRepo({ sync: false });
         expect(cli(root, 'extract', '--version', '1.2').code).toBe(64);
         expect(cli(root, 'extract', '--version', '1.2.3-rc.1').code).toBe(2);
+    });
+});
+
+const LIST_CONFIG = parse(fs.readFileSync(path.join(repoRoot, '.github', 'release.yml'), 'utf8')).changelog;
+const pullUrl = number => `https://github.com/team/app/pull/${number}`;
+
+describe('renderPullRequestList', () => {
+    const pull = (number, { title = `fix: change ${number}`, author = 'ann', labels = [], commit = `c${number}` } = {}) => ({
+        title, author, labels, commit, url: pullUrl(number), mergedAt: `2026-01-01T00:00:${String(number).padStart(2, '0')}Z`,
+    });
+    const render = (pullRequests, commits, priorCommits) => renderPullRequestList({ pullRequests, commits: new Set(commits), priorCommits: priorCommits ? new Set(priorCommits) : undefined, config: LIST_CONFIG, compareUrl: 'https://compare' });
+
+    test('collapses the list, groups it by the categories of .github/release.yml, and leaves out what that file excludes', () => {
+        const list = render([
+            pull(1, { labels: ['bug'] }),
+            pull(2, { labels: ['bug'] }),
+            pull(3),
+            pull(4, { labels: ['enhancement', 'bug'] }),
+            pull(5, { author: 'reisen-bot[bot]' }),
+            pull(6, { labels: ['duplicate'] }),
+            pull(7, { author: 'ben' }),
+            { ...pull(8), commit: undefined },
+        ], ['c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']);
+        expect(list).toBe([
+            '## What\'s Changed', '',
+            '<details>', '<summary>All 4 merged pull requests</summary>', '',
+            '### Features', `* fix: change 4 by @ann in ${pullUrl(4)}`,
+            '### Fixes', `* fix: change 2 by @ann in ${pullUrl(2)}`,
+            '### Other Changes', `* fix: change 3 by @ann in ${pullUrl(3)}`, `* fix: change 7 by @ben in ${pullUrl(7)}`, '',
+            '</details>', '',
+            '## New Contributors', `* @ben made their first contribution in ${pullUrl(7)}`, '',
+            '**Full Changelog**: https://compare', '',
+        ].join('\n'));
+    });
+
+    test('a title cannot close the collapsed section, while inline code spans keep their angle brackets', () => {
+        const single = render([pull(1, { title: 'fix: </details> in a title' })], ['c1']);
+        expect(single).toContain('* fix: &lt;/details> in a title by @ann');
+        expect(single.match(/<\/details>/g)).toHaveLength(1);
+        expect(single).toContain('<summary>1 merged pull request</summary>');
+
+        const list = render([
+            pull(1, { title: 'fix: focus trap inside `<dialog>` and `` `</details>` `` and `a & b < c`' }),
+            pull(2, { title: 'fix: unclosed `</details> break' }),
+            pull(3, { title: 'fix: \\`</details>`' }),
+            pull(4, { title: 'fix: \\``a` </details> ``' }),
+            pull(5, { title: 'fix: \\\\`</details>`' }),
+            pull(6, { title: 'fix: \\</details>' }),
+            pull(7, { title: 'fix: `a\\` </details>' }),
+            pull(8, { title: 'fix: [x](https://a/`)</details>`' }),
+            pull(9, { title: 'fix: ![x](https://a/ "t`")</details>`' }),
+            pull(10, { title: 'fix: https://example.com/`</details>` and www.example.com/`<b>x</b>`' }),
+            pull(11, { title: 'fix: [x `<](https://evil.example/foo`) and ![x `<](https://evil.example/foo`) and [link `a<b](https://evil.example)`' }),
+            pull(12, { title: 'fix: `a_b*c*~d~\\e[f] <https://a.b>`' }),
+            pull(13, { title: 'fix: line one\r\nline two' }),
+        ], ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12', 'c13']);
+        expect(list).toContain('* fix: focus trap inside <code>&lt;dialog&gt;</code> and <code>&#96;&lt;/details&gt;&#96;</code> and <code>a &amp; b &lt; c</code> by @ann');
+        expect(list).toContain('* fix: unclosed `&lt;/details> break by @ann');
+        expect(list).toContain('* fix: \\`&lt;/details>` by @ann');
+        expect(list).toContain('* fix: \\``a` &lt;/details> `` by @ann');
+        expect(list).toContain('* fix: \\\\<code>&lt;/details&gt;</code> by @ann');
+        expect(list).toContain('* fix: &lt;/details> by @ann');
+        expect(list).toContain('* fix: `a\\` &lt;/details> by @ann');
+        expect(list).toContain('* fix: [x](https://a/<code>)&lt;/details&gt;</code> by @ann');
+        expect(list).toContain('* fix: ![x](https://a/ "t<code>")&lt;/details&gt;</code> by @ann');
+        expect(list).toContain('* fix: https://example.com/<code>&lt;/details&gt;</code> and www.example.com/<code>&lt;b&gt;x&lt;/b&gt;</code> by @ann');
+        expect(list).toContain('* fix: [x <code>&lt;&#93;(https&#58;//evil&#46;example/foo</code>) and ![x <code>&lt;&#93;(https&#58;//evil&#46;example/foo</code>) and [link <code>a&lt;b&#93;(https&#58;//evil&#46;example)</code> by @ann');
+        expect(list).toContain('* fix: <code>a&#95;b&#42;c&#42;&#126;d&#126;&#92;e&#91;f&#93; &lt;https&#58;//a&#46;b&gt;</code> by @ann');
+        expect(list).toContain('* fix: line one line two by @ann');
+        expect(list.match(/<\/details>/g)).toHaveLength(1);
+        expect(list).toContain('<summary>All 13 merged pull requests</summary>');
+    });
+
+    test('omits ghost and prior contributors from New Contributors, ignores excluded or out-of-release first PRs, deduplicates repeat new authors, and matches labels and authors case-insensitively', () => {
+        const list = render([
+            pull(1, { author: 'ann', commit: 'c1' }),
+            pull(2, { author: 'carol', labels: ['DUPLICATE'], commit: 'c2' }),
+            pull(3, { author: 'dave', commit: 'c-staging' }),
+            pull(4, { author: 'ghost', commit: 'c4' }),
+            pull(5, { author: 'carol', labels: ['BUG'], commit: 'c5' }),
+            pull(6, { author: 'Dave', commit: 'c6' }),
+            pull(7, { author: 'dave', commit: 'c7' }),
+            pull(8, { author: 'ANN', commit: 'c8' }),
+            pull(9, { author: 'Dependabot[bot]', commit: 'c9' }),
+        ], ['c2', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9'], ['c1']);
+        expect(list).toContain(`### Fixes\n* fix: change 5 by @carol in ${pullUrl(5)}`);
+        expect(list).toContain(`* fix: change 4 by @ghost in ${pullUrl(4)}`);
+        expect(list).toContain(`* fix: change 8 by @ANN in ${pullUrl(8)}`);
+        expect(list).not.toContain('Dependabot[bot]');
+        expect(list).toContain([
+            '## New Contributors',
+            `* @carol made their first contribution in ${pullUrl(5)}`,
+            `* @Dave made their first contribution in ${pullUrl(6)}`,
+        ].join('\n'));
+        expect(list.match(/made their first contribution/g)).toHaveLength(2);
+        expect(list).not.toContain('@ghost made their first contribution');
+        expect(list).not.toContain('@ANN made their first contribution');
+    });
+
+    test('a release without a pull request keeps only the link to the changes', () => {
+        expect(render([pull(1)], [])).toBe('**Full Changelog**: https://compare\n');
+    });
+});
+
+// The fake tools are shell scripts.
+const describePosix = process.platform === 'win32' ? describe.skip : describe;
+describePosix('release-notes pull-requests', () => {
+    /** A repository with one merged pull request before each tag, and fake `gh` and `yq` that answer for it. */
+    function makeTaggedRepo() {
+        const root = makeRepo({ sync: false });
+        const nodes = [];
+        for (const [index, tag] of ['v1.0.0', 'v1.1.0-rc.1', 'v1.1.0-rc.2', 'v1.1.0'].entries()) {
+            git(root, 'commit', '-q', '--allow-empty', '-m', `for ${tag}`);
+            const number = index + 1;
+            nodes.push({
+                title: `for ${tag}`, url: pullUrl(number), mergedAt: `2026-01-0${number}T00:00:00Z`,
+                mergeCommit: { oid: git(root, 'rev-parse', 'HEAD').trim() },
+                author: { __typename: 'User', login: 'ann' }, labels: { nodes: [] },
+            });
+            git(root, 'commit', '-q', '--allow-empty', '-m', `release ${tag}`);
+            git(root, 'tag', tag);
+        }
+        const head = git(root, 'rev-parse', 'HEAD').trim();
+        nodes.push({ ...nodes[3], url: pullUrl(5), mergedAt: '2026-01-05T00:00:00Z', mergeCommit: { oid: head }, author: { __typename: 'Bot', login: 'dependabot' } });
+        nodes.push({ ...nodes[3], url: pullUrl(6), mergedAt: '2026-01-06T00:00:00Z', mergeCommit: { oid: head }, author: null });
+        // GitHub gives them in the order of their creation, so the command itself sorts by the time of the merge.
+        write(root, 'pulls.ndjson', nodes.reverse().map(node => JSON.stringify(node)).join('\n'));
+        write(root, 'config.json', JSON.stringify(LIST_CONFIG));
+        for (const [name, script] of Object.entries({ gh: '[ -z "$GH_FAILS" ] || { echo "gh: no access" >&2; exit 4; }\ncat pulls.ndjson', yq: 'cat config.json' })) {
+            write(root, `bin/${name}`, `#!/bin/sh\n${script}\n`);
+            fs.chmodSync(path.join(root, 'bin', name), 0o755);
+        }
+        return root;
+    }
+
+    function list(root, version, env = {}) {
+        const result = spawnSync(process.execPath, [scriptPath, '--root', root, 'pull-requests', '--version', version, '--repository', 'team/app'], {
+            encoding: 'utf8', timeout: 30000, env: { ...ISOLATED_ENV, PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`, ...env },
+        });
+        const numbers = [...result.stdout.matchAll(/^\* .* by @(\S+) in \S+\/pull\/(\d+)$/gm)].map(([, author, number]) => `${number} ${author}`);
+        return { code: result.status, stdout: result.stdout, stderr: result.stderr, numbers };
+    }
+
+    test('a stable release lists everything since the last stable one, and a candidate starts at the tag before it', () => {
+        const root = makeTaggedRepo();
+        const stable = list(root, '1.1.0');
+        expect(stable.code).toBe(0);
+        expect(stable.numbers).toEqual(['2 ann', '3 ann', '4 ann', '6 ghost']);
+        expect(stable.stdout).not.toContain('@ghost made their first contribution');
+        expect(stable.stdout).toContain('**Full Changelog**: https://github.com/team/app/compare/v1.0.0...v1.1.0\n');
+        const candidate = list(root, '1.1.0-rc.2');
+        expect(candidate.numbers).toEqual(['3 ann']);
+        expect(candidate.stdout).toContain('/compare/v1.1.0-rc.1...v1.1.0-rc.2\n');
+    });
+
+    test('fails and prints no list when GitHub does not answer, so the draft falls back to the generated list', () => {
+        const result = list(makeTaggedRepo(), '1.1.0', { GH_FAILS: '1' });
+        expect(result.code).toBe(1);
+        expect(result.stdout).toBe('');
+        expect(result.stderr).toContain('gh: no access');
     });
 });
 
@@ -461,6 +622,9 @@ describe('release-notes usage', () => {
         [['sync', '--bogus']],
         [['sync', 'extra']],
         [['extract', '--version', 'not-a-version']],
+        [['extract', '--version', '1.2.3', '--repository', 'team/app']],
+        [['pull-requests', '--version', '1.2.3']],
+        [['pull-requests', '--version', '1.2.3', '--repository', 'team']],
     ])('exits 64 for %j', args => {
         const root = makeRepo();
         expect(cli(root, ...args).code).toBe(64);
