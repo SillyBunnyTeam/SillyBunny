@@ -71,6 +71,8 @@ describe('openDialog structure', () => {
         expect(dialog.headerStart).toBe(dialog.header.querySelector('.sb-dialog__header-start'));
         expect(dialog.headerEnd).toBe(dialog.header.querySelector('.sb-dialog__header-end'));
         expect(createIconButton('Example', 'magnifying-glass').getAttribute('aria-label')).toBe('Example');
+        expect(createIconButton('Menu', 'ellipsis-vertical', 'attachmentRowMenu', 'ds-entity-row__button').outerHTML)
+            .toBe('<button class="ds-entity-row__button attachmentRowMenu" type="button" title="Menu" aria-label="Menu"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>');
         dialog.forceClose();
         await dialog.closed;
     });

@@ -159,8 +159,8 @@ function icon(glyph) {
     return node;
 }
 
-export function createIconButton(label, glyph, className = '') {
-    const node = element('button', `sb-dialog__icon-button ${className}`);
+export function createIconButton(label, glyph, className = '', baseClass = 'sb-dialog__icon-button') {
+    const node = element('button', `${baseClass} ${className}`.trim());
     node.type = 'button';
     node.title = label;
     node.setAttribute('aria-label', label);

@@ -17,7 +17,7 @@ const createListSearch = jest.fn(() => ({
     report: jest.fn(),
 }));
 
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu, closeActionMenu: jest.fn(), positionPopover: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/list-search.js', () => ({ createListSearch }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/status-page.js', () => ({
     createStatusPage: () => ({ element: document.createElement('div') }),
