@@ -138,6 +138,11 @@ describe('markdown-it HTML blocks', () => {
         expect(render('<!-- note -->\n*after*')).toBe('<!-- note -->\n<p><em>after</em></p>\n');
         expect(render('Text\n<hr>\n\nMore')).toBe('<p>Text</p>\n<hr>\n<p>More</p>\n');
     });
+
+    test('ends an HTML comment block at --!> as a browser does', () => {
+        expect(render('<!-- note --!>\n*after*')).toBe('<!-- note --!>\n<p><em>after</em></p>\n');
+        expect(render('<!--\n*hidden*\n\nstill hidden\n--!>\n\n*shown*')).toBe('<!--\n*hidden*\n\nstill hidden\n--!>\n<p><em>shown</em></p>\n');
+    });
 });
 
 describe('markdown-it non-markdown strings', () => {

@@ -9,7 +9,7 @@ import fetch from 'node-fetch';
 import sanitize from 'sanitize-filename';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 
-import { getConfigValue, color, recoverFileWriteSync, setPermissionsSync, isValidUrl, sanitizeFileName } from '../util.js';
+import { getConfigValue, color, recoverFileWriteSync, setPermissionsSync, isValidUrl, sanitizeFileName, trimTrailingSlashes } from '../util.js';
 import { write } from '../character-card-parser.js';
 import { serverDirectory } from '../server-directory.js';
 import { DEFAULT_AVATAR_PATH } from '../constants.js';
@@ -1324,7 +1324,7 @@ export function getGlobalTargetByType(type) {
 
 async function downloadChubLorebook(id) {
     // SillyBunny: validate Chub lorebook path segments after trimming trailing slashes so trailing-slash URLs stay valid while traversal is blocked.
-    const trimmedId = typeof id === 'string' ? id.replace(/\/+$/, '') : '';
+    const trimmedId = typeof id === 'string' ? trimTrailingSlashes(id) : '';
     const parts = trimmedId ? trimmedId.split('/') : [];
     const [lorebooks, creatorName, projectName] = parts;
     const encodedCreator = encodeSafePathSegment(creatorName);
@@ -1412,7 +1412,7 @@ async function tryDownloadChubCharacterCard(url, name) {
 
 async function downloadChubCharacter(id) {
     // SillyBunny: validate Chub character path segments after trimming trailing slashes so trailing-slash URLs stay valid while traversal is blocked.
-    const trimmedId = typeof id === 'string' ? id.replace(/\/+$/, '') : '';
+    const trimmedId = typeof id === 'string' ? trimTrailingSlashes(id) : '';
     const parts = trimmedId ? trimmedId.split('/') : [];
     const [creatorName, projectName] = parts;
     const encodedCreator = encodeSafePathSegment(creatorName);
@@ -1715,10 +1715,10 @@ function parseChubUrl(str) {
         if (!isHostMatchingDomain(urlObj.hostname, 'chub.ai') && !isHostMatchingDomain(urlObj.hostname, 'characterhub.org')) {
             return null;
         }
-        const trimmedPath = urlObj.pathname.replace(/^\/+|\/+$/g, '');
+        const trimmedPath = trimTrailingSlashes(urlObj.pathname).replace(/^\/+/, '');
         cleanUrl = trimmedPath ? trimmedPath.split('/') : [];
     } else {
-        const splitStr = str.replace(/\/+$/, '').split('/');
+        const splitStr = trimTrailingSlashes(str).split('/');
 
         let domainIndex = -1;
 

@@ -18,6 +18,7 @@ jest.unstable_mockModule('../../../src/util.js', () => ({
     recoverFileWriteSync: jest.fn(),
     sanitizeFileName: value => typeof value === 'string' ? value : '',
     setPermissionsSync: jest.fn(),
+    trimTrailingSlashes: value => String(value ?? '').replace(/\/+$/, ''),
 }));
 
 jest.unstable_mockModule('../../../src/endpoints/thumbnails.js', () => ({
