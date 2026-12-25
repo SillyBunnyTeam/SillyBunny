@@ -4,8 +4,9 @@ export function createI18nMock() {
             const text = strings.reduce((result, string, index) => result + string + (values[index] !== undefined ? `\${${index}}` : ''), '');
             return text.replace(/\$\{(\d+)\}/g, (match, index) => values[index]);
         },
-        translate(text) {
-            return text === null || text === undefined ? '' : text;
+        translate(text, key = null) {
+            const translationKey = key || text;
+            return translationKey === null || translationKey === undefined ? '' : text;
         },
     };
 }

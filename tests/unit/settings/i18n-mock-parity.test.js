@@ -48,4 +48,15 @@ describe('the shared i18n test adapter', () => {
         jest.spyOn(console, 'trace').mockImplementation(() => {});
         expect(mockTranslate(text)).toBe(realTranslate(text));
     });
+
+    test.each([
+        ['plain text', 'a key'],
+        [null, 'a key'],
+        [undefined, 'a key'],
+        ['', 'a key'],
+        ['plain text', ''],
+    ])('matches translate for %j with the key %j', (text, key) => {
+        jest.spyOn(console, 'trace').mockImplementation(() => {});
+        expect(mockTranslate(text, key)).toBe(realTranslate(text, key));
+    });
 });
