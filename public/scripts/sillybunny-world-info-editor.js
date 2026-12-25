@@ -247,11 +247,10 @@ export function mountWorldInfoEditor(container) {
     const rowHeights = createRowHeights({ estimate: WI_ESTIMATED_ROW_HEIGHT });
     const syncVirtualRowKeys = pageEntries => {
         const len = pageEntries.length;
-        const currentKeys = rowHeights.keys;
-        let same = len === currentKeys.length;
+        let same = len === rowHeights.count;
         if (same) {
             for (let i = 0; i < len; i++) {
-                if (currentKeys[i] !== `entry:${pageEntries[i].uid}`) {
+                if (rowHeights.keyAt(i) !== `entry:${pageEntries[i].uid}`) {
                     same = false;
                     break;
                 }

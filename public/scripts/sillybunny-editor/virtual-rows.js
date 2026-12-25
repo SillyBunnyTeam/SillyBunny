@@ -1,3 +1,16 @@
+/**
+ * Row heights of a virtual list. A list that mounts only a window of its rows still needs the offset of every row, so
+ * it keeps the measured height of each row it has shown and estimates the others.
+ *
+ * - createRowHeights: the offset table of one list, built from measured and estimated heights.
+ * - rowWindow: the rows to mount for a scroll position, with the padding that stands in for the rows left out.
+ *
+ * The caller decides when a list is virtual and how it mounts rows. Every row carries `data-sb-list-key`.
+ */
+
+/**
+ * @param {{ estimate: number }} options The height of a row that has not been measured.
+ */
 export function createRowHeights({ estimate }) {
     const measured = new Map();
     let keys = [];
@@ -72,8 +85,11 @@ export function createRowHeights({ estimate }) {
     }
 
     return {
-        get keys() {
-            return keys;
+        get count() {
+            return keys.length;
+        },
+        keyAt(index) {
+            return keys[index];
         },
         setKeys(nextKeys) {
             keys = [...nextKeys];
@@ -85,15 +101,9 @@ export function createRowHeights({ estimate }) {
         average,
         indexAtOffset,
         measure,
-        delete(key) {
-            if (measured.delete(key)) dirty = true;
-        },
         clear() {
             if (measured.size > 0) dirty = true;
             measured.clear();
-        },
-        measuredKeys() {
-            return measured.keys();
         },
         hasMeasured() {
             return measured.size > 0;
@@ -109,6 +119,15 @@ export function createRowHeights({ estimate }) {
     };
 }
 
+/**
+ * @param {object} options
+ * @param {ReturnType<typeof createRowHeights>} options.heights
+ * @param {number} options.count The number of rows of the list.
+ * @param {number} options.scrollOffset The scroll position, measured from the top of the first row.
+ * @param {number} options.viewportHeight
+ * @param {number} options.overscan The rows to mount beyond each edge of the viewport.
+ * @param {number} options.maxWindow The most rows to mount, unless more are on screen.
+ */
 export function rowWindow({ heights, count, scrollOffset, viewportHeight, overscan, maxWindow }) {
     const totalHeight = heights.total();
     const firstVisible = heights.indexAtOffset(scrollOffset);
@@ -120,7 +139,7 @@ export function rowWindow({ heights, count, scrollOffset, viewportHeight, oversc
         start = Math.max(0, Math.min(start, bottomViewStart - overscan));
     }
     if (end - start > maxWindow) {
-        // Rows on screen stay mounted when a viewport is taller than the window cap.
+        // The cap trims the overscan. Rows on screen stay mounted, so a viewport taller than the cap shows no blank spacer.
         const windowSize = Math.max(maxWindow, lastVisible - firstVisible + 1);
         start = Math.max(0, Math.min(firstVisible, count - windowSize));
         end = Math.min(count, start + windowSize);

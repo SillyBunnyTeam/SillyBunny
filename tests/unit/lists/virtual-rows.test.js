@@ -16,13 +16,52 @@ describe('virtual row heights', () => {
         expect(heights.measure(rows)).toBe(true);
         expect(heights.measure(rows)).toBe(false);
         expect([heights.offsetAt(0), heights.offsetAt(1), heights.offsetAt(2), heights.offsetAt(3), heights.total(), heights.average()]).toEqual([0, 7, 17, 30, 40, 10]);
-        expect(heights.measuredKeys()).toEqual(expect.anything());
-        expect([...heights.measuredKeys()]).toEqual(['a', 'c']);
-        heights.delete('c');
+        expect(heights.hasMeasured()).toBe(true);
+        heights.prune(key => key === 'c');
         expect(heights.heightAt(2)).toBe(10);
+        expect(heights.heightAt(0)).toBe(7);
         heights.prune(key => key === 'a');
         expect(heights.hasMeasured()).toBe(false);
         expect(heights.heightAt(0)).toBe(10);
+    });
+
+    test('finds the row at an offset in a list of mixed heights', () => {
+        const heights = createRowHeights({ estimate: 10 });
+        heights.setKeys(['a', 'b', 'c', 'd']);
+        heights.measure({ children: [
+            { dataset: { sbListKey: 'a' }, offsetHeight: 30 },
+            { dataset: { sbListKey: 'b' }, offsetHeight: 5 },
+            { dataset: { sbListKey: 'd' }, offsetHeight: 40 },
+        ] });
+
+        // Rows start at 0, 30, 35 and 45; the list ends at 85.
+        expect([0, 1, 2, 3, 4].map(index => heights.offsetAt(index))).toEqual([0, 30, 35, 45, 85]);
+        expect([-5, 0, 29, 30, 34, 35, 44, 45, 84, 85, 500].map(offset => heights.indexAtOffset(offset))).toEqual([0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3]);
+        expect([heights.heightAt(-1), heights.heightAt(1), heights.heightAt(3), heights.heightAt(4)]).toEqual([10, 5, 40, 10]);
+        expect([heights.offsetAt(-3), heights.offsetAt(99)]).toEqual([0, 85]);
+        expect(heights.average()).toBe(21.25);
+    });
+
+    test('keeps a measured height across a change of keys, and forgets all of them on clear', () => {
+        const heights = createRowHeights({ estimate: 10 });
+        heights.setKeys(['a', 'b']);
+        heights.measure({ children: [{ dataset: { sbListKey: 'b' }, offsetHeight: 25 }] });
+        expect([heights.count, heights.keyAt(0), heights.keyAt(1), heights.keyAt(2)]).toEqual([2, 'a', 'b', undefined]);
+
+        heights.setKeys(['b', 'c', 'a']);
+        expect([heights.count, heights.offsetAt(1), heights.total()]).toEqual([3, 25, 45]);
+
+        heights.clear();
+        expect([heights.hasMeasured(), heights.total()]).toEqual([false, 30]);
+    });
+
+    test('a change of the keys array after setKeys does not reach the table', () => {
+        const heights = createRowHeights({ estimate: 10 });
+        const keys = ['a', 'b'];
+        heights.setKeys(keys);
+        keys.push('c');
+
+        expect([heights.count, heights.total()]).toEqual([2, 20]);
     });
 
     test('uses the old binary-search edge behavior and handles an empty list', () => {
