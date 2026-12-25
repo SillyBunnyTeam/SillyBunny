@@ -107,47 +107,84 @@ function parseModule(file, source) {
     }
 
     // A function that the module body calls at once is not followed. This guard checks direct body reads only.
-    const visit = node => {
+    // `shadowed` holds the names that a block around the node declares itself: such a name is not the import.
+    const blockNames = (statements) => {
+        const names = new Map();
+        for (const statement of statements ?? []) {
+            if (statement?.type === 'VariableDeclaration' && statement.kind !== 'var') {
+                statement.declarations.forEach(item => declarePattern(names, item.id, statement.kind));
+            } else if ((statement?.type === 'ClassDeclaration' || statement?.type === 'FunctionDeclaration') && statement.id) {
+                names.set(statement.id.name, 'local');
+            }
+        }
+        return [...names.keys()];
+    };
+    const visit = (node, shadowed) => {
         if (!node || typeof node.type !== 'string') return;
         if (['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ImportDeclaration', 'ExportAllDeclaration'].includes(node.type)) return;
         if (node.type === 'ExportNamedDeclaration') {
-            if (node.declaration) visit(node.declaration);
+            if (node.declaration) visit(node.declaration, shadowed);
             return;
         }
         if (node.type === 'ExportDefaultDeclaration') {
-            visit(node.declaration);
+            visit(node.declaration, shadowed);
             return;
         }
         if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') {
-            visit(node.superClass);
+            visit(node.superClass, shadowed);
             for (const member of node.body.body) {
-                if (member.computed) visit(member.key);
-                if (member.type === 'StaticBlock') member.body.forEach(statement => visit(statement));
-                else if (member.type === 'PropertyDefinition' && member.static) visit(member.value);
+                if (member.computed) visit(member.key, shadowed);
+                if (member.type === 'StaticBlock') member.body.forEach(statement => visit(statement, new Set([...shadowed, ...blockNames(member.body)])));
+                else if (member.type === 'PropertyDefinition' && member.static) visit(member.value, shadowed);
             }
+            return;
+        }
+        if (node.type === 'BlockStatement' || node.type === 'SwitchCase') {
+            const inner = new Set([...shadowed, ...blockNames(node.body ?? node.consequent)]);
+            if (node.type === 'SwitchCase') visit(node.test, shadowed);
+            (node.body ?? node.consequent).forEach(statement => visit(statement, inner));
+            return;
+        }
+        if (node.type === 'ForStatement' || node.type === 'ForInStatement' || node.type === 'ForOfStatement') {
+            const inner = new Set([...shadowed, ...blockNames([node.init ?? node.left])]);
+            for (const part of [node.init, node.left, node.right, node.test, node.update, node.body]) visit(part, inner);
+            return;
+        }
+        if (node.type === 'CatchClause') {
+            const names = new Map();
+            declarePattern(names, node.param, 'let');
+            visit(node.body, new Set([...shadowed, ...names.keys()]));
             return;
         }
         if (node.type === 'AwaitExpression') info.hasTopLevelAwait = true;
         if (node.type === 'MemberExpression') {
-            visit(node.object);
-            if (node.computed) visit(node.property);
+            const namespace = node.object.type === 'Identifier' && !shadowed.has(node.object.name) ? info.bindings.get(node.object.name) : null;
+            if (namespace?.name === '*') {
+                // A read of one export through a namespace import throws like a read of the named import.
+                const name = node.computed ? (node.property.type === 'Literal' ? String(node.property.value) : null) : node.property.name;
+                if (name !== null) info.reads.push({ name: `${node.object.name}.${name}`, line: node.loc.start.line, binding: { from: namespace.from, name } });
+                if (node.computed) visit(node.property, shadowed);
+                return;
+            }
+            visit(node.object, shadowed);
+            if (node.computed) visit(node.property, shadowed);
             return;
         }
         if (node.type === 'Property') {
-            if (node.computed) visit(node.key);
-            if (node.kind !== 'get' && node.kind !== 'set') visit(node.value);
+            if (node.computed) visit(node.key, shadowed);
+            if (node.kind !== 'get' && node.kind !== 'set') visit(node.value, shadowed);
             return;
         }
         for (const [key, value] of Object.entries(node)) {
             if (key === 'loc' || key === 'type') continue;
-            if (Array.isArray(value)) value.forEach(item => visit(item));
-            else if (value && typeof value === 'object') visit(value);
+            if (Array.isArray(value)) value.forEach(item => visit(item, shadowed));
+            else if (value && typeof value === 'object') visit(value, shadowed);
         }
-        if (node.type === 'Identifier' && info.bindings.has(node.name)) {
-            info.reads.push({ name: node.name, line: node.loc.start.line });
+        if (node.type === 'Identifier' && info.bindings.has(node.name) && !shadowed.has(node.name)) {
+            info.reads.push({ name: node.name, line: node.loc.start.line, binding: info.bindings.get(node.name) });
         }
     };
-    ast.body.forEach(node => visit(node));
+    ast.body.forEach(node => visit(node, new Set()));
     return info;
 }
 
@@ -196,8 +233,7 @@ function analyze(entries, readSource) {
     for (const file of order) {
         const info = modules.get(file);
         for (const read of info.reads) {
-            const binding = info.bindings.get(read.name);
-            const source = binding && origin(binding.from, binding.name);
+            const source = read.binding.name === '*' ? null : origin(read.binding.from, read.binding.name);
             if (!source || !['const', 'let', 'class'].includes(source.kind)) continue;
             if (position.get(source.file) > position.get(file)) {
                 earlyReads.push({
@@ -277,6 +313,39 @@ describe('the rules of the start-up evaluation-order guard', () => {
         }, ['a.js']);
 
         expect(analysis.earlyReads).toEqual([expect.objectContaining({ file: 'b.js', name: 'a', declaringFile: 'a.js' })]);
+    });
+
+    test('a read of one export through a namespace import is a body read', () => {
+        const analysis = analysisOf({
+            'a.js': 'import { b } from \'./b.js\'; export const a = 1; export function later() {}',
+            'b.js': 'import * as all from \'./a.js\'; export const b = all.a; export const fine = all.later;',
+        }, ['a.js']);
+
+        expect(analysis.earlyReads).toEqual([expect.objectContaining({ file: 'b.js', name: 'all.a', declaringFile: 'a.js' })]);
+    });
+
+    test('a name that a block declares itself is not the import of the same name', () => {
+        const analysis = analysisOf({
+            'a.js': 'import { b } from \'./b.js\'; export const a = 1;',
+            'b.js': [
+                'import { a } from \'./a.js\';',
+                'export const b = 2;',
+                '{ const a = 3; console.log(a); }',
+                'for (const a of [1]) console.log(a);',
+                'try { throw new Error(\'x\'); } catch (a) { console.log(a); }',
+            ].join('\n'),
+        }, ['a.js']);
+
+        expect(analysis.earlyReads).toEqual([]);
+    });
+
+    test('a read in a block that does not declare the name is still the import', () => {
+        const analysis = analysisOf({
+            'a.js': 'import { b } from \'./b.js\'; export const a = 1;',
+            'b.js': 'import { a } from \'./a.js\'; export const b = 2; { const other = a; console.log(other); }',
+        }, ['a.js']);
+
+        expect(analysis.earlyReads).toEqual([expect.objectContaining({ file: 'b.js', name: 'a' })]);
     });
 
     test('a re-exported name is traced to its declaring module', () => {

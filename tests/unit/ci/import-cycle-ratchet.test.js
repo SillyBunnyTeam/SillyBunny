@@ -58,7 +58,9 @@ function staticImportSpecifiers(source) {
     try {
         program = acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
     } catch {
-        // A classic script has no import declarations.
+        // A classic script has no import declarations. A file that is neither a module nor a script throws here, because
+        // a file that the parser cannot read would lose its edges without a sign.
+        acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true });
         return [];
     }
     return program.body
@@ -298,6 +300,11 @@ describe('the rules of the import cycle ratchet', () => {
         expect(resolveSpecifier('public/scripts/a.js', './b.js?v=3')).toBe('public/scripts/b.js');
         expect(resolveSpecifier('src/a.js', 'node:fs')).toBeNull();
         expect(resolveSpecifier('src/a.js', '/etc/passwd')).toBeNull();
+    });
+
+    test('a classic script has no edges, and a file that does not parse fails loudly', () => {
+        expect(staticImportSpecifiers('var legacy = 1; with (legacy) {}')).toEqual([]);
+        expect(() => staticImportSpecifiers('import { broken from')).toThrow(SyntaxError);
     });
 
     test('an import of a file outside the graph, or of the module itself, is not an edge', () => {
