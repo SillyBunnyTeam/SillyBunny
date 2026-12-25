@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from './i18n-mock.js';
 import { jest } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -344,10 +345,7 @@ export async function importPersonasModule(options = {}) {
     await jest.unstable_mockModule(pub('scripts/tokenizers.js'), () => ({
         getTokenCountAsync: mocks.getTokenCountAsync,
     }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
-        translate: text => text,
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     await jest.unstable_mockModule(pub('scripts/world-info.js'), () => ({
         openWorldInfoEditor: mocks.openWorldInfoEditor,
         world_info: state.world_info,

@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { EventEmitter } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -59,10 +60,7 @@ jest.unstable_mockModule('../../../src/util.js', () => ({
     tryParse: value => JSON.parse(value),
     tryWriteFileSync: () => {},
 }));
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-    translate: text => text,
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
     Popup: class {},
     POPUP_TYPE: {},

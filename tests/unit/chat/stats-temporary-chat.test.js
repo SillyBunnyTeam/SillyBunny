@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
 await jest.unstable_mockModule('../../../public/lib.js', () => ({ moment: () => ({}) }));
@@ -6,7 +7,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({ getRequestH
 await jest.unstable_mockModule('../../../public/scripts/RossAscends-mods.js', () => ({ humanizeGenTime: () => '' }));
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ callGenericPopup: jest.fn(), POPUP_TYPE: {} }));
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ registerDebugFunction: jest.fn() }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (strings, ...values) => String.raw({ raw: strings }, ...values), translate: value => value }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 globalThis.toastr = { error: jest.fn() };
 globalThis.fetch = jest.fn(async url => ({ ok: true, status: 200, json: async () => (url === '/api/stats/get' ? {} : {}) }));

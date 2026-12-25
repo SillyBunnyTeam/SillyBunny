@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
@@ -20,10 +21,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     messageFormatting: value => value,
     name1: 'User',
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
-    translate: value => value,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({ user_avatar: 'persona-a.png' }));
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: { persona_description: '' } }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
