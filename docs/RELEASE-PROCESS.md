@@ -56,7 +56,7 @@ npm run version:check
 2. The push refreshes the Docker image tag `staging`. It does not when the push changes only Markdown files, `.github/`, `tests/`, `docs/`, `screenshots/` or `assets-src/`. Markdown files under `public/` and `default/` count as code.
 3. The nightly CI run tests `staging`.
 4. A maintainer starts the **Prepare Release** workflow. It cuts a `releases/vX.Y.Z` branch from `staging`, so your change joins that release.
-5. After the maintainers publish the release, your change is in a stable version. The release body lists your PR in GitHub's generated list of merged PRs.
+5. After the maintainers publish the release, your change is in a stable version. The release body lists your PR in its list of merged PRs.
 
 ---
 
@@ -67,7 +67,7 @@ Every release has one written release note. Write it once, in `docs/CHANGELOG.md
 - **The section** — a release's text is a section with the heading `## vX.Y.Z` or `## vX.Y.Z: Title`. The What's New page shows the newest section. The draft release uses the section for its own version.
 - **The template** — Prepare Release adds the section from `.github/release-notes-template.md`. The template has three headings: `### Highlights`, `### Breaking Changes and Upgrade Notes` and `### Known Issues`. Each heading starts with `TODO(copy)`.
 - **The What's New module** — `public/scripts/sillybunny-whats-new.js` holds the newest section for the app. Never edit it by hand. After each edit of the newest section, run `npm run release-notes:sync`.
-- **The release body** — the draft release starts with the section for its version. GitHub's generated list of merged PRs follows it. `.github/release.yml` sets that list's categories.
+- **The release body** — the draft release starts with the section for its version. A collapsed list of all merged PRs follows it. `scripts/release-notes.js` makes that list, and `.github/release.yml` sets its categories.
 
 The text uses a small subset of Markdown. GitHub and the What's New page show the subset in the same way. The subset allows:
 
