@@ -244,6 +244,8 @@ export function createSelectAllCheckRow({ inputs, label, field, input }) {
         for (const control of inputs) {
             if (control.disabled || control.checked === checked) continue;
             control.checked = checked;
+            // Both events, because a dialog can listen for either: the connection profile dialog records omissions on
+            // input when it creates a profile, and reads the same adopted controls on Save when it edits one.
             control.dispatchEvent(new Event('input', { bubbles: true }));
             control.dispatchEvent(new Event('change', { bubbles: true }));
         }
