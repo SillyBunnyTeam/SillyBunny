@@ -178,6 +178,11 @@ const BUILD_TOOL_EXPORT_CONTRACTS = new Map([
     ['public/scripts/sillybunny-home/art-sources.js', new Set(['ART_VERSION'])],
 ]);
 
+// The release-asset tests write this shim from strings, so its import is not an ESM node in the caller source.
+const TEST_SCRIPT_EXPORT_CONTRACTS = new Map([
+    ['scripts/seed-release-assets.js', new Set(['parseSeedReleaseAssetsArgs'])],
+]);
+
 // Ratchet ceiling for exports imported only by tests. Lower this constant whenever a test-only export is removed or gains a production caller.
 const MAX_TESTS_ONLY_EXPORTS = 705;
 
@@ -834,6 +839,12 @@ function analyzeGraph({ files, isModule, isTest, buildToolContracts = new Map() 
             addNamedUse(target, name, '<build-tool-contract>', false);
         }
     }
+    for (const [target, names] of TEST_SCRIPT_EXPORT_CONTRACTS) {
+        if (!existingFiles.has(target)) continue;
+        for (const name of names) {
+            addNamedUse(target, name, 'tests/support/helpers/release-tarball-fixtures.js', true);
+        }
+    }
 
     const analyzeAst = (ast, relativePath, fromTest, collectExports) => {
         if (collectExports) {
@@ -1383,6 +1394,7 @@ describe('exports of SillyBunny modules', () => {
         expect(scan.usage.get('src/node-compile-cache.js')?.prodNamed.get('enableNodeCompileCache')?.has('src/util.js')).toBe(true);
         expect(scan.usage.get('public/scripts/prompt-manager-order.js')?.prodNamed.get('reorderPromptOrder')?.has('public/scripts/extensions/third-party/BunnyPresetTools/sectionOrder.js')).toBe(true);
         expect(scan.htmlScriptTargets.has('public/script.js')).toBe(true);
+        expect(scan.usage.get('scripts/seed-release-assets.js')?.testNamed.get('parseSeedReleaseAssetsArgs')?.has('tests/support/helpers/release-tarball-fixtures.js')).toBe(true);
         for (const folder of ['coverage', 'playwright-report', 'test-results']) {
             expect(SKIPPED_FOLDERS.has(folder)).toBe(true);
         }
@@ -1397,7 +1409,7 @@ describe('exports of SillyBunny modules', () => {
         try {
             write('scripts/x.js', 'export const unused = 1;\n');
             write('scripts/only-tested.mjs', 'export const testOnly = 1;\n');
-            write('scripts/art/test/caller.test.js', 'import { testOnly } from \"../../only-tested.mjs\";\nvoid testOnly;\n');
+            write('scripts/art/test/caller.test.js', 'import { testOnly } from \'../../only-tested.mjs\';\nvoid testOnly;\n');
 
             const fixtureScan = scanRepository(root);
             const ratchetedTestsOnly = fixtureScan.testsOnly.filter(({ file }) => !file.startsWith('scripts/'));
