@@ -37,7 +37,8 @@ export function getOpenAIImageModels(data) {
  * @returns {boolean} Whether the model uses Gemini's image-output generateContent protocol
  */
 export function isGoogleImageGenerationModel(id) {
-    return /^gemini-\d+(?:\.\d+)?-[a-z0-9.-]+-image(?:-[a-z0-9.-]+)?$/.test(id)
+    // Dash-free tokens keep the `-image` match linear on long ids.
+    return /^gemini-\d+(?:\.\d+)?-(?:[a-z0-9.]+-)+image(?:-[a-z0-9.-]+)?$/.test(id)
         && !/^gemini-2\.0-/.test(id)
         && !/(?:^|-)(?:edit|edits|inpaint|upscale|embedding)(?:-|$)/.test(id);
 }
