@@ -1,0 +1,323 @@
+import { describe, expect, test } from '@jest/globals';
+import * as acorn from 'acorn';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+function moduleEntries(html) {
+    return [...html.matchAll(/<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"/g)]
+        .map(match => match[1].split('?')[0]);
+}
+
+function resolveSpecifier(from, specifier) {
+    const clean = specifier.split('?')[0];
+    if (clean.startsWith('./') || clean.startsWith('../')) {
+        return path.posix.join(path.posix.dirname(from), clean);
+    }
+    if (clean.startsWith('/')) {
+        return clean.slice(1);
+    }
+    return null;
+}
+
+function declarePattern(declared, pattern, kind) {
+    if (!pattern) return;
+    if (pattern.type === 'Identifier') declared.set(pattern.name, kind);
+    else if (pattern.type === 'ObjectPattern') pattern.properties.forEach(property => declarePattern(declared, property.value ?? property.argument, kind));
+    else if (pattern.type === 'ArrayPattern') pattern.elements.forEach(element => declarePattern(declared, element, kind));
+    else if (pattern.type === 'AssignmentPattern') declarePattern(declared, pattern.left, kind);
+    else if (pattern.type === 'RestElement') declarePattern(declared, pattern.argument, kind);
+}
+
+function parseModule(file, source) {
+    const ast = acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true, locations: true });
+    const info = {
+        file,
+        imports: [],
+        bindings: new Map(),
+        declared: new Map(),
+        reexports: new Map(),
+        stars: [],
+        reads: [],
+        hasTopLevelAwait: false,
+    };
+    const addImport = specifier => {
+        const target = resolveSpecifier(file, specifier);
+        if (target && !info.imports.includes(target)) info.imports.push(target);
+        return target;
+    };
+
+    for (const node of ast.body) {
+        const declaration = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
+        if (declaration?.type === 'VariableDeclaration') {
+            declaration.declarations.forEach(item => declarePattern(info.declared, item.id, declaration.kind));
+        } else if (declaration?.type === 'ClassDeclaration' && declaration.id) {
+            info.declared.set(declaration.id.name, 'class');
+        } else if (declaration?.type === 'FunctionDeclaration' && declaration.id) {
+            info.declared.set(declaration.id.name, 'function');
+        }
+        if (node.type === 'ImportDeclaration') {
+            const target = addImport(String(node.source.value));
+            if (target) {
+                for (const specifier of node.specifiers) {
+                    const imported = specifier.type === 'ImportSpecifier'
+                        ? specifier.imported.name ?? specifier.imported.value
+                        : specifier.type === 'ImportDefaultSpecifier' ? 'default' : '*';
+                    info.bindings.set(specifier.local.name, { from: target, name: imported });
+                }
+            }
+        } else if (node.type === 'ExportNamedDeclaration' && node.source) {
+            const target = addImport(String(node.source.value));
+            if (target) {
+                for (const specifier of node.specifiers) {
+                    info.reexports.set(specifier.exported.name ?? specifier.exported.value, {
+                        from: target,
+                        name: specifier.local.name ?? specifier.local.value,
+                    });
+                }
+            }
+        } else if (node.type === 'ExportAllDeclaration' && node.source) {
+            const target = addImport(String(node.source.value));
+            if (target) info.stars.push(target);
+        } else if (node.type === 'ExportNamedDeclaration' && !node.source && !node.declaration) {
+            for (const specifier of node.specifiers) {
+                info.reexports.set(specifier.exported.name ?? specifier.exported.value, { local: specifier.local.name ?? specifier.local.value });
+            }
+        } else if (node.type === 'ExportDefaultDeclaration') {
+            if (node.declaration?.type === 'ClassDeclaration' || node.declaration?.type === 'FunctionDeclaration') {
+                const kind = node.declaration.type === 'ClassDeclaration' ? 'class' : 'function';
+                if (node.declaration.id) {
+                    info.declared.set(node.declaration.id.name, kind);
+                    info.reexports.set('default', { local: node.declaration.id.name });
+                } else {
+                    info.declared.set('default', kind);
+                }
+            }
+        }
+    }
+
+    // A function that the module body calls at once is not followed. This guard checks direct body reads only.
+    const visit = node => {
+        if (!node || typeof node.type !== 'string') return;
+        if (['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ImportDeclaration', 'ExportAllDeclaration'].includes(node.type)) return;
+        if (node.type === 'ExportNamedDeclaration') {
+            if (node.declaration) visit(node.declaration);
+            return;
+        }
+        if (node.type === 'ExportDefaultDeclaration') {
+            visit(node.declaration);
+            return;
+        }
+        if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') {
+            visit(node.superClass);
+            for (const member of node.body.body) {
+                if (member.computed) visit(member.key);
+                if (member.type === 'StaticBlock') member.body.forEach(statement => visit(statement));
+                else if (member.type === 'PropertyDefinition' && member.static) visit(member.value);
+            }
+            return;
+        }
+        if (node.type === 'AwaitExpression') info.hasTopLevelAwait = true;
+        if (node.type === 'MemberExpression') {
+            visit(node.object);
+            if (node.computed) visit(node.property);
+            return;
+        }
+        if (node.type === 'Property') {
+            if (node.computed) visit(node.key);
+            if (node.kind !== 'get' && node.kind !== 'set') visit(node.value);
+            return;
+        }
+        for (const [key, value] of Object.entries(node)) {
+            if (key === 'loc' || key === 'type') continue;
+            if (Array.isArray(value)) value.forEach(item => visit(item));
+            else if (value && typeof value === 'object') visit(value);
+        }
+        if (node.type === 'Identifier' && info.bindings.has(node.name)) {
+            info.reads.push({ name: node.name, line: node.loc.start.line });
+        }
+    };
+    ast.body.forEach(node => visit(node));
+    return info;
+}
+
+function analyze(entries, readSource) {
+    const modules = new Map();
+    const status = new Map();
+    const order = [];
+    const load = file => {
+        if (modules.has(file)) return modules.get(file);
+        const source = readSource(file);
+        const info = source === undefined ? { file, imports: [], bindings: new Map(), declared: new Map(), reexports: new Map(), stars: [], reads: [], hasTopLevelAwait: false, missing: true } : parseModule(file, source);
+        modules.set(file, info);
+        return info;
+    };
+    const evaluate = file => {
+        if (status.has(file)) return;
+        status.set(file, 'running');
+        const info = load(file);
+        info.imports.forEach(evaluate);
+        status.set(file, 'done');
+        order.push(file);
+    };
+    entries.forEach(evaluate);
+    const position = new Map(order.map((file, index) => [file, index]));
+    const origin = (file, name, seen = new Set()) => {
+        const key = `${file}\n${name}`;
+        if (seen.has(key)) return null;
+        seen.add(key);
+        const info = modules.get(file);
+        if (!info || info.missing) return null;
+        const reexport = info.reexports.get(name);
+        if (reexport?.from) return origin(reexport.from, reexport.name, seen);
+        const localName = reexport?.local ?? name;
+        if (info.declared.has(localName)) return { file, kind: info.declared.get(localName) };
+        if (info.bindings.has(localName)) {
+            const binding = info.bindings.get(localName);
+            return origin(binding.from, binding.name, seen);
+        }
+        for (const star of info.stars) {
+            const found = origin(star, name, seen);
+            if (found) return found;
+        }
+        return null;
+    };
+    const earlyReads = [];
+    for (const file of order) {
+        const info = modules.get(file);
+        for (const read of info.reads) {
+            const binding = info.bindings.get(read.name);
+            const source = binding && origin(binding.from, binding.name);
+            if (!source || !['const', 'let', 'class'].includes(source.kind)) continue;
+            if (position.get(source.file) > position.get(file)) {
+                earlyReads.push({
+                    file,
+                    line: read.line,
+                    name: read.name,
+                    declaringFile: source.file,
+                    message: `${file}:${read.line} reads ${read.name} while it loads, but ${source.file} declares it (${source.kind}) and its body loads later. The import order of the modules in the cycle around script.js decides which body runs first; restore the import that was removed or reordered, or move the read into a function that runs after start-up.`,
+                });
+            }
+        }
+    }
+    const importers = new Map();
+    for (const [file, info] of modules) {
+        for (const target of info.imports) {
+            if (!importers.has(target)) importers.set(target, []);
+            importers.get(target).push(file);
+        }
+    }
+    const topLevelAwaitProblems = order
+        .filter(file => modules.get(file).hasTopLevelAwait && importers.has(file))
+        .map(file => `${file} has top-level await and is imported by application modules (${importers.get(file).join(', ')}). The startup order guard cannot model that module graph.`);
+    return { modules, order, earlyReads, topLevelAwaitProblems };
+}
+
+function realTreeAnalysis() {
+    const publicRoot = path.join(repoRoot, 'public');
+    const html = fs.readFileSync(path.join(publicRoot, 'index.html'), 'utf8');
+    return analyze(moduleEntries(html), file => {
+        const fullPath = path.join(publicRoot, file);
+        return fs.existsSync(fullPath) ? fs.readFileSync(fullPath, 'utf8') : undefined;
+    });
+}
+
+describe('the rules of the start-up evaluation-order guard', () => {
+    const analysisOf = (sources, entries) => analyze(entries, file => sources[file]);
+
+    test('a cycle that reads a later module const is reported with the load-order action', () => {
+        const analysis = analysisOf({
+            'a.js': 'import { b } from \'./b.js\'; export const a = 1;',
+            'b.js': 'import { a } from \'./a.js\'; export const b = a;',
+        }, ['a.js']);
+
+        expect(analysis.earlyReads).toEqual([expect.objectContaining({ file: 'b.js', name: 'a', declaringFile: 'a.js' })]);
+        expect(analysis.earlyReads[0].message).toContain('restore the import that was removed or reordered');
+    });
+
+    test('a read inside a function is not a body read', () => {
+        const analysis = analysisOf({
+            'a.js': 'import { b } from \'./b.js\'; export const a = () => b;',
+            'b.js': 'import { a } from \'./a.js\'; export const b = () => a;',
+        }, ['a.js']);
+
+        expect(analysis.earlyReads).toEqual([]);
+    });
+
+    test('hoisted functions and var declarations are not reported', () => {
+        const functionAnalysis = analysisOf({
+            'a.js': 'import { b } from \'./b.js\'; export function a() {}',
+            'b.js': 'import { a } from \'./a.js\'; export const b = a;',
+        }, ['a.js']);
+        const varAnalysis = analysisOf({
+            'a.js': 'import { b } from \'./b.js\'; export var a = 1;',
+            'b.js': 'import { a } from \'./a.js\'; export const b = a;',
+        }, ['a.js']);
+
+        expect(functionAnalysis.earlyReads).toEqual([]);
+        expect(varAnalysis.earlyReads).toEqual([]);
+    });
+
+    test('a class extends expression is a body read', () => {
+        const analysis = analysisOf({
+            'a.js': 'import { b } from \'./b.js\'; export const a = 1;',
+            'b.js': 'import { a } from \'./a.js\'; export class b extends a {}',
+        }, ['a.js']);
+
+        expect(analysis.earlyReads).toEqual([expect.objectContaining({ file: 'b.js', name: 'a', declaringFile: 'a.js' })]);
+    });
+
+    test('a re-exported name is traced to its declaring module', () => {
+        const analysis = analysisOf({
+            'entry.js': 'import \'./declaring.js\';',
+            'declaring.js': 'import { a } from \'./reading.js\'; export const value = 1;',
+            'reading.js': 'import { b } from \'./reexport.js\'; import \'./declaring.js\'; export const a = b;',
+            'reexport.js': 'export { value as b } from \'./declaring.js\';',
+        }, ['entry.js']);
+
+        expect(analysis.order).toEqual(['reexport.js', 'reading.js', 'declaring.js', 'entry.js']);
+        expect(analysis.earlyReads).toEqual([expect.objectContaining({ file: 'reading.js', name: 'b', declaringFile: 'declaring.js' })]);
+    });
+
+    test('the order of entry scripts changes which body runs first', () => {
+        const sources = {
+            'entry-a.js': 'import \'./b.js\';',
+            'entry-c.js': 'import \'./c.js\';',
+            'b.js': 'import { c } from \'./c.js\'; export const b = 1;',
+            'c.js': 'import { b } from \'./b.js\'; export const c = b;',
+        };
+
+        expect(analysisOf(sources, ['entry-a.js', 'entry-c.js']).earlyReads).toHaveLength(1);
+        expect(analysisOf(sources, ['entry-c.js', 'entry-a.js']).earlyReads).toEqual([]);
+    });
+
+    test('a module imported by two entries runs once', () => {
+        const analysis = analysisOf({
+            'first.js': 'import \'./shared.js\';',
+            'second.js': 'import \'./shared.js\';',
+            'shared.js': 'export const value = 1;',
+        }, ['first.js', 'second.js']);
+
+        expect(analysis.order).toEqual(['shared.js', 'first.js', 'second.js']);
+    });
+
+    test('a top-level await imported by application code is reported', () => {
+        const analysis = analysisOf({
+            'entry.js': 'import \'./awaited.js\';',
+            'awaited.js': 'await Promise.resolve(); export const value = 1;',
+        }, ['entry.js']);
+
+        expect(analysis.topLevelAwaitProblems).toEqual([expect.stringContaining('awaited.js has top-level await')]);
+    });
+});
+
+describe('the start-up evaluation-order guard on the real tree', () => {
+    test('no imported binding is read before its declaring body runs', () => {
+        const analysis = realTreeAnalysis();
+
+        expect(analysis.topLevelAwaitProblems).toEqual([]);
+        expect(analysis.earlyReads).toEqual([]);
+    });
+});
