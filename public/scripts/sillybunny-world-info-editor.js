@@ -20,6 +20,7 @@ import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { announceReorder, reorderMenuItems } from './sillybunny-editor/reorder-menu.js';
 import { createListPagination } from './sillybunny-editor/list-pagination.js';
+import { createRowHeights, rowWindow } from './sillybunny-editor/virtual-rows.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
@@ -243,87 +244,20 @@ export function mountWorldInfoEditor(container) {
     let bulkBusy = false;
     let virtualStart = 0;
     let virtualEnd = 0;
-    const measuredRowHeights = new Map();
-    let virtualRowKeys = [];
-    let virtualRowOffsets = new Float64Array(1);
-    let virtualHeightsDirty = true;
-
-    const rebuildVirtualOffsets = () => {
-        const len = virtualRowKeys.length;
-        if (virtualRowOffsets.length !== len + 1) virtualRowOffsets = new Float64Array(len + 1);
-        let sum = 0;
-        virtualRowOffsets[0] = 0;
-        for (let i = 0; i < len; i++) {
-            const h = measuredRowHeights.get(virtualRowKeys[i]);
-            sum += h > 0 ? h : WI_ESTIMATED_ROW_HEIGHT;
-            virtualRowOffsets[i + 1] = sum;
-        }
-        virtualHeightsDirty = false;
-    };
-    const ensureVirtualOffsets = () => {
-        if (virtualHeightsDirty) rebuildVirtualOffsets();
-    };
+    const rowHeights = createRowHeights({ estimate: WI_ESTIMATED_ROW_HEIGHT });
     const syncVirtualRowKeys = pageEntries => {
         const len = pageEntries.length;
-        let same = len === virtualRowKeys.length;
+        const currentKeys = rowHeights.keys;
+        let same = len === currentKeys.length;
         if (same) {
             for (let i = 0; i < len; i++) {
-                if (virtualRowKeys[i] !== `entry:${pageEntries[i].uid}`) {
+                if (currentKeys[i] !== `entry:${pageEntries[i].uid}`) {
                     same = false;
                     break;
                 }
             }
         }
-        if (!same) {
-            virtualRowKeys = pageEntries.map(entry => `entry:${entry.uid}`);
-            virtualHeightsDirty = true;
-        }
-    };
-    const virtualOffsetAt = index => {
-        ensureVirtualOffsets();
-        return virtualRowOffsets[Math.max(0, Math.min(virtualRowKeys.length, index))];
-    };
-    const virtualHeightAt = index => {
-        ensureVirtualOffsets();
-        if (index < 0 || index >= virtualRowKeys.length) return WI_ESTIMATED_ROW_HEIGHT;
-        return virtualRowOffsets[index + 1] - virtualRowOffsets[index];
-    };
-    const virtualTotalHeight = () => {
-        ensureVirtualOffsets();
-        return virtualRowOffsets[virtualRowKeys.length];
-    };
-    const virtualAverageHeight = () => {
-        ensureVirtualOffsets();
-        return virtualRowKeys.length > 0 ? virtualRowOffsets[virtualRowKeys.length] / virtualRowKeys.length : WI_ESTIMATED_ROW_HEIGHT;
-    };
-    const virtualIndexAtOffset = offset => {
-        ensureVirtualOffsets();
-        const len = virtualRowKeys.length;
-        if (len <= 0 || offset <= 0) return 0;
-        if (offset >= virtualRowOffsets[len]) return len - 1;
-        let low = 0;
-        let high = len - 1;
-        while (low <= high) {
-            const mid = (low + high) >> 1;
-            if (virtualRowOffsets[mid + 1] <= offset) low = mid + 1;
-            else if (virtualRowOffsets[mid] > offset) high = mid - 1;
-            else return mid;
-        }
-        return Math.max(0, Math.min(len - 1, low));
-    };
-    const measureVirtualRows = () => {
-        let changed = false;
-        for (const child of entryBox.children) {
-            if (!(child instanceof HTMLElement)) continue;
-            const key = child.dataset.sbListKey;
-            const height = child.offsetHeight;
-            if (key && height > 0 && measuredRowHeights.get(key) !== height) {
-                measuredRowHeights.set(key, height);
-                changed = true;
-            }
-        }
-        if (changed) virtualHeightsDirty = true;
-        return changed;
+        if (!same) rowHeights.setKeys(pageEntries.map(entry => `entry:${entry.uid}`));
     };
 
     const toggleSettings = () => shell.selectedKey === 'settings' ? shell.deselectItem() : shell.selectItem({ kind: 'settings' });
@@ -804,27 +738,7 @@ export function mountWorldInfoEditor(container) {
         const viewportHeight = listBody.clientHeight > 0 ? listBody.clientHeight : 600;
         const boxOffset = entryBox.offsetTop > 0 ? entryBox.offsetTop : 0;
         const scrollOffset = Math.max(0, listBody.scrollTop - boxOffset);
-        const totalHeight = virtualTotalHeight();
-        const firstVisible = virtualIndexAtOffset(scrollOffset);
-        const lastVisible = virtualIndexAtOffset(scrollOffset + viewportHeight);
-        let start = Math.max(0, firstVisible - WI_VIRTUAL_OVERSCAN);
-        let end = Math.min(pageLength, lastVisible + 1 + WI_VIRTUAL_OVERSCAN);
-        if (end >= pageLength) {
-            const bottomViewStart = virtualIndexAtOffset(Math.max(0, totalHeight - viewportHeight));
-            start = Math.max(0, Math.min(start, bottomViewStart - WI_VIRTUAL_OVERSCAN));
-        }
-        if (end - start > WI_MAX_VIRTUAL_WINDOW) {
-            // The cap trims the overscan. Rows on screen stay mounted, so a viewport taller than the cap shows no blank spacer.
-            const windowSize = Math.max(WI_MAX_VIRTUAL_WINDOW, lastVisible - firstVisible + 1);
-            start = Math.max(0, Math.min(firstVisible, pageLength - windowSize));
-            end = Math.min(pageLength, start + windowSize);
-        }
-        return {
-            start,
-            end,
-            topPad: virtualOffsetAt(start),
-            bottomPad: Math.max(0, totalHeight - virtualOffsetAt(end)),
-        };
+        return rowWindow({ heights: rowHeights, count: pageLength, scrollOffset, viewportHeight, overscan: WI_VIRTUAL_OVERSCAN, maxWindow: WI_MAX_VIRTUAL_WINDOW });
     }
 
     function scrollPageIndexIntoView(indexInPage, pageEntries = null) {
@@ -832,8 +746,8 @@ export function mountWorldInfoEditor(container) {
         if (pageEntries) syncVirtualRowKeys(pageEntries);
         const viewportHeight = listBody.clientHeight > 0 ? listBody.clientHeight : 600;
         const boxOffset = entryBox.offsetTop > 0 ? entryBox.offsetTop : 0;
-        const top = boxOffset + virtualOffsetAt(indexInPage);
-        const bottom = top + virtualHeightAt(indexInPage);
+        const top = boxOffset + rowHeights.offsetAt(indexInPage);
+        const bottom = top + rowHeights.heightAt(indexInPage);
         const viewTop = listBody.scrollTop;
         const viewBottom = viewTop + viewportHeight;
         if (top < viewTop) listBody.scrollTop = top;
@@ -889,8 +803,8 @@ export function mountWorldInfoEditor(container) {
             },
         });
 
-        if (pageEntries.length > WI_VIRTUAL_THRESHOLD && measureVirtualRows()) {
-            const adjustedBottom = Math.max(0, virtualTotalHeight() - virtualOffsetAt(end));
+        if (pageEntries.length > WI_VIRTUAL_THRESHOLD && rowHeights.measure(entryBox)) {
+            const adjustedBottom = Math.max(0, rowHeights.total() - rowHeights.offsetAt(end));
             const adjustedBottomText = adjustedBottom > 0 ? `${adjustedBottom}px` : '';
             if (entryBox.style.paddingBottom !== adjustedBottomText) {
                 if (adjustedBottomText) entryBox.style.paddingBottom = adjustedBottomText;
@@ -1148,7 +1062,7 @@ export function mountWorldInfoEditor(container) {
         const index = pageEntries.findIndex(entry => String(entry.uid) === row.dataset.uid);
         if (index < 0) return;
         syncVirtualRowKeys(pageEntries);
-        const rowHeight = virtualAverageHeight();
+        const rowHeight = rowHeights.average();
         const pageStep = Math.max(1, Math.floor((listBody.clientHeight > 0 ? listBody.clientHeight : 600) / rowHeight) - 1);
         let targetIndex = index;
         if (event.key === 'Home') targetIndex = 0;
@@ -1234,9 +1148,8 @@ export function mountWorldInfoEditor(container) {
         const changedBook = renderedName !== undefined && renderedName !== name;
         if (changedBook || state.data !== data) heldOrder = null;
         if (changedBook) {
-            measuredRowHeights.clear();
-            virtualRowKeys = [];
-            virtualHeightsDirty = true;
+            rowHeights.clear();
+            rowHeights.setKeys([]);
             selection.exit();
             closeOwnedOverlays();
             if (controllerKind === 'entry') {
