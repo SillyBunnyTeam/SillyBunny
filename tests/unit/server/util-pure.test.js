@@ -21,6 +21,7 @@ import {
     stringToBool,
     trimV1,
     trimTrailingSlash,
+    // SillyBunny: removes every trailing slash in linear time.
     trimTrailingSlashes,
     mutateJsonString,
     isPathUnderParent,
@@ -376,6 +377,7 @@ describe('trimTrailingSlash', () => {
     });
 });
 
+// SillyBunny: covers the linear trailing-slash helper used by the MiniMax host check and the Chub URL parsers.
 describe('trimTrailingSlashes', () => {
     test('should remove every trailing slash', () => {
         expect(trimTrailingSlashes('https://example.com///')).toBe('https://example.com');

@@ -48,6 +48,7 @@ router.post('/generate-voice', async (request, response) => {
             return response.status(400).json({ error: 'Missing required parameters: text, voiceId, and apiKey are required' });
         }
 
+        // SillyBunny: the trailing-slash trim is a linear scan so a long apiHost cannot slow the check down.
         const normalizedApiHost = typeof apiHost === 'string' ? trimTrailingSlashes(apiHost) : '';
         const resolvedApiHost = ALLOWED_MINIMAX_HOSTS.get(normalizedApiHost);
         if (!resolvedApiHost) {

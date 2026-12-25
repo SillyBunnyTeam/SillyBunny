@@ -1127,7 +1127,7 @@ export function trimTrailingSlash(str) {
 }
 
 /**
- * Removes every trailing slash from a string. The backward scan replaces a `/\/+$/` pattern, whose
+ * SillyBunny: removes every trailing slash from a string. The backward scan replaces a `/\/+$/` pattern, whose
  * backtracking grows quadratically on a long run of slashes.
  * @param {string} str Input string
  * @returns {string} String with all trailing slashes removed
