@@ -5,6 +5,7 @@ import process from 'node:process';
 import { TextDecoder } from 'node:util';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 
+import { resizeFileSync, writeAllSync } from './durable-file-write.js';
 import { fsyncDirectorySync } from './util.js';
 import { runtimeHasZeroPathStatDev, sameFileDev, sameFileIdentity } from './file-identity.js';
 
@@ -876,23 +877,6 @@ function runWithWindowsRetries(operation) {
         }
     }
     return { ok: false, error: lastError };
-}
-
-function writeAllSync(fileDescriptor, data, position = 0) {
-    let offset = 0;
-    while (offset < data.byteLength) {
-        const bytesWritten = fs.writeSync(fileDescriptor, data, offset, data.byteLength - offset, position + offset);
-        if (bytesWritten === 0) {
-            throw new Error('Could not finish writing the file.');
-        }
-        offset += bytesWritten;
-    }
-}
-
-function resizeFileSync(fileDescriptor, size) {
-    if (fs.fstatSync(fileDescriptor, { bigint: true }).size !== BigInt(size)) {
-        fs.ftruncateSync(fileDescriptor, size);
-    }
 }
 
 function safeLstatTuple(filePath) {
