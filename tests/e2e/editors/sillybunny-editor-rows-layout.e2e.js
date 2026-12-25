@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { applyLibadwaitaTheme } from '../../support/helpers/libadwaita-theme.js';
+import { inEngines } from '../../support/engines.js';
 
 // Server-independent: the fixture origin serves files from public/ only.
 const publicRoot = path.resolve(fileURLToPath(new URL('../../../public/', import.meta.url)));
@@ -299,36 +300,24 @@ test.describe('floating entry row under forced colours', () => {
     });
 });
 
-for (const browserName of ['chromium', 'firefox', 'webkit']) {
-    // browserName cannot be set per describe group; launch each engine from the playwright fixture instead.
-    test(`secret entry row in ${browserName} masks with a reveal toggle where supported, otherwise leaves the text field as it is`, async ({ playwright }) => {
-        let browser;
-        try {
-            browser = await playwright[browserName].launch();
-        } catch (error) {
-            // Some hosts lack an engine's system libraries (WebKit on non-Ubuntu Linux); check Safari on a device instead.
-            test.skip(/missing dependencies/i.test(String(error)), `${browserName} cannot launch on this host`);
-            throw error;
+// Each engine decides for itself whether it can mask a text field, so WebKit and Firefox run this test too.
+inEngines(() => {
+    test('secret entry row masks with a reveal toggle where the engine supports it, otherwise leaves the text field as it is', async ({ page }) => {
+        await page.setViewportSize({ width: 1024, height: 800 });
+        await mountRows(page);
+        const supported = await page.evaluate(() => CSS.supports('-webkit-text-security', 'disc'));
+        test.info().annotations.push({ type: 'text-security', description: String(supported) });
+        const key = page.locator('#api_key_fixture');
+        await expect(key).toHaveAttribute('type', 'text');
+        const reveal = page.locator('.ds-row-entry__reveal');
+        if (!supported) {
+            await expect(reveal).toHaveCount(0);
+            return;
         }
-        try {
-            const page = await browser.newPage({ viewport: { width: 1024, height: 800 } });
-            await mountRows(page);
-            const supported = await page.evaluate(() => CSS.supports('-webkit-text-security', 'disc'));
-            test.info().annotations.push({ type: 'text-security', description: `${browserName}: ${supported}` });
-            const key = page.locator('#api_key_fixture');
-            await expect(key).toHaveAttribute('type', 'text');
-            const reveal = page.locator('.ds-row-entry__reveal');
-            if (!supported) {
-                await expect(reveal).toHaveCount(0);
-                return;
-            }
-            const masking = () => key.evaluate(input => getComputedStyle(input).getPropertyValue('-webkit-text-security'));
-            expect(await masking()).toBe('disc');
-            await reveal.click();
-            await expect(reveal).toHaveAttribute('aria-pressed', 'true');
-            expect(await masking()).toBe('none');
-        } finally {
-            await browser.close();
-        }
+        const masking = () => key.evaluate(input => getComputedStyle(input).getPropertyValue('-webkit-text-security'));
+        expect(await masking()).toBe('disc');
+        await reveal.click();
+        await expect(reveal).toHaveAttribute('aria-pressed', 'true');
+        expect(await masking()).toBe('none');
     });
-}
+});
