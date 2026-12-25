@@ -6,9 +6,17 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
+/**
+ * The module scripts of a page, in document order. The browser runs them in this order, each after the modules that it
+ * imports, so the order of these tags is part of what decides which module body runs first.
+ */
 function moduleEntries(html) {
-    return [...html.matchAll(/<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"/g)]
-        .map(match => match[1].split('?')[0]);
+    return [...html.matchAll(/<script\b[^>]*>/g)]
+        .map(match => match[0])
+        .filter(tag => /\btype="module"/.test(tag))
+        .map(tag => /\bsrc="([^"]+)"/.exec(tag)?.[1])
+        .filter(Boolean)
+        .map(source => source.split('?')[0]);
 }
 
 function resolveSpecifier(from, specifier) {
@@ -209,6 +217,8 @@ function analyze(entries, readSource) {
             importers.get(target).push(file);
         }
     }
+    // A module with a top-level await suspends, and the modules that import it then run in an order that this depth-first
+    // walk does not give. Such a module is a problem only when an application module imports it.
     const topLevelAwaitProblems = order
         .filter(file => modules.get(file).hasTopLevelAwait && importers.has(file))
         .map(file => `${file} has top-level await and is imported by application modules (${importers.get(file).join(', ')}). The startup order guard cannot model that module graph.`);
@@ -293,6 +303,17 @@ describe('the rules of the start-up evaluation-order guard', () => {
         expect(analysisOf(sources, ['entry-c.js', 'entry-a.js']).earlyReads).toEqual([]);
     });
 
+    test('module scripts are read in document order, whatever the order of their attributes, and other scripts are left out', () => {
+        const html = [
+            '<script src="lib/classic.js" defer></script>',
+            '<script type="module" src="scripts/first.js?v=1"></script>',
+            '<script src="second.js" type="module"></script>',
+            '<script type="module">inline();</script>',
+        ].join('\n');
+
+        expect(moduleEntries(html)).toEqual(['scripts/first.js', 'second.js']);
+    });
+
     test('a module imported by two entries runs once', () => {
         const analysis = analysisOf({
             'first.js': 'import \'./shared.js\';',
@@ -317,6 +338,8 @@ describe('the start-up evaluation-order guard on the real tree', () => {
     test('no imported binding is read before its declaring body runs', () => {
         const analysis = realTreeAnalysis();
 
+        // An empty order would pass every check below, so first make sure that the walk reached the application.
+        expect(analysis.order).toEqual(expect.arrayContaining(['script.js', 'scripts/i18n.js', 'scripts/power-user.js', 'scripts/sillybunny-tabs.js']));
         expect(analysis.topLevelAwaitProblems).toEqual([]);
         expect(analysis.earlyReads).toEqual([]);
     });
