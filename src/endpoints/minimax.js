@@ -1,7 +1,7 @@
 import express from 'express';
 import fetch from 'node-fetch';
 import { readSecret, SECRET_KEYS } from './secrets.js';
-import { tryParse } from '../util.js';
+import { tryParse, trimTrailingSlashes } from '../util.js';
 
 export const router = express.Router();
 
@@ -48,7 +48,7 @@ router.post('/generate-voice', async (request, response) => {
             return response.status(400).json({ error: 'Missing required parameters: text, voiceId, and apiKey are required' });
         }
 
-        const normalizedApiHost = typeof apiHost === 'string' ? apiHost.replace(/\/+$/, '') : '';
+        const normalizedApiHost = typeof apiHost === 'string' ? trimTrailingSlashes(apiHost) : '';
         const resolvedApiHost = ALLOWED_MINIMAX_HOSTS.get(normalizedApiHost);
         if (!resolvedApiHost) {
             console.warn('MiniMax TTS: Invalid API host');

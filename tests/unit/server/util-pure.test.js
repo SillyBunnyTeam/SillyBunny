@@ -21,6 +21,7 @@ import {
     stringToBool,
     trimV1,
     trimTrailingSlash,
+    trimTrailingSlashes,
     mutateJsonString,
     isPathUnderParent,
     isFileURL,
@@ -372,6 +373,28 @@ describe('trimTrailingSlash', () => {
 
     test('should handle null/undefined gracefully', () => {
         expect(trimTrailingSlash(null)).toBe('');
+    });
+});
+
+describe('trimTrailingSlashes', () => {
+    test('should remove every trailing slash', () => {
+        expect(trimTrailingSlashes('https://example.com///')).toBe('https://example.com');
+    });
+
+    test('should leave non-trailing-slash strings unchanged', () => {
+        expect(trimTrailingSlashes('https://example.com/path')).toBe('https://example.com/path');
+    });
+
+    test('should turn a string of slashes into an empty string', () => {
+        expect(trimTrailingSlashes('///')).toBe('');
+    });
+
+    test('should handle null/undefined gracefully', () => {
+        expect(trimTrailingSlashes(null)).toBe('');
+    });
+
+    test('should remove a long run of trailing slashes', () => {
+        expect(trimTrailingSlashes(`https://example.com/${'/'.repeat(20000)}`)).toBe('https://example.com');
     });
 });
 

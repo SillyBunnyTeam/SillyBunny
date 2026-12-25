@@ -1127,6 +1127,21 @@ export function trimTrailingSlash(str) {
 }
 
 /**
+ * Removes every trailing slash from a string. The backward scan replaces a `/\/+$/` pattern, whose
+ * backtracking grows quadratically on a long run of slashes.
+ * @param {string} str Input string
+ * @returns {string} String with all trailing slashes removed
+ */
+export function trimTrailingSlashes(str) {
+    const value = String(str ?? '');
+    let end = value.length;
+    while (end > 0 && value.charCodeAt(end - 1) === 0x2f) {
+        end--;
+    }
+    return value.slice(0, end);
+}
+
+/**
  * Simple TTL memory cache.
  */
 export class Cache {
