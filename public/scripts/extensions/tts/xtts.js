@@ -1,7 +1,12 @@
 import { doExtrasFetch, getApiUrl, modules } from '../../extensions.js';
+// SillyBunny: listen for EXTRAS_CONNECTED instead of polling modules on an unbounded interval.
+import { eventSource, event_types } from '../../events.js';
 import { saveTtsProviderSettings } from './index.js';
 
 export { XTTSTtsProvider };
+
+// SillyBunny: track the active EXTRAS_CONNECTED listener at module scope so replacement instances never stack handlers.
+let activeExtrasConnectedHandler = null;
 
 class XTTSTtsProvider {
     //########//
@@ -12,6 +17,8 @@ class XTTSTtsProvider {
     ready = false;
     voices = [];
     separator = '. ';
+    // SillyBunny: retain the EXTRAS_CONNECTED listener so dispose() and reloads detach it.
+    extrasConnectedHandler = null;
 
     /**
      * Perform any text processing before passing to TTS engine.
@@ -146,6 +153,17 @@ class XTTSTtsProvider {
         this.changeTTSSettings();
     }
 
+    // SillyBunny: detach the EXTRAS_CONNECTED listener when the TTS manager replaces this provider.
+    dispose() {
+        if (this.extrasConnectedHandler) {
+            eventSource.removeListener(event_types.EXTRAS_CONNECTED, this.extrasConnectedHandler);
+            if (activeExtrasConnectedHandler === this.extrasConnectedHandler) {
+                activeExtrasConnectedHandler = null;
+            }
+            this.extrasConnectedHandler = null;
+        }
+    }
+
     async loadSettings(settings) {
         // Pupulate Provider UI given input settings
         if (Object.keys(settings).length == 0) {
@@ -163,16 +181,20 @@ class XTTSTtsProvider {
             }
         }
 
-        const apiCheckInterval = setInterval(() => {
-            // Use Extras API if TTS support is enabled
-            if (modules.includes('tts') || modules.includes('xtts-tts')) {
-                const baseUrl = new URL(getApiUrl());
-                baseUrl.pathname = '/api/tts';
-                this.settings.provider_endpoint = baseUrl.toString();
-                $('#xtts_tts_endpoint').val(this.settings.provider_endpoint);
-                clearInterval(apiCheckInterval);
+        // SillyBunny: apply the Extras endpoint on load or when EXTRAS_CONNECTED fires so idle sessions without Extras run no polling timer.
+        const applyExtrasEndpoint = (connectedModules = modules) => {
+            const activeModules = Array.isArray(connectedModules) ? connectedModules : modules;
+            if (!Array.isArray(activeModules) || (!activeModules.includes('tts') && !activeModules.includes('xtts-tts'))) {
+                return false;
             }
-        }, 2000);
+            const baseUrl = new URL(getApiUrl());
+            baseUrl.pathname = '/api/tts';
+            this.settings.provider_endpoint = baseUrl.toString();
+            $('#xtts_tts_endpoint').val(this.settings.provider_endpoint);
+            return true;
+        };
+
+        const appliedExtras = applyExtrasEndpoint();
 
         // Set initial values from the settings
         $('#xtts_tts_endpoint').val(this.settings.provider_endpoint);
@@ -210,6 +232,23 @@ class XTTSTtsProvider {
         $('#xtts_tts_streaming').on('change', () => { this.onSettingsChange(); });
 
         await this.checkReady();
+
+        // SillyBunny: subscribe only after checkReady() succeeds so failed loads never leak a listener or clobber an active provider.
+        this.dispose();
+        if (activeExtrasConnectedHandler) {
+            eventSource.removeListener(event_types.EXTRAS_CONNECTED, activeExtrasConnectedHandler);
+            activeExtrasConnectedHandler = null;
+        }
+        if (!appliedExtras && !applyExtrasEndpoint()) {
+            const onExtrasConnected = (connectedModules) => {
+                if (applyExtrasEndpoint(connectedModules)) {
+                    this.dispose();
+                }
+            };
+            this.extrasConnectedHandler = onExtrasConnected;
+            activeExtrasConnectedHandler = onExtrasConnected;
+            eventSource.on(event_types.EXTRAS_CONNECTED, onExtrasConnected);
+        }
 
         console.debug('XTTS: Settings loaded');
     }

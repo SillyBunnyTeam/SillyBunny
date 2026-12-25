@@ -1,0 +1,15 @@
+{
+    "name": "Bun",
+    "repository": "https://github.com/oven-sh/bun",
+    "spdx": "MIT AND LGPL-2.1-only",
+    "tag": "bun-v1.4.5",
+    "texts": [
+        {
+            "basis": "repository-license-file",
+            "file": "LICENSE.md",
+            "note": "Verbatim upstream LICENSE.md from oven-sh/bun tag bun-v1.4.5, documenting Bun's MIT license, statically linked WebKit/JavaScriptCore (LGPL-2.1) relinking instructions, and third-party static dependencies.",
+            "sha256": "362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd",
+            "url": "https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.5/LICENSE.md"
+        }
+    ]
+}

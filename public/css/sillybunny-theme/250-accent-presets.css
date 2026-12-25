@@ -1,0 +1,96 @@
+.sb-accent-presets {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.sb-accent-preset {
+    --sb-accent-swatch-size: 32px;
+    position: relative;
+    width: var(--sb-accent-swatch-size);
+    min-width: var(--sb-accent-swatch-size);
+    max-width: var(--sb-accent-swatch-size);
+    height: var(--sb-accent-swatch-size);
+    min-height: var(--sb-accent-swatch-size);
+    max-height: var(--sb-accent-swatch-size);
+    flex: 0 0 var(--sb-accent-swatch-size);
+    padding: 0;
+    border-radius: var(--sb-radius-pill);
+    border: 0;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 82%, transparent);
+    box-shadow: none;
+    font-size: 0;
+    overflow: hidden;
+}
+
+.sb-accent-preset::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: inherit;
+    background: var(--sb-accent-swatch, var(--sb-accent));
+    box-shadow: none;
+}
+
+.sb-accent-presets > .sb-accent-preset[aria-pressed='true'] {
+    outline: 2px solid var(--sb-focus-ring-color);
+    outline-offset: 2px;
+}
+
+.sb-accent-preset:focus-visible {
+    transform: none;
+    border-color: transparent;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+/* The shared pressed state of `100-buttons-and-states.css` sets the shadow behind a long `:not()` chain, so the ring of a pressed
+   swatch carries the same chain, or a pressed swatch with the focus looks like one without it. */
+.sb-accent-presets > .sb-accent-preset[aria-pressed='true']:focus-visible:not([aria-current='false']):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-accent-preset[data-accent='blue'] {
+    --sb-accent-swatch: #3584e4;
+}
+
+.sb-accent-preset[data-accent='cyan'] {
+    --sb-accent-swatch: #06b6d4;
+}
+
+.sb-accent-preset[data-accent='green'] {
+    --sb-accent-swatch: #10b981;
+}
+
+.sb-accent-preset[data-accent='yellow'] {
+    --sb-accent-swatch: #f59e0b;
+}
+
+.sb-accent-preset[data-accent='orange'] {
+    --sb-accent-swatch: #FFBF00;
+}
+
+.sb-accent-preset[data-accent='red'] {
+    --sb-accent-swatch: #ef4444;
+}
+
+.sb-accent-preset[data-accent='pink'] {
+    --sb-accent-swatch: #ec4899;
+}
+
+.sb-accent-preset[data-accent='purple'] {
+    --sb-accent-swatch: #a855f7;
+}
+
+.sb-accent-preset[data-accent='gray'] {
+    --sb-accent-swatch: #6b7280;
+}
+@media screen and (max-width: 768px) {
+    .sb-accent-presets {
+        gap: 6px;
+    }
+
+    .sb-accent-preset {
+        --sb-accent-swatch-size: 24px;
+    }
+}

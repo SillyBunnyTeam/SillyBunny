@@ -1,0 +1,63 @@
+{
+    "format": 1,
+    "file": "amusement.png",
+    "sha256": "5ae2085bbc62cff6df0516855555a113d5131508e34beb949a65655866db7531",
+    "characters": [
+        "tewi"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-28",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-27"
+        }
+    ],
+    "references": "unknown",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "frame-composite",
+        "patch-ref",
+        "patch-composite",
+        "transplant-composite",
+        "import",
+        "compose-expression",
+        "whole-step-frame"
+    ],
+    "handEdits": false,
+    "record": "sha256:1a9f8aa3f43d0aacbe48a73362b0d96e574fa24983aea8822df8a0740117d1fe",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

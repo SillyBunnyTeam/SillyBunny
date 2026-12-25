@@ -1,8 +1,11 @@
 import { DOMPurify, Fuse } from '../../../lib.js';
 
-import { activateSendButtons, deactivateSendButtons, event_types, eventSource, main_api, online_status, saveSettings, saveSettingsDebounced } from '../../../script.js';
+import { activateSendButtons, cancelStatusCheck, resultCheckStatus, CONNECT_API_MAP, deactivateSendButtons, event_types, eventSource, main_api, online_status, saveSettings, saveSettingsDebounced } from '../../../script.js'; // SillyBunny: CONNECT_API_MAP names the backend of a profile's api.
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../extensions.js';
+import { ensureSpinnerStyles } from '../../sillybunny-editor/status-page.js'; // SillyBunny: the profile spinner is the shared spinner
+import { waitForKeyChange, waitForPendingStatusCheck, waitForServerKey } from '../../sillybunny-connection-state.js'; // SillyBunny: wait for key/endpoint reconnects before a profile read and model selection.
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from '../../popup.js';
+import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { SlashCommandAbortController } from '../../slash-commands/SlashCommandAbortController.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
@@ -12,14 +15,26 @@ import { enumTypes, SlashCommandEnumValue } from '../../slash-commands/SlashComm
 import { SlashCommandClosure } from '../../slash-commands/SlashCommandClosure.js';
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { SlashCommandScope } from '../../slash-commands/SlashCommandScope.js';
-import { cancelDebounce, collapseSpaces, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
+import { cancelDebounce, collapseSpaces, escapeHtml, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { getSecretLabelById } from '../../secrets.js';
-import { chat_completion_sources, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
+import { beginDeferUnboundPresetContextCap, chat_completion_sources, custom_endpoint_presets, endDeferUnboundPresetContextCap, getEndpointSecretId, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionForSnapshot, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
+import { resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js'; // SillyBunny: an old Custom profile takes its endpoint profile's URL and key.
 import { performFuzzySearch } from '/scripts/power-user.js';
 import { StreamingDisplay } from '/scripts/streaming-display.js';
 import { ConnectionManagerRequestService, getProfileServiceTier } from '../shared.js';
 import { formatReasoning } from '/scripts/reasoning.js';
+import { abandonProfileSwitchReport, beginProfileSwitchReport, finishProfileSwitchReport, initProfileChangeNotice, markScriptedProfileSwitch, refreshProfileSetsLine, takeProfileSwitchStart } from './profile-change-notice.js';
+import { CUSTOM_CONNECTION_COMMANDS, PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, getAppliedCommands, getProfileCommandList, isForeignCustomParameter } from './profile-change-model.js';
+import { offerProfileUpdateUndo, restoreProfileRecord } from './profile-update-undo.js'; // SillyBunny: the Update toast offers Undo and rolls back a failed save.
+import { registerProfileDirtySource } from './profile-dirty-state.js'; // SillyBunny: the Connections panel marks unsaved changes.
+import { keepValuesOnScriptedLeave, noteScriptedProfileCreated, noteUserSwitch, restoreKeptValuesOnReturn } from './profile-kept-values.js'; // SillyBunny: unsaved values survive a script's profile round trip.
+import { commitProfileReload, offerProfileReloadUndo, prepareProfileReload, watchKeptValues } from './profile-kept-notices.js'; // SillyBunny: Undo in the Reload toast and the Restore notification.
+// SillyBunny: adopt upstream controls into shared dialog rows without changing profile persistence.
+import { adaptProfileDetails, adaptProfileFolders, profileDialogOptions, releaseProfileDialog } from './sillybunny-dialogs.js';
+import { beginCustomConnectionTransition, captureCurrentCustomConnection, commitCustomConnection, connectChatCompletion, restoreCustomConnection, refreshCustomConnection, settingsToUpdate } from '../../openai.js';
+import { CUSTOM_CONNECTION_FIELDS, getCustomProvider, getProfileCustomConnection, resolveLegacyCustomConnection } from '../../custom-providers.js';
+import { getPresetManager } from '../../preset-manager.js';
 
 const MODULE_NAME = 'connection-manager';
 const NONE = '<None>';
@@ -37,6 +52,9 @@ const DEFAULT_SETTINGS = {
 const ALLOW_EMPTY = [
     'stop-strings',
     'start-reply-with',
+    // A profile without additional parameters has to remove the ones of the previous connection
+    'additional-parameters',
+    'prompt-post-processing',
     'request-image-resolution',
     'request-image-aspect-ratio',
     'custom-reasoning-param-name',
@@ -63,8 +81,13 @@ const CC_COMMANDS = [
     // endpoint profiles) and before the URL/model so the recorded values win over the endpoint profile's.
     'custom-endpoint-profile',
     'api-url',
+    // SillyBunny: the status check before /model sends the request headers of the server, so they are set by then, like its key.
+    'custom-include-body',
+    'custom-exclude-body',
+    'custom-include-headers',
     'model',
     'service-tier',
+    'openrouter-providers',
     'proxy',
     'stop-strings',
     'start-reply-with',
@@ -82,10 +105,8 @@ const CC_COMMANDS = [
     'custom-reasoning-param-name',
     'custom-reasoning-enabled-value',
     'custom-reasoning-disabled-value',
-    'custom-include-body',
-    'custom-exclude-body',
-    'custom-include-headers',
     'prompt-post-processing',
+    'additional-parameters',
     'regex-preset',
 ];
 
@@ -93,6 +114,8 @@ const TC_COMMANDS = [
     'api',
     'preset',
     'api-url',
+    // SillyBunny: the key is set with the URL, because the status check before /model and the token counts of later commands send both.
+    'secret-id',
     'model',
     'service-tier',
     'sysprompt',
@@ -104,16 +127,18 @@ const TC_COMMANDS = [
     'stop-strings',
     'start-reply-with',
     'reasoning-template',
-    'secret-id',
     'regex-preset',
 ];
 
+// SillyBunny: the profile snapshot labels live in PROFILE_SNAPSHOT_NAMES (profile-change-model.js), so each label here names one command.
 const FANCY_NAMES = {
+    'custom-connection': 'Custom connection',
     'api': 'API',
     'api-url': 'Server URL',
     'preset': 'Settings Preset',
     'model': 'Model',
     'service-tier': 'Flex + Priority',
+    'openrouter-providers': 'OpenRouter Providers',
     'proxy': 'Proxy Preset',
     'custom-endpoint-profile': 'Custom Endpoint Profile',
     'sysprompt-state': 'Use System Prompt',
@@ -141,39 +166,49 @@ const FANCY_NAMES = {
     'custom-exclude-body': 'Custom Exclude Body Parameters',
     'custom-include-headers': 'Custom Include Request Headers',
     'prompt-post-processing': 'Prompt Post-Processing',
+    'additional-parameters': 'Additional Parameters',
     'secret-id': 'Secret',
     'regex-preset': 'Regex Preset',
-    'active-agents': 'Active Agents',
-    'samplers': 'Samplers',
-    'instruct-template': 'Instruct Template',
-    'context-template': 'Context Template',
-    'system-prompt': 'System Prompt',
-    'world-info-active-count': 'World Info Active Entries',
 };
+
+// SillyBunny: FANCY_NAMES is in header capitalisation because the View rows and the "Also sets" line use it as titles, but the Edit dialog
+// shows the same names as check labels, which take sentence capitalisation. These ids hold only plain words, so lowering all but the first letter is exact.
+const SENTENCE_CASE_CHECK_IDS = new Set([
+    'custom-endpoint-profile', 'request-images', 'request-image-resolution', 'request-image-aspect-ratio', 'custom-reasoning-preset',
+    'custom-reasoning-param-format', 'custom-reasoning-param-name', 'custom-reasoning-enabled-value', 'custom-reasoning-disabled-value',
+    'custom-include-body', 'custom-exclude-body', 'custom-include-headers',
+]);
+
+/**
+ * The label of a command's check box in the Edit dialog.
+ * @param {string} id Command id
+ * @returns {string}
+ */
+function getCommandCheckLabel(id) {
+    const name = FANCY_NAMES[id];
+    return SENTENCE_CASE_CHECK_IDS.has(id) ? name.charAt(0) + name.slice(1).toLowerCase() : name;
+}
 
 /**
  * A wrapper for the connection manager spinner.
  */
 class ConnectionManagerSpinner {
-    /**
-     * @type {AbortController[]}
-     */
+    // SillyBunny: a superseding pick must also release any pending model-list wait.
     static abortControllers = [];
+    abortController = new AbortController();
 
     /** @type {HTMLElement} */
     spinnerElement;
 
-    /** @type {AbortController} */
-    abortController = new AbortController();
-
     constructor() {
         // @ts-ignore
         this.spinnerElement = document.getElementById('connection_profile_spinner');
-        this.abortController = new AbortController();
     }
 
     start() {
+        // SillyBunny: Separate controllers keep a late stop from hiding the next spinner.
         ConnectionManagerSpinner.abortControllers.push(this.abortController);
+        ensureSpinnerStyles();
         this.spinnerElement.classList.remove('hidden');
     }
 
@@ -200,6 +235,24 @@ class ConnectionManagerSpinner {
         ConnectionManagerSpinner.abortControllers = [];
         document.getElementById('connection_profile_spinner')?.classList.add('hidden');
     }
+}
+
+/**
+ * Waits for a profile command, or rejects as soon as a newer apply aborts this one.
+ * SillyBunny: the selection queue runs one apply at a time, so a superseded apply that kept waiting on a command that
+ * never settles would hold every later switch. The abandoned command keeps running.
+ * @template T
+ * @param {T|Promise<T>} promise Command result; /proxy, /service-tier and /model can return a plain value
+ * @param {AbortSignal} signal Abort signal of the apply
+ * @returns {Promise<T>} The command result
+ */
+function untilProfileAbort(promise, signal) {
+    return new Promise((resolve, reject) => {
+        const onAbort = () => reject(new Error(PROFILE_APPLICATION_ABORTED));
+        if (signal.aborted) onAbort();
+        signal.addEventListener('abort', onAbort, { once: true });
+        Promise.resolve(promise).then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+    });
 }
 
 /**
@@ -244,6 +297,7 @@ const profilesProvider = () => [
  * @property {string} [api] API
  * @property {string} [preset] Settings Preset
  * @property {string} [model] Model
+ * @property {string} [openrouter-providers] JSON array of OpenRouter providers
  * @property {string} [proxy] Proxy Preset
  * @property {string} [custom-endpoint-profile] Custom endpoint profile name
  * @property {string} [instruct] Instruct Template
@@ -283,6 +337,7 @@ const profilesProvider = () => [
  * @property {string[]} [exclude] Commands to exclude
  * @property {string|null} [folderId] Folder identifier, or null for the root level
  * @property {boolean|string} [fav] Whether this profile is a favorite
+ * @property {import('../../custom-providers.js').CustomConnectionSnapshot | {version: 1, excluded: true}} [custom-connection] Atomic resolved Custom connection
  */
 
 /**
@@ -371,7 +426,7 @@ function getFolderManagerTemplateData() {
 function createFolder(name) {
     const folderName = normalizeFolderName(name);
     if (!folderName) {
-        toastr.error(t`Folder name cannot be empty.`);
+        toastr.error(t`Folder name cannot be empty`); // SillyBunny: no trailing period, by DESIGN.md
         return null;
     }
 
@@ -396,13 +451,13 @@ function createFolder(name) {
 function renameFolder(folderId, newName) {
     const folder = getConnectionProfileFolders().find(x => x.id === folderId);
     if (!folder) {
-        toastr.error(t`Folder not found.`);
+        toastr.error(t`Folder not found`); // SillyBunny: no trailing period, by DESIGN.md
         return null;
     }
 
     const folderName = normalizeFolderName(newName);
     if (!folderName) {
-        toastr.error(t`Folder name cannot be empty.`);
+        toastr.error(t`Folder name cannot be empty`); // SillyBunny: no trailing period, by DESIGN.md
         return null;
     }
 
@@ -419,7 +474,7 @@ function deleteFolder(folderId) {
     const folders = getConnectionProfileFolders();
     const index = folders.findIndex(x => x.id === folderId);
     if (index === -1) {
-        toastr.error(t`Folder not found.`);
+        toastr.error(t`Folder not found`); // SillyBunny: no trailing period, by DESIGN.md
         return null;
     }
 
@@ -435,22 +490,23 @@ function deleteFolder(folderId) {
     return { folder, affectedProfiles };
 }
 
+// SillyBunny: exported so the Manage window moves profiles through the same check as the Edit dialog.
 /**
  * Moves a connection profile to a folder.
  * @param {string} profileId Profile id
  * @param {string|null} folderId Folder id, or null for root
  * @returns {boolean} Whether the profile was moved
  */
-function moveProfileToFolder(profileId, folderId) {
+export function moveProfileToFolder(profileId, folderId) {
     const profile = extension_settings.connectionManager.profiles.find(x => x.id === profileId);
     if (!profile) {
-        toastr.error(t`Profile not found.`);
+        toastr.error(t`Profile not found`); // SillyBunny: no trailing period, by DESIGN.md
         return false;
     }
 
     const normalizedFolderId = normalizeFolderId(folderId);
     if (normalizedFolderId && !getConnectionProfileFolders().some(folder => folder.id === normalizedFolderId)) {
-        toastr.error(t`Folder not found.`);
+        toastr.error(t`Folder not found`); // SillyBunny: no trailing period, by DESIGN.md
         return false;
     }
 
@@ -470,7 +526,7 @@ function moveProfileToFolder(profileId, folderId) {
 function toggleProfileFavorite(profileId) {
     const profile = extension_settings.connectionManager.profiles.find(x => x.id === profileId);
     if (!profile) {
-        toastr.error(t`Profile not found.`);
+        toastr.error(t`Profile not found`); // SillyBunny: no trailing period, by DESIGN.md
         return null;
     }
 
@@ -489,10 +545,11 @@ function updateFavoriteButtonState(isFavorite) {
     }
 
     const hasProfile = Boolean(extension_settings.connectionManager.selectedProfile);
+    // SillyBunny: capitalisation by DESIGN.md
     const title = !hasProfile
-        ? t`Select a profile to toggle favorite`
+        ? t`Select a Profile to Toggle Favorite`
         : isFavorite
-            ? t`Remove from favorites`
+            ? t`Remove From Favorites`
             : t`Add to favorites`;
 
     button.classList.toggle('is_fav', isFavorite);
@@ -616,13 +673,15 @@ function getCustomEndpointProfileSecretId(mode) {
         mode !== 'cc' ||
         main_api !== 'openai' ||
         oai_settings.chat_completion_source !== chat_completion_sources.CUSTOM ||
+        oai_settings.custom_provider_state?.active ||
         selected_custom_endpoint_preset?.name === 'None'
     ) {
         return '';
     }
 
-    // SillyBunny: Custom endpoint profiles bind to their saved preset secret, not the active fallback key.
-    return String(selected_custom_endpoint_preset?.secretId ?? '').trim();
+    // SillyBunny: Custom endpoint profiles bind to their saved preset secret, not the active fallback key. An address that is typed over the one of
+    // the endpoint profile has the active key.
+    return getEndpointSecretId().trim();
 }
 
 function syncAppliedCustomEndpointProfileSecret(mode, secretId) {
@@ -638,19 +697,48 @@ function syncAppliedCustomEndpointProfileSecret(mode, secretId) {
     syncCustomEndpointPresetSelectionBySecretId(secretId);
 }
 
+// SillyBunny: excluded tuples must not leave a second copy of their credentials or YAML in compatibility fields.
+function excludeCustomConnection(profile) {
+    profile['custom-connection'] = { version: 1, excluded: true };
+    for (const command of CUSTOM_CONNECTION_COMMANDS) {
+        if (command !== 'api') delete profile[command];
+    }
+}
+
 /**
  * Reads the connection profile from the commands.
  * @param {string} mode Mode of the connection profile
  * @param {ConnectionProfile} profile Connection profile
  * @param {boolean} [cleanUp] Whether to clean up the profile
+ * @param {() => Promise<void>} [waitForKey] SillyBunny: how to wait for the key of the server. A read that saves nothing must not change it.
  */
-async function readProfileFromCommands(mode, profile, cleanUp = false) {
+async function readProfileFromCommands(mode, profile, cleanUp = false, waitForKey = waitForServerKey) {
     const commands = mode === 'cc' ? CC_COMMANDS : TC_COMMANDS;
     const opposingCommands = mode === 'cc' ? TC_COMMANDS : CC_COMMANDS;
     const excludeList = Array.isArray(profile.exclude) ? profile.exclude : [];
+    const custom = mode === 'cc' && oai_settings.chat_completion_source === 'custom';
+    // SillyBunny: a legacy profile can intentionally supply only a model or only a URL.
+    const partial = profile.api === 'custom' && (!Object.hasOwn(profile, 'api-url') || !Object.hasOwn(profile, 'model'));
+    const atomic = Object.hasOwn(profile, 'custom-connection') || custom && !partial && !CUSTOM_CONNECTION_COMMANDS.some(command => excludeList.includes(command));
+    const dedicatedYaml = custom || oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP;
+    // A typed address starts the key change without a wait, so reading the active key before it ends records the key of the old server.
+    if (mode === (main_api === 'openai' ? 'cc' : 'tc') && commands.includes('secret-id') && !excludeList.includes('secret-id')) await waitForKey();
     for (const command of commands) {
         try {
             if (excludeList.includes(command)) {
+                continue;
+            }
+
+            // SillyBunny: recording both spellings would replay excluded fields and copy Manual headers into unrelated profiles.
+            if ((command === 'additional-parameters' && dedicatedYaml)
+                || (['custom-include-body', 'custom-exclude-body', 'custom-include-headers'].includes(command) && !dedicatedYaml)) {
+                delete profile[command];
+                continue;
+            }
+
+            // The provider selection only belongs to OpenRouter. Other profiles must not show or overwrite it.
+            if (command === 'openrouter-providers' && oai_settings.chat_completion_source !== 'openrouter') {
+                delete profile[command];
                 continue;
             }
 
@@ -666,7 +754,8 @@ async function readProfileFromCommands(mode, profile, cleanUp = false) {
 
             const result = await SlashCommandParser.commands[command].callback(args, '');
             if (result || (allowEmpty && result === '')) {
-                profile[command] = result;
+                // The /prompt-post-processing getter reports "none" for an empty setting; store the real value.
+                profile[command] = command === 'prompt-post-processing' && result === 'none' ? '' : result;
                 continue;
             }
 
@@ -692,6 +781,20 @@ async function readProfileFromCommands(mode, profile, cleanUp = false) {
             delete profile[command];
         }
     }
+    if (custom && atomic) {
+        profile.api = 'custom';
+        // SillyBunny: The excluded sentinel must also clear the endpoint projections.
+        if (excludeList.includes('custom-connection')) excludeCustomConnection(profile);
+        else {
+            const snapshot = captureCurrentCustomConnection();
+            profile['custom-connection'] = snapshot;
+            profile['api-url'] = snapshot.settings.custom_url;
+            profile.model = snapshot.settings.custom_model;
+            profile['prompt-post-processing'] = snapshot.settings.custom_prompt_post_processing;
+            if (snapshot.credential.mode === 'legacy-custom' || snapshot.credential.mode === 'reference' && snapshot.credential.key === 'api_key_custom') profile['secret-id'] = snapshot.credential.id;
+            else delete profile['secret-id'];
+        }
+    } else if (!custom) delete profile['custom-connection'];
 
     enrichProfileSnapshot(profile);
 }
@@ -789,15 +892,11 @@ async function createConnectionProfile(forceName = null) {
 
     await readProfileFromCommands(mode, profile);
 
-    const profileForDisplay = makeFancyProfile(profile);
-    const template = $(await renderExtensionTemplateAsync(MODULE_NAME, 'profile', { profile: profileForDisplay }));
+    // SillyBunny: one row per applied command, keyed by command id, so a checkbox's value is the id it excludes.
+    const rows = getProfileCommandRows(profile);
+    const template = $(await renderExtensionTemplateAsync(MODULE_NAME, 'profile', { rows }));
     template.find('input[name="exclude"]').on('input', function () {
-        const fancyName = String($(this).val());
-        const keyName = Object.entries(FANCY_NAMES).find(x => x[1] === fancyName)?.[0];
-        if (!keyName) {
-            console.warn('Key not found for fancy name:', fancyName);
-            return;
-        }
+        const keyName = String($(this).val());
 
         if (!Array.isArray(profile.exclude)) {
             profile.exclude = [];
@@ -813,25 +912,28 @@ async function createConnectionProfile(forceName = null) {
     });
     const isNameTaken = (n) => extension_settings.connectionManager.profiles.some(p => p.name === n);
     const suggestedName = getUniqueName(collapseSpaces(`${profile.api ?? ''} ${profile.model ?? ''} - ${profile.preset ?? ''}`), isNameTaken);
-    let name = forceName ?? await callGenericPopup(template, POPUP_TYPE.INPUT, suggestedName);
+    // SillyBunny: check rows and an adopted mainInput share the Dialog scrolling body.
+    let name = forceName ?? await callGenericPopup(template, POPUP_TYPE.INPUT, suggestedName, profileDialogOptions(template[0]));
     // If it's cancelled, it will be false
     if (!name) {
         return null;
     }
     name = DOMPurify.sanitize(String(name));
     if (!name) {
-        toastr.error('Name cannot be empty.');
+        toastr.error(t`Name cannot be empty.`);
         return null;
     }
 
     if (isNameTaken(name) || name === NONE) {
-        toastr.error('A profile with the same name already exists.');
+        toastr.error(t`A profile with the same name already exists.`);
         return null;
     }
 
     if (Array.isArray(profile.exclude)) {
         for (const command of profile.exclude) {
-            delete profile[command];
+            // SillyBunny: Removing the tuple alone would reactivate legacy connection fields.
+            if (command === 'custom-connection') excludeCustomConnection(profile);
+            else delete profile[command];
         }
     }
 
@@ -841,161 +943,153 @@ async function createConnectionProfile(forceName = null) {
 
 /**
  * Deletes the selected connection profile.
- * @returns {Promise<void>}
+ * @returns {Promise<{ deleted: boolean, clearedSelected: boolean }>}
  */
 async function deleteConnectionProfile() {
     const selectedProfile = extension_settings.connectionManager.selectedProfile;
     if (!selectedProfile) {
-        return;
+        return { deleted: false, clearedSelected: false };
     }
 
     const index = extension_settings.connectionManager.profiles.findIndex(p => p.id === selectedProfile);
     if (index === -1) {
-        return;
+        return { deleted: false, clearedSelected: false };
     }
 
     const profile = extension_settings.connectionManager.profiles[index];
     const name = profile.name;
-    const confirm = await Popup.show.confirm(t`Are you sure you want to delete the selected profile?`, name);
+    // SillyBunny: names the response with a verb (confirmVerb).
+    const confirm = await Popup.show.confirm(t`Are you sure you want to delete the selected profile?`, escapeHtml(name), confirmVerb(t`Delete`, { destructive: true }));
 
     if (!confirm) {
-        return;
+        return { deleted: false, clearedSelected: false };
     }
 
-    extension_settings.connectionManager.profiles.splice(index, 1);
-    extension_settings.connectionManager.selectedProfile = null;
-    await saveSettings();
-
-    await eventSource.emit(event_types.CONNECTION_PROFILE_DELETED, profile);
-}
-
-/**
- * Selects multiple connection profiles for deletion.
- * @returns {Promise<ConnectionProfile[]>}
- */
-async function selectConnectionProfilesForDeletion() {
-    const profiles = extension_settings.connectionManager.profiles;
-    if (!Array.isArray(profiles) || profiles.length === 0) {
-        toastr.info(t`No connection profiles to delete.`);
-        return [];
+    // SillyBunny: look up the profile again after confirmation because the list or selection can change while the dialog is open.
+    const currentIndex = extension_settings.connectionManager.profiles.findIndex(p => p.id === profile.id);
+    if (currentIndex === -1) {
+        return { deleted: false, clearedSelected: false };
     }
-
-    const escapeAttr = value => String(value)
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;');
-
-    const html = $(
-        `<div class="flex-container flexFlowColumn flexGap10">
-            <div>${t`Select the connection profiles you want to delete.`}</div>
-            <div class="flex-container flexFlowColumn flexGap5">
-                ${profiles.map(profile => `
-                    <label class="checkbox_label justifyStart">
-                        <input type="checkbox" value="${escapeAttr(profile.id)}" />
-                        <span>${escapeAttr(profile.name || profile.id)}</span>
-                    </label>
-                `).join('')}
-            </div>
-        </div>`,
-    );
-
-    const result = await new Popup(html, POPUP_TYPE.CONFIRM, '', {
-        okButton: t`Delete selected`,
-        cancelButton: t`Cancel`,
-        wide: true,
-    }).show();
-
-    if (result !== POPUP_RESULT.AFFIRMATIVE) {
-        return [];
-    }
-
-    const selectedIds = new Set(html.find('input:checked').map((_, el) => String($(el).val())).get());
-    return profiles.filter(profile => selectedIds.has(profile.id));
-}
-
-/**
- * Deletes selected saved connection profiles.
- * @returns {Promise<void>}
- */
-async function deleteAllConnectionProfiles() {
-    const profilesToDelete = await selectConnectionProfilesForDeletion();
-    if (profilesToDelete.length === 0) {
-        return;
-    }
-
-    const confirm = await Popup.show.confirm(
-        t`Delete selected connection profiles?`,
-        t`This will permanently delete ${profilesToDelete.length} saved connection profile(s).`,
-    );
-
-    if (!confirm) {
-        return;
-    }
-
-    const selectedIds = new Set(profilesToDelete.map(profile => profile.id));
-    extension_settings.connectionManager.profiles = extension_settings.connectionManager.profiles.filter(profile => !selectedIds.has(profile.id));
-    if (selectedIds.has(extension_settings.connectionManager.selectedProfile)) {
+    const clearedSelected = extension_settings.connectionManager.selectedProfile === profile.id;
+    extension_settings.connectionManager.profiles.splice(currentIndex, 1);
+    if (clearedSelected) {
         extension_settings.connectionManager.selectedProfile = null;
     }
     await saveSettings();
 
-    for (const profile of profilesToDelete) {
-        await eventSource.emit(event_types.CONNECTION_PROFILE_DELETED, profile);
+    await eventSource.emit(event_types.CONNECTION_PROFILE_DELETED, profile);
+    return { deleted: true, clearedSelected };
+}
+
+// SillyBunny: formatProfileCommandValue formats a profile's command value for the id-keyed rows.
+/**
+ * Formats one recorded command value of the connection profile for display.
+ * @param {ConnectionProfile} profile Connection profile
+ * @param {string} key Command id
+ * @returns {string|undefined} Display value, or undefined when the command has no value to show
+ */
+function formatProfileCommandValue(profile, key) {
+    if (!profile[key]) {
+        return profile[key] === '' && ALLOW_EMPTY.includes(key) ? EMPTY : undefined;
     }
 
-    toastr.success(t`Deleted ${profilesToDelete.length} connection profile(s).`);
+    // UUID is not very useful in the UI, so we replace it with a label (if available)
+    if (key === 'secret-id') {
+        const label = getSecretLabelById(profile[key]);
+        if (label) {
+            return label;
+        }
+    }
+
+    if (key === 'regex-preset') {
+        const label = extension_settings.regex_presets?.find(p => p.id === profile[key])?.name;
+        if (label) {
+            return label;
+        }
+    }
+
+    return profile[key];
 }
 
 /**
- * Formats the connection profile for display.
+ * Builds one row per command a switch to the profile applies, keyed by command id, in FANCY_NAMES order.
  * @param {ConnectionProfile} profile Connection profile
- * @returns {Object} Fancy profile
+ * @returns {{ id: string, label: string, value: string }[]} Rows for the View and Create popups
  */
-function makeFancyProfile(profile) {
-    return Object.entries(FANCY_NAMES).reduce((acc, [key, value]) => {
-        const allowEmpty = ALLOW_EMPTY.includes(key);
-        if (!profile[key]) {
-            if (profile[key] === '' && allowEmpty) {
-                acc[value] = EMPTY;
+function getProfileCommandRows(profile) {
+    // SillyBunny: rows follow the apply rules, so proxy shows None when it resets and service tier shows the tier it sends.
+    const serviceTier = getProfileServiceTier(profile);
+    const viewOrder = Object.keys(FANCY_NAMES);
+    return getAppliedCommands(profile, { ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, serviceTierApplied: serviceTier !== undefined })
+        .sort((a, b) => viewOrder.indexOf(a) - viewOrder.indexOf(b))
+        .map(id => {
+            let value = formatProfileCommandValue(profile, id);
+            if (id === 'proxy' && !profile.proxy) {
+                value = NONE;
+            } else if (id === 'service-tier') {
+                value = serviceTier === '' ? 'default' : serviceTier;
+            } else if (id === 'custom-connection') {
+                try {
+                    const snapshot = getProfileCustomConnection(profile);
+                    value = snapshot ? `${snapshot.provider?.label ?? t`Manual`} · ${snapshot.settings.custom_url} · ${snapshot.settings.custom_model}${snapshot.provider && !getCustomProvider(snapshot.provider.id) ? ` (${t`extension unavailable`})` : ''}` : t`Excluded: keep the current connection. Background requests require a complete override.`;
+                } catch (error) {
+                    value = error.message;
+                }
             }
-            return acc;
-        }
-
-        // UUID is not very useful in the UI, so we replace it with a label (if available)
-        if (key === 'secret-id') {
-            const label = getSecretLabelById(profile[key]);
-            if (label) {
-                acc[value] = label;
-                return acc;
-            }
-        }
-
-        if (key === 'regex-preset') {
-            const label = extension_settings.regex_presets?.find(p => p.id === profile[key])?.name;
-            if (label) {
-                acc[value] = label;
-                return acc;
-            }
-        }
-
-        acc[value] = profile[key];
-        return acc;
-    }, {});
+            return { id, label: FANCY_NAMES[id], value };
+        });
 }
 
 /**
  * Applies the connection profile.
  * @param {ConnectionProfile} profile Connection profile
+ * @param {function(): boolean} isCurrent Whether this selection still owns connection qualification
+ * @param {function(): Promise<void>} qualifyConnection Qualify the committed connection within the selection queue
  * @returns {Promise<void>}
  */
-async function applyConnectionProfile(profile) {
+async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
     if (!profile) {
         return;
     }
 
-    // Abort any ongoing profile application
-    ConnectionManagerSpinner.abort();
+    const snapshot = getProfileCustomConnection(profile);
+    if (profile.api && !CONNECT_API_MAP[profile.api]) throw new Error(`Unknown API: ${profile.api}`);
+    const connectionFields = Object.values(settingsToUpdate).filter(([, , , connection]) => connection).map(([, field]) => field);
+    const previous = { ...Object.fromEntries(connectionFields.map(field => [field, structuredClone(oai_settings[field])])), custom_provider_state: structuredClone(oai_settings.custom_provider_state) };
+    const previousMainApi = main_api;
+    // SillyBunny: a rollback restores the active key and the endpoint profile with the URL. The modules load on the first apply,
+    // because the start-up module set does not grow without the maintainer.
+    const [{ captureProfileConnection }, { holdProfileStatusChecks }, { followProfileCredentials }] = await Promise.all([
+        import('./profile-connection-rollback.js'), import('./profile-status-checks.js'), import('./profile-server-credentials.js'),
+    ]);
+    const rollback = captureProfileConnection();
+    const credentials = followProfileCredentials(); // SillyBunny: what the profile does not bring must not come from the previous server.
+    const previousProviderId = previous.custom_provider_state?.active?.provider?.id ?? null;
+    const previousApi = await SlashCommandParser.commands.api.callback(getNamedArguments(), '');
+    if (!isCurrent()) throw new Error(PROFILE_APPLICATION_ABORTED);
+    const preset = getPresetManager('openai')?.getCompletionPresetByName(profile.preset) ?? {};
+    // SillyBunny: a profile from before Custom providers can name its endpoint profile instead of recording a URL.
+    const { profile: legacyProfile, unbound } = resolveNamedCustomEndpointProfile(profile, custom_endpoint_presets);
+    const changesLegacyRoot = legacyProfile['api-url'] !== undefined && legacyProfile['api-url'] !== oai_settings.custom_url || oai_settings.bind_preset_to_connection && CUSTOM_CONNECTION_FIELDS.some(field => field !== 'custom_model' && preset[field] !== undefined && preset[field] !== oai_settings[field]);
+    const legacy = snapshot === undefined && (profile.api === 'custom' || !profile.api && oai_settings.chat_completion_source === 'custom' && changesLegacyRoot) ? resolveLegacyCustomConnection(oai_settings, legacyProfile, preset) : undefined;
+    if (legacy && unbound) legacy.credential = { mode: 'unbound' };
+    // SillyBunny: mixed-mode restores use only the legacy profile's included YAML, never the active provider's.
+    if (legacy) {
+        for (const field of ['custom_include_headers', 'custom_include_body', 'custom_exclude_body']) {
+            const id = field.replaceAll('_', '-');
+            if (!legacyProfile.exclude?.includes(id) && typeof legacyProfile[id] === 'string') legacy.settings[field] = legacyProfile[id];
+        }
+        credentials.replaceResolvedParameters(legacy, legacyProfile, preset);
+    }
+    const resolvedCustomConnection = snapshot ?? legacy;
+    const compositional = snapshot === null;
+    const transactional = snapshot !== undefined || legacy !== undefined;
+    // Ordinary commands own their reconnects; cancel only a confirmed atomic replacement here.
+    if (transactional && !compositional && $('.api_button.disabled').length) {
+        cancelStatusCheck('Canceled because a Custom connection Profile is being applied');
+        resultCheckStatus();
+    }
+    const release = transactional ? beginCustomConnectionTransition() : () => {};
 
     const mode = profile.mode;
     const commands = mode === 'cc' ? CC_COMMANDS : TC_COMMANDS;
@@ -1003,14 +1097,92 @@ async function applyConnectionProfile(profile) {
     spinner.start();
 
     const failedCommands = [];
+    const willApplyModel = !transactional && mode === 'cc' && Boolean(String(profile.model ?? '').trim() && !profile.exclude?.includes('model'));
+    let appliedModelCommand = false;
+    let deferReleased = !willApplyModel;
+    const releaseDefer = (applyFallbackCap) => {
+        if (deferReleased) {
+            return;
+        }
+        deferReleased = true;
+        endDeferUnboundPresetContextCap({ applyFallbackCap });
+    };
+    const onProfileAbort = () => releaseDefer(false);
+    if (willApplyModel) {
+        // SillyBunny: defer unbound preset context clamping until /model sets the target model's cap, releasing immediately on abort so a superseding profile sees clean depth.
+        beginDeferUnboundPresetContextCap();
+        spinner.abortController.signal.addEventListener('abort', onProfileAbort, { once: true });
+    }
 
+    // SillyBunny: the keys come back first, inside a transition, so that no Chat Completion check pairs a restored key with the
+    // profile's URL. When a key stays changed, the transition also covers the rest of the rollback, the URL of a source that would
+    // send that key goes empty, the connection ends off, and the function returns false.
+    const restorePrevious = async () => {
+        const apiBefore = main_api;
+        const sourceBefore = oai_settings.chat_completion_source;
+        const switching = previousApi !== await SlashCommandParser.commands.api.callback(getNamedArguments(), '');
+        // A transition blocks the cancel of the running check, whose follow-up requests would mix the two servers, so the hold comes first.
+        checks?.hold();
+        const releaseRollback = beginCustomConnectionTransition();
+        let restored = false;
+        try {
+            restored = await rollback.restoreKeys();
+            if (restored) releaseRollback();
+            await SlashCommandParser.commands.api.callback(getNamedArguments(), previousApi);
+            Object.assign(oai_settings, previous);
+            if (previous.custom_provider_state === undefined) delete oai_settings.custom_provider_state;
+            for (const [selector, field, checkbox, connection] of Object.values(settingsToUpdate)) {
+                if (!connection) continue;
+                if (checkbox) $(selector).prop('checked', oai_settings[field]);
+                else $(selector).val(oai_settings[field]);
+            }
+            rollback.restoreEndpoint();
+            refreshCustomConnection();
+        } finally {
+            releaseRollback();
+        }
+        checks?.release();
+        if (!restored) {
+            rollback.clearUnpinnedUrls();
+            cancelStatusCheck('Canceled because a connection Profile could not restore its key');
+            resultCheckStatus();
+            if (main_api !== apiBefore) await eventSource.emit(event_types.MAIN_API_CHANGED, { apiId: main_api });
+            if (oai_settings.chat_completion_source !== sourceBefore) await eventSource.emit(event_types.CHATCOMPLETION_SOURCE_CHANGED, oai_settings.chat_completion_source);
+            return false;
+        }
+        // The last status check described the profile's server, so check the restored one.
+        if (!transactional && !switching && main_api === 'openai') void connectChatCompletion();
+        else checks?.start();
+        return true;
+    };
+
+    let failed = false;
+    // SillyBunny: an ordinary apply checks its server once the server URL, the key and the request headers are all set.
+    const checks = transactional ? null : holdProfileStatusChecks();
     try {
+        if (resolvedCustomConnection) await SlashCommandParser.commands.api.callback(getNamedArguments(), 'custom');
         for (const command of commands) {
             if (spinner.isAborted()) {
                 throw new Error(PROFILE_APPLICATION_ABORTED);
             }
 
-            let argument = profile[command];
+            // SillyBunny: the server, its key and its headers are set by now, and /model picks from the model list that this check loads.
+            if (command === 'model' && checks) {
+                const dropping = credentials.dropKey(profile);
+                if (dropping) {
+                    rollback.noteKeyCommand('secret-id', dropping);
+                    await untilProfileAbort(dropping, spinner.abortController.signal);
+                }
+                checks.connect();
+                cancelDebounce(saveSettingsDebounced);
+            }
+
+            if (profile.exclude?.includes(command) && CUSTOM_CONNECTION_COMMANDS.includes(command)) continue;
+            if ((snapshot !== undefined || resolvedCustomConnection) && CUSTOM_CONNECTION_COMMANDS.includes(command)) continue;
+            // SillyBunny: the headers of another server would go to the live Custom server after the next switch to Custom.
+            if (isForeignCustomParameter(profile, command)) continue;
+            // Profiles saved before the fix may hold the getter's "none" instead of an empty value.
+            let argument = command === 'prompt-post-processing' && profile[command] === 'none' ? '' : profile[command];
             if (command === 'service-tier') {
                 const tier = getProfileServiceTier(profile);
                 argument = tier === '' ? 'default' : tier;
@@ -1022,20 +1194,41 @@ async function applyConnectionProfile(profile) {
             if (command === 'proxy' && !argument && !profile.exclude?.includes(command)) {
                 argument = 'None';
             }
+            // SillyBunny: an old profile records no request headers, and the live ones can hold the token of the previous server.
+            if (argument === undefined) argument = credentials.replaceParameter(profile, command, preset);
             if (!argument && !(allowEmpty && argument === '')) {
                 continue;
             }
+            if (command === 'model') {
+                // SillyBunny: secret rotation and endpoint updates start async status checks that refresh key-scoped model lists.
+                const statusCheckFinished = await waitForPendingStatusCheck({ timeoutMs: 5000, signal: spinner.abortController.signal });
+                cancelDebounce(saveSettingsDebounced);
+                if (spinner.isAborted()) {
+                    throw new Error(PROFILE_APPLICATION_ABORTED);
+                }
+                if (!statusCheckFinished) {
+                    console.warn('Connection Manager: the status check did not finish in time, so /model runs against the model list loaded so far.');
+                }
+            }
             try {
-                const args = getNamedArguments(allowEmpty ? { force: 'true' } : {});
+                const args = getNamedArguments({ ...(allowEmpty ? { force: 'true' } : {}), ...(transactional ? { connect: 'false', quiet: 'true' } : {}) });
+                // Applying a regex preset reloads the chat. A chat change handler that selects a profile would wait for this one forever.
+                if (command === 'regex-preset') args.await = 'false';
+                if (command === 'api-url' || command === 'secret-id') checks?.replaceCheck(); // SillyBunny: a new server or key needs a new check.
                 const commandPromise = SlashCommandParser.commands[command].callback(args, argument);
+                if (command === 'secret-id' || command === 'custom-endpoint-profile') rollback.noteKeyCommand(command, commandPromise); // SillyBunny: a rollback waits for this command and restores its key.
                 // SillyBunny: profile application triggers UI handlers that queue partial settings saves.
                 // Keep persistence centralized in the explicit save after the full profile is applied.
                 cancelDebounce(saveSettingsDebounced);
                 try {
-                    const result = await commandPromise;
+                    const result = await untilProfileAbort(commandPromise, spinner.abortController.signal);
+                    credentials.noteResult(command, result); // SillyBunny: tells whether the profile brought a key or an endpoint profile.
 
                     if (command === 'secret-id') {
                         syncAppliedCustomEndpointProfileSecret(mode, result || argument);
+                    }
+                    if (command === 'model' && result) {
+                        appliedModelCommand = true;
                     }
 
                     // Validate critical commands succeeded
@@ -1053,8 +1246,7 @@ async function applyConnectionProfile(profile) {
                     throw new Error(PROFILE_APPLICATION_ABORTED);
                 }
 
-                console.error(`Failed to execute command: ${command} ${argument}`, error);
-                failedCommands.push({ command, argument, reason: error.message });
+                throw new Error(`Could not apply profile setting ${command}.`, { cause: error });
             }
 
             if (spinner.isAborted()) {
@@ -1062,6 +1254,17 @@ async function applyConnectionProfile(profile) {
             }
         }
 
+        if (resolvedCustomConnection) {
+            await SlashCommandParser.commands.api.callback(getNamedArguments(), 'custom');
+            // Save the actual outgoing tuple, never a preset's temporary connection fields.
+            Object.assign(oai_settings, Object.fromEntries(CUSTOM_CONNECTION_FIELDS.map(field => [field, previous[field]])));
+            oai_settings.custom_provider_state = structuredClone(previous.custom_provider_state);
+            restoreCustomConnection(resolvedCustomConnection);
+            // SillyBunny: the endpoint label follows Manual snapshots without replaying endpoint setters over their tuple.
+            if (!resolvedCustomConnection.provider) syncCustomEndpointPresetSelectionForSnapshot(profile['custom-endpoint-profile'], resolvedCustomConnection);
+        } else if (compositional) {
+            await restorePrevious();
+        }
         if (mode === 'cc') {
             maybeApplyModelSamplingProfile();
             cancelDebounce(saveSettingsDebounced);
@@ -1074,23 +1277,44 @@ async function applyConnectionProfile(profile) {
                 .join(', ');
             toastr.warning(
                 t`Some profile settings could not be applied: ${commandList}`,
-                t`Profile application incomplete`,
+                t`Profile application incomplete`, // SillyBunny: capitalisation by DESIGN.md
                 { timeOut: 8000 },
             );
         }
+    } catch (error) {
+        failed = true;
+        // SillyBunny: enqueueApply() reports no error of a superseded apply, so a key that its rollback could not restore is reported here.
+        if (!await restorePrevious() && isProfileApplicationAbort(error)) toastr.error('Could not apply profile setting secret-id.', t`Could not load connection profile`);
+        throw error;
     } finally {
+        if (willApplyModel) {
+            spinner.abortController.signal.removeEventListener('abort', onProfileAbort);
+            releaseDefer(!spinner.isAborted() && !appliedModelCommand);
+        }
         spinner.stop();
+        release();
+        if (checks?.release() || failed && transactional) resultCheckStatus();
     }
+
+    if (transactional && !compositional) {
+        commitCustomConnection(previousProviderId);
+        if (previousMainApi !== main_api) await eventSource.emit(event_types.MAIN_API_CHANGED, { apiId: main_api });
+        if (previous.chat_completion_source !== oai_settings.chat_completion_source) await eventSource.emit(event_types.CHATCOMPLETION_SOURCE_CHANGED, oai_settings.chat_completion_source);
+        // A newer selection may have arrived while commands or final events were awaited.
+        if (isCurrent()) await qualifyConnection();
+    }
+    credentials.notify(profile); // SillyBunny: a server that needs a key or headers fails without them, so the user is told.
 }
 
 /**
  * Updates the selected connection profile.
  * @param {ConnectionProfile} profile Connection profile
+ * @param {() => Promise<void>} [waitForKey] SillyBunny: see `readProfileFromCommands()`
  * @returns {Promise<void>}
  */
-async function updateConnectionProfile(profile) {
+async function updateConnectionProfile(profile, waitForKey) {
     profile.mode = main_api === 'openai' ? 'cc' : 'tc';
-    await readProfileFromCommands(profile.mode, profile, true);
+    await readProfileFromCommands(profile.mode, profile, true, waitForKey);
 }
 
 /**
@@ -1160,7 +1384,36 @@ function renderConnectionProfiles(profiles) {
  * Renders the content of the details element.
  * @param {HTMLElement} detailsContent Content element of the details
  */
+/**
+ * Builds the profile's details as the body of the details modal.
+ *
+ * The same summary the inline card used, without the card: the modal supplies the frame, the
+ * heading, and the scroll region, so the markup here is only the list of settings and the omitted
+ * ones. Nothing is cached, because a profile can be edited while the modal is up and the summary is
+ * cheap to build.
+ *
+ * @param {object} profile
+ * @returns {Promise<string>} sanitized HTML
+ */
+async function buildProfileDetailsContent(profile) {
+    // SillyBunny: applied commands keyed by id, then the snapshot fields under their own heading. A template
+    // snapshot is shown only for TC profiles (a profile without a mode is TC) that do not apply the template themselves.
+    const applied = getProfileCommandRows(profile);
+    const appliedIds = new Set(applied.map(row => row.id));
+    const pairedCommands = { 'instruct-template': 'instruct', 'context-template': 'context', 'system-prompt': 'sysprompt' };
+    const snapshot = Object.keys(PROFILE_SNAPSHOT_NAMES)
+        .filter(id => profile[id] !== undefined && profile[id] !== null && profile[id] !== '')
+        .filter(id => !pairedCommands[id] || (profile.mode !== 'cc' && !appliedIds.has(pairedCommands[id])))
+        .map(id => ({ id, label: PROFILE_SNAPSHOT_NAMES[id], value: profile[id] }));
+    const templateParams = { applied, snapshot, snapshotHeading: PROFILE_SWITCH_COPY.snapshotHeading };
+    if (Array.isArray(profile.exclude) && profile.exclude.length > 0) {
+        templateParams.omitted = profile.exclude.map(e => FANCY_NAMES[e] ?? PROFILE_SNAPSHOT_NAMES[e] ?? e).join(', ');
+    }
+    return renderExtensionTemplateAsync(MODULE_NAME, 'view', templateParams);
+}
+
 async function renderDetailsContent(detailsContent) {
+    refreshProfileSetsLine(); // SillyBunny: keep the "Also sets" card line in step with the selected profile.
     detailsContent.innerHTML = '';
     if (detailsContent.classList.contains('hidden')) {
         return;
@@ -1168,13 +1421,7 @@ async function renderDetailsContent(detailsContent) {
     const selectedProfile = extension_settings.connectionManager.selectedProfile;
     const profile = extension_settings.connectionManager.profiles.find(p => p.id === selectedProfile);
     if (profile) {
-        const profileForDisplay = makeFancyProfile(profile);
-        const templateParams = { profile: profileForDisplay };
-        if (Array.isArray(profile.exclude) && profile.exclude.length > 0) {
-            templateParams.omitted = profile.exclude.map(e => FANCY_NAMES[e]).join(', ');
-        }
-        const template = await renderExtensionTemplateAsync(MODULE_NAME, 'view', templateParams);
-        detailsContent.innerHTML = template;
+        detailsContent.innerHTML = await buildProfileDetailsContent(profile);
     } else {
         detailsContent.textContent = t`No profile selected`;
     }
@@ -1343,21 +1590,33 @@ async function generateStreamCallback(args, value) {
             display.hide({ instant: true });
 
             // Retry with non-streaming
-            const response = await ConnectionManagerRequestService.sendRequest(
-                effectiveProfileId,
-                messages,
-                maxTokens,
-                { extractData: true, includePreset: true, stream: false },
-            );
+            // SillyBunny: forward the abort signal to the non-streaming fallback, so an abort ends it as it ends the streaming request.
+            let response;
+            try {
+                response = await ConnectionManagerRequestService.sendRequest(
+                    effectiveProfileId,
+                    messages,
+                    maxTokens,
+                    { extractData: true, includePreset: true, stream: false, signal: abortController?.signal ?? undefined },
+                );
+            } catch (fallbackError) {
+                if (abortController?.signal?.aborted) {
+                    display.markStopped({ label: `${generatingLabel} [Stopped]` });
+                    return buildResultText();
+                }
+                throw fallbackError;
+            }
 
             const extracted = /** @type {import('../../custom-request.js').ExtractedData} */ (response);
             finalText = extracted?.content || '';
             finalReasoning = extracted?.reasoning || '';
 
             // Show quick non-streaming display
+            // SillyBunny: this display appears only after the fallback request ends, so its stop handler cannot cancel that request, and complete() removes the stop button at once.
             display.show({
                 label: generatingLabel,
                 icon: ConnectionManagerRequestService.getProfileIcon(effectiveProfileId),
+                onStop: onStopHandler,
             });
             if (finalReasoning) {
                 display.updateReasoning(finalReasoning);
@@ -1463,6 +1722,43 @@ export async function init() {
         updateFavoriteButtonState(Boolean(profile?.fav));
     }
     toggleProfileSpecificButtons();
+    initProfileChangeNotice({ ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, fancyNames: FANCY_NAMES }); // SillyBunny: first paint of the "Also sets" card line.
+    // SillyBunny: lends Update's own read (on a clone, so nothing is saved), the same read in a given mode, the apply state, the
+    // live backend with the map from a profile's api to its backend, the Update action itself, and kept-value application (`applyValues`).
+    let qualifyingProfile = false;
+    registerProfileDirtySource({
+        readNext: async (profile, { settleKey = false } = {}) => {
+            const next = structuredClone(profile);
+            await updateConnectionProfile(next, settleKey ? waitForServerKey : waitForKeyChange);
+            return next;
+        },
+        // Update reads in the live mode. The profile's own mode shows its settings that do not depend on the live API while another Backend Type is live.
+        readNextInMode: async (profile, mode) => {
+            const next = structuredClone(profile);
+            await readProfileFromCommands(mode, next, true, waitForKeyChange);
+            return next;
+        },
+        isApplying: () => qualifyingProfile || ConnectionManagerSpinner.abortControllers.length > 0,
+        getApplySequence: () => profileApplySequence,
+        getMainApi: () => main_api,
+        resolveMainApi: api => CONNECT_API_MAP[api]?.selected,
+        saveSelected: updateSelectedProfile,
+        // Applies profile objects that hold kept values. A new apply counts as one for Undo and Restore; inside a switch it shares the switch's sequence.
+        applyValues: async (values, { newApply }) => {
+            const restore = async sequence => {
+                const current = () => sequence === profileApplySequence;
+                for (const value of values) {
+                    await applyConnectionProfile(value, current, qualifyConnection);
+                    if (!current()) return false;
+                }
+                if (newApply) await saveSettings();
+                return current();
+            };
+            return newApply ? enqueueApply(restore) : restore(profileApplySequence);
+        },
+        tables: { ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS, allowEmpty: ALLOW_EMPTY, resolveServiceTier: getProfileServiceTier },
+    });
+    watchKeptValues(); // SillyBunny: shows the Restore notification when a script's switch leaves unsaved values behind.
 
     /**
      * Refreshes profile organization controls after folder/favorite changes.
@@ -1499,6 +1795,8 @@ export async function init() {
             }
 
             const content = await buildFolderManagerContent();
+            // SillyBunny: release adopted row IDs before replacing immediate-apply content.
+            releaseProfileDialog(popup.content);
             popup.content.innerHTML = '';
             $(popup.content).append(content);
         }
@@ -1516,7 +1814,7 @@ export async function init() {
                 await saveSettings();
                 await refreshProfileOrganizationUi();
                 await refreshFolderManagerContent();
-                toastr.success(t`Profile folder created.`);
+                toastr.success(t`Profile folder created`); // SillyBunny: no trailing period, by DESIGN.md
             });
             template.find('#new_profile_folder_name').on('keydown', function (event) {
                 if (event.key !== 'Enter') {
@@ -1547,14 +1845,14 @@ export async function init() {
                 await saveSettings();
                 await refreshProfileOrganizationUi();
                 await refreshFolderManagerContent();
-                toastr.success(t`Profile folder renamed.`);
+                toastr.success(t`Profile folder renamed`); // SillyBunny: no trailing period, by DESIGN.md
             });
 
             template.find('.folder-delete-btn').on('click', async function () {
                 const folderId = String($(this).closest('.folder-item').data('folderId') ?? '');
                 const folder = getConnectionProfileFolders().find(x => x.id === folderId);
                 if (!folder) {
-                    toastr.error(t`Folder not found.`);
+                    toastr.error(t`Folder not found`); // SillyBunny: no trailing period, by DESIGN.md
                     return;
                 }
 
@@ -1564,6 +1862,10 @@ export async function init() {
                     profileCount > 0
                         ? t`Deleting "${folder.name}" will move ${profileCount} profile(s) to the root level.`
                         : folder.name,
+                    {
+                        // SillyBunny: final destructive confirmations focus Cancel and mark the irreversible action, with a verb (confirmVerb).
+                        ...confirmVerb(t`Delete`, { destructive: true }),
+                    },
                 );
                 if (!confirm) {
                     return;
@@ -1578,9 +1880,11 @@ export async function init() {
                 await emitProfileUpdatePairs(result.affectedProfiles);
                 await refreshProfileOrganizationUi();
                 await refreshFolderManagerContent();
-                toastr.success(t`Profile folder deleted.`);
+                toastr.success(t`Profile folder deleted`); // SillyBunny: no trailing period, by DESIGN.md
             });
 
+            // SillyBunny: retain folder-item ancestry and every live input/action handler.
+            adaptProfileFolders(template[0]);
             return template;
         }
 
@@ -1590,6 +1894,10 @@ export async function init() {
             cancelButton: false,
             wide: true,
             allowVerticalScrolling: true,
+            // SillyBunny: immediate apply uses header Close; keep the title on content refresh.
+            tier: 'dialog',
+            title: t`Manage Profile Folders`,
+            onClose: () => releaseProfileDialog(popup.content),
         });
         await popup.show();
     }
@@ -1621,54 +1929,94 @@ export async function init() {
         await refreshProfileOrganizationUi();
     });
 
-    profiles.addEventListener('change', async function () {
-        const applySequence = ++profileApplySequence;
-        const selectedProfile = profiles.selectedOptions[0];
-        if (!selectedProfile) {
-            // Safety net for preventing the command getting stuck
-            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
-            return;
-        }
-
-        const profileId = selectedProfile.value;
-        extension_settings.connectionManager.selectedProfile = profileId;
-        await renderDetailsContent(detailsContent);
-
-        toggleProfileSpecificButtons();
-
-        // None option selected
-        if (!profileId) {
-            await saveSettings();
-            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
-            return;
-        }
-
-        const profile = extension_settings.connectionManager.profiles.find(p => p.id === profileId);
-
-        if (!profile) {
-            console.debug(`Profile not found: ${profileId}`);
-            return;
-        }
-
+    // Serialize command side effects, while suppressing obsolete selection success.
+    let selectionQueue = Promise.resolve();
+    async function qualifyConnection() {
+        qualifyingProfile = true;
         try {
-            await applyConnectionProfile(profile);
-        } catch (error) {
-            if (!isProfileApplicationAbort(error)) {
-                console.error('Failed to apply connection profile', error);
+            await connectChatCompletion();
+        } finally {
+            qualifyingProfile = false;
+        }
+    }
+    // SillyBunny: Reload and standalone Undo own a queue slot. A scripted return restores inside its switch.
+    function enqueueApply(run) {
+        const sequence = ++profileApplySequence;
+        ConnectionManagerSpinner.abort();
+        if (qualifyingProfile) {
+            cancelStatusCheck('Canceled because another connection Profile was selected');
+            resultCheckStatus();
+        }
+        const operation = selectionQueue.then(async () => {
+            if (sequence !== profileApplySequence) return false;
+            try {
+                return await run(sequence);
+            } catch (error) {
+                if (sequence !== profileApplySequence || isProfileApplicationAbort(error)) return false;
+                throw error;
             }
-            return;
-        }
+        });
+        selectionQueue = operation.catch(() => {});
+        return operation;
+    }
 
-        if (applySequence !== profileApplySequence) {
-            return;
-        }
-
-        await saveSettings();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
-    });
+    /**
+     * Applies a profile through the selection queue, or none for an empty id.
+     * @param {string} profileId Profile to apply
+     * @param {{ reload?: boolean, kept?: any }} [options] A Reload, with the unsaved values it read before it was queued
+     * @returns {Promise<boolean>} Whether this selection settled; false when a newer one or an out-of-band selection change won
+     */
+    function selectProfile(profileId, { reload = false, kept = null } = {}) {
+        // SillyBunny: the origin and the selection are read before the queue, because a scripted mark is consumed by this call
+        // and a create, delete or newer switch can change the selection while this one waits.
+        const start = reload ? { origin: 'user', notify: true, previousProfileId: profileId } : takeProfileSwitchStart();
+        const selectedBefore = extension_settings.connectionManager.selectedProfile ?? null;
+        const before = profileApplySequence;
+        const selectionHeld = () => (extension_settings.connectionManager.selectedProfile ?? null) === selectedBefore;
+        return enqueueApply(async sequence => {
+            const current = () => sequence === profileApplySequence;
+            const profile = profileId ? extension_settings.connectionManager.profiles.find(p => p.id === profileId) : null;
+            if (profileId && !profile) throw new Error('Connection profile no longer exists.');
+            if (start.origin === 'scripted') await keepValuesOnScriptedLeave(start.previousProfileId, profileId, before);
+            if (!current() || !selectionHeld()) return false;
+            if (!reload && start.origin !== 'scripted') noteUserSwitch();
+            const report = profile && beginProfileSwitchReport({ profile, applySequence: sequence, ...start });
+            try {
+                if (profile) await applyConnectionProfile(profile, current, qualifyConnection);
+            } catch (error) {
+                if (report) abandonProfileSwitchReport(report);
+                throw error;
+            }
+            if (!current() || !selectionHeld()) return false;
+            if (reload) commitProfileReload();
+            extension_settings.connectionManager.selectedProfile = profileId;
+            profiles.value = profileId;
+            if (profile && start.origin === 'scripted' && !await restoreKeptValuesOnReturn(profile, sequence, start.previousProfileId)) return false;
+            await renderDetailsContent(detailsContent);
+            if (!current()) return false;
+            toggleProfileSpecificButtons();
+            await saveSettings();
+            if (!current()) return false;
+            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile?.name ?? NONE);
+            if (!current()) return false;
+            if (reload && !offerProfileReloadUndo(profile, kept)) toastr.success(t`Connection profile reloaded`, '', { timeOut: 1500 });
+            if (report) void finishProfileSwitchReport(report, current);
+            return true;
+        });
+    }
+    function selectionError(error) {
+        profiles.value = extension_settings.connectionManager.selectedProfile ?? '';
+        toastr.error(error.message, t`Could not load connection profile`);
+    }
+    /** SillyBunny: New and Update save the profile, so their failure is not one of a load. */
+    function saveError(error) {
+        toastr.error(error.message, t`Could not save connection profile`);
+    }
+    profiles.addEventListener('change', () => { void selectProfile(profiles.value).catch(selectionError); });
 
     const reloadButton = document.getElementById('reload_connection_profile');
     reloadButton.addEventListener('click', async () => {
+        // SillyBunny: Disabled controls can still receive scripted clicks.
         if (isActionButtonDisabled(reloadButton)) {
             return;
         }
@@ -1679,36 +2027,70 @@ export async function init() {
             console.debug('No profile selected');
             return;
         }
-        ++profileApplySequence;
-        try {
-            await applyConnectionProfile(profile);
-        } catch (error) {
-            if (!isProfileApplicationAbort(error)) {
-                console.error('Failed to reload connection profile', error);
-            }
+        // SillyBunny: Reload reads the unsaved values for its Undo before it is queued, as the queue counts a new sequence and the
+        // read must see the carried edits of the sequence before it. A switch or apply that starts during the read ends this Reload.
+        const sequence = profileApplySequence;
+        const kept = await prepareProfileReload(sequence);
+        if (sequence !== profileApplySequence || extension_settings.connectionManager.selectedProfile !== profile.id) {
             return;
         }
-        await renderDetailsContent(detailsContent);
-        await saveSettings();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
-        toastr.success('Connection profile reloaded', '', { timeOut: 1500 });
+        await selectProfile(profile.id, { reload: true, kept }).catch(selectionError);
     });
 
     const createButton = document.getElementById('create_connection_profile');
     createButton.addEventListener('click', async () => {
-        const profile = await createConnectionProfile();
-        if (!profile) {
-            return;
+        try {
+            const profile = await createConnectionProfile();
+            if (!profile) return;
+            extension_settings.connectionManager.profiles.push(profile);
+            extension_settings.connectionManager.selectedProfile = profile.id;
+            noteUserSwitch(); // SillyBunny: creating a profile via UI selects it as a user switch.
+            await saveSettings();
+            renderConnectionProfiles(profiles);
+            await renderDetailsContent(detailsContent);
+            toggleProfileSpecificButtons();
+            await eventSource.emit(event_types.CONNECTION_PROFILE_CREATED, profile);
+            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
+        } catch (error) {
+            saveError(error);
         }
-        extension_settings.connectionManager.profiles.push(profile);
-        extension_settings.connectionManager.selectedProfile = profile.id;
-        await saveSettings();
-        renderConnectionProfiles(profiles);
-        await renderDetailsContent(detailsContent);
-        toggleProfileSpecificButtons();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_CREATED, profile);
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
     });
+
+    // SillyBunny: the Update action is a named function, so the Update button and the switch guard's Save run the same code.
+    let isUpdatingSelectedProfile = false;
+    async function updateSelectedProfile() {
+        if (isUpdatingSelectedProfile) {
+            return false;
+        }
+        const selectedProfile = extension_settings.connectionManager.selectedProfile;
+        const profile = extension_settings.connectionManager.profiles.find(p => p.id === selectedProfile);
+        if (!profile) {
+            console.debug('No profile selected');
+            return false;
+        }
+        isUpdatingSelectedProfile = true;
+        const oldProfile = structuredClone(profile);
+        let saved = false;
+        try {
+            await updateConnectionProfile(profile);
+            await renderDetailsContent(detailsContent);
+            await saveSettings();
+            saved = true;
+            await eventSource.emit(event_types.CONNECTION_PROFILE_UPDATED, oldProfile, profile);
+            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
+            // SillyBunny: Undo in the Update toast. It takes the default toast timing, because a fixed timeOut would hide it too soon to press.
+            offerProfileUpdateUndo({ profile, before: oldProfile, onRestored: () => renderDetailsContent(detailsContent) });
+            return true;
+        } catch (error) {
+            if (!saved) {
+                restoreProfileRecord(profile, oldProfile);
+                await renderDetailsContent(detailsContent).catch(() => {});
+            }
+            throw error;
+        } finally {
+            isUpdatingSelectedProfile = false;
+        }
+    }
 
     const updateButton = document.getElementById('update_connection_profile');
     updateButton.addEventListener('click', async () => {
@@ -1716,28 +2098,17 @@ export async function init() {
             return;
         }
 
-        const selectedProfile = extension_settings.connectionManager.selectedProfile;
-        const profile = extension_settings.connectionManager.profiles.find(p => p.id === selectedProfile);
-        if (!profile) {
-            console.debug('No profile selected');
-            return;
-        }
-        const oldProfile = structuredClone(profile);
-        await updateConnectionProfile(profile);
-        await renderDetailsContent(detailsContent);
-        await saveSettings();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_UPDATED, oldProfile, profile);
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
-        toastr.success('Connection profile updated', '', { timeOut: 1500 });
+        await updateSelectedProfile().catch(saveError);
     });
 
-    const deleteAllButton = document.getElementById('delete_all_connection_profiles');
-    deleteAllButton?.addEventListener('click', async () => {
-        await deleteAllConnectionProfiles();
+    // SillyBunny: the Manage window deletes and moves profiles outside this extension's own controls and announces it here, so the drop-down, the details and the buttons redraw, and LOADED(NONE) goes out only when the active profile was cleared.
+    document.addEventListener('sb:connection-profiles-changed', async event => {
         renderConnectionProfiles(profiles);
         await renderDetailsContent(detailsContent);
         toggleProfileSpecificButtons();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
+        if (event.detail?.clearedSelected) {
+            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
+        }
     });
 
     const deleteButton = document.getElementById('delete_connection_profile');
@@ -1746,11 +2117,17 @@ export async function init() {
             return;
         }
 
-        await deleteConnectionProfile();
+        // SillyBunny: skip re-render and LOADED(NONE) when deletion is cancelled, and emit LOADED(NONE) only if the active profile was cleared.
+        const { deleted, clearedSelected } = await deleteConnectionProfile();
+        if (!deleted) {
+            return;
+        }
         renderConnectionProfiles(profiles);
         await renderDetailsContent(detailsContent);
         toggleProfileSpecificButtons();
-        await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
+        if (clearedSelected) {
+            await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, NONE);
+        }
     });
 
     const editButton = document.getElementById('edit_connection_profile');
@@ -1771,21 +2148,20 @@ export async function init() {
 
         let saveChanges = false;
         const sortByViewOrder = (a, b) => Object.keys(FANCY_NAMES).indexOf(a) - Object.keys(FANCY_NAMES).indexOf(b);
-        const commands = profile.mode === 'cc' ? CC_COMMANDS : TC_COMMANDS;
-        const settings = commands.slice().sort(sortByViewOrder).reduce((acc, command) => {
-            const fancyName = FANCY_NAMES[command];
-            acc[fancyName] = !profile.exclude.includes(command);
-            return acc;
-        }, {});
+        // SillyBunny: one checkbox per command id (CC lists `api` twice), so a checkbox's value is the id it excludes.
+        const commands = getProfileCommandList(profile, { ccCommands: CC_COMMANDS, tcCommands: TC_COMMANDS });
+        const rows = commands.slice().sort(sortByViewOrder).map(id => ({ id, label: getCommandCheckLabel(id), checked: !profile.exclude.includes(id) }));
         const folders = getSortedFolders().map(folder => ({
             ...folder,
             selected: folder.id === profile.folderId,
         }));
-        const template = $(await renderExtensionTemplateAsync(MODULE_NAME, 'edit', { name: profile.name, settings, folders }));
+        const template = $(await renderExtensionTemplateAsync(MODULE_NAME, 'edit', { name: profile.name, rows, folders }));
         let newName = await callGenericPopup(template, POPUP_TYPE.INPUT, profile.name, {
+            // SillyBunny: preserve the folder select, exclusions and name control inside shared rows.
+            ...profileDialogOptions(template[0], { edit: true }),
             customButtons: [{
                 text: t`Save and Update`,
-                classes: ['popup-button-ok'],
+                // SillyBunny: Save is the sole suggested response; keep this extra response neutral.
                 result: POPUP_RESULT.AFFIRMATIVE,
                 action: () => {
                     saveChanges = true;
@@ -1799,18 +2175,21 @@ export async function init() {
         }
         newName = DOMPurify.sanitize(String(newName));
         if (!newName) {
-            toastr.error('Name cannot be empty.');
+            toastr.error(t`Name cannot be empty.`);
             return;
         }
 
         if (profile.name !== newName && extension_settings.connectionManager.profiles.some(p => p.name === newName)) {
-            toastr.error('A profile with the same name already exists.');
+            toastr.error(t`A profile with the same name already exists.`);
             return;
         }
 
-        const newExcludeList = template.find('input[name="exclude"]:not(:checked)').map(function () {
-            return Object.entries(FANCY_NAMES).find(x => x[1] === String($(this).val()))?.[0];
+        // SillyBunny: exclude entries the popup did not render (other mode, legacy or unknown ids) are kept as they are.
+        const renderedIds = new Set(rows.map(r => r.id));
+        const uncheckedIds = template.find('input[name="exclude"]:not(:checked)').map(function () {
+            return String($(this).val());
         }).get();
+        const newExcludeList = [...profile.exclude.filter(e => !renderedIds.has(e)), ...uncheckedIds];
         const newFolderId = normalizeFolderId(template.find('#profile_folder_select').val());
 
         const oldProfile = structuredClone(profile);
@@ -1818,18 +2197,19 @@ export async function init() {
 
         if (newExcludeList.length !== profile.exclude.length || !newExcludeList.every(e => profile.exclude.includes(e))) {
             profile.exclude = newExcludeList;
-            for (const command of newExcludeList) {
-                delete profile[command];
+            for (const command of uncheckedIds) { // SillyBunny: only the ids unchecked here lose their value, never carried-over entries.
+                if (command === 'custom-connection') excludeCustomConnection(profile);
+                else delete profile[command];
             }
             if (saveChanges) {
                 await updateConnectionProfile(profile);
             } else {
-                toastr.info('Press "Update" to record them into the profile.', 'Included settings list updated');
+                toastr.info(t`Press "Update" to record them into the profile.`, 'Included settings list updated');
             }
         }
 
         if (profile.name !== newName) {
-            toastr.success('Connection profile renamed.');
+            toastr.success(t`Connection profile renamed.`);
             profile.name = newName;
         }
 
@@ -1839,6 +2219,37 @@ export async function init() {
         await renderDetailsContent(detailsContent);
     });
 
+    /**
+     * Opens the selected profile's summary as a modal.
+     *
+     * An in-place expansion under the picker would push every control below it down the page, so the
+     * panel would read as though the detail were one more setting and the list it belongs to would move
+     * off screen. A modal keeps the picker where it is and dims the rest while the summary is read,
+     * which is also how every other profile action (create, edit, rename, delete) presents itself.
+     */
+    async function showProfileDetails() {
+        const selectedProfile = extension_settings.connectionManager.selectedProfile;
+        const profile = extension_settings.connectionManager.profiles.find(p => p.id === selectedProfile);
+        const content = profile
+            ? await buildProfileDetailsContent(profile)
+            : `<div class="margin5">${DOMPurify.sanitize(t`No profile selected`)}</div>`;
+
+        // SillyBunny: read-only values use selectable property rows, keeping summary selectors/i18n.
+        const details = $(content);
+        if (profile) adaptProfileDetails(details[0]);
+        const popup = new Popup(details, POPUP_TYPE.TEXT, profile?.name ?? '', {
+            okButton: t`Close`,
+            cancelButton: false,
+            wide: true,
+            allowVerticalScrolling: true,
+            // SillyBunny: immediate-apply viewer has header Close and no OK response.
+            tier: 'dialog',
+            title: profile?.name ?? t`View connection profile details`,
+            onClose: () => releaseProfileDialog(popup.content),
+        });
+        await popup.show();
+    }
+
     /** @type {HTMLElement} */
     const viewDetails = document.getElementById('view_connection_profile');
     viewDetails.addEventListener('click', async () => {
@@ -1846,9 +2257,12 @@ export async function init() {
             return;
         }
 
-        viewDetails.classList.toggle('active');
-        detailsContent.classList.toggle('hidden');
-        await renderDetailsContent(detailsContent);
+        viewDetails.classList.add('active');
+        try {
+            await showProfileDetails();
+        } finally {
+            viewDetails.classList.remove('active');
+        }
     });
 
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
@@ -1878,6 +2292,15 @@ export async function init() {
                 typeList: [ARGUMENT_TYPE.NUMBER],
                 defaultValue: '2000',
             }),
+            // SillyBunny: scripted switches stay silent unless quiet=false.
+            SlashCommandNamedArgument.fromProps({
+                name: 'quiet',
+                description: t`Suppress toast message notifications.`,
+                isRequired: false,
+                defaultValue: 'true',
+                typeList: [ARGUMENT_TYPE.BOOLEAN],
+                enumList: commonEnumProviders.boolean('trueFalse')(),
+            }),
         ],
         callback: async (args, value) => {
             if (!value || typeof value !== 'string') {
@@ -1890,8 +2313,11 @@ export async function init() {
             }
 
             if (value === NONE) {
-                profiles.selectedIndex = 0;
-                profiles.dispatchEvent(new Event('change'));
+                // SillyBunny: A script that clears the selection must keep unsaved values for its return.
+                markScriptedProfileSwitch({ notify: false });
+                const selection = selectProfile('');
+                if (!isFalseBoolean(String(args?.await))) await selection;
+                else void selection.catch(selectionError);
                 return NONE;
             }
 
@@ -1902,13 +2328,12 @@ export async function init() {
             }
 
             const shouldAwait = !isFalseBoolean(String(args?.await));
-            const awaitPromise = new Promise((resolve) => eventSource.once(event_types.CONNECTION_PROFILE_LOADED, resolve));
-
-            profiles.selectedIndex = Array.from(profiles.options).findIndex(o => o.value === profile.id);
-            profiles.dispatchEvent(new Event('change'));
+            // SillyBunny: A script opts into the switch summary only with quiet=false.
+            markScriptedProfileSwitch({ notify: isFalseBoolean(String(args?.quiet)) });
+            const selection = selectProfile(profile.id);
 
             if (shouldAwait) {
-                await awaitPromise;
+                await selection;
 
                 // We should also await the connection to be established
                 const parsedTimeout = parseInt(args?.timeout?.toString());
@@ -1916,7 +2341,7 @@ export async function init() {
                 if (timeout > 0) {
                     await waitUntilCondition(() => online_status !== 'no_connection', timeout, 100, { rejectOnTimeout: false });
                 }
-            }
+            } else void selection.catch(selectionError);
 
             return profile.name;
         },
@@ -1942,7 +2367,7 @@ export async function init() {
         ],
         callback: async (_args, name) => {
             if (!name || typeof name !== 'string') {
-                toastr.warning('Please provide a name for the new connection profile.');
+                toastr.warning(t`Please provide a name for the new connection profile.`);
                 return '';
             }
             const profile = await createConnectionProfile(name);
@@ -1951,6 +2376,7 @@ export async function init() {
             }
             extension_settings.connectionManager.profiles.push(profile);
             extension_settings.connectionManager.selectedProfile = profile.id;
+            noteScriptedProfileCreated(profile.id); // SillyBunny: keep a script-created profile under any active scripted detour.
             await saveSettings();
             renderConnectionProfiles(profiles);
             await renderDetailsContent(detailsContent);
@@ -1967,7 +2393,7 @@ export async function init() {
             const selectedProfile = extension_settings.connectionManager.selectedProfile;
             const profile = extension_settings.connectionManager.profiles.find(p => p.id === selectedProfile);
             if (!profile) {
-                toastr.warning('No profile selected.');
+                toastr.warning(t`No profile selected.`);
                 return '';
             }
             const oldProfile = structuredClone(profile);

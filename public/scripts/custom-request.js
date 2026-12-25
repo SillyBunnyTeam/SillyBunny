@@ -3,10 +3,13 @@ import { extractJsonFromData, extractMessageFromData, getGenerateUrl, getRequest
 import { getTextGenServer, createTextGenGenerationData, setting_names, textgenerationwebui_settings } from './textgen-settings.js';
 import { extractReasoningFromData } from './reasoning.js';
 import { formatInstructModeChat, formatInstructModePrompt, getInstructStoppingSequences } from './instruct-mode.js';
-import { chat_completion_sources, getStreamingReply, tryParseStreamingError, createGenerationParameters, getNanoGptServiceTier, settingsToUpdate, oai_settings } from './openai.js';
+import { chat_completion_sources, getStreamingReply, tryParseStreamingError, createGenerationParameters, getNanoGptServiceTier, applyOpenAITokenLimit, settingsToUpdate, oai_settings } from './openai.js';
+import { settingsForCustomRequest } from './custom-providers.js';
 import EventSourceStream from './sse-stream.js';
 import { fetchResumable } from './resumable-generation.js';
 import { migrateNanoGptProviderSettings } from './openai-preset-utils.js';
+// SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
+import { createFailedResponseError } from './sillybunny-request-errors.js';
 
 const BOOLEAN_CHAT_COMPLETION_FIELDS = [
     'include_reasoning',
@@ -206,7 +209,8 @@ export class TextCompletionService {
             const text = await response.text();
             tryParseStreamingError(response, text, { quiet: true });
 
-            throw new Error(`Got response status ${response.status}`);
+            // SillyBunny: the thrown error carries the provider's message, not only the HTTP status.
+            throw createFailedResponseError({ status: response.status, body: text });
         }
 
         const eventStream = new EventSourceStream();
@@ -568,7 +572,8 @@ export class ChatCompletionService {
             const text = await response.text();
             tryParseStreamingError(response, text, { quiet: true });
 
-            throw new Error(`Got response status ${response.status}`);
+            // SillyBunny: the thrown error carries the provider's message, not only the HTTP status.
+            throw createFailedResponseError({ status: response.status, body: text });
         }
 
         const eventStream = new EventSourceStream();
@@ -607,29 +612,38 @@ export class ChatCompletionService {
      * @param {ChatCompletionPayload} requestData - payload data, overriding preset if given
      * @param {Object} options - Configuration options
      * @param {string?} [options.presetName] - Name of the preset to use for generation settings
+     * @param {import('./custom-providers.js').CustomConnectionSnapshot} [options.customConnection] - Complete isolated Custom tuple
      * @param {boolean} [extractData=true] - Whether to extract structured data from response
      * @param {AbortSignal?} [signal] - Abort signal
      * @returns {Promise<ExtractedData | (() => AsyncGenerator<StreamResponse>)>} If not streaming, returns extracted data; if streaming, returns a function that creates an AsyncGenerator
      * @throws {Error}
      */
     static async processRequest(requestData, options, extractData = true, signal = null) {
-        const { presetName } = options;
+        const { presetName, customConnection } = options;
         requestData = this.createRequestData(requestData);
+        let hasSettings = false;
 
         // Apply generation preset if specified
-        if (presetName) {
+        if (presetName || customConnection) {
             const presetManager = getPresetManager(this.TYPE);
             if (presetManager) {
-                const preset = presetManager.getCompletionPresetByName(presetName);
+                const preset = (presetName ? presetManager.getCompletionPresetByName(presetName) : {}) ?? (customConnection ? {} : undefined);
                 if (preset) {
                     // Convert preset to payload and merge with custom parameters
-                    requestData = await this.presetToGeneratePayload(preset, {}, requestData);
+                    requestData = await this.presetToGeneratePayload(preset, {}, requestData, customConnection);
+                    hasSettings = true;
                 } else {
                     console.warn(`Preset "${presetName}" not found, continuing with default settings`);
                 }
             } else {
+                if (customConnection) requestData = await this.presetToGeneratePayload({}, {}, requestData, customConnection);
                 console.warn('Preset manager not found, continuing with default settings');
             }
+        }
+
+        // Newer OpenAI models reject max_tokens. With a preset, this is already done.
+        if (!hasSettings) {
+            applyOpenAITokenLimit(requestData, oai_settings, requestData.max_completion_tokens ?? requestData.max_tokens);
         }
 
         return await this.sendRequest(requestData, extractData, signal);
@@ -642,8 +656,9 @@ export class ChatCompletionService {
      * @param {Object} overridePreset - Additional parameters to override preset values
      * @param {Object} overridePayload - Additional parameters to override payload values
      * @returns {Promise<any>} - Formatted payload for chat completion API
+     * @param {import('./custom-providers.js').CustomConnectionSnapshot} [customConnection] - Resolved Custom tuple applied before generation construction
      */
-    static async presetToGeneratePayload(preset, overridePreset = {}, overridePayload = {}) {
+    static async presetToGeneratePayload(preset, overridePreset = {}, overridePayload = {}, customConnection = undefined) {
         if (!preset || typeof preset !== 'object') {
             throw new Error('Invalid preset: must be an object');
         }
@@ -661,7 +676,7 @@ export class ChatCompletionService {
         preset.bias_preset_selected = preset.bias_presets !== undefined ? preset.bias_preset_selected : undefined;  // presets might have bias_preset_selected but not bias_presets, but settings need both or neither.
 
         // Convert from preset to ChatCompletionSettings
-        const settings = structuredClone(oai_settings);
+        let settings = structuredClone(oai_settings);
         // SillyBunny: a preset without a tier predates paid-tier opt-in.
         settings.nanogpt_service_tier = preset.nanogpt_service_tier ?? '';
         settings.openrouter_service_tier = preset.openrouter_service_tier ?? '';
@@ -680,18 +695,21 @@ export class ChatCompletionService {
             [chat_completion_sources.MINIMAX]: 'minimax_endpoint',
             [chat_completion_sources.LINKAPI]: 'linkapi_endpoint',
             [chat_completion_sources.POLLINATIONS]: 'pollinations_endpoint',
+            // SillyBunny: KoboldCpp's own Chat Completions API.
+            [chat_completion_sources.KOBOLDCPP]: 'koboldcpp_url',
         };
 
         if (overridePayload.chat_completion_source) {
             const urlField = sourceToUrlField[overridePayload.chat_completion_source];
             if (urlField && overridePayload[urlField]) {
                 // Only set the URL field for the actual API source
-            } else if (urlField) {
+            } else if (urlField && !(customConnection && urlField === 'custom_url')) {
                 overridePayload[urlField] = overridePayload[urlField] || settings[urlField] || oai_settings[urlField];
             }
         } else {
             // Fallback: apply URL fields for all sources (legacy behavior)
             ['custom_url', 'vertexai_region', 'zai_endpoint', 'siliconflow_endpoint', 'linkapi_endpoint', 'pollinations_endpoint'].forEach(field => {
+                if (customConnection && field === 'custom_url') return;
                 overridePayload[field] = overridePayload[field] || settings[field] || oai_settings[field];
             });
         }
@@ -749,6 +767,17 @@ export class ChatCompletionService {
         if (overridePayload.custom_include_headers !== undefined) {
             settings.custom_include_headers = overridePayload.custom_include_headers;
         }
+        // SillyBunny: KoboldCpp profiles keep the KoboldCpp Additional Parameters in the Custom endpoint fields.
+        if (overridePayload.koboldcpp_url !== undefined) {
+            settings.koboldcpp_url = overridePayload.koboldcpp_url;
+        }
+        if (settings.chat_completion_source === chat_completion_sources.KOBOLDCPP) {
+            for (const field of ['include_body', 'exclude_body', 'include_headers']) {
+                if (overridePayload[`custom_${field}`] !== undefined) {
+                    settings[`koboldcpp_${field}`] = overridePayload[`custom_${field}`];
+                }
+            }
+        }
         const connectionProfileRequestFields = Array.isArray(overridePayload.__connectionProfileRequestFields)
             ? overridePayload.__connectionProfileRequestFields
             : [];
@@ -796,6 +825,17 @@ export class ChatCompletionService {
             settings.custom_reasoning_disabled_value = overridePayload.custom_reasoning_disabled_value;
         }
 
+        if (customConnection) {
+            settings = settingsForCustomRequest(settings, customConnection, overridePayload);
+            // The snapshot is authoritative; do not overlay compatibility projections afterward.
+            for (const field of ['custom_url', 'custom_include_headers', 'custom_include_body', 'custom_exclude_body', 'custom_prompt_post_processing', 'custom_auth', 'secret_id']) delete overridePayload[field];
+            overridePayload.model = settings.custom_model;
+            overridePayload.chat_completion_source = 'custom';
+        } else if (overridePayload.chat_completion_source && overridePayload.chat_completion_source !== 'custom') {
+            delete settings.custom_provider_state;
+            settings.chat_completion_source = overridePayload.chat_completion_source;
+        }
+
         // Convert from settings to generation payload
         const data = await createGenerationParameters(settings, overridePayload.model, 'quiet', overridePayload.messages);
         const payload = data.generate_data;
@@ -825,7 +865,9 @@ export class ChatCompletionService {
         delete overridePayload.__connectionProfileRequestFields;
         delete overridePayload.modelOverride;
 
-        // apply overrides
-        return this.createRequestData({ ...payload, ...overridePayload });
+        const result = this.createRequestData({ ...payload, ...overridePayload });
+        // A caller can override the response budget using either key after preset conversion.
+        applyOpenAITokenLimit(result, settings, overridePayload.max_completion_tokens ?? overridePayload.max_tokens ?? settings.openai_max_tokens);
+        return result;
     }
 }

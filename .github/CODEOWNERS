@@ -24,6 +24,8 @@
 /docker/** @TheLonelyDevil9 @Geechan
 
 # Release artifacts and release automation
-/releases/** @TheLonelyDevil9 @Geechan
 /.github/workflows/release*.yml @TheLonelyDevil9 @Geechan
 /.github/workflows/release*.yaml @TheLonelyDevil9 @Geechan
+
+# Android app, its runtime pins and the APK release signing tooling
+/android/** @TheLonelyDevil9 @Geechan

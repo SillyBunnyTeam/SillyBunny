@@ -1,0 +1,63 @@
+#range_block_openai {
+    --sb-range-counter-width: 7rem;
+    --sb-range-counter-height: 34px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.sb-sampling-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.sb-sampling-docs-link .note-link-span {
+    inline-size: 24px;
+    block-size: 24px;
+    flex-basis: 24px;
+}
+
+.sb-sampling-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sb-sampling-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sb-sampling-section[hidden],
+.sb-sampling-empty[hidden] {
+    display: none !important;
+}
+
+.sb-backend-section-header {
+    align-self: stretch;
+    min-width: 0;
+}
+
+.sb-sampling-note {
+    margin: 0;
+    color: var(--sb-contrast-muted, var(--SmartThemeEmColor));
+}
+
+.sb-backend-section-header .sb-backend-section-value {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--sb-muted-fg);
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Mobile/touch: keep dense controls scroll-friendly during vertical drags. */
+@media (pointer: coarse) {
+    select[data-preset-manager-for] {
+        touch-action: pan-y;
+    }
+}

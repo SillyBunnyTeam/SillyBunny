@@ -46,9 +46,16 @@ import {
 } from './sampling-parameter-policy.js';
 import { oai_settings } from './openai.js';
 import { getCurrentDreamGenModelTokenizer, getCurrentOpenRouterModelTokenizer, loadAphroditeModels, loadDreamGenModels, loadFeatherlessModels, loadGenericModels, loadInfermaticAIModels, loadLlamaCppModels, loadMancerModels, loadOllamaModels, loadOpenRouterModels, loadTabbyModels, loadTogetherAIModels, loadVllmModels, setOpenRouterProviders, updateOpenRouterProvidersWarning } from './textgen-models.js';
+// SillyBunny: the KoboldCpp model switcher lives in its own module to keep this file close to upstream.
+import { refreshKoboldCppModels } from './sillybunny-koboldcpp-models.js';
 import { ENCODE_TOKENIZERS, TEXTGEN_TOKENIZERS, TOKENIZER_SUPPORTED_KEY, getTextTokens, getTokenizerBestMatch, tokenizers } from './tokenizers.js';
 import { AbortReason } from './util/AbortReason.js';
 import { getSortableDelay, onlyUnique, arraysEqual, isObject } from './utils.js';
+// SillyBunny: the Text Completion settings drawers share their frame with the Chat Completion drawers.
+import { createSettingsDrawer } from './sillybunny-settings-content.js';
+// SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
+import { createFailedResponseError, extractProviderMessage, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
+import { deferStatusCheck, waitForServerKey } from './sillybunny-connection-state.js'; // SillyBunny: status checks and requests wait until the server URL and its key are set.
 
 export const textgen_types = {
     OOBA: 'ooba',
@@ -81,22 +88,16 @@ function initSamplerOrderLock(sortableSelector) {
         button.classList.toggle('fa-lock', locked);
         button.classList.toggle('fa-lock-open', !locked);
         button.setAttribute('aria-pressed', String(locked));
-        button.setAttribute('aria-label', locked ? t`Sampler reordering locked` : t`Sampler reordering unlocked`);
-        button.title = locked ? t`Unlock sampler reordering` : t`Lock sampler reordering`;
+        // SillyBunny: capitalisation by DESIGN.md
+        button.setAttribute('aria-label', locked ? t`Sampler Reordering Locked` : t`Sampler Reordering Unlocked`);
+        button.title = locked ? t`Unlock Sampler Reordering` : t`Lock Sampler Reordering`;
         $sortable.sortable(locked ? 'disable' : 'enable');
         $sortable.toggleClass('is-sampler-order-locked', locked);
     };
 
     setLocked(true);
     button.addEventListener('click', () => setLocked(!button.classList.contains('is-locked')));
-    button.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') {
-            return;
-        }
-
-        event.preventDefault();
-        button.click();
-    });
+    // SillyBunny: keyboard.js clicks a `.menu_button` on Enter and Space, so a keydown handler here would click twice on Enter.
 }
 
 const {
@@ -714,6 +715,7 @@ export async function loadTextGenSettings(data, loadedSettings) {
         }
     });
 
+    // SillyBunny: upstream leaves the samplers in one flat list; this moves the live nodes into drawers.
     groupTextGenSettingsIntoDrawers();
 }
 
@@ -767,9 +769,11 @@ function sortAphroditeItemsByOrder(orderArray) {
 }
 
 export async function getStatusTextgen() {
+    if (deferStatusCheck()) return; // SillyBunny: no check starts between the server URL and the key of a connection profile.
     const url = '/api/backends/text-completions/status';
 
     const endpoint = getTextGenServer();
+    const { signal } = abortStatusCheck; // SillyBunny: tells a canceled check from the one that replaced it.
 
     if (!endpoint) {
         console.warn('No endpoint for status check');
@@ -797,6 +801,7 @@ export async function getStatusTextgen() {
         });
 
         const data = await response.json();
+        if (signal.aborted) return; // SillyBunny: the answer of a canceled check describes the old server.
 
         if (textgenerationwebui_settings.type === textgen_types.MANCER) {
             loadMancerModels(data?.data);
@@ -842,6 +847,11 @@ export async function getStatusTextgen() {
             setOnlineStatus('no_connection');
         }
 
+        // SillyBunny: refresh the KoboldCpp model switcher on every KoboldCpp status check, including reconnects to the same model.
+        if (textgenerationwebui_settings.type === textgen_types.KOBOLDCPP) {
+            void refreshKoboldCppModels();
+        }
+
         power_user.chat_template_hash = '';
 
         // Determine instruct mode preset
@@ -874,10 +884,11 @@ export async function getStatusTextgen() {
                 const data = await response.json();
                 if (data) {
                     const { chat_template, chat_template_hash } = data;
-                    power_user.chat_template_hash = chat_template_hash;
+                    // SillyBunny: guard missing chat_template so context_size_derived works on models without one instead of failing the status check.
+                    power_user.chat_template_hash = typeof chat_template_hash === 'string' ? chat_template_hash : '';
 
                     if (wantsContextSize && 'default_generation_settings' in data) {
-                        const backend_max_context = data.default_generation_settings.n_ctx;
+                        const backend_max_context = data.default_generation_settings?.n_ctx;
                         if (backend_max_context && typeof backend_max_context === 'number') {
                             const old_value = max_context;
                             if (max_context !== backend_max_context) {
@@ -889,16 +900,18 @@ export async function getStatusTextgen() {
                             }
                         }
                     }
-                    console.log(`We have chat template ${chat_template.split('\n')[0]}...`);
-                    const savedTemplate = power_user.model_templates_mappings[chat_template_hash];
-                    const derivedTemplate = await deriveTemplatesFromChatTemplate(chat_template, chat_template_hash);
-                    const { context, instruct } = savedTemplate ?? derivedTemplate;
+                    if (typeof chat_template === 'string' && (wantsContextDerivation || wantsInstructDerivation)) {
+                        console.log(`We have chat template ${chat_template.split('\n')[0]}...`);
+                        const savedTemplate = power_user.model_templates_mappings[chat_template_hash];
+                        const derivedTemplate = await deriveTemplatesFromChatTemplate(chat_template, chat_template_hash);
+                        const { context, instruct } = savedTemplate ?? derivedTemplate;
 
-                    if (wantsContextDerivation && context) {
-                        selectContextPreset(context, { isAuto: true });
-                    }
-                    if (wantsInstructDerivation && power_user.instruct.enabled && instruct) {
-                        selectInstructPreset(instruct, { isAuto: true });
+                        if (wantsContextDerivation && context) {
+                            selectContextPreset(context, { isAuto: true });
+                        }
+                        if (wantsInstructDerivation && power_user.instruct.enabled && instruct) {
+                            selectInstructPreset(instruct, { isAuto: true });
+                        }
                     }
                 }
             }
@@ -917,6 +930,7 @@ export async function getStatusTextgen() {
         setOnlineStatus('no_connection');
     }
 
+    if (signal.aborted) return; // SillyBunny: the check that replaced this one ends the loading state.
     return resultCheckStatus();
 }
 
@@ -1204,6 +1218,7 @@ export function initTextGenSettings() {
     });
 
     $('#api_button_textgenerationwebui').on('click', async function (e) {
+        if (deferStatusCheck()) return; // SillyBunny: a held Connect starts no loading state and saves no typed key.
         const keys = [
             { id: 'api_key_mancer', secret: SECRET_KEYS.MANCER },
             { id: 'api_key_vllm', secret: SECRET_KEYS.VLLM },
@@ -1270,6 +1285,13 @@ function showSamplerControls(apiType = null) {
 
 function showTypeSpecificControls(apiType) {
     $('[data-tg-type]').each(function () {
+        // SillyBunny: the shared Sampling tab shows every sampler for every backend type
+        // (sillybunny-tabs.js SB_SAMPLER_REGISTRY). Manual sampler selection still applies afterwards.
+        if (this.hasAttribute('data-sb-sampler-ungated')) {
+            $(this).show();
+            return;
+        }
+
         const mode = String($(this).attr('data-tg-type-mode') ?? '').toLowerCase().trim();
         const tgTypes = $(this).attr('data-tg-type').split(',').map(x => x.trim());
 
@@ -1411,8 +1433,11 @@ export async function generateTextGenWithStreaming(generate_data, signal) {
     });
 
     if (!response.ok) {
-        tryParseStreamingError(response, await response.text());
-        throw new Error(`Got response status ${response.status}`);
+        const errorBody = await response.text();
+        tryParseStreamingError(response, errorBody);
+        // SillyBunny: bodies that are not JSON (proxy pages, plain text) fail without any message upstream.
+        showRequestError({ title: 'Text Completion API', status: getFailureStatus(response), statusText: response.statusText, body: errorBody });
+        throw createFailedResponseError({ status: getFailureStatus(response), body: errorBody });
     }
 
     const eventStream = getEventSourceStream();
@@ -1421,7 +1446,7 @@ export async function generateTextGenWithStreaming(generate_data, signal) {
 
     return async function* streamData() {
         let text = '';
-        /** @type {import('./logprobs.js').TokenLogprobs | null} */
+        /** @type {import('./logprobs.js').TokenLogprobs | import('./logprobs.js').TokenLogprobs[] | null} */
         let logprobs = null;
         const swipes = [];
         const toolCalls = [];
@@ -1445,13 +1470,32 @@ export async function generateTextGenWithStreaming(generate_data, signal) {
             } else {
                 const newText = data?.choices?.[0]?.text || data?.content || '';
                 text += newText;
-                logprobs = parseTextgenLogprobs(newText, data.choices?.[0]?.logprobs || data?.completion_probabilities);
+                logprobs = parseTextgenStreamingLogprobs(newText, data);
                 state.reasoning += data?.choices?.[0]?.reasoning ?? data?.choices?.[0]?.thinking ?? '';
             }
 
             yield { text, swipes, logprobs, toolCalls, state };
         }
     };
+}
+
+/**
+ * Parses the logprobs of one streamed chunk. Most servers send one token per chunk,
+ * but KoboldCpp sends the logprobs of all tokens in one extra chunk without text.
+ * @param {string} text Text of the chunk
+ * @param {object} data Parsed chunk
+ * @returns {import('./logprobs.js').TokenLogprobs | import('./logprobs.js').TokenLogprobs[] | null} Converted logprobs
+ */
+function parseTextgenStreamingLogprobs(text, data) {
+    const logprobs = data?.choices?.[0]?.logprobs;
+
+    if (Array.isArray(logprobs?.tokens) && Array.isArray(logprobs?.top_logprobs) && (logprobs.tokens.length > 1 || !text)) {
+        return logprobs.tokens
+            .map((token, i) => parseTextgenLogprobs(token, { top_logprobs: [logprobs.top_logprobs[i]] }))
+            .filter(Boolean);
+    }
+
+    return parseTextgenLogprobs(text, logprobs || data?.completion_probabilities);
 }
 
 /**
@@ -1474,6 +1518,7 @@ export function parseTextgenLogprobs(token, logprobs) {
         case APHRODITE:
         case MANCER:
         case INFERMATICAI:
+        case GENERIC:
         case OOBA: {
             /** @type {Record<string, number>[]} */
             const topLogprobs = logprobs.top_logprobs;
@@ -1548,10 +1593,11 @@ function tryParseStreamingError(response, decoded) {
         // No JSON. Do nothing.
     }
 
-    const message = data?.error?.message || data?.error || data?.message || data?.detail;
+    // SillyBunny: the server wraps upstream failures as { error: true, response }, so the message can sit there.
+    const message = extractProviderMessage(data);
 
     if (message) {
-        toastr.error(message, 'Text Completion API');
+        showRequestError({ title: 'Text Completion API', status: getFailureStatus(response), body: data, message });
         throw new Error(message);
     }
 }
@@ -1718,8 +1764,8 @@ export function createTextGenGenerationData(settings, model, finalPrompt = null,
         'logprobs': power_user.request_token_probabilities ? getLogprobsNumber(settings.type) : undefined,
         'temperature': dynatemp ? (settings.min_temp + settings.max_temp) / 2 : settings.temp,
         'top_p': settings.top_p,
-        'typical_p': settings.typical_p,
-        'typical': settings.typical_p,
+        'typical_p': settings.type !== OLLAMA ? settings.typical_p : undefined,
+        'typical': settings.type !== OLLAMA ? settings.typical_p : undefined,
         'sampler_seed': settings.seed >= 0 ? settings.seed : undefined,
         'min_p': settings.min_p,
         'repetition_penalty': settings.rep_pen,
@@ -2042,55 +2088,7 @@ export function getTextSamplingParameterViewModel(parameterId) {
     };
 }
 
-/**
- * Creates a collapsible inline-drawer element for text gen settings grouping.
- * @param {string} id Drawer element ID
- * @param {string} title Drawer title
- * @param {string} description Short description
- * @returns {JQuery} The drawer element
- */
-function createTextGenSettingsDrawer(id, title, description) {
-    const $drawer = $('<div>', {
-        id,
-        class: 'inline-drawer wide100p flexFlowColumn sb-textgen-settings-drawer',
-    });
-    const $header = $('<div>', { class: 'inline-drawer-toggle inline-drawer-header' });
-    const $title = $('<b>').text(title);
-    const $label = $('<div>', { class: 'flex-container flexFlowColumn' })
-        .append($title);
-
-    if (id === 'sb-textgen-sampling') {
-        const $helpLink = $('<a>', {
-            class: 'notes-link sb-sampling-docs-link',
-            href: 'https://docs.sillytavern.app/usage/common-settings/',
-            target: '_blank',
-            title: 'Documentation on sampling parameters.',
-            'data-i18n': '[title]Documentation on sampling parameters',
-        }).append($('<span>', {
-            name: 'samplerHelpButton',
-            class: 'note-link-span fa-solid fa-circle-question',
-        }));
-
-        $helpLink.on('click', event => event.stopPropagation());
-        $label.empty().append($('<div>', { class: 'sb-sampling-title-row' }).append($title, $helpLink));
-    }
-
-    if (description) {
-        $label.append($('<small>', { class: 'sb-group-meta' }).text(description));
-    }
-
-    $header.append($label);
-    $header.append($('<div>', { class: 'fa-solid fa-circle-chevron-down inline-drawer-icon down' }));
-    $drawer.append($header);
-    $drawer.append($('<div>', { class: 'inline-drawer-content', style: 'display:none' }));
-
-    return $drawer;
-}
-
-/**
- * Groups Text Completion settings into collapsible drawers, mirroring
- * the Chat Completions UI pattern from groupOpenAISettingsIntoDrawers().
- */
+// SillyBunny: upstream keeps the Text Completion samplers in one flat list; the drawers group the live nodes.
 function groupTextGenSettingsIntoDrawers() {
     const $settingsBlock = $('#textgenerationwebui_api-settings');
 
@@ -2109,6 +2107,7 @@ function groupTextGenSettingsIntoDrawers() {
             id: 'sb-textgen-sampling',
             title: 'Sampling',
             description: 'Temperature, top-k, top-p, and probability controls',
+            samplingDocsLink: true,
             selectors: [
                 '[data-tg-samplers="temp"]',
                 '[data-tg-samplers="top_k"]',
@@ -2197,7 +2196,7 @@ function groupTextGenSettingsIntoDrawers() {
     const $drawerContainer = $('<div>', { class: 'sb-textgen-drawers' });
 
     groupConfigs.forEach(group => {
-        const $drawer = createTextGenSettingsDrawer(group.id, group.title, group.description);
+        const $drawer = createSettingsDrawer(group, { drawerClass: 'sb-textgen-settings-drawer' });
         const $content = $drawer.children('.inline-drawer-content');
 
         // Wrap matching sampler items in a flex grid inside the drawer
@@ -2252,6 +2251,7 @@ function groupTextGenSettingsIntoDrawers() {
 }
 
 export async function getTextGenGenerationData(finalPrompt, maxTokens, isImpersonate, isContinue, cfgValues, type, generationOptions = {}) {
+    await waitForServerKey(); // SillyBunny: the server adds the active key to a request, so the request waits for the end of a change of that key.
     const model = getTextGenModel(textgenerationwebui_settings);
     const params = createTextGenGenerationData(textgenerationwebui_settings, model, finalPrompt, maxTokens, isImpersonate, isContinue, cfgValues, type, generationOptions);
     await eventSource.emit(event_types.TEXT_COMPLETION_SETTINGS_READY, params);

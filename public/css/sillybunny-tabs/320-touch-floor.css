@@ -1,0 +1,47 @@
+/* Touch floor for controls whose base rules size them in literal pixels or in width-gated blocks.
+   Last in the file so these beat the equal-specificity rules above; ID-scoped selectors repeat the base selector. */
+@media (pointer: coarse) {
+    :root {
+        --sb-chatbar-button-size: max(var(--sb-control-min-height), calc(var(--sb-chatbar-button-size-base) * var(--sb-chatbar-scale-active)));
+    }
+
+    .sb-brand-title {
+        --sb-brand-title-height: 44px;
+    }
+
+    .sb-shell-tab {
+        min-height: max(44px, calc(44px * var(--sb-desktop-button-scale)));
+    }
+
+    .sb-settings-tab {
+        min-height: 48px;
+    }
+
+    :is(.sb-settings-search-toggle-btn, .sb-settings-close-button, .sb-settings-back-button, .sb-subpage-back, .sb-connections-help) {
+        width: 44px;
+        min-width: 44px;
+        max-width: none;
+        height: 44px;
+        min-height: 44px;
+        max-height: none;
+    }
+}
+@media (pointer: coarse) {
+
+    .sb-search-show-all,
+    .sb-theme-slider-value,
+    .sb-persona-option,
+    .sb-persona-picker-manage,
+    .sb-persona-picker-appendix-toggle,
+    #sb-settings-page .ds-row-suffix :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select),
+    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel :is(button:not(.ds-row), select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), .menu_button) {
+        min-height: 44px;
+    }
+
+    :root #sb-bottom-chat-bar {
+        --sb-bottom-chat-min-touch: var(--sb-control-min-height);
+        --sb-bottom-chat-mobile-button-size: var(--sb-control-min-height);
+        --sb-bottom-chat-mobile-select-height: var(--sb-control-min-height);
+        --sb-bottom-chat-mobile-persona-size: var(--sb-control-min-height);
+    }
+}

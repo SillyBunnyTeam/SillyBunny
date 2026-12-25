@@ -1,0 +1,94 @@
+{
+    "format": 1,
+    "kind": "motion-frames",
+    "recipe": "hero-duo-night-idle",
+    "frames": {
+        "reisen-half": {
+            "file": "hero-duo-night--reisen-half.png",
+            "layer": "reisen",
+            "eyes": "half"
+        },
+        "reisen-closed": {
+            "file": "hero-duo-night--reisen-closed.png",
+            "layer": "reisen",
+            "eyes": "closed"
+        }
+    },
+    "blink": {
+        "steps": [
+            {
+                "eyes": "half",
+                "ms": 70
+            },
+            {
+                "eyes": "closed",
+                "ms": 110
+            },
+            {
+                "eyes": "half",
+                "ms": 70
+            }
+        ],
+        "gapMs": {
+            "min": 3600,
+            "max": 5400
+        }
+    },
+    "breath": {
+        "scene": "hero-duo-night",
+        "grid": {
+            "cell": 1,
+            "width": 1302,
+            "height": 681
+        },
+        "rhythm": {
+            "cycleSeconds": 3.5,
+            "breathsPerCycle": 2
+        },
+        "poses": [
+            "c",
+            "b"
+        ],
+        "backdrop": "hero-duo-night--backdrop.png",
+        "layers": [
+            {
+                "id": "reisen",
+                "z": 3,
+                "left": 380,
+                "top": 2,
+                "width": 280,
+                "height": 664,
+                "waist": 365,
+                "images": {
+                    "c": {
+                        "base": "hero-duo-night--reisen--breath-c.png",
+                        "half": "hero-duo-night--reisen--breath-c-half.png",
+                        "closed": "hero-duo-night--reisen--breath-c-closed.png"
+                    },
+                    "b": {
+                        "base": "hero-duo-night--reisen--breath-b.png",
+                        "half": "hero-duo-night--reisen--breath-b-half.png",
+                        "closed": "hero-duo-night--reisen--breath-b-closed.png"
+                    }
+                }
+            },
+            {
+                "id": "tewi",
+                "z": 3,
+                "left": 668,
+                "top": 148,
+                "width": 229,
+                "height": 519,
+                "waist": 285,
+                "images": {
+                    "c": {
+                        "base": "hero-duo-night--tewi--breath-c.png"
+                    },
+                    "b": {
+                        "base": "hero-duo-night--tewi--breath-b.png"
+                    }
+                }
+            }
+        ]
+    }
+}

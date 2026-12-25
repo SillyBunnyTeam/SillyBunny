@@ -12,7 +12,7 @@ export function isNativeTermuxEnvironment() {
         || (typeof process.env.HOME === 'string' && process.env.HOME.startsWith('/data/data/com.termux/files/home'));
 }
 
-export function getRuntimeName() {
+function getRuntimeName() {
     if (isBunRuntime()) {
         return 'Bun';
     }
@@ -24,7 +24,7 @@ export function getRuntimeName() {
     return 'JavaScript runtime';
 }
 
-export function getRuntimeVersion() {
+function getRuntimeVersion() {
     return process.versions?.bun ?? process.version ?? 'unknown';
 }
 

@@ -1,0 +1,60 @@
+{
+    "format": 1,
+    "file": "disappointment.png",
+    "sha256": "af0b4831634f4cd0c3d5d232db77f60be5ab79ee39d256fad763bbd9260355a2",
+    "characters": [
+        "tewi"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-28",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-27"
+        }
+    ],
+    "references": "unknown",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "frame-composite",
+        "import",
+        "compose-expression",
+        "whole-step-frame"
+    ],
+    "handEdits": false,
+    "record": "sha256:866ac0037729cb9d40807ea316bfc1e35fe2ea374df393f4ba59309a98390274",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

@@ -2,7 +2,10 @@ import { getRequestHeaders } from '../script.js';
 import { POPUP_RESULT, POPUP_TYPE, callGenericPopup } from './popup.js';
 import { canViewSecrets } from './secrets.js';
 import { renderTemplateAsync } from './templates.js';
-import { ensureImageFormatSupported, getBase64Async, humanFileSize } from './utils.js';
+import { ensureImageFormatSupported, escapeHtml, getBase64Async, humanFileSize } from './utils.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
+import { t } from './i18n.js';
 
 /**
  * @type {import('../../src/users.js').UserViewModel} Logged in user
@@ -29,6 +32,17 @@ export async function setUserControls(isEnabled) {
 
     $('#logout_button').show();
     await getCurrentUser();
+}
+
+/**
+ * SillyBunny: the settings split detaches #account_controls before the settings load, so the
+ * document-wide lookups miss its buttons. The Data & Security tab calls this with its container.
+ * @param {ParentNode} root Subtree that holds the account controls
+ */
+export function syncUserControls(root = document) {
+    const $root = $(root);
+    $root.find('#logout_button').toggle(accountsEnabled);
+    $root.find('#admin_button').toggle(accountsEnabled && isAdmin());
 }
 
 /**
@@ -253,8 +267,10 @@ async function createUser(form, callback) {
  * @returns {Promise<void>}
  */
 async function backupUserData(handle, callback) {
+    // SillyBunny: every failure shows one toast, whatever the server answered or whenever the download broke off.
+    let reported = false;
     try {
-        toastr.info('Please wait for the download to start.', 'Backup Requested');
+        toastr.info(t`Please wait for the download to start.`, 'Backup Requested');
         const response = await fetch('/api/users/backup', {
             method: 'POST',
             headers: getRequestHeaders(),
@@ -262,14 +278,18 @@ async function backupUserData(handle, callback) {
         });
 
         if (!response.ok) {
-            const data = await response.json();
-            toastr.error(data.error || 'Unknown error', 'Failed to backup user data');
+            // SillyBunny: a body that is not JSON does not throw here, and the server's message, when there is one, is the one toast.
+            const data = await response.json().catch(() => ({}));
+            if (data.error) {
+                toastr.error(data.error, 'Failed to backup user data');
+                reported = true;
+            }
             throw new Error('Failed to backup user data');
         }
 
         const includesSecrets = await canViewSecrets();
         if (includesSecrets === false) {
-            toastr.warning('The backup will not include secrets due to a server configuration.', 'Secrets Not Included');
+            toastr.warning(t`The backup will not include secrets due to a server configuration.`, 'Secrets Not Included');
         }
 
         const blob = await response.blob();
@@ -285,6 +305,10 @@ async function backupUserData(handle, callback) {
         callback();
     } catch (error) {
         console.error('Error backing up user data:', error);
+        // SillyBunny: a failure without a server message, a broken download included, shows the general message.
+        if (!reported) {
+            toastr.error('Backup export failed. Please try again.');
+        }
     }
 }
 
@@ -295,7 +319,14 @@ async function backupUserData(handle, callback) {
  */
 async function changePassword(handle, callback) {
     try {
-        const template = $(await renderTemplateAsync('changePassword'));
+        // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+        const [templateMarkup, adapter] = await Promise.all([
+            renderTemplateAsync('changePassword'),
+            importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+        ]);
+        if (!adapter) return;
+        const { accountFormOptions } = adapter;
+        const template = $(templateMarkup);
         template.find('.currentPasswordBlock').toggle(!isAdmin());
         let newPassword = '';
         let confirmPassword = '';
@@ -309,13 +340,14 @@ async function changePassword(handle, callback) {
         template.find('input[name="confirm"]').on('input', function () {
             confirmPassword = String($(this).val());
         });
-        const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', { okButton: 'Change', cancelButton: 'Cancel', wide: false, large: false });
+        // SillyBunny: entry rows adopt the password fields without changing their security attributes.
+        const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', { okButton: 'Change', cancelButton: 'Cancel', wide: false, large: false, ...accountFormOptions(template, { title: t`Change Password` }) });
         if (result === POPUP_RESULT.CANCELLED || result === POPUP_RESULT.NEGATIVE) {
             throw new Error('Change password cancelled');
         }
 
         if (newPassword !== confirmPassword) {
-            toastr.error('Passwords do not match', 'Failed to change password');
+            toastr.error(t`Passwords do not match`, 'Failed to change password');
             throw new Error('Passwords do not match');
         }
 
@@ -331,7 +363,7 @@ async function changePassword(handle, callback) {
             throw new Error('Failed to change password');
         }
 
-        toastr.success('Password changed successfully', 'Password Changed');
+        toastr.success(t`Password changed successfully`, 'Password Changed');
         callback();
     } catch (error) {
         console.error('Error changing password:', error);
@@ -346,14 +378,21 @@ async function changePassword(handle, callback) {
 async function deleteUser(handle, callback) {
     try {
         if (handle === currentUser.handle) {
-            toastr.error('Cannot delete yourself', 'Failed to delete user');
+            toastr.error(t`Cannot delete yourself`, 'Failed to delete user');
             throw new Error('Cannot delete yourself');
         }
 
         let purge = false;
         let confirmHandle = '';
 
-        const template = $(await renderTemplateAsync('deleteUser'));
+        // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+        const [templateMarkup, adapter] = await Promise.all([
+            renderTemplateAsync('deleteUser'),
+            importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+        ]);
+        if (!adapter) return;
+        const { accountFormOptions } = adapter;
+        const template = $(templateMarkup);
         template.find('#deleteUserName').text(handle);
         template.find('input[name="deleteUserData"]').on('input', function () {
             purge = $(this).is(':checked');
@@ -362,14 +401,22 @@ async function deleteUser(handle, callback) {
             confirmHandle = String($(this).val());
         });
 
-        const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', { okButton: 'Delete', cancelButton: 'Cancel', wide: false, large: false });
+        const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', {
+            okButton: 'Delete',
+            cancelButton: 'Cancel',
+            wide: false,
+            large: false,
+            // SillyBunny: keep Cancel focused; the frame adopts the existing wipe-data switch once.
+            defaultResult: POPUP_RESULT.NEGATIVE,
+            ...accountFormOptions(template, { destructive: true }),
+        });
 
         if (result !== POPUP_RESULT.AFFIRMATIVE) {
             throw new Error('Delete user cancelled');
         }
 
         if (handle !== confirmHandle) {
-            toastr.error('Handles do not match', 'Failed to delete user');
+            toastr.error(t`Handles do not match`, 'Failed to delete user');
             throw new Error('Handles do not match');
         }
 
@@ -385,7 +432,7 @@ async function deleteUser(handle, callback) {
             throw new Error('Failed to delete user');
         }
 
-        toastr.success('User deleted successfully', 'User Deleted');
+        toastr.success(t`User deleted successfully`, 'User Deleted');
         callback();
     } catch (error) {
         console.error('Error deleting user:', error);
@@ -400,11 +447,19 @@ async function deleteUser(handle, callback) {
 async function resetSettings(handle, callback) {
     try {
         let password = '';
-        const template = $(await renderTemplateAsync('resetSettings'));
+        // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+        const [templateMarkup, adapter] = await Promise.all([
+            renderTemplateAsync('resetSettings'),
+            importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+        ]);
+        if (!adapter) return;
+        const { accountFormOptions } = adapter;
+        const template = $(templateMarkup);
         template.find('input[name="password"]').on('input', function () {
             password = String($(this).val());
         });
-        const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', { okButton: 'Reset', cancelButton: 'Cancel', wide: false, large: false });
+        // SillyBunny: reset is destructive, never the Return default; password validation stays upstream.
+        const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', { okButton: 'Reset', cancelButton: 'Cancel', wide: false, large: false, defaultResult: POPUP_RESULT.NEGATIVE, ...accountFormOptions(template, { title: t`Reset Settings`, destructive: true }) });
 
         if (result !== POPUP_RESULT.AFFIRMATIVE) {
             throw new Error('Reset settings cancelled');
@@ -422,7 +477,7 @@ async function resetSettings(handle, callback) {
             throw new Error('Failed to reset settings');
         }
 
-        toastr.success('Settings reset successfully', 'Settings Reset');
+        toastr.success(t`Settings reset successfully`, 'Settings Reset');
         callback();
     } catch (error) {
         console.error('Error resetting settings:', error);
@@ -458,7 +513,7 @@ async function changeName(handle, name, callback) {
             throw new Error('Failed to change name');
         }
 
-        toastr.success('Name changed successfully', 'Name Changed');
+        toastr.success(t`Name changed successfully`, 'Name Changed');
         callback();
     } catch (error) {
         console.error('Error changing name:', error);
@@ -473,10 +528,19 @@ async function changeName(handle, name, callback) {
 async function restoreSnapshot(name, callback) {
     try {
         const confirm = await callGenericPopup(
-            `Are you sure you want to restore the settings from "${name}"?`,
+            `Are you sure you want to restore the settings from "${escapeHtml(name)}"?`,
             POPUP_TYPE.CONFIRM,
             '',
-            { okButton: 'Restore', cancelButton: 'Cancel', wide: false, large: false },
+            // SillyBunny: restoring a settings snapshot is destructive; Return must not confirm it.
+            {
+                okButton: 'Restore',
+                cancelButton: 'Cancel',
+                defaultResult: POPUP_RESULT.NEGATIVE,
+                wide: false,
+                large: false,
+                // SillyBunny: the destructive style is set before the first paint.
+                onOpening(popup) { popup.okButton.classList.add('is-destructive'); },
+            },
         );
 
         if (confirm !== POPUP_RESULT.AFFIRMATIVE) {
@@ -573,7 +637,7 @@ async function makeSnapshot(callback) {
             throw new Error('Failed to make snapshot');
         }
 
-        toastr.success('Snapshot created successfully', 'Snapshot Created');
+        toastr.success(t`Snapshot created successfully`, 'Snapshot Created');
         callback();
     } catch (error) {
         console.error('Error making snapshot:', error);
@@ -598,7 +662,10 @@ async function viewSettingsSnapshots() {
                 e.stopPropagation();
                 restoreSnapshot(snapshot.name, () => location.reload());
             });
-            snapshotBlock.find('.inline-drawer-toggle').on('click', async () => {
+            // SillyBunny: keep the expanded state available to assistive technology after the row moves.
+            snapshotBlock.on('inline-drawer-toggle', async () => {
+                const expandButton = snapshotBlock.find('.snapshotExpandButton');
+                expandButton.attr('aria-expanded', snapshotBlock.find('.inline-drawer-icon').hasClass('up') ? 'true' : 'false');
                 const contentBlock = snapshotBlock.find('.snapshotContent');
                 if (!contentBlock.val()) {
                     const content = await loadSnapshotContent(snapshot.name);
@@ -609,9 +676,17 @@ async function viewSettingsSnapshots() {
         }
     }
 
-    callGenericPopup(template, POPUP_TYPE.TEXT, '', { okButton: 'Close', wide: false, large: false, allowVerticalScrolling: true });
+    // SillyBunny: snapshots use the shared Window body and preserve the existing action/list nodes.
+    // SillyBunny: bind before framing moves the header action so the live handler is never lost.
     template.find('.makeSnapshotButton').on('click', () => makeSnapshot(renderSnapshots));
-    renderSnapshots();
+    // SillyBunny: load the list and adapter first so the Window opens at its final height.
+    const [, adapter] = await Promise.all([
+        renderSnapshots(),
+        importOrReport(import('./sillybunny-editor/adapters/window-content-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { snapshotsOptions } = adapter;
+    callGenericPopup(template, POPUP_TYPE.TEXT, '', { okButton: 'Close', wide: false, large: false, allowVerticalScrolling: true, ...snapshotsOptions(template) });
 }
 
 /**
@@ -634,7 +709,14 @@ async function resetEverything(callback) {
         let password = '';
         let code = '';
 
-        const template = $(await renderTemplateAsync('userReset'));
+        // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+        const [templateMarkup, adapter] = await Promise.all([
+            renderTemplateAsync('userReset'),
+            importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+        ]);
+        if (!adapter) return;
+        const { accountFormOptions } = adapter;
+        const template = $(templateMarkup);
         template.find('input[name="password"]').on('input', function () {
             password = String($(this).val());
         });
@@ -645,7 +727,8 @@ async function resetEverything(callback) {
             template,
             POPUP_TYPE.CONFIRM,
             '',
-            { okButton: 'Reset', cancelButton: 'Cancel', wide: false, large: false },
+            // SillyBunny: preserve the two-step reset flow, with native entries and Cancel as default.
+            { okButton: 'Reset', cancelButton: 'Cancel', wide: false, large: false, defaultResult: POPUP_RESULT.NEGATIVE, ...accountFormOptions(template, { title: t`Reset Everything`, destructive: true }) },
         );
 
         if (confirm !== POPUP_RESULT.AFFIRMATIVE) {
@@ -664,7 +747,7 @@ async function resetEverything(callback) {
             throw new Error('Failed to reset everything');
         }
 
-        toastr.success('Everything reset successfully', 'Reset Everything');
+        toastr.success(t`Everything reset successfully`, 'Reset Everything');
         callback();
     } catch (error) {
         console.error('Error resetting everything:', error);
@@ -673,15 +756,23 @@ async function resetEverything(callback) {
 
 async function openUserProfile() {
     await getCurrentUser();
-    const template = $(await renderTemplateAsync('userProfile'));
+    // SillyBunny: load the Window adapter alongside the profile template so startup skips dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('userProfile'),
+        importOrReport(import('./sillybunny-editor/adapters/window-content-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { accountProfileOptions } = adapter;
+    const template = $(templateMarkup);
+    // SillyBunny: bind the account role to its adopted property row.
+    template.find('.sb-account-properties .userRole').text(currentUser.admin ? 'Admin' : 'User');
     template.find('.userName').text(currentUser.name);
     template.find('.userHandle').text(currentUser.handle);
     template.find('.avatar img').attr('src', currentUser.avatar);
-    template.find('.userRole').text(currentUser.admin ? 'Admin' : 'User');
     template.find('.userCreated').text(new Date(currentUser.created).toLocaleString());
     template.find('.hasPassword').toggle(currentUser.password);
     template.find('.noPassword').toggle(!currentUser.password);
-    template.find('.userSettingsSnapshotsButton').on('click', () => viewSettingsSnapshots());
+    // SillyBunny: Settings Snapshots and Download Backup are rows in the Data & Security Export category, so this popup binds neither.
     template.find('.userChangeNameButton').on('click', async () => changeName(currentUser.handle, currentUser.name, async () => {
         await getCurrentUser();
         template.find('.userName').text(currentUser.name);
@@ -691,12 +782,6 @@ async function openUserProfile() {
         template.find('.hasPassword').toggle(currentUser.password);
         template.find('.noPassword').toggle(!currentUser.password);
     }));
-    template.find('.userBackupButton').on('click', function () {
-        $(this).addClass('disabled');
-        backupUserData(currentUser.handle, () => {
-            $(this).removeClass('disabled');
-        });
-    });
     template.find('.userResetSettingsButton').on('click', () => resetSettings(currentUser.handle, () => location.reload()));
     template.find('.userResetAllButton').on('click', () => resetEverything(() => location.reload()));
     template.find('.userAvatarChange').on('click', () => template.find('.avatarUpload').trigger('click'));
@@ -731,6 +816,8 @@ async function openUserProfile() {
         large: false,
         allowVerticalScrolling: true,
         allowHorizontalScrolling: false,
+        // SillyBunny: account profile uses the shared Window while keeping its source controls live.
+        ...accountProfileOptions(template),
     };
     callGenericPopup(template, POPUP_TYPE.TEXT, '', popupOptions);
 }
@@ -824,18 +911,32 @@ async function openAdminPanel() {
         }
     }
 
-    const template = $(await renderTemplateAsync('admin'));
+    // SillyBunny: load the Window adapter alongside the admin template so startup skips dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('admin'),
+        importOrReport(import('./sillybunny-editor/adapters/window-content-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { adminPanelOptions, loadAdminPanelStyles } = adapter;
+    const template = $(templateMarkup);
+    // SillyBunny: frame the source form before its nodes move into the Window.
+    const adminOptions = adminPanelOptions(template);
 
     template.find('.adminNav > button').on('click', function () {
+        if (this.classList.contains('newUserButton')) {
+            return;
+        }
         const target = String($(this).data('target-tab'));
         template.find('.navTab').each(function () {
             $(this).toggle(this.classList.contains(target));
         });
     });
 
+    // SillyBunny: keep the generated handle inside the active form after the form is adopted.
     template.find('.createUserDisplayName').on('input', async function () {
+        const form = $(this).closest('.userCreateForm');
         const slug = await slugify(String($(this).val()));
-        template.find('.createUserHandle').val(slug);
+        form.find('.createUserHandle').val(slug);
     });
 
     template.find('.userCreateForm').on('submit', function (event) {
@@ -845,13 +946,43 @@ async function openAdminPanel() {
 
         event.preventDefault();
         createUser(event.target, () => {
-            template.find('.manageUsersButton').trigger('click');
+            // SillyBunny: the page leaves through its Cancel (Back) button; an immediate-apply page would have a Back button.
+            event.target.closest('dialog.popup')?.querySelector('.sb-dialog__back, .popup-button-cancel')?.click();
             renderUsers();
         });
     });
 
-    callGenericPopup(template, POPUP_TYPE.TEXT, '', { okButton: 'Close', wide: false, large: false, allowVerticalScrolling: true, allowHorizontalScrolling: false });
-    renderUsers();
+    // SillyBunny: the new-user form is a pushed Window page with Cancel and Create in its header; Create submits the live form, whose existing submit handler validates and creates.
+    template.find('.newUserButton').on('click', function (event) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const form = adminOptions.newUserForm?.();
+        if (!form) return;
+        void callGenericPopup(form, POPUP_TYPE.CONFIRM, '', {
+            okButton: t`Create`,
+            cancelButton: t`Cancel`,
+            tier: 'window',
+            size: 'content',
+            title: t`New User`,
+            allowVerticalScrolling: true,
+            // A refused or failed creation keeps the page open, as the form's own button did.
+            onClosing: popup => {
+                if (popup.result !== POPUP_RESULT.AFFIRMATIVE) return true;
+                form.requestSubmit();
+                return false;
+            },
+            onClose: () => adminOptions.restoreNewUserForm?.(),
+        });
+    });
+
+    // SillyBunny: the admin view is a Window; its new-user inputs retain their source identities.
+    // SillyBunny: load the list first, so that the Window opens at its final height. A failed load still opens it.
+    // The rows are shared entity rows, so the Window also waits for their sheet, or the rows would change look when it arrives.
+    await Promise.all([
+        renderUsers().catch(error => console.error('Error rendering users:', error)),
+        loadAdminPanelStyles(),
+    ]);
+    callGenericPopup(template, POPUP_TYPE.TEXT, '', { okButton: 'Close', wide: false, large: false, allowVerticalScrolling: true, allowHorizontalScrolling: false, ...adminOptions });
 }
 
 /**
@@ -925,6 +1056,17 @@ jQuery(() => {
     });
     $('#account_button').on('click', () => {
         openUserProfile();
+    });
+    // SillyBunny: the Data & Security Export rows hold Download Backup and Settings Snapshots instead of the Account popup.
+    $('#user_backup_button').on('click', async function () {
+        // backupUserData() calls back only on success, and this row stays on screen, so the button
+        // is enabled again after a failure too.
+        $(this).prop('disabled', true);
+        await backupUserData(getCurrentUserHandle(), () => {});
+        $(this).prop('disabled', false);
+    });
+    $('#settings_snapshots_button').on('click', () => {
+        viewSettingsSnapshots();
     });
     setInterval(async () => {
         if (currentUser) {

@@ -6,11 +6,6 @@ const KEYS_PATTERN = /^\s*(?:\*\*Keys:\*\*|\*\*Keys\*\*:|Keys:)\s*(.*?)\s*$/i;
 let writeChain = Promise.resolve();
 const booksNeedingSaveRetry = new Set();
 
-export function isLorebookAgent(agent) {
-    return Array.isArray(agent?.tags)
-        && agent.tags.some(tag => String(tag ?? '').trim().toLowerCase() === 'lorebook');
-}
-
 export function parseLorebookEntries(value) {
     const text = String(value ?? '').replaceAll(/\r\n?/g, '\n').trim();
     if (!text || text.toLowerCase() === EMPTY_RESULT) {
@@ -132,9 +127,12 @@ async function offerFallbackLorebookAttachment(context, bookName, attachToChat) 
         return;
     }
 
+    // SillyBunny: auxiliary lorebook confirmation names the add action.
     const confirmed = await context.callGenericPopup(
         'Add Lorebook Scout as an Auxiliary Lorebook to the current chat automatically?',
         context.POPUP_TYPE.CONFIRM,
+        '',
+        { okButton: 'Add' },
     );
     if (confirmed !== (context.POPUP_RESULT?.AFFIRMATIVE ?? 1)) {
         return;

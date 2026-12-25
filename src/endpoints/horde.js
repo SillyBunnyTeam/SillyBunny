@@ -1,8 +1,11 @@
 import fetch from 'node-fetch';
 import express from 'express';
-import { AIHorde, ModelGenerationInputStableSamplers, ModelInterrogationFormTypes, HordeAsyncRequestStates } from '@zeldafan0225/ai_horde';
 import { abortOnRequestClose, getVersion, delay, Cache } from '../util.js';
 import { readSecret, SECRET_KEYS } from './secrets.js';
+// SillyBunny: validate Horde task IDs as safe path segments before interpolating into API URLs.
+import { isSafePathSegment } from '../provider-url-validation.js';
+
+const HORDE_TASK_ID_PATTERN = /^[a-zA-Z0-9-]+$/;
 
 const ANONYMOUS_KEY = '0000000000';
 const HORDE_TEXT_MODEL_METADATA_URL = 'https://raw.githubusercontent.com/db0/AI-Horde-text-model-reference/main/db.json';
@@ -10,19 +13,29 @@ const cache = new Cache(60 * 1000);
 export const router = express.Router();
 
 /**
+ * Imports the AI Horde client library.
+ * SillyBunny: only the image and caption routes need it, so the text routes never load it.
+ * @returns {Promise<typeof import('@zeldafan0225/ai_horde')>} AI Horde library
+ */
+function loadHordeLibrary() {
+    return import('@zeldafan0225/ai_horde');
+}
+
+/**
  * Returns the AIHorde client agent.
  * @returns {Promise<string>} AIHorde client agent
  */
 async function getClientAgent() {
     const version = await getVersion();
-    return version?.agent || 'SillyBunny:1.8.5';
+    return version?.agent || 'SillyBunny:2.0.0';
 }
 
 /**
  * Returns the AIHorde client.
- * @returns {Promise<AIHorde>} AIHorde client
+ * @returns {Promise<import('@zeldafan0225/ai_horde').AIHorde>} AIHorde client
  */
 async function getHordeClient() {
+    const { AIHorde } = await loadHordeLibrary();
     return new AIHorde({
         client_agent: await getClientAgent(),
     });
@@ -144,6 +157,10 @@ router.post('/status', async (_, response) => {
 router.post('/cancel-task', async (request, response) => {
     try {
         const taskId = request.body.taskId;
+        // SillyBunny: reject invalid taskId values so crafted input cannot traverse the Horde API path.
+        if (!isSafePathSegment(taskId, HORDE_TASK_ID_PATTERN)) {
+            return response.sendStatus(400);
+        }
         const agent = await getClientAgent();
         const fetchResult = await fetch(`https://aihorde.net/api/v2/generate/text/status/${taskId}`, {
             method: 'DELETE',
@@ -153,7 +170,7 @@ router.post('/cancel-task', async (request, response) => {
         });
 
         const data = await fetchResult.json();
-        console.info(`Cancelled Horde task ${taskId}`);
+        console.info('Cancelled Horde task %s', taskId);
         return response.send(data);
     } catch (error) {
         console.error(error);
@@ -164,6 +181,10 @@ router.post('/cancel-task', async (request, response) => {
 router.post('/task-status', async (request, response) => {
     try {
         const taskId = request.body.taskId;
+        // SillyBunny: reject invalid taskId values so crafted input cannot traverse the Horde API path.
+        if (!isSafePathSegment(taskId, HORDE_TASK_ID_PATTERN)) {
+            return response.sendStatus(400);
+        }
         const agent = await getClientAgent();
         const fetchResult = await fetch(`https://aihorde.net/api/v2/generate/text/status/${taskId}`, {
             headers: {
@@ -172,7 +193,8 @@ router.post('/task-status', async (request, response) => {
         });
 
         const data = await fetchResult.json();
-        console.info(`Horde task ${taskId} status:`, data);
+        // SillyBunny: pass taskId as a format argument so untrusted text is never parsed as a format string.
+        console.info('Horde task %s status:', taskId, data);
         return response.send(data);
     } catch (error) {
         console.error(error);
@@ -213,6 +235,7 @@ router.post('/generate-text', async (request, response) => {
 
 router.post('/sd-samplers', async (_, response) => {
     try {
+        const { ModelGenerationInputStableSamplers } = await loadHordeLibrary();
         const samplers = Object.values(ModelGenerationInputStableSamplers);
         response.send(samplers);
     } catch (error) {
@@ -235,6 +258,7 @@ router.post('/sd-models', async (_, response) => {
 router.post('/caption-image', async (request, response) => {
     try {
         const api_key_horde = readSecret(request.user.directories, SECRET_KEYS.HORDE) || ANONYMOUS_KEY;
+        const { ModelInterrogationFormTypes, HordeAsyncRequestStates } = await loadHordeLibrary();
         const ai_horde = await getHordeClient();
         const result = await ai_horde.postAsyncInterrogate({
             source_image: request.body.image,
@@ -357,7 +381,8 @@ router.post('/generate-image', async (request, response) => {
                     n: 1,
                 },
                 r2: false,
-                nsfw: request.body.nfsw,
+                // SillyBunny: the client sends `nsfw`; upstream reads the misspelled `nfsw`, so the flag never reached Horde.
+                nsfw: request.body.nsfw,
                 models: [request.body.model],
             },
             { token: api_key_horde });

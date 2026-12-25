@@ -9,14 +9,106 @@ import { default as writeFileAtomic } from 'write-file-atomic';
 import { color, getConfigValue, tryParse, tryWriteFileSync } from '../util.js';
 import { getFileNameValidationFunction } from '../middleware/validateFileName.js';
 import { clearChatRecoveryState, createGroupChatTarget, markChatDeleted, runChatRecoveryBestEffort } from '../chat-recovery.js';
-import { createEntityDateAdded, ensureEntityDateAdded, reconcileEntityDateAdded, removeEntityDateAdded } from '../entity-date-added.js';
+// SillyBunny: serialize group date-added sidecar writes through non-blocking async locks so concurrent routes do not stall the event loop.
+import { createEntityDateAddedAsync, ensureEntityDateAddedAsync, reconcileEntityDateAddedAsync, removeEntityDateAddedAsync } from '../entity-date-added.js';
+// SillyBunny: validate cached group JSON against settled file stamps so same-tick rewrites miss the cache.
+import { isFileStampCurrent, statFileStamp } from '../file-stamp.js';
+import { getGroupChatPath } from './chats.js';
 
 export const router = express.Router();
 const isChatBackupEnabled = !!getConfigValue('backups.chat.enabled', true, 'boolean');
 const maxTotalChatBackups = Number(getConfigValue('backups.chat.maxTotalBackups', 25, 'number'));
 const getEntityDateAddedRoot = directories => directories.root || path.dirname(directories.groups);
-const getGroupDateAddedFallback = stat => [stat.birthtimeMs, stat.ctimeMs, stat.mtimeMs]
+// SillyBunny: store a per-user signature of groups/*.json outside groups/ so unchanged boots skip reparsing group files while newly copied legacy groups still trigger migration.
+const GROUPS_METADATA_MARKER_DIR = '_groups_metadata';
+export const GROUPS_MIGRATED_MARKER_FILE = '.migrated-v1';
+// SillyBunny: bump when migrateGroupChatsMetadataFormat gains or changes a step. The marker covers only the file list, so without a new version unchanged groups would never run the new step.
+export const GROUPS_MIGRATION_VERSION = 1;
+
+/**
+ * Returns the marker file path indicating legacy group chat metadata migration has completed for a user.
+ * Stored under the user metadata root rather than `groups/` so directory listings of `groups/` stay clean.
+ * @param {import('../users.js').UserDirectoryList} userDirs
+ * @returns {string}
+ */
+export function getGroupsMigrationMarkerPath(userDirs) {
+    return path.join(getEntityDateAddedRoot(userDirs), GROUPS_METADATA_MARKER_DIR, GROUPS_MIGRATED_MARKER_FILE);
+}
+
+function readGroupsMigrationMarker(markerPath) {
+    try {
+        if (!fs.existsSync(markerPath)) {
+            return null;
+        }
+        return fs.readFileSync(markerPath, 'utf8').trim();
+    } catch {
+        return null;
+    }
+}
+
+async function readGroupsDirectoryState(groupsDir) {
+    const groupFiles = await fsPromises.readdir(groupsDir, { withFileTypes: true });
+    const jsonNames = groupFiles
+        .filter(entry => entry.isFile() && path.extname(entry.name) === '.json')
+        .map(entry => entry.name)
+        .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+    const parts = [];
+    for (const name of jsonNames) {
+        try {
+            const stat = fs.statSync(path.join(groupsDir, name));
+            parts.push(`${name}:${stat.size}:${Math.trunc(stat.mtimeMs)}`);
+        } catch {
+            parts.push(`${name}:missing`);
+        }
+    }
+    return {
+        groupFiles,
+        signature: `v${GROUPS_MIGRATION_VERSION}:${parts.join('|')}`,
+    };
+}
+const getGroupDateAddedFallback = stat => [Number(stat.birthtimeMs), Number(stat.ctimeMs), Number(stat.mtimeMs)]
     .find(timestamp => Number.isFinite(timestamp) && timestamp > 0) ?? Date.now();
+
+// SillyBunny: bounded file-stamp LRU cache for parsed group JSON files, invalidated on create/edit/delete/migration.
+const MAX_GROUP_JSON_CACHE_ENTRIES = 512;
+/** @type {Map<string, { stamp: import('../file-stamp.js').FileStamp, data: any }>} */
+const groupJsonCache = new Map();
+
+function readCachedGroupJson(filePath, stamp) {
+    const cacheKey = path.resolve(filePath);
+    const cached = groupJsonCache.get(cacheKey);
+    if (cached && isFileStampCurrent(cached.stamp, stamp)) {
+        groupJsonCache.delete(cacheKey);
+        groupJsonCache.set(cacheKey, cached);
+        return structuredClone(cached.data);
+    }
+
+    const fileContents = fs.readFileSync(filePath, 'utf8');
+    const parsed = JSON.parse(fileContents);
+    if (groupJsonCache.has(cacheKey)) {
+        groupJsonCache.delete(cacheKey);
+    } else if (groupJsonCache.size >= MAX_GROUP_JSON_CACHE_ENTRIES) {
+        const oldestKey = groupJsonCache.keys().next().value;
+        groupJsonCache.delete(oldestKey);
+    }
+    groupJsonCache.set(cacheKey, {
+        stamp,
+        data: structuredClone(parsed),
+    });
+    return parsed;
+}
+
+function invalidateGroupJsonCache(filePath) {
+    groupJsonCache.delete(path.resolve(filePath));
+}
+
+export function clearGroupsCache() {
+    groupJsonCache.clear();
+}
+
+export function getGroupsCacheStats() {
+    return { size: groupJsonCache.size, maxEntries: MAX_GROUP_JSON_CACHE_ENTRIES };
+}
 
 /**
  * Warns if group data contains deprecated metadata keys and removes them.
@@ -34,6 +126,17 @@ function warnOnGroupMetadata(groupData) {
     });
 }
 
+// SillyBunny: other routes join stored chat IDs into paths, so a group may store only IDs that name a file inside the group chats folder.
+/**
+ * Checks the chat list in the body of a group create or edit request.
+ * @param {import('express').Request} request Request whose body holds the group data
+ * @returns {boolean} False when the body has a chat list with an ID that names no file inside the group chats folder
+ */
+function hasValidChatIds(request) {
+    const { chats } = request.body;
+    return !Array.isArray(chats) || chats.every(chatId => getGroupChatPath(request.user.directories.groupChats, chatId) !== null);
+}
+
 /**
  * Migrates group metadata to include chat metadata for each group chat instead of the group itself.
  * @param {import('../users.js').UserDirectoryList[]} userDirectories Listing of all users' directories
@@ -41,12 +144,19 @@ function warnOnGroupMetadata(groupData) {
 export async function migrateGroupChatsMetadataFormat(userDirectories) {
     for (const userDirs of userDirectories) {
         try {
+            // SillyBunny: skip re-parsing every group and chat file once this exact groups/*.json snapshot has migrated cleanly.
+            const markerPath = getGroupsMigrationMarkerPath(userDirs);
+            const beforeState = await readGroupsDirectoryState(userDirs.groups);
+            if (readGroupsMigrationMarker(markerPath) === beforeState.signature) {
+                continue;
+            }
             let anyDataMigrated = false;
+            let migrationClean = true;
             const backupPath = path.join(userDirs.backups, '_group_metadata_update');
-            const groupFiles = await fsPromises.readdir(userDirs.groups, { withFileTypes: true });
+            const { groupFiles } = beforeState;
             const groupChatFiles = await fsPromises.readdir(userDirs.groupChats, { withFileTypes: true });
-            // Capture addition dates before metadata migration rewrites group files.
-            reconcileEntityDateAdded(
+            // SillyBunny: capture addition dates asynchronously before metadata migration rewrites group files.
+            await reconcileEntityDateAddedAsync(
                 getEntityDateAddedRoot(userDirs),
                 'groups',
                 groupFiles
@@ -86,6 +196,8 @@ export async function migrateGroupChatsMetadataFormat(userDirectories) {
                         [groupData.chat_id]: (groupData.chat_metadata || {}),
                     };
                     if (!Array.isArray(groupData.chats)) {
+                        // SillyBunny: a skipped group still has its legacy keys, so the marker must not claim this snapshot is migrated.
+                        migrationClean = false;
                         console.warn(color.yellow(`Group ${groupFile.name} has no chats array, skipping migration.`));
                         continue;
                     }
@@ -114,15 +226,19 @@ export async function migrateGroupChatsMetadataFormat(userDirectories) {
                             console.log(`Updated group chat data format for ${chatId}`);
                             anyDataMigrated = true;
                         } catch (chatError) {
+                            migrationClean = false;
                             console.error(color.red(`Could not update existing chat data for ${chatId}`), chatError);
                         }
                     }
                     delete groupData.chat_metadata;
                     delete groupData.past_metadata;
                     await writeFileAtomic(groupFilePath, JSON.stringify(groupData, null, 4), 'utf8');
+                    // SillyBunny: invalidate cached group JSON after metadata migration writes the file.
+                    invalidateGroupJsonCache(groupFilePath);
                     console.log(`Migrated group chats metadata for group: ${groupData.id}`);
                     anyDataMigrated = true;
                 } catch (groupError) {
+                    migrationClean = false;
                     console.error(color.red(`Could not process group file ${groupFile.name}`), groupError);
                 }
             }
@@ -130,187 +246,245 @@ export async function migrateGroupChatsMetadataFormat(userDirectories) {
                 console.log(color.green(`Completed migration of group chats metadata for user at ${userDirs.root}`));
                 console.log(color.cyan(`Backups of modified files are located at ${backupPath}`));
             }
+            // SillyBunny: persist the post-migration groups/*.json signature only when every group migrated cleanly.
+            if (migrationClean) {
+                const persistedSignature = anyDataMigrated
+                    ? (await readGroupsDirectoryState(userDirs.groups)).signature
+                    : beforeState.signature;
+                await fsPromises.mkdir(path.dirname(markerPath), { recursive: true });
+                await writeFileAtomic(markerPath, `${persistedSignature}\n`, 'utf8');
+            }
         } catch (directoryError) {
             console.error(color.red(`Error migrating group chats metadata for user at ${userDirs.root}`), directoryError);
         }
     }
 }
 
-router.post('/all', (request, response) => {
-    const groups = [];
+// SillyBunny: async handler with outer try/catch so awaited date-added reconciliation cannot reject unhandled in Express 4.
+router.post('/all', async (request, response) => {
+    try {
+        const groups = [];
 
-    if (!fs.existsSync(request.user.directories.groups)) {
-        fs.mkdirSync(request.user.directories.groups);
-    }
-
-    const files = fs.readdirSync(request.user.directories.groups).filter(x => path.extname(x) === '.json');
-    const chats = fs.readdirSync(request.user.directories.groupChats).filter(x => path.extname(x) === '.jsonl');
-    const chatFileSet = new Set(chats);
-    const groupStats = new Map();
-    const dateAddedEntries = files.map(file => {
-        try {
-            const fileStat = fs.statSync(path.join(request.user.directories.groups, file));
-            groupStats.set(file, fileStat);
-            return { id: file, fallback: getGroupDateAddedFallback(fileStat) };
-        } catch {
-            return null;
+        if (!fs.existsSync(request.user.directories.groups)) {
+            fs.mkdirSync(request.user.directories.groups);
         }
-    }).filter(Boolean);
-    const dateAddedByFile = reconcileEntityDateAdded(
-        getEntityDateAddedRoot(request.user.directories),
-        'groups',
-        dateAddedEntries,
-    );
 
-    files.forEach(function (file) {
-        try {
-            const filePath = path.join(request.user.directories.groups, file);
-            const fileContents = fs.readFileSync(filePath, 'utf8');
-            const group = JSON.parse(fileContents);
-            const groupStat = groupStats.get(file) ?? fs.statSync(filePath);
-            group.date_added = dateAddedByFile.get(file);
-            group.create_date = new Date(groupStat.birthtimeMs).toISOString();
-
-            let chat_size = 0;
-            let date_last_chat = 0;
-            let latestChatId = null;
-
-            if (Array.isArray(group.chats)) {
-                /** @type {string[]} */
-                const normalizedChats = [];
-                const seenChats = new Set();
-
-                for (const rawChatId of group.chats) {
-                    const chatId = String(rawChatId);
-                    const chatFileName = sanitize(`${chatId}.jsonl`);
-
-                    if (seenChats.has(chatId) || !chatFileSet.has(chatFileName)) {
-                        continue;
-                    }
-
-                    seenChats.add(chatId);
-                    normalizedChats.push(chatId);
-
-                    const chatStat = fs.statSync(path.join(request.user.directories.groupChats, chatFileName));
-                    chat_size += chatStat.size;
-
-                    if (chatStat.mtimeMs >= date_last_chat) {
-                        date_last_chat = chatStat.mtimeMs;
-                        latestChatId = chatId;
-                    }
-                }
-
-                // If at least one real group chat still exists, prefer the on-disk truth over
-                // stale chat IDs that were saved without a corresponding JSONL.
-                if (normalizedChats.length > 0) {
-                    group.chats = normalizedChats;
-
-                    if (!normalizedChats.includes(String(group.chat_id ?? ''))) {
-                        group.chat_id = latestChatId ?? normalizedChats[normalizedChats.length - 1];
-                    }
-                }
+        const files = fs.readdirSync(request.user.directories.groups).filter(x => path.extname(x) === '.json');
+        const chats = fs.readdirSync(request.user.directories.groupChats).filter(x => path.extname(x) === '.jsonl');
+        const chatFileSet = new Set(chats);
+        // SillyBunny: capture file stamps once per group file so both date-added fallback and JSON cache validation share one stat.
+        /** @type {Map<string, { stats: import('node:fs').BigIntStats, stamp: import('../file-stamp.js').FileStamp }>} */
+        const groupStats = new Map();
+        const dateAddedEntries = files.map(file => {
+            try {
+                const stamped = statFileStamp(path.join(request.user.directories.groups, file));
+                groupStats.set(file, stamped);
+                return { id: file, fallback: getGroupDateAddedFallback(stamped.stats) };
+            } catch {
+                return null;
             }
+        }).filter(Boolean);
+        // SillyBunny: reconcile group date-added metadata with the non-blocking async lock so concurrent requests queue without Atomics.wait.
+        const dateAddedByFile = await reconcileEntityDateAddedAsync(
+            getEntityDateAddedRoot(request.user.directories),
+            'groups',
+            dateAddedEntries,
+        );
 
-            group.date_last_chat = date_last_chat;
-            group.chat_size = chat_size;
-            groups.push(group);
-        } catch (error) {
-            console.error(error);
-        }
-    });
+        files.forEach(function (file) {
+            try {
+                const filePath = path.join(request.user.directories.groups, file);
+                const stamped = groupStats.get(file) ?? statFileStamp(filePath);
+                // SillyBunny: reuse cached parsed group JSON when its settled file stamp is unchanged.
+                const group = readCachedGroupJson(filePath, stamped.stamp);
+                group.date_added = dateAddedByFile.get(file);
+                group.create_date = new Date(Number(stamped.stats.birthtimeMs)).toISOString();
 
-    return response.send(groups);
+                let chat_size = 0;
+                let date_last_chat = 0;
+                let latestChatId = null;
+
+                if (Array.isArray(group.chats)) {
+                    /** @type {string[]} */
+                    const normalizedChats = [];
+                    const seenChats = new Set();
+
+                    for (const rawChatId of group.chats) {
+                        const chatId = String(rawChatId);
+                        const chatFileName = sanitize(`${chatId}.jsonl`);
+
+                        if (seenChats.has(chatId) || !chatFileSet.has(chatFileName)) {
+                            continue;
+                        }
+
+                        seenChats.add(chatId);
+                        normalizedChats.push(chatId);
+
+                        const chatStat = fs.statSync(path.join(request.user.directories.groupChats, chatFileName));
+                        chat_size += chatStat.size;
+
+                        if (chatStat.mtimeMs >= date_last_chat) {
+                            date_last_chat = chatStat.mtimeMs;
+                            latestChatId = chatId;
+                        }
+                    }
+
+                    // If at least one real group chat still exists, prefer the on-disk truth over
+                    // stale chat IDs that were saved without a corresponding JSONL.
+                    if (normalizedChats.length > 0) {
+                        group.chats = normalizedChats;
+
+                        if (!normalizedChats.includes(String(group.chat_id ?? ''))) {
+                            group.chat_id = latestChatId ?? normalizedChats[normalizedChats.length - 1];
+                        }
+                    }
+                }
+
+                group.date_last_chat = date_last_chat;
+                group.chat_size = chat_size;
+                groups.push(group);
+            } catch (error) {
+                console.error(error);
+            }
+        });
+
+        return response.send(groups);
+    } catch (error) {
+        console.error('Could not read groups.', error);
+        return response.sendStatus(500);
+    }
 });
 
-router.post('/create', (request, response) => {
-    if (!request.body) {
-        return response.sendStatus(400);
-    }
-
-    warnOnGroupMetadata(request.body);
-    const id = String(Date.now());
-    const groupMetadata = {
-        id: id,
-        name: request.body.name ?? 'New Group',
-        members: request.body.members ?? [],
-        avatar_url: request.body.avatar_url,
-        allow_self_responses: !!request.body.allow_self_responses,
-        activation_strategy: request.body.activation_strategy ?? 0,
-        generation_mode: request.body.generation_mode ?? 0,
-        disabled_members: request.body.disabled_members ?? [],
-        fav: request.body.fav,
-        chat_id: request.body.chat_id ?? id,
-        chats: request.body.chats ?? [id],
-        generation_mode_join_prefix: request.body.generation_mode_join_prefix ?? '',
-        generation_mode_join_suffix: request.body.generation_mode_join_suffix ?? '',
-        conversation_settings: request.body.conversation_settings ?? {},
-    };
-    const pathToFile = path.join(request.user.directories.groups, sanitize(`${id}.json`));
-    const fileData = JSON.stringify(groupMetadata, null, 4);
-
-    if (!fs.existsSync(request.user.directories.groups)) {
-        fs.mkdirSync(request.user.directories.groups);
-    }
-
-    const operationTime = Date.now();
-    const dateAddedRoot = getEntityDateAddedRoot(request.user.directories);
-    const fileName = path.basename(pathToFile);
+// SillyBunny: async handler with outer try/catch so awaited date-added sidecar creation cannot reject unhandled in Express 4.
+router.post('/create', async (request, response) => {
     try {
-        // SillyBunny: persist the initial header so the first ordinary open also works after a reload.
-        const chatFilePath = path.join(request.user.directories.groupChats, sanitize(`${groupMetadata.chat_id}.jsonl`));
-        if (!fs.existsSync(chatFilePath)) {
-            const chatHeader = { chat_metadata: {}, user_name: 'unused', character_name: 'unused' };
-            tryWriteFileSync(chatFilePath, JSON.stringify(chatHeader), 'utf8', { expectedFileAbsent: true, durable: true });
+        if (!request.body) {
+            return response.sendStatus(400);
         }
-        tryWriteFileSync(pathToFile, fileData);
+        // SillyBunny: check the chat list before the group is stored, because other routes join its IDs into paths.
+        if (!hasValidChatIds(request)) {
+            return response.sendStatus(400);
+        }
+
+        warnOnGroupMetadata(request.body);
+        const id = String(Date.now());
+        const groupMetadata = {
+            id: id,
+            name: request.body.name ?? 'New Group',
+            members: request.body.members ?? [],
+            avatar_url: request.body.avatar_url,
+            allow_self_responses: !!request.body.allow_self_responses,
+            activation_strategy: request.body.activation_strategy ?? 0,
+            generation_mode: request.body.generation_mode ?? 0,
+            disabled_members: request.body.disabled_members ?? [],
+            fav: request.body.fav,
+            chat_id: request.body.chat_id ?? id,
+            chats: request.body.chats ?? [id],
+            generation_mode_join_prefix: request.body.generation_mode_join_prefix ?? '',
+            generation_mode_join_suffix: request.body.generation_mode_join_suffix ?? '',
+            // SillyBunny: the frontend create payload carries hideMutedSprites and member_models, so they are
+            // whitelisted here. Without that the route drops them when it creates the group.
+            hideMutedSprites: !!request.body.hideMutedSprites,
+            member_models: (request.body.member_models && typeof request.body.member_models === 'object' && !Array.isArray(request.body.member_models))
+                ? request.body.member_models
+                : {},
+        };
+        const pathToFile = path.join(request.user.directories.groups, sanitize(`${id}.json`));
+        const fileData = JSON.stringify(groupMetadata, null, 4);
+
+        if (!fs.existsSync(request.user.directories.groups)) {
+            fs.mkdirSync(request.user.directories.groups);
+        }
+
+        const operationTime = Date.now();
+        const dateAddedRoot = getEntityDateAddedRoot(request.user.directories);
+        const fileName = path.basename(pathToFile);
+        try {
+            // SillyBunny: persist the initial header so the first ordinary open also works after a reload.
+            const chatFilePath = path.join(request.user.directories.groupChats, sanitize(`${groupMetadata.chat_id}.jsonl`));
+            if (!fs.existsSync(chatFilePath)) {
+                const chatHeader = { chat_metadata: {}, user_name: 'unused', character_name: 'unused' };
+                tryWriteFileSync(chatFilePath, JSON.stringify(chatHeader), 'utf8', { expectedFileAbsent: true, durable: true });
+            }
+            tryWriteFileSync(pathToFile, fileData);
+            // SillyBunny: invalidate cached group JSON on create.
+            invalidateGroupJsonCache(pathToFile);
+        } catch (error) {
+            console.error('Could not create group data.', error);
+            return response.sendStatus(500);
+        }
+        try {
+            // SillyBunny: record group creation date asynchronously without blocking the event loop.
+            await createEntityDateAddedAsync(dateAddedRoot, 'groups', fileName, operationTime);
+        } catch (metadataError) {
+            console.error('Could not record date-added metadata after creating a group.', metadataError);
+        }
+        return response.send(groupMetadata);
     } catch (error) {
         console.error('Could not create group data.', error);
         return response.sendStatus(500);
     }
-    try {
-        createEntityDateAdded(dateAddedRoot, 'groups', fileName, operationTime);
-    } catch (metadataError) {
-        console.error('Could not record date-added metadata after creating a group.', metadataError);
-    }
-    return response.send(groupMetadata);
 });
 
-router.post('/edit', getFileNameValidationFunction('id'), (request, response) => {
-    if (!request.body || !request.body.id) {
-        return response.sendStatus(400);
-    }
-    warnOnGroupMetadata(request.body);
-    const id = request.body.id;
-    const pathToFile = path.join(request.user.directories.groups, sanitize(`${id}.json`));
-    const fileData = JSON.stringify(request.body, null, 4);
-    const operationTime = Date.now();
-    const fileExists = fs.existsSync(pathToFile);
-    const migrationFallback = fileExists ? getGroupDateAddedFallback(fs.statSync(pathToFile)) : operationTime;
-    const dateAddedRoot = getEntityDateAddedRoot(request.user.directories);
-    const fileName = path.basename(pathToFile);
-
-    if (fileExists) {
-        ensureEntityDateAdded(
-            dateAddedRoot,
-            'groups',
-            fileName,
-            migrationFallback,
-            operationTime,
-        );
-        tryWriteFileSync(pathToFile, fileData);
-    } else {
-        tryWriteFileSync(pathToFile, fileData);
-        try {
-            createEntityDateAdded(dateAddedRoot, 'groups', fileName, operationTime);
-        } catch (metadataError) {
-            console.error('Could not record date-added metadata after creating a group.', metadataError);
+// SillyBunny: async handler with outer try/catch so awaited date-added sidecar updates cannot reject unhandled in Express 4.
+router.post('/edit', getFileNameValidationFunction('id'), async (request, response) => {
+    try {
+        if (!request.body || !request.body.id) {
+            return response.sendStatus(400);
         }
+        // SillyBunny: check the chat list before the group is stored, because other routes join its IDs into paths.
+        if (!hasValidChatIds(request)) {
+            return response.sendStatus(400);
+        }
+        warnOnGroupMetadata(request.body);
+        const id = request.body.id;
+        const pathToFile = path.join(request.user.directories.groups, sanitize(`${id}.json`));
+        const fileData = JSON.stringify(request.body, null, 4);
+        const operationTime = Date.now();
+        const fileExists = fs.existsSync(pathToFile);
+        const migrationFallback = fileExists ? getGroupDateAddedFallback(fs.statSync(pathToFile)) : operationTime;
+        const dateAddedRoot = getEntityDateAddedRoot(request.user.directories);
+        const fileName = path.basename(pathToFile);
+
+        if (fileExists) {
+            // SillyBunny: preserve existing group date-added metadata asynchronously before rewriting the file.
+            await ensureEntityDateAddedAsync(
+                dateAddedRoot,
+                'groups',
+                fileName,
+                migrationFallback,
+                operationTime,
+            );
+            // SillyBunny: a delete that ran while the sidecar call waited has removed the group, and this edit came first, so writing would bring the group back.
+            if (fs.existsSync(pathToFile)) {
+                tryWriteFileSync(pathToFile, fileData);
+                // SillyBunny: invalidate cached group JSON on edit.
+                invalidateGroupJsonCache(pathToFile);
+            }
+        } else {
+            tryWriteFileSync(pathToFile, fileData);
+            // SillyBunny: invalidate cached group JSON on edit.
+            invalidateGroupJsonCache(pathToFile);
+            try {
+                // SillyBunny: record group creation date asynchronously when edit creates a missing file so concurrent edits do not stall the event loop.
+                await createEntityDateAddedAsync(dateAddedRoot, 'groups', fileName, operationTime);
+            } catch (metadataError) {
+                console.error('Could not record date-added metadata after creating a group.', metadataError);
+            }
+        }
+        return response.send({ ok: true });
+    } catch (error) {
+        console.error('Could not edit group data.', error);
+        return response.sendStatus(500);
     }
-    return response.send({ ok: true });
 });
 
 router.post('/delete', getFileNameValidationFunction('id'), async (request, response) => {
     if (!request.body || !request.body.id) {
+        return response.sendStatus(400);
+    }
+    // SillyBunny: converting another value to a file name can throw, and a throw before the try block leaves this async route uncaught.
+    if (typeof request.body.id !== 'string' && typeof request.body.id !== 'number') {
         return response.sendStatus(400);
     }
 
@@ -354,8 +528,11 @@ router.post('/delete', getFileNameValidationFunction('id'), async (request, resp
         if (fs.existsSync(pathToGroup)) {
             fs.unlinkSync(pathToGroup);
         }
+        // SillyBunny: invalidate cached group JSON on delete.
+        invalidateGroupJsonCache(pathToGroup);
         try {
-            removeEntityDateAdded(dateAddedRoot, 'groups', groupFileName);
+            // SillyBunny: remove deleted group date-added metadata asynchronously without blocking the event loop.
+            await removeEntityDateAddedAsync(dateAddedRoot, 'groups', groupFileName);
         } catch (metadataError) {
             console.error('Could not remove date-added metadata after group deletion.', metadataError);
         }

@@ -34,14 +34,11 @@ export const POLICY_SCHEMA_VERSION = 1;
 export const UNSELECTED_MODEL_SENTINEL = '__unselected__';
 
 /**
- * Valid transmission states.
- * @type {ReadonlyArray<'inherit'|'include'|'omit'>}
+ * Profile segment of the target key for a Custom endpoint that has no saved
+ * endpoint profile. All unsaved Custom endpoints share one bucket per model.
+ * @type {string}
  */
-export const SAMPLING_TRANSMISSION_STATES = Object.freeze([
-    'inherit',
-    'include',
-    'omit',
-]);
+const UNSAVED_CUSTOM_PROFILE_SENTINEL = '__unsaved__';
 
 /**
  * Segments rejected from any wire path to prevent prototype pollution.
@@ -206,7 +203,16 @@ export const SAMPLING_PARAMETER_DESCRIPTORS = deepFreeze({
  *
  * @type {ReadonlyArray<CapabilityRule>}
  */
-export const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
+const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
+    {
+        id: 'claude-no-penalties',
+        description: 'No Anthropic API defines presence or frequency penalties.',
+        match: {
+            backend: 'chat',
+            modelFamily: 'claude',
+        },
+        forbidden: ['presence_penalty', 'frequency_penalty'],
+    },
     {
         id: 'grok-no-penalties',
         description:
@@ -233,7 +239,7 @@ export const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
     {
         id: 'ollama-text-no-typical-p',
         description:
-            'The Ollama text-generation route rejects options.typical_p.',
+            'Recent Ollama releases reject options.typical_p (SillyTavern #6051), and older ones ignore it.',
         match: {
             backend: 'text',
             adapter: 'ollama',
@@ -312,8 +318,10 @@ export function normalizeModelId(model) {
 /**
  * Create a canonical target key for a resolved route/model tuple.
  *
- * Returns `null` when the identity is unstable — that is, when there is
- * neither a stable source nor a custom profile ID.
+ * Returns `null` when the identity is unstable: there is neither a stable
+ * source nor a custom profile ID, or a profile ID uses the reserved
+ * unsaved-Custom sentinel. A Custom source without a profile ID gets the
+ * sentinel as its profile segment.
  *
  * @param {SamplingTargetIdentity} [identity]
  * @returns {string|null}
@@ -329,8 +337,7 @@ export function createSamplingTargetKey(identity = {}) {
     const hasProfile = rawProfile.length > 0;
     const sourceIsCustom = rawSource.toLowerCase() === 'custom';
 
-    // Custom routes require a profile ID in the key.
-    if (sourceIsCustom && !hasProfile) {
+    if (rawProfile === UNSAVED_CUSTOM_PROFILE_SENTINEL) {
         return null;
     }
 
@@ -341,6 +348,10 @@ export function createSamplingTargetKey(identity = {}) {
     const modelPart = normalizedModel.length > 0
         ? normalizedModel
         : UNSELECTED_MODEL_SENTINEL;
+
+    if (sourceIsCustom && !hasProfile) {
+        return `custom:${UNSAVED_CUSTOM_PROFILE_SENTINEL}:${modelPart}`;
+    }
 
     if (hasProfile && (sourceIsCustom || !hasSource)) {
         return `custom:${rawProfile}:${modelPart}`;
@@ -509,14 +520,6 @@ export function setTargetParameterState(policySettings, targetKey, parameterId, 
 // ---------------------------------------------------------------------------
 
 /**
- * @param {string} parameterId
- * @returns {SamplingParameterDescriptor|undefined}
- */
-export function getSamplingParameterDescriptor(parameterId) {
-    return SAMPLING_PARAMETER_DESCRIPTORS[parameterId];
-}
-
-/**
  * Resolve the wire path for a canonical parameter in the request context.
  * Returns `null` when the parameter is not emitted by the backend.
  *
@@ -524,7 +527,7 @@ export function getSamplingParameterDescriptor(parameterId) {
  * @param {Partial<SamplingRequestContext>|null|undefined} requestContext
  * @returns {ReadonlyArray<string>|null}
  */
-export function getWirePath(parameterId, requestContext) {
+function getWirePath(parameterId, requestContext) {
     const descriptor = SAMPLING_PARAMETER_DESCRIPTORS[parameterId];
     if (!descriptor) {
         return null;
@@ -557,6 +560,8 @@ function matchModelFamily(family, model) {
         return false;
     }
     switch (family) {
+        case 'claude':
+            return /(?:^|[/:~.\]])claude-/i.test(model);
         case 'grok':
             return /(?:^|[/:_-])grok(?:$|[/:_-])/i.test(model);
         case 'openai-o-series':
@@ -639,9 +644,9 @@ function isForbiddenByCapability(parameterId, requestContext) {
  * Resolve the effective transmission decision for a single parameter.
  *
  * Precedence:
- *   1. built-in capability forbid
- *   2. explicit omit
- *   3. explicit include
+ *   1. explicit omit
+ *   2. explicit include (the user's Send wins over every built-in rule)
+ *   3. built-in capability forbid
  *   4. legacy exclusion
  *   5. inherit (provider default)
  *
@@ -656,17 +661,6 @@ export function resolveEffectiveParameterDecision(parameterId, requestContext) {
             ? ctx.policy.parameters[parameterId]
             : undefined,
     );
-
-    const capability = isForbiddenByCapability(parameterId, ctx);
-    if (capability.forbidden) {
-        return {
-            parameter: parameterId,
-            storedState,
-            action: 'omit',
-            reason: 'capability-forbidden',
-            capabilityRuleId: capability.ruleId,
-        };
-    }
 
     if (storedState === 'omit') {
         return {
@@ -683,6 +677,17 @@ export function resolveEffectiveParameterDecision(parameterId, requestContext) {
             storedState,
             action: 'include',
             reason: 'explicit-include',
+        };
+    }
+
+    const capability = isForbiddenByCapability(parameterId, ctx);
+    if (capability.forbidden) {
+        return {
+            parameter: parameterId,
+            storedState,
+            action: 'omit',
+            reason: 'capability-forbidden',
+            capabilityRuleId: capability.ruleId,
         };
     }
 
@@ -1001,6 +1006,20 @@ function mapLegacyExclusionToCanonicalId(raw) {
 }
 
 /**
+ * Splits the plain-list form of an exclude list, keys separated by commas or line breaks, into trimmed keys.
+ * The browser and the server read that form of Exclude Body Parameters with this one function.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function splitExclusionKeyList(text) {
+    return String(text)
+        .split(/[,\n]+/)
+        .map(entry => entry.trim())
+        .filter(entry => entry.length > 0);
+}
+
+/**
  * Parse legacy `custom_exclude_body` input into a fresh Set of canonical IDs.
  * Supports arrays, JSON arrays, YAML-style lists, and comma/newline lists.
  *
@@ -1055,10 +1074,7 @@ export function parseLegacySamplingExclusions(rawValue) {
             if (yamlCompatible && yamlCandidates.length > 0) {
                 candidates = yamlCandidates;
             } else {
-                candidates = trimmed
-                    .split(/[,\n]+/)
-                    .map(entry => entry.trim())
-                    .filter(entry => entry.length > 0);
+                candidates = splitExclusionKeyList(trimmed);
             }
         }
     } else {
@@ -1078,41 +1094,21 @@ export function parseLegacySamplingExclusions(rawValue) {
     return result;
 }
 
-// ---------------------------------------------------------------------------
-// UI subscription primitives
-// ---------------------------------------------------------------------------
-
-/** @type {Set<(payload: { targetKey: string, parameterId?: CanonicalParameterId }) => void>} */
-const policySubscribers = new Set();
-
 /**
- * Subscribe to policy target changes. Returns an unsubscribe function.
+ * Parse the legacy exclusion list that applies to a Chat Completion source.
+ * Custom and KoboldCpp use dedicated fields. Other sources store YAML by source.
  *
- * @param {(payload: { targetKey: string, parameterId?: CanonicalParameterId }) => void} callback
- * @returns {() => void}
+ * @param {string} source Chat Completion source
+ * @param {{ custom_exclude_body?: unknown, koboldcpp_exclude_body?: unknown, additional_parameters?: Record<string, {exclude_body?: unknown}> }} settings Chat Completion settings
+ * @returns {Set<CanonicalParameterId>}
  */
-export function subscribeToSamplingPolicyTargetChanges(callback) {
-    if (typeof callback !== 'function') {
-        return () => {};
-    }
-    policySubscribers.add(callback);
-    return () => {
-        policySubscribers.delete(callback);
-    };
-}
-
-/**
- * Notify subscribers of a change. Safe to call even when there are none.
- *
- * @param {{ targetKey: string, parameterId?: CanonicalParameterId }} payload
- */
-export function notifySamplingPolicyTargetChange(payload) {
-    for (const callback of policySubscribers) {
-        try {
-            callback(payload);
-        } catch (err) {
-            // Bounded: never let a subscriber throw into engine code.
-            console.error('[sampling-policy] subscriber error', err);
-        }
+export function getChatLegacyExclusions(source, settings) {
+    switch (source) {
+        case 'custom':
+            return parseLegacySamplingExclusions(settings?.custom_exclude_body);
+        case 'koboldcpp':
+            return parseLegacySamplingExclusions(settings?.koboldcpp_exclude_body);
+        default:
+            return parseLegacySamplingExclusions(settings?.additional_parameters?.[source]?.exclude_body);
     }
 }

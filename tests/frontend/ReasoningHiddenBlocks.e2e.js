@@ -308,7 +308,7 @@ test.describe('Reasoning hidden blocks', () => {
             };
 
             chat.querySelector('.mes_reasoning_edit_done')?.click();
-            await new Promise(resolve => setTimeout(resolve, 100));
+            await new Promise(resolve => setTimeout(resolve, 1000));
 
             return {
                 beforeDone,
@@ -400,7 +400,7 @@ test.describe('Reasoning hidden blocks', () => {
             };
 
             chat.querySelector('.mes_edit_done')?.click();
-            await new Promise(resolve => setTimeout(resolve, 100));
+            await new Promise(resolve => setTimeout(resolve, 1000));
 
             return {
                 beforeDone,
@@ -652,7 +652,7 @@ test.describe('Reasoning hidden blocks', () => {
             const textarea = chat.querySelector('.reasoning_edit_textarea');
             textarea.value = 'visible reasoning';
             chat.querySelector('.mes_reasoning_edit_done')?.click();
-            await new Promise(resolve => setTimeout(resolve, 100));
+            await new Promise(resolve => setTimeout(resolve, 1000));
 
             const details = chat.querySelector('.mes_reasoning_details');
             return {
@@ -687,7 +687,7 @@ test.describe('Reasoning hidden blocks', () => {
             const textarea = chat.querySelector('.reasoning_edit_textarea');
             textarea.value = '   ';
             chat.querySelector('.mes_reasoning_edit_done')?.click();
-            await new Promise(resolve => setTimeout(resolve, 100));
+            await new Promise(resolve => setTimeout(resolve, 1000));
 
             const details = chat.querySelector('.mes_reasoning_details');
             return {

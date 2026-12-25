@@ -2,9 +2,12 @@ import fetch from 'node-fetch';
 import { Router } from 'express';
 
 import { readSecret, SECRET_KEYS } from './secrets.js';
+import { isHttpsUrlOnDomain } from '../util.js';
 
 export const router = Router();
 
+/** Domains that host the Volcengine speech API. */
+const VOLCENGINE_DOMAINS = ['bytedance.com', 'volces.com'];
 
 router.post('/generate-voice', async (req, res) => {
     try {
@@ -12,6 +15,11 @@ router.post('/generate-voice', async (req, res) => {
         if (!provider_endpoint) {
             console.warn('Volcengine endpoint not set, use default endpoint instead');
             provider_endpoint = 'https://openspeech.bytedance.com/api/v3/tts/unidirectional';
+        }
+
+        if (!isHttpsUrlOnDomain(provider_endpoint, VOLCENGINE_DOMAINS)) {
+            console.warn('Volcengine endpoint must be an HTTPS URL on a Volcengine domain:', VOLCENGINE_DOMAINS.join(', '));
+            return res.status(400).send('Volcengine endpoint must be an HTTPS URL on a Volcengine domain');
         }
 
         const appId = readSecret(req.user.directories, SECRET_KEYS.VOLCENGINE_APP_ID);
@@ -65,7 +73,8 @@ router.post('/generate-voice', async (req, res) => {
         if (!response.ok) {
             const logid = response.headers.get('X-Tt-Logid') || '';
             console.warn('Volcengine Request failed', response.status, response.statusText, logid);
-            return res.header('X-Tt-Logid', logid).status(500).send(`TTS Generation Failed: ${response.statusText}`);
+            // SillyBunny: return plain text so upstream status text cannot render as HTML.
+            return res.header('X-Tt-Logid', logid).status(500).type('text/plain').send(`TTS Generation Failed: ${response.statusText}`);
         }
         const decoder = new TextDecoder();
 
@@ -131,6 +140,7 @@ router.post('/generate-voice', async (req, res) => {
         res.status(200).send(finalAudioData);
     } catch (error) {
         console.error('Volcengine generate-voice fetch failed', error);
-        res.status(500).send(`TTS Generation Failed: ${error}`);
+        // SillyBunny: return plain text so upstream stream or fetch errors cannot render as HTML.
+        res.status(500).type('text/plain').send(`TTS Generation Failed: ${error}`);
     }
 });

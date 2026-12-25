@@ -12,12 +12,15 @@ import { isMobile } from './RossAscends-mods.js';
 import { collapseNewlines, power_user } from './power-user.js';
 import { debounce_timeout } from './constants.js';
 import { Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
+import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommandClosure } from './slash-commands/SlashCommandClosure.js';
 import { getTagsList } from './tags.js';
 import { groups, selected_group } from './group-chats.js';
 import { getCurrentLocale, t } from './i18n.js';
 import { importWorldInfo } from './world-info.js';
 import { mapSillyBunnyVersionToStEquivalent } from './sillybunny-version-map.js';
+// SillyBunny: frame icon selection with an adopted search entry and keyboard-operable icons.
+import { iconPickerOptions } from './sillybunny-editor/adapters/utility-dialogs.js';
 
 export const shiftUpByOne = (e, i, a) => a[i] = e + 1;
 export const shiftDownByOne = (e, i, a) => a[i] = e - 1;
@@ -169,6 +172,23 @@ export function escapeHtml(str) {
  */
 export function sanitizeSelector(str, replacement = '_') {
     return String(str).replace(/[^a-z0-9_-]/ig, replacement);
+}
+
+/**
+ * Finds the extension that the current call comes from, by looking at the call stack.
+ * Lets a registration API name its owner without every extension working out its own folder.
+ * @returns {string|null} Extension ID as the loader knows it: 'third-party/name' for an installed extension,
+ * 'name' for a built-in one, or null if the call does not come from an extension
+ */
+export function getCallingExtensionId() {
+    const stack = new Error().stack?.split('\n') ?? [];
+    for (const line of stack) {
+        const match = line.match(/\/scripts\/extensions\/((?:third-party\/)?[^/]+)\//);
+        if (match) {
+            return decodeURIComponent(match[1]);
+        }
+    }
+    return null;
 }
 
 export function isValidUrl(value) {
@@ -911,28 +931,21 @@ export function trimToEndSentence(input) {
     return characters.slice(0, last + 1).join('').trimEnd();
 }
 
+/**
+ * Removes everything up to the end of the first sentence, so the text starts with the next one.
+ * A sentence ends with a line break or with `.`, `!`, `?` or their full-width forms, including closing quotes or brackets after it.
+ * @param {string} input Text to trim
+ * @returns {string} Text from the start of the second sentence, or the input if no sentence ends in it
+ */
 export function trimToStartSentence(input) {
     if (!input) {
         return '';
     }
 
-    let p1 = input.indexOf('.');
-    let p2 = input.indexOf('!');
-    let p3 = input.indexOf('?');
-    let p4 = input.indexOf('\n');
-    let first = p1;
-    let skip1 = false;
-    if (p2 > 0 && p2 < first) { first = p2; }
-    if (p3 > 0 && p3 < first) { first = p3; }
-    if (p4 > 0 && p4 < first) { first = p4; skip1 = true; }
-    if (first > 0) {
-        if (skip1) {
-            return input.substring(first + 1);
-        } else {
-            return input.substring(first + 2);
-        }
-    }
-    return input;
+    // Skip the first character, so that leading punctuation or a leading line break doesn't count as a sentence
+    const sentenceEnd = /(?:[.!?。！？]+["'*”’」)）\]】]*|\n)\s*/g;
+    sentenceEnd.lastIndex = 1;
+    return sentenceEnd.test(input) ? input.slice(sentenceEnd.lastIndex) : input;
 }
 
 /**
@@ -1068,6 +1081,8 @@ export function sortMoments(a, b) {
     }
 }
 
+// SillyBunny: bound dateCache as a 500-entry LRU so long sessions do not retain unbounded Moment instances.
+const DATE_CACHE_MAX_ENTRIES = 500;
 const dateCache = new Map();
 
 /**
@@ -1078,12 +1093,21 @@ const dateCache = new Map();
  */
 export function timestampToMoment(timestamp) {
     if (dateCache.has(timestamp)) {
-        return dateCache.get(timestamp);
+        const cached = dateCache.get(timestamp);
+        // SillyBunny: refresh LRU position on cache hit.
+        dateCache.delete(timestamp);
+        dateCache.set(timestamp, cached);
+        return cached;
     }
 
     const iso8601 = parseTimestamp(timestamp);
     const objMoment = iso8601 ? moment(iso8601).locale(getCurrentLocale()) : moment.invalid();
 
+    // SillyBunny: evict least-recently-used entry when dateCache reaches capacity.
+    if (dateCache.size >= DATE_CACHE_MAX_ENTRIES) {
+        const oldestKey = dateCache.keys().next().value;
+        dateCache.delete(oldestKey);
+    }
     dateCache.set(timestamp, objMoment);
     return objMoment;
 }
@@ -1285,34 +1309,13 @@ export function getVideoThumbnail(videoUrl, maxWidth = null, maxHeight = null, t
  * @returns {{ thumbnailWidth: number, thumbnailHeight: number }} Thumbnail size
  */
 export function calculateThumbnailSize(width, height, maxWidth, maxHeight) {
-    // Calculate the thumbnail dimensions while maintaining the aspect ratio
-    const aspectRatio = width / height;
-    let thumbnailWidth = maxWidth;
-    let thumbnailHeight = maxHeight;
+    // The tighter limit decides. Media that already fits is not upscaled.
+    const scale = Math.min(1, (maxWidth ?? width) / width, (maxHeight ?? height) / height);
 
-    if (maxWidth === null) {
-        thumbnailWidth = width;
-        maxWidth = width;
-    }
-
-    if (maxHeight === null) {
-        thumbnailHeight = height;
-        maxHeight = height;
-    }
-
-    // Do not upscale if image is already smaller than max dimensions
-    if (width <= maxWidth && height <= maxHeight) {
-        thumbnailWidth = width;
-        thumbnailHeight = height;
-    } else {
-        if (width > height) {
-            thumbnailHeight = maxWidth / aspectRatio;
-        } else {
-            thumbnailWidth = maxHeight * aspectRatio;
-        }
-    }
-
-    return { thumbnailWidth: Math.round(thumbnailWidth), thumbnailHeight: Math.round(thumbnailHeight) };
+    return {
+        thumbnailWidth: Math.max(1, Math.round(width * scale)),
+        thumbnailHeight: Math.max(1, Math.round(height * scale)),
+    };
 }
 
 /**
@@ -1502,109 +1505,93 @@ export class RateLimiter {
  */
 export function extractDataFromPng(data, identifier = 'chara') {
     console.log('Attempting PNG import...');
-    let uint8 = new Uint8Array(4);
-    let uint32 = new Uint32Array(uint8.buffer);
 
-    //check if png header is valid
-    if (!data || data[0] !== 0x89 || data[1] !== 0x50 || data[2] !== 0x4E || data[3] !== 0x47 || data[4] !== 0x0D || data[5] !== 0x0A || data[6] !== 0x1A || data[7] !== 0x0A) {
+    // SillyBunny: zero-copy DataView PNG chunk scanner skips IDAT/non-tEXt payloads instead of byte-copying the image.
+    const bytes = data instanceof Uint8Array
+        ? data
+        : (ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null);
+
+    // Check if PNG header is valid
+    if (!bytes || bytes.byteLength < 8 || bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4E || bytes[3] !== 0x47 || bytes[4] !== 0x0D || bytes[5] !== 0x0A || bytes[6] !== 0x1A || bytes[7] !== 0x0A) {
         console.log('PNG header invalid');
         return null;
     }
 
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const byteLength = bytes.byteLength;
+    const IHDR_TYPE = 0x49484452; // 'IHDR'
+    const TEXT_TYPE = 0x74455874; // 'tEXt'
+    const IEND_TYPE = 0x49454E44; // 'IEND'
+    const identifierLength = identifier.length;
+
     let ended = false;
-    let chunks = [];
+    let isFirstChunk = true;
     let idx = 8;
+    /** @type {Uint8Array | null} */
+    let matchedData = null;
 
-    while (idx < data.length) {
-        // Read the length of the current chunk,
-        // which is stored as a Uint32.
-        uint8[3] = data[idx++];
-        uint8[2] = data[idx++];
-        uint8[1] = data[idx++];
-        uint8[0] = data[idx++];
+    while (idx + 8 <= byteLength) {
+        const chunkDataLength = view.getUint32(idx, false);
+        const chunkType = view.getUint32(idx + 4, false);
+        const dataStart = idx + 8;
+        const dataEnd = dataStart + chunkDataLength;
+        const nextIdx = dataEnd + 4; // skip 4-byte CRC
 
-        // Chunk includes name/type for CRC check (see below).
-        let length = uint32[0] + 4;
-        let chunk = new Uint8Array(length);
-        chunk[0] = data[idx++];
-        chunk[1] = data[idx++];
-        chunk[2] = data[idx++];
-        chunk[3] = data[idx++];
-
-        // Get the name in ASCII for identification.
-        let name = (
-            String.fromCharCode(chunk[0]) +
-            String.fromCharCode(chunk[1]) +
-            String.fromCharCode(chunk[2]) +
-            String.fromCharCode(chunk[3])
-        );
-
-        // The IHDR header MUST come first.
-        if (!chunks.length && name !== 'IHDR') {
-            console.log('Warning: IHDR header missing');
+        if (isFirstChunk) {
+            isFirstChunk = false;
+            if (chunkType !== IHDR_TYPE) {
+                console.log('Warning: IHDR header missing');
+            }
         }
 
-        // The IEND header marks the end of the file,
-        // so on discovering it break out of the loop.
-        if (name === 'IEND') {
+        if (chunkType === IEND_TYPE) {
             ended = true;
-            chunks.push({
-                name: name,
-                data: new Uint8Array(0),
-            });
             break;
         }
 
-        // Read the contents of the chunk out of the main buffer.
-        for (let i = 4; i < length; i++) {
-            chunk[i] = data[idx++];
+        if (dataEnd > byteLength) {
+            break;
         }
 
-        // Read out the CRC value for comparison.
-        // It's stored as an Int32.
-        uint8[3] = data[idx++];
-        uint8[2] = data[idx++];
-        uint8[1] = data[idx++];
-        uint8[0] = data[idx++];
+        if (matchedData === null && chunkType === TEXT_TYPE && chunkDataLength > identifierLength && bytes[dataStart + identifierLength] === 0) {
+            let matches = true;
+            for (let i = 0; i < identifierLength; i++) {
+                if (bytes[dataStart + i] !== identifier.charCodeAt(i)) {
+                    matches = false;
+                    break;
+                }
+            }
+            if (matches) {
+                matchedData = bytes.subarray(dataStart, dataEnd);
+            }
+        }
 
-
-        // The chunk data is now copied to remove the 4 preceding
-        // bytes used for the chunk name/type.
-        let chunkData = new Uint8Array(chunk.buffer.slice(4));
-
-        chunks.push({
-            name: name,
-            data: chunkData,
-        });
+        if (nextIdx > byteLength) {
+            break;
+        }
+        idx = nextIdx;
     }
 
     if (!ended) {
         console.log('.png file ended prematurely: no IEND header was found');
     }
 
-    //find the chunk with the chara name, just check first and last letter
-    let found = chunks.filter(x => (
-        x.name == 'tEXt'
-        && x.data.length > identifier.length
-        && x.data.slice(0, identifier.length).every((v, i) => String.fromCharCode(v) == identifier[i])));
-
-    if (found.length == 0) {
+    if (matchedData === null) {
         console.log('PNG Image contains no data');
         return null;
-    } else {
-        try {
-            let b64buf = '';
-            let bytes = found[0].data; //skip the chara
-            for (let i = identifier.length + 1; i < bytes.length; i++) {
-                b64buf += String.fromCharCode(bytes[i]);
-            }
-            let decoded = JSON.parse(atob(b64buf));
-            console.log(decoded);
-            return decoded;
-        } catch (e) {
-            console.log('Error decoding b64 in image: ' + e);
-            return null;
-        }
+    }
+
+    try {
+        const payload = matchedData.subarray(identifierLength + 1);
+        const b64buf = typeof TextDecoder === 'function'
+            ? new TextDecoder('latin1').decode(payload)
+            : Array.from(payload, byte => String.fromCharCode(byte)).join('');
+        const decoded = JSON.parse(atob(b64buf));
+        console.log(decoded);
+        return decoded;
+    } catch (e) {
+        console.log('Error decoding b64 in image: ' + e);
+        return null;
     }
 }
 
@@ -1962,8 +1949,17 @@ export async function waitUntilCondition(condition, timeout = 1000, interval = 1
  * uuidv4(); // '3e2fd9e1-0a7a-4f6d-9aaf-8a7a4babe7eb'
  */
 export function uuidv4() {
-    if ('randomUUID' in crypto) {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
         return crypto.randomUUID();
+    }
+    // SillyBunny: use crypto.getRandomValues before Math.random so non-randomUUID contexts keep CSPRNG UUIDs.
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
         const r = Math.random() * 16 | 0;
@@ -2139,6 +2135,9 @@ export async function extractTextFromOffice(blob) {
     return postProcessText(data, false);
 }
 
+// SillyBunny: block prototype-chain keys in dot-path helpers to prevent prototype pollution.
+const FORBIDDEN_PATH_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /**
  * Sets a value in an object by a path.
  * @param {object} obj Object to set value in
@@ -2147,7 +2146,15 @@ export async function extractTextFromOffice(blob) {
  * @returns {void}
  */
 export function setValueByPath(obj, path, value) {
-    const keyParts = path.split('.');
+    if (!obj || typeof obj !== 'object') {
+        return;
+    }
+
+    const keyParts = String(path).split('.');
+    if (keyParts.some(part => FORBIDDEN_PATH_KEYS.has(part))) {
+        return;
+    }
+
     let currentObject = obj;
 
     for (let i = 0; i < keyParts.length - 1; i++) {
@@ -2158,6 +2165,10 @@ export function setValueByPath(obj, path, value) {
         }
 
         currentObject = currentObject[part];
+
+        if (!currentObject || typeof currentObject !== 'object') {
+            return;
+        }
     }
 
     currentObject[keyParts[keyParts.length - 1]] = value;
@@ -2170,13 +2181,21 @@ export function setValueByPath(obj, path, value) {
  * @returns {void}
  */
 export function deleteValueByPath(obj, path) {
-    const keyParts = path.split('.');
+    if (!obj || typeof obj !== 'object') {
+        return;
+    }
+
+    const keyParts = String(path).split('.');
+    if (keyParts.some(part => FORBIDDEN_PATH_KEYS.has(part))) {
+        return;
+    }
+
     let currentObject = obj;
 
     for (let i = 0; i < keyParts.length - 1; i++) {
         const part = keyParts[i];
 
-        if (!currentObject || typeof currentObject !== 'object') {
+        if (!currentObject || typeof currentObject !== 'object' || !Object.hasOwn(currentObject, part)) {
             return;
         }
 
@@ -2234,10 +2253,20 @@ export function hasAnimation(control) {
  */
 export function runAfterAnimation(control, callback, timeout = 500) {
     if (hasAnimation(control)) {
-        Promise.race([
-            new Promise((r) => setTimeout(r, timeout)), // Fallback timeout
-            new Promise((r) => control.addEventListener('animationend', r, { once: true })),
-        ]).finally(() => callback(control));
+        // SillyBunny: `animationend` bubbles, so an animation that ends on a descendant (a delayed spinner inside a dialog)
+        // must not end the control's own animation early. Only an event that the control itself fired counts.
+        new Promise((resolve) => {
+            const finish = () => {
+                clearTimeout(fallback);
+                control.removeEventListener('animationend', onAnimationEnd);
+                resolve();
+            };
+            const onAnimationEnd = (event) => {
+                if (event.target === control) finish();
+            };
+            const fallback = setTimeout(finish, timeout);
+            control.addEventListener('animationend', onAnimationEnd);
+        }).finally(() => callback(control));
     } else {
         callback(control);
     }
@@ -2499,7 +2528,8 @@ export async function checkOverwriteExistingData(type, existingNames, name, { in
         return true;
     }
 
-    const overwrite = interactive && await Popup.show.confirm(`${type} ${actionName}`, `<p>A ${type.toLowerCase()} with the same name already exists:<br />${existing}</p>Do you want to overwrite it?`);
+    // SillyBunny: names the response with a verb (confirmVerb).
+    const overwrite = interactive && await Popup.show.confirm(`${type} ${actionName}`, `<p>A ${type.toLowerCase()} with the same name already exists:<br />${existing}</p>Do you want to overwrite it?`, confirmVerb(t`Overwrite`, { destructive: true }));
     if (!overwrite) {
         toastr.warning(`${type} ${actionName.toLowerCase()} cancelled. A ${type.toLowerCase()} with the same name already exists:<br />${existing}`, `${type} ${actionName}`, { escapeHtml: false });
         return false;
@@ -2665,7 +2695,8 @@ export async function showFontAwesomePicker(customList = null) {
         }
     }
     let value = '';
-    const picker = new Popup(dom, POPUP_TYPE.TEXT, null, { allowVerticalScrolling: true, okButton: 'No Icon', cancelButton: 'Cancel' });
+    // SillyBunny: Popup has no frame-search option; adopt its existing body search entry.
+    const picker = new Popup(dom, POPUP_TYPE.TEXT, null, { ...iconPickerOptions(dom), allowVerticalScrolling: true, okButton: 'No Icon', cancelButton: 'Cancel' });
     await picker.show();
     if (picker.result == POPUP_RESULT.AFFIRMATIVE) {
         return value;
@@ -2766,7 +2797,7 @@ export function findChar({ name = null, allowAvatar = true, insensitive = true, 
     // Search for matching characters by name
     const matchingCharacters = name ? filteredCharacters.filter(matches) : filteredCharacters;
     if (matchingCharacters.length > 1) {
-        if (!quiet) toastr.warning('Multiple characters found for given conditions.');
+        if (!quiet) toastr.warning(t`Multiple characters found for given conditions.`);
         else console.warn('Multiple characters found for given conditions. Returning the first match.');
     }
 
@@ -3087,7 +3118,7 @@ export async function importFromExternalUrl(url, { preserveFileName = null } = {
             await importWorldInfo(file);
             break;
         default:
-            toastr.warning('Unknown content type');
+            toastr.warning(t`Unknown content type`);
             console.error('Unknown content type', customContentType);
             break;
     }
@@ -3136,6 +3167,91 @@ export function createTimeout(ms, errorMessage = '') {
     });
 }
 
+// SillyBunny: share one delegated passive touch listener set across addLongPressEvent callers and drop the dead setTimeout preventDefault.
+/** @type {{ selector: string, callback: Function, delay: number }[]} */
+const longPressRegistrations = [];
+/** @type {{ timer: ReturnType<typeof setTimeout>, identifier: number|null }[]} */
+const longPressActivePresses = [];
+/** @type {Element|null} */
+let longPressFiredTarget = null;
+let longPressListenersBound = false;
+
+/**
+ * Ends the pending presses of the touches that moved, ended or were cancelled. A touch that is somewhere else keeps its
+ * own press, as it did when every registration had its own listeners.
+ * @param {TouchEvent|undefined} [event] An event without `changedTouches` ends every pending press.
+ */
+function cancelLongPresses(event) {
+    const changed = event?.changedTouches ? Array.from(event.changedTouches, touch => touch.identifier) : null;
+    for (let index = longPressActivePresses.length - 1; index >= 0; index--) {
+        const press = longPressActivePresses[index];
+        if (changed && !changed.includes(press.identifier)) {
+            continue;
+        }
+        clearTimeout(press.timer);
+        longPressActivePresses.splice(index, 1);
+    }
+}
+
+function ensureLongPressDelegatedListeners() {
+    if (longPressListenersBound) {
+        return;
+    }
+
+    longPressListenersBound = true;
+
+    document.addEventListener('touchstart', function (event) {
+        // With no other finger down this starts a new gesture, so a click that a fired press left to suppress is not coming.
+        if (!event.touches || event.touches.length <= 1) {
+            longPressFiredTarget = null;
+        }
+
+        const touches = event.changedTouches?.length ? Array.from(event.changedTouches) : [event];
+        for (const touch of touches) {
+            const rawTarget = touch.target;
+            const targetElement = rawTarget && typeof rawTarget.closest === 'function'
+                ? rawTarget
+                : rawTarget?.parentElement;
+            if (!targetElement || typeof targetElement.closest !== 'function') {
+                continue;
+            }
+
+            for (const registration of longPressRegistrations) {
+                const el = targetElement.closest(registration.selector);
+                if (!el) {
+                    continue;
+                }
+
+                const press = {
+                    identifier: touch.identifier ?? null,
+                    timer: setTimeout(() => {
+                        const index = longPressActivePresses.indexOf(press);
+                        if (index >= 0) longPressActivePresses.splice(index, 1);
+                        longPressFiredTarget = el;
+                        registration.callback.call(el, event);
+                    }, registration.delay),
+                };
+                longPressActivePresses.push(press);
+            }
+        }
+    }, { passive: true });
+
+    document.addEventListener('touchend', cancelLongPresses, { passive: true });
+    document.addEventListener('touchmove', cancelLongPresses, { passive: true });
+    document.addEventListener('touchcancel', cancelLongPresses, { passive: true });
+
+    document.addEventListener('click', function (event) {
+        if (longPressFiredTarget) {
+            const suppressedTarget = longPressFiredTarget;
+            longPressFiredTarget = null;
+            if (suppressedTarget.contains(event.target)) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        }
+    }, true);
+}
+
 /**
  * Registers a long-press (touch hold) event as an alternative to modifier+click.
  * Supports event delegation for dynamically created elements.
@@ -3144,37 +3260,6 @@ export function createTimeout(ms, errorMessage = '') {
  * @param {number} [delay=500] Long-press duration in ms
  */
 export function addLongPressEvent(selector, callback, delay = 500) {
-    let timer = null;
-    let fired = false;
-    let target = null;
-
-    document.addEventListener('touchstart', function (event) {
-        const el = event.target.closest(selector);
-        if (!el) return;
-        target = el;
-        fired = false;
-        timer = setTimeout(() => {
-            fired = true;
-            event.preventDefault();
-            callback.call(el, event);
-        }, delay);
-    }, { passive: false });
-
-    document.addEventListener('touchend', cancelTimer);
-    document.addEventListener('touchmove', cancelTimer);
-    document.addEventListener('touchcancel', cancelTimer);
-
-    document.addEventListener('click', function (event) {
-        if (fired && target && target.contains(event.target)) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            fired = false;
-            target = null;
-        }
-    }, true);
-
-    function cancelTimer() {
-        clearTimeout(timer);
-        timer = null;
-    }
+    ensureLongPressDelegatedListeners();
+    longPressRegistrations.push({ selector, callback, delay });
 }

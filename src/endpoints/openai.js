@@ -4,12 +4,16 @@ import { Buffer } from 'node:buffer';
 import fetch from 'node-fetch';
 import FormData from 'form-data';
 import express from 'express';
+import { CustomAuthError, redactCustomKey, resolveCustomAuth } from '../custom-auth.js';
 
-import { abortOnRequestClose, getConfigValue, mergeObjectWithYaml, excludeKeysByYaml, trimV1, delay } from '../util.js';
-import { setAdditionalHeaders } from '../additional-headers.js';
+import { getConfigValue, mergeObjectWithYaml, excludeKeysByYaml, trimV1 } from '../util.js';
+import { setAdditionalHeadersByType } from '../additional-headers.js';
 import { readSecret, SECRET_KEYS } from './secrets.js';
+import { NANOGPT_HOST } from '../nanogpt-host.js';
 import { POLLINATIONS_ENDPOINT } from '../constants.js';
 import { AIMLAPI_HEADERS, OPENROUTER_HEADERS, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from '../constants.js';
+// SillyBunny: validate Chutes subdomains and Workers AI account IDs before sending provider API keys.
+import { encodeSafePathSegment, isSafeSubdomainLabel } from '../provider-url-validation.js';
 
 export const router = express.Router();
 
@@ -33,6 +37,7 @@ function getOpenAiTtsContentType(result, responseFormat) {
 
 router.post('/caption-image', async (request, response) => {
     try {
+        const customAuth = request.body.api === 'custom' ? resolveCustomAuth(request.user.directories, request.body, request.body.server_url) : undefined;
         let key = '';
         let headers = {};
         let bodyParams = {};
@@ -54,12 +59,13 @@ router.post('/caption-image', async (request, response) => {
         }
 
         if (request.body.api === 'custom') {
-            key = readSecret(request.user.directories, SECRET_KEYS.CUSTOM);
+            key = customAuth?.key ?? readSecret(request.user.directories, SECRET_KEYS.CUSTOM);
             mergeObjectWithYaml(bodyParams, request.body.custom_include_body);
             mergeObjectWithYaml(headers, request.body.custom_include_headers);
         }
 
-        if (request.body.api === 'openrouter') {
+        // SillyBunny: do not attach the stored OpenRouter secret when a request targets a caller-supplied reverse proxy.
+        if (request.body.api === 'openrouter' && !request.body.reverse_proxy) {
             key = readSecret(request.user.directories, SECRET_KEYS.OPENROUTER);
         }
 
@@ -174,7 +180,7 @@ router.post('/caption-image', async (request, response) => {
         }
 
         if (request.body.api === 'custom') {
-            apiUrl = `${request.body.server_url}/chat/completions`;
+            apiUrl = `${customAuth?.endpoint ?? request.body.server_url}/chat/completions`;
         }
 
         if (request.body.api === 'aimlapi') {
@@ -211,7 +217,7 @@ router.post('/caption-image', async (request, response) => {
         }
 
         if (request.body.api === 'nanogpt') {
-            apiUrl = 'https://nano-gpt.com/api/v1/chat/completions';
+            apiUrl = `${NANOGPT_HOST}/api/v1/chat/completions`;
         }
 
         if (request.body.api === 'chutes') {
@@ -242,39 +248,43 @@ router.post('/caption-image', async (request, response) => {
         }
 
         if (request.body.api === 'workers_ai') {
-            const accountId = String(request.body.workers_ai_account_id || '').trim();
-            if (!accountId) {
-                return response.status(400).send({ error: 'Cloudflare Workers AI Account ID is required' });
+            const rawAccountId = typeof request.body.workers_ai_account_id === 'string' ? request.body.workers_ai_account_id.trim() : '';
+            // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+            const encodedAccountId = encodeSafePathSegment(rawAccountId);
+            if (!encodedAccountId) {
+                return response.status(400).send({ error: 'Cloudflare Workers AI Account ID is missing or invalid' });
             }
-            apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1/chat/completions`;
+            apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/v1/chat/completions`;
         }
 
         if (['koboldcpp', 'vllm', 'llamacpp', 'ooba'].includes(request.body.api)) {
             apiUrl = `${trimV1(request.body.server_url)}/v1/chat/completions`;
         }
 
-        setAdditionalHeaders(request, { headers }, apiUrl);
-        console.debug('Multimodal captioning request', body);
+        // The key for the selected API is set above; only add request overrides and client name headers here.
+        setAdditionalHeadersByType(headers, null, apiUrl, request.user.directories);
+        console.debug('Multimodal captioning request', redactCustomKey(customAuth, body));
 
         const result = await fetch(apiUrl, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${key}`,
+                ...(customAuth ? customAuth.headers : { Authorization: `Bearer ${key}` }),
                 ...headers,
             },
             body: JSON.stringify(body),
+            redirect: customAuth?.redirect,
         });
 
         if (!result.ok) {
             const text = await result.text();
-            console.warn('Multimodal captioning request failed', result.statusText, text);
-            return response.status(500).send(text);
+            console.warn('Multimodal captioning request failed', result.statusText, redactCustomKey(customAuth, text));
+            return response.status(500).send(redactCustomKey(customAuth, text));
         }
 
         /** @type {any} */
         const data = await result.json();
-        console.info('Multimodal captioning response', data);
+        console.info('Multimodal captioning response', redactCustomKey(customAuth, data));
         const caption = data?.choices?.[0]?.message?.content ?? data?.message?.content?.[0]?.text;
 
         if (!caption) {
@@ -283,6 +293,7 @@ router.post('/caption-image', async (request, response) => {
 
         return response.json({ caption });
     } catch (error) {
+        if (error instanceof CustomAuthError) return response.status(400).json({ error: { message: error.message, code: error.code } });
         console.error(error);
         response.status(500).send('Internal server error');
     }
@@ -522,7 +533,7 @@ router.post('/nanogpt/models/embedding', async (request, response) => {
             return response.sendStatus(400);
         }
 
-        const result = await fetch('https://nano-gpt.com/api/v1/embedding-models', {
+        const result = await fetch(`${NANOGPT_HOST}/api/v1/embedding-models`, {
             method: 'GET',
             headers: {
                 'Authorization': `Bearer ${key}`,
@@ -600,13 +611,15 @@ router.post('/workers-ai/models/embedding', async (request, response) => {
             return response.sendStatus(400);
         }
 
-        const accountId = String(request.body.workers_ai_account_id || '').trim();
-        if (!accountId) {
-            console.warn('No Workers AI account ID found');
+        const rawAccountId = typeof request.body.workers_ai_account_id === 'string' ? request.body.workers_ai_account_id.trim() : '';
+        // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+        const encodedAccountId = encodeSafePathSegment(rawAccountId);
+        if (!encodedAccountId) {
+            console.warn('Workers AI account ID missing or invalid');
             return response.sendStatus(400);
         }
 
-        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search?task=Text+Embeddings&per_page=100`;
+        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/models/search?task=Text+Embeddings&per_page=100`;
         const result = await fetch(apiUrl, {
             method: 'GET',
             headers: {
@@ -669,103 +682,7 @@ router.post('/generate-image', async (request, response) => {
     }
 });
 
-router.post('/generate-video', async (request, response) => {
-    try {
-        const controller = new AbortController();
-        abortOnRequestClose(request, controller, response);
-
-        const key = readSecret(request.user.directories, SECRET_KEYS.OPENAI);
-
-        if (!key) {
-            console.warn('No OpenAI key found');
-            return response.sendStatus(400);
-        }
-
-        console.debug('OpenAI video generation request', request.body);
-
-        const videoJobResponse = await fetch('https://api.openai.com/v1/videos', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${key}`,
-            },
-            body: JSON.stringify({
-                prompt: request.body.prompt,
-                model: request.body.model || 'sora-2',
-                size: request.body.size || '720x1280',
-                seconds: request.body.seconds || '8',
-            }),
-        });
-
-        if (!videoJobResponse.ok) {
-            const text = await videoJobResponse.text();
-            console.warn('OpenAI video generation request failed', videoJobResponse.statusText, text);
-            return response.status(500).send(text);
-        }
-
-        /** @type {any} */
-        const videoJob = await videoJobResponse.json();
-
-        if (!videoJob || !videoJob.id) {
-            console.warn('OpenAI video generation returned no job ID', videoJob);
-            return response.status(500).send('No video job ID returned');
-        }
-
-        // Poll for video generation completion
-        for (let attempt = 0; attempt < 30; attempt++) {
-            if (controller.signal.aborted) {
-                console.info('OpenAI video generation aborted by client');
-                return response.status(500).send('Video generation aborted by client');
-            }
-
-            await delay(5000 + attempt * 1000);
-            console.debug(`Polling OpenAI video job ${videoJob.id}, attempt ${attempt + 1}`);
-
-            const pollResponse = await fetch(`https://api.openai.com/v1/videos/${videoJob.id}`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${key}`,
-                },
-            });
-
-            if (!pollResponse.ok) {
-                const text = await pollResponse.text();
-                console.warn('OpenAI video job polling failed', pollResponse.statusText, text);
-                return response.status(500).send(text);
-            }
-
-            /** @type {any} */
-            const pollResult = await pollResponse.json();
-            console.debug(`OpenAI video job status: ${pollResult.status}, progress: ${pollResult.progress}`);
-
-            if (pollResult.status === 'failed') {
-                console.warn('OpenAI video generation failed', pollResult);
-                return response.status(500).send('Video generation failed');
-            }
-
-            if (pollResult.status === 'completed') {
-                const contentResponse = await fetch(`https://api.openai.com/v1/videos/${videoJob.id}/content`, {
-                    method: 'GET',
-                    headers: {
-                        'Authorization': `Bearer ${key}`,
-                    },
-                });
-
-                if (!contentResponse.ok) {
-                    const text = await contentResponse.text();
-                    console.warn('OpenAI video content fetch failed', contentResponse.statusText, text);
-                    return response.status(500).send(text);
-                }
-
-                const contentBuffer = await contentResponse.arrayBuffer();
-                return response.send({ format: 'mp4', data: Buffer.from(contentBuffer).toString('base64') });
-            }
-        }
-    } catch (error) {
-        console.error('OpenAI video generation failed', error);
-        response.status(500).send('Internal server error');
-    }
-});
+// SillyBunny: remove /generate-video because OpenAI retired Sora 2 and the Videos API.
 
 const custom = express.Router();
 
@@ -905,6 +822,13 @@ router.post('/chutes/transcribe-audio', async (request, response) => {
 
         if (!request.file) {
             console.warn('No audio file found');
+            return response.sendStatus(400);
+        }
+
+        // SillyBunny: validate the Chutes model as a DNS label so a crafted value cannot redirect the API key to another host.
+        if (!isSafeSubdomainLabel(request.body.model)) {
+            console.warn('Chutes transcription model is not valid');
+            fs.unlink(request.file.path, () => {});
             return response.sendStatus(400);
         }
 

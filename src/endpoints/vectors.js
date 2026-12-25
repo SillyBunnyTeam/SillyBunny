@@ -1,11 +1,12 @@
 import path from 'node:path';
 import fs from 'node:fs';
 
-import vectra from 'vectra';
 import express from 'express';
 import sanitize from 'sanitize-filename';
 
-import { getConfigValue } from '../util.js';
+import { getConfigValue, sanitizeFileName } from '../util.js';
+// SillyBunny: map provider URL validation errors from vector backends to HTTP 400 and validate Workers AI account IDs.
+import { encodeSafePathSegment, InvalidProviderParameterError } from '../provider-url-validation.js';
 
 import { getNomicAIBatchVector, getNomicAIVector } from '../vectors/nomicai-vectors.js';
 import { getOpenAIVector, getOpenAIBatchVector } from '../vectors/openai-vectors.js';
@@ -74,7 +75,7 @@ async function getVector(source, sourceSettings, text, isQuery, directories) {
         case 'cohere':
             return getCohereVector(text, isQuery, directories, sourceSettings.model);
         case 'llamacpp':
-            return getLlamaCppVector(text, sourceSettings.apiUrl, directories);
+            return getLlamaCppVector(text, sourceSettings.apiUrl, sourceSettings.model, directories);
         case 'vllm':
             return getVllmVector(text, sourceSettings.apiUrl, sourceSettings.model, directories);
         case 'ollama':
@@ -142,7 +143,7 @@ async function getBatchVector(source, sourceSettings, texts, isQuery, directorie
                 results.push(...await getCohereBatchVector(batch, isQuery, directories, sourceSettings.model));
                 break;
             case 'llamacpp':
-                results.push(...await getLlamaCppBatchVector(batch, sourceSettings.apiUrl, directories));
+                results.push(...await getLlamaCppBatchVector(batch, sourceSettings.apiUrl, sourceSettings.model, directories));
                 break;
             case 'vllm':
                 results.push(...await getVllmBatchVector(batch, sourceSettings.apiUrl, sourceSettings.model, directories));
@@ -150,11 +151,12 @@ async function getBatchVector(source, sourceSettings, texts, isQuery, directorie
             case 'ollama':
                 results.push(...await getOllamaBatchVector(batch, sourceSettings.apiUrl, sourceSettings.model, sourceSettings.keep, directories));
                 break;
+            // SillyBunny: map the batch, not all texts, so each batch adds only its own embeddings.
             case 'webllm':
-                results.push(...texts.map(x => sourceSettings.embeddings[x]));
+                results.push(...batch.map(x => sourceSettings.embeddings[x]));
                 break;
             case 'koboldcpp':
-                results.push(...texts.map(x => sourceSettings.embeddings[x]));
+                results.push(...batch.map(x => sourceSettings.embeddings[x]));
                 break;
             case 'chutes':
                 results.push(...await getOpenAIBatchVector(batch, source, directories, sourceSettings.model));
@@ -207,6 +209,7 @@ function getSourceSettings(source, request) {
         case 'llamacpp':
             return {
                 apiUrl: String(request.body.apiUrl),
+                model: String(request.body.model || ''),
             };
         case 'vllm':
             return {
@@ -267,12 +270,23 @@ function getSourceSettings(source, request) {
                     ? 'https://api.siliconflow.cn/v1' : null,
             };
         case 'workers_ai': {
-            const accountId = String(request.body.workers_ai_account_id || '').trim();
+            const rawAccountId = typeof request.body.workers_ai_account_id === 'string'
+                ? request.body.workers_ai_account_id.trim()
+                : '';
+            if (!rawAccountId) {
+                return {
+                    model: String(request.body.model || '@cf/baai/bge-m3'),
+                    urlOverride: null,
+                };
+            }
+            // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+            const encodedAccountId = encodeSafePathSegment(rawAccountId);
+            if (!encodedAccountId) {
+                throw new InvalidProviderParameterError('Invalid Cloudflare Workers AI Account ID');
+            }
             return {
                 model: String(request.body.model || '@cf/baai/bge-m3'),
-                urlOverride: accountId
-                    ? `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1`
-                    : null,
+                urlOverride: `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/v1`,
             };
         }
         default:
@@ -289,17 +303,28 @@ function getModelScope(sourceSettings) {
     return (sourceSettings?.model || '');
 }
 
+// SillyBunny: thrown for a source or collection ID that sanitizes to an empty folder name, so that routes can answer 400.
+class InvalidVectorFolderError extends Error {}
+
 /**
  * Gets the index for the vector collection
  * @param {import('../users.js').UserDirectoryList} directories - User directories
  * @param {string} collectionId - The collection ID
  * @param {string} source - The source of the vector
  * @param {object} sourceSettings - The model for the source
- * @returns {Promise<vectra.LocalIndex>} - The index for the collection
+ * @returns {Promise<import('vectra').LocalIndex>} - The index for the collection
  */
 async function getIndex(directories, collectionId, source, sourceSettings) {
     const model = getModelScope(sourceSettings);
-    const pathToFile = path.join(directories.vectors, sanitize(source), sanitize(collectionId), sanitize(model));
+    const sourceFolder = sanitizeFileName(source);
+    const collectionFolder = sanitizeFileName(collectionId);
+    // SillyBunny: an empty folder name puts the index in the folder above, and deleting that index removes other collections.
+    if (!sourceFolder || !collectionFolder) {
+        throw new InvalidVectorFolderError(`Invalid vector source "${source}" or collection ID "${collectionId}".`);
+    }
+    const pathToFile = path.join(directories.vectors, sourceFolder, collectionFolder, sanitize(model));
+    // SillyBunny: vectra loads with the first index access instead of at server boot.
+    const { default: vectra } = await import('vectra');
     const store = new vectra.LocalIndex(pathToFile);
 
     if (!await store.isIndexCreated()) {
@@ -437,6 +462,15 @@ async function multiQueryCollection(directories, collectionIds, source, sourceSe
     return groupedResults;
 }
 
+// SillyBunny: map each regenerable vector route to a fixed path so req.originalUrl cannot drive an open redirect.
+const REGENERATED_VECTOR_ROUTES = new Map([
+    ['/query', '/api/vector/query?regenerated=true'],
+    ['/query-multi', '/api/vector/query-multi?regenerated=true'],
+    ['/insert', '/api/vector/insert?regenerated=true'],
+    ['/list', '/api/vector/list?regenerated=true'],
+    ['/delete', '/api/vector/delete?regenerated=true'],
+]);
+
 /**
  * Performs a request to regenerate the index if it is corrupted.
  * @param {import('express').Request} req Express request object
@@ -445,22 +479,36 @@ async function multiQueryCollection(directories, collectionIds, source, sourceSe
  * @returns {Promise<any>} Promise
  */
 async function regenerateCorruptedIndexErrorHandler(req, res, error) {
-    if (error instanceof SyntaxError && !req.query.regenerated) {
-        const collectionId = String(req.body.collectionId);
-        const source = String(req.body.source) || 'transformers';
-        const sourceSettings = getSourceSettings(source, req);
+    // SillyBunny: a refused folder name or provider URL parameter is an error in the request.
+    if (error instanceof InvalidVectorFolderError || error instanceof InvalidProviderParameterError) {
+        return res.sendStatus(400);
+    }
 
-        if (collectionId && source) {
-            const index = await getIndex(req.user.directories, collectionId, source, sourceSettings);
-            const exists = await index.isIndexCreated();
+    // SillyBunny: routes return this promise from their catch blocks, so an error from the regeneration must not leave this function.
+    try {
+        if (error instanceof SyntaxError && !req.query.regenerated) {
+            const collectionId = String(req.body.collectionId);
+            const source = String(req.body.source) || 'transformers';
+            const sourceSettings = getSourceSettings(source, req);
 
-            if (exists) {
-                const path = index.folderPath;
-                console.warn(`Corrupted index detected at ${path}, regenerating...`);
-                await index.deleteIndex();
-                return res.redirect(307, req.originalUrl + '?regenerated=true');
+            if (collectionId && source) {
+                const index = await getIndex(req.user.directories, collectionId, source, sourceSettings);
+                const exists = await index.isIndexCreated();
+
+                if (exists) {
+                    const path = index.folderPath;
+                    console.warn(`Corrupted index detected at ${path}, regenerating...`);
+                    await index.deleteIndex();
+                    const redirectTarget = REGENERATED_VECTOR_ROUTES.get(req.path);
+                    if (!redirectTarget) {
+                        return res.sendStatus(500);
+                    }
+                    return res.redirect(307, redirectTarget);
+                }
             }
         }
+    } catch (regenerateError) {
+        console.error('Could not regenerate the vector index.', regenerateError);
     }
 
     console.error(error);
@@ -582,14 +630,13 @@ router.post('/purge-all', async (req, res) => {
 
 router.post('/purge', async (req, res) => {
     try {
-        if (!req.body.collectionId) {
+        const collectionFolder = sanitizeFileName(String(req.body.collectionId ?? ''));
+        if (!collectionFolder) {
             return res.sendStatus(400);
         }
 
-        const collectionId = String(req.body.collectionId);
-
         for (const source of SOURCES) {
-            const sourcePath = path.join(req.user.directories.vectors, sanitize(source), sanitize(collectionId));
+            const sourcePath = path.join(req.user.directories.vectors, sanitize(source), collectionFolder);
             if (!fs.existsSync(sourcePath)) {
                 continue;
             }

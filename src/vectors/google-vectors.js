@@ -1,5 +1,7 @@
 import fetch from 'node-fetch';
 import { getGoogleApiConfig } from '../endpoints/google.js';
+// SillyBunny: validate the embedding model segment before constructing Google API requests.
+import { encodeSafePathSegment, InvalidProviderParameterError } from '../provider-url-validation.js';
 
 /**
  * Gets the vector for the given text from Google AI Studio
@@ -9,6 +11,10 @@ import { getGoogleApiConfig } from '../endpoints/google.js';
  * @returns {Promise<number[][]>} - The array of vectors for the texts
  */
 export async function getMakerSuiteBatchVector(texts, model, request) {
+    // SillyBunny: reject empty or path-injecting model names before requesting Google AI Studio.
+    if (!encodeSafePathSegment(model)) {
+        throw new InvalidProviderParameterError('Invalid Google embedding model name.');
+    }
     const { url, headers, apiName } = await getGoogleApiConfig(request, model, 'batchEmbedContents');
 
     const body = {
@@ -48,6 +54,10 @@ export async function getMakerSuiteBatchVector(texts, model, request) {
  * @returns {Promise<number[][]>} - The array of vectors for the texts
  */
 export async function getVertexBatchVector(texts, model, request) {
+    // SillyBunny: reject empty or path-injecting model names before requesting Vertex AI.
+    if (!encodeSafePathSegment(model)) {
+        throw new InvalidProviderParameterError('Invalid Vertex AI embedding model name.');
+    }
     const { url, headers, apiName } = await getGoogleApiConfig(request, model, 'predict');
 
     const body = {

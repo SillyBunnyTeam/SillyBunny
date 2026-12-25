@@ -1,0 +1,341 @@
+#form_sheld {
+    box-sizing: border-box;
+    margin: var(--sb-chat-composer-gap) auto 0;
+    padding-inline: var(--sb-chat-composer-edge-gap);
+    padding-block-end: max(var(--sb-chat-composer-edge-gap), var(--sb-safe-area-bottom));
+}
+
+#send_form {
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+    padding: 6px;
+    border-radius: var(--sb-radius-overlay);
+    border-color: color-mix(in srgb, var(--sb-shell-border) 92%, transparent);
+    /* libadwaita bottom toolbar: the 1px border separates it; no blurred drop shadow. */
+    box-shadow: none;
+    background: var(--sb-composer-surface-bg);
+    overflow: hidden;
+}
+
+#nonQRFormItems {
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    font-size: calc(var(--bottomFormIconSize) * 0.76);
+    min-width: 0;
+    overflow: visible;
+    /* libadwaita toolbar row, as in the Conversation composer: flat buttons either side of
+       one filled entry. A hairline above separates it from the quick-action row. */
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+#send_form:has(> #gg-action-button-container:not([hidden]), > .stih--buttons.stih--standalone:not(.stih--hidden)) #nonQRFormItems {
+    border-block-start: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+}
+
+#leftSendForm,
+#rightSendForm {
+    gap: 4px;
+    align-items: center;
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+#leftSendForm {
+    max-width: min(35%, calc(var(--sb-composer-action-size) * 6 + 30px));
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+
+#leftSendForm::-webkit-scrollbar {
+    display: none;
+}
+
+#rightSendForm {
+    max-width: max-content;
+    overflow: visible;
+}
+
+#leftSendForm > div,
+#rightSendForm > div:not(.mes_stop),
+#send_form .mes_stop,
+#options_button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--sb-composer-action-size);
+    min-width: var(--sb-composer-action-size);
+    height: var(--sb-composer-action-size);
+    flex: 0 0 var(--sb-composer-action-size);
+    margin: 0;
+    padding: 0;
+    border-radius: var(--sb-radius-button);
+    /* libadwaita flat toolbar buttons: transparent at rest, neutral fill on hover/press. */
+    background: transparent;
+    border: 1px solid transparent;
+    box-shadow: none;
+    font-size: var(--sb-composer-action-icon-size);
+}
+
+#send_form .mes_stop {
+    display: none;
+    align-self: center;
+}
+
+@media (hover: hover) {
+    #rightSendForm > div:hover,
+    #leftSendForm > div:hover,
+    #send_form .mes_stop:hover,
+    #options_button:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+#rightSendForm > div:active,
+#leftSendForm > div:active,
+#send_form .mes_stop:active,
+#options_button:active {
+    background: var(--sb-flat-active-bg);
+}
+
+#options_button {
+    margin-left: 0;
+}
+
+#send_textarea {
+    min-width: 0;
+    width: auto;
+    flex: 1 1 0;
+    min-height: max(var(--sb-density-floor), calc(46px - 8px * var(--sb-density-t)));
+    height: auto;
+    field-sizing: content;
+    max-height: min(50vh, 28rem);
+    max-height: min(50dvh, 28rem);
+    overflow-y: auto;
+    padding: 6px 12px;
+    line-height: 1.28;
+    /* libadwaita entry, shared with the Conversation composer: body-colour tint, no rest border. */
+    border: 1px solid transparent;
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-composer-input-bg);
+    color: var(--SmartThemeBodyColor);
+    caret-color: var(--color-primary, var(--sb-accent));
+    font-size: calc(var(--mainFontSize) * 0.9);
+    transition: border-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast), background-color var(--sb-transition-fast);
+
+    /* style.css paints a 3px border-top as the STscript progress bar and hides its top
+       5px behind a rectangular clip-path. That clip squares off the rounded top corners,
+       which left a flat "back layer" edge. Clip to the rounded box instead and paint
+       progress as an inset bar while commands run (rule below). */
+    --progColor: transparent;
+    border-top-width: 1px;
+    border-top-color: transparent;
+    clip-path: none;
+}
+
+/* STscript progress: a 3px bar inside the entry's rounded box, filled to --prog.
+   Replaces the upstream clipped border-top, which needed a square clip-path. */
+#form_sheld:is(.isExecutingCommandsFromChatInput, .script_success, .script_error, .script_aborted) #send_textarea {
+    background:
+        linear-gradient(var(--progColor), var(--progColor)) top left / var(--prog, 0%) 3px no-repeat,
+        var(--sb-composer-input-bg);
+    transition: background-size var(--sb-transition-fast), border-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
+}
+
+#form_sheld.isExecutingCommandsFromChatInput #send_textarea {
+    --progColor: rgb(146, 190, 252);
+}
+
+#form_sheld.script_success #send_textarea {
+    --progColor: var(--progSuccessColor);
+    --prog: 100%;
+}
+
+#form_sheld.script_error #send_textarea {
+    --progColor: var(--progErrorColor);
+    --prog: 100%;
+}
+
+#form_sheld.script_aborted #send_textarea {
+    --progColor: var(--progAbortedColor);
+    --prog: 100%;
+}
+
+/* Upstream's status rules recolour border-top; keep the entry's transparent border instead. */
+#form_sheld:is(.script_success, .script_error, .script_aborted) #send_textarea {
+    border-top-color: transparent;
+}
+
+:root[data-sb-compact-mode='true'] #send_form {
+    padding: 3px;
+    border-radius: var(--sb-radius-card);
+}
+
+:root[data-sb-compact-mode='true'] #nonQRFormItems {
+    gap: 3px;
+    padding: 3px 5px;
+}
+
+:root[data-sb-compact-mode='true'] #leftSendForm,
+:root[data-sb-compact-mode='true'] #rightSendForm {
+    gap: 3px;
+}
+
+:root[data-sb-compact-mode='true'] #send_textarea {
+    padding: 5px 7px;
+    line-height: 1.18;
+    border-radius: var(--sb-radius-control);
+}
+
+#send_textarea::placeholder {
+    color: color-mix(in srgb, var(--SmartThemeBodyColor) 54%, transparent);
+}
+
+/* Focus marks only the entry; the toolbar frame stays put (libadwaita toolbars do not react). The second selector is
+   upstream's own (`style.css`), which draws a 1px outline round the form and outranks `:focus-within`. */
+#send_form:focus-within,
+#send_form:has(#send_textarea:focus-visible) {
+    box-shadow: none;
+    outline: none;
+}
+
+/* The box rings while it has the focus itself, not when a button beside it has (one ring per stop). */
+#send_form #send_textarea:focus {
+    border-color: var(--sb-composer-focus-border);
+    outline: none;
+    box-shadow: var(--sb-composer-focus-ring);
+}
+
+#send_form.sb-generating-controls {
+    --sb-generating-glow-color: color-mix(in srgb, var(--SmartThemeQuoteColor) 90%, var(--color-primary, var(--sb-accent)) 10%);
+    border-color: color-mix(in srgb, var(--sb-generating-glow-color) 86%, var(--sb-shell-border));
+    /* Busy state reads from the accent border and top progress bar; no outer glow. */
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sb-generating-glow-color) 54%, transparent);
+}
+
+#send_form.sb-generating-controls::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    z-index: 1;
+    inline-size: min(72px, 34%);
+    block-size: 3px;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--sb-generating-glow-color, var(--SmartThemeQuoteColor)) 96%, var(--SmartThemeBodyColor));
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+#leftSendForm > div i,
+#rightSendForm > div i,
+#options_button i {
+    font-size: calc(var(--bottomFormIconSize) * 0.68);
+}
+
+#send_form .mes_stop i,
+#send_form .mes_stop svg {
+    display: block;
+    line-height: 1;
+    margin: 0;
+}
+
+#rightSendForm > div:not(.mes_send).stscript_btn > .fa-solid {
+    width: 22px;
+    height: 22px;
+}
+
+#send_but,
+#send_form .mes_stop,
+#send_form.sb-generating-controls #mes_stop {
+    width: var(--sb-composer-send-width) !important;
+    min-width: var(--sb-composer-send-width) !important;
+    max-width: var(--sb-composer-send-width) !important;
+    height: var(--sb-composer-action-size) !important;
+    min-height: var(--sb-composer-action-size) !important;
+    max-height: var(--sb-composer-action-size) !important;
+    flex: 0 0 var(--sb-composer-send-width) !important;
+    /* libadwaita .circular.suggested-action, shared with the Conversation send button. */
+    border-radius: 50% !important;
+    background: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) !important;
+    border: 1px solid transparent !important;
+    /* libadwaita suggested-action: solid accent fill, no drop shadow. */
+    box-shadow: none;
+    color: var(--sb-on-solid-accent, var(--sb-on-accent, var(--color-background, var(--SmartThemeBlurTintColor)))) !important;
+    font-size: var(--sb-composer-action-icon-size) !important;
+    opacity: 1;
+}
+
+@media screen and (min-width: 769px) {
+    #options_button::before {
+        content: '' !important;
+        display: block !important;
+        width: 1.32em !important;
+        height: 1.32em !important;
+        background-color: currentColor !important;
+        opacity: 0.94;
+        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2.5' y='4.5' width='19' height='2.9' rx='1.45' fill='%23000'/%3E%3Crect x='2.5' y='10.55' width='19' height='2.9' rx='1.45' fill='%23000' opacity='0.85'/%3E%3Crect x='2.5' y='16.6' width='19' height='2.9' rx='1.45' fill='%23000'/%3E%3C/svg%3E") !important;
+        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='2.5' y='4.5' width='19' height='2.9' rx='1.45' fill='%23000'/%3E%3Crect x='2.5' y='10.55' width='19' height='2.9' rx='1.45' fill='%23000' opacity='0.85'/%3E%3Crect x='2.5' y='16.6' width='19' height='2.9' rx='1.45' fill='%23000'/%3E%3C/svg%3E") !important;
+        -webkit-mask-size: contain !important;
+        mask-size: contain !important;
+        -webkit-mask-repeat: no-repeat !important;
+        mask-repeat: no-repeat !important;
+        -webkit-mask-position: center !important;
+        mask-position: center !important;
+    }
+}
+
+@media screen and (max-width: 768px) {
+    #send_form {
+        padding: 4px 6px 6px;
+    }
+
+    #nonQRFormItems {
+        align-items: flex-end;
+        gap: 6px;
+        padding: 3px 5px 2px;
+    }
+
+    #leftSendForm,
+    #rightSendForm {
+        width: auto !important;
+        min-width: max-content;
+        flex-wrap: nowrap !important;
+    }
+
+    /* The wildcard selectors in the second half also size any other child that a theme or an extension
+       adds, so that no action button keeps a size of its own. */
+    #leftSendForm > div,
+    #rightSendForm > div:not(.mes_stop),
+    #options_button,
+    #leftSendForm > *,
+    #rightSendForm > *:not(.mes_stop),
+    #form_sheld #options_button {
+        width: var(--sb-composer-action-size) !important;
+        min-width: var(--sb-composer-action-size) !important;
+        height: var(--sb-composer-action-size) !important;
+        min-height: var(--sb-composer-action-size) !important;
+        max-width: var(--sb-composer-action-size) !important;
+        max-height: var(--sb-composer-action-size) !important;
+    }
+
+    #send_form .mes_stop {
+        width: var(--sb-composer-action-size);
+        min-width: var(--sb-composer-action-size);
+        max-width: var(--sb-composer-action-size);
+        height: var(--sb-composer-action-size);
+        min-height: var(--sb-composer-action-size);
+        max-height: var(--sb-composer-action-size);
+    }
+
+    #send_textarea {
+        min-height: 46px;
+        padding: 8px 10px;
+        font-size: var(--mainFontSize);
+    }
+}

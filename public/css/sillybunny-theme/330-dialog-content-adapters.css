@@ -1,0 +1,200 @@
+/* Extensions manager (Window tier). */
+dialog.popup.sb-dialog .extensions_info {
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto;
+    text-align: start;
+}
+
+/* SillyBunny: lay the debug menu's preserved table/action contract out as shared preference rows. */
+/* A table in a Dialog or Window (the hidden API keys) is a list with one line between rows, not a grid of 2px white borders. */
+.sb-dialog table.responsiveTable {
+    margin: 0;
+    border: 0;
+    border-collapse: collapse;
+}
+
+.sb-dialog table.responsiveTable :is(th, td) {
+    border: 0;
+    border-bottom: 1px solid var(--sb-shell-border);
+}
+
+dialog.popup.sb-dialog--window .sb-debug-menu {
+    display: block;
+    margin: 0;
+    border: 0;
+    border-collapse: collapse;
+}
+
+dialog.popup.sb-dialog--window .sb-debug-menu > tbody {
+    display: flex;
+    flex-direction: column;
+}
+
+dialog.popup.sb-dialog--window .sb-debug-menu tr,
+dialog.popup.sb-dialog--window .sb-debug-menu td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    border: 0;
+}
+
+dialog.popup.sb-dialog--window .sb-debug-menu td {
+    padding: 0;
+}
+
+dialog.popup.sb-dialog--window .sb-debug-menu .ds-row-debug {
+    word-break: normal;
+    border-bottom: 1px solid color-mix(in srgb, var(--sb-shell-border) 72%, transparent);
+}
+
+/* Fallback for content no adapter has converted (third-party included): checkbox labels become
+   rows with the text first and the control at the end. */
+dialog.popup.sb-dialog .checkbox_label {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    box-sizing: border-box;
+    text-align: start;
+}
+
+dialog.popup.sb-dialog .checkbox_label:not(.ds-row) {
+    gap: 12px;
+}
+
+dialog.popup.sb-dialog .checkbox_label > input[type='checkbox'] {
+    order: 1;
+    flex: 0 0 auto;
+    margin: 0;
+    margin-inline-start: auto;
+}
+
+/* Shared content adapters own the layout instead of upstream range-block wrappers. */
+.sb-dialog-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.sb-dialog .sb-dialog-rows .ds-row-entry:not(.ds-row-entry--floating) .ds-row-entry__caption {
+    margin-block-start: 6px;
+}
+
+dialog.popup.sb-dialog .ds-row--stacked {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sb-density-row-gap);
+}
+
+dialog.popup.sb-dialog .ds-row--stacked > .ds-row-text,
+dialog.popup.sb-dialog .ds-row--stacked .ds-row-text > :is(input, textarea, select) {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+dialog.popup.sb-dialog .ds-row--stacked.sb-window-stacked-textarea textarea {
+    min-height: 8lh;
+}
+
+/* Additional Parameters: the warning is the first paragraph of the group's description, with its glyph inline. */
+.sb-dialog .sb-additional-parameters-warning > i {
+    margin-inline-end: 6px;
+}
+
+/* The header's gap spaces the paragraphs, so they drop the paragraph margins of the page. */
+.sb-dialog .ds-pref-group-subtitle:is(.sb-additional-parameters-warning, .sb-additional-parameters-hint, .sb-custom-reasoning-hint) {
+    margin: 0;
+}
+
+.sb-dialog .ds-pref-group > .sb-custom-reasoning-toggle-values {
+    display: contents;
+}
+
+.sb-dialog .sb-custom-reasoning-toggle-values > .ds-row:last-child,
+.sb-dialog .ds-pref-group > .ds-row:has(+ .sb-custom-reasoning-toggle-values:last-child[style*='display: none']) {
+    border-bottom: 0;
+}
+
+/* Icon results share the Popup body scroller rather than an independently clipped grid. */
+dialog.popup.sb-dialog.sb-icon-picker {
+    height: auto;
+}
+
+.sb-icon-picker .faPicker-container {
+    overflow: visible;
+    gap: 16px;
+}
+
+.sb-icon-picker .faPicker {
+    flex: none;
+    overflow: visible;
+}
+
+.sb-dialog .ds-row-suffix :is(input[type='number'], input.ds-spin) {
+    width: 6em;
+    min-width: 0;
+    text-align: end;
+}
+
+.sb-dialog.message_screenshot_popup .popup-inputs:empty {
+    display: none !important;
+}
+
+/* Select2 remains initialized beside the source select; the shared picker owns presentation. */
+.sb-dialog .ds-select-row .select2-container {
+    display: none !important;
+}
+
+/* Adopted rows retain caller selectors, and the generic checkbox-label rules (control height, 8px gap on touch) match at the
+   same specificity as `.ds-row`, so the row's own tokens are set again here. */
+.sb-dialog .ds-row.checkbox_label {
+    min-height: var(--sb-density-row-min-height);
+    gap: var(--sb-density-row-gap);
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+}
+
+dialog.popup.sb-dialog--alert .popup-content :is(h2, h3) {
+    margin-top: 0;
+}
+
+dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content :is(h2, h3, h4) {
+    font-size: var(--sb-type-title);
+}
+
+/* Shared dialog frame (sillybunny-editor/dialog.js): Alert, Dialog and Window tiers over one
+   transparent modal host. Sheets follow OVERLAY_SHEET_QUERY. */
+.sb-dialog-host[open] {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 16px 16px calc(16px + var(--sb-dialog-keyboard-inset, 0px));
+    border: 0;
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    font-family: var(--mainFontFamily);
+    overflow: hidden;
+    contain: style;
+}
+
+.sb-dialog-host::backdrop {
+    background: transparent;
+}
+
+.sb-dialog-host [hidden] {
+    display: none !important;
+}
+

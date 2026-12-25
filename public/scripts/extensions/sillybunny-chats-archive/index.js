@@ -1,5 +1,3 @@
-import { closeArchive, openArchive } from './src/ui.js';
-
 const PANEL_SELECTOR = '#right-nav-panel';
 const BUTTON_ID = 'sbca_drawer_button';
 const OBSERVER_DEBOUNCE_MS = 150;
@@ -11,21 +9,48 @@ let pending = null;
 let readyHandler = null;
 let closing = null;
 let lifecycleGeneration = 0;
+let archiveImport = null;
+let archiveModule = null;
+
+// The archive UI loads on first open, so an enabled extension costs only this entry point until then.
+function loadArchive() {
+    archiveImport ??= import('./src/ui.js').then(
+        module => {
+            archiveModule = module;
+            return module;
+        },
+        error => {
+            archiveImport = null;
+            throw error;
+        },
+    );
+    return archiveImport;
+}
 
 function onOpen(event) {
     event.preventDefault();
     event.stopPropagation();
     const ctx = globalThis.SillyTavern.getContext();
-    void openArchive(ctx, event.currentTarget).catch(error => {
-        console.error('[Chat Archive] failed to open:', error);
-        globalThis.toastr?.error(ctx.translate?.('Could not open Chat Archive.') ?? 'Could not open Chat Archive.');
-    });
+    const opener = event.currentTarget;
+    const generation = lifecycleGeneration;
+    void loadArchive()
+        .then(module => (generation === lifecycleGeneration ? module.openArchive(ctx, opener) : undefined))
+        .catch(error => {
+            console.error('[Chat Archive] failed to open:', error);
+            globalThis.toastr?.error(ctx.translate?.('Could not open Chat Archive.') ?? 'Could not open Chat Archive');
+        });
+}
+
+function isButtonMounted() {
+    const container = document.getElementById('rm_buttons_container');
+    const button = document.getElementById(BUTTON_ID);
+    return Boolean(container && button && button.parentElement === container);
 }
 
 function ensureButton() {
     const container = document.getElementById('rm_buttons_container');
     if (!container) {
-        return;
+        return false;
     }
     let button = document.getElementById(BUTTON_ID);
     if (!button) {
@@ -50,18 +75,23 @@ function ensureButton() {
     if (button.parentElement !== container) {
         container.append(button);
     }
+    return true;
 }
 
 function ensureEntryPoints() {
-    ensureButton();
+    return ensureButton();
 }
 
 function install() {
-    ensureEntryPoints();
-    const target = document.querySelector(PANEL_SELECTOR) ?? document.body;
+    const mounted = ensureEntryPoints();
+    const buttonContainer = document.getElementById('rm_buttons_container');
     if (!observer) {
-        // The fork re-renders the character shell in places; re-assert cheaply.
+        // Watch only until mounted, then narrow to direct childList on #rm_buttons_container so
+        // unrelated #right-nav-panel character list churn never triggers this observer.
         observer = new MutationObserver(() => {
+            if (isButtonMounted()) {
+                return;
+            }
             if (pending !== null) {
                 return;
             }
@@ -71,7 +101,20 @@ function install() {
             }, OBSERVER_DEBOUNCE_MS);
         });
     }
-    if (observerTarget !== target) {
+    if (mounted && buttonContainer) {
+        if (observerTarget !== buttonContainer) {
+            observer.disconnect();
+            observer.observe(buttonContainer, { childList: true });
+            if (buttonContainer.parentElement) {
+                observer.observe(buttonContainer.parentElement, { childList: true });
+            }
+            observerTarget = buttonContainer;
+        }
+        return;
+    }
+
+    const target = document.querySelector(PANEL_SELECTOR) ?? document.body;
+    if (target && observerTarget !== target) {
         observer.disconnect();
         observer.observe(target, { childList: true, subtree: true });
         if (target !== document.body && target.parentElement) {
@@ -115,7 +158,7 @@ async function deactivate() {
     observer = null;
     observerTarget = null;
     document.getElementById(BUTTON_ID)?.remove();
-    const operation = closeArchive();
+    const operation = archiveModule?.closeArchive() ?? Promise.resolve();
     closing = operation;
     try {
         await operation;

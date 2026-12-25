@@ -1,0 +1,62 @@
+{
+    "format": 1,
+    "file": "annoyance.png",
+    "sha256": "ce37b6e78bbdc73bc7d997ef5b7033179c7b4d484148f21f5aa07f45bbfff083",
+    "characters": [
+        "reisen"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-28",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-27"
+        }
+    ],
+    "references": "unknown",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "frame-composite",
+        "unchanged",
+        "compose-expression",
+        "import",
+        "whole-step-frame"
+    ],
+    "handEdits": false,
+    "record": "sha256:7efb43e9e6d3d3653b653c0f9c10e7ec92e32c857a52c4a6a76688c993703957",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

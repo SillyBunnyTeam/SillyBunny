@@ -4,6 +4,8 @@ import { sync as commandExistsSync } from 'command-exists';
 // SillyBunny: simple-git 4 has no default export.
 import { simpleGit } from 'simple-git';
 import { isBunRuntime } from '../runtime.js';
+// SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
+import { getAndroidAppGitOptions } from '../android-app-gate.js';
 
 /** @type {{ AUTO: 'auto', SYSTEM: 'system', BUILTIN: 'builtin' }} */
 export const GIT_BACKENDS = {
@@ -68,13 +70,13 @@ function normalizeCloneOptions(options = {}) {
  */
 
 /**
- * @param {{ backend?: string }} [options]
+ * @param {{ backend?: string, config?: string[] }} [options] The config values are passed to the system git binary with -c.
  * @returns {GitClient}
  */
 export function createGitClient(options = {}) {
     const backend = resolveBackend(options.backend);
     if (backend === GIT_BACKENDS.SYSTEM) {
-        return new SimpleGitClient();
+        return new SimpleGitClient(options.config);
     }
 
     return new IsomorphicGitClient();
@@ -84,9 +86,13 @@ export function createGitClient(options = {}) {
  * @implements {GitClient}
  */
 class SimpleGitClient {
-    constructor() {
+    /**
+     * @param {string[]} [config] Values for git's -c option
+     */
+    constructor(config = []) {
         this.backend = GIT_BACKENDS.SYSTEM;
-        this.git = simpleGit();
+        // SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
+        this.git = simpleGit({ ...getAndroidAppGitOptions(), config });
     }
 
     /**

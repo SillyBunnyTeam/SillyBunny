@@ -1,0 +1,17 @@
+<p><em>Sampling settings</em> control how your model picks its own words. To help explain this concept: a model does not simply choose the most likely word every time by default. Samplers decide how adventurous or predictable it gets. You can use them to make replies more creative and surprising, or more focused and predictable. Most presets come with sane values, so you only need this page when you want to fine-tune your model responses.</p>
+<h4>Steps</h4>
+<ol class="sbHelpSteps">
+<li>Open <strong>Backend ▸ Sampling</strong>.</li>
+<li>As an example: change <strong>Temperature</strong>. A value below 1 gives you more stable replies. A value above 1 gives you more varied replies, and a very high value produces nonsense.</li>
+<li>Send a message to see the effect, noting any differences. Please note that models are inherently non-deterministic, and reply differences may be due to margin of error.</li>
+<li>Be mindful and change one setting at a time. That way, you can more realistically know which setting causes an actual change.</li>
+<li>If you'd like to see what each sampler does, select the relevant sampler's name to expand its row.</li>
+</ol>
+<p>The <strong>Penalties &amp; Repetition</strong> group discourages your model from reusing the same words. Raise those values a little if your replies start to loop.</p>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> The sampling page only shows your backend type's settings. <strong>Text Completions</strong> offers many more samplers than <strong>Chat Completions</strong>, because online services typically only accept a few samplers at a time. If you want more control over all samplers for <strong>Chat Completions</strong>, pick a Source that supports <strong>Additional Parameters</strong>, and use that to define your samplers instead. You're on your own here; sampler support depends on the API or program that you use.</p></div>
+<h4>Troubleshooting</h4>
+<ul>
+<li>If a row shows <strong>Unavailable</strong>, your Source does not accept that setting.</li>
+<li>You will not find the reply length and the context size on this page. Look in <strong>Backend ▸ Presets</strong>, under <strong>Generation Settings</strong>.</li>
+<li>For a guide to common settings for roleplay, read <a href="https://rentry.org/samplersettings">Geechan's guide to sampler settings</a>.</li>
+</ul>

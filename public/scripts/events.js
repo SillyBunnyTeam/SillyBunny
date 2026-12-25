@@ -1,6 +1,8 @@
 import { EventEmitter } from '../lib/eventemitter.js';
 
 export const event_types = {
+    CUSTOM_PROVIDER_REGISTRY_CHANGED: 'custom_provider_registry_changed',
+    CUSTOM_CONNECTION_CHANGED: 'custom_connection_changed',
     APP_INITIALIZED: 'app_initialized',
     APP_READY: 'app_ready',
     EXTRAS_CONNECTED: 'extras_connected',
@@ -29,6 +31,8 @@ export const event_types = {
     EXTENSION_DISABLED: 'extension_disabled',
     SETTINGS_LOADED: 'settings_loaded',
     SETTINGS_UPDATED: 'settings_updated',
+    /** A theme value was applied: colours, blur, shadow, avatar style, chat style or Custom CSS. Read them from `powerUserSettings`. */
+    THEME_UPDATED: 'theme_updated',
     GROUP_UPDATED: 'group_updated',
     MOVABLE_PANELS_RESET: 'movable_panels_reset',
     SETTINGS_LOADED_BEFORE: 'settings_loaded_before',
@@ -39,6 +43,7 @@ export const event_types = {
     OAI_PRESET_CHANGED_AFTER: 'oai_preset_changed_after',
     OAI_PRESET_EXPORT_READY: 'oai_preset_export_ready',
     OAI_PRESET_IMPORT_READY: 'oai_preset_import_ready',
+    OAI_PRESET_SAVED: 'oai_preset_saved',
     WORLDINFO_SETTINGS_UPDATED: 'worldinfo_settings_updated',
     WORLDINFO_UPDATED: 'worldinfo_updated',
     // SillyBunny: distinguish file lifecycle changes from ordinary entry edits.
@@ -52,11 +57,16 @@ export const event_types = {
     USER_MESSAGE_RENDERED: 'user_message_rendered',
     CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
     FORCE_SET_BACKGROUND: 'force_set_background',
+    /** The visible background changed: a new global background, a chat lock or unlock, or a chat switch. Receives its CSS `url()` value. */
+    BACKGROUND_CHANGED: 'background_changed',
     CHAT_DELETED: 'chat_deleted',
     CHAT_CREATED: 'chat_created',
     CHAT_RENAMED: 'chat_renamed',
     GROUP_CHAT_DELETED: 'group_chat_deleted',
     GROUP_CHAT_CREATED: 'group_chat_created',
+    // SillyBunny: an extension may hide prompt lines from this generation's speaker before retained
+    // Companion notes are merged; the payload is a request answered by index (generation-hidden-messages.js).
+    GENERATION_HIDE_MESSAGES: 'generation_hide_messages',
     GENERATE_BEFORE_COMBINE_PROMPTS: 'generate_before_combine_prompts',
     GENERATE_AFTER_COMBINE_PROMPTS: 'generate_after_combine_prompts',
     GENERATION_OUTPUT_BUFFERING_DECISION: 'generation_output_buffering_decision',
@@ -65,6 +75,8 @@ export const event_types = {
     GROUP_MEMBER_DRAFTED: 'group_member_drafted',
     GROUP_WRAPPER_STARTED: 'group_wrapper_started',
     GROUP_WRAPPER_FINISHED: 'group_wrapper_finished',
+    // SillyBunny: speaker bar pick changed; the payload is the picked avatar, or '' when cleared.
+    GROUP_SPEAKER_SELECTION_CHANGED: 'group_speaker_selection_changed',
     WORLD_INFO_ACTIVATED: 'world_info_activated',
     TEXT_COMPLETION_SETTINGS_READY: 'text_completion_settings_ready',
     CHAT_COMPLETION_SETTINGS_READY: 'chat_completion_settings_ready',
@@ -74,6 +86,10 @@ export const event_types = {
     CHARACTER_DELETED: 'characterDeleted',
     CHARACTER_DUPLICATED: 'character_duplicated',
     CHARACTER_RENAMED: 'character_renamed',
+    // SillyBunny: args (messages, oldAvatar, newAvatar, rename). For a renamed group member it fires for every chat
+    // of each group the member is in, including chats the member never wrote in, so listeners must tolerate chats
+    // with no matching messages. A listener that changes such a chat calls rename.markChanged() to have it saved;
+    // chats the host itself rewrote are saved anyway. Solo character chats pass no `rename` and are always saved.
     CHARACTER_RENAMED_IN_PAST_CHAT: 'character_renamed_in_past_chat',
     /** @deprecated The event is aliased to STREAM_TOKEN_RECEIVED. */
     SMOOTH_STREAM_TOKEN_RECEIVED: 'stream_token_received',
@@ -115,12 +131,21 @@ export const event_types = {
     PERSONA_UPDATED: 'persona_updated',
     PERSONA_RENAMED: 'persona_renamed',
     PERSONA_DELETED: 'persona_deleted',
+    /** A persona was locked to or unlocked from a chat, a character/group, or as the default. Payload: { type } */
+    PERSONA_LOCK_CHANGED: 'persona_lock_changed',
+    /** Several personas fit the opened chat. Set `selected` in the payload to answer instead of the popup. */
+    PERSONA_SELECTION_REQUESTED: 'persona_selection_requested',
     TTS_JOB_STARTED: 'tts_job_started',
     TTS_AUDIO_READY: 'tts_audio_ready',
     TTS_JOB_COMPLETE: 'tts_job_complete',
+    EXPRESSION_UPDATED: 'expression_updated',
     ITEMIZED_PROMPTS_LOADED: 'itemized_prompts_loaded',
     ITEMIZED_PROMPTS_SAVED: 'itemized_prompts_saved',
     ITEMIZED_PROMPTS_DELETED: 'itemized_prompts_deleted',
+    /** A popup is open, before its opening animation. Receives the `Popup`. Answer it with `popup.complete()`. */
+    POPUP_OPENED: 'popup_opened',
+    /** A popup was answered and is gone. Receives the `Popup`, with its `result` and `value`. */
+    POPUP_CLOSED: 'popup_closed',
 };
 
 export const eventSource = new EventEmitter([event_types.APP_READY, event_types.APP_INITIALIZED]);

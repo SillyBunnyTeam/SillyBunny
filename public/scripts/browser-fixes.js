@@ -1,6 +1,7 @@
 import { getParsedUA, isMobile } from './RossAscends-mods.js';
-import { shouldBlockMobileDocumentPan } from './mobile-shell-lifecycle/index.js';
+import { createMobileDocumentPanTouchStart, shouldBlockMobileDocumentPan } from './mobile-shell-lifecycle/index.js';
 import { isIOSWebKitPlatform, isLegacyIOSWebKitPlatform } from './mobile-send-button.js';
+import { getHostKeyboardInset, subscribeViewport } from './viewport-coordinator.js'; // SillyBunny: share a single rAF-batched viewport listener and Android host IME inset across shell modules.
 
 const isFirefox = () => /firefox/i.test(navigator.userAgent);
 
@@ -127,21 +128,30 @@ function addDocumentViewportAnchorPatch({ suspendWhileEditing = false } = {}) {
     const wouldResetHideFocusedEditable = () => {
         const viewport = window.visualViewport;
         const activeElement = document.activeElement;
+        const hostInset = getHostKeyboardInset();
 
-        if (!viewport || !(activeElement instanceof HTMLElement)) {
+        if ((!viewport && hostInset <= 0) || !(activeElement instanceof HTMLElement)) {
             return false;
         }
 
-        if ((window.innerHeight || 0) - viewport.height <= 80 && viewport.offsetTop <= 2) {
+        // SillyBunny: account for native Android host IME insets when the WebView stays constant-size.
+        const layoutHeight = window.innerHeight || 0;
+        const visualTop = viewport?.offsetTop || 0;
+        const baseHeight = viewport?.height || layoutHeight;
+        const visibleHeight = hostInset > 0
+            ? Math.min(baseHeight, Math.max(0, layoutHeight - hostInset - visualTop))
+            : baseHeight;
+
+        if (layoutHeight - visibleHeight <= 80 && visualTop <= 2) {
             return false;
         }
 
         // Resetting shifts client rects down by the removed scroll and leaves
-        // [0, viewport.height] visible. The margin stays under the clearance
+        // [0, visibleHeight] visible. The margin stays under the clearance
         // syncMobileFocusedInputScroll parks fields at, so a field that machinery
         // already revealed reads as visible and the reset still runs.
         const scrollTop = Math.max(window.scrollY || 0, document.scrollingElement?.scrollTop || 0);
-        return activeElement.getBoundingClientRect().bottom + scrollTop > viewport.height - 8;
+        return activeElement.getBoundingClientRect().bottom + scrollTop > visibleHeight - 8;
     };
 
     const shouldSuspendDocumentScrollReset = () => suspendWhileEditing
@@ -157,12 +167,16 @@ function addDocumentViewportAnchorPatch({ suspendWhileEditing = false } = {}) {
         const scrollingElement = document.scrollingElement;
         const scrollLeft = Math.max(window.scrollX || 0, scrollingElement?.scrollLeft || 0);
         const scrollTop = Math.max(window.scrollY || 0, scrollingElement?.scrollTop || 0);
+        // SillyBunny: visual-viewport pans under interactive-widget=resizes-visual leave
+        // document scroll at 0; check visualViewport offsets too so blur/reset re-anchors.
+        const visualOffsetLeft = Math.max(0, window.visualViewport?.offsetLeft || 0);
+        const visualOffsetTop = Math.max(0, window.visualViewport?.offsetTop || 0);
 
-        if (scrollLeft <= 0 && scrollTop <= 0) {
+        if (scrollLeft <= 0 && scrollTop <= 0 && visualOffsetLeft <= 0 && visualOffsetTop <= 0) {
             return;
         }
 
-        if (scrollingElement instanceof Element) {
+        if (scrollingElement instanceof Element && (scrollLeft > 0 || scrollTop > 0)) {
             scrollingElement.scrollLeft = 0;
             scrollingElement.scrollTop = 0;
         }
@@ -170,8 +184,13 @@ function addDocumentViewportAnchorPatch({ suspendWhileEditing = false } = {}) {
         window.scrollTo(0, 0);
     };
 
-    const scheduleDocumentScrollReset = () => {
+    const scheduleDocumentScrollReset = (event) => {
         if (resetScheduled || shouldSuspendDocumentScrollReset()) {
+            return;
+        }
+        // SillyBunny: focusout only resumes a scroll reset after leaving an editable control;
+        // non-editable focus changes (buttons, sheets, menus) cannot dismiss a virtual keyboard.
+        if (event?.type === 'focusout' && !isEditableFocusTarget(event.target)) {
             return;
         }
 
@@ -218,20 +237,31 @@ function applyBrowserFixes() {
             lastScale = viewport?.scale || 1;
         };
 
-        const resetTransientViewportPosition = ({ restoreScroll = false } = {}) => {
-            document.documentElement.style.position = '';
-            document.documentElement.style.top = '';
-            document.documentElement.style.left = '';
-            document.documentElement.style.right = '';
-            document.documentElement.style.bottom = '';
-            document.body.style.position = '';
-            document.body.style.top = '';
-            document.body.style.left = '';
-            document.body.style.right = '';
-            document.body.style.bottom = '';
-            document.body.style.transform = '';
+        // SillyBunny: only clear inline positioning properties that are actually set;
+        // unconditional empty writes on <html> and <body> dirty the document style attribute
+        // on every focusout and trigger full-document style recalculation.
+        const clearInlineStyles = (style, properties) => {
+            for (const property of properties) {
+                if (style[property]) {
+                    style[property] = '';
+                }
+            }
+        };
 
-            if (restoreScroll && ((document.scrollingElement?.scrollTop || 0) > 0 || (document.scrollingElement?.scrollLeft || 0) > 0)) {
+        const resetTransientViewportPosition = ({ restoreScroll = false } = {}) => {
+            clearInlineStyles(document.documentElement.style, ['position', 'top', 'left', 'right', 'bottom']);
+            clearInlineStyles(document.body.style, ['position', 'top', 'left', 'right', 'bottom', 'transform']);
+
+            // SillyBunny: include visualViewport offsets because resizes-visual pans leave scrollingElement at 0.
+            if (
+                restoreScroll
+                && (
+                    (document.scrollingElement?.scrollTop || 0) > 0
+                    || (document.scrollingElement?.scrollLeft || 0) > 0
+                    || (viewport?.offsetTop || 0) > 0
+                    || (viewport?.offsetLeft || 0) > 0
+                )
+            ) {
                 window.scrollTo(0, 0);
             }
         };
@@ -266,17 +296,7 @@ function applyBrowserFixes() {
         };
 
         const captureDocumentPanStart = (event) => {
-            if (event.touches?.length !== 1) {
-                documentPanTouchStart = null;
-                return;
-            }
-
-            const touch = event.touches[0];
-            documentPanTouchStart = {
-                identifier: touch.identifier,
-                clientX: touch.clientX,
-                clientY: touch.clientY,
-            };
+            documentPanTouchStart = createMobileDocumentPanTouchStart(event);
         };
 
         const clearDocumentPanStart = () => {
@@ -317,16 +337,16 @@ function applyBrowserFixes() {
             });
         };
 
-        const fixFunkyPositioning = () => {
+        const fixFunkyPositioning = (snapshot = null) => {
             if (isFirefox() && isEditableFocusTarget(document.activeElement)) {
                 return;
             }
 
-            const currentViewportHeight = Math.round(viewport?.height || window.innerHeight || 0);
+            const currentViewportHeight = Math.round(snapshot?.height ?? viewport?.height ?? window.innerHeight ?? 0);
             const viewportDelta = Math.abs(currentViewportHeight - lastViewportHeight);
-            const currentOffsetLeft = Math.round(viewport?.offsetLeft || 0);
+            const currentOffsetLeft = Math.round(snapshot?.offsetLeft ?? viewport?.offsetLeft ?? 0);
             const offsetLeftDelta = Math.abs(currentOffsetLeft - lastOffsetLeft);
-            const currentScale = viewport?.scale || 1;
+            const currentScale = snapshot?.scale ?? viewport?.scale ?? 1;
             const scaleDelta = Math.abs(currentScale - lastScale);
 
             lastViewportHeight = currentViewportHeight;
@@ -359,9 +379,28 @@ function applyBrowserFixes() {
             applyPositionFix();
         };
 
-        viewport?.addEventListener('resize', fixFunkyPositioning, { passive: true });
-        viewport?.addEventListener('scroll', fixFunkyPositioning, { passive: true });
-        window.addEventListener('resize', fixFunkyPositioning, { passive: true });
+        // SillyBunny: route resize/scroll/orientation events through ViewportCoordinator.
+        subscribeViewport((snapshot, meta) => {
+            if (meta?.types?.has('orientationchange')) {
+                updateViewportBaseline();
+                applyPositionFix({ force: true });
+                return;
+            }
+
+            // SillyBunny: Android APK native IME animations keep the WebView constant-size and never need a root position: fixed flash.
+            if (meta?.types?.has('host-ime')) {
+                lastViewportHeight = Math.round(snapshot?.height ?? viewport?.height ?? window.innerHeight ?? 0);
+                return;
+            }
+
+            fixFunkyPositioning(snapshot);
+        });
+        // The browser lays out the rotated viewport right after the event, so the root is pinned inside the event
+        // itself, as it was before the ViewportCoordinator took the rotation. The coordinator's frame above applies the
+        // same fix and schedules the release.
+        window.addEventListener('orientationchange', () => {
+            document.documentElement.style.position = 'fixed';
+        });
         document.addEventListener('pointerdown', (event) => {
             if (event.target instanceof HTMLElement && event.target.closest('#send_but')) {
                 lastSendInteractionAt = Date.now();
@@ -376,10 +415,6 @@ function applyBrowserFixes() {
         };
 
         document.addEventListener('focusin', handleFocusIn, true);
-        window.addEventListener('orientationchange', () => {
-            updateViewportBaseline();
-            applyPositionFix({ force: true });
-        }, { passive: true });
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden) {
                 updateViewportBaseline();

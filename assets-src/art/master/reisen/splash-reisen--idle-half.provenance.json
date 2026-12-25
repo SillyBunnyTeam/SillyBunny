@@ -1,0 +1,62 @@
+{
+    "format": 1,
+    "file": "splash-reisen--idle-half.png",
+    "sha256": "eeaff27cec6a88bf9d48f9b54b75c5d76661b122627f7f5c9d9773a37225f0ee",
+    "characters": [
+        "reisen"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-25",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-25"
+        }
+    ],
+    "references": "own-art",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "patch-composite",
+        "copy-composite",
+        "redraw-picture",
+        "frame-composite",
+        "patch-ref",
+        "transplant-composite"
+    ],
+    "handEdits": false,
+    "record": "sha256:9aa2fba9b8c1d5085cc7148d6abd1904268c094d42608d6feec100630a2bb2d1",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

@@ -22,6 +22,8 @@ import {
 import { getEventSourceStream } from './sse-stream.js';
 import { fetchResumable } from './resumable-generation.js';
 import { getSortableDelay, versionCompare } from './utils.js';
+// SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
+import { createFailedResponseError, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
 
 export let koboldai_settings;
 export let koboldai_setting_names;
@@ -36,7 +38,11 @@ export const kai_settings = {
     top_k: 0,
     typical: 1,
     tfs: 1,
+    smoothing_factor: 0.0,
+    singleline: false,
     rep_pen_slope: 0.9,
+    dynatemp_range: 0.0,
+    dynatemp_exponent: 1.0,
     streaming_kobold: false,
     sampler_order: [0, 1, 2, 3, 4, 5, 6],
     mirostat: 0,
@@ -66,8 +72,9 @@ function initKoboldSamplerOrderLock() {
         button.classList.toggle('fa-lock', locked);
         button.classList.toggle('fa-lock-open', !locked);
         button.setAttribute('aria-pressed', String(locked));
-        button.setAttribute('aria-label', locked ? t`Sampler reordering locked` : t`Sampler reordering unlocked`);
-        button.title = locked ? t`Unlock sampler reordering` : t`Lock sampler reordering`;
+        // SillyBunny: capitalisation by DESIGN.md
+        button.setAttribute('aria-label', locked ? t`Sampler Reordering Locked` : t`Sampler Reordering Unlocked`);
+        button.title = locked ? t`Unlock Sampler Reordering` : t`Lock Sampler Reordering`;
         $sortable.sortable((locked || !canEditSamplerOrder()) ? 'disable' : 'enable');
         $sortable.toggleClass('is-sampler-order-locked', locked);
     };
@@ -75,14 +82,7 @@ function initKoboldSamplerOrderLock() {
     syncKoboldSamplerOrderLock = () => setLocked(button.classList.contains('is-locked'));
     setLocked(true);
     button.addEventListener('click', () => setLocked(!button.classList.contains('is-locked')));
-    button.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') {
-            return;
-        }
-
-        event.preventDefault();
-        button.click();
-    });
+    // SillyBunny: keyboard.js clicks a `.menu_button` on Enter and Space, so a keydown handler here would click twice on Enter.
 }
 
 /**
@@ -191,6 +191,10 @@ function loadKoboldSettingsFromPreset(preset) {
         kai_settings.streaming_kobold = preset.streaming_kobold;
         $('#streaming_kobold').prop('checked', kai_settings.streaming_kobold);
     }
+    if (Object.hasOwn(preset, 'singleline')) {
+        kai_settings.singleline = preset.singleline;
+        $('#singleline').prop('checked', kai_settings.singleline);
+    }
     if (Object.hasOwn(preset, 'use_default_badwordsids')) {
         kai_settings.use_default_badwordsids = preset.use_default_badwordsids;
         $('#use_default_badwordsids').prop('checked', kai_settings.use_default_badwordsids);
@@ -227,9 +231,12 @@ export function getKoboldGenerationData(finalPrompt, settings, maxLength, maxCon
         top_k: kai_settings.top_k,
         top_p: kai_settings.top_p,
         min_p: (kai_flags.can_use_min_p || isHorde) ? kai_settings.min_p : undefined,
+        smoothing_factor: kai_settings.smoothing_factor,
+        dynatemp_range: kai_settings.dynatemp_range,
+        dynatemp_exponent: kai_settings.dynatemp_exponent,
         typical: kai_settings.typical,
         use_world_info: false,
-        singleline: false,
+        singleline: kai_settings.singleline,
         stop_sequence: (kai_flags.can_use_stop_sequence || isHorde) ? getStoppingStrings(isImpersonate, isContinue) : undefined,
         streaming: kai_settings.streaming_kobold && kai_flags.can_use_streaming && type !== 'quiet',
         can_abort: kai_flags.can_use_streaming,
@@ -245,21 +252,25 @@ export function getKoboldGenerationData(finalPrompt, settings, maxLength, maxCon
     return generate_data;
 }
 
+// SillyBunny: returns whether the user was told, so the caller can report bodies that are not JSON.
 function tryParseStreamingError(response, decoded) {
+    let reported = false;
     try {
         const data = JSON.parse(decoded);
 
         if (!data) {
-            return;
+            return reported;
         }
 
         if (data.error) {
-            toastr.error(data.error.message || response.statusText, 'KoboldAI API');
+            showRequestError({ title: 'KoboldAI API', status: getFailureStatus(response), statusText: response.statusText, body: data });
+            reported = true;
             throw new Error(data);
         }
     } catch {
         // No JSON. Do nothing.
     }
+    return reported;
 }
 
 export async function generateKoboldWithStreaming(generate_data, signal) {
@@ -270,8 +281,12 @@ export async function generateKoboldWithStreaming(generate_data, signal) {
         signal: signal,
     });
     if (!response.ok) {
-        tryParseStreamingError(response, await response.text());
-        throw new Error(`Got response status ${response.status}`);
+        // SillyBunny: bodies that are not JSON (proxy pages, plain text) still get an error message.
+        const errorBody = await response.text();
+        if (!tryParseStreamingError(response, errorBody)) {
+            showRequestError({ title: 'KoboldAI API', status: getFailureStatus(response), statusText: response.statusText, body: errorBody });
+        }
+        throw createFailedResponseError({ status: getFailureStatus(response), body: errorBody });
     }
     const eventStream = getEventSourceStream();
     response.body.pipeThrough(eventStream);
@@ -362,6 +377,27 @@ const sliders = [
         counterId: '#rep_pen_slope_counter',
         format: (val) => val,
         setValue: (val) => { kai_settings.rep_pen_slope = Number(val); },
+    },
+    {
+        name: 'smoothing_factor',
+        sliderId: '#smoothing_factor',
+        counterId: '#smoothing_factor_counter',
+        format: (val) => val,
+        setValue: (val) => { kai_settings.smoothing_factor = Number(val); },
+    },
+    {
+        name: 'dynatemp_range',
+        sliderId: '#dynatemp_range',
+        counterId: '#dynatemp_range_counter',
+        format: (val) => val,
+        setValue: (val) => { kai_settings.dynatemp_range = Number(val); },
+    },
+    {
+        name: 'dynatemp_exponent',
+        sliderId: '#dynatemp_exponent',
+        counterId: '#dynatemp_exponent_counter',
+        format: (val) => val,
+        setValue: (val) => { kai_settings.dynatemp_exponent = Number(val); },
     },
     {
         name: 'sampler_order',
@@ -501,7 +537,7 @@ export function initKoboldSettings() {
             const value = formatKoboldUrl(String($('#api_url_text').val()).trim());
 
             if (!value) {
-                toastr.error('Please enter a valid URL.');
+                toastr.error(t`Please enter a valid URL.`);
                 return;
             }
 
@@ -516,6 +552,12 @@ export function initKoboldSettings() {
     $('#streaming_kobold').on('input', function () {
         const value = !!$(this).prop('checked');
         kai_settings.streaming_kobold = value;
+        saveSettingsDebounced();
+    });
+
+    $('#singleline').on('input', function () {
+        const value = !!$(this).prop('checked');
+        kai_settings.singleline = value;
         saveSettingsDebounced();
     });
 

@@ -1,5 +1,6 @@
 name: 🐋 Publish Docker Image
 
+# SillyBunny: this workflow replaces upstream's single build job. It publishes to the SillyBunny registry path, drops the nightly schedule and builds on staging.
 # Stable and RC releases publish semver tags once a maintainer publishes the GitHub release.
 # Pushes to staging refresh the :staging tag.
 
@@ -9,15 +10,24 @@ on:
   push:
     branches:
       - staging
-    paths-ignore:
-      - '**/*.md'
-      - '.github/**'
-      - 'tests/**'
-      - 'docs/**'
+    # `paths-ignore` cannot re-include a path, so this uses `paths`. Markdown under public/ and default/ ships in the
+    # image and is read by the app, so it re-enters after the Markdown exclusion. Keep the exclusions in step with
+    # the pull_request filter of docker-smoke.yml.
+    paths:
+      - '**'
+      - '!**/*.md'
+      - 'public/**/*.md'
+      - 'default/**/*.md'
+      - '!.github/**'
+      - '!tests/**'
+      - '!docs/**'
+      - '!screenshots/**'
+      - '!assets-src/**'
 
 permissions:
   contents: read
 
+# SillyBunny: a new push cancels an older run of the same ref.
 concurrency:
   group: docker-publish-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
@@ -27,8 +37,61 @@ env:
   IMAGE: ghcr.io/sillybunnyteam/sillybunny
 
 jobs:
+  # SillyBunny: fork job that smoke-tests the image on each platform before a publish job runs.
+  smoke:
+    name: 🐋 Smoke test Docker image (${{ matrix.platform }})
+    if: github.event_name == 'release' || github.event_name == 'push'
+    # Each platform runs on a native runner, so the image that ships is the image that is tested, without emulation.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            # The default cache scope is the one the publish jobs read.
+            cache_scope: ''
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            cache_scope: ',scope=smoke-arm64'
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build single-platform image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          platforms: ${{ matrix.platform }}
+          load: true
+          push: false
+          tags: sillybunny:smoke
+          cache-from: type=gha${{ matrix.cache_scope }}
+          cache-to: type=gha,mode=max${{ matrix.cache_scope }}
+
+      - name: Run Docker smoke check
+        run: node scripts/docker-smoke.js sillybunny:smoke
+
+  # SillyBunny: fork job that publishes the semver tags of a release.
   publish-release:
     name: 🐋 Publish release image
+    needs: [smoke]
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -44,6 +107,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
 
       - name: Image metadata
         id: meta
@@ -66,7 +130,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -92,8 +156,10 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
+  # SillyBunny: fork job that refreshes the :staging tag on a push to staging.
   publish-staging:
     name: 🐋 Publish staging image
+    needs: [smoke]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -106,6 +172,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Image metadata
         id: meta
@@ -124,7 +192,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}

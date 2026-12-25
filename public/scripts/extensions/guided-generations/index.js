@@ -48,8 +48,7 @@ const defaultSettings = {
 };
 
 let qrObserver;
-let qrPollTimer;
-let flushGuidePollTimer;
+let flushGuideUpdatesStarted = false;
 
 function isLegacySystemPromptPreset(value) {
     return typeof value === 'string' && legacySystemPromptPresetNames.has(value.trim());
@@ -319,13 +318,136 @@ function createActionButton(id, title, iconClass, actionFunc) {
     button.setAttribute('aria-label', title);
     button.addEventListener('click', event => {
         event.preventDefault();
-        actionFunc();
+        Promise.resolve(actionFunc()).finally(updateFlushGuideButton);
     });
     return button;
 }
 
 function getFlushGuideButtonLabel(activeCount) {
-    return `Flush guides (${activeCount} active)`;
+    return `Flush Guides (${activeCount} Active)`;
+}
+
+const OVERFLOW_LABEL = 'Guided Generations';
+let fitScheduled = false;
+let fitWatching = false;
+
+async function openOverflowMenu(trigger, keyboard) {
+    const hidden = [...trigger.parentElement.querySelectorAll('.gg-action-button[hidden]:not(.gg-overflow-button)')];
+    // The shared menu is already loaded by the shell; it is imported when the menu opens so this extension does not depend on it at start.
+    const { openActionMenu } = await import('../../sillybunny-action-menu.js');
+    openActionMenu({
+        trigger,
+        title: OVERFLOW_LABEL,
+        keyboard,
+        alignment: 'end',
+        sections: [{
+            items: hidden.map(button => ({
+                label: button.getAttribute('aria-label') || button.title,
+                icon: [...button.classList].filter(name => name.startsWith('fa-')).join(' '),
+                disabled: button.getAttribute('aria-disabled') === 'true',
+                onSelect: () => button.click(),
+            })),
+        }],
+    });
+}
+
+function createOverflowButton() {
+    const button = document.createElement('button');
+    button.id = 'gg_overflow_button';
+    button.type = 'button';
+    button.className = 'gg-action-button gg-overflow-button menu_button menu_button_icon fa-solid fa-ellipsis-vertical';
+    button.title = OVERFLOW_LABEL;
+    button.setAttribute('aria-label', OVERFLOW_LABEL);
+    button.setAttribute('aria-haspopup', 'menu');
+    button.hidden = true;
+    button.addEventListener('click', event => {
+        event.preventDefault();
+        void openOverflowMenu(button, event.detail === 0);
+    });
+    return button;
+}
+
+const HORIZONTAL_EDGES = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'];
+
+function sumEdges(style) {
+    return HORIZONTAL_EDGES.reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0);
+}
+
+/**
+ * The width of a box in layout pixels, with its fraction. `offsetWidth` and `clientWidth` round to a whole pixel, and the
+ * column is a fraction of the window, so a row that is less than half a pixel too wide would be read as one that fits.
+ * @param {HTMLElement} element
+ * @returns {number}
+ */
+function layoutWidth(element) {
+    const style = getComputedStyle(element);
+    const width = parseFloat(style.width);
+    if (!Number.isFinite(width)) {
+        return element.offsetWidth;
+    }
+    return style.boxSizing === 'border-box' ? width : width + sumEdges(style);
+}
+
+/**
+ * Keeps the input-history and Guided Generations buttons on one row: the buttons that do not fit go behind the overflow button,
+ * last first. The phone tray folds the same way, with 44px buttons.
+ */
+function fitActionButtons() {
+    fitScheduled = false;
+    const container = document.getElementById('gg-action-button-container');
+    const actions = container?.querySelector('.gg-regular-buttons-container');
+    const overflow = actions?.querySelector('.gg-overflow-button');
+    if (!container || !actions || !overflow) {
+        return;
+    }
+
+    const buttons = [...actions.querySelectorAll('.gg-action-button:not(.gg-overflow-button)')];
+    let keep = buttons.length;
+    if (!container.hidden) {
+        const containerStyle = getComputedStyle(container);
+        // Every action button has the same size; a folded one has no box, so the size comes from one that shows (the overflow button when some are folded).
+        const shown = [...buttons, overflow].find(button => button.offsetWidth > 0);
+        const size = shown ? layoutWidth(shown) : 0;
+        const gap = parseFloat(getComputedStyle(actions).columnGap) || 0;
+        const history = container.querySelector(':scope > .stih--buttons');
+        const historyWidth = history?.offsetWidth ? layoutWidth(history) + (parseFloat(containerStyle.columnGap) || 0) : 0;
+        const room = layoutWidth(container) - sumEdges(containerStyle) - historyWidth;
+        const widthOf = count => count * size + Math.max(0, count - 1) * gap;
+        if (size > 0 && widthOf(buttons.length) > room) {
+            keep = buttons.length - 1;
+            while (keep > 0 && widthOf(keep + 1) > room) {
+                keep -= 1;
+            }
+        }
+    }
+
+    // Only a changed attribute is written, so the observers that call this do not see their own work.
+    buttons.forEach((button, index) => {
+        if (button.hidden !== index >= keep) {
+            button.hidden = index >= keep;
+        }
+    });
+    if (overflow.hidden !== keep >= buttons.length) {
+        overflow.hidden = keep >= buttons.length;
+    }
+}
+
+function scheduleFit() {
+    if (!fitScheduled && typeof requestAnimationFrame === 'function') {
+        fitScheduled = true;
+        requestAnimationFrame(fitActionButtons);
+    }
+}
+
+function watchActionButtonFit(container) {
+    if (fitWatching || typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') {
+        return;
+    }
+
+    fitWatching = true;
+    new ResizeObserver(scheduleFit).observe(container);
+    new MutationObserver(scheduleFit).observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    new MutationObserver(scheduleFit).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sb-mobile-ui-mode', 'data-sb-mobile-tray-open', 'data-sb-compact-mode'] });
 }
 
 function updateFlushGuideButton() {
@@ -337,10 +459,12 @@ function updateFlushGuideButton() {
     const activeCount = getActiveGuides().length;
     const label = getFlushGuideButtonLabel(activeCount);
 
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    button.setAttribute('aria-disabled', String(activeCount === 0));
-    button.dataset.activeCount = String(activeCount);
+    // SillyBunny: the tooltip extension moves title into data-sttt--title; polling must not recreate it.
+    if ((button.getAttribute('data-sttt--title') || button.title) !== label) button.title = label;
+    if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
+    const disabled = String(activeCount === 0);
+    if (button.getAttribute('aria-disabled') !== disabled) button.setAttribute('aria-disabled', disabled);
+    if (button.dataset.activeCount !== String(activeCount)) button.dataset.activeCount = String(activeCount);
     button.classList.toggle('gg-flush-guides-active', activeCount > 0);
 }
 
@@ -370,11 +494,43 @@ function createFlushGuidesButton() {
 }
 
 function startFlushGuideButtonUpdates() {
-    if (flushGuidePollTimer) {
+    if (flushGuideUpdatesStarted) {
         return;
     }
 
-    flushGuidePollTimer = window.setInterval(updateFlushGuideButton, 500);
+    flushGuideUpdatesStarted = true;
+    const refresh = () => updateFlushGuideButton();
+    const events = [
+        event_types?.CHAT_CHANGED,
+        event_types?.GENERATION_STARTED,
+        event_types?.GENERATION_AFTER_COMMANDS,
+        event_types?.GENERATION_ENDED,
+        event_types?.GENERATION_STOPPED,
+        event_types?.MESSAGE_SENT,
+        event_types?.MESSAGE_RECEIVED,
+        event_types?.MESSAGE_SWIPED,
+        event_types?.MESSAGE_EDITED,
+        event_types?.MESSAGE_UPDATED,
+        event_types?.MESSAGE_DELETED,
+        event_types?.CHARACTER_MESSAGE_RENDERED,
+        event_types?.USER_MESSAGE_RENDERED,
+        event_types?.CHAT_COMPLETION_PROMPT_READY,
+        event_types?.GENERATE_AFTER_COMBINE_PROMPTS,
+    ];
+    for (const eventName of events) {
+        if (eventName && typeof eventSource?.on === 'function') {
+            eventSource.on(eventName, refresh);
+        }
+    }
+    if (typeof document.addEventListener === 'function') {
+        document.addEventListener('sb:guided-generations-guides-changed', refresh);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) refresh();
+        });
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('focus', refresh);
+    }
 }
 
 function ensureButtonContainer() {
@@ -432,8 +588,10 @@ function updateExtensionButtons() {
         settings.showGuidedResponse && createActionButton('gg_response_button', 'Guided Response', 'fa-solid fa-compass', guidedResponse),
     ].filter(Boolean);
 
-    actionsContainer.append(...buttons);
+    actionsContainer.append(...buttons, createOverflowButton());
     updateFlushGuideButton();
+    watchActionButtonFit(container);
+    scheduleFit();
 }
 
 function integrateQrBar() {
@@ -458,25 +616,17 @@ function integrateQrBar() {
 }
 
 function startQrIntegration() {
-    qrPollTimer = window.setInterval(() => {
-        if (integrateQrBar()) {
-            window.clearInterval(qrPollTimer);
-            qrPollTimer = null;
-        }
-    }, 1000);
-
-    window.setTimeout(() => {
-        if (qrPollTimer) {
-            window.clearInterval(qrPollTimer);
-            qrPollTimer = null;
-        }
-    }, 30000);
+    integrateQrBar();
 
     qrObserver?.disconnect();
-    qrObserver = new MutationObserver(() => {
-        integrateQrBar();
-    });
-    qrObserver.observe(document.body, { childList: true, subtree: true });
+    const sendForm = document.getElementById('send_form');
+    if (sendForm && typeof MutationObserver === 'function') {
+        qrObserver = new MutationObserver(() => {
+            integrateQrBar();
+        });
+        // Keep the shallow #send_form observer attached so recreated #qr--bar instances re-integrate cleanly.
+        qrObserver.observe(sendForm, { childList: true, subtree: false });
+    }
 }
 
 export async function init() {

@@ -53,14 +53,6 @@ const pipelineCache = new Map();
  */
 
 /**
- * Get all prompts from storage
- * @returns {Map<string, PipelinePrompt>}
- */
-export function getAllPrompts() {
-    return new Map(promptCache);
-}
-
-/**
  * Get a prompt by ID
  * @param {string} promptId
  * @returns {PipelinePrompt | null}
@@ -82,80 +74,12 @@ export function savePrompt(prompt) {
 }
 
 /**
- * Delete a prompt
- * @param {string} promptId
- * @returns {boolean} Whether deletion succeeded
- */
-export function deletePrompt(promptId) {
-    const prompt = promptCache.get(promptId);
-    if (prompt?.isDefault) {
-        console.warn(`[PromptStore] Cannot delete default prompt: ${promptId}`);
-        return false;
-    }
-    const deleted = promptCache.delete(promptId);
-    if (deleted) {
-        persistPrompts();
-    }
-    return deleted;
-}
-
-/**
- * Reset a prompt to its default version
- * @param {string} promptId
- * @param {PipelinePrompt} defaultPrompt - The default to restore
- */
-export function resetPromptToDefault(promptId, defaultPrompt) {
-    if (defaultPrompt) {
-        promptCache.set(promptId, { ...defaultPrompt, isDefault: true });
-        persistPrompts();
-    }
-}
-
-/**
- * Get all pipelines from storage
- * @returns {Map<string, Pipeline>}
- */
-export function getAllPipelines() {
-    return new Map(pipelineCache);
-}
-
-/**
  * Get a pipeline by ID
  * @param {string} pipelineId
  * @returns {Pipeline | null}
  */
 export function getPipeline(pipelineId) {
     return pipelineCache.get(pipelineId) ?? null;
-}
-
-/**
- * Save or update a pipeline
- * @param {Pipeline} pipeline
- */
-export function savePipeline(pipeline) {
-    if (!pipeline.id) {
-        throw new Error('Pipeline must have an id');
-    }
-    pipelineCache.set(pipeline.id, { ...pipeline });
-    persistPipelines();
-}
-
-/**
- * Delete a pipeline
- * @param {string} pipelineId
- * @returns {boolean}
- */
-export function deletePipeline(pipelineId) {
-    const pipeline = pipelineCache.get(pipelineId);
-    if (pipeline?.isDefault) {
-        console.warn(`[PromptStore] Cannot delete default pipeline: ${pipelineId}`);
-        return false;
-    }
-    const deleted = pipelineCache.delete(pipelineId);
-    if (deleted) {
-        persistPipelines();
-    }
-    return deleted;
 }
 
 // Pathfinder settings persist through the Pathfinder agent record, not
@@ -177,21 +101,6 @@ function persistPrompts() {
         promptsObj[id] = prompt;
     }
     settings[PROMPTS_KEY] = promptsObj;
-    setSettings(settings);
-    triggerSettingsSave();
-    persistHook?.();
-}
-
-/**
- * Persist pipelines to extension settings
- */
-function persistPipelines() {
-    const settings = getSettings();
-    const pipelinesObj = {};
-    for (const [id, pipeline] of pipelineCache) {
-        pipelinesObj[id] = pipeline;
-    }
-    settings[PIPELINES_KEY] = pipelinesObj;
     setSettings(settings);
     triggerSettingsSave();
     persistHook?.();
@@ -244,38 +153,4 @@ export function initializePromptStore(defaultPrompts = {}, defaultPipelines = {}
         const isDefault = !!defaultPipelines[id];
         pipelineCache.set(id, { ...pipeline, isDefault });
     }
-}
-
-/**
- * Check if a prompt has been modified from its default
- * @param {string} promptId
- * @param {PipelinePrompt} defaultPrompt
- * @returns {boolean}
- */
-export function isPromptModified(promptId, defaultPrompt) {
-    const current = promptCache.get(promptId);
-    if (!current || !defaultPrompt) return false;
-
-    return (
-        current.systemPrompt !== defaultPrompt.systemPrompt ||
-        current.userPromptTemplate !== defaultPrompt.userPromptTemplate ||
-        current.connectionProfile !== defaultPrompt.connectionProfile ||
-        current.settings?.maxTokens !== defaultPrompt.settings?.maxTokens ||
-        current.settings?.temperature !== defaultPrompt.settings?.temperature
-    );
-}
-
-/**
- * Get prompt IDs that reference a specific connection profile
- * @param {string} profileId
- * @returns {string[]}
- */
-export function getPromptsUsingProfile(profileId) {
-    const result = [];
-    for (const [id, prompt] of promptCache) {
-        if (prompt.connectionProfile === profileId) {
-            result.push(id);
-        }
-    }
-    return result;
 }

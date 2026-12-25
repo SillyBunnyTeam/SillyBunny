@@ -1,5 +1,6 @@
 import { registerDebugFunction } from './power-user.js';
 import { updateSecretDisplay } from './secrets.js';
+import { formatSettingsMacroExamples } from './sillybunny-settings-macros.js';
 
 const storageKey = 'language';
 const overrideLanguage = getStoredLanguage();
@@ -42,8 +43,23 @@ function safeRemoveLocalStorageItem(key) {
     }
 }
 
-/** @type {Set<string>|null} Array of translations keys if they should be tracked - if not tracked then null */
-let trackMissingDynamicTranslate = null;
+/**
+ * Array of translations keys if they should be tracked, or null if they are not tracked.
+ * @type {Set<string>|null}
+ *
+ * Don't change to let/const! It will break module loading. script.js suspends
+ * module evaluation on a top-level await for the window load event
+ * (see the top-level await in script.js), so this file's body may not have run yet when a DOM-ready
+ * handler calls t`...`; a let/const binding is still in its temporal dead zone
+ * then and throws, aborting the caller. `localeData` above is var for the same
+ * reason.
+ */
+var trackMissingDynamicTranslate = null;
+var localesInitialized = false;
+var isObservingLocale = false;
+
+// SillyBunny: .mes_text and .mes_reasoning hold message prose only; the reasoning header sits outside them.
+var CHAT_PROSE_SELECTOR = '.mes_text, .mes_reasoning';
 
 export const getCurrentLocale = () => localeFile;
 
@@ -63,12 +79,32 @@ export function addLocaleData(localeId, data) {
         return;
     }
 
+    let added = false;
     for (const [key, value] of Object.entries(data)) {
         // Overrides for default locale data are not allowed
         if (!Object.hasOwn(localeData, key)) {
             localeData[key] = value;
+            added = true;
         }
     }
+
+    if (added && localesInitialized && !isObservingLocale) {
+        startLocaleObserver();
+    }
+}
+
+/**
+ * Starts observing the document for data-i18n elements when a translation map is loaded.
+ */
+function startLocaleObserver() {
+    if (isObservingLocale) return;
+    isObservingLocale = true;
+    observer.observe(document, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-i18n'],
+    });
 }
 
 /**
@@ -76,9 +112,14 @@ export function addLocaleData(localeId, data) {
  * @type {MutationObserver}
  */
 const observer = new MutationObserver(mutations => {
+    // SillyBunny: skip scanning entirely when no translation map is active (e.g. default en-us).
+    if (!localeData || isEmptyLocaleData()) return;
     mutations.forEach(mutation => {
+        // SillyBunny: message prose never carries data-i18n, and streaming rewrites it many times a second.
+        if (isInsideChatProse(mutation.target)) return;
         mutation.addedNodes.forEach(node => {
             if (node.nodeType === Node.ELEMENT_NODE && node instanceof Element) {
+                if (node.matches(CHAT_PROSE_SELECTOR) || isInsideChatProse(node)) return;
                 if (node.hasAttribute('data-i18n')) {
                     translateElement(node);
                 }
@@ -92,6 +133,14 @@ const observer = new MutationObserver(mutations => {
         }
     });
 });
+
+/**
+ * @param {Node} node Mutation target
+ * @returns {boolean} True when the node is message prose or sits inside it
+ */
+function isInsideChatProse(node) {
+    return node instanceof Element && node.closest(CHAT_PROSE_SELECTOR) !== null;
+}
 
 /**
  * Translates a template string with named arguments
@@ -184,18 +233,45 @@ function findLang(language) {
  * @param {Element} element The element to translate
  */
 function translateElement(element) {
-    const keys = element.getAttribute('data-i18n').split(';'); // Multi-key entries are ; delimited
+    // SillyBunny: an attribute can be removed before its queued mutation is delivered.
+    const translationKeys = element.getAttribute('data-i18n');
+    if (translationKeys === null) return;
+    // SillyBunny: with no translation map (default English) no key can resolve, so skip parsing them.
+    if (localeData && !isEmptyLocaleData()) {
+        translateElementKeys(element, translationKeys);
+    }
+    // SillyBunny: restore code styling after translation writes subtitle text.
+    formatSettingsMacroExamples(element);
+}
+
+/**
+ * @returns {boolean} True when the loaded locale map holds no entries
+ */
+function isEmptyLocaleData() {
+    for (const key in localeData) {
+        if (Object.hasOwn(localeData, key)) return false;
+    }
+    return true;
+}
+
+/**
+ * @param {Element} element The element to translate
+ * @param {string} translationKeys Value of its data-i18n attribute
+ */
+function translateElementKeys(element, translationKeys) {
+    const keys = translationKeys.split(';'); // Multi-key entries are ; delimited
     for (const key of keys) {
         const attributeMatch = key.match(/\[(\S+)\](.+)/); // [attribute]key
         if (attributeMatch) { // attribute-tagged key
             const localizedValue = localeData?.[attributeMatch[2]];
             if (localizedValue || localizedValue === '') {
-                element.setAttribute(attributeMatch[1], localizedValue);
+                // SillyBunny: avoid re-firing shell observers for unchanged translations.
+                if (element.getAttribute(attributeMatch[1]) !== localizedValue) element.setAttribute(attributeMatch[1], localizedValue);
             }
         } else { // No attribute tag, treat as 'text'
             const localizedValue = localeData?.[key];
             if (localizedValue || localizedValue === '') {
-                element.textContent = localizedValue;
+                if (element.textContent !== localizedValue) element.textContent = localizedValue;
             }
         }
     }
@@ -293,14 +369,35 @@ export function applyLocale(root = document) {
     }
 }
 
-function addLanguagesToDropdown() {
-    const uiLanguageSelects = $('#ui_language_select, #onboarding_ui_language_select');
+// SillyBunny: the handler is named so addLanguagesToDropdown can bind it to a select it fills later.
+async function onUiLanguageSelectChange() {
+    const language = String($(this).val());
+
+    if (language) {
+        safeSetLocalStorageItem(storageKey, language);
+    } else {
+        safeRemoveLocalStorageItem(storageKey);
+    }
+
+    location.reload();
+}
+
+// SillyBunny: the settings split detaches #ui_language_select before the languages arrive, so the
+// Data & Security tab calls this again with its container. A select that is already filled is skipped.
+export function addLanguagesToDropdown(root = document) {
+    if (!Array.isArray(langs)) {
+        return;
+    }
+    const uiLanguageSelects = $(root).find('#ui_language_select, #onboarding_ui_language_select')
+        .filter((_index, select) => select.dataset.sbLanguagesLoaded !== 'true');
     for (const langObj of langs) { // Set the value to the language code
         const option = document.createElement('option');
         option.value = langObj.lang; // Set the value to the language code
         option.innerText = langObj.display; // Set the display text to the language name
         uiLanguageSelects.append(option);
     }
+    uiLanguageSelects.each((_index, select) => { select.dataset.sbLanguagesLoaded = 'true'; });
+    uiLanguageSelects.on('change', onUiLanguageSelectChange);
 
     const selectedLanguage = safeGetLocalStorageItem(storageKey);
     if (selectedLanguage) {
@@ -313,27 +410,15 @@ export async function initLocales() {
     localeData = await getLocaleData(localeFile);
     document.documentElement.lang = localeFile;
     applyLocale();
+    // SillyBunny: the language change handler is bound inside addLanguagesToDropdown, per select.
     addLanguagesToDropdown();
     updateSecretDisplay();
 
-    $('#ui_language_select, #onboarding_ui_language_select').on('change', async function () {
-        const language = String($(this).val());
-
-        if (language) {
-            safeSetLocalStorageItem(storageKey, language);
-        } else {
-            safeRemoveLocalStorageItem(storageKey);
-        }
-
-        location.reload();
-    });
-
-    observer.observe(document, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['data-i18n'],
-    });
+    localesInitialized = true;
+    // SillyBunny: default English has no translation map; attach the observer only when translations exist.
+    if (localeData && !isEmptyLocaleData()) {
+        startLocaleObserver();
+    }
 
     if (safeGetLocalStorageItem('trackDynamicTranslate') === 'true' && isSupportedNonEnglish()) {
         trackMissingDynamicTranslate = new Set();

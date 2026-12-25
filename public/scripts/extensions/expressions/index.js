@@ -5,7 +5,7 @@ import { characters, eventSource, event_types, generateQuietPrompt, generateRaw,
 import { dragElement, isMobile } from '../../RossAscends-mods.js';
 import { getContext, getApiUrl, modules, extension_settings, ModuleWorkerWrapper, doExtrasFetch, renderExtensionTemplateAsync } from '../../extensions.js';
 import { loadMovingUIState, performFuzzySearch, power_user } from '../../power-user.js';
-import { onlyUnique, debounce, getCharaFilename, trimToEndSentence, trimToStartSentence, waitUntilCondition, findChar, isFalseBoolean, includesIgnoreCaseAndAccents } from '../../utils.js';
+import { onlyUnique, debounce, escapeHtml, getCharaFilename, trimToEndSentence, trimToStartSentence, waitUntilCondition, findChar, isFalseBoolean, includesIgnoreCaseAndAccents } from '../../utils.js';
 import { hideMutedSprites, selected_group } from '../../group-chats.js';
 import { isJsonSchemaSupported } from '../../textgen-settings.js';
 import { debounce_timeout } from '../../constants.js';
@@ -17,6 +17,8 @@ import { commonEnumProviders } from '../../slash-commands/SlashCommandCommonEnum
 import { slashCommandReturnHelper } from '../../slash-commands/SlashCommandReturnHelper.js';
 import { generateWebLlmChatPrompt, isWebLlmSupported } from '../shared.js';
 import { Popup, POPUP_RESULT } from '../../popup.js';
+import { adoptExpressionsSettings } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the page's loose controls are shared rows.
+import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { t } from '../../i18n.js';
 import { removeReasoningFromString } from '../../reasoning.js';
 import {
@@ -148,6 +150,12 @@ let inApiCall = false;
 let lastServerResponseTime = 0;
 let inSpriteGeneration = false;
 let expressionGenerationCancelRequested = false;
+// SillyBunny: cache empty-chat, visual-novel and offline UI states so the 2s poll avoids repeated jQuery style queries.
+let expressionRemovedForEmptyChat = false;
+let lastVnMode = false;
+let vnWrapperInitialized = false;
+let lastOfflineModeDisplayed = null;
+let pendingNewChat = false;
 
 /** @type {{[characterName: string]: string}} */
 export let lastExpression = {};
@@ -176,11 +184,28 @@ function getPlaceholderImage(expression, isCustom = false) {
         expression: expression,
         isCustom: isCustom,
         canGenerate: true,
+        // SillyBunny: the template draws a symbolic icon for a tile with no sprite, in place of the placeholder picture.
+        isPlaceholder: true,
         title: 'No Image',
         type: 'failure',
         fileName: 'No-Image-Placeholder.svg',
         imageSrc: '/img/No-Image-Placeholder.svg',
     };
+}
+
+/**
+ * Tells listeners which sprite a character shows now, so other views can follow the expression.
+ * @param {string} spriteFolderName - The sprite folder, the character name optionally followed by a subfolder
+ * @param {string?} expression - The expression that was set, empty when there was none to set
+ * @param {ExpressionImage?} spriteFile - The sprite shown, or null if the character has none for it
+ */
+async function emitExpressionUpdated(spriteFolderName, expression, spriteFile) {
+    await eventSource.emit(event_types.EXPRESSION_UPDATED, {
+        name: spriteFolderName.split('/')[0],
+        spriteFolderName,
+        expression: spriteFile?.expression ?? expression ?? '',
+        imageSrc: spriteFile?.imageSrc ?? null,
+    });
 }
 
 function isVisualNovelMode() {
@@ -224,7 +249,7 @@ async function visualNovelRemoveInactive(container) {
             const element = $(current);
             const avatar = element.data('avatar');
 
-            if (!group.members.includes(avatar) || group.disabled_members.includes(avatar)) {
+            if (!group.members.includes(avatar) || (group.disabled_members.includes(avatar) && hideMutedSprites)) {
                 element.fadeOut(250, () => {
                     element.remove();
                     resolve();
@@ -292,6 +317,7 @@ async function visualNovelSetCharacterSprites(vnContainer, spriteFolderName, exp
                 const path = spriteFile?.imageSrc || '';
                 img = expressionImage.find('img');
                 await setImage(img, path);
+                await emitExpressionUpdated(memberSpriteFolderName, expression, spriteFile);
             }
             expressionImage.toggleClass('hidden', !spriteFile);
         } else {
@@ -304,6 +330,7 @@ async function visualNovelSetCharacterSprites(vnContainer, spriteFolderName, exp
             template.toggleClass('hidden', !spriteFile);
             img = template.find('img');
             await setImage(img, spriteFile?.imageSrc || '');
+            await emitExpressionUpdated(memberSpriteFolderName, expression, spriteFile);
             const fadeInPromise = new Promise(resolve => {
                 template.fadeIn(250, () => resolve());
             });
@@ -419,7 +446,8 @@ export async function visualNovelUpdateLayers(container) {
 
         const avatar = element.data('avatar');
         const layerIndex = layerIndices.indexOf(avatar);
-        element.css('z-index', layerIndex);
+        // SillyBunny: sprite layers sit above chat but below zoomed avatars (the shared layer ladder).
+        element.css('z-index', `calc(var(--sb-z-sprites, 100) + ${layerIndex})`);
         element.show();
 
         const promise = new Promise(resolve => {
@@ -448,6 +476,10 @@ export async function visualNovelUpdateLayers(container) {
  * @returns {Promise<void>} - A promise that resolves when the image is set
  */
 async function setImage(img, path) {
+    // SillyBunny: mark expression state dirty when a sprite source is applied so empty-chat cleanup runs again later.
+    if (path) {
+        expressionRemovedForEmptyChat = false;
+    }
     // Cohee: If something goes wrong, uncomment this to return to the old behavior
     /*
     img.attr('src', path);
@@ -538,26 +570,46 @@ async function setImage(img, path) {
 }
 
 async function moduleWorker({ newChat = false } = {}) {
+    // SillyBunny: preserve newChat across hidden-tab skips so Visual Novel group chats refresh on tab return.
+    if (newChat) {
+        pendingNewChat = true;
+    }
+
+    // SillyBunny: skip periodic polling while the tab is hidden to avoid background DOM work.
+    if (document.hidden) {
+        return;
+    }
+
+    const isNewChat = newChat || pendingNewChat;
+    pendingNewChat = false;
+
     const context = getContext();
 
     // non-characters not supported
     if (!context.groupId && context.characterId === undefined) {
-        removeExpression();
+        // SillyBunny: run empty-chat cleanup once per transition instead of querying jQuery display styles every 2s.
+        if (!expressionRemovedForEmptyChat) {
+            removeExpression();
+            expressionRemovedForEmptyChat = true;
+        }
         return;
     }
+    expressionRemovedForEmptyChat = false;
 
     const vnMode = isVisualNovelMode();
-    const vnWrapperVisible = $('#visual-novel-wrapper').is(':visible');
-
-    if (vnMode) {
-        $('#expression-wrapper').hide();
-        $('#visual-novel-wrapper').show();
-    } else {
-        $('#expression-wrapper').show();
-        $('#visual-novel-wrapper').hide();
+    // SillyBunny: compare cached visual-novel state instead of calling .is(':visible') and .show()/.hide() every 2s.
+    const vnStateChanged = vnMode !== lastVnMode;
+    if (!vnWrapperInitialized || vnStateChanged) {
+        if (vnMode) {
+            $('#expression-wrapper').hide();
+            $('#visual-novel-wrapper').show();
+        } else {
+            $('#expression-wrapper').show();
+            $('#visual-novel-wrapper').hide();
+        }
+        lastVnMode = vnMode;
+        vnWrapperInitialized = true;
     }
-
-    const vnStateChanged = vnMode !== vnWrapperVisible;
 
     if (vnStateChanged) {
         lastMessage = null;
@@ -574,11 +626,14 @@ async function moduleWorker({ newChat = false } = {}) {
         lastCharacter = context.groupId || context.characterId;
     }
 
-    const offlineMode = $('.expression_settings .offline_mode');
+    // SillyBunny: track offline banner state in JS instead of forcing layout with .is(':visible') on every poll.
     if (!modules.includes('classify') && extension_settings.expressions.api == EXPRESSION_API.extras) {
-        $('#open_chat_expressions').show();
-        $('#no_chat_expressions').hide();
-        offlineMode.css('display', 'block');
+        if (lastOfflineModeDisplayed !== true) {
+            $('#open_chat_expressions').show();
+            $('#no_chat_expressions').hide();
+            $('.expression_settings .offline_mode').css('display', 'block');
+            lastOfflineModeDisplayed = true;
+        }
         lastCharacter = context.groupId || context.characterId;
 
         if (context.groupId) {
@@ -589,7 +644,7 @@ async function moduleWorker({ newChat = false } = {}) {
         return;
     } else {
         // force reload expressions list on connect to API
-        if (offlineMode.is(':visible')) {
+        if (lastOfflineModeDisplayed === true) {
             expressionsList = null;
             spriteCache = {};
             expressionsList = await getExpressionsList();
@@ -602,10 +657,14 @@ async function moduleWorker({ newChat = false } = {}) {
             await forceUpdateVisualNovelMode();
         }
 
-        offlineMode.css('display', 'none');
+        if (lastOfflineModeDisplayed !== false) {
+            $('.expression_settings .offline_mode').css('display', 'none');
+            lastOfflineModeDisplayed = false;
+        }
     }
 
-    if (context.groupId && vnMode && newChat) {
+    // SillyBunny: use isNewChat so a CHAT_CHANGED received while hidden still refreshes Visual Novel mode.
+    if (context.groupId && vnMode && isNewChat) {
         await forceUpdateVisualNovelMode();
     }
 
@@ -751,6 +810,8 @@ function getFolderNameByMessage(message) {
  */
 export async function sendExpressionCall(spriteFolderName, expression, { force = false, vnMode = null, overrideSpriteFile = null } = {}) {
     lastExpression[spriteFolderName.split('/')[0]] = expression;
+    // SillyBunny: tells the chat style sprite slot that the current expression of this character changed.
+    document.dispatchEvent(new CustomEvent('sb:expression-changed', { detail: { spriteFolderName, expression } }));
     if (vnMode === null) {
         vnMode = isVisualNovelMode();
     }
@@ -778,7 +839,7 @@ async function setSpriteFolderCommand({ name }, folder) {
     if (folder.startsWith('/') || folder.startsWith('\\')) {
         const currentLastMessage = getLastCharacterMessage();
         if (currentLastMessage.name === null && !name) {
-            toastr.error('At least one character message is required to set a sprites subfolder.', 'Provide the name with "name=" argument.');
+            toastr.error(t`At least one character message is required to set a sprites subfolder.`, 'Provide the name with "name=" argument.');
             return '';
         }
         folder = folder.slice(1);
@@ -794,11 +855,11 @@ async function setSpriteFolderCommand({ name }, folder) {
 
 async function classifyCallback(/** @type {{api: string?, filter: string?, prompt: string?}} */ { api = null, filter = null, prompt = null }, text) {
     if (!text) {
-        toastr.error('No text provided');
+        toastr.error(t`No text provided`);
         return '';
     }
     if (api && !Object.keys(EXPRESSION_API).includes(api)) {
-        toastr.error('Invalid API provided');
+        toastr.error(t`Invalid API provided`);
         return '';
     }
 
@@ -806,12 +867,12 @@ async function classifyCallback(/** @type {{api: string?, filter: string?, promp
     const filterAvailable = !isFalseBoolean(filter);
 
     if (expressionApi === EXPRESSION_API.none) {
-        toastr.warning('No classifier API selected');
+        toastr.warning(t`No classifier API selected`);
         return '';
     }
 
     if (!modules.includes('classify') && expressionApi == EXPRESSION_API.extras) {
-        toastr.warning('Text classification is disabled or not available');
+        toastr.warning(t`Text classification is disabled or not available`);
         return '';
     }
 
@@ -1069,13 +1130,13 @@ function throwIfExpressionGenerationStopped() {
 
 async function requestExpressionGenerationStop() {
     if (!inSpriteGeneration) {
-        toastr.info(t`No sprite generation is running.`, t`Sprite Generation`);
+        toastr.info(t`No sprite generation is running`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
     expressionGenerationCancelRequested = true;
     const stopped = await stopExpressionSpriteGeneration();
-    toastr.info(stopped ? t`Stopping sprite generation...` : t`Stopping after the current step...`, t`Sprite Generation`);
+    toastr.info(stopped ? t`Stopping sprite generation...` : t`Stopping after the current step...`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
 }
 
 function getExpressionSpriteGenerationMode() {
@@ -1103,13 +1164,13 @@ function getExpressionGenerationTarget(spriteFolderName) {
 
 async function generateAndUploadExpressionSprite(expression, spriteFolderName, { showToast = true, spriteName = null, replaceExisting = false } = {}) {
     if (!expression || !spriteFolderName) {
-        toastr.warning(t`Open a chat before generating expression sprites.`, t`Sprite Generation`);
+        toastr.warning(t`Open a chat before generating expression sprites`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return false;
     }
 
     const existingFiles = spriteCache[spriteFolderName]?.find(x => x.label === expression)?.files || [];
     if (!replaceExisting && existingFiles.length > 0 && !extension_settings.expressions.allowMultiple) {
-        toastr.warning(t`Enable multiple sprites per expression before generating another sprite for ${expression}.`, t`Sprite Generation`);
+        toastr.warning(t`Enable multiple sprites per expression before generating another sprite for ${expression}`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return false;
     }
 
@@ -1122,7 +1183,7 @@ async function generateAndUploadExpressionSprite(expression, spriteFolderName, {
     throwIfExpressionGenerationStopped();
 
     if (!imageUrl) {
-        if (showToast) toastr.warning(t`Quick Image Gen did not return an image.`, t`Sprite Generation`);
+        if (showToast) toastr.warning(t`Quick Image Gen did not return an image`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return false;
     }
 
@@ -1153,7 +1214,7 @@ async function generateAndUploadExpressionSprite(expression, spriteFolderName, {
         if (!uploadedSpriteName) return false;
         if (showToast) {
             const message = replaceExisting ? t`Regenerated sprite for ${expression}.` : t`Generated sprite for ${expression}.`;
-            toastr.success(message, t`Sprite Generation`);
+            toastr.success(message, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
         }
         return true;
     } finally {
@@ -1565,7 +1626,7 @@ async function splitAndUploadExpressionSpriteSheet(imageUrl, grid, expressions, 
     } catch (error) {
         if (isExpressionGenerationAbortError(error)) throw error;
         console.error('[Expressions] Failed to split sprite sheet:', error);
-        toastr.warning(splitErrorMessage, t`Sprite Generation`);
+        toastr.warning(splitErrorMessage, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
         return { generatedCount: 0, failedCount: labels.length };
     }
 
@@ -1614,7 +1675,7 @@ async function generateAndUploadExpressionSpriteSheet(expressions, spriteFolderN
 
 async function withExpressionGenerationLock(task) {
     if (inSpriteGeneration) {
-        toastr.info(t`Sprite generation is already running.`, t`Sprite Generation`);
+        toastr.info(t`Sprite generation is already running`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return null;
     }
 
@@ -1623,7 +1684,7 @@ async function withExpressionGenerationLock(task) {
         return await task();
     } catch (error) {
         if (isExpressionGenerationAbortError(error)) {
-            toastr.info(t`Sprite generation stopped.`, t`Sprite Generation`);
+            toastr.info(t`Sprite generation stopped`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
             return null;
         }
         throw error;
@@ -1707,13 +1768,15 @@ async function onClickExpressionRegenerate(event) {
     const spriteName = withoutExtension(fileName);
 
     if (!spriteName) {
-        toastr.warning(t`Choose an existing sprite before regenerating.`, t`Sprite Generation`);
+        toastr.warning(t`Choose an existing sprite before regenerating`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
     const confirmed = await Popup.show.confirm(
         t`Regenerate Sprite`,
         t`Replace ${fileName} for ${expression} with a new Quick Image Gen sprite? This can use provider credits.`,
+        // SillyBunny: names the response with a verb (confirmVerb).
+        confirmVerb(t`Regenerate`, { destructive: true }),
     );
 
     if (!confirmed) return;
@@ -1733,31 +1796,33 @@ async function onClickRemoveAllSprites(event) {
     event.stopPropagation();
 
     if (inSpriteGeneration) {
-        toastr.info(t`Stop sprite generation before removing sprites.`, t`Sprite Generation`);
+        toastr.info(t`Stop sprite generation before removing sprites`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
     const name = $('#image_list').data('name');
     if (!name) {
-        toastr.warning(t`Open a chat before removing expression sprites.`, t`Sprite Generation`);
+        toastr.warning(t`Open a chat before removing expression sprites`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
     await validateImages(name);
     const spriteFiles = getSpriteFilesForFolder(name);
     if (spriteFiles.length === 0) {
-        toastr.info(t`This sprite set has no images to remove.`, t`Sprite Generation`);
+        toastr.info(t`This sprite set has no images to remove`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
     const confirmed = await Popup.show.confirm(
         t`Remove All Sprites`,
         t`Remove ${spriteFiles.length} sprite image(s) from ${name}? This cannot be undone.`,
+        // SillyBunny: names the response with a verb (confirmVerb).
+        confirmVerb(t`Remove`, { destructive: true }),
     );
 
     if (!confirmed) return;
 
-    const deleteToast = toastr.info(t`Removing expression sprites...`, t`Sprite Generation`, { timeOut: 0, extendedTimeOut: 0 });
+    const deleteToast = toastr.info(t`Removing expression sprites…`, t`Sprite generation`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: capitalisation and ellipsis by DESIGN.md
     let deletedCount = 0;
     let failedCount = 0;
 
@@ -1779,11 +1844,11 @@ async function onClickRemoveAllSprites(event) {
     }
 
     if (deletedCount > 0) {
-        toastr.success(t`Removed ${deletedCount} expression sprite(s).`, t`Sprite Generation`);
+        toastr.success(t`Removed ${deletedCount} expression sprite(s)`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
     }
 
     if (failedCount > 0) {
-        toastr.warning(t`${failedCount} expression sprite(s) could not be removed. Check the console.`, t`Sprite Generation`);
+        toastr.warning(t`${failedCount} expression sprite(s) could not be removed. Check the console.`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
     }
 }
 
@@ -1792,26 +1857,28 @@ async function onClickRedoSpriteCleanup(event) {
 
     const name = $('#image_list').data('name');
     if (!name) {
-        toastr.warning(t`Open a chat before cleaning expression sprites.`, t`Sprite Generation`);
+        toastr.warning(t`Open a chat before cleaning expression sprites`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
     await validateImages(name);
     const spriteFiles = getSpriteFilesForFolder(name);
     if (spriteFiles.length === 0) {
-        toastr.info(t`This sprite set has no images to clean.`, t`Sprite Generation`);
+        toastr.info(t`This sprite set has no images to clean`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
     const confirmed = await Popup.show.confirm(
         t`Redo Crop and Transparency`,
         t`Reprocess ${spriteFiles.length} sprite image(s) in ${name} with the improved crop and transparency cleanup? Existing sprite files will be overwritten.`,
+        // SillyBunny: names the response with a verb (confirmVerb).
+        confirmVerb(t`Continue`, { destructive: true }),
     );
 
     if (!confirmed) return;
 
     await withExpressionGenerationLock(async () => {
-        const cleanupToast = toastr.info(t`Cleaning expression sprites...`, t`Sprite Generation`, { timeOut: 0, extendedTimeOut: 0 });
+        const cleanupToast = toastr.info(t`Cleaning expression sprites…`, t`Sprite generation`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: capitalisation and ellipsis by DESIGN.md
         const { uploadName } = getExpressionGenerationTarget(name);
         let cleanedCount = 0;
         let failedCount = 0;
@@ -1837,11 +1904,11 @@ async function onClickRedoSpriteCleanup(event) {
         }
 
         if (cleanedCount > 0) {
-            toastr.success(t`Cleaned ${cleanedCount} expression sprite(s).`, t`Sprite Generation`);
+            toastr.success(t`Cleaned ${cleanedCount} expression sprite(s)`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         }
 
         if (failedCount > 0) {
-            toastr.warning(t`${failedCount} expression sprite(s) could not be cleaned. Check the console.`, t`Sprite Generation`);
+            toastr.warning(t`${failedCount} expression sprite(s) could not be cleaned. Check the console.`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
         }
     });
 }
@@ -1851,13 +1918,13 @@ async function onClickUploadSpriteSheet(event) {
 
     const spriteFolderName = $('#image_list').data('name');
     if (!spriteFolderName) {
-        toastr.warning(t`Open a chat before uploading a character sheet.`, t`Sprite Generation`);
+        toastr.warning(t`Open a chat before uploading a character sheet`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
     const missingLabels = await getMissingSpriteLabels(spriteFolderName);
     if (missingLabels.length === 0) {
-        toastr.success(t`This sprite set already has images for every expression.`, t`Sprite Generation`);
+        toastr.success(t`This sprite set already has images for every expression`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
@@ -1865,6 +1932,8 @@ async function onClickUploadSpriteSheet(event) {
     const confirmed = await Popup.show.confirm(
         t`Upload Character Sheet`,
         t`Upload a character sheet for ${missingLabels.length} missing sprite(s) in ${spriteFolderName}. The extension will split it as a ${grid.columns} x ${grid.rows} grid, left-to-right, top-to-bottom in this order: ${missingLabels.join(', ')}.`,
+        // SillyBunny: names the response with a verb (confirmVerb).
+        confirmVerb(t`Continue`),
     );
 
     if (!confirmed) return;
@@ -1877,7 +1946,7 @@ async function onClickUploadSpriteSheet(event) {
             if (!file) return;
 
             await withExpressionGenerationLock(async () => {
-                const uploadToast = toastr.info(t`Splitting uploaded character sheet...`, t`Sprite Generation`, { timeOut: 0, extendedTimeOut: 0 });
+                const uploadToast = toastr.info(t`Splitting uploaded character sheet…`, t`Sprite generation`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: capitalisation and ellipsis by DESIGN.md
                 const sourceUrl = URL.createObjectURL(file);
                 let generatedCount = 0;
                 let failedCount = 0;
@@ -1894,11 +1963,11 @@ async function onClickUploadSpriteSheet(event) {
                 }
 
                 if (generatedCount > 0) {
-                    toastr.success(t`Uploaded ${generatedCount} expression sprite(s).`, t`Sprite Generation`);
+                    toastr.success(t`Uploaded ${generatedCount} expression sprite(s)`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
                 }
 
                 if (failedCount > 0) {
-                    toastr.warning(t`${failedCount} expression sprite(s) could not be uploaded from the sheet. Check the image layout and the console.`, t`Sprite Generation`);
+                    toastr.warning(t`${failedCount} expression sprite(s) could not be uploaded from the sheet. Check the image layout and the console.`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
                 }
             });
         } finally {
@@ -1917,13 +1986,13 @@ async function onClickGenerateMissingSprites(event) {
 
     const spriteFolderName = $('#image_list').data('name');
     if (!spriteFolderName) {
-        toastr.warning(t`Open a chat before generating expression sprites.`, t`Sprite Generation`);
+        toastr.warning(t`Open a chat before generating expression sprites`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
     const missingLabels = await getMissingSpriteLabels(spriteFolderName);
     if (missingLabels.length === 0) {
-        toastr.success(t`This sprite set already has images for every expression.`, t`Sprite Generation`);
+        toastr.success(t`This sprite set already has images for every expression`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
@@ -1932,12 +2001,14 @@ async function onClickGenerateMissingSprites(event) {
         getExpressionSpriteGenerationMode() === EXPRESSION_SPRITE_GENERATION_MODE.sheet && missingLabels.length > 1
             ? t`Generate one character sheet for ${missingLabels.length} missing sprite(s) in ${spriteFolderName}, then split it into individual expression images? This can use provider credits.`
             : t`Generate ${missingLabels.length} missing sprite(s) for ${spriteFolderName} with Quick Image Gen? This may take a while and can use provider credits.`,
+        // SillyBunny: names the response with a verb (confirmVerb).
+        confirmVerb(t`Continue`),
     );
 
     if (!confirmed) return;
 
     await withExpressionGenerationLock(async () => {
-        const generationToast = toastr.info(t`Generating missing expression sprites...`, t`Sprite Generation`, { timeOut: 0, extendedTimeOut: 0 });
+        const generationToast = toastr.info(t`Generating missing expression sprites…`, t`Sprite generation`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: capitalisation and ellipsis by DESIGN.md
         let generatedCount = 0;
         let failedCount = 0;
 
@@ -1958,19 +2029,13 @@ async function onClickGenerateMissingSprites(event) {
         }
 
         if (generatedCount > 0) {
-            toastr.success(t`Generated ${generatedCount} expression sprite(s).`, t`Sprite Generation`);
+            toastr.success(t`Generated ${generatedCount} expression sprite(s)`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         }
 
         if (failedCount > 0) {
-            toastr.warning(t`${failedCount} expression sprite(s) could not be generated. Check Quick Image Gen settings and the console.`, t`Sprite Generation`);
+            toastr.warning(t`${failedCount} expression sprite(s) could not be generated. Check Quick Image Gen settings and the console.`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
         }
     });
-}
-
-function onExpressionGenerationKeydown(event) {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    $(event.currentTarget).trigger('click');
 }
 
 /**
@@ -2146,7 +2211,11 @@ export async function getExpressionLabel(text, expressionsApi = extension_settin
 
                 const expressionsList = await getExpressionsList({ filterAvailable: filterAvailable });
                 const prompt = substituteParamsExtended(customPrompt, { labels: expressionsList }) || await getLlmPrompt(expressionsList);
-                eventSource.once(event_types.TEXT_COMPLETION_SETTINGS_READY, onTextGenSettingsReady);
+                const applySettings = args => {
+                    eventSource.removeListener(event_types.TEXT_COMPLETION_SETTINGS_READY, applySettings);
+                    onTextGenSettingsReady(args);
+                };
+                eventSource.on(event_types.TEXT_COMPLETION_SETTINGS_READY, applySettings);
 
                 let emotionResponse;
                 try {
@@ -2160,6 +2229,7 @@ export async function getExpressionLabel(text, expressionsApi = extension_settin
                             break;
                     }
                 } finally {
+                    eventSource.removeListener(event_types.TEXT_COMPLETION_SETTINGS_READY, applySettings);
                     inApiCall = false;
                 }
                 return parseLlmResponse(emotionResponse, expressionsList);
@@ -2214,12 +2284,12 @@ export async function getExpressionLabel(text, expressionsApi = extension_settin
                 return '';
             }
             default: {
-                toastr.error('Invalid API selected');
+                toastr.error(t`Invalid API selected`);
                 return '';
             }
         }
     } catch (error) {
-        toastr.error('Could not classify expression. Check the console or your backend for more information.');
+        toastr.error(t`Could not classify expression. Check the console or your backend for more information.`);
         console.error(error);
         return extension_settings.expressions.fallback_expression;
     }
@@ -2251,8 +2321,11 @@ function getLastCharacterMessage({ characterName = '' } = {}) {
 
 function removeExpression() {
     lastMessage = null;
+    // SillyBunny: reset cached offline display state because hiding #open_chat_expressions invalidates it.
+    lastOfflineModeDisplayed = null;
     $('img.expression').off('error');
-    $('img.expression').prop('src', '');
+    // SillyBunny: the no-character poll must not keep assigning an already empty image source.
+    $('img.expression').filter((_index, image) => image.getAttribute('src') !== '').prop('src', '');
     $('img.expression').removeClass('default');
     $('#open_chat_expressions').hide();
     $('#no_chat_expressions').show();
@@ -2282,6 +2355,8 @@ async function validateImages(spriteFolderName, forceRedrawCached = false) {
     const sprites = await getSpritesList(spriteFolderName);
     let validExpressions = await drawSpritesList(spriteFolderName, labels, sprites);
     spriteCache[spriteFolderName] = validExpressions;
+    // SillyBunny: upload, delete, generation and the folder override all re-validate here, so this is the one place that tells the chat style sprite slot that a folder's sprites changed.
+    document.dispatchEvent(new CustomEvent('sb:expression-sprites-changed', { detail: { spriteFolderName } }));
 }
 
 /**
@@ -2290,7 +2365,8 @@ async function validateImages(spriteFolderName, forceRedrawCached = false) {
  * @returns {ExpressionImage}
  */
 function getExpressionImageData(sprite) {
-    const fileName = sprite.path.split('/').pop().split('?')[0];
+    // The server encodes '#' and '?' in the path; the file name keeps them as they are on disk
+    const fileName = sprite.path.split('/').pop().split('?')[0].replace(/%23|%3F/g, decodeURIComponent);
     const fileNameWithoutExtension = fileName.replace(/\.[^/.]+$/, '');
     return {
         expression: sprite.label,
@@ -2361,7 +2437,9 @@ async function drawSpritesList(spriteFolderName, labels, sprites) {
  * @returns {Promise<string>} Rendered list item template
  */
 async function getListItem(expression, { images, isCustom = false } = {}) {
-    return renderExtensionTemplateAsync(MODULE_NAME, 'list-item', { expression, images, isCustom: isCustom ?? false });
+    // SillyBunny: sprites of one expression carry their file name on the tile, so that they can be told apart without a tooltip.
+    const captioned = images?.map(image => ({ ...image, showFileName: images.length > 1 }));
+    return renderExtensionTemplateAsync(MODULE_NAME, 'list-item', { expression, images: captioned, isCustom: isCustom ?? false });
 }
 
 /**
@@ -2645,6 +2723,7 @@ async function setExpression(spriteFolderName, expression, { force = false, over
                 .find(groupMember => groupMember && groupMember.name === memberName);
             if (groupMember) {
                 await setImage($(`.expression-holder[data-avatar="${groupMember.avatar}"] img`), spriteFile.imageSrc);
+                await emitExpressionUpdated(spriteFolderName, expression, spriteFile);
                 return;
             }
         }
@@ -2717,6 +2796,8 @@ async function setExpression(spriteFolderName, expression, { force = false, over
                     setDefaultEmojiForImage(img, expression);
                 }
             });
+
+            await emitExpressionUpdated(spriteFolderName, expression, spriteFile);
         }
 
         console.info('Expression set', { expression: spriteFile.expression, file: spriteFile.fileName });
@@ -2731,6 +2812,7 @@ async function setExpression(spriteFolderName, expression, { force = false, over
             setNoneForImage(img, expression);
         }
         console.debug('Expression unset - No sprite found', { expression: expression });
+        await emitExpressionUpdated(spriteFolderName, expression, null);
     }
 
     document.getElementById('expression-holder').style.display = '';
@@ -2784,7 +2866,8 @@ function onClickExpressionImage() {
 
 async function onClickExpressionAddCustom() {
     const template = await renderExtensionTemplateAsync(MODULE_NAME, 'add-custom-expression');
-    let expressionName = await Popup.show.input(null, template);
+    // SillyBunny: names the response with a verb.
+    let expressionName = await Popup.show.input(null, template, '', { okButton: t`Add` });
 
     if (!expressionName) {
         console.debug('No custom expression name provided');
@@ -2795,15 +2878,15 @@ async function onClickExpressionAddCustom() {
 
     // a-z, 0-9, dashes and underscores only
     if (!/^[a-z0-9-_]+$/.test(expressionName)) {
-        toastr.warning('Invalid custom expression name provided', 'Add Custom Expression');
+        toastr.warning(t`Invalid custom expression name provided`, 'Add Custom Expression');
         return;
     }
     if (DEFAULT_EXPRESSIONS.includes(expressionName) || DEFAULT_EXPRESSIONS.some(x => expressionName.startsWith(x))) {
-        toastr.warning('Expression name already exists', 'Add Custom Expression');
+        toastr.warning(t`Expression name already exists`, 'Add Custom Expression');
         return;
     }
     if (extension_settings.expressions.custom.includes(expressionName)) {
-        toastr.warning('Custom expression already exists', 'Add Custom Expression');
+        toastr.warning(t`Custom expression already exists`, 'Add Custom Expression');
         return;
     }
 
@@ -2828,7 +2911,8 @@ async function onClickExpressionRemoveCustom() {
     }
 
     const template = await renderExtensionTemplateAsync(MODULE_NAME, 'remove-custom-expression', { expression: selectedExpression });
-    const confirmation = await Popup.show.confirm(null, template);
+    // SillyBunny: names the response with a verb (confirmVerb).
+    const confirmation = await Popup.show.confirm(null, template, confirmVerb(t`Remove`));
 
     if (!confirmation) {
         console.debug('Custom expression removal cancelled');
@@ -2943,7 +3027,7 @@ async function handleFileUpload(url, formData) {
         return data ?? {};
     } catch (error) {
         console.error('Error uploading image:', error);
-        toastr.error('Failed to upload image');
+        toastr.error(t`Failed to upload image`);
         return {};
     }
 }
@@ -3006,6 +3090,8 @@ async function onClickExpressionUpload(event) {
                     customButtons.push({
                         text: t`Replace Existing`,
                         result: POPUP_RESULT.NEGATIVE,
+                        // SillyBunny: replacing overwrites the sprite file, so the response takes Destructive Red.
+                        classes: ['is-destructive'],
                         action: () => {
                             console.debug('Replacing existing sprite');
                             spriteName = withoutExtension(clickedFileName);
@@ -3156,7 +3242,7 @@ async function onClickExpressionUploadPackButton() {
         formData.append('name', name);
         formData.append('avatar', file);
 
-        const uploadToast = toastr.info('Please wait...', 'Upload is processing', { timeOut: 0, extendedTimeOut: 0 });
+        const uploadToast = toastr.info(t`Please wait...`, 'Upload is processing', { timeOut: 0, extendedTimeOut: 0 });
         const { count } = await handleFileUpload('/api/sprites/upload-zip', formData);
         toastr.clear(uploadToast);
 
@@ -3186,9 +3272,10 @@ async function onClickExpressionDelete(event) {
         return;
     }
 
+    // SillyBunny: name the response with confirmVerb and escape the filename before popup HTML rendering.
     const confirmation = await Popup.show.confirm(t`Delete Expression`, t`Are you sure you want to delete this expression? Once deleted, it\'s gone forever!`
         + '<br /><br />'
-        + t`Expression:` + ' <tt>' + expressionListItem.attr('data-filename') + '</tt>');
+        + t`Expression:` + ' <tt>' + escapeHtml(expressionListItem.attr('data-filename')) + '</tt>', confirmVerb(t`Delete`, { destructive: true }));
     if (!confirmation) {
         return;
     }
@@ -3199,7 +3286,7 @@ async function onClickExpressionDelete(event) {
     try {
         await deleteExpressionSpriteFile(name, expression, fileName);
     } catch (error) {
-        toastr.error('Failed to delete image. Try again later.');
+        toastr.error(t`Failed to delete image. Try again later.`);
     }
 
     // Refresh sprites list
@@ -3359,21 +3446,12 @@ export async function init() {
         $('#expressions_container').append(template);
         $('#expression_override_button').on('click', onClickExpressionOverrideButton);
         $('#expression_upload_pack_button').on('click', onClickExpressionUploadPackButton);
-        $('#expressions_generate_missing_sprites')
-            .on('click', onClickGenerateMissingSprites)
-            .on('keydown', onExpressionGenerationKeydown);
-        $('#expressions_upload_sprite_sheet')
-            .on('click', onClickUploadSpriteSheet)
-            .on('keydown', onExpressionGenerationKeydown);
-        $('#expressions_redo_sprite_cleanup')
-            .on('click', onClickRedoSpriteCleanup)
-            .on('keydown', onExpressionGenerationKeydown);
-        $('#expressions_stop_sprite_generation')
-            .on('click', onClickStopExpressionGeneration)
-            .on('keydown', onExpressionGenerationKeydown);
-        $('#expressions_remove_all_sprites')
-            .on('click', onClickRemoveAllSprites)
-            .on('keydown', onExpressionGenerationKeydown);
+        // SillyBunny: the sprite actions are native buttons, which answer Enter and Space themselves, so they bind no keydown handler.
+        $('#expressions_generate_missing_sprites').on('click', onClickGenerateMissingSprites);
+        $('#expressions_upload_sprite_sheet').on('click', onClickUploadSpriteSheet);
+        $('#expressions_redo_sprite_cleanup').on('click', onClickRedoSpriteCleanup);
+        $('#expressions_stop_sprite_generation').on('click', onClickStopExpressionGeneration);
+        $('#expressions_remove_all_sprites').on('click', onClickRemoveAllSprites);
         setExpressionGenerationBusy(inSpriteGeneration);
         $('#expression_translate').prop('checked', extension_settings.expressions.translate).on('input', function () {
             extension_settings.expressions.translate = !!$(this).prop('checked');
@@ -3400,10 +3478,16 @@ export async function init() {
         $(document).on('click', '.expression_list_upload', onClickExpressionUpload);
         $(document).on('click', '.expression_list_generate', onClickExpressionGenerate);
         $(document).on('click', '.expression_list_regenerate', onClickExpressionRegenerate);
-        $(document).on('keydown', '.expression_list_generate', onExpressionGenerationKeydown);
-        $(document).on('keydown', '.expression_list_regenerate', onExpressionGenerationKeydown);
         $(document).on('click', '.expression_list_delete', onClickExpressionDelete);
         $(window).on('resize', () => updateVisualNovelModeDebounced());
+        // SillyBunny: docked panels change the Visual Novel canvas width without a viewport resize.
+        window.addEventListener('sb:side-panel-layout', () => {
+            if (isVisualNovelMode()) {
+                void visualNovelUpdateLayers($('#visual-novel-wrapper')).catch(error => {
+                    console.error('Failed to reposition Visual Novel sprites after a side-panel layout change.', error);
+                });
+            }
+        });
         $('#open_chat_expressions').hide();
 
         await renderAdditionalExpressionSettings();
@@ -3416,7 +3500,7 @@ export async function init() {
                 extension_settings.expressions.agentAutoGenerateSprites = !!$(this).prop('checked');
                 if (extension_settings.expressions.agentAutoGenerateSprites && extension_settings.expressions.api !== EXPRESSION_API.agent) {
                     $('#expression_api').val(EXPRESSION_API.agent).trigger('change');
-                    toastr.info(t`Classifier API switched to In-Chat Agent for expression auto-generation.`, t`Expressions Agent`);
+                    toastr.info(t`Classifier API switched to In-Chat Agent for expression auto-generation`, t`Expressions agent`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
                     return;
                 }
                 saveSettingsDebounced();
@@ -3489,6 +3573,8 @@ export async function init() {
         $('#expression_custom_remove').on('click', onClickExpressionRemoveCustom);
         $('#expression_fallback').on('change', onExpressionFallbackChanged);
         $('#expression_api').on('change', onExpressionApiChanged);
+        // SillyBunny: the prompt strategy, the agent status, the folder override and the sprite actions are shared rows. The rows follow the controls, so this comes after they have their saved values.
+        adoptExpressionsSettings($('#expressions_container')[0]);
     }
 
     addExpressionImage();
@@ -3500,6 +3586,31 @@ export async function init() {
     setInterval(updateFunction, UPDATE_INTERVAL);
     moduleWorker();
     dragElement($('#expression-holder'));
+    // SillyBunny: loads the sprite slot of the Echo, Whisper and Ripple chat styles on first use, so the default style pays no start-up cost.
+    let chatStyleSpritesRequested = false;
+    const loadChatStyleSprites = async () => {
+        if (chatStyleSpritesRequested || !['echostyle', 'whisperstyle', 'ripplestyle'].some(name => document.body.classList.contains(name))) {
+            return;
+        }
+
+        chatStyleSpritesRequested = true;
+        try {
+            const { initChatStyleSprites } = await import('./chat-style-sprites.js');
+            initChatStyleSprites({
+                getExpressionsList,
+                getSpritesList,
+                getSpriteFolderName,
+                getLastExpression: folderKey => lastExpression[folderKey],
+                getContext,
+                getFallbackExpression: () => extension_settings.expressions.fallback_expression,
+            });
+        } catch (error) {
+            chatStyleSpritesRequested = false;
+            console.error('Expressions: failed to load the chat style sprites', error);
+        }
+    };
+    document.addEventListener('sb:chat-style-updated', loadChatStyleSprites);
+    loadChatStyleSprites();
     eventSource.on(event_types.CHAT_CHANGED, () => {
         // character changed
         removeExpression();

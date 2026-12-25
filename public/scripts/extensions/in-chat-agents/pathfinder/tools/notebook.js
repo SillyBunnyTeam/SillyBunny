@@ -95,18 +95,7 @@ async function notebookAction(args) {
 }
 
 async function notebookFormatter(args) {
-    return `📓 Pathfinder: ${args.action === 'write' ? 'Writing to' : args.action === 'delete' ? 'Deleting from' : 'Reading'} notebook...`;
-}
-
-export function resetNotebookWriteGuard() {
-    // Retained for compatibility with existing call sites.
-}
-
-export function buildNotebookPrompt() {
-    const notebook = getNotebookData();
-    if (!notebook || !notebook.entries?.length) return '';
-    const lines = notebook.entries.map(e => `- **${e.key}**: ${e.content}`).join('\n');
-    return `📓 **Pathfinder Notebook** (private AI notes):\n${lines}`;
+    return `📓 Pathfinder: ${args.action === 'write' ? 'Writing to' : args.action === 'delete' ? 'Deleting from' : 'Reading'} notebook…`;
 }
 
 export function getDefinition() {

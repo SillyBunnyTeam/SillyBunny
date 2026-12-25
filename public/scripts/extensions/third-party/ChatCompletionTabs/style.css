@@ -121,7 +121,8 @@
 
 /* -- OpenAI Specific Styles -- */
 
-body:has(.openai-tab-buttons) {
+/* SillyBunny: scope via container class instead of body:has(...) so DOM mutations do not restyle body. */
+.openai-tab-active {
     #completion_prompt_manager .completion_prompt_manager_header {
         margin-top: unset;
     }

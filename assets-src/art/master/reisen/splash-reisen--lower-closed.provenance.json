@@ -1,0 +1,62 @@
+{
+    "format": 1,
+    "file": "splash-reisen--lower-closed.png",
+    "sha256": "71570675ade79cc20c14265f6daad0b31bc4d225424310124b2c39718867f314",
+    "characters": [
+        "reisen"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-25",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-25"
+        }
+    ],
+    "references": "own-art",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "patch-composite",
+        "copy-composite",
+        "redraw-picture",
+        "frame-composite",
+        "patch-ref",
+        "transplant-composite"
+    ],
+    "handEdits": false,
+    "record": "sha256:705958be89a27a76c06120862af332ed023f5176c61f6433c05c6f3f872deb62",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

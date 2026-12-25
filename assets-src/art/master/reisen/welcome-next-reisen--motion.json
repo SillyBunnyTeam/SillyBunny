@@ -1,0 +1,54 @@
+{
+    "format": 1,
+    "kind": "motion-frames",
+    "recipe": "welcome-next-reisen",
+    "frames": {
+        "half": {
+            "file": "welcome-next-reisen--half.png",
+            "eyes": "half"
+        },
+        "closed": {
+            "file": "welcome-next-reisen--closed.png",
+            "eyes": "closed"
+        }
+    },
+    "blink": {
+        "steps": [
+            {
+                "eyes": "half",
+                "ms": 70
+            },
+            {
+                "eyes": "closed",
+                "ms": 110
+            },
+            {
+                "eyes": "half",
+                "ms": 70
+            }
+        ],
+        "gapMs": {
+            "min": 3600,
+            "max": 5400
+        }
+    },
+    "breath": {
+        "still": "welcome-next-reisen",
+        "rhythm": {
+            "cycleSeconds": 3.5,
+            "breathsPerCycle": 2
+        },
+        "poses": [
+            "c",
+            "b"
+        ],
+        "waist": 361,
+        "images": {
+            "b": {
+                "base": "welcome-next-reisen--breath-b.png",
+                "half": "welcome-next-reisen--breath-b-half.png",
+                "closed": "welcome-next-reisen--breath-b-closed.png"
+            }
+        }
+    }
+}

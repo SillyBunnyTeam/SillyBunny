@@ -1,9 +1,9 @@
 import { Fuse, lodash } from '../lib.js';
 
 import { saveSettings, substituteParams, getRequestHeaders, chat_metadata, this_chid, characters, saveCharacterDebounced, menu_type, eventSource, event_types, getExtensionPromptByName, saveMetadata, getCurrentChatId, extension_prompt_roles, create_save, createOrEditCharacter, name1, getOneCharacter, select_selected_character, getEntitiesList } from '../script.js';
-import { download, debounce, initScrollHeight, resetScrollHeight, parseJsonFile, extractDataFromPng, getFileBuffer, getCharaFilename, getSortableDelay, escapeRegex, PAGINATION_TEMPLATE, navigation_option, waitUntilCondition, isTrueBoolean, setValueByPath, flashHighlight, select2ModifyOptions, getSelect2OptionId, dynamicSelect2DataViaAjax, highlightRegex, select2ChoiceClickSubscribe, isFalseBoolean, getSanitizedFilename, checkOverwriteExistingData, getStringHash, parseStringArray, cancelDebounce, findChar, onlyUnique, equalsIgnoreCaseAndAccents, uuidv4, normalizeArray, getUniqueName, logSlashCommandWarn, addLongPressEvent, escapeHtml, setInfoBlock, clearInfoBlock } from './utils.js';
-import { extension_settings, getContext } from './extensions.js';
-import { NOTE_MODULE_NAME, getAuthorsNoteDepth, getAuthorsNotePosition, getAuthorsNoteRole, shouldWIAddPrompt } from './authors-note.js';
+import { download, debounce, initScrollHeight, resetScrollHeight, parseJsonFile, extractDataFromPng, getFileBuffer, getCharaFilename, getSortableDelay, escapeRegex, PAGINATION_TEMPLATE, navigation_option, waitUntilCondition, isTrueBoolean, setValueByPath, flashHighlight, select2ModifyOptions, getSelect2OptionId, dynamicSelect2DataViaAjax, highlightRegex, select2ChoiceClickSubscribe, isFalseBoolean, getSanitizedFilename, checkOverwriteExistingData, getStringHash, parseStringArray, cancelDebounce, findChar, onlyUnique, equalsIgnoreCaseAndAccents, uuidv4, normalizeArray, getUniqueName, logSlashCommandWarn, addLongPressEvent, escapeHtml } from './utils.js';
+import { getContext } from './extensions.js';
+import { setNoteWorldInfo, shouldWIAddPrompt } from './authors-note.js'; // SillyBunny: the note is composed from its parts, so a scan adds its entries through setNoteWorldInfo()
 import { isMobile } from './RossAscends-mods.js';
 import { FILTER_TYPES, FilterHelper } from './filters.js';
 import { getTokenCountAsync } from './tokenizers.js';
@@ -18,14 +18,23 @@ import { SlashCommandEnumValue, enumTypes } from './slash-commands/SlashCommandE
 import { commonEnumProviders, enumIcons } from './slash-commands/SlashCommandCommonEnumsProvider.js';
 import { SlashCommandClosure } from './slash-commands/SlashCommandClosure.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
+import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
+import { getWorldInfoExportText } from './sillybunny-world-info-export.js'; // SillyBunny: gives an exported lorebook the original URLs of imported media.
 import { StructuredCloneMap } from './util/StructuredCloneMap.js';
 import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { getOrCreatePersonaDescriptor, setPersonaDescription, user_avatar } from './personas.js';
-import { escapeCharacterBookRegex, getFreeCharacterBookEntryId, normalizeCharacterBookPosition, normalizeWorldInfoPosition, serializeCharacterBookKeys, serializeWorldInfoEntry } from './world-info-character-book.js';
+// SillyBunny: card records of imported books are found and repaired by one module that the server shares.
+import { escapeCharacterBookRegex, findCardRecordIndex, getFreeCharacterBookEntryId, normalizeCharacterBookPosition, normalizeWorldInfoPosition, repairCardRecords, serializeCharacterBookKeys, serializeWorldInfoEntry } from './world-info-character-book.js';
 import { detectEmbeddedLorebookCandidates, findMatchingLorebookName, getLinkedAuxBooks, isEmbeddedBookLinked } from './world-info-batch-helpers.js';
 import { getTimedEffectWindow, getWorldInfoGroupNames, normalizeWorldInfoKey, normalizeWorldInfoProbability, passesWorldInfoProbability } from './world-info-scan-core.js';
+// SillyBunny: failed transfers must not leak optimistic entries into later saves
+import { captureWorldInfoMutation } from './sillybunny-world-info-model.js';
+import { createBanner } from './sillybunny-editor/banner.js'; // SillyBunny: the shared banner
+import { CHARACTER_FILTER_STATES, CHARACTER_FILTER_TYPES, evaluateCharacterFilter, migrateCharacterFilter } from './world-info-character-filter.js';
 
 // SillyBunny divergence: World Info is integrated with the fork shell and auxiliary lorebook sources while retaining upstream scan helpers.
 export const world_info_insertion_strategy = {
@@ -40,6 +49,15 @@ export const world_info_logic = {
     NOT_ANY: 2,
     AND_ALL: 3,
 };
+
+export { CHARACTER_FILTER_STATES, CHARACTER_FILTER_TYPES };
+
+/** Ordered cycle for clicking through filter states */
+const CHARACTER_FILTER_STATE_CYCLE = [
+    CHARACTER_FILTER_STATES.ONE_OF,
+    CHARACTER_FILTER_STATES.REQUIRED,
+    CHARACTER_FILTER_STATES.EXCLUDED,
+];
 
 /**
  * @enum {number} Possible states of the WI evaluation
@@ -94,19 +112,105 @@ const worldInfoSaveBlocks = new Map();
 const worldInfoDataSnapshots = new WeakMap();
 const worldInfoEntryInstances = new WeakMap();
 const worldInfoCommittedEntryInstances = new Map();
+/** @type {Map<string, number>} */
 const worldInfoCacheVersions = new Map();
+const MAX_WORLD_INFO_CACHE_VERSIONS = 512;
+let worldInfoCacheVersionSeq = 0;
+// SillyBunny: allow showWorldEditor() to settle openWorldInfoEditor() immediately on load failure without changing the legacy change-event payload.
+/** @type {WeakMap<Function, () => void>} */
+const worldInfoEditorOpenFailures = new WeakMap();
+const WORLD_INFO_KEEPALIVE_MAX_BYTES = 60 * 1024;
+let unloadFlushListenersAttached = false;
 let worldInfoEditor = null;
+
+// SillyBunny: store bounded monotonic version counters rather than book references so invalidated books can be garbage-collected.
+function bumpWorldInfoCacheVersion(name) {
+    if (worldInfoCacheVersions.has(name)) {
+        worldInfoCacheVersions.delete(name);
+    } else if (worldInfoCacheVersions.size >= MAX_WORLD_INFO_CACHE_VERSIONS) {
+        worldInfoCacheVersions.delete(worldInfoCacheVersions.keys().next().value);
+    }
+    worldInfoCacheVersions.set(name, ++worldInfoCacheVersionSeq);
+}
+
+// SillyBunny: flush queued debounced lorebook saves on pagehide or beforeunload so edits survive tab close or reload.
+function flushPendingWorldInfoSavesOnUnload() {
+    if (pendingWorldInfoSaves.size === 0) {
+        syncWorldInfoUnloadFlushListeners();
+        return;
+    }
+    const entries = [...pendingWorldInfoSaves.entries()];
+    pendingWorldInfoSaves.clear();
+    syncWorldInfoUnloadFlushListeners();
+    const encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
+    let remainingKeepaliveBytes = WORLD_INFO_KEEPALIVE_MAX_BYTES;
+    for (const [name, pending] of entries) {
+        clearTimeout(pending.timer);
+        try {
+            const body = JSON.stringify({ name, data: pending.data });
+            const byteLength = encoder ? encoder.encode(body).length : body.length;
+            const requestInit = {
+                method: 'POST',
+                headers: getRequestHeaders(),
+                body,
+            };
+            if (byteLength <= remainingKeepaliveBytes) {
+                requestInit.keepalive = true;
+                remainingKeepaliveBytes -= byteLength;
+            }
+            Promise.resolve(fetch('/api/worldinfo/edit', requestInit)).then(response => {
+                if (response?.ok && pending.snapshot) {
+                    pending.snapshot.committed = true;
+                    pending.snapshot.previous = null;
+                }
+            }).catch(error => {
+                console.error(`Failed to flush World Info ${name} on unload:`, error);
+            });
+        } catch (error) {
+            console.error(`Failed to serialize World Info ${name} on unload:`, error);
+        }
+    }
+}
+
+function syncWorldInfoUnloadFlushListeners() {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+        return;
+    }
+    const shouldAttach = pendingWorldInfoSaves.size > 0;
+    if (shouldAttach && !unloadFlushListenersAttached) {
+        window.addEventListener('pagehide', flushPendingWorldInfoSavesOnUnload);
+        window.addEventListener('beforeunload', flushPendingWorldInfoSavesOnUnload);
+        unloadFlushListenersAttached = true;
+    } else if (!shouldAttach && unloadFlushListenersAttached) {
+        window.removeEventListener('pagehide', flushPendingWorldInfoSavesOnUnload);
+        window.removeEventListener('beforeunload', flushPendingWorldInfoSavesOnUnload);
+        unloadFlushListenersAttached = false;
+    }
+}
+
+// SillyBunny: skip legacy autocomplete row queries when the rebuilt World Info editor owns #WorldInfo.
+function onLegacyWorldInfoScroll() {
+    if (worldInfoEditorAdapter) {
+        return;
+    }
+    $('.world_entry input[name="group"], .world_entry input[name="automationId"]').each((_, el) => {
+        const instance = $(el).autocomplete('instance');
+
+        if (instance !== undefined) {
+            $(el).autocomplete('close');
+        }
+    });
+}
 const saveSettingsDebounced = debounce(() => {
     Object.assign(world_info, { globalSelect: selected_world_info });
     saveSettings();
 }, debounce_timeout.relaxed);
 const sortFn = (a, b) => b.order - a.order;
 let updateEditor = (navigation, flashOnNav = true) => { console.debug('Triggered WI navigation', navigation, flashOnNav); };
-const WORLD_INFO_DESKTOP_SPLIT_QUERY = '(min-width: 961px)';
-let desktopSelectedWorldInfoUid = null;
-let isWorldInfoEditorPopoutRequested = false;
-let isWorldInfoEditorPopoutShellSyncBound = false;
 let worldInfoEditorLoadId = 0;
+// SillyBunny: the rebuilt editor (sillybunny-world-info-editor.js) registers here and owns list
+// rendering, pagination and drag ordering; toolbar handlers stay bound and act as its transport.
+let worldInfoEditorAdapter = null;
 
 // Do not optimize. updateEditor is a function that is updated by the displayWorldEntries with new data.
 export const worldInfoFilter = new FilterHelper(() => updateEditor());
@@ -203,6 +307,15 @@ let worldInfoListViewFilter = WORLD_INFO_LIST_VIEW_FILTERS.all;
  * @property {Set<any>} allActivatedEntries All entries.
  */
 
+// SillyBunny: Conversation mode scans the lore of a character who is not in the active chat.
+/**
+ * @typedef {object} WIScanTarget A character scanned away from the active chat.
+ * @property {number} characterId Index in `characters` of the character whose books and filters apply.
+ * @property {string} [chatWorld] Book scanned in place of the chat lorebook.
+ * @property {string} [personaWorld] Book scanned in place of the persona lorebook.
+ * @property {string} [userName] Value of {{user}} in entry keys and content.
+ */
+
 /**
  * @typedef {object} WIEntryFieldDefinition
  * @property {any} default - Default value for the field
@@ -231,6 +344,22 @@ class WorldInfoBuffer {
      * @type {Map<string, object>} Map of entries that need to be activated no matter what
      */
     static externalActivations = new Map();
+
+    // SillyBunny: cache compiled whole-word keyword regexes inside the class so extracted test harnesses stay self-contained.
+    static #wholeWordRegexCache = new Map();
+    static #maxWholeWordRegexCache = 2048;
+
+    static #getWholeWordRegex(transformedString) {
+        let regex = WorldInfoBuffer.#wholeWordRegexCache.get(transformedString);
+        if (!regex) {
+            regex = new RegExp(`(?:^|\\W)(${escapeRegex(transformedString)})(?:$|\\W)`);
+            if (WorldInfoBuffer.#wholeWordRegexCache.size >= WorldInfoBuffer.#maxWholeWordRegexCache) {
+                WorldInfoBuffer.#wholeWordRegexCache.delete(WorldInfoBuffer.#wholeWordRegexCache.keys().next().value);
+            }
+            WorldInfoBuffer.#wholeWordRegexCache.set(transformedString, regex);
+        }
+        return regex;
+    }
 
     /**
      * @type {WIGlobalScanData} Chat independent data to be scanned, such as persona and character descriptions
@@ -262,14 +391,47 @@ class WorldInfoBuffer {
      */
     #startDepth = 0;
 
+    // SillyBunny: a scan target puts its own names into {{char}} and {{user}} keys.
+    /**
+     * @type {(value: string) => string} Macro substitution for entry keys
+     */
+    #substitute;
+
+    // SillyBunny: memoize assembled and lowercased scan haystacks until the buffer mutates.
+    #haystackCache = new Map();
+    #lowerHaystackCache = new Map();
+
+    #clearCaches() {
+        this.#haystackCache.clear();
+        this.#lowerHaystackCache.clear();
+    }
+
+    #getLowerHaystack(haystack) {
+        let lowered = this.#lowerHaystackCache.get(haystack);
+        if (lowered === undefined) {
+            lowered = haystack.toLowerCase();
+            if (this.#lowerHaystackCache.size >= 32) {
+                this.#lowerHaystackCache.delete(this.#lowerHaystackCache.keys().next().value);
+            }
+            this.#lowerHaystackCache.set(haystack, lowered);
+        }
+        return lowered;
+    }
+
+    // SillyBunny: cache compiled /regex/flags key regexes for the lifetime of one scan.
+    /** @type {Map<string, RegExp | null>} */
+    #regexCache = new Map();
+
     /**
      * Initialize the buffer with the given messages.
      * @param {string[]} messages Array of messages to add to the buffer
      * @param {WIGlobalScanData} globalScanData Chat independent context to be scanned
+     * @param {(value: string) => string} [substitute] Macro substitution for entry keys
      */
-    constructor(messages, globalScanData) {
+    constructor(messages, globalScanData, substitute = substituteParams) {
         this.#initDepthBuffer(messages);
         this.#globalScanData = globalScanData;
+        this.#substitute = substitute;
     }
 
     /**
@@ -318,6 +480,22 @@ class WorldInfoBuffer {
             depth = MAX_SCAN_DEPTH;
         }
 
+        // SillyBunny: reuse assembled scan buffer when depth, scan mode, and global flags match.
+        const globalFlags = depth > 0
+            ? (entry.matchPersonaDescription ? 1 : 0)
+                | (entry.matchCharacterDescription ? 2 : 0)
+                | (entry.matchCharacterPersonality ? 4 : 0)
+                | (entry.matchCharacterDepthPrompt ? 8 : 0)
+                | (entry.matchScenario ? 16 : 0)
+                | (entry.matchCreatorNotes ? 32 : 0)
+            : 0;
+        const excludeRecurse = scanState === scan_state.MIN_ACTIVATIONS ? 1 : 0;
+        const cacheKey = `${depth}|${excludeRecurse}|${globalFlags}`;
+        const cached = this.#haystackCache.get(cacheKey);
+        if (cached !== undefined) {
+            return cached;
+        }
+
         const MATCHER = '\x01';
         const JOINER = '\n' + MATCHER;
         let result = MATCHER + this.#depthBuffer.slice(this.#startDepth, depth).join(JOINER);
@@ -352,6 +530,7 @@ class WorldInfoBuffer {
             result += JOINER + this.#recurseBuffer.join(JOINER);
         }
 
+        this.#haystackCache.set(cacheKey, result);
         return result;
     }
 
@@ -363,14 +542,24 @@ class WorldInfoBuffer {
      * @returns {boolean} True if the string was found in the buffer
      */
     matchKeys(haystack, needle, entry) {
-        // If the needle is a regex, we do regex pattern matching and override all the other options
-        const keyRegex = parseRegexFromString(needle);
+        // SillyBunny: reuse compiled slash-regex keys across entries and passes in this scan.
+        let keyRegex;
+        if (this.#regexCache.has(needle)) {
+            keyRegex = this.#regexCache.get(needle);
+        } else {
+            keyRegex = parseRegexFromString(needle);
+            this.#regexCache.set(needle, keyRegex);
+        }
         if (keyRegex) {
+            if (keyRegex.global || keyRegex.sticky) {
+                keyRegex.lastIndex = 0;
+            }
             return keyRegex.test(haystack);
         }
 
         // Otherwise we do normal matching of plaintext with the chosen entry settings
-        haystack = this.#transformString(haystack, entry);
+        const caseSensitive = entry.caseSensitive ?? world_info_case_sensitive;
+        haystack = caseSensitive ? haystack : this.#getLowerHaystack(haystack);
         const transformedString = this.#transformString(needle, entry);
         const matchWholeWords = entry.matchWholeWords ?? world_info_match_whole_words;
 
@@ -381,7 +570,7 @@ class WorldInfoBuffer {
                 return haystack.includes(transformedString);
             } else {
                 // Use custom boundaries to include punctuation and other non-alphanumeric characters
-                const regex = new RegExp(`(?:^|\\W)(${escapeRegex(transformedString)})(?:$|\\W)`);
+                const regex = WorldInfoBuffer.#getWholeWordRegex(transformedString);
                 if (regex.test(haystack)) {
                     return true;
                 }
@@ -399,6 +588,7 @@ class WorldInfoBuffer {
      */
     addRecurse(message) {
         this.#recurseBuffer.push(message);
+        this.#clearCaches();
     }
 
     /**
@@ -407,6 +597,7 @@ class WorldInfoBuffer {
      */
     addInject(message) {
         this.#injectBuffer.push(message);
+        this.#clearCaches();
     }
 
     /**
@@ -422,6 +613,7 @@ class WorldInfoBuffer {
      */
     advanceScan() {
         this.#skew++;
+        this.#clearCaches();
     }
 
     /**
@@ -462,7 +654,7 @@ class WorldInfoBuffer {
 
         // Increment score for every key found in the buffer
         if (Array.isArray(entry.key)) {
-            const normalizedKeys = entry.key.map(key => normalizeWorldInfoKey(key, substituteParams)).filter(Boolean);
+            const normalizedKeys = entry.key.map(key => normalizeWorldInfoKey(key, this.#substitute)).filter(Boolean);
             numberOfPrimaryKeys = normalizedKeys.length;
             for (const key of normalizedKeys) {
                 if (this.matchKeys(bufferState, key, entry)) {
@@ -473,7 +665,7 @@ class WorldInfoBuffer {
 
         // Increment score for every secondary key found in the buffer
         if (Array.isArray(entry.keysecondary)) {
-            const normalizedKeys = entry.keysecondary.map(key => normalizeWorldInfoKey(key, substituteParams)).filter(Boolean);
+            const normalizedKeys = entry.keysecondary.map(key => normalizeWorldInfoKey(key, this.#substitute)).filter(Boolean);
             numberOfSecondaryKeys = normalizedKeys.length;
             for (const key of normalizedKeys) {
                 if (this.matchKeys(bufferState, key, entry)) {
@@ -525,6 +717,13 @@ class WorldInfoTimedEffects {
      */
     #isDryRun = false;
 
+    // SillyBunny: every timed-effect read and write goes through this container, so an isolated pass never touches live chat_metadata.
+    /**
+     * Timed effects metadata container (live chat_metadata.timedWorldInfo or an isolated ephemeral copy).
+     * @type {{ sticky: Record<string, WITimedEffect>, cooldown: Record<string, WITimedEffect> }}
+     */
+    #timedWorldInfo = { sticky: {}, cooldown: {} };
+
     /**
      * Buffer for active timed effects.
      * @type {Record<TimedEffectType, WIScanEntry[]>}
@@ -552,7 +751,8 @@ class WorldInfoTimedEffects {
 
             const key = this.#getEntryKey(entry);
             const effect = this.#getEntryTimedEffect('cooldown', entry, true);
-            chat_metadata.timedWorldInfo.cooldown[key] = effect;
+            // SillyBunny: write to the pass's own container, not chat_metadata.
+            this.#timedWorldInfo.cooldown[key] = effect;
             console.log(`[WI] Adding cooldown entry ${key} on ended sticky: start=${effect.start}, end=${effect.end}, protected=${effect.protected}`);
             // Set the cooldown immediately for this evaluation
             this.#buffer.cooldown.push(entry);
@@ -575,35 +775,50 @@ class WorldInfoTimedEffects {
      * @param {string[]} chat Array of chat messages
      * @param {WIScanEntry[]} entries Array of entries
      * @param {boolean} isDryRun Whether the operation is a dry run
+     * @param {{ isolated?: boolean }} [options] SillyBunny: isolate external scanTarget passes from active chat_metadata.
      */
-    constructor(chat, entries, isDryRun = false) {
+    constructor(chat, entries, isDryRun = false, { isolated = false } = {}) {
         this.#chat = chat;
         this.#entries = entries;
         this.#isDryRun = isDryRun;
-        this.#ensureChatMetadata();
+        this.#timedWorldInfo = this.#ensureChatMetadata(isolated);
     }
 
-    /**
-     * Verify correct structure of chat metadata.
-     */
-    #ensureChatMetadata() {
-        if (!chat_metadata.timedWorldInfo) {
-            chat_metadata.timedWorldInfo = {};
-        }
-
+    // SillyBunny: normalizes any container, so the live metadata and an isolated copy share one cleanup.
+    #normalizeTimedWorldInfo(target) {
         ['sticky', 'cooldown'].forEach(type => {
             // Ensure the property exists and is an object
-            if (!chat_metadata.timedWorldInfo[type] || typeof chat_metadata.timedWorldInfo[type] !== 'object') {
-                chat_metadata.timedWorldInfo[type] = {};
+            if (!target[type] || typeof target[type] !== 'object') {
+                target[type] = {};
             }
 
             // Clean up invalid entries
-            Object.entries(chat_metadata.timedWorldInfo[type]).forEach(([key, value]) => {
+            Object.entries(target[type]).forEach(([key, value]) => {
                 if (!value || typeof value !== 'object') {
-                    delete chat_metadata.timedWorldInfo[type][key];
+                    delete target[type][key];
                 }
             });
         });
+        return /** @type {{ sticky: Record<string, WITimedEffect>, cooldown: Record<string, WITimedEffect> }} */ (target);
+    }
+
+    #ensureChatMetadata(isolated) {
+        // SillyBunny: keep dry runs and scanTarget passes off live chat_metadata so they never mutate active chat state.
+        if (isolated) {
+            return { sticky: {}, cooldown: {} };
+        }
+        if (this.#isDryRun) {
+            const source = chat_metadata.timedWorldInfo && typeof chat_metadata.timedWorldInfo === 'object'
+                ? structuredClone(chat_metadata.timedWorldInfo)
+                : {};
+            return this.#normalizeTimedWorldInfo(source);
+        }
+
+        if (!chat_metadata.timedWorldInfo || typeof chat_metadata.timedWorldInfo !== 'object') {
+            chat_metadata.timedWorldInfo = {};
+        }
+
+        return this.#normalizeTimedWorldInfo(chat_metadata.timedWorldInfo);
     }
 
     /**
@@ -648,15 +863,16 @@ class WorldInfoTimedEffects {
      * @param {(entry: WIScanEntry) => void} onEnded Callback for when a timed effect ends
      */
     #checkTimedEffectOfType(type, buffer, onEnded) {
+        // SillyBunny: reads and deletes below use the pass's own container, not chat_metadata.
         /** @type {[string, WITimedEffect][]} */
-        const effects = Object.entries(chat_metadata.timedWorldInfo[type]);
+        const effects = Object.entries(this.#timedWorldInfo[type]);
         for (const [key, value] of effects) {
             console.log(`[WI] Processing ${type} entry ${key}`, value);
             const entry = this.#entries.find(x => String(this.#getEntryHash(x)) === String(value.hash));
 
             if (this.#chat.length <= Number(value.start) && !value.protected) {
                 console.log(`[WI] Removing ${type} entry ${key} from timedWorldInfo: chat not advanced`, value);
-                delete chat_metadata.timedWorldInfo[type][key];
+                delete this.#timedWorldInfo[type][key];
                 continue;
             }
 
@@ -664,7 +880,7 @@ class WorldInfoTimedEffects {
             if (!entry) {
                 if (this.#chat.length >= Number(value.end)) {
                     console.log(`[WI] Removing ${type} entry from timedWorldInfo: entry not found and interval passed`, entry);
-                    delete chat_metadata.timedWorldInfo[type][key];
+                    delete this.#timedWorldInfo[type][key];
                 }
                 continue;
             }
@@ -672,13 +888,13 @@ class WorldInfoTimedEffects {
             // Ignore invalid entries (not configured for timed effects)
             if (!entry[type]) {
                 console.log(`[WI] Removing ${type} entry from timedWorldInfo: entry not ${type}`, entry);
-                delete chat_metadata.timedWorldInfo[type][key];
+                delete this.#timedWorldInfo[type][key];
                 continue;
             }
 
             if (this.#chat.length >= Number(value.end)) {
                 console.log(`[WI] Removing ${type} entry from timedWorldInfo: ${type} interval passed`, entry);
-                delete chat_metadata.timedWorldInfo[type][key];
+                delete this.#timedWorldInfo[type][key];
                 if (typeof onEnded === 'function') {
                     onEnded(entry);
                 }
@@ -725,12 +941,13 @@ class WorldInfoTimedEffects {
      * @returns {WITimedEffect} Timed effect for the entry
      */
     getEffectMetadata(type, entry) {
-        if (!this.isValidEffectType(type)) {
+        // SillyBunny: an unknown type has no container, so it returns null instead of throwing on the lookup.
+        if (!this.isValidEffectType(type) || !this.#timedWorldInfo[type]) {
             return null;
         }
 
         const key = this.#getEntryKey(entry);
-        return chat_metadata.timedWorldInfo[type][key];
+        return this.#timedWorldInfo[type][key];
     }
 
     /**
@@ -746,9 +963,10 @@ class WorldInfoTimedEffects {
 
         const key = this.#getEntryKey(entry);
 
-        if (!chat_metadata.timedWorldInfo[type][key]) {
+        // SillyBunny: writes to the pass's own container, not chat_metadata.
+        if (!this.#timedWorldInfo[type][key]) {
             const effect = this.#getEntryTimedEffect(type, entry, false);
-            chat_metadata.timedWorldInfo[type][key] = effect;
+            this.#timedWorldInfo[type][key] = effect;
 
             console.log(`[WI] Adding ${type} entry ${key}: start=${effect.start}, end=${effect.end}, protected=${effect.protected}`);
         }
@@ -773,19 +991,20 @@ class WorldInfoTimedEffects {
      * @param {boolean} newState The state of the effect
      */
     setTimedEffect(type, entry, newState) {
-        if (!this.isValidEffectType(type)) {
+        // SillyBunny: no container for the type (such as delay) means nothing to set, and a dry run never writes, whatever the type.
+        if (!this.isValidEffectType(type) || !this.#timedWorldInfo[type]) {
             return;
         }
-        if (this.#isDryRun && type !== 'delay') {
+        if (this.#isDryRun) {
             return;
         }
 
         const key = this.#getEntryKey(entry);
-        delete chat_metadata.timedWorldInfo[type][key];
+        delete this.#timedWorldInfo[type][key];
 
         if (newState) {
             const effect = this.#getEntryTimedEffect(type, entry, false);
-            chat_metadata.timedWorldInfo[type][key] = effect;
+            this.#timedWorldInfo[type][key] = effect;
             console.log(`[WI] Adding ${type} entry ${key}: start=${effect.start}, end=${effect.end}, protected=${effect.protected}`);
         }
     }
@@ -1034,20 +1253,23 @@ export function setWorldInfoSettings(settings, data) {
         $('#world_info').empty();
     }
 
+    // SillyBunny: construct Option elements directly so untrusted lorebook names cannot inject HTML into <select>.
     world_names.forEach((item, i) => {
-        $('#world_info').append(`<option value='${i}'${selected_world_info.includes(item) ? ' selected' : ''}>${item}</option>`);
-        $('#world_editor_select').append(`<option value='${i}'>${item}</option>`);
+        const globalOption = new Option(item, String(i));
+        globalOption.selected = selected_world_info.includes(item);
+        const editorOption = new Option(item, String(i));
+        $('#world_info').append(globalOption);
+        $('#world_editor_select').append(editorOption);
     });
 
     $('#world_info_sort_order').val(accountStorage.getItem(SORT_ORDER_KEY) || '0');
     $('#world_info').trigger('change');
     $('#world_editor_select').trigger('change');
 
-    eventSource.on(event_types.CHAT_CHANGED, async () => {
+    // SillyBunny: omit the discarded getSortedEntries() pass on chat switch because scans load books on demand.
+    eventSource.on(event_types.CHAT_CHANGED, () => {
         const hasWorldInfo = !!chat_metadata[METADATA_KEY] && world_names.includes(chat_metadata[METADATA_KEY]);
         $('.chat_lorebook_button').toggleClass('world_set', hasWorldInfo);
-        // Pre-cache the world info data for the chat for quicker first prompt generation
-        await getSortedEntries();
     });
 
     eventSource.on(event_types.WORLDINFO_FORCE_ACTIVATE, (entries) => {
@@ -1075,10 +1297,16 @@ export function reloadEditor(file, loadIfNotSelected = false) {
     const selectedIndex = world_names.indexOf(file);
     if (selectedIndex !== -1 && (loadIfNotSelected || currentIndex === selectedIndex)) {
         const input = document.activeElement;
-        if (worldInfoEditor?.name === file && input?.matches('input, textarea, select') && input.closest('#WorldInfo, #world_popup_editor_pane')) {
-            // Keys can still be a DOM-only draft until blur; never replace a focused form.
+        if (worldInfoEditor?.name === file && input?.matches('input, textarea, select') && input.closest('#WorldInfo')) {
+            // SillyBunny: defer reloads while a form control has focus, and drop the deferral if the editor switches away before blur.
+            const deferredLoadId = worldInfoEditorLoadId;
             $(input).off('blur.worldInfoReload').one('blur.worldInfoReload', () => {
-                setTimeout(() => reloadEditor(file, loadIfNotSelected), 0);
+                setTimeout(() => {
+                    if (worldInfoEditor?.name !== file || worldInfoEditorLoadId !== deferredLoadId) {
+                        return;
+                    }
+                    reloadEditor(file, false);
+                }, 0);
             });
             return;
         }
@@ -1302,39 +1530,41 @@ function registerWorldInfoSlashCommands() {
         const entry = entries.find(x => String(x.uid) === String(uid));
 
         if (!entry) {
-            toastr.warning('Valid UID is required');
+            toastr.warning(t`Valid UID is required`);
             logSlashCommandWarn('getEntryFieldCallback: Valid UID is required', args, { uid });
             console.warn();
             return '';
         }
 
         if (!Object.hasOwn(newWorldInfoEntryDefinition, field)) {
-            toastr.warning('Valid field name is required');
+            toastr.warning(t`Valid field name is required`);
             logSlashCommandWarn('getEntryFieldCallback: Valid field name is required', args, { uid });
             return '';
         }
 
         // handle special cases, otherwise execute default logic
+        const filterItems = Array.isArray(entry.characterFilter) ? entry.characterFilter : [];
         let fieldValue;
         switch (field) {
+            case 'characterFilter':
+                // Return raw JSON — don't go through substituteParams array path
+                return JSON.stringify(filterItems);
             case 'characterFilterNames':
-                if (entry.characterFilter) {
-                    fieldValue = entry.characterFilter.names;
-                }
+                toastr.warning(t`[WI] characterFilterNames is deprecated. Use characterFilter instead.`);
+                fieldValue = filterItems
+                    .filter(f => f.type === CHARACTER_FILTER_TYPES.CHARACTER)
+                    .map(f => f.name);
                 break;
             case 'characterFilterTags':
-                if (entry.characterFilter) {
-                    if (!entry.characterFilter.tags) {
-                        return '';
-                    }
-                    //Find the tag objects corresponding to each ID in the array, then return the names
-                    fieldValue = tags.filter((tag) => entry.characterFilter.tags.includes(tag.id)).map((tag) => tag.name);
-                }
+                toastr.warning(t`[WI] characterFilterTags is deprecated. Use characterFilter instead.`);
+                fieldValue = tags
+                    .filter(tag => filterItems.some(f => f.type === CHARACTER_FILTER_TYPES.TAG && f.name === tag.id))
+                    .map(tag => tag.name);
                 break;
             case 'characterFilterExclude':
-                if (entry.characterFilter) {
-                    fieldValue = entry.characterFilter.isExclude;
-                }
+                toastr.warning(t`[WI] characterFilterExclude is deprecated. Use characterFilter instead.`);
+                // Return true if all items are excluded (backwards compat approximation)
+                fieldValue = filterItems.length > 0 && filterItems.every(f => f.state === CHARACTER_FILTER_STATES.EXCLUDED);
                 break;
             default:
                 fieldValue = entry[field] ?? newWorldInfoEntryDefinition[field]?.default;
@@ -1358,7 +1588,7 @@ function registerWorldInfoSlashCommands() {
         const data = await loadWorldInfo(file);
 
         if (!data || !('entries' in data)) {
-            toastr.warning('Valid World Info file name is required');
+            toastr.warning(t`Valid World Info file name is required`);
             logSlashCommandWarn('createEntryCallback: Valid World Info file name is required', args);
             return '';
         }
@@ -1391,24 +1621,15 @@ function registerWorldInfoSlashCommands() {
         const field = args.field || 'content';
         const tags = getContext().tags;
 
-        // characterFilter is an object with internal fields we need to access, which may also may be null and need to be populated
-        const createCharacterFilterFieldObjectIfNeeded = (currentEntry) => {
-            if (!currentEntry.characterFilter) {
-                Object.assign(
-                    currentEntry,
-                    {
-                        characterFilter: {
-                            isExclude: false,
-                            names: [],
-                            tags: [],
-                        },
-                    },
-                );
+        /** Ensures entry.characterFilter is a valid array */
+        const ensureCharacterFilterArray = (currentEntry) => {
+            if (!Array.isArray(currentEntry.characterFilter)) {
+                currentEntry.characterFilter = [];
             }
         };
 
         if (value === undefined) {
-            toastr.warning('Value is required');
+            toastr.warning(t`Value is required`);
             logSlashCommandWarn('setEntryFieldCallback: Value is required', args, { value });
             return '';
         }
@@ -1418,7 +1639,7 @@ function registerWorldInfoSlashCommands() {
         const data = await loadWorldInfo(file);
 
         if (!data || !('entries' in data)) {
-            toastr.warning('Valid World Info file name is required');
+            toastr.warning(t`Valid World Info file name is required`);
             logSlashCommandWarn('setEntryFieldCallback: Valid World Info file name is required', args, { value });
             return '';
         }
@@ -1426,13 +1647,13 @@ function registerWorldInfoSlashCommands() {
         const entry = data.entries[uid];
 
         if (!entry) {
-            toastr.warning('Valid UID is required');
+            toastr.warning(t`Valid UID is required`);
             logSlashCommandWarn('setEntryFieldCallback: Valid UID is required', args, { value });
             return '';
         }
 
         if (!Object.hasOwn(newWorldInfoEntryDefinition, field)) {
-            toastr.warning('Valid field name is required');
+            toastr.warning(t`Valid field name is required`);
             logSlashCommandWarn('setEntryFieldCallback: Valid field name is required', args, { value });
             return '';
         }
@@ -1449,27 +1670,69 @@ function registerWorldInfoSlashCommands() {
         let tagNames;
         let charNames;
         switch (field) {
-            case 'characterFilterNames':
-                createCharacterFilterFieldObjectIfNeeded(entry);
+            case 'characterFilter': {
+                ensureCharacterFilterArray(entry);
+                try {
+                    const parsed = JSON.parse(value);
+                    if (!Array.isArray(parsed)) {
+                        toastr.warning(t`characterFilter must be a JSON array`);
+                        return '';
+                    }
+                    entry.characterFilter = parsed.filter(item =>
+                        item && typeof item === 'object' &&
+                        Object.values(CHARACTER_FILTER_TYPES).includes(item.type) &&
+                        typeof item.name === 'string' &&
+                        Object.values(CHARACTER_FILTER_STATES).includes(item.state),
+                    );
+                } catch {
+                    toastr.warning(t`characterFilter must be valid JSON`);
+                    return '';
+                }
+                warnCharacterFilterSingletonConflicts(entry.characterFilter);
+                setWIOriginalDataValue(data, uid, 'character_filter', entry.characterFilter);
+                break;
+            }
+            case 'characterFilterNames': {
+                toastr.warning(t`[WI] characterFilterNames is deprecated. Use characterFilter instead.`);
+                ensureCharacterFilterArray(entry);
                 charNames = parseStringArray(value);
-                entry.characterFilter.names = charNames
+                const resolvedNames = charNames
                     .map((name) => getCharaFilename(null, { manualAvatarKey: findChar({ name, allowAvatar: true, preferCurrentChar: false, quiet: true })?.avatar }))
                     .filter(Boolean)
                     .filter(onlyUnique);
+                // Remove existing character items, then add new ones with default oneOf state
+                entry.characterFilter = entry.characterFilter.filter(f => f.type !== CHARACTER_FILTER_TYPES.CHARACTER);
+                for (const charName of resolvedNames) {
+                    entry.characterFilter.push({ type: CHARACTER_FILTER_TYPES.CHARACTER, name: charName, state: CHARACTER_FILTER_STATES.ONE_OF });
+                }
                 setWIOriginalDataValue(data, uid, 'character_filter', entry.characterFilter);
                 break;
-            case 'characterFilterTags':
-                createCharacterFilterFieldObjectIfNeeded(entry);
+            }
+            case 'characterFilterTags': {
+                toastr.warning(t`[WI] characterFilterTags is deprecated. Use characterFilter instead.`);
+                ensureCharacterFilterArray(entry);
                 tagNames = parseStringArray(value);
-                //Find the tag objects corresponding to each name in the user array, then return an array of the corresponding IDs
-                entry.characterFilter.tags = tags.filter((tag) => tagNames.includes(tag.name)).map((tag) => tag.id);
+                const tagIds = tags.filter((tag) => tagNames.includes(tag.name)).map((tag) => tag.id);
+                // Remove existing tag items, then add new ones with default oneOf state
+                entry.characterFilter = entry.characterFilter.filter(f => f.type !== CHARACTER_FILTER_TYPES.TAG);
+                for (const tagId of tagIds) {
+                    entry.characterFilter.push({ type: CHARACTER_FILTER_TYPES.TAG, name: tagId, state: CHARACTER_FILTER_STATES.ONE_OF });
+                }
                 setWIOriginalDataValue(data, uid, 'character_filter', entry.characterFilter);
                 break;
-            case 'characterFilterExclude':
-                createCharacterFilterFieldObjectIfNeeded(entry);
-                entry.characterFilter.isExclude = isTrueBoolean(value);
+            }
+            case 'characterFilterExclude': {
+                toastr.warning(t`[WI] characterFilterExclude is deprecated. Use characterFilter instead.`);
+                ensureCharacterFilterArray(entry);
+                const excludeValue = isTrueBoolean(value);
+                // Set state on all existing filter items (backwards compat: global toggle)
+                const targetState = excludeValue ? CHARACTER_FILTER_STATES.EXCLUDED : CHARACTER_FILTER_STATES.ONE_OF;
+                for (const item of entry.characterFilter) {
+                    item.state = targetState;
+                }
                 setWIOriginalDataValue(data, uid, 'character_filter', entry.characterFilter);
                 break;
+            }
             default:
                 if (Array.isArray(entry[field])) {
                     entry[field] = parseStringArray(value).filter(arrayFilter);
@@ -1517,17 +1780,18 @@ function registerWorldInfoSlashCommands() {
         const entry = structuredClone(entries.find(x => String(x.uid) === String(uid)));
 
         if (!entry) {
-            toastr.warning('Valid UID is required');
+            toastr.warning(t`Valid UID is required`);
             logSlashCommandWarn('getTimedEffectCallback: Valid UID is required', args, { uid });
             return '';
         }
 
         entry.world = file; // Required by the timed effects manager
         const chat = getScanningChat();
-        const timedEffects = new WorldInfoTimedEffects(chat, [entry]);
+        // SillyBunny: pass isDryRun=true so read-only slash queries do not mutate chat_metadata.
+        const timedEffects = new WorldInfoTimedEffects(chat, [entry], true);
 
         if (!timedEffects.isValidEffectType(effect)) {
-            toastr.warning('Valid effect type is required');
+            toastr.warning(t`Valid effect type is required`);
             logSlashCommandWarn('getTimedEffectCallback: Valid effect type is required', args, { uid });
             return '';
         }
@@ -1551,7 +1815,7 @@ function registerWorldInfoSlashCommands() {
         const effect = args.effect;
 
         if (value === undefined) {
-            toastr.warning('New state is required');
+            toastr.warning(t`New state is required`);
             logSlashCommandWarn('setTimedEffectCallback: New state is required', args, { value });
             return '';
         }
@@ -1566,7 +1830,7 @@ function registerWorldInfoSlashCommands() {
         const entry = structuredClone(entries.find(x => String(x.uid) === String(uid)));
 
         if (!entry) {
-            toastr.warning('Valid UID is required');
+            toastr.warning(t`Valid UID is required`);
             logSlashCommandWarn('setTimedEffectCallback: Valid UID is required', args, { value });
             return '';
         }
@@ -1576,13 +1840,13 @@ function registerWorldInfoSlashCommands() {
         const timedEffects = new WorldInfoTimedEffects(chat, [entry]);
 
         if (!timedEffects.isValidEffectType(effect)) {
-            toastr.warning('Valid effect type is required');
+            toastr.warning(t`Valid effect type is required`);
             logSlashCommandWarn('setTimedEffectCallback: Valid effect type is required', args, { value });
             return '';
         }
 
         if (!entry[effect]) {
-            toastr.warning('This entry does not have the selected effect. Configure it in the editor first.');
+            toastr.warning(t`This entry does not have the selected effect. Configure it in the editor first.`);
             logSlashCommandWarn('setTimedEffectCallback: This entry does not have the selected effect', args, { value });
             return '';
         }
@@ -1617,9 +1881,11 @@ function registerWorldInfoSlashCommands() {
     /** A collection of local enum providers for this context of world info */
     const localEnumProviders = {
         /** All possible fields that can be set in a WI entry */
-        wiEntryFields: () => Object.entries(newWorldInfoEntryDefinition).map(([key, value]) =>
-            new SlashCommandEnumValue(key, `[${value.type}] default: ${(typeof value.default === 'string' ? `'${value.default}'` : JSON.stringify(value.default))}`,
-                enumTypes.enum, enumIcons.getDataTypeIcon(value.type))),
+        wiEntryFields: () => Object.entries(newWorldInfoEntryDefinition)
+            .filter(([_, value]) => !value.deprecated)
+            .map(([key, value]) =>
+                new SlashCommandEnumValue(key, `[${value.type}] default: ${(typeof value.default === 'string' ? `'${value.default}'` : JSON.stringify(value.default))}`,
+                    enumTypes.enum, enumIcons.getDataTypeIcon(value.type))),
 
         /** All existing UIDs based on the file argument as world name */
         wiUids: (/** @type {import('./slash-commands/SlashCommandExecutor.js').SlashCommandExecutor} */ executor) => {
@@ -2065,18 +2331,31 @@ function registerWorldInfoSlashCommands() {
  * Loads the given world into the World Editor.
  *
  * @param {string} name - The name of the world
+ * @param {{ isCurrent?: () => boolean }} [options] SillyBunny navigation transaction currency.
  * @return {Promise<void>} A promise that resolves when the world editor is loaded
  */
-export async function showWorldEditor(name) {
+export async function showWorldEditor(name, { isCurrent = () => true } = {}) {
+    // SillyBunny: a timed-out or superseded link cannot commit delayed book data.
+    if (!isCurrent()) return;
     const loadId = ++worldInfoEditorLoadId;
     if (!name) {
         await hideWorldEditor();
         return;
     }
 
-    let wiData = await loadWorldInfo(name);
-    if (loadId !== worldInfoEditorLoadId) {
+    let wiData = null;
+    try {
+        wiData = await loadWorldInfo(name);
+    } catch (error) {
+        console.error(`Failed to load World Info "${name}":`, error);
+        toastr.error(t`Failed to load World Info`);
+    }
+    if (loadId !== worldInfoEditorLoadId || !isCurrent()) {
         return;
+    }
+    if (!wiData) {
+        // SillyBunny: settle openWorldInfoEditor() immediately when book loading fails instead of waiting for its timeout.
+        worldInfoEditorOpenFailures.get(isCurrent)?.();
     }
     if (wiData && worldInfoEditor?.name === name) {
         const draft = worldInfoEditor.data;
@@ -2092,6 +2371,60 @@ export async function showWorldEditor(name) {
 }
 
 /**
+ * SillyBunny: registers the rebuilt World Info editor. While registered, `displayWorldEntries`
+ * calls `adapter.render({ name, data, navigation, flashOnNav })` instead of building the legacy list.
+ * @param {{ render: (state: { name: string|null, data: object|null, navigation: any, flashOnNav: boolean }) => unknown }|null} adapter
+ */
+export function setWorldInfoEditorAdapter(adapter) {
+    worldInfoEditorAdapter = adapter ?? null;
+    if (worldInfoEditorAdapter) {
+        return worldInfoEditor ? updateEditor(navigation_option.previous, false) : displayWorldEntries(null, null);
+    }
+}
+
+/** SillyBunny: the book open in the editor; `data` is the tracked object that saves must use. */
+export function getWorldInfoEditorState() {
+    return worldInfoEditor ? { name: worldInfoEditor.name, data: worldInfoEditor.data } : { name: null, data: null };
+}
+
+/** SillyBunny: captures mounted WI presentation without eagerly importing its editor. */
+export function captureWorldInfoEditorListState() {
+    return worldInfoEditorAdapter?.captureState?.() ?? null;
+}
+
+/** SillyBunny: restores mounted WI presentation for an active navigation transaction. */
+export function restoreWorldInfoEditorListState(state, isCurrent) {
+    return worldInfoEditorAdapter?.restoreState?.(state, isCurrent) ?? false;
+}
+
+/** SillyBunny: re-runs the editor render for the open book (legacy `updateEditor`). */
+export function refreshWorldInfoEditor(navigation = navigation_option.none, flashOnNav = false) {
+    return updateEditor(navigation, flashOnNav);
+}
+
+/**
+ * SillyBunny: the legacy list pipeline (field backfill → search → view filter → sort), shared by
+ * the legacy list and the rebuilt editor.
+ * @param {object} data
+ * @returns {object[]}
+ */
+export function getWorldInfoDisplayEntries(data) {
+    let entriesArray = Object.keys(data?.entries ?? {}).map(uid => {
+        const entry = data.entries[uid];
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+            return null;
+        }
+        entry.displayIndex = entry.displayIndex ?? entry.uid;
+        return entry;
+    }).filter(entry => entry !== null);
+
+    entriesArray = addMissingWorldInfoFields(entriesArray);
+    entriesArray = worldInfoFilter.applyFilters(entriesArray);
+    entriesArray = filterWorldInfoEntriesByView(entriesArray);
+    return sortWorldInfoEntries(entriesArray);
+}
+
+/**
  * Loads world info from the backend.
  *
  * This function will return from `worldInfoCache` if it has already been loaded before.
@@ -2099,18 +2432,23 @@ export async function showWorldEditor(name) {
  * @param {string} name - The name of the world to load
  * @return {Promise<Object|null>} A promise that resolves to the loaded world information, or null if the request fails.
  */
-export async function loadWorldInfo(name) {
+// SillyBunny: readOnly skips editor clones and dirty snapshots during read-only scans.
+export async function loadWorldInfo(name, { readOnly = false } = {}) {
     if (!name) {
         return;
     }
 
     if (worldInfoCache.has(name)) {
+        if (readOnly) {
+            return Map.prototype.get.call(worldInfoCache, name);
+        }
         const data = getWorldInfoCachedData(name);
         if (data && typeof data === 'object') worldInfoDataSnapshots.set(data, { name, data: cloneWorldInfoData(data), committed: true });
         return data;
     }
 
-    const version = worldInfoCacheVersions.get(name);
+    // SillyBunny: versions are bounded counters, and a name that has none reads as 0 instead of undefined.
+    const version = worldInfoCacheVersions.get(name) ?? 0;
     const response = await fetch('/api/worldinfo/get', {
         method: 'POST',
         headers: getRequestHeaders(),
@@ -2120,12 +2458,20 @@ export async function loadWorldInfo(name) {
 
     if (response.ok) {
         let data = await response.json();
-        if (worldInfoCacheVersions.get(name) !== version) {
-            return worldInfoCache.has(name) ? loadWorldInfo(name) : null;
+        // SillyBunny: compare against the same 0 default as `version`, so a book that was never bumped is not seen as changed.
+        if ((worldInfoCacheVersions.get(name) ?? 0) !== version) {
+            return worldInfoCache.has(name) ? loadWorldInfo(name, { readOnly }) : null;
         }
+        // SillyBunny: an imported book can hold entries without a card record, which the card would leave out.
+        // The repair is part of the loaded book, so the next save writes it.
+        repairCardRecords(data, createCardRecord);
+        migrateWorldInfoData(name, data);
         data = cloneWorldInfoData(data, worldInfoCommittedEntryInstances.get(name));
         worldInfoCommittedEntryInstances.set(name, worldInfoEntryInstances.get(data));
         worldInfoCache.set(name, data);
+        if (readOnly) {
+            return data;
+        }
         data = cloneWorldInfoData(data);
         if (data && typeof data === 'object') worldInfoDataSnapshots.set(data, { name, data: cloneWorldInfoData(data), committed: true });
         return data;
@@ -2162,111 +2508,19 @@ export async function updateWorldInfoList() {
 async function hideWorldEditor() {
     worldInfoEditorLoadId++;
     worldInfoEditor = null;
-    desktopSelectedWorldInfoUid = null;
-    clearWorldInfoDesktopEditor();
     await displayWorldEntries(null, null);
-}
-
-function isWorldInfoDesktopSplitLayout() {
-    return window.matchMedia(WORLD_INFO_DESKTOP_SPLIT_QUERY).matches;
-}
-
-function getWorldInfoDesktopEditorElements() {
-    return {
-        workspace: $('#world_popup_workspace'),
-        pane: $('#world_popup_editor_pane'),
-        host: $('#world_popup_editor_host'),
-        title: $('#world_popup_editor_title'),
-        uid: $('#world_popup_editor_uid'),
-        popoutButton: $('#world_popup_editor_popout'),
-    };
-}
-
-function updateWorldInfoDesktopEditorPopoutButton(isPopout) {
-    const { popoutButton } = getWorldInfoDesktopEditorElements();
-    if (!popoutButton.length) {
-        return;
-    }
-
-    const label = isPopout ? t`Dock editor in panel` : t`Open editor as pop-up`;
-    popoutButton.attr({
-        title: label,
-        'aria-label': label,
-        'aria-pressed': String(isPopout),
-    });
-    popoutButton.find('i')
-        .toggleClass('fa-window-restore', !isPopout)
-        .toggleClass('fa-down-left-and-up-right-to-center', isPopout);
-}
-
-function setWorldInfoDesktopEditorPopout(isPopout) {
-    const { workspace, pane } = getWorldInfoDesktopEditorElements();
-    const requested = Boolean(isPopout);
-    const enabled = requested && isWorldInfoDesktopSplitLayout() && pane.length > 0 && workspace.length > 0;
-
-    isWorldInfoEditorPopoutRequested = requested;
-    workspace.toggleClass('world_popup_editor_popout', enabled);
-    pane.toggleClass('world_popup_editor_pane_popout', enabled);
-
-    if (enabled && pane.parent()[0] !== document.body) {
-        pane.appendTo(document.body);
-    } else if (!enabled && pane.parent()[0] !== workspace[0]) {
-        pane.appendTo(workspace);
-    }
-
-    updateWorldInfoDesktopEditorPopoutButton(enabled);
-}
-
-function syncWorldInfoDesktopEditorPopout() {
-    setWorldInfoDesktopEditorPopout(isWorldInfoEditorPopoutRequested);
 }
 
 function openWorldInfoCharacterPanelTab() {
     const sillyBunnyShell = /** @type {any} */ (globalThis.SillyBunnyShell);
     if (sillyBunnyShell?.openTab) {
-        sillyBunnyShell.openTab('characters', 'world-info');
-        return;
+        // SillyBunny: let object links await the shell route.
+        return sillyBunnyShell.openTab('characters', 'world-info');
     }
 
     if (!$('#WorldInfo').is(':visible')) {
         $('#WIDrawerIcon').trigger('click');
     }
-}
-
-function bindWorldInfoDesktopEditorPopoutShellSync() {
-    if (isWorldInfoEditorPopoutShellSyncBound) {
-        return;
-    }
-
-    const characterShell = document.getElementById('right-nav-panel');
-    if (characterShell instanceof HTMLElement) {
-        new MutationObserver(() => {
-            if (!characterShell.classList.contains('openDrawer')) {
-                setWorldInfoDesktopEditorPopout(false);
-            }
-        }).observe(characterShell, { attributes: true, attributeFilter: ['class'] });
-    }
-
-    document.addEventListener('sb:shell-tab-activated', (event) => {
-        if (event instanceof CustomEvent
-            && event.detail?.shellKey === 'characters'
-            && event.detail?.tabId !== 'world-info') {
-            setWorldInfoDesktopEditorPopout(false);
-        }
-    });
-
-    isWorldInfoEditorPopoutShellSyncBound = true;
-}
-
-function clearWorldInfoDesktopEditor() {
-    const { workspace, pane, host, title, uid } = getWorldInfoDesktopEditorElements();
-    if (host.length) {
-        clearEntryList(host);
-    }
-    workspace.removeClass('world_popup_has_selection');
-    pane.removeClass('world_popup_editor_pane_has_selection');
-    title.text(t`No entry selected`);
-    uid.text('');
 }
 
 function getWorldInfoListViewFilter() {
@@ -2327,16 +2581,11 @@ function shouldRefreshWorldInfoListForViewFilter(entry) {
     return !filterWorldInfoEntriesByView([entry]).length;
 }
 
-function setWorldInfoDesktopEditorMeta(entry) {
-    const { workspace, pane, title, uid } = getWorldInfoDesktopEditorElements();
-    const fallbackTitle = Array.isArray(entry?.key) && entry.key.length > 0 ? entry.key.join(', ') : t`Untitled entry`;
-    workspace.addClass('world_popup_has_selection');
-    pane.addClass('world_popup_editor_pane_has_selection');
-    title.text(String(entry?.comment || fallbackTitle));
-    uid.text(`UID ${entry?.uid ?? ''}`.trim());
-}
-
 function getWIElement(name) {
+    // SillyBunny: a missing or non-string name matches no option, instead of throwing on `toLowerCase`.
+    if (typeof name !== 'string' || !name) {
+        return $();
+    }
     const wiElement = $('#world_info').children().filter(function () {
         return $(this).text().toLowerCase() === name.toLowerCase();
     });
@@ -2371,20 +2620,41 @@ function addMissingWorldInfoFields(data) {
             entry.keysecondary = [];
         }
 
-        // Ensure that the characterFilter is an object with the expected structure
-        if (!entry.characterFilter || typeof entry.characterFilter !== 'object' || Array.isArray(entry.characterFilter)) {
-            entry.characterFilter = {
-                isExclude: false,
-                names: [],
-                tags: [],
-            };
-        } else {
-            entry.characterFilter.names = Array.isArray(entry.characterFilter.names) ? entry.characterFilter.names : [];
-            entry.characterFilter.tags = Array.isArray(entry.characterFilter.tags) ? entry.characterFilter.tags : [];
-        }
+        // Ensure that the characterFilter is a valid array (migrate old format if needed)
+        migrateCharacterFilter(entry);
     });
 
     return data;
+}
+
+/**
+ * Adds missing fields to WI entries that are present in the entry template, but not in the data.
+ * Additionally verify that array/object fields are of the expected type.
+ * @param {string} name - The name of the world to migrate
+ * @param {any[]} data WI entries
+ */
+function migrateWorldInfoData(name, data) {
+    // SillyBunny: the conversion is shared with the writers that put a book into the cache without a load.
+    if (convertCharacterFilters(data)) {
+        saveWorldInfo(name, data);
+    }
+}
+
+// SillyBunny: the scan reads only the list format of a character filter, so a book gets this conversion before every write to
+// worldInfoCache: a load, an import, an embedded lorebook and a save. Only a load also saves the converted book.
+/**
+ * Converts the 1.19 character filters of a book to the current format, in place.
+ * @param {any} data World Info data
+ * @returns {boolean} Whether an entry changed
+ */
+function convertCharacterFilters(data) {
+    let converted = false;
+    for (const entry of Object.values(data?.entries ?? {})) {
+        // An entry without a filter is not a reason to write the book. migrateCharacterFilter() gives it an empty array and
+        // reports a migration, so every load of such a book would save it.
+        if (entry && Object.hasOwn(entry, 'characterFilter') && migrateCharacterFilter(entry)) converted = true;
+    }
+    return converted;
 }
 
 /**
@@ -2472,7 +2742,7 @@ function updateEntryHeaderBadges(template, entry) {
 }
 
 function nullWorldInfo() {
-    toastr.info('Create or import a new World Info file first.', 'World Info is not set', { timeOut: 10000, preventDuplicates: true });
+    toastr.info(t`Create or import a new World Info file first.`, 'World Info is not set', { timeOut: 10000, preventDuplicates: true });
 }
 
 /** @type {Select2Option[]} Cache all keys as selectable dropdown option */
@@ -2572,21 +2842,17 @@ function clearEntryList($list) {
 async function displayWorldEntries(name, data, navigation = navigation_option.none, flashOnNav = true) {
     updateEditor = async (navigation, flashOnNav = true) => await displayWorldEntries(name, data, navigation, flashOnNav);
 
-    const worldEntriesList = $('#world_popup_entries_list');
-    const { workspace: desktopWorkspace, host: desktopEditorHost } = getWorldInfoDesktopEditorElements();
-    const isDesktopSplit = isWorldInfoDesktopSplitLayout();
-    syncWorldInfoDesktopEditorPopout();
-    const requestedUid = typeof navigation === 'number' && Number(navigation) >= 0 ? Number(navigation) : null;
-    if (requestedUid !== null) {
-        desktopSelectedWorldInfoUid = requestedUid;
+    // SillyBunny: hidden adapters retain the latest book, deferring transport and row work until reveal
+    if (worldInfoEditorAdapter?.isOpen?.() === false) {
+        return worldInfoEditorAdapter.render({ name, data, navigation, flashOnNav });
     }
+
+    const worldEntriesList = $('#world_popup_entries_list');
+    const requestedUid = typeof navigation === 'number' && Number(navigation) >= 0 ? Number(navigation) : null;
     clearEntryList(worldEntriesList);
-    clearEntryList(desktopEditorHost);
-    clearWorldInfoDesktopEditor();
     worldEntriesList.show();
 
     if (!data || !('entries' in data)) {
-        setWorldInfoDesktopEditorPopout(false);
         $('#world_popup_new').off('click').on('click', nullWorldInfo);
         $('#world_popup_name_button').off('click').on('click', nullWorldInfo);
         $('#world_popup_export').off('click').on('click', nullWorldInfo);
@@ -2594,11 +2860,8 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         $('#world_duplicate').off('click').on('click', nullWorldInfo);
         worldEntriesList.hide();
         $('#world_info_pagination').html('');
+        await worldInfoEditorAdapter?.render({ name: null, data: null, navigation, flashOnNav });
         return;
-    }
-
-    if (desktopSelectedWorldInfoUid !== null && !data.entries[desktopSelectedWorldInfoUid]) {
-        desktopSelectedWorldInfoUid = null;
     }
 
     const baseline = worldInfoDataSnapshots.get(data);
@@ -2611,7 +2874,8 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     // Regardless of whether success is displayed or not. Make sure the delete button is available.
     // Do not put this code behind.
     $('#world_popup_delete').off('click').on('click', async () => {
-        const confirmation = await Popup.show.confirm(`Delete the World/Lorebook: "${name}"?`, 'This action is irreversible!');
+        // SillyBunny: escape lorebook names before Popup HTML rendering and name the response with a verb (confirmVerb).
+        const confirmation = await Popup.show.confirm(`Delete the World/Lorebook: "${escapeHtml(name)}"?`, 'This action is irreversible!', confirmVerb(t`Delete`, { destructive: true }));
         if (!confirmation) {
             return;
         }
@@ -2632,21 +2896,8 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     verifyWorldInfoSearchSortRule();
 
     function getDataArray(callback) {
-        // Convert the data.entries object into an array
-        let entriesArray = Object.keys(data.entries).map(uid => {
-            const entry = data.entries[uid];
-            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-                return null;
-            }
-            entry.displayIndex = entry.displayIndex ?? entry.uid;
-            return entry;
-        }).filter(entry => entry !== null);
-
-        // Apply the filter and do the chosen sorting
-        entriesArray = addMissingWorldInfoFields(entriesArray);
-        entriesArray = worldInfoFilter.applyFilters(entriesArray);
-        entriesArray = filterWorldInfoEntriesByView(entriesArray);
-        entriesArray = sortWorldInfoEntries(entriesArray);
+        // SillyBunny: pipeline shared with the rebuilt editor.
+        const entriesArray = getWorldInfoDisplayEntries(data);
 
         // Cache keys
         const keys = entriesArray.flatMap(entry => [...entry.key, ...entry.keysecondary]);
@@ -2661,21 +2912,21 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     const perPageDefault = 25;
     let startPage = 1;
 
-    if (navigation === navigation_option.previous) {
+    if (navigation === navigation_option.previous && !worldInfoEditorAdapter) {
         startPage = $('#world_info_pagination').pagination('getCurrentPageNum');
     }
 
-    const navigationTargetUid = requestedUid ?? (isDesktopSplit ? desktopSelectedWorldInfoUid : null);
-    if (navigationTargetUid !== null) {
+    if (requestedUid !== null && !worldInfoEditorAdapter) {
         const data = getDataArray();
-        const uidIndex = data.findIndex(x => x.uid === navigationTargetUid);
+        const uidIndex = data.findIndex(x => x.uid === requestedUid);
         const perPage = Number(accountStorage.getItem(storageKey)) || perPageDefault;
         if (uidIndex >= 0) {
             startPage = Math.floor(uidIndex / perPage) + 1;
         }
     }
 
-    $('#world_info_pagination').pagination({
+    // SillyBunny: the rebuilt editor paginates, scrolls to and drags entries itself.
+    if (!worldInfoEditorAdapter) $('#world_info_pagination').pagination({
         dataSource: getDataArray,
         pageSize: Number(accountStorage.getItem(storageKey)) || perPageDefault,
         sizeChangerOptions: [10, 25, 50, 100, 500, 1000],
@@ -2691,19 +2942,13 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         callback: async function (/** @type {object[]} */ page) {
             try {
                 clearEntryList(worldEntriesList);
-                clearEntryList(desktopEditorHost);
-                clearWorldInfoDesktopEditor();
 
                 const keywordHeaders = await renderTemplateAsync('worldInfoKeywordHeaders');
                 const blocks = [];
 
                 for (const entry of page) {
                     try {
-                        const block = await getWorldEntry(name, data, entry, {
-                            desktopEditorHost,
-                            isDesktopSplit,
-                            selectedUid: desktopSelectedWorldInfoUid,
-                        });
+                        const block = await getWorldEntry(name, data, entry);
                         if (block) {
                             blocks.push(block);
                         }
@@ -2721,14 +2966,6 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
 
                 worldEntriesList.append(keywordHeaders);
                 worldEntriesList.append(blocks);
-
-                if (isDesktopSplit) {
-                    const hasDesktopSelection = desktopSelectedWorldInfoUid !== null && desktopEditorHost.children().length > 0;
-                    desktopWorkspace.toggleClass('world_popup_has_selection', hasDesktopSelection);
-                    if (!hasDesktopSelection) {
-                        clearWorldInfoDesktopEditor();
-                    }
-                }
 
                 const filteredEntryCount = getDataArray().length;
                 updateWorldInfoResultsSummary({
@@ -2750,24 +2987,20 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         },
     });
 
-    if (navigationTargetUid !== null) {
-        const selector = `#world_popup_entries_list [uid="${navigationTargetUid}"]`;
+    if (requestedUid !== null && !worldInfoEditorAdapter) {
+        const selector = `#world_popup_entries_list [uid="${requestedUid}"]`;
         waitUntilCondition(() => document.querySelector(selector) !== null).finally(() => {
             const element = $(selector);
 
             if (element.length === 0) {
-                console.log(`Could not find element for uid ${navigationTargetUid}`);
+                console.log(`Could not find element for uid ${requestedUid}`);
                 return;
             }
 
             const elementOffset = element.offset();
             const parentOffset = element.parent().offset();
             const scrollOffset = elementOffset.top - parentOffset.top;
-            if (isDesktopSplit) {
-                worldEntriesList.scrollTop(scrollOffset);
-            } else {
-                $('#WorldInfo').scrollTop(scrollOffset);
-            }
+            $('#WorldInfo').scrollTop(scrollOffset);
             if (flashOnNav) flashHighlight(element);
         });
     }
@@ -2822,8 +3055,9 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         contentEl.appendChild(entryCountText);
         contentEl.appendChild(description);
 
-        const warningEl = document.createElement('div');
-        contentEl.appendChild(warningEl);
+        // SillyBunny: the clamp warning is a banner that the inputs show and hide, not an info block.
+        const clampBanner = createBanner({ title: '', revealed: false });
+        contentEl.appendChild(clampBanner.element);
 
         /** @type {(startInput: HTMLInputElement, stepInput: HTMLInputElement, ascendingInput: HTMLInputElement) => void} */
         const updateWarning = (startInput, stepInput, ascendingInput) => {
@@ -2831,9 +3065,13 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
             const stepVal = Number(stepInput.value);
             const isAscending = ascendingInput.checked;
             if (!isAscending && !isNaN(startVal) && !isNaN(stepVal) && startVal - (entryCount - 1) * stepVal < 0) {
-                setInfoBlock(warningEl, t`Some entries will be clamped to Order 0, causing collisions at the bottom. The last entry would reach ${startVal - (entryCount - 1) * stepVal} (${entryCount} entries, step ${stepVal}).`, 'warning');
+                const warning = t`Some entries will be clamped to Order 0, causing collisions at the bottom. The last entry would reach ${startVal - (entryCount - 1) * stepVal} (${entryCount} entries, step ${stepVal}).`;
+                clampBanner.setTitle(warning);
+                // A banner title clamps at three lines, so the whole text is also the tooltip.
+                clampBanner.element.title = warning;
+                clampBanner.show();
             } else {
-                clearInfoBlock(warningEl);
+                clampBanner.hide();
             }
         };
 
@@ -2867,7 +3105,13 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
             },
         ];
 
+        // SillyBunny: load the lorebook dialog adapter on demand so startup skips dialog-only code.
+        const adapter = await importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog');
+        if (!adapter) return;
+        const { lorebookSortingOptions } = adapter;
         const popup = new Popup(contentEl, POPUP_TYPE.TEXT, null, {
+            // SillyBunny: collect the same customInput IDs from one scrollable group of rows.
+            ...lorebookSortingOptions(contentEl, customInputs),
             okButton: t`Apply`,
             cancelButton: t`Cancel`,
             customInputs,
@@ -2925,9 +3169,10 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         }
     });
 
-    $('#world_popup_export').off('click').on('click', () => {
+    // SillyBunny: the handler is async because the export text comes from the server.
+    $('#world_popup_export').off('click').on('click', async () => {
         if (name && data) {
-            const jsonValue = JSON.stringify(data);
+            const jsonValue = await getWorldInfoExportText(data);
             const fileName = `${name}.json`;
             download(jsonValue, fileName, 'application/json');
         }
@@ -2943,20 +3188,26 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         const finalName = await Popup.show.input('Create a new World Info?', 'Enter a name for the new file:', tempName);
 
         if (finalName) {
-            const targetName = await getCanonicalWorldInfoName(finalName);
-            if (!targetName) return;
-            const baseline = worldInfoDataSnapshots.get(data);
-            const latest = getWorldInfoCachedData(name);
-            const copy = baseline && latest ? mergeWorldInfoData(baseline.data, data, latest) : data;
-            if (!copy) return;
-            const savedName = await replaceWorldInfoData(targetName, copy);
-            await updateWorldInfoList();
+            try {
+                const targetName = await getCanonicalWorldInfoName(finalName);
+                if (!targetName) return;
+                const baseline = worldInfoDataSnapshots.get(data);
+                const latest = getWorldInfoCachedData(name);
+                const copy = baseline && latest ? mergeWorldInfoData(baseline.data, data, latest) : data;
+                if (!copy) return;
+                const savedName = await replaceWorldInfoData(targetName, copy);
+                await updateWorldInfoList();
 
-            const selectedIndex = world_names.indexOf(savedName);
-            if (selectedIndex !== -1) {
-                $('#world_editor_select').val(selectedIndex).trigger('change');
-            } else {
-                await hideWorldEditor();
+                const selectedIndex = world_names.indexOf(savedName);
+                if (selectedIndex !== -1) {
+                    $('#world_editor_select').val(selectedIndex).trigger('change');
+                } else {
+                    await hideWorldEditor();
+                }
+            } catch (error) {
+                // SillyBunny: report duplicate save errors instead of leaving an unhandled rejection in the click handler.
+                console.error('Failed to duplicate World Info:', error);
+                toastr.error(String(error?.message ?? error), t`World Info save failed`);
             }
         }
     });
@@ -2967,7 +3218,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         worldEntriesList.sortable('destroy');
     }
 
-    worldEntriesList.sortable({
+    if (!worldInfoEditorAdapter) worldEntriesList.sortable({
         items: '.world_entry',
         delay: getSortableDelay(),
         handle: '.drag-handle',
@@ -2996,6 +3247,7 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     });
 
     //$("#world_popup_entries_list").disableSelection();
+    await worldInfoEditorAdapter?.render({ name, data, navigation, flashOnNav });
 }
 
 export const originalWIDataKeyMap = {
@@ -3108,12 +3360,15 @@ export function deleteWIOriginalDataValue(data, uid) {
     }
 }
 
+// SillyBunny: card IDs are separate from native UIDs, so a search by card ID alone can find the record of another
+// entry, and the next render overwrites that record.
 function getWIOriginalDataIndex(data, uid) {
-    const mappedIndex = data.originalDataUidMap?.[uid];
-    if (Number.isInteger(mappedIndex) && data.originalData?.entries?.[mappedIndex]) {
-        return mappedIndex;
-    }
-    return data.originalData?.entries?.findIndex(x => String(x.id ?? x.uid) === String(uid)) ?? -1;
+    return findCardRecordIndex(data, uid);
+}
+
+// SillyBunny: the serialized record shares objects (extensions, triggers) with the live entry, so it is cloned.
+function createCardRecord(entry, id) {
+    return structuredClone(serializeWorldInfoEntry(entry, world_info_position, { id }));
 }
 
 // SillyBunny: built-in extension writers need one atomic resync after populating a new imported-book entry.
@@ -3256,6 +3511,10 @@ function isValidRegex(input) {
  * @returns {RegExp|null} The regex object, or null if not a valid regex
  */
 export function parseRegexFromString(input) {
+    // SillyBunny: skip regex parsing immediately for plain keywords that do not start with a slash delimiter.
+    if (typeof input !== 'string' || input.charCodeAt(0) !== 47) {
+        return null;
+    }
     // Extracting the regex pattern and flags
     let match = input.match(/^\/([\w\W]+?)\/([gimsuy]*)$/);
     if (!match) {
@@ -3439,76 +3698,159 @@ function updatePosOrdDisplayHelper({ template, data, uid }) {
     template.find('.world_entry_form_position_value').text(`(${posText} ${entry.order})`);
 }
 
+/** FA icon classes for each character filter type */
+const CHARACTER_FILTER_TYPE_ICONS = {
+    [CHARACTER_FILTER_TYPES.CHARACTER]: 'fa-solid fa-address-card',
+    [CHARACTER_FILTER_TYPES.TAG]: 'fa-solid fa-tags',
+    [CHARACTER_FILTER_TYPES.PERSONA]: 'fa-solid fa-face-smile',
+};
+
+/** State indicator symbols for rendering in dropdown and chips */
+const CHARACTER_FILTER_STATE_INDICATORS = {
+    [CHARACTER_FILTER_STATES.ONE_OF]: { icon: '○', cls: 'cf_state_oneOf' },
+    [CHARACTER_FILTER_STATES.REQUIRED]: { icon: '✓', cls: 'cf_state_required' },
+    [CHARACTER_FILTER_STATES.EXCLUDED]: { icon: '✗', cls: 'cf_state_excluded' },
+};
+
 /**
- * Helper to initialize character filter select2.
+ * Helper to initialize character filter select2 with custom templates.
  * @param {JQuery<HTMLElement>} characterFilter - The select element for character filter.
+ * @param {object} wiData - The world info data object (for reading current filter states).
  */
-function initCharacterFilterSelect2Helper(characterFilter) {
+function initCharacterFilterSelect2Helper(characterFilter, wiData) {
+    /** Gets the current filter state for an option element, or null if not selected */
+    const getItemState = (optionElement) => {
+        const uid = characterFilter.data('uid');
+        const filter = Array.isArray(wiData.entries[uid]?.characterFilter) ? wiData.entries[uid].characterFilter : [];
+        const type = optionElement?.getAttribute('data-type');
+        const value = optionElement?.value;
+        const item = filter.find(f => f.type === type && f.name === value);
+        return item?.state ?? null;
+    };
+
+    /** Renders an option in the dropdown list */
+    const templateResult = (selectData) => {
+        if (!selectData.element) return selectData.text;
+        const type = selectData.element.getAttribute('data-type');
+        if (!type) return selectData.text;
+        const iconClass = CHARACTER_FILTER_TYPE_ICONS[type] || '';
+        const state = getItemState(selectData.element);
+        const $span = $('<span class="cf_option"></span>');
+        $span.append($(`<i class="${iconClass}"></i>`));
+        $span.append(document.createTextNode(` ${selectData.text} `));
+        if (state) {
+            const indicator = CHARACTER_FILTER_STATE_INDICATORS[state];
+            $span.append($(`<span class="cf_state_indicator ${indicator.cls}"></span>`).text(indicator.icon));
+        }
+        return $span;
+    };
+
+    /** Renders a selected item (chip) */
+    const templateSelection = (selectData) => {
+        if (!selectData.element) return selectData.text;
+        const type = selectData.element.getAttribute('data-type');
+        const iconClass = CHARACTER_FILTER_TYPE_ICONS[type] || '';
+        const $el = $('<span></span>').attr('data-filter-type', type).attr('data-filter-value', selectData.id);
+        $el.append($(`<i class="${iconClass}"></i>`));
+        $el.append(document.createTextNode(` ${selectData.text}`));
+        return $el;
+    };
+
     if (!isMobile()) {
         $(characterFilter).select2({
             width: '100%',
-            placeholder: t`Tie this entry to specific characters or characters with specific tags`,
+            placeholder: t`Filter to characters, tags, or personas`,
             dropdownCssClass: 'sb-world-info-select2-dropdown',
             allowClear: true,
             closeOnSelect: false,
+            templateResult,
+            templateSelection,
         });
     }
 }
 
 /**
- * Helper to fill character and tag options for character filter.
+ * Helper to fill character, tag, and persona options for character filter.
  * @param {object} params - Parameters for filling options.
  * @param {JQuery<HTMLElement>} params.characterFilter - The select element to fill with options.
  * @param {object} params.entry - The entry object containing character filter data.
  */
-function fillCharacterAndTagOptionsHelper({ characterFilter, entry }) {
+function fillCharacterFilterOptionsHelper({ characterFilter, entry }) {
+    const filterItems = Array.isArray(entry.characterFilter) ? entry.characterFilter : [];
+
+    /**
+     * Adds selected options for filter items whose character, tag or persona no longer exists.
+     * Without them the item would be invisible, and the next change to the filter would drop it silently.
+     * @param {HTMLOptGroupElement} group Option group of the type
+     * @param {string} type One of CHARACTER_FILTER_TYPES
+     */
+    const appendMissingItems = (group, type) => {
+        const known = new Set([...group.children].map(option => /** @type {HTMLOptionElement} */(option).value));
+        for (const item of filterItems) {
+            if (item.type !== type || known.has(item.name)) continue;
+            const option = document.createElement('option');
+            option.innerText = t`${item.name} (missing)`;
+            option.value = item.name;
+            option.selected = true;
+            option.setAttribute('data-type', type);
+            option.setAttribute('data-missing', 'true');
+            group.append(option);
+            known.add(item.name);
+        }
+    };
+
+    // Characters optgroup
+    const charGroup = document.createElement('optgroup');
+    charGroup.label = t`Characters`;
     const characters = getContext().characters;
-    const knownNames = new Set();
     characters.forEach((character) => {
         const option = document.createElement('option');
-        const name = character.avatar.replace(/\.[^/.]+$/, '') ?? character.name;
-        knownNames.add(name);
+        // SillyBunny: a character record without an avatar takes its name, so that one broken record does not throw and leave the filter list empty.
+        const name = character.avatar?.replace(/\.[^/.]+$/, '') ?? character.name;
         option.innerText = name;
-        option.selected = entry.characterFilter?.names?.includes(name);
-        option.setAttribute('data-type', 'character');
-        characterFilter.append(option);
+        option.value = name;
+        option.selected = filterItems.some(f => f.type === CHARACTER_FILTER_TYPES.CHARACTER && f.name === name);
+        option.setAttribute('data-type', CHARACTER_FILTER_TYPES.CHARACTER);
+        charGroup.append(option);
     });
-    for (const name of entry.characterFilter?.names ?? []) {
-        if (knownNames.has(name)) {
-            continue;
-        }
-        const option = document.createElement('option');
-        option.innerText = name;
-        option.selected = true;
-        option.setAttribute('data-type', 'character');
-        characterFilter.append(option);
-    }
+    appendMissingItems(charGroup, CHARACTER_FILTER_TYPES.CHARACTER);
+    characterFilter.append(charGroup);
+
+    // Tags optgroup
+    const tagGroup = document.createElement('optgroup');
+    tagGroup.label = t`Tags`;
     const tags = getContext().tags;
-    const knownTags = new Set();
     tags.forEach((tag) => {
         const option = document.createElement('option');
-        option.innerText = `[Tag] ${tag.name}`;
-        option.selected = entry.characterFilter?.tags?.includes(tag.id);
+        option.innerText = tag.name;
         option.value = tag.id;
-        knownTags.add(tag.id);
-        option.setAttribute('data-type', 'tag');
-        characterFilter.append(option);
+        option.selected = filterItems.some(f => f.type === CHARACTER_FILTER_TYPES.TAG && f.name === tag.id);
+        option.setAttribute('data-type', CHARACTER_FILTER_TYPES.TAG);
+        tagGroup.append(option);
     });
-    for (const tag of entry.characterFilter?.tags ?? []) {
-        if (knownTags.has(tag)) {
-            continue;
-        }
+    appendMissingItems(tagGroup, CHARACTER_FILTER_TYPES.TAG);
+    characterFilter.append(tagGroup);
+
+    // Personas optgroup
+    const personaGroup = document.createElement('optgroup');
+    personaGroup.label = t`Personas`;
+    // SillyBunny: a personas value that is not an object, such as null in a damaged settings file, makes Object.entries() throw, and the filter list stays empty.
+    const personas = power_user.personas ?? {};
+    Object.entries(personas).forEach(([avatarId, personaName]) => {
         const option = document.createElement('option');
-        option.innerText = `[Tag] ${tag}`;
-        option.value = tag;
-        option.selected = true;
-        option.setAttribute('data-type', 'tag');
-        characterFilter.append(option);
-    }
+        option.innerText = personaName;
+        option.value = avatarId;
+        option.selected = filterItems.some(f => f.type === CHARACTER_FILTER_TYPES.PERSONA && f.name === avatarId);
+        option.setAttribute('data-type', CHARACTER_FILTER_TYPES.PERSONA);
+        personaGroup.append(option);
+    });
+    appendMissingItems(personaGroup, CHARACTER_FILTER_TYPES.PERSONA);
+    characterFilter.append(personaGroup);
 }
 
 /**
  * Helper to handle character filter changes.
+ * Rebuilds the characterFilter array from the selected options, preserving existing filter states.
  * @param {object} params - Parameters for handling character filter changes.
  * @param {JQuery<HTMLElement>} params.characterFilter - The select element for character filter.
  * @param {object} params.data - The data object containing entries.
@@ -3523,24 +3865,114 @@ function handleCharacterFilterChangeHelper({ characterFilter, data, entry, name 
         }
         const uid = $(this).data('uid');
         const selected = $(this).find(':selected');
-        if ((!selected || selected?.length === 0) && !data.entries[uid].characterFilter?.isExclude) {
-            delete data.entries[uid].characterFilter;
+        if (!selected || selected.length === 0) {
+            data.entries[uid].characterFilter = [];
         } else {
-            const names = selected.filter('[data-type="character"]').map((_, e) => e instanceof HTMLOptionElement && e.innerText).toArray();
-            const tags = selected.filter('[data-type="tag"]').map((_, e) => e instanceof HTMLOptionElement && e.value).toArray();
-            Object.assign(
-                data.entries[uid],
-                {
-                    characterFilter: {
-                        isExclude: data.entries[uid].characterFilter?.isExclude ?? false,
-                        names: names,
-                        tags: tags,
-                    },
-                },
-            );
+            const existingFilter = Array.isArray(data.entries[uid].characterFilter) ? data.entries[uid].characterFilter : [];
+            /** @type {Array<{type: string, name: string, state: string}>} */
+            const newFilter = [];
+
+            selected.each((_, el) => {
+                if (!(el instanceof HTMLOptionElement)) return;
+                const type = el.getAttribute('data-type');
+                const itemName = el.value;
+                // Preserve filter state from existing filter
+                const existing = existingFilter.find(f => f.type === type && f.name === itemName);
+                newFilter.push({
+                    type,
+                    name: itemName,
+                    state: existing?.state ?? CHARACTER_FILTER_STATES.ONE_OF,
+                });
+            });
+
+            data.entries[uid].characterFilter = newFilter;
         }
         setWIOriginalDataValue(data, uid, 'character_filter', data.entries[uid].characterFilter);
         await saveWorldInfo(name, data);
+        // Update visual state indicators after select2 re-renders
+        setTimeout(() => updateCharacterFilterStateStyles(characterFilter, data.entries[uid].characterFilter), 0);
+    });
+}
+
+/**
+ * Warns about singleton type conflicts in a character filter array.
+ * Character and persona can only be one active at a time, so multiple required items of those types are impossible.
+ * @param {Array<{type: string, name: string, state: string}>} filterItems - The character filter array.
+ */
+function warnCharacterFilterSingletonConflicts(filterItems) {
+    const SINGLETON_TYPES = [CHARACTER_FILTER_TYPES.CHARACTER, CHARACTER_FILTER_TYPES.PERSONA];
+    for (const type of SINGLETON_TYPES) {
+        const requiredCount = filterItems.filter(f => f.type === type && f.state === CHARACTER_FILTER_STATES.REQUIRED).length;
+        if (requiredCount > 1) {
+            toastr.warning(t`Only one ${type} can be active at a time. Multiple required ${type}s will make this filter impossible to match.`);
+        }
+    }
+}
+
+/**
+ * Finds the filter item that corresponds to a rendered select2 choice element.
+ * Uses data attributes embedded by templateSelection for robust matching.
+ * @param {Array<{type: string, name: string, state: string}>} filterItems - The character filter array.
+ * @param {JQuery<HTMLElement>} element - The .select2-selection__choice__display element.
+ * @returns {object|undefined} The matching filter item, or undefined.
+ */
+function getFilterItemForChoice(filterItems, element) {
+    const $el = $(element);
+    // Navigate up to .select2-selection__choice__display if target is a child element
+    const display = $el.hasClass('select2-selection__choice__display')
+        ? $el
+        : $el.closest('.select2-selection__choice__display');
+    const searchRoot = display.length ? display : $el;
+    const templateSpan = searchRoot.find('span[data-filter-type]');
+    if (!templateSpan.length) return undefined;
+    const type = templateSpan.attr('data-filter-type');
+    const value = templateSpan.attr('data-filter-value');
+    return filterItems.find(f => f.type === type && f.name === value);
+}
+
+/**
+ * Updates the visual filter state styling on rendered select2 choice elements.
+ * @param {JQuery<HTMLElement>} characterFilterSelect - The select element.
+ * @param {Array<{type: string, name: string, state: string}>} entryFilter - The character filter array.
+ */
+function updateCharacterFilterStateStyles(characterFilterSelect, entryFilter) {
+    const filterItems = Array.isArray(entryFilter) ? entryFilter : [];
+    const container = characterFilterSelect.next('span.select2-container');
+    const tooltips = {
+        [CHARACTER_FILTER_STATES.ONE_OF]: t`One of (OR): At least one of these must match`,
+        [CHARACTER_FILTER_STATES.REQUIRED]: t`Required (AND): This must match`,
+        [CHARACTER_FILTER_STATES.EXCLUDED]: t`Excluded (NOT): Must not match`,
+    };
+
+    // Singleton types: only one can be active at a time, so having a required item makes others redundant
+    const SINGLETON_TYPES = [CHARACTER_FILTER_TYPES.CHARACTER, CHARACTER_FILTER_TYPES.PERSONA];
+    const hasRequiredSingleton = new Set(
+        SINGLETON_TYPES.filter(type => filterItems.some(f => f.type === type && f.state === CHARACTER_FILTER_STATES.REQUIRED)),
+    );
+
+    container.find('.select2-selection__choice').each(function () {
+        const display = $(this).find('.select2-selection__choice__display');
+        const filterItem = getFilterItemForChoice(filterItems, display);
+        const state = filterItem?.state ?? CHARACTER_FILTER_STATES.ONE_OF;
+        const type = filterItem?.type;
+
+        // Remove all state classes, then add the current one
+        $(this).removeClass('character_filter_oneOf character_filter_required character_filter_excluded character_filter_redundant character_filter_missing');
+        $(this).addClass(`character_filter_${state}`);
+
+        // An item whose character, tag or persona no longer exists stays in the filter, shown as missing
+        const isMissing = filterItem && characterFilterSelect.find('option[data-missing]').toArray()
+            .some(option => option.getAttribute('data-type') === filterItem.type && /** @type {HTMLOptionElement} */(option).value === filterItem.name);
+        $(this).toggleClass('character_filter_missing', Boolean(isMissing));
+
+        // Mark non-required items of singleton types as redundant when a required item of the same type exists
+        const isRedundant = type && hasRequiredSingleton.has(type) && state !== CHARACTER_FILTER_STATES.REQUIRED;
+        if (isRedundant) {
+            $(this).addClass('character_filter_redundant');
+            $(this).attr('title', t`Redundant: another ${type} is already required (only one can be active)`);
+        } else {
+            $(this).attr('title', tooltips[state] ?? '');
+        }
     });
 }
 
@@ -3771,16 +4203,10 @@ function setCommentPlaceholder(keys, commentInput) {
  * @param {object} data - The world info data object.
  * @param {object} entry - The entry object to be edited.
  */
-export async function getWorldEntry(name, data, entry, options = {}) {
+export async function getWorldEntry(name, data, entry) {
     if (!data.entries[entry.uid]) return;
     const finishRender = trackWorldInfoEntryRender(data, entry.uid);
 
-    const {
-        desktopEditorHost = $('#world_popup_editor_host'),
-        isDesktopSplit = isWorldInfoDesktopSplitLayout(),
-        selectedUid = desktopSelectedWorldInfoUid,
-    } = options;
-    const isSelectedEntry = isDesktopSplit && selectedUid === entry.uid;
     const headerTemplate = WI_ENTRY_HEADER_TEMPLATE.clone();
     headerTemplate.data('uid', entry.uid);
     headerTemplate.attr('uid', entry.uid);
@@ -3802,9 +4228,6 @@ export async function getWorldEntry(name, data, entry, options = {}) {
         !skipReset && await resetScrollHeight(this);
         data.entries[uid].comment = value;
         setWIOriginalDataValue(data, uid, 'comment', data.entries[uid].comment);
-        if (desktopSelectedWorldInfoUid === uid) {
-            setWorldInfoDesktopEditorMeta(data.entries[uid]);
-        }
         !noSave && await saveWorldInfo(name, data);
     });
     commentInput.val(entry.comment).trigger('input', { skipReset: true, noSave: true });
@@ -3893,9 +4316,6 @@ export async function getWorldEntry(name, data, entry, options = {}) {
         const deleted = await deleteWorldInfoEntry(data, uid);
         if (!deleted) return;
         deleteWIOriginalDataValue(data, uid);
-        if (desktopSelectedWorldInfoUid === uid) {
-            desktopSelectedWorldInfoUid = null;
-        }
         await saveWorldInfo(name, data);
         updateEditor(navigation_option.previous);
     });
@@ -3959,13 +4379,9 @@ export async function getWorldEntry(name, data, entry, options = {}) {
 
     const editOutlet = headerTemplate.find('.inline-drawer-outlet');
 
-    function addEditorDrawerContent(targetOutlet = editOutlet, { desktop = false } = {}) {
+    function addEditorDrawerContent() {
         const finishRender = trackWorldInfoEntryRender(data, entry.uid);
         const editTemplate = WI_ENTRY_EDIT_TEMPLATE.clone();
-        const editorSurface = desktop
-            ? $('<div class="world_entry world_entry_editor_surface"></div>').attr('uid', entry.uid)
-            : null;
-        const editorRoot = desktop ? editorSurface : editTemplate;
 
         // UID display
         editTemplate.find('.world_entry_form_uid_value').text(`(UID: ${entry.uid})`);
@@ -3982,9 +4398,7 @@ export async function getWorldEntry(name, data, entry, options = {}) {
             saveSettingsDebounced();
             const uid = ($(this).parents('.world_entry')).data('uid');
             updateEditor(uid, false);
-            if (!desktop) {
-                $(`.world_entry[uid="${uid}"] .inline-drawer-icon`).trigger('click');
-            }
+            $(`.world_entry[uid="${uid}"] .inline-drawer-icon`).trigger('click');
         }).each((_, icon) => {
             $(icon).attr('title', $(icon).data(power_user.wi_key_input_plaintext ? 'tooltip-on' : 'tooltip-off'));
             $(icon).text($(icon).data(power_user.wi_key_input_plaintext ? 'icon-on' : 'icon-off'));
@@ -4004,14 +4418,14 @@ export async function getWorldEntry(name, data, entry, options = {}) {
         commentToggle.on('input', async function (_, { noSave = false } = {}) {
             const uid = $(this).data('uid');
             const value = $(this).prop('checked');
-            const commentContainer = editorRoot.find('.commentContainer');
+            const commentContainer = editTemplate.find('.commentContainer');
             data.entries[uid].addMemo = value;
             !noSave && await saveWorldInfo(name, data);
             value ? commentContainer.show() : commentContainer.hide();
         });
         const hasMemo = entry.addMemo ?? true;
         commentToggle.prop('checked', hasMemo);
-        hasMemo ? editorRoot.find('.commentContainer').show() : editorRoot.find('.commentContainer').hide();
+        hasMemo ? editTemplate.find('.commentContainer').show() : editTemplate.find('.commentContainer').hide();
         commentToggle.parent().hide();
 
         // Logic AND/NOT
@@ -4036,9 +4450,9 @@ export async function getWorldEntry(name, data, entry, options = {}) {
             data.entries[uid].selective = value;
             setWIOriginalDataValue(data, uid, 'selective', data.entries[uid].selective);
             !noSave && await saveWorldInfo(name, data);
-            const keysecondary = editorRoot.find('.keysecondary');
-            const keysecondarytextpole = editorRoot.find('.keysecondarytextpole');
-            const keyprimaryselect = editorRoot.find('.keyprimaryselect');
+            const keysecondary = editTemplate.find('.keysecondary');
+            const keysecondarytextpole = editTemplate.find('.keysecondarytextpole');
+            const keyprimaryselect = editTemplate.find('.keyprimaryselect');
             const keyprimaryHeight = keyprimaryselect.outerHeight();
             keysecondarytextpole.css('height', keyprimaryHeight + 'px');
             value ? keysecondary.show() : keysecondary.hide();
@@ -4049,33 +4463,43 @@ export async function getWorldEntry(name, data, entry, options = {}) {
         selectiveInput.parent().hide();
 
         // Character filter
-        const characterFilterLabel = editTemplate.find('label[for="characterFilter"] > small');
-        characterFilterLabel.text(entry.characterFilter?.isExclude ? 'Exclude Character(s)' : 'Filter to Character(s)');
-        const characterExclusionInput = editTemplate.find('input[name="character_exclusion"]');
-        characterExclusionInput.data('uid', entry.uid);
-        characterExclusionInput.on('input', async function (_, { noSave = false } = {}) {
-            const uid = $(this).data('uid');
-            const value = $(this).prop('checked');
-            characterFilterLabel.text(value ? 'Exclude Character(s)' : 'Filter to Character(s)');
-            if (data.entries[uid].characterFilter) {
-                if (!value && data.entries[uid].characterFilter.names.length === 0 && data.entries[uid].characterFilter.tags.length === 0) {
-                    delete data.entries[uid].characterFilter;
-                } else {
-                    data.entries[uid].characterFilter.isExclude = value;
-                }
-            } else if (value) {
-                Object.assign(data.entries[uid], { characterFilter: { isExclude: true, names: [], tags: [] } });
-            }
-            setWIOriginalDataValue(data, uid, 'character_filter', data.entries[uid].characterFilter);
-            !noSave && await saveWorldInfo(name, data);
-        });
-        characterExclusionInput.prop('checked', entry.characterFilter?.isExclude ?? false);
-
         const characterFilter = editTemplate.find('select[name="characterFilter"]');
         characterFilter.data('uid', entry.uid);
-        initCharacterFilterSelect2Helper(characterFilter);
-        fillCharacterAndTagOptionsHelper({ characterFilter, entry });
+        fillCharacterFilterOptionsHelper({ characterFilter, entry });
+        initCharacterFilterSelect2Helper(characterFilter, data);
         handleCharacterFilterChangeHelper({ characterFilter, data, entry, name });
+
+        // Click-to-toggle filter state on individual character filter choices (oneOf → required → excluded → oneOf)
+        const SINGLETON_TYPES = [CHARACTER_FILTER_TYPES.CHARACTER, CHARACTER_FILTER_TYPES.PERSONA];
+        select2ChoiceClickSubscribe(characterFilter, async (target) => {
+            const uid = characterFilter.data('uid');
+            const filter = Array.isArray(data.entries[uid].characterFilter) ? data.entries[uid].characterFilter : [];
+            const item = getFilterItemForChoice(filter, $(target));
+            if (item) {
+                const currentIndex = CHARACTER_FILTER_STATE_CYCLE.indexOf(item.state);
+                const nextIndex = (currentIndex + 1) % CHARACTER_FILTER_STATE_CYCLE.length;
+                const newState = CHARACTER_FILTER_STATE_CYCLE[nextIndex];
+
+                // Warn about singleton type conflicts when setting to REQUIRED
+                if (newState === CHARACTER_FILTER_STATES.REQUIRED && SINGLETON_TYPES.includes(item.type)) {
+                    const othersOfType = filter.filter(f => f.type === item.type && f !== item);
+                    const otherRequired = othersOfType.find(f => f.state === CHARACTER_FILTER_STATES.REQUIRED);
+                    if (otherRequired) {
+                        toastr.warning(t`Only one ${item.type} can be active at a time. Multiple required ${item.type}s will make this filter impossible to match.`);
+                    } else if (othersOfType.length > 0) {
+                        toastr.info(t`Only one ${item.type} can be active at a time. Other ${item.type} items become redundant when one is required.`);
+                    }
+                }
+
+                item.state = newState;
+                updateCharacterFilterStateStyles(characterFilter, data.entries[uid].characterFilter);
+                setWIOriginalDataValue(data, uid, 'character_filter', data.entries[uid].characterFilter);
+                await saveWorldInfo(name, data);
+            }
+        }, { closeDrawer: true });
+
+        // Apply initial filter state styles after select2 renders
+        setTimeout(() => updateCharacterFilterStateStyles(characterFilter, entry.characterFilter), 0);
 
         // Content
         const counter = editTemplate.find('.world_entry_form_token_counter');
@@ -4121,7 +4545,7 @@ export async function getWorldEntry(name, data, entry, options = {}) {
             const value = Number($(this).val());
             if (value < 0) {
                 $(this).val(0).trigger('input');
-                toastr.warning('Scan depth cannot be negative');
+                toastr.warning(t`Scan depth cannot be negative`);
                 return;
             }
             if (value > MAX_SCAN_DEPTH) {
@@ -4292,61 +4716,33 @@ export async function getWorldEntry(name, data, entry, options = {}) {
         countTokensDebounced(counter, contentInput.val());
 
         editTemplate.find('.inline-drawer-content').css('display', 'none');
-        if (desktop) {
-            editorSurface.append(editTemplate);
-            targetOutlet.append(editorSurface);
-            setWorldInfoDesktopEditorMeta(data.entries[entry.uid] ?? entry);
-        } else {
-            targetOutlet.append(editTemplate);
-        }
+        editOutlet.append(editTemplate);
         finishRender();
     }
 
-    if (isDesktopSplit) {
-        const header = headerTemplate.find('.inline-drawer-header');
-        const icon = headerTemplate.find('.inline-drawer-icon');
-        icon.removeClass('inline-drawer-toggle down up fa-circle-chevron-down fa-circle-chevron-up')
-            .addClass('fa-pen-to-square');
-        header.addClass('inline-drawer-header-pointer').on('click', function (event) {
-            if ($(event.target).closest('textarea, input, select, option, button, .menu_button, .killSwitch').length) {
-                return;
-            }
-            updateEditor(entry.uid, false);
-        });
-        icon.on('click', function (event) {
-            event.preventDefault();
-            event.stopPropagation();
-            updateEditor(entry.uid, false);
-        });
-
-        if (isSelectedEntry) {
-            headerTemplate.addClass('world_entry_selected');
-            addEditorDrawerContent(desktopEditorHost, { desktop: true });
+    // SillyBunny: upstream inline drawers remain only as the unregistered-adapter fallback.
+    let drawerInitialized = false;
+    let drawerDestroyTimeout = null;
+    headerTemplate.find('.inline-drawer').on('inline-drawer-toggle', function () {
+        if (drawerDestroyTimeout) {
+            clearTimeout(drawerDestroyTimeout);
+            drawerDestroyTimeout = null;
         }
-    } else {
-        let drawerInitialized = false;
-        let drawerDestroyTimeout = null;
-        headerTemplate.find('.inline-drawer').on('inline-drawer-toggle', function () {
-            if (drawerDestroyTimeout) {
-                clearTimeout(drawerDestroyTimeout);
+        if (drawerInitialized) {
+            drawerDestroyTimeout = setTimeout(() => {
+                // Drawer was reopened, so we don't destroy it
+                if (editOutlet.is(':visible')) {
+                    return;
+                }
+                drawerInitialized = false;
+                clearEntryList(editOutlet);
                 drawerDestroyTimeout = null;
-            }
-            if (drawerInitialized) {
-                drawerDestroyTimeout = setTimeout(() => {
-                    // Drawer was reopened, so we don't destroy it
-                    if (editOutlet.is(':visible')) {
-                        return;
-                    }
-                    drawerInitialized = false;
-                    clearEntryList(editOutlet);
-                    drawerDestroyTimeout = null;
-                }, debounce_timeout.relaxed);
-            } else {
-                drawerInitialized = true;
-                addEditorDrawerContent();
-            }
-        });
-    }
+            }, debounce_timeout.relaxed);
+        } else {
+            drawerInitialized = true;
+            addEditorDrawerContent();
+        }
+    });
 
     headerTemplate.find('.inline-drawer-content').css('display', 'none');
 
@@ -4515,8 +4911,10 @@ export function duplicateWorldInfoEntry(data, uid) {
     const entry = createWorldInfoEntry(data.name, data);
     Object.assign(entry, originalData);
     const targetOriginalIndex = data.originalDataUidMap?.[entry.uid];
-    if (Number.isInteger(targetOriginalIndex)) {
-        const id = data.originalData.entries[targetOriginalIndex].id;
+    // SillyBunny: a book stripped of originalData can still carry a stale UID map.
+    const targetOriginalEntry = Number.isInteger(targetOriginalIndex) ? data.originalData?.entries?.[targetOriginalIndex] : null;
+    if (lodash.isPlainObject(targetOriginalEntry)) {
+        const id = targetOriginalEntry.id;
         data.originalData.entries[targetOriginalIndex] = structuredClone(serializeWorldInfoEntry(entry, world_info_position, { ...sourceOriginalEntry, id }));
     }
 
@@ -4554,7 +4952,8 @@ export async function deleteWorldInfoEntry(data, uid, { silent = false } = {}) {
         ? `<strong>${t`Entry`}:</strong><br>${escapeHtml(previewText).replace(/\n/g, '<br>')}<br><br>${t`This action is irreversible!`}`
         : t`This action is irreversible!`;
 
-    const confirmation = silent || await Popup.show.confirm(popupHeader, popupText);
+    // SillyBunny: names the response with a verb (confirmVerb).
+    const confirmation = silent || await Popup.show.confirm(popupHeader, popupText, confirmVerb(t`Delete`, { destructive: true }));
     if (!confirmation) {
         return false;
     }
@@ -4568,7 +4967,7 @@ export async function deleteWorldInfoEntry(data, uid, { silent = false } = {}) {
  *
  * Use `newEntryTemplate` if you just need the template that contains default values
  *
- * @type {{[key: string]: WIEntryFieldDefinition}}
+ * @type {{[key: string]: WIEntryFieldDefinition & { deprecated?: boolean } }}
  */
 export const newWorldInfoEntryDefinition = {
     key: { default: [], type: 'array' },
@@ -4610,9 +5009,11 @@ export const newWorldInfoEntryDefinition = {
     sticky: { default: null, type: 'number?' },
     cooldown: { default: null, type: 'number?' },
     delay: { default: null, type: 'number?' },
-    characterFilterNames: { default: [], type: 'array', excludeFromTemplate: true },
-    characterFilterTags: { default: [], type: 'array', excludeFromTemplate: true },
-    characterFilterExclude: { default: false, type: 'boolean', excludeFromTemplate: true },
+    characterFilter: { default: [], type: 'array', excludeFromTemplate: true },
+    // Deprecated: kept for slash command backwards compatibility, hidden from enum
+    characterFilterNames: { default: [], type: 'array', excludeFromTemplate: true, deprecated: true },
+    characterFilterTags: { default: [], type: 'array', excludeFromTemplate: true, deprecated: true },
+    characterFilterExclude: { default: false, type: 'boolean', excludeFromTemplate: true, deprecated: true },
     triggers: { default: [], type: 'array', arrayFilter: (value) => GENERATION_TYPE_TRIGGERS.includes(value) },
 };
 
@@ -4745,20 +5146,26 @@ function mergeWorldInfoData(base, draft, latest) {
             const bIndex = getWIOriginalDataIndex(latest, b);
             return (aIndex < 0 ? Infinity : aIndex) - (bIndex < 0 ? Infinity : bIndex);
         });
-        result.originalData.entries = uids.map(uid => {
+        const merged = uids.map(uid => {
             // An absent native UID may match another entry's card ID through the legacy lookup fallback.
             const records = [base, draft, latest].map(book => Object.hasOwn(book.entries, uid)
                 ? book.originalData.entries[getWIOriginalDataIndex(book, uid)] : undefined);
-            return structuredClone(mergeWorldInfoChanges(...records));
+            return [uid, structuredClone(mergeWorldInfoChanges(...records))];
         });
-        result.originalDataUidMap = Object.fromEntries(uids.map((uid, index) => [uid, index]));
+        // SillyBunny: JSON saves an undefined slot as null, so keep only plain card records before repair.
+        const kept = merged.filter(([, record]) => lodash.isPlainObject(record));
+        result.originalData.entries = kept.map(([, record]) => record);
+        result.originalDataUidMap = Object.fromEntries(kept.map(([uid], index) => [uid, index]));
     }
+    // SillyBunny: repair every merged imported book so reload merges never keep missing or null card records.
+    repairCardRecords(result, createCardRecord);
     return result;
 }
 
 function invalidateWorldInfoCache(name) {
     worldInfoCache.delete(name);
-    worldInfoCacheVersions.set(name, {});
+    // SillyBunny: bump the bounded version counter in place of storing the book.
+    bumpWorldInfoCacheVersion(name);
 }
 
 async function _save(name, data, { snapshot, notify = true } = {}) {
@@ -4796,7 +5203,8 @@ async function _save(name, data, { snapshot, notify = true } = {}) {
         if (savedName !== name && Map.prototype.get.call(worldInfoCache, name) === data) {
             invalidateWorldInfoCache(name);
             worldInfoCache.set(savedName, data);
-            worldInfoCacheVersions.set(savedName, data);
+            // SillyBunny: bump the bounded version counter in place of storing the book.
+            bumpWorldInfoCacheVersion(savedName);
         }
         return savedName;
     });
@@ -4823,21 +5231,32 @@ function cancelPendingWorldInfoSave(name) {
     if (pendingSave !== undefined) {
         clearTimeout(pendingSave.timer);
         pendingWorldInfoSaves.delete(name);
+        // SillyBunny: drop the unload listeners once no save is pending.
+        syncWorldInfoUnloadFlushListeners();
     }
     return pendingSave;
 }
 
 async function settleWorldInfoSave(name) {
+    // SillyBunny: settle prior debounced or queued saves without letting an earlier failure wedge lifecycle operations.
     while (true) {
         const pending = cancelPendingWorldInfoSave(name);
         if (pending) {
-            await _save(name, pending.data, { snapshot: pending.snapshot });
+            try {
+                await _save(name, pending.data, { snapshot: pending.snapshot });
+            } catch (error) {
+                console.error(`Failed to flush pending World Info save for ${name}:`, error);
+                toastr.error(String(error), t`World Info save failed`);
+            }
         }
         const pendingSave = worldInfoSaveQueues.get(name);
         if (!pendingSave) {
             return;
         }
-        await pendingSave;
+        // SillyBunny: the queued save already reported its own failure, so the settle loop only logs it and goes on.
+        await pendingSave.catch(error => {
+            console.error(`Failed to settle queued World Info save for ${name}:`, error);
+        });
     }
 }
 
@@ -4846,11 +5265,17 @@ function blockWorldInfoSaves(name) {
         throw new Error(`World Info operation already in progress for ${name}`);
     }
     let releaseBlock = () => {};
+    // SillyBunny: a second release must not delete a newer block for the same book.
+    let released = false;
     const block = new Promise(resolve => {
         releaseBlock = resolve;
     });
     worldInfoSaveBlocks.set(name, block);
     return (targetName) => {
+        if (released) {
+            return;
+        }
+        released = true;
         if (worldInfoSaveBlocks.get(name) === block) {
             worldInfoSaveBlocks.delete(name);
         }
@@ -4915,14 +5340,18 @@ export async function saveWorldInfo(name, data, immediately = false) {
     }
 
     const latest = getWorldInfoCachedData(name);
-    data = baseline?.name === requestedName && latest ? mergeWorldInfoData(baseline.data, draft, latest) : draft;
+    // SillyBunny: clone untracked drafts so card-record repair never mutates the caller's baseline snapshot.
+    data = baseline?.name === requestedName && latest ? mergeWorldInfoData(baseline.data, draft, latest) : cloneWorldInfoData(draft);
     if (!data) return null;
+    // SillyBunny: a writer can add an entry without a card record, which the card would leave out.
+    repairCardRecords(data, createCardRecord);
+    convertCharacterFilters(data); // SillyBunny: an extension can still save a 1.19 filter.
     const pending = cancelPendingWorldInfoSave(name);
     if (pending && pending.snapshot.source !== source) {
         // Another writer's draft must reach disk even if this replacement snapshot fails.
         _save(name, pending.data, { snapshot: pending.snapshot }).catch(error => {
             console.error(`Failed to save World Info ${name}:`, error);
-            toastr.error(String(error), t`World Info Save Failed`);
+            toastr.error(String(error), t`World Info save failed`); // SillyBunny: capitalisation by DESIGN.md
         });
     } else if (pending) {
         pending.snapshot.cancelled = true;
@@ -4934,7 +5363,8 @@ export async function saveWorldInfo(name, data, immediately = false) {
     worldInfoEntryInstances.set(source, new Map(worldInfoEntryInstances.get(draft)));
     // Update cache immediately, so any future call can pull from this
     worldInfoCache.set(name, data);
-    worldInfoCacheVersions.set(name, data);
+    // SillyBunny: bump the bounded version counter in place of storing the book.
+    bumpWorldInfoCacheVersion(name);
 
     if (immediately) {
         return await _save(name, data, { snapshot });
@@ -4942,26 +5372,33 @@ export async function saveWorldInfo(name, data, immediately = false) {
 
     const timer = setTimeout(() => {
         pendingWorldInfoSaves.delete(name);
+        // SillyBunny: drop the unload listeners once no save is pending.
+        syncWorldInfoUnloadFlushListeners();
         _save(name, data, { snapshot }).catch(error => {
             console.error(`Failed to save World Info ${name}:`, error);
-            toastr.error(String(error), t`World Info Save Failed`);
+            toastr.error(String(error), t`World Info save failed`); // SillyBunny: capitalisation by DESIGN.md
         });
     }, debounce_timeout.relaxed);
     pendingWorldInfoSaves.set(name, { timer, data, snapshot });
+    syncWorldInfoUnloadFlushListeners();
 }
 
 async function replaceWorldInfoData(name, data) {
+    // SillyBunny: clone and repair before acquiring the save block so an invalid payload cannot wedge future saves.
+    data = cloneWorldInfoData(data, new Map());
+    repairCardRecords(data, createCardRecord); // SillyBunny: an entry without a card record is left out of the card.
+    convertCharacterFilters(data); // SillyBunny: an embedded lorebook of a 1.19 card holds 1.19 filters.
     const releaseSaveBlock = blockWorldInfoSaves(name);
     let saveTarget = name;
     let savedName;
-    data = cloneWorldInfoData(data, new Map());
     try {
         await settleWorldInfoSave(name);
         savedName = await _save(name, data, { notify: false });
         saveTarget = null;
         invalidateWorldInfoCache(name);
         worldInfoCache.set(savedName, data);
-        worldInfoCacheVersions.set(savedName, data);
+        // SillyBunny: bump the bounded version counter in place of storing the book.
+        bumpWorldInfoCacheVersion(savedName);
         if (worldInfoEditor?.name === name) worldInfoEditor = null;
     } finally {
         releaseSaveBlock(saveTarget);
@@ -4989,12 +5426,20 @@ async function renameWorldInfo(name, data) {
         return;
     }
     if (world_names.some(worldName => equalsIgnoreCaseAndAccents(worldName, newName))) {
-        toastr.warning(t`Name not accepted, as a World Info with that name already exists.`, t`Rename World Info`);
+        toastr.warning(t`Name not accepted, as a World Info with that name already exists`, t`Rename World Info`); // SillyBunny: no trailing period, by DESIGN.md
         return;
     }
 
     const entryPreviouslySelected = selected_world_info.findIndex((e) => e === oldName);
-    const releaseSaveBlock = blockWorldInfoSaves(oldName);
+    // SillyBunny: guard concurrent block acquisition and network errors so renaming never throws unhandled rejections or wedges saves.
+    let releaseSaveBlock;
+    try {
+        releaseSaveBlock = blockWorldInfoSaves(oldName);
+    } catch (error) {
+        console.warn(error);
+        toastr.warning(t`Another operation is already in progress for this World Info`, t`Rename World Info`);
+        return;
+    }
     let saveTarget = oldName;
     try {
         await settleWorldInfoSave(oldName);
@@ -5002,13 +5447,14 @@ async function renameWorldInfo(name, data) {
         const latest = getWorldInfoCachedData(oldName);
         data = baseline && latest ? mergeWorldInfoData(baseline.data, data, latest) : cloneWorldInfoData(data);
         if (!data) return;
+        repairCardRecords(data, createCardRecord); // SillyBunny: an entry without a card record is left out of the card.
         const response = await fetch('/api/worldinfo/rename', {
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify({ oldName, newName, data }),
         });
         if (!response.ok) {
-            toastr.error(t`World Info could not be renamed.`, t`Rename World Info`);
+            toastr.error(t`World Info could not be renamed`, t`Rename World Info`); // SillyBunny: no trailing period, by DESIGN.md
             return;
         }
         saveTarget = newName;
@@ -5017,7 +5463,8 @@ async function renameWorldInfo(name, data) {
         worldInfoCommittedEntryInstances.delete(oldName);
         worldInfoCommittedEntryInstances.set(newName, worldInfoEntryInstances.get(data));
         worldInfoCache.set(newName, data);
-        worldInfoCacheVersions.set(newName, data);
+        // SillyBunny: bump the bounded version counter in place of storing the book.
+        bumpWorldInfoCacheVersion(newName);
         if (entryPreviouslySelected !== -1) {
             selected_world_info[entryPreviouslySelected] = newName;
             saveSettingsDebounced();
@@ -5036,6 +5483,10 @@ async function renameWorldInfo(name, data) {
         if (selectedIndex !== -1) {
             $('#world_editor_select').val(selectedIndex).trigger('change');
         }
+    } catch (error) {
+        // SillyBunny: a failed rename reports itself and still releases the save block below.
+        console.error('Error renaming world info:', error);
+        toastr.error(t`World Info could not be renamed`, t`Rename World Info`);
     } finally {
         releaseSaveBlock(saveTarget);
         if (saveTarget === newName) await eventSource.emit(event_types.WORLDINFO_RENAMED, oldName, newName);
@@ -5095,6 +5546,8 @@ async function updateWorldInfoLinks(oldName, newName) {
     const updatePastLinksConfirm = await Popup.show.confirm(
         t`World/Lorebook renamed!`,
         `<p>${t`Auxiliary Lorebook links have been updated. Would you like to update primary lorebook links for ${linkedChIDs.length} character(s) as well?`}</p>`,
+        // SillyBunny: "No" skips the link update after the rename, so the negative keeps its own label (confirmVerb).
+        confirmVerb(t`Continue`, { negative: t`No` }),
     ) == POPUP_RESULT.AFFIRMATIVE;
 
     if (updatePastLinksConfirm) {
@@ -5157,7 +5610,15 @@ export async function deleteWorldInfo(worldInfoName) {
         return false;
     }
 
-    const releaseSaveBlock = blockWorldInfoSaves(worldInfoName);
+    // SillyBunny: guard concurrent block acquisition and network errors so deleting never throws unhandled rejections or wedges saves.
+    let releaseSaveBlock;
+    try {
+        releaseSaveBlock = blockWorldInfoSaves(worldInfoName);
+    } catch (error) {
+        console.warn(error);
+        toastr.warning(t`Another operation is already in progress for this World Info`);
+        return false;
+    }
     let saveTarget = worldInfoName;
     try {
         await settleWorldInfoSave(worldInfoName);
@@ -5202,6 +5663,11 @@ export async function deleteWorldInfo(worldInfoName) {
             $('#persona_lore_button').toggleClass('world_set', false);
             saveSettingsDebounced();
         }
+    } catch (error) {
+        // SillyBunny: a failed delete reports itself and still releases the save block below.
+        console.error('Error deleting world info:', error);
+        toastr.error(t`Failed to delete World Info`);
+        return false;
     } finally {
         releaseSaveBlock(saveTarget);
         if (saveTarget === null) await eventSource.emit(event_types.WORLDINFO_DELETED, worldInfoName);
@@ -5300,8 +5766,10 @@ export async function createNewWorldInfo(worldName, { interactive = false } = {}
     return true;
 }
 
-async function getCharacterLore() {
-    const character = characters[this_chid];
+// SillyBunny: a scan target reads its own character's books and skips only the books its own scan covers.
+async function getCharacterLore(scanTarget = null) {
+    const characterId = scanTarget ? scanTarget.characterId : this_chid;
+    const character = characters[characterId];
     const name = character?.name;
     /** @type {Set<string>} */
     let worldsToSearch = new Set();
@@ -5312,7 +5780,7 @@ async function getCharacterLore() {
     }
 
     // TODO: Maybe make the utility function not use the window context?
-    const fileName = getCharaFilename(this_chid);
+    const fileName = getCharaFilename(characterId);
     const extraCharLore = world_info.charLore?.find((e) => e.name === fileName);
     if (extraCharLore) {
         worldsToSearch = new Set([...worldsToSearch, ...extraCharLore.extraBooks]);
@@ -5322,26 +5790,33 @@ async function getCharacterLore() {
         return [];
     }
 
-    let entries = [];
+    // SillyBunny: load character lorebooks in parallel with read-only snapshots.
+    const eligibleWorlds = [];
     for (const worldName of worldsToSearch) {
         if (selected_world_info.includes(worldName)) {
             console.debug(`[WI] Character ${name}'s world ${worldName} is already activated in global world info! Skipping...`);
             continue;
         }
 
-        if (chat_metadata[METADATA_KEY] === worldName) {
+        if ((scanTarget ? scanTarget.chatWorld : chat_metadata[METADATA_KEY]) === worldName) {
             console.debug(`[WI] Character ${name}'s world ${worldName} is already activated in chat lore! Skipping...`);
             continue;
         }
 
-        if (power_user.persona_description_lorebook === worldName) {
+        if ((scanTarget ? scanTarget.personaWorld : power_user.persona_description_lorebook) === worldName) {
             console.debug(`[WI] Character ${name}'s world ${worldName} is already activated in persona lore! Skipping...`);
             continue;
         }
 
-        const data = await loadWorldInfo(worldName);
-        const newEntries = getWorldEntries(data, worldName);
-        entries = entries.concat(newEntries);
+        eligibleWorlds.push(worldName);
+    }
+
+    const loadedWorlds = await Promise.all(eligibleWorlds.map(worldName => loadWorldInfo(worldName, { readOnly: true })));
+    const entries = [];
+    for (let i = 0; i < eligibleWorlds.length; i++) {
+        const worldName = eligibleWorlds[i];
+        const newEntries = getWorldEntries(loadedWorlds[i], worldName);
+        entries.push(...newEntries);
 
         if (!newEntries.length) {
             console.debug(`[WI] Character ${name}'s world ${worldName} could not be found or is empty`);
@@ -5360,10 +5835,11 @@ function getWorldEntries(data, worldName) {
         return [];
     }
 
+    // SillyBunny: clone only active entries (skipping originalData and book metadata) so cached books stay immutable.
     return Object.entries(data.entries)
         .filter(([, entry]) => entry && typeof entry === 'object' && !Array.isArray(entry))
         .map(([key, entry]) => {
-            const { uid = Number.isNaN(Number(key)) ? key : Number(key), ...rest } = entry;
+            const { uid = Number.isNaN(Number(key)) ? key : Number(key), ...rest } = structuredClone(entry);
             return { uid, world: worldName, ...rest };
         });
 }
@@ -5373,11 +5849,12 @@ async function getGlobalLore() {
         return [];
     }
 
-    let entries = [];
-    for (const worldName of selected_world_info) {
-        const data = await loadWorldInfo(worldName);
-        const newEntries = getWorldEntries(data, worldName);
-        entries = entries.concat(newEntries);
+    // SillyBunny: load global lorebooks in parallel with read-only snapshots.
+    const loadedWorlds = await Promise.all(selected_world_info.map(worldName => loadWorldInfo(worldName, { readOnly: true })));
+    const entries = [];
+    for (let i = 0; i < selected_world_info.length; i++) {
+        const worldName = selected_world_info[i];
+        entries.push(...getWorldEntries(loadedWorlds[i], worldName));
     }
 
     console.debug(`[WI] Global world info has ${entries.length} entries`, selected_world_info);
@@ -5385,8 +5862,9 @@ async function getGlobalLore() {
     return entries;
 }
 
-async function getChatLore() {
-    const chatWorld = chat_metadata[METADATA_KEY];
+// SillyBunny: a scan target names the book it scans in place of the chat lorebook.
+async function getChatLore(scanTarget = null) {
+    const chatWorld = scanTarget ? scanTarget.chatWorld : chat_metadata[METADATA_KEY];
 
     if (!chatWorld) {
         return [];
@@ -5397,7 +5875,7 @@ async function getChatLore() {
         return [];
     }
 
-    const data = await loadWorldInfo(chatWorld);
+    const data = await loadWorldInfo(chatWorld, { readOnly: true });
     const entries = getWorldEntries(data, chatWorld);
 
     console.debug(`[WI] Chat lore has ${entries.length} entries`, [chatWorld]);
@@ -5405,9 +5883,10 @@ async function getChatLore() {
     return entries;
 }
 
-async function getPersonaLore() {
-    const chatWorld = chat_metadata[METADATA_KEY];
-    const personaWorld = power_user.persona_description_lorebook;
+// SillyBunny: a scan target names the book it scans in place of the persona lorebook.
+async function getPersonaLore(scanTarget = null) {
+    const chatWorld = scanTarget ? scanTarget.chatWorld : chat_metadata[METADATA_KEY];
+    const personaWorld = scanTarget ? scanTarget.personaWorld : power_user.persona_description_lorebook;
 
     if (!personaWorld) {
         return [];
@@ -5423,7 +5902,7 @@ async function getPersonaLore() {
         return [];
     }
 
-    const data = await loadWorldInfo(personaWorld);
+    const data = await loadWorldInfo(personaWorld, { readOnly: true });
     const entries = getWorldEntries(data, personaWorld);
 
     console.debug(`[WI] Persona lore has ${entries.length} entries`, [personaWorld]);
@@ -5431,7 +5910,8 @@ async function getPersonaLore() {
     return entries;
 }
 
-export async function getSortedEntries() {
+// SillyBunny: listeners of WORLDINFO_ENTRIES_LOADED expect the active chat's lore, so a scan target does not notify them.
+export async function getSortedEntries(scanTarget = null) {
     try {
         const [
             globalLore,
@@ -5440,12 +5920,14 @@ export async function getSortedEntries() {
             personaLore,
         ] = await Promise.all([
             getGlobalLore(),
-            getCharacterLore(),
-            getChatLore(),
-            getPersonaLore(),
+            getCharacterLore(scanTarget),
+            getChatLore(scanTarget),
+            getPersonaLore(scanTarget),
         ]);
 
-        await eventSource.emit(event_types.WORLDINFO_ENTRIES_LOADED, { globalLore, characterLore, chatLore, personaLore });
+        if (!scanTarget) {
+            await eventSource.emit(event_types.WORLDINFO_ENTRIES_LOADED, { globalLore, characterLore, chatLore, personaLore });
+        }
 
         let entries;
 
@@ -5486,8 +5968,8 @@ export async function getSortedEntries() {
 
         console.debug(`[WI] Found ${entries.length} world lore entries. Sorted by strategy`, Object.entries(world_info_insertion_strategy).find((x) => x[1] === world_info_character_strategy));
 
-        // Need to deep clone the entries to avoid modifying the cached data
-        return structuredClone(entries);
+        // SillyBunny: getWorldEntries already cloned each entry from read-only book data, so avoid a redundant full clone.
+        return entries;
     } catch (e) {
         console.error(e);
         return [];
@@ -5554,12 +6036,18 @@ function parseDecorators(content) {
  * @param {number} maxContext The maximum context size of the generation.
  * @param {boolean} isDryRun Whether to perform a dry run.
  * @param {WIGlobalScanData} globalScanData Chat independent context to be scanned
+ * @param {WIScanTarget|null} [scanTarget=null] Character scanned in place of the active one. The scan then leaves the active chat's prompts, timed effects, forced activations and listeners alone.
  * @returns {Promise<WIActivated>} The world info activated.
  */
 //MARK: checkWorldInfo
-export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData = defaultGlobalScanData) {
+export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData = defaultGlobalScanData, scanTarget = null) {
     const context = getContext();
-    const buffer = new WorldInfoBuffer(chat, globalScanData);
+    // SillyBunny: a scan target puts its own names into {{char}} and {{user}}.
+    const targetName = scanTarget ? characters[scanTarget.characterId]?.name : undefined;
+    const substitute = scanTarget
+        ? value => substituteParams(value, { name1Override: scanTarget.userName, name2Override: targetName })
+        : substituteParams;
+    const buffer = new WorldInfoBuffer(chat, globalScanData, substitute);
 
     console.debug(`[WI] --- START WI SCAN (on ${chat.length} messages, trigger = ${globalScanData.trigger})${isDryRun ? ' (DRY RUN)' : ''} ---`);
 
@@ -5567,7 +6055,8 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
 
     // Add the depth or AN if enabled
     // Put this code here since otherwise, the chat reference is modified
-    for (const key of Object.keys(context.extensionPrompts)) {
+    // SillyBunny: prompts injected into the active chat do not belong to a scan target.
+    for (const key of scanTarget ? [] : Object.keys(context.extensionPrompts)) {
         if (context.extensionPrompts[key]?.scan) {
             const prompt = await getExtensionPromptByName(key);
             if (prompt) {
@@ -5592,8 +6081,9 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
     }
 
     console.debug(`[WI] Context size: ${maxContext}; WI budget: ${budget} (max% = ${world_info_budget}%, cap = ${world_info_budget_cap})`);
-    const sortedEntries = await getSortedEntries();
-    const timedEffects = new WorldInfoTimedEffects(chat, sortedEntries, isDryRun);
+    const sortedEntries = await getSortedEntries(scanTarget);
+    // SillyBunny: sticky and cooldown state belongs to the active chat, so a scan target runs in an isolated container and applies delays only.
+    const timedEffects = new WorldInfoTimedEffects(chat, sortedEntries, isDryRun || Boolean(scanTarget), { isolated: Boolean(scanTarget) });
 
     timedEffects.checkTimedEffects();
 
@@ -5663,33 +6153,23 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
                 }
             }
 
-            // Check if this entry applies to the character or if it's excluded
-            if (entry.characterFilter && entry.characterFilter?.names?.length > 0) {
-                const nameIncluded = entry.characterFilter.names.includes(getCharaFilename());
-                const filtered = entry.characterFilter.isExclude ? nameIncluded : !nameIncluded;
-
-                if (filtered) {
-                    log('filtered out by character');
+            // Check if this entry applies based on character filter (characters, tags, personas)
+            if (Array.isArray(entry.characterFilter) && entry.characterFilter.length > 0) {
+                // SillyBunny: Conversation scans use the target thread's character, tags, and persona.
+                const characterId = scanTarget ? scanTarget.characterId : this_chid;
+                const tagKey = getTagKeyForEntity(characterId);
+                const tagMapEntry = tagKey ? context.tagMap[tagKey] : null;
+                const targetPersonaId = scanTarget?.personaId
+                    ?? Object.entries(power_user.persona_descriptions ?? {}).find(([, persona]) => persona?.lorebook === scanTarget?.personaWorld)?.[0]
+                    ?? Object.entries(power_user.personas ?? {}).find(([, personaName]) => personaName === scanTarget?.userName)?.[0];
+                const filterResult = evaluateCharacterFilter(entry.characterFilter, {
+                    character: scanTarget ? getCharaFilename(characterId) : getCharaFilename(),
+                    tags: Array.isArray(tagMapEntry) ? tagMapEntry : [],
+                    persona: scanTarget ? (targetPersonaId ?? '') : user_avatar,
+                });
+                if (!filterResult.pass) {
+                    log(`filtered out by character filter (${filterResult.reason})`);
                     continue;
-                }
-            }
-
-            if (entry.characterFilter && entry.characterFilter?.tags?.length > 0) {
-                const tagKey = getTagKeyForEntity(this_chid);
-
-                if (tagKey) {
-                    const tagMapEntry = context.tagMap[tagKey];
-
-                    if (Array.isArray(tagMapEntry)) {
-                        // If tag map intersects with the tag exclusion list, skip
-                        const includesTag = tagMapEntry.some((tag) => entry.characterFilter.tags.includes(tag));
-                        const filtered = entry.characterFilter.isExclude ? includesTag : !includesTag;
-
-                        if (filtered) {
-                            log('filtered out by tag');
-                            continue;
-                        }
-                    }
                 }
             }
 
@@ -5734,7 +6214,8 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
                 continue;
             }
 
-            if (buffer.getExternallyActivated(entry)) {
+            // SillyBunny: forced activations are meant for the active chat's next generation.
+            if (!scanTarget && buffer.getExternallyActivated(entry)) {
                 log('externally activated');
                 activatedNow.add(buffer.getExternallyActivated(entry));
                 continue;
@@ -5763,7 +6244,7 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
 
             // PRIMARY KEYWORDS
             let primaryKeyMatch = entry.key.find(key => {
-                const normalizedKey = normalizeWorldInfoKey(key, substituteParams);
+                const normalizedKey = normalizeWorldInfoKey(key, substitute);
                 return normalizedKey && buffer.matchKeys(textToScan, normalizedKey, entry);
             });
 
@@ -5773,7 +6254,7 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
             }
 
             const normalizedSecondaryKeys = Array.isArray(entry.keysecondary)
-                ? entry.keysecondary.map(key => normalizeWorldInfoKey(key, substituteParams)).filter(Boolean)
+                ? entry.keysecondary.map(key => normalizeWorldInfoKey(key, substitute)).filter(Boolean)
                 : [];
             const hasSecondaryKeywords = entry.selective && normalizedSecondaryKeys.length;
 
@@ -5839,31 +6320,62 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
 
         console.debug(`[WI] Search done. Found ${activatedNow.size} possible entries.`);
 
-        // Sort the entries for the probability and the budget limit checks
-        let newEntries;
-        if (activatedNow.size > 1) {
-            const sortedEntriesIndex = new Map(sortedEntries.map((entry, index) => [entry, index]));
-            newEntries = [...activatedNow]
-                .sort((a, b) => {
-                    const isASticky = timedEffects.isEffectActive('sticky', a) ? 1 : 0;
-                    const isBSticky = timedEffects.isEffectActive('sticky', b) ? 1 : 0;
-                    return isBSticky - isASticky
-                        || (sortedEntriesIndex.get(a) ?? -1) - (sortedEntriesIndex.get(b) ?? -1);
-                });
-        } else {
-            newEntries = [...activatedNow];
-        }
+        // Entries were activated in scan order. A stable sort keeps that order within each sticky group.
+        const newEntries = [...activatedNow].sort((a, b) => {
+            const isASticky = timedEffects.isEffectActive('sticky', a) ? 1 : 0;
+            const isBSticky = timedEffects.isEffectActive('sticky', b) ? 1 : 0;
+            return isBSticky - isASticky;
+        });
 
         let acceptedContent = '';
         const successfulNewEntries = [];
-        const textToScanTokens = await getTokenCountAsync(allActivatedText);
 
         filterByInclusionGroups(newEntries, allActivatedEntries, buffer, scanState, timedEffects);
+
+        // SillyBunny: batch per-entry token counts via Promise.all instead of O(K^2) serial cumulative prefix counts,
+        // verifying the exact joined nextContent only when close to budget.
+        // Any macro outside this list can read or write variables or other shared state, so its entry is expanded in the
+        // loop below, in activation order, after the probability and budget checks that gate it.
+        const ORDER_INDEPENDENT_MACRO_PATTERN = /\{\{\s*(?:char|user|group|trim|\/\/[^{}]*)\s*\}\}/gi;
+        const expandsIndependentOfOrder = content => !content.replace(ORDER_INDEPENDENT_MACRO_PATTERN, '').includes('{{');
+        const needsBudgetCheck = !token_budget_overflowed && newEntries.some(entry => !entry.ignoreBudget);
+        /** @type {Map<object, string>} */
+        const preSubstitutedContent = new Map();
+        /** @type {object[]} */
+        const entriesToPreCount = [];
+        if (needsBudgetCheck) {
+            for (const entry of newEntries) {
+                const rawContent = String(entry.content ?? '');
+                if (expandsIndependentOfOrder(rawContent)) {
+                    const substituted = substitute(rawContent);
+                    preSubstitutedContent.set(entry, substituted);
+                    entriesToPreCount.push(entry);
+                }
+            }
+        }
+
+        // SillyBunny: skip tokenization when no new entries need a budget check.
+        let textToScanTokens = 0;
+        /** @type {Map<object, number>} */
+        const preCountedTokens = new Map();
+        if (newEntries.length > 0 && needsBudgetCheck) {
+            const [baseTokens, ...preCountedValues] = await Promise.all([
+                getTokenCountAsync(allActivatedText),
+                ...entriesToPreCount.map(entry => getTokenCountAsync(`${preSubstitutedContent.get(entry)}\n`)),
+            ]);
+            textToScanTokens = baseTokens;
+            for (let i = 0; i < entriesToPreCount.length; i++) {
+                preCountedTokens.set(entriesToPreCount[i], preCountedValues[i]);
+            }
+        }
 
         console.debug('[WI] --- PROBABILITY CHECKS ---');
         !newEntries.length && console.debug('[WI] No probability checks to do');
 
         let ignoresBudget = newEntries.filter(e => e.ignoreBudget).length;
+        let acceptedTokensEstimate = 0;
+        let unverifiedEntryCount = 0;
+        let hasUncountedAcceptedEntry = false;
 
         for (const entry of newEntries) {
             ignoresBudget -= (entry.ignoreBudget ? 1 : 0);
@@ -5892,21 +6404,49 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
             }
 
             // Substitute macros inline, for both this checking and also future processing
-            entry.content = substituteParams(entry.content);
+            entry.content = preSubstitutedContent.has(entry) ? preSubstitutedContent.get(entry) : substitute(entry.content);
             const nextContent = `${acceptedContent}${entry.content}\n`;
 
-            if (!entry.ignoreBudget && (textToScanTokens + (await getTokenCountAsync(nextContent))) >= budget) {
-                if (!token_budget_overflowed) {
-                    console.debug('[WI] --- BUDGET OVERFLOW CHECK ---');
-                    if (world_info_overflow_alert) {
-                        console.warn(`[WI] budget of ${budget} reached, stopping after ${allActivatedEntries.size} entries`);
-                        toastr.warning(`World info budget reached after ${allActivatedEntries.size} entries.`, 'World Info');
+            if (!entry.ignoreBudget) {
+                const entryTokens = preCountedTokens.has(entry)
+                    ? preCountedTokens.get(entry)
+                    : await getTokenCountAsync(`${entry.content}\n`);
+                const estimatedNextTokens = acceptedTokensEstimate + entryTokens;
+                const boundaryMargin = (unverifiedEntryCount + 1) * 2;
+                let exceedsBudget = false;
+
+                if (hasUncountedAcceptedEntry || (textToScanTokens + estimatedNextTokens + boundaryMargin) >= budget) {
+                    const exactNextTokens = await getTokenCountAsync(nextContent);
+                    if ((textToScanTokens + exactNextTokens) >= budget) {
+                        exceedsBudget = true;
                     } else {
-                        console.debug(`[WI] budget of ${budget} reached, stopping after ${allActivatedEntries.size} entries`);
+                        acceptedTokensEstimate = exactNextTokens;
+                        unverifiedEntryCount = 0;
+                        hasUncountedAcceptedEntry = false;
                     }
-                    token_budget_overflowed = true;
+                } else {
+                    acceptedTokensEstimate = estimatedNextTokens;
+                    unverifiedEntryCount++;
                 }
-                continue;
+
+                if (exceedsBudget) {
+                    if (!token_budget_overflowed) {
+                        console.debug('[WI] --- BUDGET OVERFLOW CHECK ---');
+                        if (world_info_overflow_alert) {
+                            console.warn(`[WI] budget of ${budget} reached, stopping after ${allActivatedEntries.size} entries`);
+                            toastr.warning(`World info budget reached after ${allActivatedEntries.size} entries.`, 'World Info');
+                        } else {
+                            console.debug(`[WI] budget of ${budget} reached, stopping after ${allActivatedEntries.size} entries`);
+                        }
+                        token_budget_overflowed = true;
+                    }
+                    continue;
+                }
+            } else if (preCountedTokens.has(entry)) {
+                acceptedTokensEstimate += preCountedTokens.get(entry);
+                unverifiedEntryCount++;
+            } else {
+                hasUncountedAcceptedEntry = true;
             }
 
             acceptedContent = nextContent;
@@ -6012,7 +6552,10 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
             },
             timedEffects,
         };
-        await eventSource.emit(event_types.WORLDINFO_SCAN_DONE, args);
+        // SillyBunny: listeners of WORLDINFO_SCAN_DONE expect the active chat's scan.
+        if (!scanTarget) {
+            await eventSource.emit(event_types.WORLDINFO_SCAN_DONE, args);
+        }
 
         // Some fields are allowed to be changed by listeners, those will be handled here manually. They can be updated via changed the args from the listeners.
         // Any array provided directly can be modified by updating it's elements, adding or removing elements. This has to be done consistently.
@@ -6042,7 +6585,8 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
     // TODO (kingbri): Change to use WI Anchor positioning instead of separate top/bottom arrays
     [...allActivatedEntries.values()].sort(sortFn).forEach((entry) => {
         const regexDepth = entry.position === world_info_position.atDepth ? (entry.depth ?? DEFAULT_DEPTH) : null;
-        const content = getRegexedString(entry.content, regex_placement.WORLD_INFO, { depth: regexDepth, isMarkdown: false, isPrompt: true });
+        // SillyBunny: regex scripts put a scan target's name into {{char}}.
+        const content = getRegexedString(entry.content, regex_placement.WORLD_INFO, { characterOverride: targetName, depth: regexDepth, isMarkdown: false, isPrompt: true });
 
         if (!content) {
             console.debug(`[WI] Entry ${entry.uid}`, 'skipped adding to prompt due to empty content', entry);
@@ -6106,14 +6650,17 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
     const worldInfoBefore = WIBeforeEntries.length ? WIBeforeEntries.join('\n') : '';
     const worldInfoAfter = WIAfterEntries.length ? WIAfterEntries.join('\n') : '';
 
-    if (shouldWIAddPrompt) {
-        const originalAN = context.extensionPrompts[NOTE_MODULE_NAME].value;
-        const ANWithWI = `${ANTopEntries.join('\n')}\n${originalAN}\n${ANBottomEntries.join('\n')}`.replace(/(^\n)|(\n$)/g, '');
-        context.setExtensionPrompt(NOTE_MODULE_NAME, ANWithWI, getAuthorsNotePosition(), getAuthorsNoteDepth(), extension_settings.note.allowWIScan, getAuthorsNoteRole());
+    // SillyBunny: the Author's Note prompt belongs to the active chat.
+    if (shouldWIAddPrompt && !scanTarget) {
+        // SillyBunny: the note is composed from its parts, so a scan that overlaps another build does not add its entries to the note twice.
+        setNoteWorldInfo(ANTopEntries, ANBottomEntries);
     }
 
     timedEffects.setTimedEffects(Array.from(allActivatedEntries.values()));
-    buffer.resetExternalEffects();
+    // SillyBunny: forced activations stay queued for the active chat's own scan.
+    if (!scanTarget) {
+        buffer.resetExternalEffects();
+    }
     timedEffects.cleanUp();
 
     console.log(`[WI] ${isDryRun ? 'Hypothetically adding' : 'Adding'} ${allActivatedEntries.size} entries to prompt`, Array.from(allActivatedEntries.values()));
@@ -6467,10 +7014,12 @@ function convertNovelLorebook(inputObj) {
 
 export function convertCharacterBook(characterBook) {
     const originalData = structuredClone(characterBook);
+    // SillyBunny: a card can hold null lorebook entries. Both lists drop them, so that the indexes match.
+    originalData.entries = originalData.entries.filter(entry => lodash.isPlainObject(entry));
     const result = { entries: {}, originalData, originalDataUidMap: {} };
     if (characterBook.extensions) result.extensions = structuredClone(characterBook.extensions);
 
-    characterBook.entries.forEach((entry, index) => {
+    characterBook.entries.filter(entry => lodash.isPlainObject(entry)).forEach((entry, index) => {
         const uid = getFreeWorldEntryUid(result);
         const toRegex = key => entry.use_regex && !parseRegexFromString(key)
             ? `/${escapeCharacterBookRegex(key)}/`
@@ -6572,10 +7121,18 @@ export function checkEmbeddedWorld(chid) {
                         saveCharacterDebounced();
                     }
                 };
-                callGenericPopup(html, POPUP_TYPE.CONFIRM, '', { okButton: 'Yes' }).then(checkResult);
+                // SillyBunny: embedded lorebook confirmation names the import action and protects overwrites.
+                const overwritesExistingBook = world_names.includes(bookName);
+                callGenericPopup(html, POPUP_TYPE.CONFIRM, '', {
+                    okButton: t`Import`,
+                    ...(overwritesExistingBook ? {
+                        defaultResult: POPUP_RESULT.NEGATIVE,
+                        onOpening: popup => popup.okButton.classList.add('is-destructive'),
+                    } : {}),
+                }).then(checkResult);
             } else {
                 toastr.info(
-                    'To import and use it, select "Import Card Lore" in the "More..." dropdown menu on the character panel.',
+                    t`To import and use it, select "Import Card Lore" in the "More..." dropdown menu on the character panel.`,
                     `${characters[chid].name} has an embedded World/Lorebook`,
                     { timeOut: 5000, extendedTimeOut: 10000 },
                 );
@@ -6607,9 +7164,17 @@ export async function importEmbeddedWorldInfo(skipPopup = false) {
     }
     const existingBookName = findMatchingLorebookName(world_names, bookName);
     const persistedBookName = existingBookName ?? bookName;
+    const overwritesExistingBook = Boolean(existingBookName);
 
     if (!skipPopup) {
-        const confirmation = await Popup.show.confirm(t`Are you sure you want to import '${persistedBookName}'?`, world_names.includes(persistedBookName) ? t`It will overwrite the World/Lorebook with the same name.` : '');
+        // SillyBunny: escape lorebook names before Popup HTML rendering and name the import action.
+        const confirmation = await Popup.show.confirm(t`Are you sure you want to import '${escapeHtml(persistedBookName)}'?`, overwritesExistingBook ? t`It will overwrite the World/Lorebook with the same name.` : '', {
+            okButton: t`Import`,
+            ...(overwritesExistingBook ? {
+                defaultResult: POPUP_RESULT.NEGATIVE,
+                onOpening: popup => popup.okButton.classList.add('is-destructive'),
+            } : {}),
+        });
         if (!confirmation) {
             return;
         }
@@ -6678,14 +7243,24 @@ export async function importEmbeddedWorldInfoBatch() {
         .filter(e => e.type === 'character' && e.id !== undefined && e.id !== -1)
         .map(e => ({ chid: e.id, character: e.item }));
 
-    const canonicalNames = new Map(await Promise.all(visibleCharList.map(async ({ chid, character }) => {
-        const bookName = character.data.character_book?.name || `${character.name}'s Lorebook`;
-        return [chid, await getCanonicalWorldInfoName(bookName)];
-    })));
-    const candidates = detectEmbeddedLorebookCandidates(visibleCharList, world_names, canonicalNames);
+    // SillyBunny: skip shallow cards without an embedded book and cap sanitize-filename concurrency to prevent a request storm.
+    const embeddedChars = visibleCharList.filter(({ character }) => Boolean(character?.data?.character_book));
+    const canonicalNames = new Map();
+    const BATCH_SANITIZE_CONCURRENCY = 5;
+    let nextIndex = 0;
+    const workerCount = Math.min(BATCH_SANITIZE_CONCURRENCY, embeddedChars.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+        while (nextIndex < embeddedChars.length) {
+            const currentIndex = nextIndex++;
+            const { chid, character } = embeddedChars[currentIndex];
+            const bookName = character?.data?.character_book?.name || `${character?.name ?? 'Unknown'}'s Lorebook`;
+            canonicalNames.set(chid, await getCanonicalWorldInfoName(bookName));
+        }
+    }));
+    const candidates = detectEmbeddedLorebookCandidates(embeddedChars, world_names, canonicalNames);
 
     if (candidates.length === 0) {
-        toastr.info(t`No visible character cards have embedded lorebooks.`, t`Batch Import`);
+        toastr.info(t`No visible character cards have embedded lorebooks`, t`Batch import`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
@@ -6747,16 +7322,13 @@ export async function importEmbeddedWorldInfoBatch() {
         listEl.appendChild(label);
     }
 
-    toggleAll.addEventListener('change', () => {
-        listEl.querySelectorAll('input.batch_wi_import_candidate').forEach(input => {
-            if (input instanceof HTMLInputElement) {
-                input.checked = toggleAll.checked;
-            }
-        });
-    });
-
     const content = $(contentEl);
-    const confirm = await callGenericPopup(content, POPUP_TYPE.CONFIRM, '', { okButton: t`Import`, wide: true });
+    // SillyBunny: load the lorebook dialog adapter on demand so startup skips dialog-only code.
+    const adapter = await importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { embeddedLorebookOptions } = adapter;
+    // SillyBunny: the adapter owns Select All/mixed state and removes the nested scrolling list.
+    const confirm = await callGenericPopup(content, POPUP_TYPE.CONFIRM, '', { ...embeddedLorebookOptions(contentEl), okButton: t`Import`, cancelButton: t`Cancel`, wide: true });
 
     if (!confirm) {
         return;
@@ -6770,7 +7342,7 @@ export async function importEmbeddedWorldInfoBatch() {
     const selected = candidates.filter(c => selectedChids.has(String(c.chid)));
 
     if (selected.length === 0) {
-        toastr.info(t`No characters selected.`, t`Batch Import`);
+        toastr.info(t`No characters selected`, t`Batch import`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
@@ -6839,7 +7411,7 @@ export async function importEmbeddedWorldInfoBatch() {
     }
 
     await callGenericPopup(summary, POPUP_TYPE.TEXT, '', { okButton: t`Close` });
-    toastr.success(t`Imported ${imported.length} lorebook(s) from ${selected.length} character(s).`, t`Batch Import Complete`);
+    toastr.success(t`Imported ${imported.length} lorebook(s) from ${selected.length} character(s)`, t`Batch import complete`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
 }
 
 export function onWorldInfoChange(args, text) {
@@ -6895,16 +7467,21 @@ export function onWorldInfoChange(args, text) {
     } else { //if it's a pointer selection
         const tempWorldInfo = [];
         const val = $('#world_info').val();
-        const selectedWorlds = (Array.isArray(val) ? val : [val]).map((e) => Number(e)).filter((e) => !isNaN(e));
+        // SillyBunny: ignore empty values and guard out-of-range indices so invalid selections do not throw in getWIElement.
+        const rawSelected = Array.isArray(val) ? val : (val === null || val === undefined || val === '' ? [] : [val]);
+        const selectedWorlds = rawSelected
+            .filter((e) => e !== null && e !== undefined && String(e).trim() !== '')
+            .map((e) => Number(e))
+            .filter((e) => Number.isInteger(e));
         if (selectedWorlds.length > 0) {
             selectedWorlds.forEach((worldIndex) => {
-                const existingWorldName = world_names[worldIndex];
+                const existingWorldName = worldIndex >= 0 && worldIndex < world_names.length ? world_names[worldIndex] : undefined;
                 if (existingWorldName) {
                     tempWorldInfo.push(existingWorldName);
                 } else {
-                    const wiElement = getWIElement(existingWorldName);
-                    wiElement.prop('selected', false);
-                    toastr.error(t`The world with ${existingWorldName} is invalid or corrupted.`);
+                    // SillyBunny: an index with no book has no name to look the option up by, so the option is matched by its value.
+                    $('#world_info').children().filter((_, el) => el.value === String(worldIndex)).prop('selected', false);
+                    toastr.error(t`The world with ${String(worldIndex)} is invalid or corrupted.`);
                 }
             });
         }
@@ -6919,10 +7496,14 @@ export function onWorldInfoChange(args, text) {
 /**
  * Imports world info from a file.
  * @param {File} file File to import
+ * @param {{ returnResult?: boolean }} [options] SillyBunny: opt in to the canonical result without changing legacy returns.
+ * @returns {Promise<void|false|{ok: boolean, name: string|null, error: string|null}>}
  */
-export async function importWorldInfo(file) {
+export async function importWorldInfo(file, { returnResult = false } = {}) {
+    // SillyBunny: result-bearing imports report their own outcome, not global WI events.
+    const failed = error => ({ ok: false, name: null, error: String(error?.message ?? error) });
     if (!file) {
-        return;
+        return returnResult ? failed(t`Failed to import World Info`) : undefined;
     }
 
     const formData = new FormData();
@@ -6940,7 +7521,7 @@ export async function importWorldInfo(file) {
 
         if (jsonData === undefined || jsonData === null) {
             toastr.error(t`File is not valid: ${file.name}`);
-            return;
+            return returnResult ? failed(t`File is not valid: ${file.name}`) : undefined;
         }
 
         const isNativeWorldInfo = jsonData.entries && typeof jsonData.entries === 'object' && !Array.isArray(jsonData.entries);
@@ -6965,13 +7546,13 @@ export async function importWorldInfo(file) {
         }
     } catch (error) {
         toastr.error(`Error parsing file: ${error}`);
-        return;
+        return returnResult ? failed(error) : undefined;
     }
 
     const worldName = file.name.substr(0, file.name.lastIndexOf('.'));
     const sanitizedWorldName = await getCanonicalWorldInfoName(worldName);
     if (!sanitizedWorldName) {
-        return false;
+        return returnResult ? failed(t`Failed to import World Info`) : false;
     }
     const existingWorldName = findMatchingLorebookName(world_names, sanitizedWorldName);
     const persistedWorldName = existingWorldName ?? sanitizedWorldName;
@@ -6980,15 +7561,21 @@ export async function importWorldInfo(file) {
         actionName: 'Import',
     });
     if (!allowed) {
-        return false;
+        return returnResult ? failed(t`Failed to import World Info`) : false;
     }
     formData.set('name', persistedWorldName);
-    const releaseSaveBlock = blockWorldInfoSaves(persistedWorldName);
+    // SillyBunny: pass the user's external media import setting explicitly to avoid stale persisted settings races.
+    formData.set('import_external_media', power_user.import_external_media ? 'true' : 'false');
+    // SillyBunny: acquire the save block inside try so concurrent imports report failure instead of throwing unhandled errors.
+    let releaseSaveBlock = null;
     let saveTarget = persistedWorldName;
     let importedName;
     let importedData;
+    // SillyBunny: preserve server detail for the opt-in result only.
+    let importError = null;
 
     try {
+        releaseSaveBlock = blockWorldInfoSaves(persistedWorldName);
         await settleWorldInfoSave(persistedWorldName);
         const result = await fetch('/api/worldinfo/import', {
             method: 'POST',
@@ -6998,19 +7585,31 @@ export async function importWorldInfo(file) {
         });
 
         if (!result.ok) {
+            if (returnResult) {
+                const message = await result.text();
+                let detail;
+                try { detail = JSON.parse(message).error; } catch { /* Error bodies may be plain text. */ }
+                throw new Error(String(detail || message || result.statusText));
+            }
             throw new Error(`Failed to import world info: ${result.statusText}`);
         }
         saveTarget = null;
 
         const data = await result.json();
+        if (returnResult && (!data.name || data.error)) throw new Error(String(data.error || t`Failed to import World Info`));
 
         if (data.name) {
             importedName = data.name;
-            importedData = cloneWorldInfoData(formData.has('convertedData') ? JSON.parse(String(formData.get('convertedData'))) : jsonData, new Map());
+            // SillyBunny: when the server rewrites imported media URLs, cache the server's updated World Info payload.
+            const sourceWorldData = data.data ?? (formData.has('convertedData') ? JSON.parse(String(formData.get('convertedData'))) : jsonData);
+            importedData = cloneWorldInfoData(sourceWorldData, new Map());
+            repairCardRecords(importedData, createCardRecord); // SillyBunny: an entry without a card record is left out of the card.
+            convertCharacterFilters(importedData); // SillyBunny: a 1.19 book holds 1.19 filters.
             worldInfoCommittedEntryInstances.set(data.name, worldInfoEntryInstances.get(importedData));
             invalidateWorldInfoCache(data.name);
             worldInfoCache.set(data.name, importedData);
-            worldInfoCacheVersions.set(data.name, importedData);
+            // SillyBunny: bump the bounded version counter in place of storing the book.
+            bumpWorldInfoCacheVersion(data.name);
             if (worldInfoEditor?.name === data.name) worldInfoEditor = null;
             await updateWorldInfoList();
 
@@ -7022,25 +7621,83 @@ export async function importWorldInfo(file) {
             toastr.success(t`World Info "${data.name}" imported successfully!`);
         }
     } catch (error) {
+        importError = String(error?.message ?? error);
         console.error('Error importing world info:', error);
         toastr.error(t`Failed to import World Info`);
     } finally {
-        releaseSaveBlock(saveTarget);
+        // SillyBunny: the block is not taken when the import fails before it, so the release can be absent.
+        releaseSaveBlock?.(saveTarget);
     }
     if (importedName) {
         await eventSource.emit(event_types.WORLDINFO_UPDATED, importedName, importedData, { replaced: true });
     }
+    // SillyBunny: default callers still receive undefined on success/transport failure.
+    if (returnResult) return importError ? failed(importError) : {
+        ok: Boolean(importedName), name: importedName ?? null, error: importedName ? null : t`Failed to import World Info`,
+    };
 }
 
 /**
  * Forces the world info editor to open on a specific world.
  * @param {string} worldName The name of the world to open
+ * @param {{ isCurrent?: () => boolean }} [options] Navigation transaction currency.
+ * @returns {Promise<boolean>} True only after the mounted editor shows the loaded book.
  */
-export function openWorldInfoEditor(worldName) {
-    console.log(`Opening lorebook for ${worldName}`);
-    openWorldInfoCharacterPanelTab();
-    const index = world_names.indexOf(worldName);
-    $('#world_editor_select').val(index).trigger('change');
+export async function openWorldInfoEditor(worldName, { isCurrent = () => true } = {}) {
+    // SillyBunny: await book readiness and reject missing links.
+    if (!isCurrent()) return false;
+    if (!world_names.includes(worldName)) {
+        toastr.warning(t`-- World Info not found --`);
+        return false;
+    }
+    let expired = false;
+    // SillyBunny: a failed book load settles this open at once, in place of waiting out the 5 second limit.
+    let loadFailed = false;
+    let timer;
+    let onLoadFailed = () => {};
+    const failedPromise = new Promise(resolve => {
+        onLoadFailed = () => {
+            loadFailed = true;
+            resolve(false);
+        };
+    });
+    const current = () => !expired && !loadFailed && isCurrent();
+    worldInfoEditorOpenFailures.set(current, onLoadFailed);
+    const opening = async () => {
+        const routed = await openWorldInfoCharacterPanelTab();
+        if (routed === false || !current()) return false;
+        const { mountWorldInfoEditor } = await import('./sillybunny-world-info-editor.js');
+        if (!current()) return false;
+        const container = document.getElementById('WorldInfo');
+        if (!container) return false;
+        const controller = mountWorldInfoEditor(container);
+        await controller.ready;
+        if (!current()) return false;
+        const index = world_names.indexOf(worldName);
+        if (index < 0) return false;
+        const afterRender = controller.renderRevision;
+        $('#world_editor_select').val(index).trigger('change', [{ isCurrent: current }]);
+        // SillyBunny: a load failure settles the wait through failedPromise.
+        return Promise.race([
+            controller.whenBookShown(worldName, { isCurrent: current, afterRender }),
+            failedPromise,
+        ]);
+    };
+    try {
+        return await Promise.race([
+            opening(),
+            new Promise(resolve => {
+                timer = setTimeout(() => { expired = true; resolve(false); }, 5000);
+            }),
+        ]);
+    } catch {
+        return false;
+    } finally {
+        expired = true;
+        // SillyBunny: drop the failure hook once this open has settled.
+        worldInfoEditorOpenFailures.delete(current);
+        clearTimeout(timer);
+    }
 }
 
 /**
@@ -7056,7 +7713,14 @@ export async function assignLorebookToChat({ shiftKey, altKey }) {
         return;
     }
 
-    const template = $(await renderTemplateAsync('chatLorebook'));
+    // SillyBunny: load the lorebook dialog adapter alongside the template so startup skips dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('chatLorebook'),
+        importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { lorebookSelectOptions } = adapter;
+    const template = $(templateMarkup);
 
     const worldSelect = template.find('select');
     const chatName = template.find('.chat_name');
@@ -7084,7 +7748,8 @@ export async function assignLorebookToChat({ shiftKey, altKey }) {
         saveMetadata();
     });
 
-    await callGenericPopup(template, POPUP_TYPE.TEXT);
+    // SillyBunny: immediate-apply select row; the header Close keeps TEXT's affirmative result.
+    await callGenericPopup(template, POPUP_TYPE.TEXT, '', lorebookSelectOptions(template[0]));
 }
 
 /**
@@ -7116,6 +7781,11 @@ export async function moveWorldInfoEntry(sourceName, targetName, uid, { deleteOr
 
     const entryUidString = String(uid);
 
+    // SillyBunny: each book rolls back only its own uncommitted mutation
+    let sourceMutation;
+    let targetMutation;
+    let sourceCommitted = false;
+    let targetCommitted = false;
     try {
         const sourceData = await loadWorldInfo(sourceName);
         const targetData = await loadWorldInfo(targetName);
@@ -7154,20 +7824,27 @@ export async function moveWorldInfoEntry(sourceName, targetName, uid, { deleteOr
         const maxDisplayIndex = Object.values(targetData.entries).reduce((max, entry) => Math.max(max, entry.displayIndex ?? -1), -1);
         entryToMove.displayIndex = maxDisplayIndex + 1;
 
+        targetMutation = captureWorldInfoMutation(targetData, [newUid]);
         targetData.entries[newUid] = entryToMove;
         appendWIOriginalDataEntry(targetData, entryToMove, sourceOriginalEntry ?? undefined);
+        targetMutation.capture();
+
+        const targetSaved = await saveWorldInfo(targetName, targetData, true);
+        if (!targetSaved) throw new Error(t`World Info Save Failed`);
+        targetCommitted = true;
+        targetMutation.acknowledge();
 
         if (deleteOriginal) {
+            sourceMutation = captureWorldInfoMutation(sourceData, [entryUidString]);
             delete sourceData.entries[entryUidString];
             // Remove from originalData if it exists
             deleteWIOriginalDataValue(sourceData, entryUidString);
-            console.debug(`[WI Move] Removed entry UID ${entryUidString} from source '${sourceName}'.`);
+            sourceMutation.capture();
+            const sourceSaved = await saveWorldInfo(sourceName, sourceData, true);
+            if (!sourceSaved) throw new Error(t`World Info Save Failed`);
+            sourceCommitted = true;
+            sourceMutation.acknowledge();
         }
-
-        await saveWorldInfo(targetName, targetData, true);
-        console.debug(`[WI Move] Saved target lorebook '${targetName}'.`);
-        await saveWorldInfo(sourceName, sourceData, true);
-        console.debug(`[WI Move] Saved source lorebook '${sourceName}'.`);
 
         console.log(`[WI Move] ${entryToMove.comment} ${deleteOriginal ? 'moved' : 'copied'} successfully to '${targetName}'.`);
 
@@ -7186,6 +7863,8 @@ export async function moveWorldInfoEntry(sourceName, targetName, uid, { deleteOr
 
         return true;
     } catch (error) {
+        if (!sourceCommitted) sourceMutation?.rollback();
+        if (!targetCommitted) targetMutation?.rollback();
         toastr.error(t`An unexpected error occurred while moving the entry: ${error.message}`);
         console.error('[WI Move] Unexpected error:', error);
         return false;
@@ -7279,15 +7958,6 @@ function updateAuxBooks(fileName, computeNext) {
 export function initWorldInfo() {
     worldInfoListViewFilter = getWorldInfoListViewFilter();
     updateWorldInfoViewFilterButtons();
-    syncWorldInfoDesktopEditorPopout();
-
-    const desktopSplitMediaQuery = window.matchMedia(WORLD_INFO_DESKTOP_SPLIT_QUERY);
-    if (typeof desktopSplitMediaQuery.addEventListener === 'function') {
-        desktopSplitMediaQuery.addEventListener('change', syncWorldInfoDesktopEditorPopout);
-    } else {
-        desktopSplitMediaQuery.addListener(syncWorldInfoDesktopEditorPopout);
-    }
-    bindWorldInfoDesktopEditorPopoutShellSync();
 
     $('#world_info').on('mousedown change', async function (e) {
         // If there's no world names, don't do anything
@@ -7324,42 +7994,41 @@ export function initWorldInfo() {
         const finalName = await Popup.show.input(t`Create a new World Info`, t`Enter a name for the new file:`, tempName);
 
         if (finalName) {
-            await createNewWorldInfo(finalName, { interactive: true });
+            try {
+                await createNewWorldInfo(finalName, { interactive: true });
+            } catch (error) {
+                // SillyBunny: surface creation failures instead of leaving an unhandled rejection in the click handler.
+                console.error('Failed to create World Info:', error);
+                toastr.error(String(error?.message ?? error), t`World Info save failed`);
+            }
         }
     });
 
-    $('#world_popup_editor_close').on('click', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        desktopSelectedWorldInfoUid = null;
-        setWorldInfoDesktopEditorPopout(false);
-        clearWorldInfoDesktopEditor();
-        updateEditor(navigation_option.none, false);
-    });
-
-    $('#world_popup_editor_popout').on('click', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const { workspace } = getWorldInfoDesktopEditorElements();
-        setWorldInfoDesktopEditorPopout(!workspace.hasClass('world_popup_editor_popout'));
-    });
-    $('#world_popup_editor_pane').on('mousedown touchstart', (event) => {
-        if ($(event.currentTarget).hasClass('world_popup_editor_pane_popout')) {
-            event.stopPropagation();
+    // SillyBunny: preserve legacy change transports while propagating link cancellation and keeping search text on same-book reloads.
+    $('#world_editor_select').on('change', async (_event, { isCurrent = () => true } = {}) => {
+        if (!isCurrent()) return;
+        const selectedIndex = String($('#world_editor_select').find(':selected').val() ?? '');
+        const worldName = selectedIndex === '' ? null : world_names[selectedIndex];
+        const isSameBook = Boolean(worldName && worldInfoEditor?.name === worldName);
+        if (!isSameBook) {
+            cancelDebounce(debouncedWorldInfoSearch);
+            $('#world_info_search').val('');
+            worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, '', true);
         }
-    });
-
-    $('#world_editor_select').on('change', async () => {
-        cancelDebounce(debouncedWorldInfoSearch);
-        $('#world_info_search').val('');
-        worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, '', true);
-        const selectedIndex = String($('#world_editor_select').find(':selected').val());
 
         if (selectedIndex === '') {
             await hideWorldEditor();
         } else {
-            const worldName = world_names[selectedIndex];
-            showWorldEditor(worldName);
+            // SillyBunny: a rejected or empty open settles openWorldInfoEditor() at once through its failure hook.
+            try {
+                await showWorldEditor(worldName, { isCurrent });
+                if (!worldName) {
+                    worldInfoEditorOpenFailures.get(isCurrent)?.();
+                }
+            } catch (error) {
+                console.error(`Failed to open World Info "${worldName}":`, error);
+                worldInfoEditorOpenFailures.get(isCurrent)?.();
+            }
         }
     });
 
@@ -7518,83 +8187,21 @@ export function initWorldInfo() {
         $(this).prop('selectedIndex', 0);
 
         if (target === 'renameGroupButton') {
-            await /** @type {any} */ (globalThis.SillyBunnyShell)?.renameOpenGroup?.();
+            // SillyBunny: the group editor's header title is the rename affordance;
+            // it owns the name field, so hand the request over rather than
+            // reaching into the group state from here.
+            document.dispatchEvent(new CustomEvent('sb-group-rename-requested'));
             return;
         }
 
         await assignLorebookToChat({ shiftKey: true, altKey: false });
     });
 
-    // Not needed on mobile
-    if (!isMobile()) {
-        const syncWorldInfoSelect2DropdownGeometry = (select) => {
-            const $select = $(select);
-            const select2 = $select.data('select2');
-            const $container = select2?.$container?.length ? select2.$container : $select.next('.select2-container');
-            const containerRect = $container[0]?.getBoundingClientRect();
-            const fallbackRect = select.closest('.world_popup_action_group')?.getBoundingClientRect();
-            const measuredWidth = containerRect?.width || fallbackRect?.width || select.getBoundingClientRect().width;
-            const maxViewportWidth = Math.max(240, (document.documentElement.clientWidth || window.innerWidth || measuredWidth) - 24);
-            const width = Math.min(Math.max(240, Math.ceil(measuredWidth || 0)), maxViewportWidth);
-            const $dropdown = select2?.dropdown?.$dropdown?.length
-                ? select2.dropdown.$dropdown
-                : $(`#select2-${select.id}-results`).closest('.select2-dropdown');
+    // SillyBunny: no Select2 on #world_editor_select / #world_info; the rebuilt editor's book picker
+    // and Active books list drive these native selects.
 
-            if (!$dropdown.length || !Number.isFinite(width)) {
-                return;
-            }
-
-            const dropdownWidth = `${width}px`;
-            const $dropdownContainer = $dropdown.closest('.select2-container--open');
-            $dropdown.css({ width: dropdownWidth, minWidth: dropdownWidth });
-            $dropdownContainer.css({ width: dropdownWidth, minWidth: dropdownWidth });
-        };
-
-        $('#world_editor_select').select2({
-            width: '100%',
-            placeholder: t`--- Pick to Edit ---`,
-            searchInputPlaceholder: t`Search...`,
-            dropdownCssClass: 'sb-world-info-select2-dropdown',
-            allowClear: true,
-            closeOnSelect: true,
-            multiple: false,
-        });
-
-        $('#world_info').select2({
-            width: '100%',
-            placeholder: t`No Worlds active. Click here to select.`,
-            dropdownCssClass: 'sb-world-info-select2-dropdown',
-            allowClear: true,
-            closeOnSelect: false,
-        });
-
-        $('#world_editor_select, #world_info')
-            .off('select2:open.sillybunnyWorldInfoGeometry')
-            .on('select2:open.sillybunnyWorldInfoGeometry', function () {
-                window.requestAnimationFrame(() => syncWorldInfoSelect2DropdownGeometry(this));
-            });
-
-        // Subscribe world loading to the select2 multiselect items (We need to target the specific select2 control)
-        select2ChoiceClickSubscribe($('#world_info'), target => {
-            const name = $(target).text();
-            const selectedIndex = world_names.indexOf(name);
-            const alreadySelectedInEditor = $('#world_editor_select option:selected').text() === name;
-            if (selectedIndex !== -1 && !alreadySelectedInEditor) {
-                $('#world_editor_select').val(selectedIndex).trigger('change');
-                console.log('Quick selection of world', name);
-            } else {
-                console.warn('lets not reload an already loaded list yes?');
-            }
-        }, { buttonStyle: true, closeDrawer: true });
+    // SillyBunny: register passive scroll listeners so scroll handling never blocks scrolling and skips work when the rebuilt editor is active.
+    for (const scrollId of ['WorldInfo', 'world_popup_entries_list']) {
+        document.getElementById(scrollId)?.addEventListener?.('scroll', onLegacyWorldInfoScroll, { passive: true });
     }
-
-    $('#WorldInfo, #world_popup_editor_host, #world_popup_entries_list').on('scroll', () => {
-        $('.world_entry input[name="group"], .world_entry input[name="automationId"]').each((_, el) => {
-            const instance = $(el).autocomplete('instance');
-
-            if (instance !== undefined) {
-                $(el).autocomplete('close');
-            }
-        });
-    });
 }

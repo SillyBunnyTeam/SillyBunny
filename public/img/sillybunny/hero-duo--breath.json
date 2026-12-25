@@ -1,0 +1,81 @@
+{
+    "scene": "hero-duo",
+    "grid": {
+        "cell": 2.723404255319149,
+        "width": 363,
+        "height": 381
+    },
+    "rhythm": {
+        "cycleSeconds": 3.5,
+        "breathsPerCycle": 2
+    },
+    "poses": [
+        "c",
+        "b"
+    ],
+    "backdrop": "hero-duo--backdrop@native.webp",
+    "layers": [
+        {
+            "id": "reisen",
+            "z": 3,
+            "left": 2,
+            "top": 2,
+            "width": 193,
+            "height": 376,
+            "waist": 206,
+            "images": {
+                "c": {
+                    "base": "hero-duo--reisen--breath-c@native.webp",
+                    "half": "hero-duo--reisen--breath-c-half@native.webp",
+                    "closed": "hero-duo--reisen--breath-c-closed@native.webp"
+                },
+                "b": {
+                    "base": "hero-duo--reisen--breath-b@native.webp",
+                    "half": "hero-duo--reisen--breath-b-half@native.webp",
+                    "closed": "hero-duo--reisen--breath-b-closed@native.webp"
+                }
+            }
+        },
+        {
+            "id": "tewi",
+            "z": 3,
+            "left": 213,
+            "top": 90,
+            "width": 140,
+            "height": 289,
+            "waist": 159,
+            "images": {
+                "c": {
+                    "base": "hero-duo--tewi--breath-c@native.webp",
+                    "half": "hero-duo--tewi--breath-c-half@native.webp",
+                    "closed": "hero-duo--tewi--breath-c-closed@native.webp"
+                },
+                "b": {
+                    "base": "hero-duo--tewi--breath-b@native.webp",
+                    "half": "hero-duo--tewi--breath-b-half@native.webp",
+                    "closed": "hero-duo--tewi--breath-b-closed@native.webp"
+                }
+            }
+        }
+    ],
+    "blinks": {
+        "steps": [
+            {
+                "variant": "half",
+                "ms": 70
+            },
+            {
+                "variant": "closed",
+                "ms": 110
+            },
+            {
+                "variant": "half",
+                "ms": 70
+            }
+        ],
+        "gapMs": [
+            3600,
+            5400
+        ]
+    }
+}

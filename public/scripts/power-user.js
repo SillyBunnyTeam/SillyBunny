@@ -1,4 +1,6 @@
 import { Fuse, Handlebars } from '../lib.js';
+// SillyBunny: avoid auto-focusing text fields in popups on touch devices.
+import { avoidsAutoTextFocus } from './sillybunny-editor/touch-focus.js';
 
 import {
     saveSettingsDebounced,
@@ -36,9 +38,13 @@ import {
     updateMessageMetaBadges,
     updateMessageTokenAccounting,
     refreshMessageModelIcons,
+    // SillyBunny: /random leaves a temporary chat through the same seam as every other way into a chat.
+    flushPendingChatSavesForNavigation,
 } from '../script.js';
 import { isMobile, initMovingUI, favsToHotswap } from './RossAscends-mods.js';
 import { normalizeContextRetentionDepth } from './ooc-blocks.js';
+// SillyBunny: the user picks the Markdown engine; markdown-it is the default and Showdown the alternative.
+import { MARKDOWN_ENGINES, normalizeMarkdownEngine } from './markdown-engine.js';
 import {
     groups,
     resetSelectedGroup,
@@ -56,8 +62,11 @@ import { resetTokenCache, tokenizers } from './tokenizers.js';
 import { BIAS_CACHE } from './logit-bias.js';
 import { renderTemplateAsync } from './templates.js';
 
-import { countOccurrences, debounce, delay, download, getFileText, getSanitizedFilename, getStringHash, isOdd, isTrueBoolean, onlyUnique, resetScrollHeight, shuffle, sortMoments, stringToRange, timestampToMoment, toggleDrawer } from './utils.js';
+import { debounce, delay, download, escapeHtml, getFileText, getSanitizedFilename, getStringHash, isFalseBoolean, isTrueBoolean, onlyUnique, resetScrollHeight, shuffle, sortMoments, stringToRange, timestampToMoment, uuidv4 } from './utils.js';
 import { FILTER_TYPES } from './filters.js';
+// SillyBunny: the shared sort control delegates Groups persistence to the
+// view-scoped state module
+import { getCharacterListView, setListSort } from './sillybunny-character-list-state.js';
 import { SlashCommand } from './slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from './slash-commands/SlashCommandArgument.js';
 import { PARSER_FLAG } from './slash-commands/SlashCommandParser.js';
@@ -65,6 +74,7 @@ import { AUTOCOMPLETE_SELECT_KEY, AUTOCOMPLETE_STATE, AUTOCOMPLETE_WIDTH } from 
 import { SlashCommandEnumValue, enumTypes } from './slash-commands/SlashCommandEnumValue.js';
 import { commonEnumProviders, enumIcons } from './slash-commands/SlashCommandCommonEnumsProvider.js';
 import { POPUP_RESULT, POPUP_TYPE, callGenericPopup, fixToastrForDialogs } from './popup.js';
+import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { loadSystemPrompts } from './sysprompt.js';
 import { fuzzySearchCategories } from './filters.js';
 import { accountStorage } from './util/AccountStorage.js';
@@ -73,13 +83,48 @@ import { DEFAULT_REASONING_TEMPLATE, loadReasoningTemplates } from './reasoning.
 import { bindModelTemplates } from './chat-templates.js';
 import { IMAGE_OVERSWIPE, MEDIA_DISPLAY } from './constants.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { getBackgroundPath, isCustomBackgroundUrl } from './backgrounds.js';
 import { setSlashCommandParserSettingsGetter } from './slash-commands/SlashCommandParserConfig.js';
 import { persona_description_positions as _persona_description_positions } from './personas.js';
-import { generateCustomCssWithAI, resolveCustomCssAIProfile } from './sillybunny-custom-css-ai.js';
+import { generateCustomCssWithAI, resolveCustomCssAIRequestProfile } from './sillybunny-custom-css-ai.js'; // SillyBunny: Custom CSS AI wand resolves the active connection profile at request time.
+// SillyBunny: keep fork theme tables, contrast calculations, Custom CSS helpers and accent-profile cleanup out of this upstream-origin file.
+import {
+    ACCENT_PRESET_COLORS,
+    ACCENT_PROFILE_SEED_VERSION,
+    PALETTE_PRESETS,
+    THEME_COLOR_PROPERTIES,
+    THEME_RESET_DEFAULTS,
+    appendCustomCss,
+    buildImportedTheme,
+    computeAccentInks,
+    computeSurfaceTone,
+    getDestructiveTextShare,
+    getGeneratedCustomCss,
+    getPlaceholderBodyShare,
+    getRenamedBundledThemeName,
+    getSeedAccentProfiles,
+    isAccentPresetPressed,
+    isCssStoredInThemes,
+    isThemeCssDirty,
+    mergeThemeUpdate,
+    normalizeAccentProfiles,
+    shouldConfirmCssReplace,
+} from './sillybunny-theme-css.js';
 import { populateConnectionProfileSelect } from './extensions/in-chat-agents/profile-utils.js';
-import { resolveMovingUIViewportState, scaleMovingUIViewportState } from './moving-ui-viewport.js';
+// SillyBunny: subscribe to ViewportCoordinator via moving-ui-viewport instead of a raw window resize listener.
+import { resolveMovingUIViewportState, scaleMovingUIViewportState, subscribeMovingUIViewport } from './moving-ui-viewport.js';
+// SillyBunny: registered side panels persist a side preference without applying draggable geometry.
+import { applyMovingUIState, configureMovingUIState, resetSidePanelSides } from './sillybunny-editor/side-panel.js';
 import { ANDROID_STREAMING_SETTING_DEFAULTS, ANDROID_STREAMING_SETTINGS_INITIALIZED_KEY, initializeAndroidStreamingSettings } from './mobile-streaming.js';
+import { autoFixMarkdown } from './auto-fix-markdown.js';
+// SillyBunny: persisted one-level Characters and Groups folders.
+import { configureFolderStore, normalizeFoldersData } from './sillybunny-folders.js';
+import { setIconBusy } from './sillybunny-editor/status-page.js'; // SillyBunny: the shared spinner
+import { createBanner } from './sillybunny-editor/banner.js'; // SillyBunny: the shared banner
+import { setNotificationPosition } from './sillybunny-toast-motion.js'; // SillyBunny: toasts and in-app notifications have a position each
+import { DEFAULT_TOAST_POSITION, applyPositionsEarly, applyToastPosition, bindToastPositionSelect } from './sillybunny-toast-position.js'; // SillyBunny: the position of toasts, kept apart from the notification position
 
 export const toastPositionClasses = [
     'toast-top-left',
@@ -102,117 +147,52 @@ const defaultStoryString = '{{#if system}}{{system}}\n{{/if}}{{#if description}}
 const defaultExampleSeparator = '***';
 const defaultChatStart = '***';
 const defaultToastPosition = 'toast-top-center';
-const SILLYBUNNY_PALETTE_PRESETS = Object.freeze({
-    'forest-dusk': {
-        label: 'Forest Dusk',
-        values: {
-            main_text_color: 'rgba(131, 179, 142, 1)',
-            italics_text_color: 'rgba(131, 179, 142, 0.5)',
-            underline_text_color: 'rgba(161, 209, 172, 1)',
-            quote_text_color: 'rgba(114, 192, 144, 1)',
-            blur_tint_color: 'rgba(55, 60, 63, 1)',
-            chat_tint_color: 'rgba(45, 50, 53, 0.05)',
-            user_mes_blur_tint_color: 'rgba(75, 80, 83, 0.9)',
-            bot_mes_blur_tint_color: 'rgba(65, 70, 73, 0.9)',
-            shadow_color: 'rgba(131, 179, 142, 0.4)',
-            border_color: 'rgba(131, 179, 142, 0.3)',
-            blur_strength: 8,
-            shadow_width: 1,
-        },
+// SillyBunny: settings files below this revision may hold the text colors of a bundled theme from before they were
+// raised to the contrast floor; sillybunny-theme-revisions.js has the revisions and the matching rule.
+const SB_THEME_TEXT_REVISION = 1;
+// Preserve the legacy account-storage key; removing the drawer must not clear existing state.
+export const SB_ACCENT_PROFILES_DRAWER_KEY = 'SBAccentProfilesDrawerExpanded';
+
+// SillyBunny: the ten color keys of each historical default palette, in order: bundled Dark V 1.0, the stale
+// pre-release Libadwaita Dark seed, the stale pre-release Libadwaita Light seed. Startup repair replaces saved
+// colors only when every key matches one palette.
+const LEGACY_DEFAULT_THEME_PALETTES = Object.freeze([
+    {
+        main_text_color: 'rgba(207, 207, 197, 1)',
+        italics_text_color: 'rgba(145, 145, 145, 1)',
+        underline_text_color: 'rgba(145, 145, 145, 1)',
+        quote_text_color: 'rgba(198, 193, 151, 1)',
+        blur_tint_color: 'rgba(29, 33, 40, 0.9)',
+        chat_tint_color: 'rgba(29, 33, 40, 0.9)',
+        user_mes_blur_tint_color: 'rgba(29, 33, 40, 0.9)',
+        bot_mes_blur_tint_color: 'rgba(29, 33, 40, 0.9)',
+        shadow_color: 'rgba(0, 0, 0, 0.9)',
+        border_color: 'rgba(0, 0, 0, 1)',
     },
-    'forest-dawn': {
-        label: 'Forest Dawn',
-        values: {
-            main_text_color: 'rgba(141, 161, 1, 1)',
-            italics_text_color: 'rgba(141, 161, 1, 0.6)',
-            underline_text_color: 'rgba(245, 125, 38, 1)',
-            quote_text_color: 'rgba(53, 167, 124, 1)',
-            blur_tint_color: 'rgba(253, 246, 227, 1)',
-            chat_tint_color: 'rgba(244, 240, 217, 0.05)',
-            user_mes_blur_tint_color: 'rgba(233, 227, 206, 0.9)',
-            bot_mes_blur_tint_color: 'rgba(244, 240, 217, 0.9)',
-            shadow_color: 'rgba(141, 161, 1, 0.3)',
-            border_color: 'rgba(141, 161, 1, 0.25)',
-            blur_strength: 8,
-            shadow_width: 1,
-        },
+    {
+        main_text_color: 'rgba(207, 207, 197, 1)',
+        italics_text_color: 'rgba(161, 162, 156, 1)',
+        underline_text_color: 'rgba(161, 162, 156, 1)',
+        quote_text_color: 'rgba(198, 193, 151, 1)',
+        blur_tint_color: 'rgba(29, 33, 40, 0.9)',
+        chat_tint_color: 'rgba(29, 33, 40, 0.9)',
+        user_mes_blur_tint_color: 'rgba(29, 33, 40, 0.9)',
+        bot_mes_blur_tint_color: 'rgba(29, 33, 40, 0.9)',
+        shadow_color: 'rgba(5, 6, 7, 0.9)',
+        border_color: 'rgba(5, 6, 7, 1)',
     },
-    'rose-glow': {
-        label: 'Rose Glow',
-        values: {
-            main_text_color: 'rgba(235, 188, 186, 1)',
-            italics_text_color: 'rgba(235, 188, 186, 0.5)',
-            underline_text_color: 'rgba(246, 193, 119, 1)',
-            quote_text_color: 'rgba(156, 207, 216, 1)',
-            blur_tint_color: 'rgba(25, 23, 36, 1)',
-            chat_tint_color: 'rgba(20, 18, 30, 0.05)',
-            user_mes_blur_tint_color: 'rgba(38, 35, 53, 0.9)',
-            bot_mes_blur_tint_color: 'rgba(33, 32, 46, 0.9)',
-            shadow_color: 'rgba(235, 188, 186, 0.4)',
-            border_color: 'rgba(235, 188, 186, 0.3)',
-            blur_strength: 8,
-            shadow_width: 1,
-        },
+    {
+        main_text_color: 'rgba(46, 45, 41, 1)',
+        italics_text_color: 'rgba(94, 92, 86, 1)',
+        underline_text_color: 'rgba(94, 92, 86, 1)',
+        quote_text_color: 'rgba(144, 137, 89, 1)',
+        blur_tint_color: 'rgba(250, 249, 245, 0.9)',
+        chat_tint_color: 'rgba(250, 249, 245, 0.9)',
+        user_mes_blur_tint_color: 'rgba(250, 249, 245, 0.9)',
+        bot_mes_blur_tint_color: 'rgba(250, 249, 245, 0.9)',
+        shadow_color: 'rgba(0, 0, 6, 0.1)',
+        border_color: 'rgba(0, 0, 6, 0.15)',
     },
-});
-const SILLYBUNNY_PALETTE_BINDINGS = Object.freeze([
-    ['main_text_color', '#main-text-color-picker', 'main'],
-    ['italics_text_color', '#italics-color-picker', 'italics'],
-    ['underline_text_color', '#underline-color-picker', 'underline'],
-    ['quote_text_color', '#quote-color-picker', 'quote'],
-    ['blur_tint_color', '#blur-tint-color-picker', 'blurTint'],
-    ['chat_tint_color', '#chat-tint-color-picker', 'chatTint'],
-    ['user_mes_blur_tint_color', '#user-mes-blur-tint-color-picker', 'userMesBlurTint'],
-    ['bot_mes_blur_tint_color', '#bot-mes-blur-tint-color-picker', 'botMesBlurTint'],
-    ['shadow_color', '#shadow-color-picker', 'shadow'],
-    ['border_color', '#border-color-picker', 'border'],
-]);
-const SB_ACCENT_PROFILE_SEED_VERSION = 2;
-const SB_ACCENT_PROFILES_DRAWER_KEY = 'SBAccentProfilesDrawerExpanded';
-const MAX_SB_ACCENT_PROFILE_NAME_LENGTH = 40;
-const SILLYBUNNY_ACCENT_PROFILE_SEEDS = Object.freeze([
-    { name: 'Warm Signal', quote_text_color: 'rgba(201, 198, 168, 1)', underline_text_color: 'rgba(166, 164, 147, 1)' },
-    { name: 'Story Moss', quote_text_color: 'rgba(114, 192, 144, 1)', underline_text_color: 'rgba(161, 209, 172, 1)' },
-    { name: 'Forest Dawn', quote_text_color: 'rgba(53, 167, 124, 1)', underline_text_color: 'rgba(245, 125, 38, 1)' },
-    { name: 'Rose Glow', quote_text_color: 'rgba(156, 207, 216, 1)', underline_text_color: 'rgba(246, 193, 119, 1)' },
-    { name: 'Moonlit Rose', quote_text_color: 'rgba(244, 114, 182, 1)', underline_text_color: 'rgba(251, 207, 232, 1)' },
-    { name: 'Tidepool', quote_text_color: 'rgba(6, 182, 212, 1)', underline_text_color: 'rgba(125, 211, 252, 1)' },
-    { name: 'Bluebell', quote_text_color: 'rgba(96, 165, 250, 1)', underline_text_color: 'rgba(191, 219, 254, 1)' },
-    { name: 'Lavender Ink', quote_text_color: 'rgba(167, 139, 250, 1)', underline_text_color: 'rgba(196, 181, 253, 1)' },
-    { name: 'Foxglove', quote_text_color: 'rgba(217, 70, 239, 1)', underline_text_color: 'rgba(249, 168, 212, 1)' },
-    { name: 'Copper Sage', quote_text_color: 'rgba(217, 119, 6, 1)', underline_text_color: 'rgba(132, 204, 22, 1)' },
-    { name: 'Ember', quote_text_color: 'rgba(239, 68, 68, 1)', underline_text_color: 'rgba(251, 146, 60, 1)' },
-    { name: 'Seafoam', quote_text_color: 'rgba(45, 212, 191, 1)', underline_text_color: 'rgba(134, 239, 172, 1)' },
-    { name: 'Orchid Static', quote_text_color: 'rgba(192, 132, 252, 1)', underline_text_color: 'rgba(103, 232, 249, 1)' },
-    { name: 'Graphite Glow', quote_text_color: 'rgba(107, 114, 128, 1)', underline_text_color: 'rgba(209, 213, 219, 1)' },
-    { name: 'Aurora Veil', quote_text_color: 'rgba(52, 211, 153, 1)', underline_text_color: 'rgba(129, 140, 248, 1)' },
-    { name: 'Solar Flare', quote_text_color: 'rgba(249, 115, 22, 1)', underline_text_color: 'rgba(250, 204, 21, 1)' },
-    { name: 'Mint Glass', quote_text_color: 'rgba(110, 231, 183, 1)', underline_text_color: 'rgba(167, 243, 208, 1)' },
-    { name: 'Berry Stain', quote_text_color: 'rgba(190, 24, 93, 1)', underline_text_color: 'rgba(244, 114, 182, 1)' },
-    { name: 'Slate Mist', quote_text_color: 'rgba(148, 163, 184, 1)', underline_text_color: 'rgba(203, 213, 225, 1)' },
-    { name: 'Desert Bloom', quote_text_color: 'rgba(234, 88, 12, 1)', underline_text_color: 'rgba(244, 114, 182, 1)' },
-    { name: 'Glacier', quote_text_color: 'rgba(14, 165, 233, 1)', underline_text_color: 'rgba(186, 230, 253, 1)' },
-    { name: 'Coral Reef', quote_text_color: 'rgba(251, 113, 133, 1)', underline_text_color: 'rgba(45, 212, 191, 1)' },
-    { name: 'Plum Wine', quote_text_color: 'rgba(126, 34, 206, 1)', underline_text_color: 'rgba(216, 180, 254, 1)' },
-    { name: 'Sage Smoke', quote_text_color: 'rgba(74, 222, 128, 1)', underline_text_color: 'rgba(163, 163, 163, 1)' },
-    { name: 'Lichen', quote_text_color: 'rgba(132, 204, 22, 1)', underline_text_color: 'rgba(190, 242, 100, 1)' },
-    { name: 'Harvest Gold', quote_text_color: 'rgba(202, 138, 4, 1)', underline_text_color: 'rgba(253, 224, 71, 1)' },
-    { name: 'Indigo Dusk', quote_text_color: 'rgba(79, 70, 229, 1)', underline_text_color: 'rgba(165, 180, 252, 1)' },
-    { name: 'Pearl', quote_text_color: 'rgba(226, 232, 240, 1)', underline_text_color: 'rgba(148, 163, 184, 1)' },
-    { name: 'Mango Tango', quote_text_color: 'rgba(251, 146, 60, 1)', underline_text_color: 'rgba(253, 186, 116, 1)' },
-    { name: 'Neptune', quote_text_color: 'rgba(37, 99, 235, 1)', underline_text_color: 'rgba(34, 211, 238, 1)' },
-]);
-const THEME_COLOR_PROPERTIES = Object.freeze([
-    { key: 'main_text_color', selector: '#main-text-color-picker', type: 'main' },
-    { key: 'italics_text_color', selector: '#italics-color-picker', type: 'italics' },
-    { key: 'underline_text_color', selector: '#underline-color-picker', type: 'underline' },
-    { key: 'quote_text_color', selector: '#quote-color-picker', type: 'quote' },
-    { key: 'blur_tint_color', selector: '#blur-tint-color-picker', type: 'blurTint' },
-    { key: 'chat_tint_color', selector: '#chat-tint-color-picker', type: 'chatTint' },
-    { key: 'user_mes_blur_tint_color', selector: '#user-mes-blur-tint-color-picker', type: 'userMesBlurTint' },
-    { key: 'bot_mes_blur_tint_color', selector: '#bot-mes-blur-tint-color-picker', type: 'botMesBlurTint' },
-    { key: 'shadow_color', selector: '#shadow-color-picker', type: 'shadow' },
-    { key: 'border_color', selector: '#border-color-picker', type: 'border' },
 ]);
 
 const THEME_EFFECT_PROPERTIES = Object.freeze([
@@ -254,7 +234,8 @@ const CHAT_STYLE_BODY_CLASSES = Object.freeze({
 
 const LEGACY_CHAT_STYLE_BODY_CLASSES = Object.freeze([]);
 const NATIVE_CHAT_STYLE_STYLESHEET_ID = 'sillybunny-native-chat-styles';
-const NATIVE_CHAT_STYLE_STYLESHEET_HREF = 'css/sillybunny-chat-styles.css?v=20260606a';
+// SillyBunny: the ?v= key of this stylesheet comes from `npm run stamp:css`; never edit one by hand.
+const NATIVE_CHAT_STYLE_STYLESHEET_HREF = 'css/sillybunny-chat-styles.css?v=5d827fd273';
 
 function ensureNativeChatStyleStylesheet() {
     if (document.getElementById(NATIVE_CHAT_STYLE_STYLESHEET_ID)) {
@@ -305,6 +286,8 @@ export const power_user = {
         target_length: 400,
     },
     markdown_escape_strings: '',
+    // SillyBunny: chat Markdown engine; only 'showdown' selects Showdown, and a missing or unknown value means markdown-it.
+    markdown_engine: MARKDOWN_ENGINES.MARKDOWN_IT,
     chat_truncation: 100,
     ooc_context_depth: -1,
     html_context_depth: -1,
@@ -328,6 +311,7 @@ export const power_user = {
     avatar_style: avatar_styles.ROUND,
     chat_display: chat_styles.DEFAULT,
     toastr_position: defaultToastPosition,
+    toast_position: DEFAULT_TOAST_POSITION, // SillyBunny: the position of toasts; toastr_position is the position of in-app notifications
     chat_width: 100,
     never_resize_avatars: false,
     show_card_avatar_urls: false,
@@ -335,6 +319,8 @@ export const power_user = {
     play_sound_unfocused: true,
     auto_save_msg_edits: false,
     confirm_message_delete: true,
+    // SillyBunny: restores upstream select-to-end message deletion by default.
+    delete_messages_select_to_end: true,
 
     sort_field: 'name',
     sort_order: 'asc',
@@ -354,8 +340,19 @@ export const power_user = {
     italics_text_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeEmColor').trim()}`,
     underline_text_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeUnderlineColor').trim()}`,
     quote_text_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeQuoteColor').trim()}`,
-    sb_accent_profiles: SILLYBUNNY_ACCENT_PROFILE_SEEDS.map(profile => ({ ...profile })),
-    sb_accent_profiles_seed_version: SB_ACCENT_PROFILE_SEED_VERSION,
+    // SillyBunny: new settings start with the seeds at the current seed version, so loading does not seed them again.
+    sb_accent_profiles: getSeedAccentProfiles(),
+    sb_accent_profiles_seed_version: ACCENT_PROFILE_SEED_VERSION,
+    // SillyBunny: folders are separate from the upstream tag-folder settings.
+    sb_folders: {
+        version: 1,
+        migratedFromTags: false,
+        characters: { folders: [], members: {} },
+        groups: { folders: [], members: {} },
+    },
+    sb_preset_autosave: false,
+    characterEditorQuickEdit: false,
+    spoiler_free_mode: false,
     blur_tint_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeBlurTintColor').trim()}`,
     chat_tint_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeChatTintColor').trim()}`,
     user_mes_blur_tint_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeUserMesBlurTintColor').trim()}`,
@@ -364,14 +361,16 @@ export const power_user = {
     border_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeBorderColor').trim()}`,
 
     custom_css: '',
+    custom_css_enabled: true,
     google_font: '',
-
+    // SillyBunny: imported font files; the choice itself stays in `google_font`.
+    sb_fonts: [],
     waifuMode: false,
     movingUI: false,
     movingUIState: {},
     movingUIPreset: '',
     noShadows: false,
-    theme: 'Dark V 1.0',
+    theme: 'Libadwaita Dark',
 
     gestures: true,
     auto_swipe: false,
@@ -409,6 +408,8 @@ export const power_user = {
     trim_spaces: true,
     relaxed_api_urls: false,
     world_import_dialog: true,
+    // SillyBunny: download external media in imported cards and lorebooks when enabled.
+    import_external_media: false,
     enable_auto_select_input: false,
     enable_md_hotkeys: false,
     tag_import_setting: tag_import_setting.ASK,
@@ -544,12 +545,22 @@ export const power_user = {
     image_overswipe: IMAGE_OVERSWIPE.GENERATE,
 };
 
+configureMovingUIState({
+    getState: () => power_user.movingUIState,
+    setState: state => {
+        power_user.movingUIState = state;
+        saveSettingsDebounced();
+    },
+});
+
 setSlashCommandParserSettingsGetter(() => ({
     experimentalMacroEngine: power_user.experimental_macro_engine,
     flags: power_user.stscript?.parser?.flags ?? {},
 }));
 
 let themes = [];
+// SillyBunny: set while a theme switch waits on the Custom CSS popup.
+let isThemeSwitchPending = false;
 let movingUIPresets = [];
 /** @type {ContextSettings[]} */
 export let context_presets = [];
@@ -635,44 +646,8 @@ export function collapseNewlines(x) {
  * "^example * text* * harder problem *\n" // "^example *text* *harder problem*\n"
  */
 export function fixMarkdown(text, forDisplay) {
-    // Find pairs of formatting characters and capture the text in between them
-    const format = /([*_]{1,2})([\s\S]*?)\1/gm;
-    let matches = [];
-    let match;
-    while ((match = format.exec(text)) !== null) {
-        matches.push(match);
-    }
-
-    // Iterate through the matches and replace adjacent spaces immediately beside formatting characters
-    let newText = text;
-    for (let i = matches.length - 1; i >= 0; i--) {
-        let matchText = matches[i][0];
-        let replacementText = matchText.replace(/(\*|_)([\t \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff]+)|([\t \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff]+)(\*|_)/g, '$1$4');
-        newText = newText.slice(0, matches[i].index) + replacementText + newText.slice(matches[i].index + matchText.length);
-    }
-
-    // Don't auto-fix asterisks if this is a message clean-up procedure.
-    // It botches the continue function. Apply this to display only.
-    if (!forDisplay) {
-        return newText;
-    }
-
-    const splitText = newText.split('\n');
-
-    // Fix asterisks, and quotes that are not paired
-    for (let index = 0; index < splitText.length; index++) {
-        const line = splitText[index];
-        const charsToCheck = ['*', '"'];
-        for (const char of charsToCheck) {
-            if (line.includes(char) && isOdd(countOccurrences(line, char))) {
-                splitText[index] = line.trimEnd() + char;
-            }
-        }
-    }
-
-    newText = splitText.join('\n');
-
-    return newText;
+    // SillyBunny: pair whole emphasis runs on each line and skip code, so that nested emphasis, list markers, thematic breaks and code stay intact.
+    return autoFixMarkdown(text, forDisplay);
 }
 
 function switchHotswap() {
@@ -1232,7 +1207,8 @@ function switchUiMode() {
     $('#fast_ui_mode').prop('checked', power_user.fast_ui_mode);
     if (power_user.fast_ui_mode) {
         $('#blur-strength-block').css('opacity', '0.2');
-        $('#blur_strength').prop('disabled', true).attr('title', 'Disabled — Fast UI Mode is on');
+        // SillyBunny: capitalisation by DESIGN.md
+        $('#blur_strength').prop('disabled', true).attr('title', 'Disabled — Fast UI Mode Is On');
     } else {
         $('#blur-strength-block').css('opacity', '1');
         $('#blur_strength').prop('disabled', false).attr('title', '');
@@ -1250,67 +1226,32 @@ function switchWaifuMode() {
     scrollChatToBottom();
 }
 
-const characterSpoilerFreePanelSelector = '#form_create [data-sb-character-editor-panel]:not([data-sb-character-editor-panel="char-info"]):not([data-sb-character-editor-panel="metadata"])';
-
-function showCharacterEditorMetadataPanel() {
-    const metadataTab = document.querySelector('#sb_character_editor_subtabs [data-sb-character-editor-tab="metadata"]');
-
-    if (metadataTab instanceof HTMLElement) {
-        metadataTab.click();
-    }
+// SillyBunny: Quick edit and Spoiler Free Mode are separate settings that both only add a class to the character
+// sheet. Quick edit (`characterEditorQuickEdit`) is the beginner's view. Spoiler Free Mode (the upstream
+// `spoiler_free_mode` key) hides the character definitions until the user reveals them for the open character.
+// The sets they hide combine, so neither handler reads or writes the other's setting.
+function applyCharacterEditorQuickEdit() {
+    const enabled = !!power_user.characterEditorQuickEdit;
+    document.getElementById('form_create')?.classList.toggle('sb-editor-sheet--quick-edit', enabled);
+    $('#sb_character_editor_quick_edit').attr('aria-pressed', String(enabled));
 }
 
-function syncActiveCharacterEditorPanel() {
-    const activeTab = document.querySelector('#sb_character_editor_subtabs [data-sb-character-editor-tab][aria-selected="true"]');
-
-    if (activeTab instanceof HTMLElement) {
-        activeTab.click();
-    }
+export function setCharacterEditorQuickEdit(enabled) {
+    power_user.characterEditorQuickEdit = !!enabled;
+    applyCharacterEditorQuickEdit();
+    saveSettingsDebounced();
 }
 
-// Exported so the editor sub-tabs (sillybunny-tabs.js) can reveal the hidden fields when a dimmed tab is tapped.
-export function setCharacterSpoilerFreeFieldsHidden(hidden) {
-    const form = document.getElementById('form_create');
-    const activePanel = form?.querySelector('[data-sb-character-editor-panel]:not([hidden])');
-    const activePanelCanRemainVisible = activePanel instanceof HTMLElement
-        && ['char-info', 'metadata'].includes(activePanel.dataset.sbCharacterEditorPanel ?? '');
-
-    if (form instanceof HTMLElement) {
-        form.dataset.sbSpoilerFreeFieldsHidden = String(hidden);
-    }
-
-    if (hidden) {
-        document.querySelectorAll(characterSpoilerFreePanelSelector).forEach(panel => {
-            if (!(panel instanceof HTMLElement)) {
-                return;
-            }
-
-            panel.hidden = true;
-            panel.setAttribute('aria-hidden', 'true');
-        });
-    }
-
-    $('#spoiler_free_desc').toggleClass('flex1', hidden);
-    $('#creators_note_desc_hidden').toggle(hidden);
-    // The eye mirrors the actual state, so it stays correct when the fields are revealed from a sub-tab or at load.
-    $('#spoiler_free_desc_button').toggleClass('fa-eye', !hidden).toggleClass('fa-eye-slash', hidden);
-
-    // Always re-click a tab so the sub-tab buttons pick up their spoiler-hidden state.
-    if (hidden && !activePanelCanRemainVisible) {
-        showCharacterEditorMetadataPanel();
-    } else {
-        syncActiveCharacterEditorPanel();
-    }
+function applyCharacterEditorSpoilerFree() {
+    const enabled = !!power_user.spoiler_free_mode;
+    document.getElementById('form_create')?.classList.toggle('sb-editor-sheet--spoiler-free', enabled);
+    $('#spoiler_free_mode').prop('checked', enabled);
 }
 
-function switchSpoilerMode() {
-    setCharacterSpoilerFreeFieldsHidden(power_user.spoiler_free_mode);
-}
-
-function peekSpoilerMode() {
-    const form = document.getElementById('form_create');
-    const isHidden = form instanceof HTMLElement && form.dataset.sbSpoilerFreeFieldsHidden === 'true';
-    setCharacterSpoilerFreeFieldsHidden(!isHidden);
+export function setCharacterEditorSpoilerFree(enabled) {
+    power_user.spoiler_free_mode = !!enabled;
+    applyCharacterEditorSpoilerFree();
+    saveSettingsDebounced();
 }
 
 function switchMovingUI() {
@@ -1337,7 +1278,8 @@ function applyNoShadows() {
     $('#noShadowsmode').prop('checked', power_user.noShadows);
     if (power_user.noShadows) {
         $('#shadow-width-block').css('opacity', '0.2');
-        $('#shadow_width').prop('disabled', true).attr('title', 'Disabled — No Shadows mode is on');
+        // SillyBunny: capitalisation by DESIGN.md
+        $('#shadow_width').prop('disabled', true).attr('title', 'Disabled — No Shadows Mode Is On');
     } else {
         $('#shadow-width-block').css('opacity', '1');
         $('#shadow_width').prop('disabled', false).attr('title', '');
@@ -1345,11 +1287,18 @@ function applyNoShadows() {
     scrollChatToBottom();
 }
 
+/**
+ * Tells listeners that a theme value was applied: a colour, blur, shadow, avatar style, chat style or Custom CSS.
+ * Switching themes applies many values at once, so the event fires once after they settle.
+ */
+const emitThemeUpdated = debounce(() => eventSource.emit(event_types.THEME_UPDATED));
+
 function applyAvatarStyle() {
     $('body').toggleClass('big-avatars', power_user.avatar_style === avatar_styles.RECTANGULAR);
     $('body').toggleClass('square-avatars', power_user.avatar_style === avatar_styles.SQUARE);
     $('body').toggleClass('rounded-avatars', power_user.avatar_style === avatar_styles.ROUNDED);
     $('#avatar_style').val(power_user.avatar_style).prop('selected', true);
+    emitThemeUpdated();
 }
 
 function applyChatDisplay() {
@@ -1393,6 +1342,7 @@ function applyChatDisplay() {
             className: nextClass,
         },
     }));
+    emitThemeUpdated();
 }
 
 function applyToastrPosition() {
@@ -1402,6 +1352,7 @@ function applyToastrPosition() {
     }
 
     toastr.options.positionClass = power_user.toastr_position;
+    setNotificationPosition(power_user.toastr_position); // SillyBunny: the position of in-app notifications, kept apart from toastr.options
     fixToastrForDialogs();
     $('#toastr_position').val(power_user.toastr_position);
     $(`#toastr_position option[value="${power_user.toastr_position}"]`).prop('selected', true);
@@ -1427,85 +1378,29 @@ function applyChatWidth(type) {
     $('#chat_width_slider_counter').val(power_user.chat_width);
 }
 
-function parseColorChannels(value) {
-    const channels = String(value ?? '').match(/[\d.]+/g)?.map(Number);
-    return Array.isArray(channels) && channels.length >= 3 ? channels : null;
-}
-
-function getRelativeLuminance(channel) {
-    const normalized = channel / 255;
-    return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
-}
-
-function getRelativeLuminanceFromChannels(channels) {
-    const [red, green, blue] = channels;
-    return (0.2126 * getRelativeLuminance(red))
-        + (0.7152 * getRelativeLuminance(green))
-        + (0.0722 * getRelativeLuminance(blue));
-}
-
-function getContrastRatioFromLuminance(firstLuminance, secondLuminance) {
-    const lighter = Math.max(firstLuminance, secondLuminance);
-    const darker = Math.min(firstLuminance, secondLuminance);
-    return (lighter + 0.05) / (darker + 0.05);
-}
-
-function mixColorChannels(firstChannels, secondChannels, firstWeight = 1) {
-    const secondWeight = 1 - firstWeight;
-    return [0, 1, 2].map(index => Math.round(
-        (firstChannels[index] * firstWeight) + (secondChannels[index] * secondWeight),
-    ));
-}
-
-function getContrastAwareInk(backgroundChannelsList) {
-    const darkInkChannels = [0, 0, 0];
-    const lightInkChannels = [255, 255, 255];
-    const darkInkLuminance = getRelativeLuminanceFromChannels(darkInkChannels);
-    const lightInkLuminance = getRelativeLuminanceFromChannels(lightInkChannels);
-    const darkMinimumContrast = Math.min(...backgroundChannelsList.map(channels => (
-        getContrastRatioFromLuminance(darkInkLuminance, getRelativeLuminanceFromChannels(channels))
-    )));
-    const lightMinimumContrast = Math.min(...backgroundChannelsList.map(channels => (
-        getContrastRatioFromLuminance(lightInkLuminance, getRelativeLuminanceFromChannels(channels))
-    )));
-
-    return darkMinimumContrast >= lightMinimumContrast ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
-}
-
+// SillyBunny: text colours for buttons and fills that sit on the accent colour.
 function applyAccentContrastPalette() {
-    const quoteChannels = parseColorChannels(power_user.quote_text_color);
-    const bodyChannels = parseColorChannels(power_user.main_text_color);
-    if (!quoteChannels || !bodyChannels) {
+    const inks = computeAccentInks(power_user.quote_text_color, power_user.main_text_color);
+    if (!inks) {
         return;
     }
 
-    const accentChannels = mixColorChannels(quoteChannels, bodyChannels, 0.62);
-    const primaryButtonTextColor = getContrastAwareInk([
-        mixColorChannels(accentChannels, [255, 255, 255], 0.88),
-        mixColorChannels(accentChannels, [255, 255, 255], 0.82),
-    ]);
-    const solidAccentTextColor = getContrastAwareInk([accentChannels]);
-
-    document.documentElement.style.setProperty('--sb-on-accent', primaryButtonTextColor);
-    document.documentElement.style.setProperty('--sb-on-solid-accent', solidAccentTextColor);
+    document.documentElement.style.setProperty('--sb-on-accent', inks.onAccent);
+    document.documentElement.style.setProperty('--sb-on-solid-accent', inks.onSolidAccent);
 }
 
+// SillyBunny: light or dark surface tone and its landing ink, from the blur tint.
 function applyLandingContrastPalette() {
-    const blurChannels = parseColorChannels(power_user.blur_tint_color);
-    if (!blurChannels) {
+    const surface = computeSurfaceTone(power_user.blur_tint_color);
+    if (!surface) {
         return;
     }
 
-    const luminance = getRelativeLuminanceFromChannels(blurChannels);
-    const isLightSurface = luminance > 0.36;
-    const landingStrong = isLightSurface ? 'rgba(52, 31, 25, 0.96)' : 'rgba(249, 242, 236, 0.96)';
-    const landingMuted = isLightSurface ? 'rgba(96, 70, 61, 0.84)' : 'rgba(228, 216, 208, 0.84)';
-
-    document.documentElement.dataset.sbSurfaceTone = isLightSurface ? 'light' : 'dark';
-    document.documentElement.style.setProperty('--sb-landing-strong', landingStrong);
-    document.documentElement.style.setProperty('--sb-landing-muted', landingMuted);
-    document.documentElement.style.setProperty('--sb-contrast-strong', landingStrong);
-    document.documentElement.style.setProperty('--sb-contrast-muted', landingMuted);
+    document.documentElement.dataset.sbSurfaceTone = surface.tone;
+    document.documentElement.style.setProperty('--sb-landing-strong', surface.strong);
+    document.documentElement.style.setProperty('--sb-landing-muted', surface.muted);
+    document.documentElement.style.setProperty('--sb-contrast-strong', surface.strong);
+    document.documentElement.style.setProperty('--sb-contrast-muted', surface.muted);
 }
 
 function applyThemeColor(type) {
@@ -1526,6 +1421,7 @@ function applyThemeColor(type) {
     if (type === 'quote') {
         document.documentElement.style.setProperty('--SmartThemeQuoteColor', power_user.quote_text_color);
     }
+    if (type === 'quote' || type === undefined) syncAccentPresetState(); // SillyBunny: keep the pressed accent preset in step
     /*     if (type === 'fastUIBG') {
             document.documentElement.style.setProperty('--SmartThemeFastUIBGColor', power_user.fastui_bg_color);
         } */
@@ -1549,20 +1445,24 @@ function applyThemeColor(type) {
     if (type === 'border') {
         document.documentElement.style.setProperty('--SmartThemeBorderColor', power_user.border_color);
     }
+    emitThemeUpdated();
 
+    // SillyBunny: the contrast inks follow the colours they derive from.
     if (!type || type === 'main' || type === 'blurTint') {
         applyLandingContrastPalette();
     }
     applyAccentContrastPalette();
+    document.documentElement.style.setProperty('--sb-placeholder-body-share', getPlaceholderBodyShare(power_user.main_text_color, power_user.blur_tint_color, power_user.chat_tint_color)); // SillyBunny: the placeholder keeps 4.5:1 on the theme's surfaces; a null removes the property and the stylesheet's default holds.
+    document.documentElement.style.setProperty('--sb-destructive-text-share', getDestructiveTextShare(power_user.main_text_color, power_user.blur_tint_color, power_user.chat_tint_color)); // SillyBunny: destructive text keeps 4.5:1 on the theme's row fills; a null removes the property and the stylesheet's 0% holds.
 }
 
+// SillyBunny: upstream sets colour pickers inline on load and has no palette presets or custom accent pickers, so initial load and preset switches share this helper.
 function syncThemeColorPickersFromState() {
-    for (const [key, selector] of SILLYBUNNY_PALETTE_BINDINGS) {
+    for (const { key, selector } of THEME_COLOR_PROPERTIES) {
         $(selector).attr('color', power_user[key]);
     }
 
     syncCustomAccentPickersFromState();
-    renderAccentProfiles();
 }
 
 function syncCustomAccentPickersFromState() {
@@ -1570,156 +1470,10 @@ function syncCustomAccentPickersFromState() {
     $('#sb-accent-secondary-picker').attr('color', power_user.underline_text_color);
 }
 
-function getSeedAccentProfiles() {
-    return SILLYBUNNY_ACCENT_PROFILE_SEEDS.map(profile => ({ ...profile }));
-}
-
-function normalizeAccentProfile(profile) {
-    if (!profile || typeof profile !== 'object') {
-        return null;
-    }
-
-    const name = typeof profile.name === 'string'
-        ? profile.name.trim().replace(/\s+/g, ' ').slice(0, MAX_SB_ACCENT_PROFILE_NAME_LENGTH)
-        : '';
-    const quoteColor = typeof profile.quote_text_color === 'string' ? profile.quote_text_color.trim() : '';
-    const underlineColor = typeof profile.underline_text_color === 'string' ? profile.underline_text_color.trim() : '';
-
-    if (!name || !quoteColor || !underlineColor) {
-        return null;
-    }
-
-    return {
-        name,
-        quote_text_color: quoteColor,
-        underline_text_color: underlineColor,
-    };
-}
-
-function getAccentProfileKey(profile) {
-    return profile.name.toLocaleLowerCase();
-}
-
-function normalizeAccentProfiles() {
-    const sourceProfiles = Array.isArray(power_user.sb_accent_profiles) ? power_user.sb_accent_profiles : [];
-    const normalizedProfiles = sourceProfiles.map(normalizeAccentProfile).filter(Boolean);
-    const previousSeedVersion = Number.isInteger(power_user.sb_accent_profiles_seed_version)
-        ? power_user.sb_accent_profiles_seed_version
-        : 0;
-    let changed = normalizedProfiles.length !== sourceProfiles.length || !Array.isArray(power_user.sb_accent_profiles);
-
-    if (previousSeedVersion < SB_ACCENT_PROFILE_SEED_VERSION) {
-        const profileKeys = new Set(normalizedProfiles.map(getAccentProfileKey));
-        for (const seedProfile of getSeedAccentProfiles()) {
-            const profileKey = getAccentProfileKey(seedProfile);
-            if (!profileKeys.has(profileKey)) {
-                normalizedProfiles.push(seedProfile);
-                profileKeys.add(profileKey);
-                changed = true;
-            }
-        }
-    }
-
-    if (power_user.sb_accent_profiles_seed_version !== SB_ACCENT_PROFILE_SEED_VERSION) {
-        power_user.sb_accent_profiles_seed_version = SB_ACCENT_PROFILE_SEED_VERSION;
-        changed = true;
-    }
-
-    power_user.sb_accent_profiles = normalizedProfiles;
-    return changed;
-}
-
-function getAccentProfile(index) {
-    normalizeAccentProfiles();
-    return power_user.sb_accent_profiles[index] || null;
-}
-
-function renderAccentProfiles() {
-    const list = $('#sb-accent-profiles-list');
-    const emptyState = $('#sb-accent-profiles-empty');
-
-    if (!list.length) {
-        return;
-    }
-
-    normalizeAccentProfiles();
-    list.empty();
-    emptyState.toggle(power_user.sb_accent_profiles.length === 0);
-
-    power_user.sb_accent_profiles.forEach((profile, index) => {
-        const isSelected = profile.quote_text_color === power_user.quote_text_color && profile.underline_text_color === power_user.underline_text_color;
-        const item = $('<div></div>', { class: 'sb-accent-profile-item', role: 'listitem' });
-        const applyButton = $('<button></button>', {
-            type: 'button',
-            class: 'menu_button sb-accent-profile-apply',
-            title: `Apply ${profile.name}`,
-            'aria-label': `Apply ${profile.name} accent profile`,
-            'aria-pressed': String(isSelected),
-        })
-            .attr('data-accent-profile-index', String(index))
-            .toggleClass('is-selected', isSelected)
-            .css('--sb-accent-profile-primary', profile.quote_text_color)
-            .css('--sb-accent-profile-secondary', profile.underline_text_color);
-        const swatches = $('<span></span>', { class: 'sb-accent-profile-swatches', 'aria-hidden': 'true' })
-            .append($('<span></span>', { class: 'sb-accent-profile-swatch sb-accent-profile-swatch-primary' }))
-            .append($('<span></span>', { class: 'sb-accent-profile-swatch sb-accent-profile-swatch-secondary' }));
-        const name = $('<span></span>', { class: 'sb-accent-profile-name' }).text(profile.name);
-        const deleteButton = $('<button></button>', {
-            type: 'button',
-            class: 'menu_button menu_button_icon sb-accent-profile-delete',
-            title: `Delete ${profile.name}`,
-            'aria-label': `Delete ${profile.name} accent profile`,
-        })
-            .attr('data-accent-profile-index', String(index))
-            .append($('<i></i>', { class: 'fa-solid fa-trash-can' }));
-
-        applyButton.append(swatches, name);
-        item.append(applyButton, deleteButton);
-        list.append(item);
-    });
-}
-
-function getStoredSbAccentProfilesDrawerExpanded() {
-    const storedValue = accountStorage.getItem(SB_ACCENT_PROFILES_DRAWER_KEY);
-    if (storedValue === null) {
-        return null;
-    }
-
-    return storedValue === 'true';
-}
-
-function setStoredSbAccentProfilesDrawerExpanded(expanded) {
-    accountStorage.setItem(SB_ACCENT_PROFILES_DRAWER_KEY, String(Boolean(expanded)));
-}
-
-function syncSbAccentProfilesDrawerExpandedState(drawer, expanded) {
-    const toggle = drawer.querySelector(':scope > .inline-drawer-header .sb-accent-profiles-toggle');
-    if (toggle instanceof HTMLElement) {
-        toggle.setAttribute('aria-expanded', String(Boolean(expanded)));
-    }
-}
-
-function bindSbAccentProfilesDrawerPersistence() {
-    const drawer = document.getElementById('sb-accent-profiles-panel');
-    if (!(drawer instanceof HTMLElement) || drawer.dataset.sbAccentProfilesDrawerBound === 'true') {
-        return;
-    }
-
-    drawer.dataset.sbAccentProfilesDrawerBound = 'true';
-
-    const storedExpanded = getStoredSbAccentProfilesDrawerExpanded();
-    toggleDrawer(drawer, storedExpanded ?? false);
-    syncSbAccentProfilesDrawerExpandedState(drawer, storedExpanded ?? false);
-
-    drawer.addEventListener('inline-drawer-toggle', () => {
-        const icon = drawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
-        if (!(icon instanceof HTMLElement)) {
-            return;
-        }
-
-        const expanded = icon.classList.contains('up');
-        syncSbAccentProfilesDrawerExpandedState(drawer, expanded);
-        setStoredSbAccentProfilesDrawerExpanded(expanded);
+// SillyBunny: the preset whose primary colour is the current accent is the pressed one.
+function syncAccentPresetState() {
+    document.querySelectorAll('.sb-accent-preset').forEach(button => {
+        button.setAttribute('aria-pressed', String(isAccentPresetPressed(button.dataset.accent, power_user.quote_text_color)));
     });
 }
 
@@ -1729,89 +1483,12 @@ function applyAccentColors(quoteColor, underlineColor) {
     applyThemeColor('quote');
     applyThemeColor('underline');
     syncCustomAccentPickersFromState();
-    renderAccentProfiles();
     saveSettingsDebounced();
 }
 
-function applyAccentProfile(index) {
-    const profile = getAccentProfile(index);
-
-    if (!profile) {
-        return;
-    }
-
-    applyAccentColors(profile.quote_text_color, profile.underline_text_color);
-    toastr.info(`${profile.name} applied.`, 'Accent profile');
-}
-
-async function saveAccentProfile() {
-    const newName = await callGenericPopup('Save current accent colors as:', POPUP_TYPE.INPUT, 'My Accent', {
-        okButton: 'Save',
-        cancelButton: 'Cancel',
-    });
-
-    if (!newName) {
-        return;
-    }
-
-    const newProfile = normalizeAccentProfile({
-        name: String(newName),
-        quote_text_color: power_user.quote_text_color,
-        underline_text_color: power_user.underline_text_color,
-    });
-
-    if (!newProfile) {
-        toastr.warning('Accent profile name is required.', 'Accent profile');
-        return;
-    }
-
-    normalizeAccentProfiles();
-    const existingIndex = power_user.sb_accent_profiles.findIndex(profile => profile.name.toLocaleLowerCase() === newProfile.name.toLocaleLowerCase());
-
-    if (existingIndex !== -1) {
-        const confirm = await callGenericPopup(`Replace the "${newProfile.name}" accent profile?`, POPUP_TYPE.CONFIRM, '', {
-            okButton: 'Replace',
-            cancelButton: 'Cancel',
-        });
-
-        if (!confirm) {
-            return;
-        }
-
-        power_user.sb_accent_profiles[existingIndex] = newProfile;
-    } else {
-        power_user.sb_accent_profiles.push(newProfile);
-    }
-
-    renderAccentProfiles();
-    saveSettingsDebounced();
-    toastr.success(`${newProfile.name} saved.`, 'Accent profile');
-}
-
-async function deleteAccentProfile(index) {
-    const profile = getAccentProfile(index);
-
-    if (!profile) {
-        return;
-    }
-
-    const confirm = await callGenericPopup(`Delete the "${profile.name}" accent profile?`, POPUP_TYPE.CONFIRM, '', {
-        okButton: 'Delete',
-        cancelButton: 'Cancel',
-    });
-
-    if (!confirm) {
-        return;
-    }
-
-    power_user.sb_accent_profiles.splice(index, 1);
-    renderAccentProfiles();
-    saveSettingsDebounced();
-    toastr.success(`${profile.name} deleted.`, 'Accent profile');
-}
-
+// SillyBunny: upstream has no built-in one-click palette presets.
 function applySillyBunnyPalettePreset(presetId) {
-    const preset = SILLYBUNNY_PALETTE_PRESETS[presetId];
+    const preset = Object.hasOwn(PALETTE_PRESETS, presetId) ? PALETTE_PRESETS[presetId] : null;
 
     if (!preset) {
         return;
@@ -1820,25 +1497,29 @@ function applySillyBunnyPalettePreset(presetId) {
     Object.assign(power_user, preset.values);
     syncThemeColorPickersFromState();
 
-    for (const [, , type] of SILLYBUNNY_PALETTE_BINDINGS) {
+    for (const { type } of THEME_COLOR_PROPERTIES) {
         applyThemeColor(type);
     }
 
     applyBlurStrength();
     applyShadowWidth();
     saveSettingsDebounced();
-    toastr.success(`${preset.label} applied.`, 'SillyBunny palette');
+    toastr.success(`${preset.label} applied`, 'SillyBunny palette'); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
 
     if (power_user.fast_ui_mode && preset.values.blur_strength !== undefined) {
-        toastr.warning('Blur effects are disabled while Fast UI Mode is on.', 'SillyBunny palette', { timeOut: 4000 });
+        toastr.warning('Blur effects are disabled while Fast UI Mode is on', 'SillyBunny palette', { timeOut: 4000 }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
     }
     if (power_user.noShadows && preset.values.shadow_width !== undefined) {
-        toastr.warning('Text shadows are disabled while No Shadows mode is on.', 'SillyBunny palette', { timeOut: 4000 });
+        toastr.warning('Text shadows are disabled while No Shadows mode is on', 'SillyBunny palette', { timeOut: 4000 }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
     }
+    emitThemeUpdated();
 }
 
 function applyCustomCSS() {
+    // Only an explicit false turns it off, so settings saved before the toggle existed keep their CSS
+    const enabled = power_user.custom_css_enabled !== false;
     $('#customCSS').val(power_user.custom_css);
+    $('#customCSSEnabled').prop('checked', enabled);
     var styleId = 'custom-style';
     var style = document.getElementById(styleId);
     if (!style) {
@@ -1847,17 +1528,53 @@ function applyCustomCSS() {
         style.setAttribute('id', styleId);
         document.head.appendChild(style);
     }
-    style.innerHTML = power_user.custom_css;
+    // SillyBunny: write CSS via textContent instead of innerHTML to avoid HTML parsing on the style element.
+    style.textContent = enabled ? power_user.custom_css : '';
+    emitThemeUpdated();
     applyCustomThemeStyleEntries();
+    updateThemeCssSaveState();
+}
+
+/**
+ * Shows whether the Custom CSS matches the CSS stored in the current theme.
+ */
+function updateThemeCssSaveState() {
+    const indicator = $('#custom_css_save_state');
+
+    // SillyBunny: there is nothing to compare against until the theme list loads.
+    if (!indicator.length || !themes.length) {
+        return;
+    }
+
+    const isDirty = isThemeCssDirty(themes.find(x => x.name == power_user.theme), power_user.custom_css);
+    // SillyBunny: the title and accessible name follow the state. The visible word "Save" is the start of
+    // the unsaved name, as WCAG 2.5.3 (Label in Name) asks.
+    const name = isDirty ? t`Save Custom CSS to Theme` : t`Custom CSS Saved`;
+    indicator.toggleClass('custom_css_save_state_dirty', isDirty).attr({ 'aria-disabled': String(!isDirty), 'title': name, 'aria-label': name });
+    indicator.find('.custom_css_save_state_label').text(isDirty ? t`Save` : t`Saved`);
+}
+
+/**
+ * Saves the Custom CSS into the current theme when the theme stores different CSS.
+ */
+async function saveCurrentThemeCss() {
+    if (!isThemeCssDirty(themes.find(x => x.name == power_user.theme), power_user.custom_css)) {
+        return;
+    }
+
+    if (await saveThemeCss(power_user.theme)) {
+        toastr.success('Theme saved.');
+    }
 }
 
 function buildCustomCssAiPopup(currentCss) {
+    // SillyBunny: the two field labels are in header capitalisation by DESIGN.md
     const content = $(`
         <div class="flex-container flexFlowColumn flexGap5">
             <h3>Generate Custom CSS</h3>
-            <label for="custom_css_ai_instruction"><small>Describe what you want the CSS to change</small></label>
+            <label for="custom_css_ai_instruction"><small>Describe What You Want the CSS to Change</small></label>
             <textarea id="custom_css_ai_instruction" class="text_pole textarea_compact monospace" rows="6" placeholder="Example: Make message cards softer, with rounded corners and subtle accent borders."></textarea>
-            <label for="custom_css_ai_profile"><small>Connection profile</small></label>
+            <label for="custom_css_ai_profile"><small>Connection Profile</small></label>
             <select id="custom_css_ai_profile" class="text_pole margin0 wide100p"></select>
             <div class="flex-container flexFlowColumn flexGap5">
                 <label class="checkbox_label"><input type="radio" name="custom_css_ai_apply_mode" value="replace" checked><span>Replace current CSS</span></label>
@@ -1868,10 +1585,9 @@ function buildCustomCssAiPopup(currentCss) {
         </div>
     `);
 
-    const activeProfileId = resolveCustomCssAIProfile('');
     populateConnectionProfileSelect(content.find('#custom_css_ai_profile').get(0), {
         emptyLabel: 'Use active connection profile',
-        selectedValue: activeProfileId,
+        selectedValue: '', // SillyBunny: the empty option stands for the active profile, which gives way to the live connection while it has unsaved changes. A profile picked here is explicit.
     });
 
     return content;
@@ -1884,8 +1600,39 @@ function setCustomCssAiWandBusy(isBusy) {
     button.toggleClass('is-busy disabled', isBusy)
         .attr('aria-busy', String(isBusy))
         .attr('aria-disabled', String(isBusy));
-    icon.toggleClass('fa-wand-magic-sparkles', !isBusy)
-        .toggleClass('fa-spinner fa-spin', isBusy);
+    // SillyBunny: the shared spinner in place of a spinning glyph
+    setIconBusy(icon[0], isBusy);
+}
+
+/**
+ * Gets the Custom CSS to apply once the AI wand finishes, asking first when Replace would
+ * drop Custom CSS changes made during generation.
+ * @param {object} options Generation state.
+ * @param {string} options.mode Apply mode picked in the wand popup.
+ * @param {string} options.startCss Custom CSS when generation started.
+ * @param {string} options.generatedCss CSS the AI returned.
+ * @returns {Promise<string|null>} CSS to apply, or null to keep the current Custom CSS.
+ */
+async function resolveGeneratedCustomCss({ mode, startCss, generatedCss }) {
+    const nextCss = getGeneratedCustomCss({ mode, startCss, liveCss: power_user.custom_css, generatedCss });
+
+    if (nextCss !== null) {
+        return nextCss;
+    }
+
+    // SillyBunny: Append is the default response because it is the only one that drops nothing.
+    const result = await callGenericPopup(t`Replace your edits with the generated CSS?`, POPUP_TYPE.CONFIRM, '', {
+        okButton: t`Append`,
+        cancelButton: t`Keep Current CSS`,
+        customButtons: [{ text: t`Replace`, result: POPUP_RESULT.CUSTOM1, classes: ['red_button'], appendAtEnd: true }],
+        defaultResult: POPUP_RESULT.AFFIRMATIVE,
+    });
+
+    if (result === POPUP_RESULT.AFFIRMATIVE) {
+        return appendCustomCss(power_user.custom_css, generatedCss);
+    }
+
+    return result === POPUP_RESULT.CUSTOM1 ? generatedCss : null;
 }
 
 async function handleCustomCssAiWandClick() {
@@ -1896,20 +1643,30 @@ async function handleCustomCssAiWandClick() {
 
     const currentCss = String($('#customCSS').val() ?? '');
     const content = buildCustomCssAiPopup(currentCss);
+    // SillyBunny: load the AI CSS dialog adapter on demand so startup skips dialog-only code.
+    const adapter = await importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { customCssAiOptions } = adapter;
+    // SillyBunny: adopt the textarea, profile select, and apply-mode radios.
+    const dialogOptions = customCssAiOptions(content[0]);
     const result = await callGenericPopup(content, POPUP_TYPE.CONFIRM, '', {
+        ...dialogOptions,
         okButton: 'Generate CSS',
         cancelButton: 'Cancel',
         wide: true,
         leftAlign: true,
         allowVerticalScrolling: true,
-        onOpen: () => content.find('#custom_css_ai_instruction').trigger('focus'),
+        // SillyBunny: keep the custom CSS prompt field unfocused on touch devices until tapped.
+        onOpen: () => {
+            if (!avoidsAutoTextFocus()) content.find('#custom_css_ai_instruction').trigger('focus');
+        },
         onClosing: popup => {
             if (popup.result !== POPUP_RESULT.AFFIRMATIVE) {
                 return true;
             }
 
             if (!String(content.find('#custom_css_ai_instruction').val() ?? '').trim()) {
-                globalThis.toastr?.warning?.('Describe the CSS change first.');
+                globalThis.toastr?.warning?.('Describe the CSS change first'); // SillyBunny: no trailing period, by DESIGN.md
                 return false;
             }
 
@@ -1923,48 +1680,58 @@ async function handleCustomCssAiWandClick() {
 
     const instruction = String(content.find('#custom_css_ai_instruction').val() ?? '').trim();
     const selectedProfileId = String(content.find('#custom_css_ai_profile').val() ?? '').trim();
-    const effectiveProfileId = resolveCustomCssAIProfile(selectedProfileId);
     const applyMode = String(content.find('input[name="custom_css_ai_apply_mode"]:checked').val() ?? 'replace');
 
-    if (!effectiveProfileId && online_status === 'no_connection') {
-        globalThis.toastr?.warning?.('Connect to an API or select a usable connection profile first.');
-        return;
-    }
-
+    // SillyBunny: mark busy before awaiting profile resolution so repeated clicks cannot re-enter.
     setCustomCssAiWandBusy(true);
-    globalThis.toastr?.info?.('Generating custom CSS...', '', { timeOut: 0, extendedTimeOut: 0 });
-    deactivateSendButtons({ markBodyGenerating: false });
+    let sendDeactivated = false;
 
     try {
-        const generatedCss = await generateCustomCssWithAI({
-            instruction,
-            currentCss,
-            profileId: effectiveProfileId,
-        });
+        const requestProfileId = await resolveCustomCssAIRequestProfile(selectedProfileId); // SillyBunny: read once, for the guard below and for the request
 
-        if (!generatedCss.trim()) {
-            globalThis.toastr?.clear?.();
-            globalThis.toastr?.error?.('AI returned an empty CSS response.');
+        if (!requestProfileId && online_status === 'no_connection') {
+            globalThis.toastr?.warning?.('Connect to an API or select a usable connection profile first'); // SillyBunny: no trailing period, by DESIGN.md
             return;
         }
 
-        const nextCss = applyMode === 'append' && currentCss.trim()
-            ? `${currentCss.trimEnd()}\n\n${generatedCss}`
-            : generatedCss;
+        // SillyBunny: Custom CSS stays editable during generation, so the result is checked against the CSS the AI saw.
+        const startCss = String(power_user.custom_css ?? '');
+        globalThis.toastr?.info?.('Generating custom CSS…', '', { timeOut: 0, extendedTimeOut: 0 });
+        deactivateSendButtons({ markBodyGenerating: false });
+        sendDeactivated = true;
+
+        const generatedCss = await generateCustomCssWithAI({
+            instruction,
+            currentCss: startCss,
+            requestProfileId, // SillyBunny: the profile resolved above, so the request does not read again
+        });
+        globalThis.toastr?.clear?.();
+
+        if (!generatedCss.trim()) {
+            globalThis.toastr?.error?.('AI returned an empty CSS response'); // SillyBunny: no trailing period, by DESIGN.md
+            return;
+        }
+
+        const nextCss = await resolveGeneratedCustomCss({ mode: applyMode, startCss, generatedCss });
+
+        if (nextCss === null) {
+            return;
+        }
 
         $('#customCSS').val(nextCss);
         power_user.custom_css = nextCss;
         applyCustomCSS();
         saveSettingsDebounced();
-        globalThis.toastr?.clear?.();
-        globalThis.toastr?.success?.('Generated custom CSS.');
+        globalThis.toastr?.success?.('Generated custom CSS'); // SillyBunny: no trailing period, by DESIGN.md
     } catch (error) {
         globalThis.toastr?.clear?.();
         if (!String(error?.message ?? error ?? '').match(/abort|cancel/i)) {
             globalThis.toastr?.error?.(`Custom CSS generation failed: ${error?.message ?? error}`);
         }
     } finally {
-        activateSendButtons();
+        if (sendDeactivated) {
+            activateSendButtons();
+        }
         setCustomCssAiWandBusy(false);
     }
 }
@@ -1973,52 +1740,76 @@ function getGoogleFontStylesheetId() {
     return 'google-font-style';
 }
 
-function buildGoogleFontHref(fontName) {
-    const family = String(fontName ?? '').trim();
+// SillyBunny: imported fonts, the bundled presets and the legacy Google path live in sillybunny-fonts.js. It loads only when
+// a font is saved, applied or imported, so default settings add no module and no request at startup.
+let fontsModule = null;
+let fontsModulePromise = null;
+const fontHost = {
+    getFonts: () => power_user.sb_fonts,
+    setFonts: fonts => { power_user.sb_fonts = fonts; },
+    getChoice: () => power_user.google_font,
+    setChoice: name => { power_user.google_font = name; },
+    save: () => saveSettings(0, { returnResult: true }),
+    apply: () => applyGoogleFont(),
+    getRequestHeaders: () => getRequestHeaders(),
+    uuid: () => uuidv4(),
+};
 
-    if (!family) {
-        return '';
+/**
+ * Loads the fonts module once.
+ * @returns {Promise<{ fonts: typeof import('./sillybunny-fonts.js'), host: typeof fontHost }>}
+ */
+export function loadFontsModule() {
+    fontsModulePromise ??= import('./sillybunny-fonts.js').then(module => {
+        fontsModule = module;
+        return module;
+    }, error => {
+        fontsModulePromise = null;
+        throw error;
+    });
+    return fontsModulePromise.then(fonts => ({ fonts, host: fontHost }));
+}
+
+/** Normalises the saved font list and rewrites a choice that differs from a known family only by case or spacing. */
+async function normalizeFontSettings() {
+    if (!Array.isArray(power_user.sb_fonts)) {
+        power_user.sb_fonts = [];
     }
-
-    const encodedFamily = family.split(/\s+/).filter(Boolean).join(' ');
-    return `https://fonts.googleapis.com/css2?family=${encodeURIComponent(encodedFamily)}:wght@400;500;600;700&display=swap`;
+    if (!power_user.sb_fonts.length && !power_user.google_font) {
+        return;
+    }
+    const { fonts } = await loadFontsModule();
+    const normalized = fonts.normalizeFonts(power_user.sb_fonts);
+    const choice = fonts.canonicalFontName(power_user.google_font, normalized);
+    const changed = JSON.stringify(normalized) !== JSON.stringify(power_user.sb_fonts) || choice !== power_user.google_font;
+    power_user.sb_fonts = normalized;
+    power_user.google_font = choice;
+    if (changed) {
+        saveSettingsDebounced();
+    }
 }
 
 function applyGoogleFont(fontName = power_user.google_font) {
     const normalizedFontName = String(fontName ?? '').trim();
-    const styleId = getGoogleFontStylesheetId();
-    let link = document.getElementById(styleId);
-    const presetSelect = $('#google_font_preset');
-    const hasPresetMatch = normalizedFontName && presetSelect.find(`option[value="${CSS.escape(normalizedFontName)}"]`).length > 0;
 
-    if (!normalizedFontName) {
-        if (link) {
-            link.remove();
-        }
-
+    if (!fontsModule && !normalizedFontName && !power_user.sb_fonts?.length) {
+        document.getElementById(getGoogleFontStylesheetId())?.remove();
         if (customThemeStyleEntries?.mainFont) {
             document.documentElement.style.setProperty('--mainFontFamily', customThemeStyleEntries.mainFont);
         } else {
             document.documentElement.style.removeProperty('--mainFontFamily');
         }
-
-        presetSelect.val('');
-        $('#google_font_custom').val('');
+        $('#google_font_preset').val('');
         return;
     }
 
-    if (!link) {
-        link = document.createElement('link');
-        link.id = styleId;
-        link.rel = 'stylesheet';
-        document.head.appendChild(link);
-    }
-
-    link.href = buildGoogleFontHref(normalizedFontName);
-    document.documentElement.style.setProperty('--mainFontFamily', `'${normalizedFontName}', sans-serif`);
-
-    presetSelect.val(hasPresetMatch ? normalizedFontName : '');
-    $('#google_font_custom').val(normalizedFontName);
+    loadFontsModule().then(({ fonts }) => {
+        const resolved = fonts.applyFontChoice(normalizedFontName, {
+            fonts: power_user.sb_fonts,
+            themeFont: customThemeStyleEntries?.mainFont ?? '',
+        });
+        fonts.syncFontSelect(document.getElementById('google_font_preset'), { fonts: power_user.sb_fonts, choice: resolved.name });
+    }).catch(error => console.warn('Could not apply the font.', error));
 }
 
 function applyCustomThemeStyleEntries() {
@@ -2042,17 +1833,30 @@ function applyCustomThemeStyleEntries() {
     }
 }
 
+/**
+ * Turns the Custom CSS on or off without changing its text.
+ * @param {boolean} enabled Whether the Custom CSS is applied
+ */
+function setCustomCssEnabled(enabled) {
+    power_user.custom_css_enabled = !!enabled;
+    saveSettingsDebounced();
+    applyCustomCSS();
+}
+
 function applyBlurStrength() {
+    // SillyBunny: style.css applies the backdrop blur only under this class, because a filter of strength 0 still keeps a compositing layer on every frame.
     document.body.classList.toggle('sb-theme-blur', Number(power_user.blur_strength) > 0);
     document.documentElement.style.setProperty('--blurStrength', String(power_user.blur_strength));
     $('#blur_strength_counter').val(power_user.blur_strength);
     $('#blur_strength').val(power_user.blur_strength);
+    emitThemeUpdated();
 }
 
 function applyShadowWidth() {
     document.documentElement.style.setProperty('--shadowWidth', String(power_user.shadow_width));
     $('#shadow_width_counter').val(power_user.shadow_width);
     $('#shadow_width').val(power_user.shadow_width);
+    emitThemeUpdated();
 }
 
 function normalizeThemeEffectValue(property) {
@@ -2171,13 +1975,9 @@ function isMediaDisplayReloadNeeded() {
     return hasUnprocessedMediaMessages;
 }
 
-function applyTheme(name) {
-    const theme = themes.find(x => x.name == name);
-
-    if (!theme) {
-        return;
-    }
-
+// SillyBunny: the color loop is split out of upstream applyTheme and shared with the startup palette repair,
+// which must not touch effects or custom CSS.
+function applyThemeColors(theme) {
     for (const { key, selector, type } of THEME_COLOR_PROPERTIES) {
         if (theme[key] !== undefined) {
             const newValue = theme[key];
@@ -2188,6 +1988,22 @@ function applyTheme(name) {
             console.debug(`Empty theme key: ${key}`);
         }
     }
+}
+
+/**
+ * Applies a UI theme.
+ * @param {string} name Theme name
+ * @param {object} [options]
+ * @param {boolean} [options.applyCss=true] Whether the theme's custom CSS replaces the current Custom CSS
+ */
+function applyTheme(name, { applyCss = true } = {}) {
+    const theme = themes.find(x => x.name == name);
+
+    if (!theme) {
+        return;
+    }
+
+    applyThemeColors(theme);
 
     for (const { key } of THEME_EFFECT_PROPERTIES) {
         if (theme[key] !== undefined) {
@@ -2196,12 +2012,33 @@ function applyTheme(name) {
     }
     applyThemeEffects();
 
-    if (typeof theme.custom_css === 'string') {
+    if (applyCss && typeof theme.custom_css === 'string') {
         power_user.custom_css = theme.custom_css;
         applyCustomCSS();
     }
 
+    // SillyBunny: the Custom CSS save state compares against the theme just applied.
+    updateThemeCssSaveState();
     console.log('theme applied: ' + name);
+}
+
+// SillyBunny: the reset action is fork-only; the values it writes are in sillybunny-theme-css.js.
+/**
+ * Writes the shipped Libadwaita Dark theme and the look settings beside it into the settings: the keys a saved theme stores
+ * (colors, effects, Custom CSS, the selected theme), Blur Strength, Shadow Width and the font choice. Layout, Chat Display,
+ * the visual switches and backgrounds are not theme settings and stay as they are. Imported fonts stay installed.
+ * The values are `THEME_RESET_DEFAULTS`, not the saved Libadwaita Dark theme, which the user may have edited.
+ */
+function resetThemeToDefault() {
+    Object.assign(power_user, THEME_RESET_DEFAULTS);
+    $('#themes').val(THEME_RESET_DEFAULTS.theme).trigger('change.select2');
+    applyThemeColors(power_user);
+    applyThemeEffects();
+    applyBlurStrength();
+    applyShadowWidth();
+    applyCustomCSS();
+    applyGoogleFont();
+    saveSettingsDebounced();
 }
 
 async function applyMovingUIPreset(name) {
@@ -2232,8 +2069,18 @@ export function registerDebugFunction(functionId, name, description, func) {
 }
 
 async function showDebugMenu() {
-    const template = await renderTemplateAsync('debug', { functions: debug_functions });
-    callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: true, large: true, allowVerticalScrolling: true });
+    // SillyBunny: load the debug Window adapter alongside the template so startup skips dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('debug', { functions: debug_functions }),
+        importOrReport(import('./sillybunny-editor/adapters/window-tools-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { adaptDebugMenu } = adapter;
+    // SillyBunny: adopt the source actions while retaining the delegated #debug_table contract.
+    const template = $('<div>').append(templateMarkup);
+    adaptDebugMenu(template.get(0));
+    // SillyBunny: present diagnostic actions in the shared Window frame.
+    callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: true, large: true, allowVerticalScrolling: true, tier: 'window' });
 }
 
 export function applyPowerUserSettings() {
@@ -2246,7 +2093,6 @@ export function applyPowerUserSettings() {
     applyAvatarStyle();
     applyBlurStrength();
     applyThemeEffects();
-    applyLandingContrastPalette();
     applyShadowWidth();
     applyCustomCSS();
     applyGoogleFont();
@@ -2340,11 +2186,64 @@ export async function loadPowerUserSettings(settings, data) {
         Object.assign(power_user, settings.power_user);
     }
 
+    // SillyBunny: toasts and in-app notifications take their saved positions now, before the first await, so that an early message does not show at the default and move.
+    applyPositionsEarly(power_user, toastPositionClasses, defaultToastPosition);
+
+    // SillyBunny: normalise saved folder data at the settings boundary.
+    const sourceFolders = power_user.sb_folders;
+    const normalizedFolders = normalizeFoldersData(sourceFolders, uuidv4);
+    if (JSON.stringify(sourceFolders) !== JSON.stringify(normalizedFolders)) {
+        power_user.sb_folders = normalizedFolders;
+        saveSettingsDebounced();
+    } else {
+        power_user.sb_folders = normalizedFolders;
+    }
+    configureFolderStore({
+        powerUser: power_user,
+        saveSettingsDebounced,
+        idFactory: uuidv4,
+        eventSource,
+        eventTypes: event_types,
+    });
+
+    // SillyBunny: normalise the imported font list and the saved font name at the settings boundary.
+    await normalizeFontSettings();
+
+    // SillyBunny: preset autosave is on for new installs and off for upgrades until the user opts in.
+    if (!Object.hasOwn(savedPowerUserSettings, 'sb_preset_autosave')) {
+        power_user.sb_preset_autosave = !!settings.firstRun;
+    }
+
+    // SillyBunny: Dark V 1.0 was the previous bundled default. Migrate only
+    // that exact legacy selection; explicitly chosen themes remain untouched.
+    if (power_user.theme === 'Dark V 1.0') {
+        power_user.theme = 'Libadwaita Dark';
+        // Dark V 1.0 shipped with reduced motion on; the libadwaita shell
+        // expects motion. OS prefers-reduced-motion still wins at apply time.
+        power_user.reduced_motion = false;
+        // Migrate the old bundled default accent as well, but preserve a
+        // user-selected accent that differs from Dark V's shipped values.
+        if (power_user.quote_text_color === 'rgba(198, 193, 151, 1)'
+            && power_user.underline_text_color === 'rgba(145, 145, 145, 1)') {
+            // SillyBunny: the quote matches the bundled Libadwaita Dark theme.
+            power_user.quote_text_color = 'rgba(129, 208, 255, 1)';
+            power_user.underline_text_color = 'rgba(129, 208, 255, 1)';
+        }
+        saveSettingsDebounced();
+    }
+
+    // SillyBunny: power_user defaults start at ACCENT_PROFILE_SEED_VERSION, so legacy settings lacking that key must reset to 0 before normalising or seeding is skipped.
     if (!hasAccentProfileSeedVersion) {
         power_user.sb_accent_profiles_seed_version = 0;
     }
 
-    if (normalizeAccentProfiles()) {
+    const accentProfiles = normalizeAccentProfiles({
+        profiles: power_user.sb_accent_profiles,
+        seedVersion: power_user.sb_accent_profiles_seed_version,
+    });
+    power_user.sb_accent_profiles = accentProfiles.profiles;
+    power_user.sb_accent_profiles_seed_version = accentProfiles.seedVersion;
+    if (accentProfiles.changed) {
         saveSettingsDebounced();
     }
 
@@ -2389,6 +2288,48 @@ export async function loadPowerUserSettings(settings, data) {
 
     if (data.themes !== undefined) {
         themes = data.themes;
+    }
+
+    // SillyBunny: the bundled theme "Libadwaita" is now "Libadwaita Dark". This runs before the palette and text repairs below, which find the theme by name.
+    const renamedTheme = getRenamedBundledThemeName(power_user.theme, themes);
+    if (renamedTheme) {
+        power_user.theme = renamedTheme;
+        saveSettingsDebounced();
+    }
+
+    // SillyBunny: the Dark V 1.0 migration above renames the theme and retunes only two accent colors on power_user,
+    // so the raw saved palette can still equal a legacy default. The match reads savedPowerUserSettings for that
+    // reason; a complete match is repaired from the bundled theme while authored colors, custom CSS, and effects
+    // stay as saved.
+    const migratedTheme = themes.find(theme => theme.name === power_user.theme);
+    if (/^Libadwaita (Dark|Light)$/.test(power_user.theme)
+        && LEGACY_DEFAULT_THEME_PALETTES.some(palette => Object.entries(palette)
+            .every(([key, value]) => savedPowerUserSettings[key] === value))
+        && migratedTheme && migratedTheme.blur_tint_color !== power_user.blur_tint_color) {
+        applyThemeColors(migratedTheme);
+        saveSettingsDebounced();
+    }
+
+    // SillyBunny: once per settings file, a theme the user selected before its text colors and message tints were raised takes
+    // the new colors (and the new Custom CSS, when the saved CSS is the old bundled CSS). The rule is in sillybunny-theme-revisions.js.
+    if (!(Number.isInteger(savedPowerUserSettings.sb_theme_text_revision) && savedPowerUserSettings.sb_theme_text_revision >= SB_THEME_TEXT_REVISION)) {
+        // A failed load leaves the marker unset, so the repair is tried again on the next start.
+        try {
+            const { planThemeTextRepair } = await import('./sillybunny-theme-revisions.js');
+            const repair = planThemeTextRepair({ themeName: power_user.theme, palette: power_user, customCss: power_user.custom_css, themes });
+            if (repair) {
+                // The saved palette fills the keys the repair leaves alone, so applyThemeColors writes them back unchanged.
+                applyThemeColors({ ...power_user, ...repair.text });
+                if (repair.css !== null) {
+                    power_user.custom_css = repair.css;
+                    applyCustomCSS();
+                }
+            }
+            power_user.sb_theme_text_revision = SB_THEME_TEXT_REVISION;
+            saveSettingsDebounced();
+        } catch (error) {
+            console.warn('Could not repair the saved theme text colors', error);
+        }
     }
 
     if (data.movingUIPresets !== undefined) {
@@ -2437,6 +2378,8 @@ export async function loadPowerUserSettings(settings, data) {
     $('#single_line').prop('checked', power_user.single_line);
     $('#relaxed_api_urls').prop('checked', power_user.relaxed_api_urls);
     $('#world_import_dialog').prop('checked', power_user.world_import_dialog);
+    // SillyBunny: sync the external media import toggle from saved settings.
+    $('#import_external_media').prop('checked', power_user.import_external_media);
     $('#enable_auto_select_input').prop('checked', power_user.enable_auto_select_input);
     $('#enable_md_hotkeys').prop('checked', power_user.enable_md_hotkeys);
     $('#trim_spaces').prop('checked', power_user.trim_spaces);
@@ -2475,18 +2418,20 @@ export async function loadPowerUserSettings(settings, data) {
     $(`#tokenizer option[value="${power_user.tokenizer}"]`).prop('selected', true);
     $(`#send_on_enter option[value=${power_user.send_on_enter}]`).prop('selected', true);
     $('#confirm_message_delete').prop('checked', power_user.confirm_message_delete !== undefined ? !!power_user.confirm_message_delete : true);
-    $('#spoiler_free_mode').prop('checked', power_user.spoiler_free_mode);
+    // SillyBunny: default to selecting following messages on delete unless explicitly turned off.
+    $('#delete_messages_select_to_end').prop('checked', power_user.delete_messages_select_to_end !== false);
     $('#collapse-newlines-checkbox').prop('checked', power_user.collapse_newlines);
     $('#always-force-name2-checkbox').prop('checked', power_user.always_force_name2);
     $('#trim_sentences_checkbox').prop('checked', power_user.trim_sentences);
     $('#disable_group_trimming').prop('checked', power_user.disable_group_trimming);
     $('#markdown_escape_strings').val(power_user.markdown_escape_strings);
+    // SillyBunny: show markdown-it for a missing or unknown engine without changing the stored value. Setting a value fires no event, so the native input event tells the Markdown Engine toggle row to show the loaded value.
+    $('#markdown_engine').val(normalizeMarkdownEngine(power_user.markdown_engine)).each((_, select) => select.dispatchEvent(new Event('input', { bubbles: true })));
     $('#fast_ui_mode').prop('checked', power_user.fast_ui_mode);
     $('#waifuMode').prop('checked', power_user.waifuMode);
     $('#movingUImode').prop('checked', power_user.movingUI);
     $('#noShadowsmode').prop('checked', power_user.noShadows);
     $('#google_font_preset').val(power_user.google_font);
-    $('#google_font_custom').val(power_user.google_font);
     $('.start-reply-with-input').val(power_user.user_prompt_bias);
     $('#chat-show-reply-prefix-checkbox').prop('checked', power_user.show_user_prompt_bias);
     $('#auto_continue_enabled').prop('checked', power_user.auto_continue.enabled);
@@ -2627,12 +2572,14 @@ export async function loadPowerUserSettings(settings, data) {
     await loadReasoningTemplates(data);
     loadMaxContextUnlocked();
     switchWaifuMode();
-    switchSpoilerMode();
+    applyCharacterEditorQuickEdit();
+    applyCharacterEditorSpoilerFree();
     applyGoogleFont();
     loadMovingUIState();
     loadCharListState();
     toggleMDHotkeyIconDisplay();
     applyToastrPosition();
+    applyToastPosition(power_user, toastPositionClasses); // SillyBunny: the position of toasts
 }
 
 function toggleMDHotkeyIconDisplay() {
@@ -2772,6 +2719,11 @@ export function loadMovingUIState() {
                 for (const targetName of targetNames) {
                     var elmnt = $('#' + $.escapeSelector(targetName));
                     if (elmnt.length) {
+                        // SillyBunny: side-panel state stores a dock side, not draggable pixel geometry.
+                        if (applyMovingUIState(targetName, elmntState)) {
+                            applied = true;
+                            continue;
+                        }
                         console.debug(`loading state for ${targetName} from ${elmntName}`);
                         applyMovingUIStateStyles(elmnt[0], elmntState);
                         // Persisted geometry must never enlarge the document or
@@ -3127,11 +3079,13 @@ export function fuzzySearchPersonas(data, searchValue, fuzzySearchCaches = null)
     const mappedData = data.map(x => ({
         key: x,
         name: power_user.personas[x] ?? '',
+        title: power_user.persona_descriptions[x]?.title ?? '', // SillyBunny: the persona list search also matches the title shown on the card.
         description: power_user.persona_descriptions[x]?.description ?? '',
     }));
 
     const keys = [
         { name: 'name', weight: 20 },
+        { name: 'title', weight: 10 }, // SillyBunny: see the title field above.
         { name: 'description', weight: 3 },
     ];
 
@@ -3169,6 +3123,49 @@ export function fuzzySearchGroups(searchValue, fuzzySearchCaches = null) {
     return performFuzzySearch(fuzzySearchCategories.groups, groups, keys, searchValue, fuzzySearchCaches);
 }
 
+// SillyBunny: cache compiled Handlebars story string templates in a bounded 64-entry LRU.
+const STORY_STRING_TEMPLATE_CACHE_MAX = 64;
+/** @type {Map<string, HandlebarsTemplateDelegate>} */
+const storyStringTemplateCache = new Map();
+
+/**
+ * SillyBunny: clears the compiled story string Handlebars template cache.
+ */
+export function clearStoryStringTemplateCache() {
+    storyStringTemplateCache.clear();
+}
+
+/**
+ * SillyBunny: returns the number of cached compiled story string templates.
+ * @returns {number}
+ */
+export function getStoryStringTemplateCacheSize() {
+    return storyStringTemplateCache.size;
+}
+
+/**
+ * SillyBunny: compiles or retrieves a cached Handlebars story string template.
+ * @param {string} storyString
+ * @returns {HandlebarsTemplateDelegate}
+ */
+export function getCompiledStoryStringTemplate(storyString) {
+    const key = String(storyString ?? '');
+    const cached = storyStringTemplateCache.get(key);
+    if (cached !== undefined) {
+        storyStringTemplateCache.delete(key);
+        storyStringTemplateCache.set(key, cached);
+        return cached;
+    }
+
+    const compiled = Handlebars.compile(key, { noEscape: true });
+    if (storyStringTemplateCache.size >= STORY_STRING_TEMPLATE_CACHE_MAX) {
+        const oldestKey = storyStringTemplateCache.keys().next().value;
+        storyStringTemplateCache.delete(oldestKey);
+    }
+    storyStringTemplateCache.set(key, compiled);
+    return compiled;
+}
+
 /**
  * Renders a story string template with the given parameters.
  * @param {object} params Template parameters.
@@ -3180,8 +3177,9 @@ export function fuzzySearchGroups(searchValue, fuzzySearchCaches = null) {
  */
 export function renderStoryString(params, { customStoryString = null, customInstructSettings = null, customContextSettings = null } = {}) {
     try {
-        const instructSettings = structuredClone(customInstructSettings ?? power_user.instruct);
-        const contextSettings = structuredClone(customContextSettings ?? power_user.context);
+        // SillyBunny: read instruct/context settings directly without cloning and reuse cached compiled Handlebars templates.
+        const instructSettings = customInstructSettings ?? power_user.instruct;
+        const contextSettings = customContextSettings ?? power_user.context;
         const storyString = customStoryString ?? contextSettings.story_string;
         const storyStringPosition = contextSettings.story_string_position ?? extension_prompt_types.IN_PROMPT;
 
@@ -3189,7 +3187,7 @@ export function renderStoryString(params, { customStoryString = null, customInst
         validateStoryString(storyString, params);
 
         // compile the story string template into a function, with no HTML escaping
-        const compiledTemplate = Handlebars.compile(storyString, { noEscape: true });
+        const compiledTemplate = getCompiledStoryStringTemplate(storyString);
 
         // render the story string template with the given params
         let output = compiledTemplate(params);
@@ -3209,7 +3207,7 @@ export function renderStoryString(params, { customStoryString = null, customInst
 
         return output;
     } catch (e) {
-        toastr.error('Check the story string template for validity', 'Error rendering story string');
+        toastr.error(t`Check the story string template for validity`, 'Error rendering story string');
         console.error('Error rendering story string', e);
         throw e; // rethrow the error
     }
@@ -3264,16 +3262,18 @@ function validateStoryString(storyString, params) {
 }
 
 
-const sortFunc = (a, b) => power_user.sort_order == 'asc' ? compareFunc(a, b) : compareFunc(b, a);
-const compareFunc = (first, second) => {
-    const a = first[power_user.sort_field];
-    const b = second[power_user.sort_field];
+// SillyBunny: accept an isolated view sort without changing power_user's
+// character settings or the upstream callers that omit it
+const sortFunc = (a, b, sortSettings = power_user) => sortSettings.sort_order == 'asc' ? compareFunc(a, b, sortSettings) : compareFunc(b, a, sortSettings);
+const compareFunc = (first, second, sortSettings = power_user) => {
+    const a = first[sortSettings.sort_field];
+    const b = second[sortSettings.sort_field];
 
-    if (power_user.sort_field === 'create_date') {
+    if (sortSettings.sort_field === 'create_date') {
         return sortMoments(timestampToMoment(b), timestampToMoment(a));
     }
 
-    switch (power_user.sort_rule) {
+    switch (sortSettings.sort_rule) {
         case 'boolean':
             if (a === true || a === 'true') return 1;  // Prioritize 'true' or true
             if (b === true || b === 'true') return -1; // Prioritize 'true' or true
@@ -3293,16 +3293,23 @@ const compareFunc = (first, second) => {
  * @param {any[]} entities An array of objects with an `item` property
  * @param {boolean} forceSearch Whether to force search sorting
  * @param {import('./filters.js').FilterHelper} [filterHelper=null] Filter helper to use
+ * @param {{ sort_field?: string, sort_order?: string, sort_rule?: string|null, field?: string, order?: string, rule?: string|null }} [sortSettings=null] Optional isolated sort settings
  */
-export function sortEntitiesList(entities, forceSearch, filterHelper = null) {
+export function sortEntitiesList(entities, forceSearch, filterHelper = null, sortSettings = null) {
     filterHelper = filterHelper ?? entitiesFilter;
-    if (power_user.sort_field == undefined || entities.length === 0) {
+    sortSettings = sortSettings ?? power_user;
+    sortSettings = {
+        sort_field: sortSettings.sort_field ?? sortSettings.field,
+        sort_order: sortSettings.sort_order ?? sortSettings.order,
+        sort_rule: sortSettings.sort_rule ?? sortSettings.rule,
+    };
+    if (sortSettings.sort_field == undefined || entities.length === 0) {
         return;
     }
 
     const isSearch = forceSearch || $('#character_sort_order option[data-field="search"]').is(':selected');
 
-    if (!isSearch && power_user.sort_order === 'random') {
+    if (!isSearch && sortSettings.sort_order === 'random') {
         shuffle(entities);
         return;
     }
@@ -3321,7 +3328,7 @@ export function sortEntitiesList(entities, forceSearch, filterHelper = null) {
             return (aScore - bScore);
         }
 
-        return sortFunc(a.item, b.item);
+        return sortFunc(a.item, b.item, sortSettings);
     });
 }
 
@@ -3330,19 +3337,108 @@ export function sortEntitiesList(entities, forceSearch, filterHelper = null) {
  */
 async function updateTheme() {
     await saveTheme(power_user.theme);
-    toastr.success('Theme saved.');
+    toastr.success(t`Theme saved.`);
+}
+
+/**
+ * Saves the current Custom CSS into a theme and leaves its other keys as stored.
+ * @param {string|undefined} name Theme name. If undefined, a popup asks for a new theme name.
+ * @returns {Promise<object|undefined>} Saved theme, or undefined if nothing was saved
+ */
+async function saveThemeCss(name) {
+    const storedTheme = themes.find(x => x.name == name);
+
+    // SillyBunny: saving from the Custom CSS flow writes only the CSS, so palette changes
+    // made since the last Update never reach the theme by accident.
+    return await saveTheme(name, storedTheme ? { ...storedTheme, custom_css: String(power_user.custom_css ?? '') } : undefined);
+}
+
+/**
+ * Asks what to do with Custom CSS that a theme change would replace and no theme stores.
+ * @param {string|undefined} themeName Theme the Custom CSS can be saved into
+ * @returns {Promise<boolean>} Whether the theme change can go ahead
+ */
+async function confirmThemeCssReplace(themeName) {
+    // SillyBunny: the popup shows a string as HTML, so the theme name is escaped before it enters the one translated sentence.
+    const result = await callGenericPopup(t`Save Custom CSS to “${escapeHtml(String(themeName ?? ''))}” before switching?`, POPUP_TYPE.CONFIRM, '', {
+        okButton: t`Save and Switch`,
+        cancelButton: t`Cancel`,
+        customButtons: [{ text: t`Switch Without Saving`, result: POPUP_RESULT.CUSTOM1, classes: ['red_button'], appendAtEnd: true }],
+        defaultResult: POPUP_RESULT.AFFIRMATIVE,
+    });
+
+    if (result === POPUP_RESULT.AFFIRMATIVE) {
+        try {
+            return Boolean(await saveThemeCss(themeName));
+        } catch {
+            return false;
+        }
+    }
+
+    return result === POPUP_RESULT.CUSTOM1;
+}
+
+// SillyBunny: exported so Bundled Extras applies an installed theme through the same switch as the theme select.
+/**
+ * Switches the UI theme, asking first when its Custom CSS would replace Custom CSS that no theme stores.
+ * @param {string} name Theme name
+ * @returns {Promise<boolean>} Whether the theme was switched
+ */
+export async function switchUiTheme(name) {
+    const theme = themes.find(x => x.name == name);
+
+    if (!theme || isThemeSwitchPending) {
+        return false;
+    }
+
+    isThemeSwitchPending = true;
+
+    try {
+        // SillyBunny: themes carry Custom CSS, so a switch asks before it drops CSS no theme stores.
+        if (shouldConfirmCssReplace(theme, power_user.custom_css, themes) && !await confirmThemeCssReplace(power_user.theme)) {
+            return false;
+        }
+
+        power_user.theme = name;
+        $('#themes').val(name);
+        applyTheme(name);
+        saveSettingsDebounced();
+        return true;
+    } finally {
+        isThemeSwitchPending = false;
+    }
+}
+
+// SillyBunny: Bundled Extras installs a theme file on the server; this adds it to the list the UI shows.
+/**
+ * Adds a theme that another route saved on the server to the theme list and the theme select.
+ * @param {{ name: string }} theme The saved theme.
+ * @returns {boolean} False when the list has a theme of that name already.
+ */
+export function registerUiTheme(theme) {
+    if (themes.some(x => x.name == theme.name)) {
+        return false;
+    }
+
+    themes.push(theme);
+    const option = document.createElement('option');
+    option.value = theme.name;
+    option.innerText = theme.name;
+    $('#themes').append(option);
+    return true;
 }
 
 async function deleteTheme() {
     const themeName = power_user.theme;
 
     if (!themeName) {
-        toastr.info('No theme selected.');
+        toastr.info(t`No theme selected.`);
         return;
     }
 
     const template = $(await renderTemplateAsync('themeDelete', { themeName }));
-    const confirm = await callGenericPopup(template, POPUP_TYPE.CONFIRM);
+    // SillyBunny: names the response with a verb (confirmVerb).
+    const confirm = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Delete`, { destructive: true }));
 
     if (!confirm) {
         return;
@@ -3355,7 +3451,7 @@ async function deleteTheme() {
     });
 
     if (!response.ok) {
-        toastr.error('Failed to delete theme. Check the console for more information.');
+        toastr.error(t`Failed to delete theme. Check the console for more information.`);
         return;
     }
 
@@ -3367,17 +3463,29 @@ async function deleteTheme() {
         power_user.theme = themes[0]?.name;
         saveSettingsDebounced();
         if (power_user.theme) {
-            applyTheme(power_user.theme);
+            // SillyBunny: keep the current Custom CSS when no remaining theme stores it, so
+            // deleting a theme never wipes the only copy of the user's CSS.
+            applyTheme(power_user.theme, { applyCss: isCssStoredInThemes(themes, power_user.custom_css) });
         }
-        toastr.success('Theme deleted.');
+        updateThemeCssSaveState();
+        toastr.success(t`Theme deleted.`);
     }
 }
 
 /**
  * Exports the current theme to a file.
  */
-async function exportTheme() {
-    const themeFile = await saveTheme(power_user.theme);
+function exportTheme() {
+    const themeName = power_user.theme;
+
+    if (!themeName) {
+        toastr.info('No theme selected.');
+        return;
+    }
+
+    // SillyBunny: SillyTavern saves the theme before downloading it; exporting here only
+    // downloads, and leaves out legacy layout keys that SillyTavern would apply on import.
+    const themeFile = getThemeObject(themeName);
     const fileName = `${themeFile.name}.json`;
     download(JSON.stringify(themeFile, null, 4), fileName, 'application/json');
 }
@@ -3405,13 +3513,21 @@ async function importTheme(file) {
 
     if (typeof parsed.custom_css === 'string' && parsed.custom_css.includes('@import')) {
         const template = $(await renderTemplateAsync('themeImportWarning'));
-        const confirm = await callGenericPopup(template, POPUP_TYPE.CONFIRM);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const confirm = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Import`));
         if (!confirm) {
             throw new Error('Theme contains @import lines');
         }
     }
 
     const theme = getNewTheme(parsed);
+
+    // SillyBunny: importing selects the theme, so ask first when its Custom CSS would replace
+    // Custom CSS that no theme stores.
+    if (shouldConfirmCssReplace(theme, power_user.custom_css, themes) && !await confirmThemeCssReplace(power_user.theme)) {
+        return;
+    }
+
     await saveTheme(parsed.name, theme);
     applyTheme(parsed.name);
     if (typeof theme.custom_css === 'string') {
@@ -3440,7 +3556,7 @@ async function saveTheme(name = undefined, theme = undefined) {
     }
 
     if (typeof theme !== 'object') {
-        theme = getThemeObject(name);
+        theme = getThemeSaveObject(name);
     }
 
     const response = await fetch('/api/themes/save', {
@@ -3450,7 +3566,7 @@ async function saveTheme(name = undefined, theme = undefined) {
     });
 
     if (!response.ok) {
-        toastr.error('Check the server connection and reload the page to prevent data loss.', 'Theme could not be saved');
+        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, 'Theme could not be saved');
         console.error('Theme could not be saved', response);
         throw new Error('Theme could not be saved');
     }
@@ -3471,6 +3587,8 @@ async function saveTheme(name = undefined, theme = undefined) {
 
     power_user.theme = name;
     saveSettingsDebounced();
+    // SillyBunny: the saved theme may now store the current Custom CSS.
+    updateThemeCssSaveState();
 
     return theme;
 }
@@ -3480,6 +3598,16 @@ async function saveTheme(name = undefined, theme = undefined) {
  * @param {string} name Name of the theme
  */
 export function getThemeObject(name) {
+    // SillyBunny: layout settings stay global, but a theme carries Custom CSS as in SillyTavern.
+    return { ...getThemePaletteObject(name), custom_css: String(power_user.custom_css ?? '') };
+}
+
+/**
+ * Gets a snapshot of the current theme colors and effects.
+ * @param {string} name Name of the theme
+ * @returns {object} Theme snapshot without Custom CSS
+ */
+function getThemePaletteObject(name) {
     const theme = { name };
 
     for (const { key } of THEME_COLOR_PROPERTIES) {
@@ -3494,21 +3622,24 @@ export function getThemeObject(name) {
 }
 
 /**
+ * Gets the theme object to save from the current settings.
+ * @param {string} name Name of the theme
+ * @returns {object} Current snapshot merged over the stored theme
+ */
+function getThemeSaveObject(name) {
+    // SillyBunny: /api/themes/save overwrites the whole file, so merge over the stored
+    // theme to keep keys the snapshot does not carry, such as legacy SillyTavern layout keys.
+    return mergeThemeUpdate(themes.find(x => x.name == name), getThemeObject(name));
+}
+
+/**
  * Applies imported theme properties to the theme object.
  * @param {object} parsed Parsed object to get the theme from.
  * @returns {Theme} Theme assigned to the parsed object.
  */
 function getNewTheme(parsed) {
-    const theme = getThemeObject(parsed.name);
-    for (const key in parsed) {
-        if (Object.hasOwn(theme, key)) {
-            theme[key] = parsed[key];
-        }
-    }
-    if (typeof parsed.custom_css === 'string') {
-        theme.custom_css = parsed.custom_css;
-    }
-    return theme;
+    // SillyBunny: an imported theme takes Custom CSS only from its file, never the importer's CSS.
+    return buildImportedTheme(parsed, getThemePaletteObject(parsed.name));
 }
 
 async function saveMovingUI() {
@@ -3550,7 +3681,7 @@ async function saveMovingUI() {
         power_user.movingUIPreset = name;
         saveSettingsDebounced();
     } else {
-        toastr.error('Failed to save MovingUI state.');
+        toastr.error(t`Failed to save MovingUI state.`);
         console.error('MovingUI could not be saved', response);
     }
 }
@@ -3618,6 +3749,8 @@ async function resetMovablePanels(type) {
     await delay(50);
 
     power_user.movingUIState = {};
+    // SillyBunny: clearing MovingUI preferences restores registered side panels to their declared defaults.
+    resetSidePanelSides();
     syncMovingUIOffscreenWarning(false);
 
     //if user manually resets panels, deselect the current preset
@@ -3636,10 +3769,10 @@ async function resetMovablePanels(type) {
             return;
             //if happening due to resize, tell user.
         } else if (type === 'resize') {
-            toastr.warning('Panel positions reset due to zoom/resize');
+            toastr.warning(t`Panel positions reset due to zoom/resize`);
             //if happening due to manual button press
         } else {
-            toastr.success('Panel positions reset');
+            toastr.success(t`Panel positions reset`);
         }
     });
 }
@@ -3697,12 +3830,16 @@ async function doRandomChat(_, tagName) {
         return randomIndex.toString();
     }
 
-    resetSelectedGroup();
     const characterId = getRandomCharacterId();
     if (!characterId) {
-        toastr.error('No characters found');
+        toastr.error(t`No characters found`);
         return;
     }
+    // SillyBunny: the user may decline to leave a temporary chat, and then nothing changes. Nothing asks without a target.
+    if (!await flushPendingChatSavesForNavigation()) {
+        return '';
+    }
+    resetSelectedGroup();
     setCharacterId(characterId);
     setActiveCharacter(characters[characterId]?.avatar);
     setActiveGroup(null);
@@ -3744,7 +3881,7 @@ async function doMesCut(args, text) {
 
     //reject invalid args or no args
     if (!range) {
-        toastr.warning('Must provide a Message ID or a range to cut.');
+        toastr.warning(t`Must provide a Message ID or a range to cut.`);
         return;
     }
 
@@ -3780,7 +3917,7 @@ async function doMesCut(args, text) {
 async function doDelMode(args, text) {
     //reject invalid args
     if (text && isNaN(text)) {
-        toastr.warning('Must enter a number or nothing.');
+        toastr.warning(t`Must enter a number or nothing.`);
         return '';
     }
 
@@ -3832,7 +3969,7 @@ async function setAvgBG(args) {
     }
 
     if (!bgUrl || bgUrl === 'none') {
-        toastr.warning('No background image set.');
+        toastr.warning(t`No background image set.`);
         return '';
     }
 
@@ -3842,7 +3979,7 @@ async function setAvgBG(args) {
 
     // Check if a theme with the same name already exists
     if (themes.some(t => t.name === themeName) && !force) {
-        toastr.warning('Pass "force=true" to overwrite.', `A theme named "${themeName}" already exists.`);
+        toastr.warning(t`Pass "force=true" to overwrite.`, `A theme named "${themeName}" already exists.`);
         return '';
     }
 
@@ -3896,10 +4033,8 @@ async function setThemeCallback(_, themeName) {
         return;
     }
 
-    power_user.theme = theme.name;
-    applyTheme(theme.name);
-    $('#themes').val(theme.name);
-    saveSettingsDebounced();
+    // SillyBunny: /theme goes through the same Custom CSS check as the theme dropdown.
+    await switchUiTheme(theme.name);
     return '';
 }
 
@@ -4069,7 +4204,8 @@ jQuery(async () => {
     var coreTruthWinWidth = window.innerWidth;
     var coreTruthWinHeight = window.innerHeight;
 
-    $(window).on('resize', async () => {
+    // SillyBunny: coalesce resize updates through ViewportCoordinator.
+    subscribeMovingUIViewport(async () => {
         adjustAutocompleteDebounced();
         setHotswapsDebounced();
 
@@ -4093,6 +4229,10 @@ jQuery(async () => {
                     const targetElements = [];
                     let sharedStateChanged = false;
                     let applied = false;
+                    // SillyBunny: viewport scaling must not turn a saved panel side into pixel geometry.
+                    if (applyMovingUIState(elmntName, elmntState)) {
+                        continue;
+                    }
                     Object.assign(elmntState, scaleMovingUIViewportState(elmntState, { scaleX, scaleY }));
 
                     for (const targetName of targetNames) {
@@ -4207,6 +4347,14 @@ jQuery(async () => {
         reloadMarkdownProcessor();
     });
 
+    // SillyBunny: a new Markdown engine applies to the open chat at once. The choice is saved first, so a chat reload that fails cannot lose it.
+    $('#markdown_engine').on('change', async function () {
+        power_user.markdown_engine = normalizeMarkdownEngine($(this).val());
+        saveSettingsDebounced();
+        reloadMarkdownProcessor();
+        await reloadCurrentChat();
+    });
+
     $('.start-reply-with-input').on('input', function () {
         power_user.user_prompt_bias = String($(this).val());
         saveSettingsDebounced();
@@ -4276,6 +4424,16 @@ jQuery(async () => {
         applyCustomCSS();
     });
 
+    // SillyBunny: the Custom CSS save state saves the CSS into the current theme.
+    $('#custom_css_save_state').on('click', () => { void saveCurrentThemeCss(); });
+    $('#custom_css_save_state').on('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') {
+            return;
+        }
+        event.preventDefault();
+        $('#custom_css_save_state').trigger('click');
+    });
+
     // SillyBunny: Custom CSS AI wand uses the active Connection Manager profile without swapping global state.
     $('#custom_css_ai_wand').on('click', () => { void handleCustomCssAiWandClick(); });
     $('#custom_css_ai_wand').on('keydown', event => {
@@ -4286,19 +4444,16 @@ jQuery(async () => {
         $('#custom_css_ai_wand').trigger('click');
     });
 
+    // SillyBunny: the select is the only way to choose a font; the Custom row and its apply button are gone.
     $('#google_font_preset').on('change', function () {
         const selectedFont = String($(this).val() ?? '').trim();
-        $('#google_font_custom').val(selectedFont);
         power_user.google_font = selectedFont;
         applyGoogleFont(selectedFont);
         saveSettingsDebounced();
     });
 
-    $('#apply_google_font').on('click', function () {
-        const customFont = String($('#google_font_custom').val() ?? '').trim();
-        power_user.google_font = customFont;
-        applyGoogleFont(customFont);
-        saveSettingsDebounced();
+    $('#customCSSEnabled').on('input', function () {
+        setCustomCssEnabled(!!$(this).prop('checked'));
     });
 
     $('#movingUImode').on('change', function () {
@@ -4313,7 +4468,17 @@ jQuery(async () => {
         saveSettingsDebounced();
     });
 
-    $('#movingUIreset, #movingUIOffscreenReset').on('click', () => resetMovablePanels());
+    $('#movingUIreset').on('click', () => resetMovablePanels());
+    // SillyBunny: the off-screen warning is a banner with its one action, not an info block with a button inside.
+    const offscreenBanner = createBanner({
+        title: t`A saved MovingUI panel position appears to be off-screen`,
+        actionLabel: t`Reset Panels`,
+        onActivate: () => resetMovablePanels(),
+    });
+    const offscreenReset = offscreenBanner.element.querySelector('.sb-banner__action');
+    offscreenReset?.setAttribute('id', 'movingUIOffscreenReset');
+    offscreenReset?.setAttribute('title', t`Reset MovingUI panel sizes/locations.`);
+    $('#movingUIOffscreenWarning').append(offscreenBanner.element);
 
     $('#avatar_style').on('change', function () {
         const value = $(this).find(':selected').val();
@@ -4340,6 +4505,8 @@ jQuery(async () => {
         applyToastrPosition();
         saveSettingsDebounced();
     });
+
+    bindToastPositionSelect(power_user, toastPositionClasses, saveSettingsDebounced); // SillyBunny: the position of toasts
 
     $('#chat_width_slider').on('input', function (e, data) {
         const applyMode = data?.forced ? 'forced' : 'normal';
@@ -4558,9 +4725,9 @@ jQuery(async () => {
 
     $('#themes').on('change', function () {
         const themeSelected = String($(this).find(':selected').val());
-        power_user.theme = themeSelected;
-        applyTheme(themeSelected);
-        saveSettingsDebounced();
+        // SillyBunny: keep the current theme selected until the Custom CSS check lets the switch through.
+        $(this).val(power_user.theme);
+        void switchUiTheme(themeSelected);
     });
 
     $('#movingUIPresets').on('change', async function () {
@@ -4602,13 +4769,24 @@ jQuery(async () => {
         saveSettingsDebounced();
     });
 
+    // SillyBunny: route the shared sort control to per-view storage for Groups
+    // while preserving power_user sort keys for Characters
     $('#character_sort_order').on('change', function () {
         const field = String($(this).find(':selected').data('field'));
         // Save sort order, but do not save search sorting, as this is a temporary sorting option
         if (field !== 'search') {
-            power_user.sort_field = field;
-            power_user.sort_order = $(this).find(':selected').data('order');
-            power_user.sort_rule = $(this).find(':selected').data('rule');
+            const sort = {
+                field,
+                order: $(this).find(':selected').data('order'),
+                rule: $(this).find(':selected').data('rule'),
+            };
+            if (getCharacterListView() === 'groups') {
+                void setListSort('groups', sort);
+                return;
+            }
+            power_user.sort_field = sort.field;
+            power_user.sort_order = sort.order;
+            power_user.sort_rule = sort.rule;
         }
         printCharactersDebounced();
         saveSettingsDebounced();
@@ -4697,6 +4875,12 @@ jQuery(async () => {
         saveSettingsDebounced();
     });
 
+    // SillyBunny: binds the Chat History select-to-end toggle to power_user alongside upstream message settings.
+    $('#delete_messages_select_to_end').on('input', function () {
+        power_user.delete_messages_select_to_end = !!$(this).prop('checked');
+        saveSettingsDebounced();
+    });
+
     $('#reload_chat').on('click', async function () {
         const currentChatId = getCurrentChatId();
         if (currentChatId !== undefined && currentChatId !== null) {
@@ -4775,7 +4959,7 @@ jQuery(async () => {
         const value = !!$(this).prop('checked');
         if (power_user.enableLabMode === true && value === true) {
             //disallow zenSliders while Lab Mode is active
-            toastr.warning('Disable Mad Lab Mode before enabling Zen Sliders');
+            toastr.warning(t`Disable Mad Lab Mode before enabling Zen Sliders`);
             $(this).prop('checked', false).trigger('input');
             return;
         }
@@ -4788,7 +4972,7 @@ jQuery(async () => {
         const value = !!$(this).prop('checked');
         if (power_user.enableZenSliders === true && value === true) {
             //disallow Lab Mode if ZenSliders are active
-            toastr.warning('Disable Zen Sliders before enabling Mad Lab Mode');
+            toastr.warning(t`Disable Zen Sliders before enabling Mad Lab Mode`);
             $(this).prop('checked', false).trigger('input');
             return;
         }
@@ -4828,6 +5012,12 @@ jQuery(async () => {
     $('#prefer_character_jailbreak').on('input', function () {
         const value = !!$(this).prop('checked');
         power_user.prefer_character_jailbreak = value;
+        saveSettingsDebounced();
+    });
+
+    // SillyBunny: persist the external media import setting.
+    $('#import_external_media').on('input', function () {
+        power_user.import_external_media = !!$(this).prop('checked');
         saveSettingsDebounced();
     });
 
@@ -4883,14 +5073,7 @@ jQuery(async () => {
     });
 
     $('#spoiler_free_mode').on('input', function () {
-        power_user.spoiler_free_mode = !!$(this).prop('checked');
-        switchSpoilerMode();
-        saveSettingsDebounced();
-    });
-
-    $('#spoiler_free_desc_button').on('click', function (e) {
-        e.stopPropagation();
-        peekSpoilerMode();
+        setCharacterEditorSpoilerFree($(this).prop('checked'));
     });
 
     $('#custom_stopping_strings').on('input', function () {
@@ -5147,74 +5330,34 @@ jQuery(async () => {
         applySillyBunnyPalettePreset(String($(this).data('sb-palette')));
     });
 
-    $(document).on('click', '.sb-theme-preset-reset', function () {
-        applyTheme('Dark V 1.0');
-        saveSettingsDebounced();
-        toastr.info('Theme colors reset to Dark V 1.0.', 'SillyBunny palette');
+    $(document).on('click', '.sb-theme-preset-reset', async function () {
+        // SillyBunny: Reset wipes the theme settings and Custom CSS, so it asks first. Cancel and a dismissal change nothing.
+        const { openAlert } = await import('./sillybunny-editor/dialog.js');
+        const choice = await openAlert({
+            heading: t`Reset Theme?`,
+            body: t`Theme settings and custom CSS will be wiped. This is irreversible!`,
+            responses: [
+                { id: 'cancel', label: t`Cancel` },
+                { id: 'reset', label: t`Reset`, appearance: 'destructive' },
+            ],
+            closeResponse: 'cancel',
+        });
+        if (choice !== 'reset') {
+            return;
+        }
+        resetThemeToDefault();
+        toastr.info(t`Theme reset to default Libadwaita Dark`, 'SillyBunny palette'); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
     });
 
-    // Accent color presets
+    // SillyBunny: upstream has no accent presets.
     $(document).on('click', '.sb-accent-preset', function () {
         const accent = $(this).data('accent');
-        let quoteColor, underlineColor;
-
-        switch (accent) {
-            case 'blue':
-                quoteColor = 'rgba(59, 130, 246, 1)';
-                underlineColor = 'rgba(96, 165, 250, 1)';
-                break;
-            case 'cyan':
-                quoteColor = 'rgba(6, 182, 212, 1)';
-                underlineColor = 'rgba(34, 211, 238, 1)';
-                break;
-            case 'green':
-                quoteColor = 'rgba(16, 185, 129, 1)';
-                underlineColor = 'rgba(52, 211, 153, 1)';
-                break;
-            case 'yellow':
-                quoteColor = 'rgba(245, 158, 11, 1)';
-                underlineColor = 'rgba(251, 191, 36, 1)';
-                break;
-            case 'orange':
-                quoteColor = 'rgba(255, 191, 0, 1)';
-                underlineColor = 'rgba(255, 191, 0, 1)';
-                break;
-            case 'red':
-                quoteColor = 'rgba(239, 68, 68, 1)';
-                underlineColor = 'rgba(248, 113, 113, 1)';
-                break;
-            case 'pink':
-                quoteColor = 'rgba(236, 72, 153, 1)';
-                underlineColor = 'rgba(244, 114, 182, 1)';
-                break;
-            case 'purple':
-                quoteColor = 'rgba(168, 85, 247, 1)';
-                underlineColor = 'rgba(192, 132, 252, 1)';
-                break;
-            case 'gray':
-                quoteColor = 'rgba(107, 114, 128, 1)';
-                underlineColor = 'rgba(156, 163, 175, 1)';
-                break;
-        }
+        const [quoteColor, underlineColor] = Object.hasOwn(ACCENT_PRESET_COLORS, accent) ? ACCENT_PRESET_COLORS[accent] : [];
 
         if (quoteColor && underlineColor) {
             applyAccentColors(quoteColor, underlineColor);
-            toastr.info('Accent colors applied.', 'SillyBunny palette');
+            toastr.info('Accent colors applied', 'SillyBunny palette'); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         }
-    });
-
-    bindSbAccentProfilesDrawerPersistence();
-
-    $(document).on('click', '#sb-accent-profile-save', async function () {
-        await saveAccentProfile();
-    });
-
-    $(document).on('click', '.sb-accent-profile-apply', function () {
-        applyAccentProfile(Number($(this).attr('data-accent-profile-index')));
-    });
-
-    $(document).on('click', '.sb-accent-profile-delete', async function () {
-        await deleteAccentProfile(Number($(this).attr('data-accent-profile-index')));
     });
 
     // Custom RGB accent toggle
@@ -5231,14 +5374,12 @@ jQuery(async () => {
     $('#sb-accent-primary-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.quote_text_color = evt.detail.rgba;
         applyThemeColor('quote');
-        renderAccentProfiles();
         saveSettingsDebounced();
     });
 
     $('#sb-accent-secondary-picker').on('change', (/** @type {ColorPickerEvent} */ evt) => {
         power_user.underline_text_color = evt.detail.rgba;
         applyThemeColor('underline');
-        renderAccentProfiles();
         saveSettingsDebounced();
     });
 
@@ -5276,6 +5417,41 @@ jQuery(async () => {
 
     const { SlashCommandParser } = await import('./slash-commands/SlashCommandParser.js');
 
+    SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+        name: 'custom-css',
+        callback: (_, value) => {
+            const state = String(value ?? '').trim().toLowerCase();
+            if (state === 'toggle') {
+                setCustomCssEnabled(power_user.custom_css_enabled === false);
+            } else if (isTrueBoolean(state)) {
+                setCustomCssEnabled(true);
+            } else if (isFalseBoolean(state)) {
+                setCustomCssEnabled(false);
+            }
+            return String(power_user.custom_css_enabled !== false);
+        },
+        returns: 'whether the Custom CSS is applied: true or false',
+        unnamedArgumentList: [
+            SlashCommandArgument.fromProps({
+                description: 'the state to set. Without it, only the current state is returned',
+                typeList: [ARGUMENT_TYPE.STRING],
+                enumProvider: commonEnumProviders.boolean('onOffToggle'),
+            }),
+        ],
+        helpString: `
+            <div>
+                Turns the Custom CSS of the User Settings on or off, or returns whether it is applied. The CSS text itself is kept.
+            </div>
+            <div>
+                <strong>Examples:</strong>
+                <ul>
+                    <li><pre><code class="language-stscript">/custom-css off</code></pre></li>
+                    <li><pre><code class="language-stscript">/custom-css toggle</code></pre></li>
+                    <li><pre><code class="language-stscript">/custom-css | /echo</code></pre></li>
+                </ul>
+            </div>
+        `,
+    }));
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'vn',
         callback: toggleWaifu,
@@ -5451,11 +5627,11 @@ jQuery(async () => {
             }
 
             if (!args.varname) {
-                toastr.error('CSS variable name is required');
+                toastr.error(t`CSS variable name is required`);
                 return;
             }
             if (!args.varname.startsWith('--')) {
-                toastr.error('CSS variable names must start with "--"');
+                toastr.error(t`CSS variable names must start with "--"`);
                 return;
             }
 

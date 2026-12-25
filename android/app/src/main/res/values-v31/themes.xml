@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SillyBunny" parent="Base.Theme.SillyBunny">
+        <item name="android:windowSplashScreenBackground">@color/charcoal_canvas</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+    </style>
+</resources>

@@ -1,0 +1,62 @@
+{
+    "format": 1,
+    "file": "login-column-night.png",
+    "sha256": "200a5c3dfae401dd57ad7f3af6715483a4b5ccc23a19158d4b05e46ee84d0ec6",
+    "characters": [
+        "reisen",
+        "tewi"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-30",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-29"
+        }
+    ],
+    "references": "own-art",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "unchanged",
+        "compose-expression",
+        "frame-composite",
+        "compose-scene"
+    ],
+    "handEdits": false,
+    "record": "sha256:362be34637a2dd6b3f9f378926ba0ae81497b6109ba4ccdf7bb29084b504ab25",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

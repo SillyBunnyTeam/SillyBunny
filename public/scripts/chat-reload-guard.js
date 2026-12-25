@@ -15,17 +15,6 @@ export function shouldAbortReloadForActiveGeneration({ isSendPressed = false, ha
 }
 
 /**
- * Evaluates whether the cooperative abort deadline has been reached.
- * @param {object} [options]
- * @param {number} [options.elapsedMs=0]
- * @param {number} [options.timeoutMs=2500]
- * @returns {boolean}
- */
-export function isAbortTimeoutExceeded({ elapsedMs = 0, timeoutMs = 2500 } = {}) {
-    return elapsedMs >= timeoutMs;
-}
-
-/**
  * Determines whether chat navigation occurred during an asynchronous reload fetch.
  * @param {object} [options]
  * @param {string|null} options.initialChatId
@@ -135,6 +124,11 @@ export async function fetchGroupChatRaw({
     const data = await response.json();
     if (!Array.isArray(data)) {
         throw new Error(`Invalid group chat data for ${chatId}: expected array`);
+    }
+    // The server answers a missing group chat file with an empty list, so that a group opens it as a new chat. A reload keeps the
+    // chat that is open instead, and its next save writes the file again.
+    if (data.length === 0 && !allowCreate) {
+        throw new Error(`Group chat ${chatId} is missing`);
     }
 
     const payload = Array.from(data);

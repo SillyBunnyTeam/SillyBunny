@@ -1,0 +1,187 @@
+/* libadwaita swipe picker: borderless rows, flat hover, neutral selection like the shell tabs. */
+.swipe_picker_block {
+    position: relative;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    min-height: 52px;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+    border-bottom: 1px solid var(--sb-shell-border);
+    border-color: transparent;
+    border-bottom-color: var(--sb-shell-border);
+    border-radius: 0;
+    background: transparent;
+    transition: background-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast), transform var(--sb-transition-fast);
+}
+
+.swipe_picker_div {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 72%, transparent);
+    border-radius: var(--sb-radius-card);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+}
+
+/* Each row sits in a wrapper of its own, so `:last-child` is true for every row; a hairline starts each wrapper after the first. */
+.swipe_picker_div .select_chat_block_wrapper + .select_chat_block_wrapper {
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+/* Cancels upstream's sticky white hover on touch; hover-capable devices get the flat fill below. */
+.swipe_picker_block:hover {
+    background: transparent;
+}
+
+.swipe_picker_block[highlight]:hover {
+    background: var(--sb-flat-selected-bg);
+}
+
+@media (hover: hover) {
+    .swipe_picker_block:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+
+    .swipe_picker_block[highlight]:hover {
+        background: var(--sb-flat-selected-hover-bg);
+    }
+}
+
+.swipe_picker_block[highlight] {
+    background: var(--sb-flat-selected-bg);
+}
+
+.swipe_picker_block:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.swipe_picker_block .select_chat_block_mes {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font-size: var(--sb-type-caption);
+    line-height: var(--sb-line-body);
+    color: var(--sb-muted-fg);
+}
+
+.swipe_picker_popup .popup-content {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.swipe_picker_popup .swipe_picker_div {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* The Swipe ID entry matches the shell entries: tinted fill, no rest border, accent focus. */
+.swipe_picker_popup .popup-controls input {
+    border-color: transparent;
+    background-color: var(--sb-composer-input-bg);
+}
+
+.swipe_picker_popup .swipe_picker_footer {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    border-top: 1px solid var(--sb-shell-border);
+    background: var(--sb-layer-window);
+}
+
+.swipe_picker_footer .swipe_picker_id_row {
+    gap: 10px;
+    margin-inline-end: 0;
+}
+
+.swipe_picker_footer .popup-button-custom {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 60px;
+    max-width: none;
+    margin: 0;
+}
+
+@media (max-width: 450px), (max-height: 22.5rem) {
+    .swipe_picker_popup .swipe_picker_footer {
+        justify-content: center;
+        padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+.swipe_picker_popup .popup-controls input.text_pole:is(:focus, :focus-visible) {
+    border-color: var(--sb-composer-focus-border);
+    outline: none;
+    box-shadow: var(--sb-composer-focus-ring);
+}
+
+/* One menu button ends the row (Boxed Lists and Rows: at most two trailing controls). The four action controls stay in the row, hidden, because the menu clicks them. */
+.swipe_picker_block [data-sb-forwarded] {
+    display: none;
+}
+
+.swipe_picker_block .swipe_picker_select {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.swipe_picker_block .swipe_picker_menu {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 40px;
+    block-size: 40px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity var(--sb-transition-fast), background-color var(--sb-transition-fast);
+}
+
+.swipe_picker_block :is(.swipe_picker_select, .swipe_picker_menu):focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (pointer: coarse) {
+    .swipe_picker_block .swipe_picker_menu {
+        inline-size: 44px;
+        block-size: 44px;
+    }
+}
+
+@media (hover: hover) {
+    .swipe_picker_block .swipe_picker_menu:hover {
+        opacity: 1;
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.swipe_picker_block .swipe_picker_current {
+    margin-inline-start: 4px;
+    color: var(--sb-accent);
+    font-size: var(--sb-type-meta);
+    font-weight: 600;
+}
+

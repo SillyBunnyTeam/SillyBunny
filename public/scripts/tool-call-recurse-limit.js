@@ -1,6 +1,6 @@
 export const TOOL_CALL_RECURSE_LIMIT_DEFAULT = 5;
-export const TOOL_CALL_RECURSE_LIMIT_MIN = 1;
-export const TOOL_CALL_RECURSE_LIMIT_MAX = 50;
+const TOOL_CALL_RECURSE_LIMIT_MIN = 1;
+const TOOL_CALL_RECURSE_LIMIT_MAX = 50;
 
 /**
  * @param {unknown} value

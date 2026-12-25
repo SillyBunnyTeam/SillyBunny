@@ -17,8 +17,6 @@ public/instruct/
 public/context/
 public/scripts/extensions/third-party/*
 !public/scripts/extensions/third-party/.gitkeep
-!public/scripts/extensions/third-party/SillyTavern-MoonlitEchoesTheme/
-!public/scripts/extensions/third-party/SillyTavern-MoonlitEchoesTheme/**
 public/stats.json
 /uploads/
 *.jsonl
@@ -65,21 +63,38 @@ test-results/
 .playwright-cli/
 .playwright-mcp/
 .local-worklog/
+.openchamber/
 /output/
+/coverage/
 /graphify-out/
-# SillyBunny: conflict scratch output from scripts/sync-quick-image-gen.sh; keep it out of git status so it cannot block the in-app updater
-/.quick-image-gen-merge/
-
-# Local UI/performance screenshots
-screenshots/layout-clean-desktop-workspace-20260505.png
-screenshots/layout-clean-mobile-api-sheet-20260505.png
-screenshots/layout-desktop-workspace-20260505.png
-screenshots/layout-mobile-api-sheet-20260505.png
-screenshots/layout-mobile-workspace-20260505.png
-screenshots/sillybunny-ui-polish-desktop-ooc.png
-screenshots/sillybunny-ui-polish-desktop-workspace.png
-screenshots/sillybunny-ui-polish-mobile-workspace.png
 
 # Local Agent Skills
-.agents/
+# SillyBunny: the project's own skills and the kept SillyTavern skills are tracked; skills installed locally stay ignored.
+.agents/*
+!.agents/sillytavern-skills/
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/sb-*/
 skills-lock.json
+
+# SillyBunny: keep the Android app's downloaded runtime packages and generated native payloads out of source control.
+/android/runtime/out/
+/android/runtime/cache/
+
+# SillyBunny: keep the Android app's local SDK settings and generated Gradle/Kotlin outputs out of source control.
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/app/build/
+/android/build-logic/.gradle/
+/android/build-logic/.kotlin/
+/android/build-logic/build/
+/android/local.properties
+
+# SillyBunny: keep the Android app's staged Node, Bun, and npm runtime inputs out of source control.
+/android/runtime/node-out/
+/android/runtime/bun-out/
+/android/runtime/npm-out/
+
+# SillyBunny: keep the Python bytecode the Android runtime tools write out of source control.
+/android/runtime/__pycache__/

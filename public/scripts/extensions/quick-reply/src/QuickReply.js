@@ -1,5 +1,7 @@
 import { hljs, morphdom } from '../../../../lib.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup } from '../../../popup.js';
+import { confirmVerb } from '../../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
+import { t } from '../../../i18n.js'; // SillyBunny: translates the response verb.
 import { setSlashCommandAutoComplete } from '../../../slash-commands.js';
 import { SlashCommandAbortController } from '../../../slash-commands/SlashCommandAbortController.js';
 import { SlashCommandBreakPoint } from '../../../slash-commands/SlashCommandBreakPoint.js';
@@ -17,8 +19,32 @@ import { QuickReplyContextLink } from './QuickReplyContextLink.js';
 import { QuickReplySet } from './QuickReplySet.js';
 import { getUniqueQuickReplySetsByName } from './quick-reply-set-list.js';
 import { ContextMenu } from './ui/ctx/ContextMenu.js';
+// SillyBunny: adopt the editor controls without changing live-apply or debugger semantics.
+import { adaptQuickReplyEditor, bindContextMenuKeys, bindLeaveFieldKeys } from './sillybunny-editor.js';
+import { adoptQuickReplyRow } from '../../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the settings row of a quick reply is a shared entity row.
+
+// SillyBunny: cache qrEditor.html once per session instead of refetching with cache: 'no-store' on every open.
+let cachedQrEditorTemplateHtml = null;
+
+async function loadQrEditorTemplateHtml() {
+    if (typeof cachedQrEditorTemplateHtml === 'string') {
+        return cachedQrEditorTemplateHtml;
+    }
+    const response = await fetch('/scripts/extensions/quick-reply/html/qrEditor.html');
+    if (!response.ok) {
+        return null;
+    }
+    cachedQrEditorTemplateHtml = await response.text();
+    return cachedQrEditorTemplateHtml;
+}
 
 export class QuickReply {
+    /**
+     * SillyBunny: clear cached modal editor template HTML (used by tests).
+     */
+    static clearEditorTemplateCache() {
+        cachedQrEditorTemplateHtml = null;
+    }
     /**
      * @param {{ id?: number; contextList?: any; }} props
      */
@@ -117,11 +143,14 @@ export class QuickReply {
                     root.classList.add('qr--hasCtx');
                 }
                 root.title = this.title || this.message;
+                // SillyBunny: the Menu key and Shift+F10 open the same menu, on its first row.
+                const menuKeys = bindContextMenuKeys(root, { canOpen: () => this.hasContext, open: point => new ContextMenu(this).show(point) });
                 root.addEventListener('contextmenu', (evt) => {
                     log('contextmenu', this, this.hasContext);
                     if (this.hasContext) {
                         evt.preventDefault();
                         evt.stopPropagation();
+                        if (menuKeys.isEcho()) return; // SillyBunny: the key press opened the menu already.
                         const menu = new ContextMenu(this);
                         menu.show(evt);
                     }
@@ -363,6 +392,8 @@ export class QuickReply {
                                 const result = await Popup.show.confirm(
                                     'Remove Quick Reply',
                                     'Are you sure you want to remove this Quick Reply?',
+                                    // SillyBunny: names the response with a verb (confirmVerb).
+                                    confirmVerb(t`Remove`, { destructive: true }),
                                 );
                                 if (result != POPUP_RESULT.AFFIRMATIVE) {
                                     return;
@@ -374,6 +405,7 @@ export class QuickReply {
                     }
                     itemContent.append(actions);
                 }
+                adoptQuickReplyRow(item); // SillyBunny: the row is a shared entity row; the menu runs the buttons built above.
             }
         }
         return this.settingsDom;
@@ -382,16 +414,41 @@ export class QuickReply {
         this.settingsDom?.remove();
     }
 
+    /**
+     * SillyBunny: return the host popup element for state-class toggling (replaces CSS :has(#qr--modalEditor) selectors).
+     * @returns {HTMLElement|null}
+     */
+    getEditorPopupElement() {
+        return this.editorPopup?.dlg ?? this.editorPopup?.dom ?? null;
+    }
+
+    /**
+     * SillyBunny: keep popup classes synchronized with modal editor execution/minimized state.
+     */
+    syncEditorPopupStateClasses() {
+        const popupEl = this.getEditorPopupElement();
+        if (!popupEl) {
+            return;
+        }
+        popupEl.classList.add('sb-qr-modal-editor-popup');
+        popupEl.classList.toggle('sb-qr-modal-editor-executing', Boolean(this.isExecuting));
+        popupEl.classList.toggle('sb-qr-modal-editor-minimized', Boolean(this.editorDom?.classList.contains('qr--minimized')));
+    }
+
     async showEditor() {
-        const response = await fetch('/scripts/extensions/quick-reply/html/qrEditor.html', { cache: 'no-store' });
-        if (response.ok) {
-            this.template = document.createRange().createContextualFragment(await response.text()).querySelector('#qr--modalEditor');
+        // SillyBunny: reuse cached qrEditor.html text instead of refetching on every modal open.
+        const templateHtml = await loadQrEditorTemplateHtml();
+        if (templateHtml !== null) {
             /**@type {HTMLElement} */
             // @ts-ignore
-            const dom = this.template.cloneNode(true);
+            const dom = document.createRange().createContextualFragment(templateHtml).querySelector('#qr--modalEditor');
             this.editorDom = dom;
-            this.editorPopup = new Popup(dom, POPUP_TYPE.TEXT, undefined, { okButton: 'OK', wide: true, large: true, rows: 1 });
+            // SillyBunny: live edits use the Window header Close; nested pickers use its page stack.
+            const editor = adaptQuickReplyEditor(dom);
+            this.editorPopup = new Popup(dom, POPUP_TYPE.TEXT, undefined, { okButton: 'OK', wide: true, large: true, rows: 1, ...editor.options });
             const popupResult = this.editorPopup.show();
+            // SillyBunny: apply class marker on popup host so style.css avoids :has(#qr--modalEditor) rescans.
+            this.syncEditorPopupStateClasses();
 
             // basics
             /**@type {HTMLElement}*/
@@ -613,6 +670,8 @@ export class QuickReply {
             syntax.addEventListener('click', () => {
                 accountStorage.setItem('qr--syntax', JSON.stringify(syntax.checked));
                 updateSyntaxEnabled();
+                // SillyBunny: refresh syntax highlighting on toggle without a continuous rAF loop.
+                scheduleSyntaxUpdate();
             });
             // @ts-ignore
             if (navigator.keyboard) {
@@ -630,6 +689,11 @@ export class QuickReply {
             message.addEventListener('input', () => {
                 updateMessageDebounced(message.value);
                 updateScrollDebounced();
+                // SillyBunny: coalesce syntax re-highlight onto input events instead of a 60 Hz rAF loop.
+                scheduleSyntaxUpdate();
+            }, { passive: true });
+            message.addEventListener('change', () => {
+                scheduleSyntaxUpdate();
             }, { passive: true });
             const getLineStart = () => {
                 const start = message.selectionStart;
@@ -645,8 +709,10 @@ export class QuickReply {
                 }
                 return lineStart;
             };
+            // SillyBunny: Tab inserts a tab here, so the keyboard needs a way out of the field (Escape, then Tab; see bindLeaveFieldKeys).
+            const leaveKeys = bindLeaveFieldKeys(message, { isBusy: () => this.isExecuting, isCompletionOpen: () => Boolean(ac?.isActive) });
             message.addEventListener('keydown', async (evt) => {
-                if (this.isExecuting) return;
+                if (this.isExecuting || leaveKeys.claimed(evt)) return; // SillyBunny: the field's leave-by-keyboard keys are answered already.
                 if (evt.key == 'Tab' && !evt.shiftKey && !evt.ctrlKey && !evt.altKey) {
                     // increase indent
                     evt.preventDefault();
@@ -914,32 +980,28 @@ export class QuickReply {
                     updateScrollDebounced();
                 }
             };
-            let lastSyntaxUpdate = 0;
-            const fpsTime = 1000 / 30;
+            // SillyBunny: replace permanent 60 Hz rAF polling loop with event-driven coalesced syntax highlighting.
+            let syntaxFrameId = 0;
             let lastMessageValue = null;
             let wasSyntax = null;
-            const updateSyntaxLoop = () => {
-                const now = Date.now();
-                // fps limit
-                if (now - lastSyntaxUpdate < fpsTime) return requestAnimationFrame(updateSyntaxLoop);
-                // elements don't exist (yet?)
-                if (!messageSyntaxInner || !message)  return requestAnimationFrame(updateSyntaxLoop);
-                // elements no longer part of the document
-                if (!messageSyntaxInner.closest('body')) return;
-                // debugger is running
+            const runSyntaxUpdate = () => {
+                syntaxFrameId = 0;
+                if (!messageSyntaxInner || !message || !messageSyntaxInner.isConnected) return;
                 if (this.isExecuting) {
                     lastMessageValue = null;
-                    return requestAnimationFrame(updateSyntaxLoop);
+                    return;
                 }
-                // value hasn't changed
-                if (wasSyntax == syntax.checked && lastMessageValue == message.value) return requestAnimationFrame(updateSyntaxLoop);
+                if (wasSyntax == syntax.checked && lastMessageValue == message.value) return;
                 wasSyntax = syntax.checked;
-                lastSyntaxUpdate = now;
                 lastMessageValue = message.value;
                 updateSyntax();
-                requestAnimationFrame(updateSyntaxLoop);
             };
-            requestAnimationFrame(() => updateSyntaxLoop());
+            const scheduleSyntaxUpdate = () => {
+                if (syntaxFrameId) return;
+                syntaxFrameId = requestAnimationFrame(runSyntaxUpdate);
+            };
+            this._scheduleEditorSyntaxUpdate = scheduleSyntaxUpdate;
+            scheduleSyntaxUpdate();
             message.style.setProperty('text-shadow', 'none', 'important');
             updateWrap();
             updateTabSize();
@@ -986,6 +1048,8 @@ export class QuickReply {
                         this.updateContext();
                     });
 
+                    // SillyBunny: adopt dynamically added context controls after upstream binding.
+                    editor.adoptContextItem(itemDom);
                     linkList.append(itemDom);
                 }
             };
@@ -1125,12 +1189,6 @@ export class QuickReply {
             const inputMirror = dom.querySelector('#qr--modal-send_textarea');
             // @ts-ignore
             inputMirror.value = inputOg.value;
-            const inputOgMo = new MutationObserver(muts => {
-                if (muts.find(it => [...it.removedNodes].includes(inputMirror) || [...it.removedNodes].find(n => n.contains(inputMirror)))) {
-                    inputOg.removeEventListener('input', inputOgListener);
-                }
-            });
-            inputOgMo.observe(document.body, { childList: true });
             const inputOgListener = () => {
                 // @ts-ignore
                 inputMirror.value = inputOg.value;
@@ -1165,10 +1223,14 @@ export class QuickReply {
             const minimizeBtn = dom.querySelector('#qr--modal-minimize');
             minimizeBtn.addEventListener('click', () => {
                 this.editorDom.classList.add('qr--minimized');
+                // SillyBunny: mirror minimized state onto the popup host class.
+                this.syncEditorPopupStateClasses();
             });
             const maximizeBtn = dom.querySelector('#qr--modal-maximize');
             maximizeBtn.addEventListener('click', () => {
                 this.editorDom.classList.remove('qr--minimized');
+                // SillyBunny: mirror minimized state onto the popup host class.
+                this.syncEditorPopupStateClasses();
             });
             /**@type {boolean}*/
             let isResizing = false;
@@ -1197,9 +1259,41 @@ export class QuickReply {
                 window.addEventListener('pointermove', dragListener);
             });
 
-            await popupResult;
-
-            window.removeEventListener('resize', resizeListener);
+            // SillyBunny: always tear down observers, rAF callbacks, listeners, and popup state classes on modal close.
+            try {
+                await popupResult;
+            } finally {
+                if (syntaxFrameId) {
+                    cancelAnimationFrame(syntaxFrameId);
+                    syntaxFrameId = 0;
+                }
+                inputOg?.removeEventListener('input', inputOgListener);
+                window.removeEventListener('resize', resizeListener);
+                ac?.dispose();
+                if (this.editorDom === dom) {
+                    this.getEditorPopupElement()?.classList.remove(
+                        'sb-qr-modal-editor-popup',
+                        'sb-qr-modal-editor-executing',
+                        'sb-qr-modal-editor-minimized',
+                    );
+                    this.clone?.remove();
+                    this.clone = null;
+                    this.editorDom = null;
+                    this.editorPopup = null;
+                    this.editorMessage = null;
+                    this.editorMessageLabel = null;
+                    this.editorSyntax = null;
+                    this.editorDebugState = null;
+                    this.editorExecuteBtn = null;
+                    this.editorExecuteBtnPause = null;
+                    this.editorExecuteBtnStop = null;
+                    this.editorExecuteProgress = null;
+                    this.editorExecuteErrors = null;
+                    this.editorExecuteResult = null;
+                    // SillyBunny: a newer editor owns its own pending syntax update.
+                    this._scheduleEditorSyntaxUpdate = null;
+                }
+            }
         } else {
             warn('failed to fetch qrEditor template');
         }
@@ -1215,13 +1309,6 @@ export class QuickReply {
             }
             this.clone.style.position = 'fixed';
             this.clone.style.visibility = 'hidden';
-            const mo = new MutationObserver(muts => {
-                if (muts.find(it => [...it.removedNodes].includes(this.editorMessage) || [...it.removedNodes].find(n => n.contains(this.editorMessage)))) {
-                    this.clone?.remove();
-                    this.clone = null;
-                }
-            });
-            mo.observe(document.body, { childList: true });
         }
         document.body.append(this.clone);
         this.clone.style.width = `${inputRect.width}px`;
@@ -1257,6 +1344,8 @@ export class QuickReply {
         const oText = this.message;
         this.isExecuting = true;
         this.editorDom.classList.add('qr--isExecuting');
+        // SillyBunny: mirror executing state onto the popup host class.
+        this.syncEditorPopupStateClasses();
         const noSyntax = this.editorDom.querySelector('#qr--modal-messageHolder').classList.contains('qr--noSyntax');
         if (noSyntax) {
             this.editorDom.querySelector('#qr--modal-messageHolder').classList.remove('qr--noSyntax');
@@ -1732,16 +1821,18 @@ export class QuickReply {
             this.editorExecuteErrors.classList.add('qr--hasErrors');
             this.editorExecuteProgress.classList.add('qr--error');
             this.editorExecuteProgress.classList.remove('qr--paused');
+            // SillyBunny: build error nodes with textContent so command error text cannot inject HTML.
+            const messageDiv = document.createElement('div');
+            messageDiv.textContent = ex?.message ?? '';
             if (ex instanceof SlashCommandParserError) {
-                this.editorExecuteErrors.innerHTML = `
-                    <div>${ex.message}</div>
-                    <div>Line: ${ex.line} Column: ${ex.column}</div>
-                    <pre style="text-align:left;">${ex.hint}</pre>
-                `;
+                const locationDiv = document.createElement('div');
+                locationDiv.textContent = `Line: ${ex.line} Column: ${ex.column}`;
+                const hintPre = document.createElement('pre');
+                hintPre.style.textAlign = 'left';
+                hintPre.textContent = ex.hint ?? '';
+                this.editorExecuteErrors.replaceChildren(messageDiv, locationDiv, hintPre);
             } else {
-                this.editorExecuteErrors.innerHTML = `
-                    <div>${ex.message}</div>
-                `;
+                this.editorExecuteErrors.replaceChildren(messageDiv);
             }
         }
         if (noSyntax) {
@@ -1755,6 +1846,9 @@ export class QuickReply {
         this.editorExecuteBtn.classList.remove('qr--busy');
         this.editorDom.classList.remove('qr--isExecuting');
         this.isExecuting = false;
+        // SillyBunny: clear executing class on popup host and refresh event-driven syntax highlight.
+        this.syncEditorPopupStateClasses();
+        this._scheduleEditorSyntaxUpdate?.();
         this.editorPopup.onClosing = null;
     }
 

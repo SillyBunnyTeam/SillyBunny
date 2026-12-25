@@ -147,3 +147,28 @@ export function bindIOSFastTapSendButton(sendButton, sendAction, {
         sendButton.removeEventListener('click', onClick);
     };
 }
+
+/**
+ * Keeps the focus in `textarea` while a touch tap presses a Send control. A tap ends in a compatibility
+ * `mousedown`. Its default action moves the focus to the pressed control, or to the document when the control
+ * cannot take focus. The textarea then blurs and Android closes the on-screen keyboard.
+ * Cancelling that `mousedown` leaves the focus in place without a `focus()` call and keeps the `click`.
+ * A tap while the textarea has no focus is left alone, so it never opens the keyboard.
+ * @param {Event} event The `mousedown` event of the control
+ * @param {Element|null|undefined} textarea The composer textarea
+ * @param {object} [options] Options for tests and platform overrides
+ * @param {() => boolean} [options.isTouchDevice] Whether the touch device policy applies; a fine pointer keeps the default focus handling
+ * @param {Document} [options.documentRef] Document-like object
+ * @returns {boolean} Whether the event was cancelled
+ */
+export function keepTextareaFocusOnPress(event, textarea, {
+    isTouchDevice = () => false,
+    documentRef = globalThis.document,
+} = {}) {
+    if (!textarea || documentRef?.activeElement !== textarea || !isTouchDevice()) {
+        return false;
+    }
+
+    event.preventDefault();
+    return true;
+}

@@ -1,0 +1,67 @@
+# syntax=docker/dockerfile:1
+# Reproducible Linux x86_64 builder image for SillyBunny Android APKs.
+#
+# Pins JDK 21, Python 3 + pyelftools, patchelf, zstd, oras v1.3.5, Android SDK cmdline-tools,
+# platforms;android-37.0, build-tools;37.0.0, and ndk;30.0.16248370 (matching android/app/build.gradle.kts).
+#
+# Build the image once (use --platform=linux/amd64 on Apple Silicon / ARM64 hosts because Android
+# SDK cmdline-tools and NDK prebuilts are x86_64):
+#   docker build --platform=linux/amd64 -t sillybunny-android-builder -f android/docker/Dockerfile.build .
+#
+# Stage the prebuilt runtime and assemble an arm64-v8a debug APK without WSL or a local SDK:
+#   docker run --rm --platform=linux/amd64 \
+#     -v "$PWD:/workspace" \
+#     -v sillybunny-gradle-cache:/root/.gradle \
+#     sillybunny-android-builder \
+#     bash -lc 'android/runtime/fetch-prebuilt.sh --abi arm64-v8a && (cd android && ./gradlew --no-daemon :app:assembleDebug)'
+FROM ubuntu:24.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+ARG ORAS_VERSION=1.3.5
+ARG ORAS_SHA256=f48a73ea6d026a862c3919fc773da9a8c86fc259c2c737d5baed3b8b9614ad22
+ARG CMDLINE_TOOLS_REV=15859902
+ARG CMDLINE_TOOLS_SHA256=4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
+ARG ANDROID_PLATFORM=platforms;android-37.0
+ARG ANDROID_BUILD_TOOLS=build-tools;37.0.0
+ARG ANDROID_NDK=ndk;30.0.16248370
+
+ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
+    ANDROID_HOME=/opt/android-sdk \
+    ANDROID_SDK_ROOT=/opt/android-sdk \
+    GRADLE_USER_HOME=/root/.gradle \
+    PATH="/usr/lib/jvm/java-21-openjdk-amd64/bin:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/usr/local/bin:${PATH}"
+
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        ca-certificates \
+        curl \
+        git \
+        gpgv \
+        openjdk-21-jdk-headless \
+        patch \
+        patchelf \
+        python3 \
+        python3-pyelftools \
+        unzip \
+        xz-utils \
+        zstd \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install SHA-256-verified oras CLI for digest-pinned GHCR runtime pulls.
+RUN curl -fsSL "https://github.com/oras-project/oras/releases/download/v${ORAS_VERSION}/oras_${ORAS_VERSION}_linux_amd64.tar.gz" -o /tmp/oras.tar.gz \
+    && printf '%s  /tmp/oras.tar.gz\n' "${ORAS_SHA256}" | sha256sum -c - \
+    && tar -xzf /tmp/oras.tar.gz -C /usr/local/bin oras \
+    && chmod 0755 /usr/local/bin/oras \
+    && rm -f /tmp/oras.tar.gz
+
+# Install SHA-256-verified Android SDK command-line tools and pinned SDK/NDK components.
+RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" \
+    && curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_REV}_latest.zip" -o /tmp/cmdline-tools.zip \
+    && printf '%s  /tmp/cmdline-tools.zip\n' "${CMDLINE_TOOLS_SHA256}" | sha256sum -c - \
+    && unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-unpack \
+    && mv /tmp/cmdline-unpack/cmdline-tools "${ANDROID_HOME}/cmdline-tools/latest" \
+    && rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-unpack \
+    && (yes || true) | sdkmanager --licenses >/dev/null \
+    && sdkmanager --install "${ANDROID_PLATFORM}" "${ANDROID_BUILD_TOOLS}" "${ANDROID_NDK}"
+
+WORKDIR /workspace

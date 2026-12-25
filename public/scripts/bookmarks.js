@@ -28,6 +28,7 @@ import {
 import { loader } from './action-loader.js';
 import { getLastMessageId } from './macros.js';
 import { Popup } from './popup.js';
+import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { SlashCommand } from './slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from './slash-commands/SlashCommandArgument.js';
 import { commonEnumProviders } from './slash-commands/SlashCommandCommonEnumsProvider.js';
@@ -36,6 +37,8 @@ import { createTagMapFromList } from './tags.js';
 import { renderTemplateAsync } from './templates.js';
 import { compressRequest } from './request-compression.js';
 import { t } from './i18n.js';
+// SillyBunny: a temporary chat has no file to branch or checkpoint from.
+import { assertChatFileWritable } from './sillybunny-temporary-chat-state.js';
 
 import {
     getUniqueName,
@@ -81,6 +84,17 @@ async function getExistingChatNames() {
     }
 
     return [];
+}
+
+/**
+ * Checks whether the checkpoint chat linked to a message still exists.
+ * If the list of chats can't be retrieved, the checkpoint is assumed to exist.
+ * @param {string} checkpointName - Name of the checkpoint chat.
+ * @returns {Promise<boolean>} - Whether the checkpoint chat exists.
+ */
+async function checkpointChatExists(checkpointName) {
+    const existingChats = await getExistingChatNames();
+    return existingChats.length === 0 || existingChats.includes(checkpointName);
 }
 
 async function getBookmarkName({ isReplace = false, forceName = null } = {}) {
@@ -155,7 +169,7 @@ export function showBookmarksButtons() {
 
 async function saveBookmarkMenu() {
     if (!chat.length) {
-        toastr.warning('The chat is empty.', 'Checkpoint creation failed');
+        toastr.warning(t`The chat is empty.`, 'Checkpoint creation failed');
         return;
     }
 
@@ -190,12 +204,12 @@ function getBranchChatSnapshot(mesId, { swipeId = null } = {}) {
 // Export is used by Timelines extension. Do not remove.
 export async function createBranch(mesId, { swipeId = null } = {}) {
     if (!chat.length) {
-        toastr.warning('The chat is empty.', 'Branch creation failed');
+        toastr.warning(t`The chat is empty.`, 'Branch creation failed');
         return;
     }
 
     if (mesId < 0 || mesId >= chat.length) {
-        toastr.warning('Invalid message ID.', 'Branch creation failed');
+        toastr.warning(t`Invalid message ID.`, 'Branch creation failed');
         return;
     }
 
@@ -206,7 +220,7 @@ export async function createBranch(mesId, { swipeId = null } = {}) {
     const selectedSwipeId = swipeId === null ? null : Number(swipeId);
 
     if (selectedSwipeId !== null && (!Number.isInteger(selectedSwipeId) || selectedSwipeId < 0 || selectedSwipeId >= (lastMes?.swipes?.length ?? 0))) {
-        toastr.warning('Invalid swipe ID.', 'Branch creation failed');
+        toastr.warning(t`Invalid swipe ID.`, 'Branch creation failed');
         return;
     }
 
@@ -221,13 +235,13 @@ export async function createBranch(mesId, { swipeId = null } = {}) {
     const name = getUniqueName(mainChatName, (x) => existingChats.includes(x), { nameBuilder: buildBranchName, startIndex: 1 });
     if (!name) {
         console.error('Could not generate a unique branch name.');
-        toastr.error('Could not generate a unique branch name.', 'Branch creation failed');
+        toastr.error(t`Could not generate a unique branch name.`, 'Branch creation failed');
         return;
     }
 
     const branchChatSnapshot = getBranchChatSnapshot(mesId, { swipeId: selectedSwipeId });
     if (!branchChatSnapshot) {
-        toastr.warning('Could not prepare the selected swipe for branching.', 'Branch creation failed');
+        toastr.warning(t`Could not prepare the selected swipe for branching.`, 'Branch creation failed');
         return;
     }
 
@@ -241,6 +255,11 @@ export async function createBranch(mesId, { swipeId = null } = {}) {
         }
     } catch {
         return null;
+    }
+
+    // SillyBunny: invalidate the shared chat-list cache when a branch file is written without switching chats.
+    if (typeof globalThis.window?.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+        globalThis.window.dispatchEvent(new globalThis.CustomEvent('sb:chat-list-mutated', { detail: { reason: 'branch', name } }));
     }
 
     // append to branches list if it exists
@@ -265,15 +284,15 @@ export async function createBranch(mesId, { swipeId = null } = {}) {
  */
 export async function createNewBookmark(mesId, { forceName = null } = {}) {
     if (this_chid === undefined && !selected_group) {
-        toastr.info('No character selected.', 'Create Checkpoint');
+        toastr.info(t`No character selected.`, 'Create Checkpoint');
         return null;
     }
     if (!chat.length) {
-        toastr.warning('The chat is empty.', 'Create Checkpoint');
+        toastr.warning(t`The chat is empty.`, 'Create Checkpoint');
         return null;
     }
     if (!chat[mesId]) {
-        toastr.warning('Invalid message ID.', 'Create Checkpoint');
+        toastr.warning(t`Invalid message ID.`, 'Create Checkpoint');
         return null;
     }
 
@@ -300,6 +319,11 @@ export async function createNewBookmark(mesId, { forceName = null } = {}) {
         return null;
     }
 
+    // SillyBunny: invalidate the shared chat-list cache when a checkpoint file is written without switching chats.
+    if (typeof globalThis.window?.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+        globalThis.window.dispatchEvent(new globalThis.CustomEvent('sb:chat-list-mutated', { detail: { reason: 'checkpoint', name } }));
+    }
+
     await saveItemizedPrompts(name);
     lastMes.extra.bookmark_link = name;
 
@@ -307,7 +331,7 @@ export async function createNewBookmark(mesId, { forceName = null } = {}) {
     updateBookmarkDisplay(mes, name);
 
     await saveChatConditional();
-    toastr.success('Click the flag icon next to the message to open the checkpoint chat.', 'Create Checkpoint', { timeOut: 10000 });
+    toastr.success(t`Click the flag icon next to the message to open the checkpoint chat.`, 'Create Checkpoint', { timeOut: 10000 });
     return name;
 }
 
@@ -350,7 +374,8 @@ export async function convertSoloToGroupChat() {
         return;
     }
 
-    const confirm = await Popup.show.confirm(t`Convert to group chat`, t`Are you sure you want to convert this chat to a group chat?` + '<br />' + t`This cannot be reverted.`);
+    // SillyBunny: names the response with a verb (confirmVerb).
+    const confirm = await Popup.show.confirm(t`Convert to Group Chat`, t`Are you sure you want to convert this chat to a group chat?` + '<br />' + t`This cannot be reverted.`, confirmVerb(t`Convert to Group`));
     if (!confirm) {
         return;
     }
@@ -442,7 +467,7 @@ export async function convertSoloToGroupChat() {
 
     if (!createChatResponse.ok) {
         console.error('Group chat creation unsuccessful');
-        toastr.error('Group chat creation unsuccessful');
+        toastr.error(t`Group chat creation unsuccessful`);
         return;
     }
 
@@ -461,7 +486,7 @@ export async function convertSoloToGroupChat() {
  */
 export async function branchChat(mesId, { swipeId = null } = {}) {
     if (this_chid === undefined && !selected_group) {
-        toastr.info('No character selected.', 'Create Branch');
+        toastr.info(t`No character selected.`, 'Create Branch');
         return null;
     }
 
@@ -491,7 +516,7 @@ function registerBookmarksSlashCommands() {
      */
     function validateMessageId(mesId, context) {
         if (isNaN(mesId)) {
-            toastr.warning('Invalid message ID was provided', context);
+            toastr.warning(t`Invalid message ID was provided`, context);
             return false;
         }
         if (!chat[mesId]) {
@@ -505,6 +530,8 @@ function registerBookmarksSlashCommands() {
         name: 'branch-create',
         returns: 'Name of the new branch',
         callback: async (args, text) => {
+            // SillyBunny: say why instead of returning an empty name.
+            assertChatFileWritable();
             const mesId = Number(args.mesId ?? text ?? getLastMessageId());
             if (!validateMessageId(mesId, 'Create Branch')) return '';
 
@@ -534,11 +561,13 @@ function registerBookmarksSlashCommands() {
         name: 'checkpoint-create',
         returns: 'Name of the new checkpoint',
         callback: async (args, text) => {
+            // SillyBunny: say why instead of returning an empty name.
+            assertChatFileWritable();
             const mesId = Number(args.mesId ?? getLastMessageId());
             if (!validateMessageId(mesId, 'Create Checkpoint')) return '';
 
             if (typeof text !== 'string') {
-                toastr.warning('Checkpoint name must be a string or empty', 'Create Checkpoint');
+                toastr.warning(t`Checkpoint name must be a string or empty`, 'Create Checkpoint');
                 return '';
             }
 
@@ -592,7 +621,12 @@ function registerBookmarksSlashCommands() {
 
             const checkPointName = chat[mesId].extra?.bookmark_link;
             if (!checkPointName) {
-                toastr.warning('No checkpoint is linked to the selected message', 'Open Checkpoint');
+                toastr.warning(t`No checkpoint is linked to the selected message`, 'Open Checkpoint');
+                return '';
+            }
+
+            if (!await checkpointChatExists(checkPointName)) {
+                toastr.warning(t`The checkpoint chat linked to the selected message no longer exists.`, t`Open Checkpoint`);
                 return '';
             }
 
@@ -709,6 +743,11 @@ export function initBookmarks() {
             : $(this).attr('file_name');
 
         if (!fileName) {
+            return;
+        }
+
+        if ($(this).hasClass('mes_bookmark') && !await checkpointChatExists(fileName)) {
+            toastr.warning(t`The checkpoint chat no longer exists. Shift+click the flag to create a new checkpoint.`, t`Open Checkpoint`);
             return;
         }
 

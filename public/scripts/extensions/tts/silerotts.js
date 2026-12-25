@@ -1,7 +1,12 @@
 import { doExtrasFetch, getApiUrl, modules } from '../../extensions.js';
+// SillyBunny: listen for EXTRAS_CONNECTED instead of polling modules on an unbounded interval.
+import { eventSource, event_types } from '../../events.js';
 import { saveTtsProviderSettings } from './index.js';
 
 export { SileroTtsProvider };
+
+// SillyBunny: track the active EXTRAS_CONNECTED listener at module scope so replacement instances never stack handlers.
+let activeExtrasConnectedHandler = null;
 
 class SileroTtsProvider {
     //########//
@@ -12,6 +17,8 @@ class SileroTtsProvider {
     ready = false;
     voices = [];
     separator = ' ';
+    // SillyBunny: retain the EXTRAS_CONNECTED listener so dispose() and reloads detach it.
+    extrasConnectedHandler = null;
 
     defaultSettings = {
         provider_endpoint: 'http://localhost:8001/tts',
@@ -35,6 +42,17 @@ class SileroTtsProvider {
         this.refreshSession();
     }
 
+    // SillyBunny: detach the EXTRAS_CONNECTED listener when the TTS manager replaces this provider.
+    dispose() {
+        if (this.extrasConnectedHandler) {
+            eventSource.removeListener(event_types.EXTRAS_CONNECTED, this.extrasConnectedHandler);
+            if (activeExtrasConnectedHandler === this.extrasConnectedHandler) {
+                activeExtrasConnectedHandler = null;
+            }
+            this.extrasConnectedHandler = null;
+        }
+    }
+
     async loadSettings(settings) {
         // Pupulate Provider UI given input settings
         if (Object.keys(settings).length == 0) {
@@ -52,22 +70,43 @@ class SileroTtsProvider {
             }
         }
 
-        const apiCheckInterval = setInterval(() => {
-            // Use Extras API if TTS support is enabled
-            if (modules.includes('tts') || modules.includes('silero-tts')) {
-                const baseUrl = new URL(getApiUrl());
-                baseUrl.pathname = '/api/tts';
-                this.settings.provider_endpoint = baseUrl.toString();
-                $('#silero_tts_endpoint').val(this.settings.provider_endpoint);
-                clearInterval(apiCheckInterval);
+        // SillyBunny: apply the Extras endpoint on load or when EXTRAS_CONNECTED fires so idle sessions without Extras run no polling timer.
+        const applyExtrasEndpoint = (connectedModules = modules) => {
+            const activeModules = Array.isArray(connectedModules) ? connectedModules : modules;
+            if (!Array.isArray(activeModules) || (!activeModules.includes('tts') && !activeModules.includes('silero-tts'))) {
+                return false;
             }
-        }, 2000);
+            const baseUrl = new URL(getApiUrl());
+            baseUrl.pathname = '/api/tts';
+            this.settings.provider_endpoint = baseUrl.toString();
+            $('#silero_tts_endpoint').val(this.settings.provider_endpoint);
+            return true;
+        };
+
+        const appliedExtras = applyExtrasEndpoint();
 
         $('#silero_tts_endpoint').val(this.settings.provider_endpoint);
         $('#silero_tts_endpoint').on('input', () => { this.onSettingsChange(); });
         this.refreshSession();
 
         await this.checkReady();
+
+        // SillyBunny: subscribe only after checkReady() succeeds so failed loads never leak a listener or clobber an active provider.
+        this.dispose();
+        if (activeExtrasConnectedHandler) {
+            eventSource.removeListener(event_types.EXTRAS_CONNECTED, activeExtrasConnectedHandler);
+            activeExtrasConnectedHandler = null;
+        }
+        if (!appliedExtras && !applyExtrasEndpoint()) {
+            const onExtrasConnected = (connectedModules) => {
+                if (applyExtrasEndpoint(connectedModules)) {
+                    this.dispose();
+                }
+            };
+            this.extrasConnectedHandler = onExtrasConnected;
+            activeExtrasConnectedHandler = onExtrasConnected;
+            eventSource.on(event_types.EXTRAS_CONNECTED, onExtrasConnected);
+        }
 
         console.debug('SileroTTS: Settings loaded');
     }

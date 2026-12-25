@@ -273,6 +273,10 @@ async function getNetstatConnections(platform) {
     return parseNetstatOutput(stdout);
 }
 
+export function usesNetstatPolling(platform = os.platform()) {
+    return platform === 'win32' || platform === 'darwin';
+}
+
 async function getConnectionTable(platform = os.platform()) {
     switch (platform) {
         case 'linux':
@@ -320,25 +324,6 @@ async function getCachedConnectionTable(platform = os.platform()) {
         }
         throw error;
     }
-}
-
-/**
- * Checks the OS connection table for the given socket.
- * Falls back to connected when the platform check is unavailable.
- * @param {import('node:net').Socket} socket Socket to check
- * @returns {Promise<boolean>} True if the socket appears connected or cannot be checked
- */
-export async function isSocketConnected(socket) {
-    if (!socket || socket.destroyed) {
-        return false;
-    }
-
-    const address = getSocketAddress(socket);
-    if (!address) {
-        return true;
-    }
-
-    return isSocketAddressConnected(address);
 }
 
 /**

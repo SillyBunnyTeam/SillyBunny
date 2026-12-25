@@ -1,0 +1,18 @@
+blank_issues_enabled: false
+contact_links:
+  # SillyBunny: the links lead to SillyBunny's own Discussions, support guide, advisories and Discord, and send a problem that SillyTavern also has to SillyTavern.
+  - name: Ask a Question
+    url: https://github.com/SillyBunnyTeam/SillyBunny/discussions/new?category=q-a
+    about: Ask how to use SillyBunny in our Discussions.
+  - name: Support Guide
+    url: https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/SUPPORT.md
+    about: Find out how to get help.
+  - name: Security Vulnerability
+    url: https://github.com/SillyBunnyTeam/SillyBunny/security/advisories/new
+    about: Report a security problem in private, not in a public issue.
+  - name: SillyTavern Issues
+    url: https://github.com/SillyTavern/SillyTavern/issues
+    about: Report a problem that also happens in SillyTavern to the upstream project.
+  - name: Discord
+    url: https://discord.gg/dXr2KtFrpC
+    about: Talk to us and to other SillyBunny users.

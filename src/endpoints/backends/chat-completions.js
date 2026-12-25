@@ -4,6 +4,7 @@ import process from 'node:process';
 import { validateHeaderValue } from 'node:http';
 import https from 'node:https';
 import { text } from 'node:stream/consumers';
+import { StringDecoder } from 'node:string_decoder'; // SillyBunny: decode streaming SSE bytes safely across split multi-byte UTF-8 chunks.
 import nodeUtil from 'node:util';
 import express from 'express';
 import fetch from 'node-fetch';
@@ -12,12 +13,15 @@ import { getLocalPromptCacheValue, isLikelyLocalServerUrl } from '../../../publi
 import { getLinkApiBaseUrl, getLinkApiRequestFormat } from '../../../public/scripts/linkapi-utils.js';
 import { applyGrokModelParameterConstraints, applyKimiK3ModelParameterConstraints, isKimiK3Model, zaiSupportsReasoningEffort } from '../../../public/scripts/openai-model-capabilities.js';
 import { applyGenerationRequestControls, requestUsesReasoning } from '../../../public/scripts/generation-request-controls.js';
+import { CustomAuthError, redactCustomKey, resolveCustomAuth } from '../../custom-auth.js';
+import { applyAdditionalBodyParameters, getAdditionalHeaders, getAdditionalParameters } from '../../additional-parameters.js';
 
 import {
     AIMLAPI_HEADERS,
     AZURE_OPENAI_KEYS,
     CHAT_COMPLETION_SOURCES,
     GEMINI_SAFETY,
+    // SillyBunny: no reasoning effort maps, because toWireReasoningEffort() in src/reasoning-effort.js spells every effort.
     OPENAI_REASONING_EFFORT_MODELS,
     OPENAI_VERBOSITY_MODELS,
     OPENROUTER_HEADERS,
@@ -29,17 +33,20 @@ import {
 } from '../../constants.js';
 import {
     forwardFetchResponse,
+    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+    getRelayedStatus,
     abortOnRequestClose,
     getConfigValue,
     pollStreamingRequestConnection,
     tryParse,
     uuidv4,
     mergeObjectWithYaml,
-    excludeKeysByYaml,
     color,
     trimTrailingSlash,
     flattenSchema,
     summarizeLlmPayloadForLog,
+    isValidHostLabel,
+    excludeKeysByYaml,
 } from '../../util.js';
 import { isRequestCancellationError } from '../../request-cancellation.js';
 import { getResumableGeneration } from '../../resumable-generations.js';
@@ -51,8 +58,6 @@ import {
     convertMistralMessages,
     convertAI21Messages,
     convertXAIMessages,
-    cachingAtDepthForOpenRouterClaude,
-    cachingAtDepthForClaude,
     getPromptNames,
     calculateClaudeBudgetTokens,
     calculateGoogleBudgetTokens,
@@ -62,13 +67,34 @@ import {
     seedKimiK3PartialReasoning,
     embedOpenRouterMedia,
     addReasoningContentToToolCalls,
-    cachingSystemPromptForOpenRouter,
     addOpenRouterSignatures,
 } from '../../prompt-converters.js';
-import { applyReasoningEffortNormalization, toWireReasoningEffort } from '../../reasoning-effort.js';
+// SillyBunny: hardened prompt cache marker placement, sticky session keys, and OpenRouter cache capability caching live in their own module.
+import {
+    applyClaudeRequestCaching,
+    applyElectronHubRequestCaching,
+    applyNanoGptRequestCaching,
+    applyOpenAiSessionCacheKey,
+    applyOpenRouterRequestCaching,
+    applySessionRoutingKey,
+    isOpenRouterGeminiModel,
+} from '../../prompt-caching.js';
+import { applyReasoningEffortNormalization, toOptionalWireReasoningEffort, toWireReasoningEffort } from '../../reasoning-effort.js';
 import { isBunRuntime } from '../../runtime.js';
+import {
+    capFirstGenerateContentBody,
+    collectGenerateContentHops,
+    collectInteractionHops,
+    continueGenerateContentStream,
+    continueInteractionStream,
+    getGenerateContentText,
+    getVertexApiVersion,
+    mergeGenerateContentHops,
+    mergeInteractionHops,
+} from '../../gemini-long-decode.js';
 
 import { readSecret, SECRET_KEYS } from '../secrets.js';
+import { NANOGPT_HOST } from '../../nanogpt-host.js';
 import {
     getTokenizerModel,
     getSentencepiceTokenizer,
@@ -78,9 +104,16 @@ import {
     webTokenizers,
     getWebTokenizer,
 } from '../tokenizers.js';
-import { getVertexAIAuth, getProjectIdFromServiceAccount, getGoogleApiBaseUrl } from '../google.js';
+import { getVertexAIAuth, getProjectIdFromServiceAccount, getGoogleApiBaseUrl, invalidateVertexAIAuthCache } from '../google.js';
 import { getCookieSecret } from '../../users.js';
 import { fetchGoogleModels, GoogleModelsHttpError } from './google-models.js';
+// SillyBunny: the KoboldCpp Chat Completion request code lives in its own module to keep this file close to upstream.
+import { finalizeKoboldCppChatBody, getKoboldCppChatConnection, getKoboldCppChatRequest } from './koboldcpp-chat.js';
+// SillyBunny: the browser shows the provider's own message instead of only the HTTP reason.
+import { extractProviderMessage } from '../../../public/scripts/sillybunny-provider-message.js';
+// SillyBunny: validate Vertex, Azure, and Workers AI URL segments before sending provider credentials.
+import { encodeSafePathSegment, isSafeVertexRegion } from '../../provider-url-validation.js';
+import { addClientNameHeaders } from '../../additional-headers.js';
 
 const API_OPENAI = 'https://api.openai.com/v1';
 const API_CLAUDE = 'https://api.anthropic.com/v1';
@@ -94,7 +127,7 @@ const API_VERTEX_AI = 'https://us-central1-aiplatform.googleapis.com';
 const API_AI21 = 'https://api.ai21.com/studio/v1';
 const API_CHUTES = 'https://llm.chutes.ai/v1';
 const API_ELECTRONHUB = 'https://api.electronhub.ai/v1';
-const API_NANOGPT = 'https://nano-gpt.com/api/v1';
+const API_NANOGPT = `${NANOGPT_HOST}/api/v1`;
 const API_DEEPSEEK = 'https://api.deepseek.com/beta';
 const API_XAI = 'https://api.x.ai/v1';
 const API_AIMLAPI = 'https://api.aimlapi.com/v1';
@@ -113,17 +146,6 @@ const API_WORKERS_AI = 'https://api.cloudflare.com/client/v4/accounts';
 const API_OPENROUTER = 'https://openrouter.ai/api/v1';
 
 /**
- * Module-scoped Claude caching configuration values.
- */
-const cacheTTL = getConfigValue('claude.extendedTTL', false, 'boolean') ? '1h' : '5m';
-const enableSystemPromptCache = getConfigValue('claude.enableSystemPromptCache', false, 'boolean');
-const cachingAtDepth = (() => {
-    const value = getConfigValue('claude.cachingAtDepth', -1, 'number');
-    return Number.isInteger(value) && value >= 0 ? value : -1;
-})();
-const enableAdaptiveThinking = getConfigValue('claude.enableAdaptiveThinking', true, 'boolean');
-
-/**
  * Lazily-cached HMAC key (instance cookie secret) for session-affinity hashing.
  * @type {string|undefined}
  */
@@ -133,57 +155,6 @@ function getAffinityKey() {
         affinityKey = getCookieSecret(globalThis.DATA_ROOT);
     }
     return affinityKey;
-}
-
-/**
- * Cache for cacheable (writing) OpenRouter model IDs.
- * @type {string[]}
- */
-const openRouterCacheableModels = [];
-
-/**
- * Checks if an OpenRouter model supports prompt cache writing.
- * Uses a cache to avoid repeated API calls.
- * @param {string} modelId - The OpenRouter model ID
- * @returns {Promise<boolean>} `true` if the model supports writing cache
- */
-async function isOpenRouterModelCacheable(modelId) {
-    if (openRouterCacheableModels.includes(modelId)) {
-        return true;
-    }
-
-    try {
-        const response = await fetch(`${API_OPENROUTER}/models`, {
-            method: 'GET',
-            headers: { 'Accept': 'application/json' },
-            signal: AbortSignal.timeout(5000),
-        });
-
-        if (!response.ok) {
-            console.warn(`OpenRouter models API returned ${response.status}: ${response.statusText}`);
-            return false;
-        }
-
-        /** @type {any} */
-        const data = await response.json();
-
-        if (!Array.isArray(data?.data)) {
-            console.warn('OpenRouter API response format unexpected');
-            return false;
-        }
-
-        const model = data.data.find(m => m.id === modelId);
-        const supportsCache = model?.pricing?.input_cache_write != null;
-
-        if (supportsCache) {
-            openRouterCacheableModels.push(modelId);
-        }
-
-        return supportsCache;
-    } catch (error) {
-        console.warn(`Failed to check OpenRouter cache support for ${modelId}:`, error.message);
-        return false;
-    }
 }
 
 /**
@@ -232,11 +203,7 @@ function hasCustomReasoningParamConfig(requestBody) {
 }
 
 function resolveCustomOpenAiReasoningEffort(requestBody) {
-    if (!requestBody.reasoning_effort) {
-        return undefined;
-    }
-
-    return toWireReasoningEffort(requestBody.reasoning_effort);
+    return toOptionalWireReasoningEffort(requestBody.reasoning_effort);
 }
 
 function shouldEnableCustomReasoning(requestBody) {
@@ -384,17 +351,20 @@ async function sendClaudeRequest(request, response) {
         const convertedPrompt = convertClaudeMessages(request.body.messages, request.body.assistant_prefill, useSystemPrompt, useTools, getPromptNames(request));
         // SillyBunny: claude-fable-5 support (substring match also catches router ids like 'anthropic/claude-fable-5')
         const isFableModel = /claude-fable/.test(request.body.model);
-        const isFable51Model = /claude-fable-5-1/.test(request.body.model);
-        // SillyBunny: Claude Sonnet 5 and Opus 5 require adaptive thinking and reject sampling params and assistant prefill.
-        const isSonnetOrOpus5 = /claude-(?:sonnet|opus)-5/.test(request.body.model);
+        const useNativeJsonOutput = /claude-(fable-5-[12]|opus-5-5|sonnet-5-5|haiku-5-5)/.test(request.body.model);
+        const isClaude5Model = /claude-(opus-5|sonnet-5|haiku-5)/.test(request.body.model);
+        // SillyBunny: the 5.5 models of Opus and Sonnet take their own thinking type when no effort is picked (see the null-budget branch below).
         const isOpus55Model = /claude-opus-5-5(?:[-/:]|$)/.test(request.body.model);
-        const useThinking = /^claude-(3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|opus-4-7|sonnet-4-6)/.test(request.body.model) || isFableModel || isSonnetOrOpus5;
-        const useWebSearch = (/^claude-(3-5|3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|opus-4-7|sonnet-4-6)/.test(request.body.model) || isFableModel || isSonnetOrOpus5) && Boolean(request.body.enable_web_search);
+        const isSonnet55Model = /claude-sonnet-5-5(?:[-/:]|$)/.test(request.body.model);
+        const useThinking = /^claude-(3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|sonnet-4-6|opus-4-7)/.test(request.body.model) || isFableModel || isClaude5Model;
+        const useWebSearch = (/^claude-(3-5|3-7|opus-4|sonnet-4|haiku-4-5|opus-4-5|opus-4-6|sonnet-4-6|opus-4-7)/.test(request.body.model) || isFableModel || isClaude5Model) && Boolean(request.body.enable_web_search);
         const isLimitedSampling = /^claude-(opus-4-1|sonnet-4-5|haiku-4-5|opus-4-5|opus-4-6|opus-4-7|opus-4-8|sonnet-4-6)/.test(request.body.model);
-        const useVerbosity = /^claude-(opus-4-5|opus-4-6|opus-4-7|opus-4-8|sonnet-4-6)/.test(request.body.model) || isFableModel || isSonnetOrOpus5;
-        const noPrefillModel = /^claude-(opus-4-6|opus-4-7|opus-4-8|sonnet-4-6)/.test(request.body.model) || isFableModel || isSonnetOrOpus5;
-        const isAdaptiveModel = /^claude-(opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isSonnetOrOpus5 || (enableAdaptiveThinking && /^claude-(opus-4-6|sonnet-4-6)/.test(request.body.model));
-        const noSamplingModel = /^claude-(opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isSonnetOrOpus5;
+        const useVerbosity = /^claude-(opus-4-5|opus-4-6|sonnet-4-6|opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model;
+        const noPrefillModel = /^claude-(opus-4-6|sonnet-4-6|opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model;
+        // SillyBunny: read per request so a saved config applies without a restart.
+        const enableAdaptiveThinking = getConfigValue('claude.enableAdaptiveThinking', true, 'boolean');
+        const isAdaptiveModel = /^claude-(opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model || (enableAdaptiveThinking && /^claude-(opus-4-6|sonnet-4-6)/.test(request.body.model));
+        const noSamplingModel = /^claude-(opus-4-7|opus-4-8)/.test(request.body.model) || isFableModel || isClaude5Model;
         let fixThinkingPrefill = false;
         // Add custom stop sequences
         const stopSequences = [];
@@ -414,30 +384,25 @@ async function sendClaudeRequest(request, response) {
             stream: request.body.stream,
         };
         if (useSystemPrompt) {
-            if (enableSystemPromptCache && Array.isArray(convertedPrompt.systemPrompt) && convertedPrompt.systemPrompt.length) {
-                convertedPrompt.systemPrompt[convertedPrompt.systemPrompt.length - 1].cache_control = { type: 'ephemeral', ttl: cacheTTL };
-            }
-
             requestBody.system = convertedPrompt.systemPrompt;
         } else {
             delete requestBody.system;
         }
+        let claudeFunctionTools;
         if (useTools) {
             betaHeaders.push('tools-2024-05-16');
             requestBody.tool_choice = { type: request.body.tool_choice };
-            requestBody.tools = request.body.tools
+            claudeFunctionTools = request.body.tools
                 .filter(tool => tool.type === 'function')
                 .map(tool => tool.function)
                 .map(fn => ({ name: fn.name, description: fn.description, input_schema: flattenSchema(fn.parameters, request.body.chat_completion_source) }));
-
-            if (enableSystemPromptCache && requestBody.tools.length) {
-                requestBody.tools[requestBody.tools.length - 1].cache_control = { type: 'ephemeral', ttl: cacheTTL };
-            }
+            requestBody.tools = claudeFunctionTools;
         }
 
-        // Fable 5.1 rejects forced tools, but supports native JSON outputs.
+        // Fable 5.1 and 5.2, Opus 5.5 and Sonnet 5.5 reject forced tools. Haiku 5.5 accepts them, but a forced tool skips its thinking.
+        // All of them support native JSON outputs.
         if (request.body.json_schema) {
-            if (isFable51Model) {
+            if (useNativeJsonOutput) {
                 requestBody.output_config = {
                     format: {
                         type: 'json_schema',
@@ -463,23 +428,19 @@ async function sendClaudeRequest(request, response) {
             requestBody.tools = [...webSearchTool, ...(requestBody.tools || [])];
         }
 
-        if (cachingAtDepth !== -1) {
-            cachingAtDepthForClaude(convertedPrompt.messages, cachingAtDepth, cacheTTL);
-        }
+        // SillyBunny: apply system, tool, and depth breakpoints within Anthropic's 4-breakpoint limit and live config.
+        applyClaudeRequestCaching({
+            requestBody: request.body,
+            systemPrompt: convertedPrompt.systemPrompt,
+            tools: claudeFunctionTools,
+            allTools: requestBody.tools,
+            messages: convertedPrompt.messages,
+            useSystemPrompt,
+            betaHeaders,
+        });
 
-        if (enableSystemPromptCache || cachingAtDepth !== -1) {
-            betaHeaders.push('prompt-caching-2024-07-31');
-            betaHeaders.push('extended-cache-ttl-2025-04-11');
-        }
-
-        if (isLimitedSampling) {
-            if (requestBody.top_p < 1) {
-                delete requestBody.temperature;
-            } else {
-                delete requestBody.top_p;
-            }
-        }
-
+        // SillyBunny: apply the claude_disable_* flags first, and let the limited-sampling rule act only when
+        // both samplers remain. Otherwise one disabled sampler makes the rule drop the other, and no sampler is sent.
         if (request.body.claude_disable_temperature) {
             delete requestBody.temperature;
         }
@@ -492,6 +453,12 @@ async function sendClaudeRequest(request, response) {
             delete requestBody.temperature;
             delete requestBody.top_p;
             delete requestBody.top_k;
+        } else if (isLimitedSampling && requestBody.temperature !== undefined && requestBody.top_p !== undefined) {
+            if (requestBody.top_p < 1) {
+                delete requestBody.temperature;
+            } else {
+                delete requestBody.top_p;
+            }
         }
 
         const reasoningEffort = request.body.reasoning_effort;
@@ -509,7 +476,7 @@ async function sendClaudeRequest(request, response) {
             requestBody.output_config.effort = budgetTokens;
             // top_k is not allowed in adaptive mode
             delete requestBody.top_k;
-        } else if (useThinking && (isFableModel || isSonnetOrOpus5) && reasoningEffort === 'auto' && includeReasoning) {
+        } else if (useThinking && (isFableModel || isClaude5Model) && reasoningEffort === 'auto' && includeReasoning) {
             // Fable/Claude 5 auto thinking is already enabled, but readable summaries require an explicit display request.
             fixThinkingPrefill = true;
             requestBody.thinking = { type: 'adaptive', display: 'summarized' };
@@ -532,11 +499,18 @@ async function sendClaudeRequest(request, response) {
             delete requestBody.temperature;
             delete requestBody.top_p;
             delete requestBody.top_k;
-        } else if (isSonnetOrOpus5 && budgetTokens === null) {
-            // SillyBunny: Opus 5.5 rejects disabled thinking even when no effort is selected.
-            requestBody.thinking = { type: isOpus55Model ? 'adaptive' : 'disabled' };
-            if (isOpus55Model && includeReasoning) {
-                requestBody.thinking.display = 'summarized';
+        } else if (isClaude5Model && budgetTokens === null) {
+            // SillyBunny: with no effort picked, thinking is switched off explicitly. Opus 5.5 rejects `disabled`, so it gets adaptive thinking.
+            // Sonnet 5.5 also rejects `disabled`, and `between_tools` is its way to turn off up-front thinking. That type accepts no `display` field.
+            if (isOpus55Model) {
+                requestBody.thinking = { type: 'adaptive' };
+                if (includeReasoning) {
+                    requestBody.thinking.display = 'summarized';
+                }
+            } else if (isSonnet55Model) {
+                requestBody.thinking = { type: 'between_tools' };
+            } else {
+                requestBody.thinking = { type: 'disabled' };
             }
         }
 
@@ -557,16 +531,18 @@ async function sendClaudeRequest(request, response) {
 
         logVerboseGenerationRequest('Claude', request, requestBody);
 
-        const requestUrl = apiUrl + '/messages';
+        // SillyBunny: strip trailing slash on base URL before appending /messages so reverse proxies do not receive //messages.
+        const requestUrl = trimTrailingSlash(apiUrl) + '/messages';
         const requestOptions = {
             method: 'POST',
             signal: controller.signal,
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             headers: {
                 'Content-Type': 'application/json',
                 'anthropic-version': '2023-06-01',
                 'x-api-key': apiKey,
                 ...additionalHeaders,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
         };
         // SillyBunny: node-fetch's stream pipeline leaks Bun timeout rejections; direct HTTPS preserves global agents.
@@ -583,7 +559,7 @@ async function sendClaudeRequest(request, response) {
                 console.warn(color.red(`Claude API returned error: ${generateResponse.status} ${generateResponse.statusText}\n${generateResponseText}\n${divider}`));
                 // SillyBunny: forward upstream error body/status so the client toast shows the real cause (401→400 per forwardFetchResponse convention)
                 const errorBody = tryParse(generateResponseText) ?? { error: { message: generateResponseText || generateResponse.statusText } };
-                return response.status(generateResponse.status === 401 ? 400 : generateResponse.status).send(errorBody);
+                return response.status(getRelayedStatus(response, generateResponse.status)).send(errorBody);
             }
 
             /** @type {any} */
@@ -623,6 +599,8 @@ async function sendMakerSuiteRequest(request, response) {
 
     let authHeader;
     let authType;
+    let cachedVertexProjectId = null;
+    let vertexServiceAccountCacheKey = null;
 
     if (useVertexAi) {
         apiUrl = new URL(request.body.reverse_proxy || API_VERTEX_AI);
@@ -631,6 +609,8 @@ async function sendMakerSuiteRequest(request, response) {
             const auth = await getVertexAIAuth(request);
             authHeader = auth.authHeader;
             authType = auth.authType;
+            cachedVertexProjectId = auth.projectId ?? null;
+            vertexServiceAccountCacheKey = auth.serviceAccountCacheKey ?? null;
             console.debug(`Using Vertex AI authentication type: ${authType}`);
         } catch (error) {
             console.warn(`${apiName} authentication failed: ${error.message}`);
@@ -653,12 +633,15 @@ async function sendMakerSuiteRequest(request, response) {
     const stream = Boolean(request.body.stream);
     const enableWebSearch = Boolean(request.body.enable_web_search);
     const requestImages = Boolean(request.body.request_images);
-    const reasoningEffort = String(request.body.reasoning_effort);
+    // SillyBunny: a missing effort means 'auto'. String(undefined) would give the level 'undefined'.
+    const reasoningEffort = String(request.body.reasoning_effort || 'auto');
     const includeReasoning = Boolean(request.body.include_reasoning);
     const aspectRatio = String(request.body.request_image_aspect_ratio);
     const imageSize = String(request.body.request_image_resolution);
     const isGemma = model.includes('gemma');
     const isLearnLM = model.includes('learnlm');
+    const isGemini4Model = m => typeof m === 'string' && /^gemini-(?:4|helium)(?:-|$)/.test(m);
+    const isGemini4 = isGemini4Model(model);
 
     const responseMimeType = request.body.responseMimeType ?? (request.body.json_schema ? 'application/json' : undefined);
     const responseSchema = request.body.responseSchema ?? (request.body.json_schema ? request.body.json_schema.value : undefined);
@@ -685,18 +668,22 @@ async function sendMakerSuiteRequest(request, response) {
             'gemini-2.5-flash-image',
             'gemini-3-pro-image',
             'gemini-3.1-flash-image',
+            'gemini-3.1-flash-lite-image', // SillyBunny: Nano Banana 2 Lite image output
+            'gemini-nano-banana-2.1', // SillyBunny: Nano Banana 2.1 image output
         ];
 
-        const isThinkingConfigModel = m => (/^gemini-2.5-(flash|pro)/.test(m) && !/-image(-preview)?$/.test(m)) || (/^gemini-3[.\d]*-(flash|pro)/.test(m));
-        const isImageSizeModel = m => /^gemini-3/.test(m);
+        const isGemini4Model = m => typeof m === 'string' && /^gemini-(?:4|helium)(?:-|$)/.test(m);
+        const isThinkingConfigModel = m => isGemini4Model(m) || (/^gemini-2.5-(flash|pro)/.test(m) && !/-image(-preview)?$/.test(m)) || (/^gemini-3[.\d]*-(flash|pro)/.test(m)) || /^gemini-nano-banana/.test(m); // SillyBunny: Gemini 4 and Nano Banana take thinkingLevel
+        const isImageSizeModel = m => /^gemini-(?:3|nano-banana)/.test(m) && !/flash-lite-image/.test(m); // SillyBunny: Nano Banana takes imageSize, and gemini-3.1-flash-lite-image renders only at 1K, so it gets none
         // https://ai.google.dev/gemini-api/docs/latest-model#api-changes-and-parameter-updates
-        const noSamplingModel = /gemini-3\.[67]-flash|gemini-3\.5-flash-lite/.test(model);
+        const noSamplingModel = isGemini4Model(model) || /gemini-3\.[678]-flash|gemini-3\.5-flash-lite|gemini-nano-banana/.test(model); // SillyBunny: Gemini 4 and Nano Banana ignore sampling parameters
 
         const noSearchModels = [
             'gemini-2.0-flash-lite',
             'gemini-2.0-flash-lite-001',
             'gemini-2.0-flash-lite-preview-02-05',
             'gemini-robotics-er-1.5-preview',
+            'gemini-3.1-flash-lite-image', // SillyBunny: gemini-3.1-flash-lite-image has no Google Search grounding
         ];
         // #endregion
 
@@ -710,6 +697,10 @@ async function sendMakerSuiteRequest(request, response) {
             delete generationConfig.topK;
             delete generationConfig.candidateCount;
         }
+
+        // SillyBunny: no per-request output cap here for Gemini 4. gemini-long-decode.js lowers the limit of the first non-streaming
+        // request only and sends the full limit with each continuation token, so the reply can reach the user's limit.
+        // A cap on this body would end the reply at the cap, and the Vertex URL would use v1, which has no continuation tokens.
 
         const enableImageModality = requestImages && imageGenerationModels.includes(model);
         const enableImageConfig = enableImageModality && (aspectRatio || imageSize);
@@ -774,7 +765,7 @@ async function sendMakerSuiteRequest(request, response) {
             }
 
             if (typeof thinkingBudget === 'string' && thinkingBudget.length > 0) {
-                thinkingConfig.thinkingLevel = thinkingBudget;
+                thinkingConfig.thinkingLevel = isGemini4 ? thinkingBudget.toUpperCase() : thinkingBudget;
             }
 
             // Vertex doesn't allow mixing disabled thinking with includeThoughts
@@ -843,6 +834,11 @@ async function sendMakerSuiteRequest(request, response) {
 
         const apiVersion = getConfigValue('gemini.apiVersion', 'v1beta');
         const responseType = (stream ? 'streamGenerateContent' : 'generateContent');
+        // SillyBunny: validate model, region, and projectId so crafted inputs cannot redirect Google or Vertex credentials.
+        const encodedModel = encodeSafePathSegment(model);
+        if (!encodedModel) {
+            return response.status(400).send({ error: true });
+        }
 
         let url;
         let headers = {
@@ -850,64 +846,102 @@ async function sendMakerSuiteRequest(request, response) {
         };
 
         if (useVertexAi) {
+            // SillyBunny: Vertex keeps v1 unless the request can need long decode.
+            const vertexApiVersion = getVertexApiVersion(model, body.generationConfig?.maxOutputTokens);
             if (authType === 'express') {
                 // For Express mode (API key authentication), use the key parameter
                 const keyParam = authHeader.replace('Bearer ', '');
                 const region = request.body.vertexai_region || 'us-central1';
+                if (!isSafeVertexRegion(region) || !isValidHostLabel(region)) {
+                    console.warn('Vertex AI region is not valid');
+                    return response.status(400).send({ error: true });
+                }
                 const projectId = request.body.vertexai_express_project_id;
+                const hasProjectId = projectId !== undefined && projectId !== null && projectId !== '';
+                const encodedProjectId = hasProjectId ? encodeSafePathSegment(projectId) : null;
+                if (hasProjectId && !encodedProjectId) {
+                    return response.status(400).send({ error: true });
+                }
                 const baseUrl = region === 'global'
                     ? 'https://aiplatform.googleapis.com'
                     : `https://${region}-aiplatform.googleapis.com`;
-                url = projectId
-                    ? `https://aiplatform.googleapis.com/v1/projects/${projectId}/locations/${region}/publishers/google/models/${model}:${responseType}?key=${keyParam}${stream ? '&alt=sse' : ''}`
-                    : `${baseUrl}/v1/publishers/google/models/${model}:${responseType}?key=${keyParam}${stream ? '&alt=sse' : ''}`;
+                url = encodedProjectId
+                    ? `https://aiplatform.googleapis.com/${vertexApiVersion}/projects/${encodedProjectId}/locations/${region}/publishers/google/models/${encodedModel}:${responseType}?key=${keyParam}${stream ? '&alt=sse' : ''}`
+                    : `${baseUrl}/${vertexApiVersion}/publishers/google/models/${encodedModel}:${responseType}?key=${keyParam}${stream ? '&alt=sse' : ''}`;
             } else if (authType === 'full') {
                 // For Full mode (service account authentication), use project-specific URL
-                // Get project ID from Service Account JSON
-                const serviceAccountJson = readSecret(request.user.directories, SECRET_KEYS.VERTEXAI_SERVICE_ACCOUNT);
-                if (!serviceAccountJson) {
-                    console.warn('Vertex AI Service Account JSON is missing.');
-                    return response.status(400).send({ error: true });
-                }
+                // SillyBunny: reuse cached projectId from getVertexAIAuth instead of reading and parsing the secret twice.
+                let projectId = cachedVertexProjectId;
+                if (!projectId) {
+                    const serviceAccountJson = readSecret(request.user.directories, SECRET_KEYS.VERTEXAI_SERVICE_ACCOUNT);
+                    if (!serviceAccountJson) {
+                        console.warn('Vertex AI Service Account JSON is missing.');
+                        return response.status(400).send({ error: true });
+                    }
 
-                let projectId;
-                try {
-                    const serviceAccount = JSON.parse(serviceAccountJson);
-                    projectId = getProjectIdFromServiceAccount(serviceAccount);
-                } catch (error) {
-                    console.error('Failed to extract project ID from Service Account JSON:', error);
-                    return response.status(400).send({ error: true });
+                    try {
+                        const serviceAccount = JSON.parse(serviceAccountJson);
+                        projectId = getProjectIdFromServiceAccount(serviceAccount);
+                    } catch (error) {
+                        console.error('Failed to extract project ID from Service Account JSON:', error);
+                        return response.status(400).send({ error: true });
+                    }
                 }
                 const region = request.body.vertexai_region || 'us-central1';
+                const encodedProjectId = encodeSafePathSegment(projectId);
+                if (!isSafeVertexRegion(region) || !isValidHostLabel(region) || !encodedProjectId) {
+                    console.warn('Vertex AI region or project ID is not valid');
+                    return response.status(400).send({ error: true });
+                }
                 // Handle global region differently - no region prefix in hostname
                 if (region === 'global') {
-                    url = `https://aiplatform.googleapis.com/v1/projects/${projectId}/locations/${region}/publishers/google/models/${model}:${responseType}${stream ? '?alt=sse' : ''}`;
+                    url = `https://aiplatform.googleapis.com/${vertexApiVersion}/projects/${encodedProjectId}/locations/${region}/publishers/google/models/${encodedModel}:${responseType}${stream ? '?alt=sse' : ''}`;
                 } else {
-                    url = `https://${region}-aiplatform.googleapis.com/v1/projects/${projectId}/locations/${region}/publishers/google/models/${model}:${responseType}${stream ? '?alt=sse' : ''}`;
+                    url = `https://${region}-aiplatform.googleapis.com/${vertexApiVersion}/projects/${encodedProjectId}/locations/${region}/publishers/google/models/${encodedModel}:${responseType}${stream ? '?alt=sse' : ''}`;
                 }
                 headers['Authorization'] = authHeader;
             } else {
                 // For proxy mode, use the original URL with Authorization header
-                const baseUrl = getGoogleApiBaseUrl(apiUrl.toString(), 'v1');
-                url = `${baseUrl}/publishers/google/models/${model}:${responseType}${stream ? '?alt=sse' : ''}`;
+                const baseUrl = getGoogleApiBaseUrl(apiUrl.toString(), vertexApiVersion);
+                url = `${baseUrl}/publishers/google/models/${encodedModel}:${responseType}${stream ? '?alt=sse' : ''}`;
                 headers['Authorization'] = authHeader;
             }
         } else {
             const baseUrl = getGoogleApiBaseUrl(apiUrl.toString(), apiVersion);
-            url = `${baseUrl}/models/${model}:${responseType}?key=${apiKey}${stream ? '&alt=sse' : ''}`;
+            url = `${baseUrl}/models/${encodedModel}:${responseType}?key=${apiKey}${stream ? '&alt=sse' : ''}`;
         }
 
-        const generateResponse = await fetch(url, {
-            body: JSON.stringify(body),
-            method: 'POST',
-            headers: headers,
-            signal: controller.signal,
-        });
+        const sendRequest = requestBody => {
+            const bodyWithParameters = applyAdditionalBodyParameters(structuredClone(requestBody), getAdditionalParameters(request.body));
+            if (Object.hasOwn(requestBody, 'continuationToken')) bodyWithParameters.continuationToken = requestBody.continuationToken;
+            return fetch(url, {
+                body: JSON.stringify(bodyWithParameters),
+                method: 'POST',
+                headers: { ...headers, ...getAdditionalHeaders(getAdditionalParameters(request.body)) },
+                signal: controller.signal,
+                // SillyBunny: long thinking can send no bytes for longer than Bun's default fetch idle timeout, and 0 turns that timeout off.
+                timeout: 0,
+            });
+        };
+
+        // SillyBunny: Gemini 4 can split one reply across requests, so gemini-long-decode.js asks for the rest and joins it.
+        const firstBody = capFirstGenerateContentBody(body, model, stream);
+        const generateResponse = await sendRequest(firstBody);
+        // SillyBunny: evict cached Vertex OAuth2 token on 401 so revoked or expired tokens refresh immediately.
+        if (useVertexAi && authType === 'full' && generateResponse.status === 401 && vertexServiceAccountCacheKey) {
+            invalidateVertexAIAuthCache(vertexServiceAccountCacheKey);
+        }
+        const sendHop = (continuationToken) => {
+            getResumableGeneration(request)?.extendLifetime();
+            return sendRequest({ ...body, continuationToken });
+        };
 
         if (stream) {
             try {
+                // SillyBunny: every Gemini model goes through the stitcher, because a stream that drops ends with the cut-off event that the page reads as a cut-off reply.
+                const streamResponse = continueGenerateContentStream(generateResponse, sendHop, controller.signal);
                 // Pipe remote SSE stream to Express response
-                forwardFetchResponse(generateResponse, response, request, () => controller.abort());
+                forwardFetchResponse(streamResponse, response, request, () => controller.abort());
             } catch (error) {
                 console.error('Error forwarding streaming response:', error);
                 if (!response.headersSent) {
@@ -922,8 +956,9 @@ async function sendMakerSuiteRequest(request, response) {
                 return response.status(500).send(errorJson);
             }
 
+            const hops = await collectGenerateContentHops(await generateResponse.json(), sendHop, controller.signal, firstBody !== body);
             /** @type {any} */
-            const generateResponseJson = await generateResponse.json();
+            const generateResponseJson = mergeGenerateContentHops(hops);
 
             const candidates = generateResponseJson?.candidates;
             if (!candidates || candidates.length === 0) {
@@ -940,15 +975,17 @@ async function sendMakerSuiteRequest(request, response) {
             const inlineData = (candidates?.[0]?.content?.parts ?? []).some(part => part.inlineData);
             console.debug(`${apiName} response:`, summarizeLlmPayloadForLog(generateResponseJson));
 
-            const responseText = typeof responseContent === 'string' ? responseContent : responseContent?.parts?.filter(part => !part.thought)?.map(part => part.text)?.join('\n\n');
+            const responseText = getGenerateContentText(hops);
+            // SillyBunny: these finishes mean the model stopped before it finished the reply, and the client must know that.
+            const isCutOff = ['MAX_TOKENS', 'CONTINUATION'].includes(candidates[0].finishReason);
             if (!responseText && !functionCall && !inlineData) {
-                let message = `${apiName} Candidate text empty`;
+                let message = isCutOff ? 'Gemini spent its output limit on thinking and wrote no reply. Try a lower Reasoning Effort or a higher Max Response Length.' : `${apiName} Candidate text empty`;
                 console.warn(message, generateResponseJson);
                 return response.send({ error: { message } });
             }
 
             // Wrap it back to OAI format (responseContent includes thought signatures in parts array)
-            const reply = { choices: [{ 'message': { 'content': responseText } }], responseContent };
+            const reply = { choices: [{ 'message': { 'content': responseText }, 'finish_reason': isCutOff ? 'length' : undefined }], responseContent };
             return response.send(reply);
         }
     } catch (error) {
@@ -1005,8 +1042,9 @@ async function sendAI21Request(request, response) {
             accept: 'application/json',
             'content-type': 'application/json',
             Authorization: `Bearer ${apiKey}`,
+            ...getAdditionalHeaders(getAdditionalParameters(request.body)),
         },
-        body: JSON.stringify(body),
+        body: JSON.stringify(applyAdditionalBodyParameters(body, getAdditionalParameters(request.body))),
         signal: controller.signal,
     };
 
@@ -1087,20 +1125,32 @@ async function sendMistralAIRequest(request, response) {
             };
         }
 
+        // SillyBunny: Mistral documents prompt_cache_key as a hint that raises the chance of a prompt cache hit.
+        applySessionRoutingKey({
+            requestBody: request.body,
+            target: requestBody,
+            field: 'prompt_cache_key',
+            namespace: 'mistralai',
+            affinityKey: getAffinityKey,
+            userHandle: request.user?.profile?.handle,
+        });
+
         const config = {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
             timeout: 0,
         };
 
         logVerboseGenerationRequest('MistralAI', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
         } else {
@@ -1190,8 +1240,9 @@ async function sendCohereRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
             timeout: 0,
         };
@@ -1242,7 +1293,8 @@ async function sendDeepSeekRequest(request, response) {
 
     try {
         let bodyParams = {};
-        const isThinkingModel = /(?:^|-)reasoner$|deepseek-v4/i.test(String(request.body.model || ''));
+        // SillyBunny: this handler gates reasoning_effort and tool-call reasoning_content on the model id, so deepseek-flash has to match.
+        const isThinkingModel = /(?:^|-)reasoner$|deepseek-v4|deepseek-flash/i.test(String(request.body.model || ''));
 
         if (request.body.logprobs > 0 && !isThinkingModel) {
             bodyParams['top_logprobs'] = request.body.logprobs;
@@ -1309,14 +1361,16 @@ async function sendDeepSeekRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
         logVerboseGenerationRequest('DeepSeek', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1412,14 +1466,26 @@ async function sendXaiRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
+        // SillyBunny: xAI routes requests with the same x-grok-conv-id to the server that holds their prompt cache.
+        applySessionRoutingKey({
+            requestBody: request.body,
+            target: config.headers,
+            field: 'x-grok-conv-id',
+            namespace: 'xai',
+            affinityKey: getAffinityKey,
+            userHandle: request.user?.profile?.handle,
+        });
+
         logVerboseGenerationRequest('xAI', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1478,8 +1544,10 @@ async function sendAimlapiRequest(request, response) {
             bodyParams['stop'] = request.body.stop;
         }
 
-        if (request.body.reasoning_effort) {
-            bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+        // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
+            bodyParams['reasoning_effort'] = wireEffort;
         }
 
         if (request.body.json_schema) {
@@ -1498,7 +1566,7 @@ async function sendAimlapiRequest(request, response) {
             'messages': request.body.messages,
             'model': request.body.model,
             'temperature': request.body.temperature,
-            'max_tokens': request.body.max_tokens,
+            'max_tokens': request.body.max_tokens ?? request.body.max_completion_tokens, // SillyBunny: a profile override can set only max_completion_tokens.
             'stream': request.body.stream,
             'presence_penalty': request.body.presence_penalty,
             'frequency_penalty': request.body.frequency_penalty,
@@ -1514,14 +1582,16 @@ async function sendAimlapiRequest(request, response) {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
                 ...AIMLAPI_HEADERS,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
         logVerboseGenerationRequest('AI/ML API', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1575,8 +1645,10 @@ async function sendElectronHubRequest(request, response) {
             bodyParams['tool_choice'] = request.body.tool_choice;
         }
 
-        if (request.body.reasoning_effort) {
-            bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+        // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
+            bodyParams['reasoning_effort'] = wireEffort;
         }
 
         if (request.body.json_schema) {
@@ -1591,23 +1663,19 @@ async function sendElectronHubRequest(request, response) {
             };
         }
 
-        const isClaude = /^claude-/.test(request.body.model);
-
-        if (Array.isArray(request.body.messages) && isClaude) {
-            if (enableSystemPromptCache) {
-                cachingSystemPromptForOpenRouter(request.body.messages, cacheTTL);
-            }
-
-            if (cachingAtDepth !== -1) {
-                cachingAtDepthForOpenRouterClaude(request.body.messages, cachingAtDepth, cacheTTL);
-            }
-        }
+        // SillyBunny: apply Claude system prompt and depth cache markers with live config and safe block selection.
+        applyElectronHubRequestCaching({
+            requestBody: request.body,
+            messages: request.body.messages,
+            tools: request.body.tools,
+            model: request.body.model,
+        });
 
         const requestBody = {
             'messages': request.body.messages,
             'model': request.body.model,
             'temperature': request.body.temperature,
-            'max_tokens': request.body.max_tokens,
+            'max_tokens': request.body.max_tokens ?? request.body.max_completion_tokens, // SillyBunny: a profile override can set only max_completion_tokens.
             'stream': request.body.stream,
             'presence_penalty': request.body.presence_penalty,
             'frequency_penalty': request.body.frequency_penalty,
@@ -1623,14 +1691,16 @@ async function sendElectronHubRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
         logVerboseGenerationRequest('Electron Hub', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1697,11 +1767,17 @@ async function sendChutesRequest(request, response) {
             };
         }
 
+        // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
+            bodyParams['reasoning_effort'] = wireEffort;
+        }
+
         const requestBody = {
             'messages': request.body.messages,
             'model': request.body.model,
             'temperature': request.body.temperature,
-            'max_tokens': request.body.max_tokens,
+            'max_tokens': request.body.max_tokens ?? request.body.max_completion_tokens, // SillyBunny: a profile override can set only max_completion_tokens.
             'stream': request.body.stream,
             'presence_penalty': request.body.presence_penalty,
             'frequency_penalty': request.body.frequency_penalty,
@@ -1711,7 +1787,6 @@ async function sendChutesRequest(request, response) {
             'top_k': request.body.top_k > 0 ? request.body.top_k : undefined,
             'seed': request.body.seed,
             'stop': request.body.stop,
-            'reasoning_effort': request.body.reasoning_effort,
             'logit_bias': request.body.logit_bias,
             ...bodyParams,
         };
@@ -1721,14 +1796,16 @@ async function sendChutesRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
         logVerboseGenerationRequest('Chutes', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1798,14 +1875,16 @@ async function sendMinimaxRequest(request, response) {
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + apiKey,
+                ...getAdditionalHeaders(getAdditionalParameters(request.body)),
             },
-            body: JSON.stringify(requestBody),
+            body: JSON.stringify(applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body))),
             signal: controller.signal,
         };
 
         logVerboseGenerationRequest('MiniMax', request, requestBody);
 
-        const generateResponse = await fetch(apiUrl + '/chat/completions', config);
+        // SillyBunny: strip trailing slash on base URL before appending /chat/completions.
+        const generateResponse = await fetch(trimTrailingSlash(apiUrl) + '/chat/completions', config);
 
         if (request.body.stream) {
             return forwardFetchResponse(generateResponse, response, request, () => controller.abort());
@@ -1849,7 +1928,16 @@ async function sendAzureOpenAIRequest(request, response) {
     }
 
     // 2. PREPARE THE REQUEST
-    const url = new URL(`/openai/deployments/${azure_deployment_name}/chat/completions`, azure_base_url);
+    // SillyBunny: validate the Azure deployment name as a single path segment to prevent path traversal on the Azure host.
+    const encodedDeploymentName = encodeSafePathSegment(azure_deployment_name);
+    if (!encodedDeploymentName) {
+        return response.status(400).send({
+            error: {
+                message: 'Azure OpenAI deployment name is invalid.',
+            },
+        });
+    }
+    const url = new URL(`/openai/deployments/${encodedDeploymentName}/chat/completions`, azure_base_url);
     url.searchParams.set('api-version', azure_api_version);
     const endpointUrl = url.toString();
 
@@ -1860,6 +1948,16 @@ async function sendAzureOpenAIRequest(request, response) {
             apiRequestBody[key] = request.body[key];
         }
     }
+
+    // SillyBunny: attached after the whitelist copy so a client-supplied prompt_cache_key never passes through.
+    applySessionRoutingKey({
+        requestBody: request.body,
+        target: apiRequestBody,
+        field: 'prompt_cache_key',
+        namespace: 'azure_openai',
+        affinityKey: getAffinityKey,
+        userHandle: request.user?.profile?.handle,
+    });
 
     // Handle Structured Output (JSON Mode) by translating the custom `json_schema` object.
     if (request.body.json_schema) {
@@ -1880,9 +1978,13 @@ async function sendAzureOpenAIRequest(request, response) {
     }
 
     // Do not send reasoning effort to models which do not support it
-    apiRequestBody['reasoning_effort'] = OPENAI_REASONING_EFFORT_MODELS.includes(request.body.model)
-        ? toWireReasoningEffort(request.body.reasoning_effort)
-        : undefined;
+    // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+    const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+    if (wireEffort !== undefined && OPENAI_REASONING_EFFORT_MODELS.includes(request.body.model)) {
+        apiRequestBody['reasoning_effort'] = wireEffort;
+    } else {
+        delete apiRequestBody['reasoning_effort'];
+    }
 
     const controller = new AbortController();
     abortOnRequestClose(request, controller, response);
@@ -1892,8 +1994,9 @@ async function sendAzureOpenAIRequest(request, response) {
         headers: {
             'Content-Type': 'application/json',
             'api-key': apiKey,
+            ...getAdditionalHeaders(getAdditionalParameters(request.body)),
         },
-        body: JSON.stringify(apiRequestBody),
+        body: JSON.stringify(applyAdditionalBodyParameters(apiRequestBody, getAdditionalParameters(request.body))),
         signal: controller.signal,
     };
 
@@ -1929,6 +2032,8 @@ export const router = express.Router();
 router.post('/status', async function (request, statusResponse) {
     try {
         if (!request.body) return statusResponse.sendStatus(400);
+        const customAuth = request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM
+            ? resolveCustomAuth(request.user.directories, request.body) : undefined;
 
         let apiUrl = '';
         let apiKey = '';
@@ -1981,7 +2086,7 @@ router.post('/status', async function (request, statusResponse) {
                 return statusResponse.send({ error: true, bypass: true, data: [] });
             }
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.OPENROUTER) {
-            apiUrl = 'https://openrouter.ai/api/v1';
+            apiUrl = API_OPENROUTER;
             apiKey = readSecret(request.user.directories, SECRET_KEYS.OPENROUTER, request.body.secret_id);
             // OpenRouter needs to pass the Referer and X-Title: https://openrouter.ai/docs#requests
             headers = { ...OPENROUTER_HEADERS };
@@ -1990,10 +2095,11 @@ router.post('/status', async function (request, statusResponse) {
             apiKey = request.body.reverse_proxy ? request.body.proxy_password : readSecret(request.user.directories, SECRET_KEYS.MISTRALAI);
             headers = {};
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
-            apiUrl = request.body.custom_url;
-            apiKey = readSecret(request.user.directories, SECRET_KEYS.CUSTOM, request.body.secret_id);
+            apiUrl = customAuth?.endpoint ?? request.body.custom_url;
+            apiKey = customAuth?.key ?? readSecret(request.user.directories, SECRET_KEYS.CUSTOM, request.body.secret_id);
             headers = {};
             mergeObjectWithYaml(headers, request.body.custom_include_headers);
+            addClientNameHeaders(headers);
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.COHERE) {
             apiUrl = API_COHERE_V1;
             apiKey = readSecret(request.user.directories, SECRET_KEYS.COHERE);
@@ -2069,21 +2175,30 @@ router.post('/status', async function (request, statusResponse) {
                             }))
                         : [];
 
-                    // Add fast router versions for models that have them
-                    const fastRouters = {
-                        'accounts/fireworks/models/glm-5p2': 'accounts/fireworks/routers/glm-5p2-fast',
-                        'accounts/fireworks/models/kimi-k2p6': 'accounts/fireworks/routers/kimi-k2p6-fast',
-                        'accounts/fireworks/models/kimi-k2p7-code': 'accounts/fireworks/routers/kimi-k2p7-code-fast',
-                        'accounts/fireworks/models/kimi-k3': 'accounts/fireworks/routers/kimi-k3-fast',
+                    // Add router versions (fast, ultrafast) for models that have them
+                    const routerVariants = {
+                        fast: {
+                            'accounts/fireworks/models/glm-5p2': 'accounts/fireworks/routers/glm-5p2-fast',
+                            'accounts/fireworks/models/kimi-k2p6': 'accounts/fireworks/routers/kimi-k2p6-fast',
+                            'accounts/fireworks/models/kimi-k2p7-code': 'accounts/fireworks/routers/kimi-k2p7-code-fast',
+                            'accounts/fireworks/models/glm-5p3': 'accounts/fireworks/routers/glm-5p3-fast',
+                            'accounts/fireworks/models/kimi-k3': 'accounts/fireworks/routers/kimi-k3-fast',
+                        },
+                        ultrafast: {
+                            'accounts/fireworks/models/deepseek-v4p1-flash-1017': 'accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast',
+                            'accounts/fireworks/models/kimi-k3p1-pro': 'accounts/fireworks/routers/kimi-k3p1-pro-ultrafast',
+                        },
                     };
-                    for (const [standardId, fastId] of Object.entries(fastRouters)) {
-                        const standard = models.find(m => m.id === standardId);
-                        if (standard) {
-                            models.push({
-                                ...standard,
-                                id: fastId,
-                                name: standard.name + ' (fast)',
-                            });
+                    for (const [variant, routers] of Object.entries(routerVariants)) {
+                        for (const [standardId, routerId] of Object.entries(routers)) {
+                            const standard = models.find(m => m.id === standardId);
+                            if (standard) {
+                                models.push({
+                                    ...standard,
+                                    id: routerId,
+                                    name: `${standard.name} (${variant})`,
+                                });
+                            }
                         }
                     }
 
@@ -2097,7 +2212,7 @@ router.post('/status', async function (request, statusResponse) {
                 console.error('Error fetching Fireworks models:', error);
                 return statusResponse.send({ error: true, data: { data: [] } });
             }
-        } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.MAKERSUITE) {
+        } else if ([CHAT_COMPLETION_SOURCES.MAKERSUITE, CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS].includes(request.body.chat_completion_source)) {
             apiKey = request.body.reverse_proxy ? request.body.proxy_password : readSecret(request.user.directories, SECRET_KEYS.MAKERSUITE);
             apiUrl = trimTrailingSlash(request.body.reverse_proxy || API_MAKERSUITE);
             const apiVersion = getConfigValue('gemini.apiVersion', 'v1beta');
@@ -2134,40 +2249,56 @@ router.post('/status', async function (request, statusResponse) {
             }
 
             const region = request.body.vertexai_region || 'us-central1';
+            // SillyBunny: validate the Vertex AI region and project ID before building the status URL.
+            if (auth.authType !== 'proxy' && !isSafeVertexRegion(region)) {
+                return statusResponse.status(400).send({ error: true, message: 'Invalid Vertex AI region.' });
+            }
             const vertexHeaders = {};
             let modelsUrl;
 
             if (auth.authType === 'express') {
                 const apiKey = auth.authHeader.replace('Bearer ', '');
                 const projectId = request.body.vertexai_express_project_id;
+                const hasProjectId = projectId !== undefined && projectId !== null && projectId !== '';
+                const encodedProjectId = hasProjectId ? encodeSafePathSegment(projectId) : null;
+                if (hasProjectId && !encodedProjectId) {
+                    return statusResponse.status(400).send({ error: true, message: 'Invalid Vertex AI project ID.' });
+                }
                 const baseUrl = region === 'global'
                     ? 'https://aiplatform.googleapis.com/v1'
                     : `https://${region}-aiplatform.googleapis.com/v1`;
-                const parent = projectId
-                    ? `projects/${projectId}/locations/${region}/publishers/google`
+                const parent = encodedProjectId
+                    ? `projects/${encodedProjectId}/locations/${region}/publishers/google`
                     : 'publishers/google';
                 modelsUrl = new URL(`${baseUrl}/${parent}/models`);
                 vertexHeaders['x-goog-api-key'] = apiKey;
             } else if (auth.authType === 'full') {
-                const serviceAccountJson = readSecret(request.user.directories, SECRET_KEYS.VERTEXAI_SERVICE_ACCOUNT);
-                if (!serviceAccountJson) {
-                    console.warn('Vertex AI Service Account JSON is missing.');
-                    return statusResponse.status(400).send({ error: true });
-                }
+                // SillyBunny: reuse cached projectId from getVertexAIAuth instead of re-reading and parsing the secret.
+                let projectId = auth.projectId ?? null;
+                if (!projectId) {
+                    const serviceAccountJson = readSecret(request.user.directories, SECRET_KEYS.VERTEXAI_SERVICE_ACCOUNT);
+                    if (!serviceAccountJson) {
+                        console.warn('Vertex AI Service Account JSON is missing.');
+                        return statusResponse.status(400).send({ error: true });
+                    }
 
-                let projectId;
-                try {
-                    const serviceAccount = JSON.parse(serviceAccountJson);
-                    projectId = getProjectIdFromServiceAccount(serviceAccount);
-                } catch (error) {
-                    console.error('Failed to extract project ID from Service Account JSON:', error);
-                    return statusResponse.status(400).send({ error: true });
+                    try {
+                        const serviceAccount = JSON.parse(serviceAccountJson);
+                        projectId = getProjectIdFromServiceAccount(serviceAccount);
+                    } catch (error) {
+                        console.error('Failed to extract project ID from Service Account JSON:', error);
+                        return statusResponse.status(400).send({ error: true });
+                    }
+                }
+                const encodedProjectId = encodeSafePathSegment(projectId);
+                if (!encodedProjectId) {
+                    return statusResponse.status(400).send({ error: true, message: 'Invalid Vertex AI project ID.' });
                 }
 
                 const baseUrl = region === 'global'
                     ? 'https://aiplatform.googleapis.com/v1'
                     : `https://${region}-aiplatform.googleapis.com/v1`;
-                modelsUrl = new URL(`${baseUrl}/projects/${projectId}/locations/${region}/publishers/google/models`);
+                modelsUrl = new URL(`${baseUrl}/projects/${encodedProjectId}/locations/${region}/publishers/google/models`);
                 vertexHeaders['Authorization'] = auth.authHeader;
             } else {
                 const apiUrl = trimTrailingSlash(request.body.reverse_proxy || API_VERTEX_AI);
@@ -2214,11 +2345,17 @@ router.post('/status', async function (request, statusResponse) {
                 console.warn('Azure OpenAI status check failed: missing config from frontend.');
                 return statusResponse.status(400).send({ error: true, message: 'Azure configuration is incomplete.' });
             }
+            // SillyBunny: validate the Azure deployment name as a single path segment to prevent path traversal on the Azure host.
+            const encodedDeploymentName = encodeSafePathSegment(azure_deployment_name);
+            if (!encodedDeploymentName) {
+                console.warn('Azure OpenAI status check failed: invalid deployment name.');
+                return statusResponse.status(400).send({ error: true, message: 'Azure deployment name is invalid.' });
+            }
             // 2) Build URLs using the URL API for consistency and robustness.
             const modelsUrl = new URL('/openai/models', azure_base_url);
             modelsUrl.searchParams.set('api-version', azure_api_version);
 
-            const chatUrl = new URL(`/openai/deployments/${azure_deployment_name}/chat/completions`, azure_base_url);
+            const chatUrl = new URL(`/openai/deployments/${encodedDeploymentName}/chat/completions`, azure_base_url);
             chatUrl.searchParams.set('api-version', azure_api_version);
 
             // Map common status codes to user-friendly error messages
@@ -2244,7 +2381,8 @@ router.post('/status', async function (request, statusResponse) {
 
                     const defaultMessage = `Azure Models endpoint error: ${apiConfigTest.statusText}`;
                     const message = azureStatusErrorMap[apiConfigTest.status] ?? defaultMessage;
-                    return statusResponse.status(apiConfigTest.status).send({ error: true, message });
+                    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+                    return statusResponse.status(getRelayedStatus(statusResponse, apiConfigTest.status)).send({ error: true, message });
                 }
 
                 // ---- B) POST /chat/completions: verify deployment + read underlying model ID ----
@@ -2299,13 +2437,15 @@ router.post('/status', async function (request, statusResponse) {
             }
 
             try {
-                const accountId = String(request.body.workers_ai_account_id || '').trim();
-                if (!accountId) {
-                    console.warn('Cloudflare Workers AI Account ID is missing.');
+                const rawAccountId = typeof request.body.workers_ai_account_id === 'string' ? request.body.workers_ai_account_id.trim() : '';
+                // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+                const encodedAccountId = encodeSafePathSegment(rawAccountId);
+                if (!encodedAccountId) {
+                    console.warn('Cloudflare Workers AI Account ID is missing or invalid.');
                     return statusResponse.status(400).send({ error: true });
                 }
 
-                const modelsUrl = new URL(`${API_WORKERS_AI}/${encodeURIComponent(accountId)}/ai/models/search`);
+                const modelsUrl = new URL(`${API_WORKERS_AI}/${encodedAccountId}/ai/models/search`);
                 modelsUrl.searchParams.set('task', 'Text Generation');
                 modelsUrl.searchParams.set('per_page', '1000');
 
@@ -2327,7 +2467,8 @@ router.post('/status', async function (request, statusResponse) {
                     return statusResponse.send({ data: models });
                 } else {
                     console.warn('Cloudflare Workers AI models endpoint failed:', response.status, response.statusText);
-                    return statusResponse.status(response.status).send({ error: true });
+                    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+                    return statusResponse.status(getRelayedStatus(statusResponse, response.status)).send({ error: true });
                 }
             } catch (error) {
                 console.error('Error fetching Cloudflare Workers AI models:', error);
@@ -2337,12 +2478,21 @@ router.post('/status', async function (request, statusResponse) {
             apiUrl = `${getLinkApiBaseUrl(request.body.linkapi_endpoint)}/v1`;
             apiKey = readSecret(request.user.directories, SECRET_KEYS.LINKAPI, request.body.secret_id);
             headers = {};
+        } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.KOBOLDCPP) {
+            // SillyBunny: KoboldCpp's own Chat Completions API. Its key, when one is saved, is in the headers.
+            const connection = getKoboldCppChatConnection(request);
+            if (!connection) {
+                console.warn('KoboldCpp API URL is not valid.');
+                return statusResponse.status(400).send({ error: true });
+            }
+            ({ apiUrl, headers } = connection);
         } else {
             console.warn('This chat completion source is not supported yet.');
             return statusResponse.status(400).send({ error: true });
         }
 
-        if (!apiKey && !request.body.reverse_proxy && request.body.chat_completion_source !== CHAT_COMPLETION_SOURCES.CUSTOM) {
+        // SillyBunny: KoboldCpp needs a key only when it was started with a password.
+        if (!apiKey && !request.body.reverse_proxy && ![CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.KOBOLDCPP].includes(request.body.chat_completion_source)) {
             console.warn('Chat Completion API key is missing.');
             return statusResponse.status(400).send({ error: true });
         }
@@ -2354,9 +2504,10 @@ router.post('/status', async function (request, statusResponse) {
         const response = await fetch(modelsUrl, {
             method: 'GET',
             headers: {
-                'Authorization': 'Bearer ' + apiKey,
+                ...(customAuth ? customAuth.headers : { Authorization: 'Bearer ' + apiKey }),
                 ...headers,
             },
+            redirect: customAuth?.redirect,
         });
 
         if (response.ok) {
@@ -2423,6 +2574,7 @@ router.post('/status', async function (request, statusResponse) {
             statusResponse.send({ error: true, data: { data: [] } });
         }
     } catch (e) {
+        if (e instanceof CustomAuthError) return statusResponse.status(400).send({ error: { message: e.message, code: e.code } });
         console.error(e);
 
         if (!statusResponse.headersSent) {
@@ -2469,6 +2621,7 @@ router.post('/bias', async function (request, response) {
             encodeFunction = (tokenizer.encode.bind(tokenizer));
         }
 
+        // SillyBunny: a function expression before the loop replaces upstream's function declaration after the return. ESLint's no-inner-declarations rule, which the root config is to enable, refuses a function declaration inside a block.
         /**
          * Gets tokenids for a given entry
          * @param {string} text Entry text
@@ -2523,6 +2676,7 @@ router.post('/bias', async function (request, response) {
  * @param {Array} messages Chat Completions messages array
  * @returns {{ input: Array, instructions: string|undefined }}
  */
+// SillyBunny: lift only leading system/developer messages into instructions so mid-chat depth injections keep the static prefix cache intact.
 function convertMessagesToResponsesFormat(messages) {
     if (!Array.isArray(messages)) {
         return { input: String(messages), instructions: undefined };
@@ -2530,9 +2684,10 @@ function convertMessagesToResponsesFormat(messages) {
 
     const systemParts = [];
     const inputItems = [];
+    let seenConversationMessage = false;
 
     for (const msg of messages) {
-        if (msg.role === 'system') {
+        if (!seenConversationMessage && (msg.role === 'system' || msg.role === 'developer')) {
             if (typeof msg.content === 'string') {
                 systemParts.push(msg.content);
             } else if (Array.isArray(msg.content)) {
@@ -2543,8 +2698,23 @@ function convertMessagesToResponsesFormat(messages) {
                 }
             }
         } else {
-            const inputItem = { role: msg.role === 'assistant' ? 'assistant' : 'user' };
-            if (typeof msg.content === 'string') {
+            seenConversationMessage = true;
+            const role = (msg.role === 'assistant' || msg.role === 'system' || msg.role === 'developer')
+                ? msg.role
+                : 'user';
+            const inputItem = { role };
+            if (role === 'system' || role === 'developer') {
+                // SillyBunny: system messages never carried media before, so only their text is sent, and an item without text is dropped.
+                const content = typeof msg.content === 'string'
+                    ? msg.content
+                    : (Array.isArray(msg.content)
+                        ? msg.content.filter(part => part?.type === 'text' && part.text).map(part => ({ type: 'input_text', text: part.text }))
+                        : []);
+                if (content.length === 0) {
+                    continue;
+                }
+                inputItem.content = content;
+            } else if (typeof msg.content === 'string') {
                 inputItem.content = msg.content;
             } else if (Array.isArray(msg.content)) {
                 inputItem.content = msg.content.map(part => {
@@ -2636,15 +2806,11 @@ function isExpectedStreamAbort(error) {
  * @param {() => void} onDisconnect Upstream disconnect callback
  */
 function forwardResponsesApiStream(fetchResponse, expressResponse, request, onDisconnect = null) {
-    let statusCode = fetchResponse.status;
+    const statusCode = getRelayedStatus(expressResponse, fetchResponse.status);
     const statusText = fetchResponse.statusText;
 
     if (!fetchResponse.ok) {
-        console.warn(`Responses API streaming request failed with status ${statusCode} ${statusText}`);
-    }
-
-    if (statusCode === 401) {
-        statusCode = 400;
+        console.warn(`Responses API streaming request failed with status ${fetchResponse.status} ${statusText}`);
     }
 
     expressResponse.statusCode = statusCode;
@@ -2693,12 +2859,9 @@ function forwardResponsesApiStream(fetchResponse, expressResponse, request, onDi
         }
     }
 
-    fetchResponse.body.on('data', (chunk) => {
-        if (done) return;
-        buffer += chunk.toString();
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
+    // SillyBunny: decode SSE stream chunks with StringDecoder so multi-byte UTF-8 characters split across TCP chunks stay intact.
+    const utf8Decoder = new StringDecoder('utf8');
+    const processResponsesLines = (lines) => {
         for (const line of lines) {
             if (done) break;
             if (line.startsWith('data: ')) {
@@ -2729,9 +2892,24 @@ function forwardResponsesApiStream(fetchResponse, expressResponse, request, onDi
                 }
             }
         }
+    };
+
+    fetchResponse.body.on('data', (chunk) => {
+        if (done) return;
+        buffer += typeof chunk === 'string' ? chunk : utf8Decoder.write(chunk);
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        processResponsesLines(lines);
     });
 
     fetchResponse.body.on('end', () => {
+        if (!done) {
+            const trailing = buffer + utf8Decoder.end();
+            buffer = '';
+            if (trailing) {
+                processResponsesLines(trailing.split('\n'));
+            }
+        }
         finishStream();
     });
 
@@ -2844,9 +3022,19 @@ async function sendOpenAIResponsesRequest(request, response) {
             store: false,
         };
 
-        if (request.body.reasoning_effort) {
+        // SillyBunny: attach an opaque prompt_cache_key for direct OpenAI Responses requests to improve cache routing.
+        applyOpenAiSessionCacheKey({
+            requestBody: request.body,
+            targetBody: requestBody,
+            affinityKey: getAffinityKey,
+            userHandle: request.user?.profile?.handle,
+        });
+
+        // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+        const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (wireEffort !== undefined) {
             requestBody.reasoning = {
-                effort: toWireReasoningEffort(request.body.reasoning_effort),
+                effort: wireEffort,
             };
         }
 
@@ -2899,7 +3087,8 @@ async function sendOpenAIResponsesRequest(request, response) {
             const message = fetchResponse.statusText || 'Unknown error occurred';
             console.error('OpenAI Responses API request error: ', message, responseText);
             if (!response.headersSent) {
-                return response.status(fetchResponse.status).send(errorData ?? { error: true });
+                // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+                return response.status(getRelayedStatus(response, fetchResponse.status)).send(errorData ?? { error: true });
             }
         }
     } catch (error) {
@@ -2921,11 +3110,560 @@ function getSafeCompletionErrorStatus(status) {
     const parsed = Number(status);
     return Number.isInteger(parsed) && parsed >= 400 && parsed < 500 ? parsed : 502;
 }
+/**
+ * Converts Chat Completions messages into Interactions API steps.
+ * @param {object[]} messages Chat Completions messages
+ * @param {boolean} useSystemPrompt Whether to lift leading system messages into system_instruction
+ * @param {{userName?: string, charName?: string, startsWithGroupName?: (text: string) => boolean}} names Prompt names
+ * @returns {{input: object[], system_instruction: string|undefined}} Interaction input and system instruction
+ */
+function convertMessagesToInteractionSteps(messages, useSystemPrompt, names) {
+    const systemParts = [];
+    const input = [];
+    const toolCallNames = new Map();
 
-// SillyBunny divergence: export the existing handler so Conversation REST can reuse upstream request assembly without forking backend logic.
-export async function handleChatCompletionsGenerate(request, response) {
+    if (!Array.isArray(messages)) {
+        return { input: [{ type: 'user_input', content: [{ type: 'text', text: String(messages) }] }], system_instruction: undefined };
+    }
+
+    const converted = messages.map(message => ({ ...message, content: message.content }));
+
+    if (useSystemPrompt) {
+        while (converted.length > 1 && converted[0].role === 'system') {
+            const message = converted.shift();
+            if (Array.isArray(message.content)) {
+                systemParts.push(message.content.filter(part => part.type === 'text').map(part => part.text).join('\n\n'));
+            } else {
+                systemParts.push(String(message.content ?? ''));
+            }
+        }
+    }
+
+    for (const message of converted) {
+        const parts = [];
+
+        if (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
+            for (const toolCall of message.tool_calls) {
+                const name = toolCall.function?.name;
+                if (name && toolCall.id) {
+                    toolCallNames.set(toolCall.id, name);
+                }
+                parts.push({
+                    type: 'function_call',
+                    id: toolCall.id,
+                    name: name,
+                    arguments: tryParse(toolCall.function?.arguments) ?? toolCall.function?.arguments ?? {},
+                });
+            }
+        }
+
+        if (typeof message.tool_call_id === 'string' && message.tool_call_id.length > 0) {
+            input.push({
+                type: 'function_result',
+                call_id: message.tool_call_id,
+                name: toolCallNames.get(message.tool_call_id) ?? 'unknown',
+                result: String(message.content ?? ''),
+            });
+            continue;
+        }
+
+        const contentParts = Array.isArray(message.content) ? message.content : [{ type: 'text', text: String(message.content ?? '') }];
+        for (const part of contentParts) {
+            if (part.type === 'text') {
+                if (part.text) {
+                    parts.push({ type: 'text', text: part.text });
+                }
+            } else if (part.type === 'image_url' && typeof part.image_url?.url === 'string' && part.image_url.url.startsWith('data:')) {
+                const [header, data] = part.image_url.url.split(',');
+                parts.push({
+                    type: 'image',
+                    data: data,
+                    mime_type: header.match(/data:([^;]+)/)?.[1] || 'image/png',
+                });
+            }
+        }
+
+        if (message.role === 'assistant' && parts.some(part => part.type === 'function_call')) {
+            input.push(...parts);
+            continue;
+        }
+
+        if (parts.length > 0) {
+            input.push({ type: 'user_input', content: parts });
+        }
+    }
+
+    return {
+        input: input,
+        system_instruction: systemParts.length > 0 ? systemParts.join('\n\n') : undefined,
+    };
+}
+
+// SillyBunny: these statuses mean the model stopped before it finished the reply, so the client receives them as a length finish.
+const INTERACTION_CUT_OFF_STATUSES = ['requires_continuation', 'incomplete'];
+
+/**
+ * Transforms an Interactions API resource into a Chat Completions response.
+ * @param {object} data Interactions API resource
+ * @returns {object} Chat Completions compatible response
+ */
+function transformInteractionToChatCompletion(data) {
+    let content = '';
+    let reasoning_content = '';
+    const toolCalls = [];
+    const steps = Array.isArray(data?.steps) ? data.steps : [];
+
+    for (const step of steps) {
+        if (step?.type === 'model_output' && Array.isArray(step.content)) {
+            for (const part of step.content) {
+                if (part.type === 'text') {
+                    content += part.text;
+                }
+            }
+        }
+
+        // Retain reasoning summaries so the UI can render thinking.
+        if (step?.type === 'thought' && Array.isArray(step.summary)) {
+            for (const part of step.summary) {
+                if (part.type === 'text') {
+                    reasoning_content += part.text;
+                }
+            }
+        }
+
+        if (step?.type === 'function_call') {
+            toolCalls.push({
+                id: step.id ?? 'call_' + uuidv4(),
+                type: 'function',
+                function: {
+                    name: step.name,
+                    arguments: JSON.stringify(step.arguments ?? {}),
+                },
+            });
+        }
+    }
+
+    const message = {
+        role: 'assistant',
+        content: content,
+    };
+
+    if (reasoning_content) {
+        message.reasoning_content = reasoning_content;
+    }
+
+    if (toolCalls.length > 0) {
+        message.tool_calls = toolCalls;
+    }
+
+    const statusFinishReason = INTERACTION_CUT_OFF_STATUSES.includes(data?.status) ? 'length' : (data?.status === 'completed' ? 'stop' : (data?.status || 'stop'));
+    const choice = {
+        index: 0,
+        message: message,
+        finish_reason: toolCalls.length > 0 ? 'tool_calls' : statusFinishReason,
+    };
+
+    return {
+        id: data?.id || 'int-' + uuidv4(),
+        object: 'chat.completion',
+        created: Math.floor(Date.now() / 1000),
+        model: data?.model || '',
+        choices: [choice],
+        usage: data?.usage ? {
+            prompt_tokens: data.usage.total_input_tokens || 0,
+            completion_tokens: data.usage.total_output_tokens || 0,
+            total_tokens: data.usage.total_tokens || 0,
+        } : undefined,
+    };
+}
+
+/**
+ * Converts an Interactions API SSE event to a Chat Completions delta chunk.
+ * @param {object} event Parsed Interactions API event
+ * @returns {object|null} Chat Completions chunk or null if event should be skipped
+ */
+function convertInteractionEventToChatDelta(event) {
+    const eventType = event?.event_type ?? event?.type;
+    const interactionId = event?.interaction?.id ?? event?.interaction_id ?? 'chatcmpl-' + uuidv4();
+
+    if (eventType === 'step.start' && event?.step?.type === 'function_call') {
+        return {
+            id: interactionId,
+            object: 'chat.completion.chunk',
+            choices: [{
+                index: 0,
+                delta: {
+                    tool_calls: [{
+                        index: event.index ?? 0,
+                        id: event.step.id ?? 'call_' + uuidv4(),
+                        type: 'function',
+                        function: { name: event.step.name, arguments: '' },
+                    }],
+                },
+                finish_reason: null,
+            }],
+        };
+    }
+
+    if (eventType !== 'step.delta' || !event?.delta) {
+        return null;
+    }
+
+    if (event.delta.type === 'text') {
+        return {
+            id: interactionId,
+            object: 'chat.completion.chunk',
+            choices: [{ index: 0, delta: { content: event.delta.text || '' }, finish_reason: null }],
+        };
+    }
+
+    if (event.delta.type === 'thought_summary') {
+        const text = event.delta.content?.type === 'text' ? event.delta.content.text : '';
+        if (!text) {
+            return null;
+        }
+        return {
+            id: interactionId,
+            object: 'chat.completion.chunk',
+            choices: [{ index: 0, delta: { reasoning_content: text }, finish_reason: null }],
+        };
+    }
+
+    if (event.delta.type === 'arguments_delta') {
+        return {
+            id: interactionId,
+            object: 'chat.completion.chunk',
+            choices: [{
+                index: 0,
+                delta: {
+                    tool_calls: [{ index: event.index ?? 0, function: { arguments: event.delta.arguments || '' } }],
+                },
+                finish_reason: null,
+            }],
+        };
+    }
+
+    return null;
+}
+
+/**
+ * Transforms an Interactions API SSE stream into Chat Completions SSE format.
+ * @param {import('node-fetch').Response} fetchResponse The upstream Interactions API response
+ * @param {import('express').Response} expressResponse The Express response to write to
+ * @param {import('express').Request} request The Express request to poll for OS-level disconnects
+ * @param {() => void} onDisconnect Upstream disconnect callback
+ */
+function forwardInteractionStream(fetchResponse, expressResponse, request, onDisconnect = null) {
+    const statusCode = getRelayedStatus(expressResponse, fetchResponse.status);
+    const statusText = fetchResponse.statusText;
+
+    if (!fetchResponse.ok) {
+        console.warn(`Interactions API streaming request failed with status ${fetchResponse.status} ${statusText}`);
+    }
+
+    expressResponse.statusCode = statusCode;
+    expressResponse.statusMessage = statusText;
+
+    if (!fetchResponse.ok || !fetchResponse.body) {
+        fetchResponse.body?.pipe(expressResponse);
+        return;
+    }
+
+    expressResponse.setHeader('Content-Type', 'text/event-stream');
+    expressResponse.setHeader('Cache-Control', 'no-cache, no-transform');
+    expressResponse.setHeader('Connection', 'keep-alive');
+
+    let buffer = '';
+    let done = false;
+    let interactionStatus = null;
+    const stopPolling = pollStreamingRequestConnection(request, expressResponse, closeStream);
+
+    function closeStream() {
+        if (done) {
+            return;
+        }
+
+        done = true;
+        stopPolling();
+        try {
+            onDisconnect?.();
+        } catch (error) {
+            console.warn('Error handling Interactions API stream disconnect:', error);
+        }
+        if (fetchResponse.body && typeof fetchResponse.body.destroy === 'function') {
+            fetchResponse.body.destroy();
+        }
+        if (!expressResponse.destroyed && !expressResponse.writableEnded) {
+            expressResponse.end();
+        }
+    }
+
+    function finishStream() {
+        if (done) return;
+        done = true;
+        stopPolling();
+        if (!expressResponse.writableEnded) {
+            // SillyBunny: a cut-off interaction ends like a finished one, so this chunk is the only signal the client gets.
+            if (INTERACTION_CUT_OFF_STATUSES.includes(interactionStatus)) {
+                expressResponse.write(`data: ${JSON.stringify({ object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: 'length' }] })}\n\n`);
+            }
+            expressResponse.write('data: [DONE]\n\n');
+            expressResponse.end();
+        }
+    }
+
+    // SillyBunny: decode SSE stream chunks with StringDecoder so multi-byte UTF-8 characters split across TCP chunks stay intact.
+    const utf8Decoder = new StringDecoder('utf8');
+    const processInteractionLines = (lines) => {
+        for (const line of lines) {
+            if (done) break;
+            if (!line.startsWith('data: ')) {
+                continue;
+            }
+
+            const dataStr = line.slice(6).trim();
+            if (!dataStr || dataStr === '[DONE]') {
+                finishStream();
+                break;
+            }
+
+            try {
+                const event = JSON.parse(dataStr);
+                const eventType = event?.event_type ?? event?.type;
+                // SillyBunny: the status can arrive on a status update or inside the completed event, and the last one wins.
+                interactionStatus = event?.interaction?.status ?? (eventType === 'interaction.status_update' ? event.status : null) ?? interactionStatus;
+                if (eventType === 'interaction.completed') {
+                    finishStream();
+                    break;
+                }
+                const chatDelta = convertInteractionEventToChatDelta(event);
+                if (chatDelta) {
+                    expressResponse.write(`data: ${JSON.stringify(chatDelta)}\n\n`);
+                }
+            } catch {
+                // Skip unparseable events
+            }
+        }
+    };
+
+    fetchResponse.body.on('data', (chunk) => {
+        if (done) return;
+        buffer += typeof chunk === 'string' ? chunk : utf8Decoder.write(chunk);
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        processInteractionLines(lines);
+    });
+
+    fetchResponse.body.on('end', () => {
+        if (!done) {
+            const trailing = buffer + utf8Decoder.end();
+            buffer = '';
+            if (trailing) {
+                processInteractionLines(trailing.split('\n'));
+            }
+        }
+        finishStream();
+    });
+
+    fetchResponse.body.on('error', (err) => {
+        stopPolling();
+        if (done || isExpectedStreamAbort(err) || expressResponse.destroyed) {
+            done = true;
+            if (!expressResponse.destroyed && !expressResponse.writableEnded) {
+                expressResponse.end();
+            }
+            return;
+        }
+
+        done = true;
+        console.error('Interactions API stream error:', err);
+        if (!expressResponse.writableEnded) {
+            expressResponse.end();
+        }
+    });
+
+    const resumableGeneration = getResumableGeneration(request);
+    if (resumableGeneration) {
+        // SillyBunny: a resumable generation finishes without the client; only an explicit cancel stops it.
+        resumableGeneration.onCancel(closeStream);
+    } else {
+        expressResponse.on('close', () => {
+            closeStream();
+        });
+    }
+}
+
+/**
+ * Sends a request to the Gemini Interactions API (/v1beta/interactions).
+ * Transforms requests from Chat Completions format and normalizes responses back.
+ * @param {express.Request} request Express request
+ * @param {express.Response} response Express response
+ */
+async function sendGeminiInteractionsRequest(request, response) {
+    const apiKey = request.body.reverse_proxy ? request.body.proxy_password : readSecret(request.user.directories, SECRET_KEYS.MAKERSUITE);
+
+    if (!apiKey && !request.body.reverse_proxy) {
+        console.warn('Google AI Studio API key is missing.');
+        return response.status(400).send({ error: true });
+    }
+
+    const controller = new AbortController();
+    abortOnRequestClose(request, controller, response);
+
+    try {
+        const model = String(request.body.model);
+        const useSystemPrompt = Boolean(request.body.use_sysprompt);
+        const { input, system_instruction } = convertMessagesToInteractionSteps(request.body.messages, useSystemPrompt, getPromptNames(request));
+
+        const generationConfig = {
+            max_output_tokens: request.body.max_tokens,
+            temperature: request.body.temperature,
+            top_p: request.body.top_p,
+            seed: request.body.seed === -1 ? undefined : request.body.seed,
+        };
+
+        // Gemini 4 and Gemini 3.6+ ignore custom sampling values and return deprecation warning headers.
+        if (/^gemini-4/.test(model) || /^gemini-3\.[6-9]/.test(model)) {
+            delete generationConfig.temperature;
+            delete generationConfig.top_p;
+        }
+
+        if (Array.isArray(request.body.stop) && request.body.stop.length > 0) {
+            generationConfig.stop_sequences = request.body.stop;
+        }
+
+        // Thinking level substitutes for the generateContent thinkingBudget on this API.
+        // SillyBunny: a missing effort means 'auto', as in generateContent.
+        const thinkingBudget = calculateGoogleBudgetTokens(generationConfig.max_output_tokens, request.body.reasoning_effort || 'auto', model);
+        if (thinkingBudget === 0) {
+            generationConfig.thinking_level = 'minimal';
+        } else if (typeof thinkingBudget === 'string' && thinkingBudget.length > 0) {
+            generationConfig.thinking_level = thinkingBudget;
+        }
+
+        // Reasoning summaries must be requested explicitly.
+        if (request.body.include_reasoning) {
+            generationConfig.thinking_summaries = 'auto';
+        }
+
+        const requestBody = {
+            model: model,
+            input: input,
+            // Interactions always runs stateless here: history is resent each turn and nothing is retained server-side.
+            store: false,
+            stream: Boolean(request.body.stream),
+            generation_config: generationConfig,
+        };
+
+        if (system_instruction) {
+            requestBody.system_instruction = system_instruction;
+        }
+
+        if (Array.isArray(request.body.tools) && request.body.tools.length > 0) {
+            const tools = [];
+            for (const tool of request.body.tools) {
+                if (tool.type === 'function' && tool.function) {
+                    const parameters = tool.function.parameters ? { ...tool.function.parameters } : undefined;
+                    if (parameters) {
+                        delete parameters.$schema;
+                        if (parameters.properties && Object.keys(parameters.properties).length === 0) {
+                            delete parameters.properties;
+                        }
+                    }
+                    tools.push({
+                        type: 'function',
+                        name: tool.function.name,
+                        description: tool.function.description,
+                        parameters: parameters,
+                    });
+                }
+            }
+
+            if (tools.length > 0) {
+                requestBody.tools = tools;
+
+                const toolChoice = request.body.tool_choice;
+                if (toolChoice === 'none') {
+                    generationConfig.tool_choice = 'none';
+                } else if (toolChoice === 'required') {
+                    generationConfig.tool_choice = 'any';
+                } else if (toolChoice === 'auto') {
+                    generationConfig.tool_choice = 'auto';
+                }
+            }
+        }
+
+        const responseSchema = request.body.responseSchema ?? (request.body.json_schema ? request.body.json_schema.value : undefined);
+        if (responseSchema) {
+            requestBody.response_format = {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: responseSchema,
+            };
+        }
+
+        const apiUrl = trimTrailingSlash(request.body.reverse_proxy || API_MAKERSUITE);
+        const apiVersion = getConfigValue('gemini.interactionsApiVersion', 'v1beta');
+        const baseUrl = getGoogleApiBaseUrl(apiUrl, apiVersion);
+        const endpointUrl = `${baseUrl}/interactions`;
+        const config = {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify(requestBody),
+            signal: controller.signal,
+            // SillyBunny: long thinking can send no bytes for longer than Bun's default fetch idle timeout, and 0 turns that timeout off.
+            timeout: 0,
+        };
+
+        logVerboseGenerationRequest('Google Interactions API', request, requestBody);
+
+        const generateResponse = await fetch(endpointUrl, config);
+        // SillyBunny: Gemini 4 can split one reply across requests, so gemini-long-decode.js asks for the rest and joins it.
+        const sendHop = (continuation_token) => {
+            getResumableGeneration(request)?.extendLifetime();
+            return fetch(endpointUrl, { ...config, body: JSON.stringify({ ...requestBody, continuation_token }) });
+        };
+
+        if (request.body.stream) {
+            console.info('Streaming Interactions API request in progress');
+            return forwardInteractionStream(continueInteractionStream(generateResponse, sendHop, controller.signal), response, request, () => controller.abort());
+        }
+
+        if (!generateResponse.ok) {
+            const errorText = await generateResponse.text();
+            console.warn(`Google Interactions API returned error: ${generateResponse.status} ${generateResponse.statusText}`, errorText);
+            const errorJson = tryParse(errorText) ?? { error: true };
+            return response.status(500).send(errorJson);
+        }
+
+        /** @type {any} */
+        const generateResponseJson = mergeInteractionHops(await collectInteractionHops(await generateResponse.json(), sendHop, controller.signal));
+        console.debug('Google Interactions API response:', summarizeLlmPayloadForLog(generateResponseJson));
+        return response.send(transformInteractionToChatCompletion(generateResponseJson));
+    } catch (error) {
+        if (isExpectedStreamAbort(error)) {
+            if (!response.headersSent && !response.destroyed) {
+                response.end();
+            }
+            return;
+        }
+
+        console.error('Error communicating with Google Interactions API: ', error);
+        if (!response.headersSent) {
+            response.send({ error: true });
+        }
+    }
+}
+
+async function handleChatCompletionsGenerate(request, response) {
+    let customAuth;
     try {
         if (!request.body) return response.status(400).send({ error: true });
+        customAuth = request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM
+            ? resolveCustomAuth(request.user.directories, request.body) : undefined;
 
         // SillyBunny divergence: normalize here, before the source switch, so every provider
         // branch below inherits it. Extensions and hand-edited connection profiles can supply a
@@ -2933,22 +3671,26 @@ export async function handleChatCompletionsGenerate(request, response) {
         // to the provider verbatim.
         applyReasoningEffortNormalization(request.body);
 
-        // SillyBunny: enforce upstream Astra constraints before dispatch so profile overrides
-        // and Conversation REST requests follow the same rules as the frontend builder.
+        // SillyBunny: enforce upstream GPT-6 Astra and GPT-6.1 constraints before dispatch so profile overrides
+        // follow the same rules as the frontend builder.
         if ([CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES, CHAT_COMPLETION_SOURCES.AZURE_OPENAI, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source)
-            && /gpt-6-astra/.test(request.body.model)) {
+            && /gpt-(?:6-astra|6\.1-(?:sol|terra))/.test(request.body.model)) {
             // A profile override can supply max_tokens after a preset set max_completion_tokens.
             request.body.max_completion_tokens = request.body.max_tokens ?? request.body.max_completion_tokens;
-            for (const key of ['max_tokens', 'temperature', 'top_p', 'logprobs', 'top_logprobs']) {
-                delete request.body[key];
+            delete request.body.max_tokens;
+            if (/gpt-(?:6-astra|6\.1-sol)/.test(request.body.model) || request.body.reasoning_effort !== 'none') {
+                for (const key of ['temperature', 'top_p', 'logprobs', 'top_logprobs']) {
+                    delete request.body[key];
+                }
             }
-            if ([CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)) {
+            if (/gpt-(?:6-astra|6\.1-sol)/.test(request.body.model)
+                && [CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)) {
                 for (const key of ['frequency_penalty', 'presence_penalty', 'logit_bias', 'stop']) {
                     delete request.body[key];
                 }
             }
             if ([CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.AZURE_OPENAI].includes(request.body.chat_completion_source)
-                && /^gpt-6-astra/.test(request.body.model)) {
+                && /^gpt-(?:6-astra|6\.1-(?:sol|terra))/.test(request.body.model)) {
                 delete request.body.tools;
                 delete request.body.tool_choice;
             }
@@ -2973,6 +3715,7 @@ export async function handleChatCompletionsGenerate(request, response) {
             case CHAT_COMPLETION_SOURCES.CLAUDE: return await sendClaudeRequest(request, response);
             case CHAT_COMPLETION_SOURCES.AI21: return await sendAI21Request(request, response);
             case CHAT_COMPLETION_SOURCES.MAKERSUITE: return await sendMakerSuiteRequest(request, response);
+            case CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS: return await sendGeminiInteractionsRequest(request, response);
             case CHAT_COMPLETION_SOURCES.VERTEXAI: return await sendMakerSuiteRequest(request, response);
             case CHAT_COMPLETION_SOURCES.MISTRALAI: return await sendMistralAIRequest(request, response);
             case CHAT_COMPLETION_SOURCES.COHERE: return await sendCohereRequest(request, response);
@@ -3010,6 +3753,9 @@ export async function handleChatCompletionsGenerate(request, response) {
         let apiKey;
         let headers;
         let bodyParams;
+        // SillyBunny: set for KoboldCpp's own Chat Completions API.
+        /** @type {import('./koboldcpp-chat.js').KoboldCppChatRequest|null} */
+        let koboldCppRequest = null;
         const isTextCompletion = Boolean(request.body.model && TEXT_COMPLETION_MODELS.includes(request.body.model)) || typeof request.body.messages === 'string';
 
         if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.OPENAI) {
@@ -3031,9 +3777,19 @@ export async function handleChatCompletionsGenerate(request, response) {
                 bodyParams['user'] = uuidv4();
             }
 
+            // SillyBunny: attach an opaque prompt_cache_key for direct OpenAI Chat Completions requests to improve cache routing.
+            if (!isTextCompletion) {
+                applyOpenAiSessionCacheKey({
+                    requestBody: request.body,
+                    targetBody: bodyParams,
+                    affinityKey: getAffinityKey,
+                    userHandle: request.user?.profile?.handle,
+                });
+            }
+
             embedOpenRouterMedia(request.body.messages, { audio: true, video: false });
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.OPENROUTER) {
-            apiUrl = 'https://openrouter.ai/api/v1';
+            apiUrl = API_OPENROUTER;
             apiKey = readSecret(request.user.directories, SECRET_KEYS.OPENROUTER, request.body.secret_id);
             // OpenRouter needs to pass the Referer and X-Title: https://openrouter.ai/docs#requests
             headers = { ...OPENROUTER_HEADERS };
@@ -3080,8 +3836,10 @@ export async function handleChatCompletionsGenerate(request, response) {
                 bodyParams['route'] = 'fallback';
             }
 
-            if (request.body.reasoning_effort) {
-                bodyParams['reasoning']['effort'] = request.body.reasoning_effort;
+            // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (wireEffort !== undefined) {
+                bodyParams['reasoning']['effort'] = wireEffort;
             }
 
             if (request.body.verbosity) {
@@ -3099,36 +3857,28 @@ export async function handleChatCompletionsGenerate(request, response) {
                 };
             }
 
-            const isClaude = /^anthropic\/claude/.test(request.body.model);
-            const isGemini = /google\/gemini/.test(request.body.model);
-            const isCacheableGemini = isGemini && await isOpenRouterModelCacheable(request.body.model);
-            const enableGeminiSystemPromptCache = getConfigValue('gemini.enableSystemPromptCache', false, 'boolean');
+            const isGemini = isOpenRouterGeminiModel(request.body.model);
 
             if (Array.isArray(request.body.messages)) {
                 embedOpenRouterMedia(request.body.messages, { audio: true, video: true });
                 addOpenRouterSignatures(request.body.messages, request.body.model);
-
-                if (isClaude) {
-                    if (enableSystemPromptCache) {
-                        cachingSystemPromptForOpenRouter(request.body.messages, cacheTTL);
-                    }
-
-                    if (cachingAtDepth !== -1) {
-                        cachingAtDepthForOpenRouterClaude(request.body.messages, cachingAtDepth, cacheTTL);
-                    }
-                }
-
-                if (isCacheableGemini && enableGeminiSystemPromptCache) {
-                    cachingSystemPromptForOpenRouter(request.body.messages);
-                }
             }
+
+            // SillyBunny: attach opaque sticky session_id and robust Claude/Gemini cache breakpoints.
+            await applyOpenRouterRequestCaching({
+                requestBody: request.body,
+                bodyParams,
+                tools: request.body.tools,
+                affinityKey: getAffinityKey,
+                userHandle: request.user?.profile?.handle,
+            });
 
             if (isGemini) {
                 bodyParams['safety_settings'] = GEMINI_SAFETY;
             }
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
-            apiUrl = request.body.custom_url;
-            apiKey = readSecret(request.user.directories, SECRET_KEYS.CUSTOM, request.body.secret_id);
+            apiUrl = customAuth?.endpoint ?? request.body.custom_url;
+            apiKey = customAuth?.key ?? readSecret(request.user.directories, SECRET_KEYS.CUSTOM, request.body.secret_id);
             headers = {};
             bodyParams = {
                 logprobs: request.body.logprobs,
@@ -3144,13 +3894,16 @@ export async function handleChatCompletionsGenerate(request, response) {
             applyCustomReasoningParameters(bodyParams, request.body);
             mergeObjectWithYaml(bodyParams, request.body.custom_include_body);
             mergeObjectWithYaml(headers, request.body.custom_include_headers);
+            addClientNameHeaders(headers);
             embedOpenRouterMedia(request.body.messages, { audio: true, video: false });
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.PERPLEXITY) {
             apiUrl = API_PERPLEXITY;
             apiKey = readSecret(request.user.directories, SECRET_KEYS.PERPLEXITY);
             headers = {};
+            // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
             bodyParams = {
-                reasoning_effort: request.body.reasoning_effort,
+                ...(wireEffort !== undefined ? { reasoning_effort: wireEffort } : {}),
             };
             request.body.messages = postProcessPrompt(request.body.messages, PROMPT_PROCESSING_TYPE.STRICT, getPromptNames(request));
             if (request.body.json_schema) {
@@ -3182,8 +3935,10 @@ export async function handleChatCompletionsGenerate(request, response) {
             apiKey = readSecret(request.user.directories, SECRET_KEYS.FIREWORKS);
             headers = {};
             bodyParams = {};
-            if (request.body.reasoning_effort) {
-                bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+            // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (wireEffort !== undefined) {
+                bodyParams['reasoning_effort'] = wireEffort;
             }
             if (request.body.json_schema) {
                 bodyParams['response_format'] = {
@@ -3262,13 +4017,8 @@ export async function handleChatCompletionsGenerate(request, response) {
                 bodyParams['reasoning'] = { effort: toWireReasoningEffort(request.body.reasoning_effort) };
             }
 
-            const isClaude = /(?:^|\/)claude[-_]/.test(request.body.model);
-            if (enableSystemPromptCache && isClaude) {
-                bodyParams['cache_control'] = {
-                    'enabled': true,
-                    'ttl': cacheTTL,
-                };
-            }
+            // SillyBunny: apply Claude system prompt and depth cache markers on NanoGPT.
+            applyNanoGptRequestCaching({ requestBody: request.body, messages: request.body.messages, tools: request.body.tools, bodyParams, model: request.body.model });
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.POLLINATIONS) {
             const isAnonymous = request.body.pollinations_endpoint === POLLINATIONS_ENDPOINT.ANONYMOUS;
             apiUrl = isAnonymous ? API_POLLINATIONS_ANON : API_POLLINATIONS;
@@ -3278,7 +4028,11 @@ export async function handleChatCompletionsGenerate(request, response) {
                 seed: request.body.seed ?? Math.floor(Math.random() * 99999999),
             };
             if (!isAnonymous) {
-                bodyParams['reasoning_effort'] = request.body.reasoning_effort;
+                // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+                const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+                if (wireEffort !== undefined) {
+                    bodyParams['reasoning_effort'] = wireEffort;
+                }
                 if (request.body.json_schema) {
                     bodyParams['response_format'] = {
                         type: 'json_schema',
@@ -3346,12 +4100,14 @@ export async function handleChatCompletionsGenerate(request, response) {
             }
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.WORKERS_AI) {
             apiKey = readSecret(request.user.directories, SECRET_KEYS.WORKERS_AI, request.body.secret_id);
-            const accountId = String(request.body.workers_ai_account_id || '').trim();
-            if (!accountId) {
-                console.warn('Cloudflare Workers AI Account ID is missing.');
+            const rawAccountId = typeof request.body.workers_ai_account_id === 'string' ? request.body.workers_ai_account_id.trim() : '';
+            // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+            const encodedAccountId = encodeSafePathSegment(rawAccountId);
+            if (!encodedAccountId) {
+                console.warn('Cloudflare Workers AI Account ID is missing or invalid.');
                 return response.status(400).send({ error: true });
             }
-            apiUrl = `${API_WORKERS_AI}/${encodeURIComponent(accountId)}/ai/v1`;
+            apiUrl = `${API_WORKERS_AI}/${encodedAccountId}/ai/v1`;
             headers = {};
             bodyParams = {
                 repetition_penalty: request.body.repetition_penalty,
@@ -3367,9 +4123,20 @@ export async function handleChatCompletionsGenerate(request, response) {
             apiKey = readSecret(request.user.directories, SECRET_KEYS.LINKAPI, request.body.secret_id);
             headers = {};
             bodyParams = {};
-            if (request.body.reasoning_effort && request.body.reasoning_effort !== 'none') {
-                bodyParams['reasoning_effort'] = toWireReasoningEffort(request.body.reasoning_effort);
+            // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+            const wireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+            if (wireEffort !== undefined && wireEffort !== 'none') {
+                bodyParams['reasoning_effort'] = wireEffort;
             }
+        } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.KOBOLDCPP) {
+            // SillyBunny: KoboldCpp's own Chat Completions API. Its key, when one is saved, is in the headers.
+            koboldCppRequest = getKoboldCppChatRequest(request);
+            if (!koboldCppRequest) {
+                console.warn('KoboldCpp API URL is not valid.');
+                return response.status(400).send({ error: { message: 'KoboldCpp API URL is not valid.' } });
+            }
+            ({ apiUrl, headers, bodyParams } = koboldCppRequest);
+            apiKey = '';
         } else {
             console.warn('This chat completion source is not supported yet.');
             return response.status(400).send({ error: true });
@@ -3387,11 +4154,13 @@ export async function handleChatCompletionsGenerate(request, response) {
         // A few of OpenAIs reasoning models support reasoning effort
         const shouldUseDefaultOpenAiReasoningEffort = request.body.chat_completion_source !== CHAT_COMPLETION_SOURCES.CUSTOM
             || !hasCustomReasoningParamConfig(request.body);
-        if (request.body.reasoning_effort
+        // SillyBunny: never put 'auto' on the wire, and send Min as 'minimal'.
+        const defaultWireEffort = toOptionalWireReasoningEffort(request.body.reasoning_effort);
+        if (defaultWireEffort !== undefined
             && shouldUseDefaultOpenAiReasoningEffort
             && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)
             && OPENAI_REASONING_EFFORT_MODELS.includes(request.body.model)) {
-            bodyParams['reasoning_effort'] = toWireReasoningEffort(request.body.reasoning_effort);
+            bodyParams['reasoning_effort'] = defaultWireEffort;
         }
 
         if (request.body.verbosity && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RESPONSES].includes(request.body.chat_completion_source)) {
@@ -3402,7 +4171,8 @@ export async function handleChatCompletionsGenerate(request, response) {
 
         applyLocalPromptCacheScope(bodyParams, request.body);
 
-        if (!apiKey && !request.body.reverse_proxy && request.body.chat_completion_source !== CHAT_COMPLETION_SOURCES.CUSTOM) {
+        // SillyBunny: KoboldCpp needs a key only when it was started with a password.
+        if (!apiKey && !request.body.reverse_proxy && ![CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.KOBOLDCPP].includes(request.body.chat_completion_source)) {
             console.warn('OpenAI API key is missing.');
             return response.status(400).send({ error: true });
         }
@@ -3413,12 +4183,15 @@ export async function handleChatCompletionsGenerate(request, response) {
         }
 
         const textPrompt = isTextCompletion ? convertTextCompletionPrompt(request.body.messages) : '';
+        // SillyBunny: strip trailing slash on base URL (e.g. reverse_proxy or custom_url) before appending the endpoint path.
+        const normalizedApiUrl = trimTrailingSlash(apiUrl);
         const endpointUrl = isTextCompletion && request.body.chat_completion_source !== CHAT_COMPLETION_SOURCES.OPENROUTER ?
-            `${apiUrl}/completions` :
-            `${apiUrl}/chat/completions`;
+            `${normalizedApiUrl}/completions` :
+            `${normalizedApiUrl}/chat/completions`;
 
         const controller = new AbortController();
-        abortOnRequestClose(request, controller, response);
+        // SillyBunny: KoboldCpp also gets an abort by key, because a proxy can keep KoboldCpp's side of a dropped connection open.
+        abortOnRequestClose(request, controller, response, { onAbort: koboldCppRequest?.abort });
 
         if (!isTextCompletion && Array.isArray(request.body.tools) && request.body.tools.length > 0) {
             bodyParams['tools'] = request.body.tools;
@@ -3464,35 +4237,40 @@ export async function handleChatCompletionsGenerate(request, response) {
             ...bodyParams,
         };
 
-        // LinkAPI relays Grok verbatim, so penalty samplers reach a reasoning model and error the
-        // request. Stripped here rather than frontend-side to also cover the Conversation REST API,
-        // which forwards a caller-supplied payload straight into this handler.
-        if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.LINKAPI) {
-            applyGrokModelParameterConstraints(requestBody);
-        }
-
-        const isKimiK3Request = !isTextCompletion
-            && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.MOONSHOT, CHAT_COMPLETION_SOURCES.NANOGPT, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source)
-            && isKimiK3Model(requestBody.model);
-
-        if (isKimiK3Request) {
-            applyKimiK3ModelParameterConstraints(requestBody);
-        }
-
-        // SillyBunny: Claude models that require adaptive thinking reject legacy thinking types supplied by Custom endpoint settings.
-        if (!isTextCompletion
-            && request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM
-            && /claude-(?:fable-5(?:-1|\.1)|opus-5-5)(?:[-/:]|$)/i.test(String(requestBody.model))) {
-            if (requestBody.thinking?.type !== 'adaptive') {
-                requestBody.thinking = { type: 'adaptive' };
+        // LinkAPI relays Grok verbatim, so penalty samplers reach a reasoning model and error the request.
+        if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.LINKAPI) applyGrokModelParameterConstraints(requestBody);
+        const isKimiK3Request = !isTextCompletion && [CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.MOONSHOT, CHAT_COMPLETION_SOURCES.NANOGPT, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source) && isKimiK3Model(requestBody.model);
+        if (isKimiK3Request) applyKimiK3ModelParameterConstraints(requestBody);
+        if (!isTextCompletion && request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
+            const customModel = String(requestBody.model);
+            if (/claude-(?:fable-5(?:-1|\.1)|opus-5-5)(?:[-/:]|$)/i.test(customModel)) {
+                if (requestBody.thinking?.type !== 'adaptive') requestBody.thinking = { type: 'adaptive' };
+                delete requestBody.thinking.budget_tokens;
+            } else if (/claude-sonnet-5-5(?:[-/:]|$)/i.test(customModel)) {
+                if (!['adaptive', 'between_tools'].includes(requestBody.thinking?.type)) requestBody.thinking = { type: 'adaptive' };
+                delete requestBody.thinking.budget_tokens;
+            } else if (/claude-haiku-5-5(?:[-/:]|$)/i.test(customModel) && requestBody.thinking) {
+                if (requestBody.thinking.type === 'enabled' || requestBody.thinking.budget_tokens !== undefined) requestBody.thinking = { type: 'adaptive' };
+                delete requestBody.thinking.budget_tokens;
             }
-            delete requestBody.thinking.budget_tokens;
         }
-
         if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
             excludeKeysByYaml(requestBody, request.body.custom_exclude_body);
+        }
+        if (isKimiK3Request) {
+            const responseFormatType = requestBody.response_format?.type;
+            const usesStructuredOutput = Boolean(request.body.json_schema) || Boolean(requestBody.response_format && responseFormatType !== 'text');
+            if (!usesStructuredOutput && Array.isArray(requestBody.messages)) {
+                if ([CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.NANOGPT, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source)) addAssistantPrefix(requestBody.messages, [], 'partial');
+                seedKimiK3PartialReasoning(requestBody.messages);
+            }
+        }
+        // Additional parameters are last, so the user's values win over generated sampler constraints.
+        applyAdditionalBodyParameters(requestBody, getAdditionalParameters(request.body));
+        // SillyBunny: the budget of an in-chat agent or Story mode request caps that request after the user's parameters; the user's values win for every other key.
+        if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM) {
+            // The host's annotation never reaches the provider, also when the user's YAML names it.
             delete requestBody.request_controls;
-            // SillyBunny: enforce owned controls after custom body overrides, never on helper requests.
             let reasoning;
             if (hasCustomReasoningParamConfig(request.body)) {
                 const value = requestBody[request.body.custom_reasoning_param_name.trim()];
@@ -3506,44 +4284,44 @@ export async function handleChatCompletionsGenerate(request, response) {
             }
             requestBody = applyGenerationRequestControls(requestBody, { ...request.body.request_controls, reasoning });
         }
-
-        if (isKimiK3Request) {
-            const responseFormatType = requestBody.response_format?.type;
-            const usesStructuredOutput = Boolean(request.body.json_schema)
-                || Boolean(requestBody.response_format && responseFormatType !== 'text');
-            if (!usesStructuredOutput && Array.isArray(requestBody.messages)) {
-                if ([CHAT_COMPLETION_SOURCES.CUSTOM, CHAT_COMPLETION_SOURCES.NANOGPT, CHAT_COMPLETION_SOURCES.OPENROUTER].includes(request.body.chat_completion_source)) {
-                    addAssistantPrefix(requestBody.messages, [], 'partial');
-                }
-                seedKimiK3PartialReasoning(requestBody.messages);
-            }
-        }
+        if (koboldCppRequest) requestBody = finalizeKoboldCppChatBody(requestBody, request.body);
 
         /** @type {import('node-fetch').RequestInit} */
         const config = {
             method: 'post',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + apiKey,
+                ...(customAuth ? customAuth.headers : { Authorization: 'Bearer ' + apiKey }),
                 ...headers,
+                // Custom merged its own headers above: a Manual connection may set any header.
+                ...(request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.CUSTOM ? {} : getAdditionalHeaders(getAdditionalParameters(request.body))),
             },
             body: JSON.stringify(requestBody),
             signal: controller.signal,
+            ...(koboldCppRequest ? { timeout: 0 } : {}),
+            redirect: customAuth?.redirect,
         };
-
-        logVerboseGenerationRequest('Chat Completion', request, requestBody);
+        logVerboseGenerationRequest('Chat Completion', request, redactCustomKey(customAuth, requestBody));
 
         const fetchResponse = await fetch(endpointUrl, config);
 
         if (request.body.stream) {
             console.info('Streaming request in progress');
-            return forwardFetchResponse(fetchResponse, response, request, () => controller.abort());
+            if (customAuth?.key && !fetchResponse.ok) {
+                const errorText = redactCustomKey(customAuth, await fetchResponse.text());
+                return response.status(getRelayedStatus(response, fetchResponse.status)).send(errorText || 'Unknown error occurred');
+            }
+            const onDisconnect = koboldCppRequest ? () => koboldCppRequest.abort().finally(() => controller.abort()) : () => controller.abort();
+            // SillyBunny: a streamed provider error can include the saved Custom key in its body.
+            return forwardFetchResponse(fetchResponse, response, request, onDisconnect, {
+                transformErrorText: text => redactCustomKey(customAuth, text),
+            });
         }
 
         if (fetchResponse.ok) {
             /** @type {any} */
             const json = await fetchResponse.json();
-            console.debug('Chat Completion response:', summarizeLlmPayloadForLog(json));
+            console.debug('Chat Completion response:', summarizeLlmPayloadForLog(redactCustomKey(customAuth, json)));
             return response.send(json);
         } else {
             const responseText = await fetchResponse.text();
@@ -3551,10 +4329,12 @@ export async function handleChatCompletionsGenerate(request, response) {
 
             const message = fetchResponse.statusText || 'Unknown error occurred';
             const quota_error = fetchResponse.status === 429 && errorData?.error?.type === 'insufficient_quota';
-            console.error('Chat completion request error: ', message, responseText);
+            console.error('Chat completion request error: ', message, redactCustomKey(customAuth, responseText));
 
             if (!response.headersSent) {
-                response.status(getSafeCompletionErrorStatus(fetchResponse.status)).send({ error: { message }, quota_error: quota_error });
+                // SillyBunny: the client has no other way to learn what the provider said, because it only sees this body.
+                const providerMessage = extractProviderMessage(responseText);
+                response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(fetchResponse.status))).send({ error: { message: redactCustomKey(customAuth, providerMessage || message) }, quota_error: quota_error });
             } else if (!response.writableEnded) {
                 response.write(responseText);
             } else {
@@ -3562,26 +4342,17 @@ export async function handleChatCompletionsGenerate(request, response) {
             }
         }
     } catch (error) {
+        if (error instanceof CustomAuthError) return response.status(400).send({ error: { message: error.message, code: error.code } });
         if (isExpectedStreamAbort(error) || request.socket.destroyed) {
-            if (!response.headersSent && !response.writableEnded) {
-                response.status(499).end();
-            } else if (!response.writableEnded) {
-                response.end();
-            }
-
+            if (!response.headersSent && !response.writableEnded) response.status(499).end();
+            else if (!response.writableEnded) response.end();
             return;
         }
-
-        console.error('Generation failed', error);
-        const message = error.code === 'ECONNREFUSED'
-            ? `Connection refused: ${error.message}`
-            : error.message || 'Unknown error occurred';
-
-        if (!response.headersSent) {
-            response.status(502).send({ error: { message, ...error } });
-        } else {
-            response.end();
-        }
+        const errorMessage = redactCustomKey(customAuth, String(error.message ?? ''));
+        console.error('Generation failed', customAuth?.key ? errorMessage : error);
+        const message = error.code === 'ECONNREFUSED' ? `Connection refused: ${errorMessage}` : errorMessage || 'Unknown error occurred';
+        if (!response.headersSent) response.status(502).send({ error: customAuth?.key ? { message, code: error.code } : { message, ...error } });
+        else response.end();
     }
 }
 
@@ -3640,7 +4411,7 @@ multimodalModels.post('/aimlapi', async (_req, res) => {
 
 multimodalModels.post('/nanogpt', async (_req, res) => {
     try {
-        const response = await fetch('https://nano-gpt.com/api/v1/models?detailed=true');
+        const response = await fetch(`${NANOGPT_HOST}/api/v1/models?detailed=true`);
 
         if (!response.ok) {
             return res.json([]);
@@ -3664,13 +4435,19 @@ multimodalModels.post('/nanogpt', async (_req, res) => {
 multimodalModels.post('/workers_ai', async (req, res) => {
     try {
         const key = readSecret(req.user.directories, SECRET_KEYS.WORKERS_AI);
-        const accountId = String(req.body.workers_ai_account_id || '').trim();
+        const rawAccountId = typeof req.body.workers_ai_account_id === 'string' ? req.body.workers_ai_account_id.trim() : '';
 
-        if (!key || !accountId) {
+        if (!key || !rawAccountId) {
             return res.json([]);
         }
 
-        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search?task=Text+Generation&per_page=1000`;
+        // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+        const encodedAccountId = encodeSafePathSegment(rawAccountId);
+        if (!encodedAccountId) {
+            return res.sendStatus(400);
+        }
+
+        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/models/search?task=Text+Generation&per_page=1000`;
         const response = await fetch(apiUrl, {
             method: 'GET',
             headers: { 'Authorization': 'Bearer ' + key },

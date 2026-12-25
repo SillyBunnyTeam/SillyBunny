@@ -1,4 +1,4 @@
-export const CHARACTER_DEFINITION_SAVE_FIELDS = [
+const CHARACTER_DEFINITION_SAVE_FIELDS = [
     { name: 'description', label: 'Description' },
     { name: 'personality', label: 'Personality' },
     { name: 'scenario', label: 'Scenario' },

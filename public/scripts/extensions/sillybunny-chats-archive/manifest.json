@@ -9,7 +9,6 @@
     "js": "index.js",
     "css": "style.css",
     "license": "AGPL-3.0",
-    "homePage": "https://github.com/platberlitz/SillyBunny-Chats-Archive",
     "loading_order": 140,
     "auto_update": false,
     "hooks": {

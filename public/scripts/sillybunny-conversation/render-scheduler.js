@@ -1,10 +1,10 @@
-const RENDER_ORDER = ['interface', 'timeline', 'palsRail'];
+const RENDER_ORDER = ['interface', 'timeline', 'conversationList'];
 
 const registeredRenderers = new Map();
 const pendingRenderers = new Set();
+const renderObservers = new Set();
 
 let pendingFrameId = null;
-let pendingInterfaceSyncControls = false;
 let flushingRenders = false;
 
 function requestRenderFrame(callback) {
@@ -47,10 +47,9 @@ function scheduleRenderer(name) {
     requestFlush();
 }
 
-export function scheduleInterfaceRefresh({ syncControls = false } = {}) {
-    pendingInterfaceSyncControls = pendingInterfaceSyncControls || Boolean(syncControls);
+export function scheduleInterfaceRefresh() {
     pendingRenderers.delete('timeline');
-    pendingRenderers.delete('palsRail');
+    pendingRenderers.delete('conversationList');
     scheduleRenderer('interface');
 }
 
@@ -58,8 +57,35 @@ export function scheduleTimelineRender() {
     scheduleRenderer('timeline');
 }
 
-export function schedulePalsRailRender() {
-    scheduleRenderer('palsRail');
+export function scheduleConversationListRender() {
+    scheduleRenderer('conversationList');
+}
+
+/**
+ * Runs `callback` after each render flush until it returns true, so work that needs the rendered
+ * workspace (an enabled composer, say) follows the render instead of guessing a delay.
+ */
+export function afterConversationRender(callback) {
+    if (typeof callback !== 'function') {
+        return;
+    }
+
+    renderObservers.add(callback);
+    requestFlush();
+}
+
+function runRenderObservers() {
+    for (const observer of [...renderObservers]) {
+        let done = true;
+        try {
+            done = observer() === true;
+        } catch (error) {
+            console.error('Conversation Mode: render observer failed', error);
+        }
+        if (done) {
+            renderObservers.delete(observer);
+        }
+    }
 }
 
 export function flushConversationRenders() {
@@ -69,14 +95,12 @@ export function flushConversationRenders() {
     }
 
     if (!pendingRenderers.size) {
-        pendingInterfaceSyncControls = false;
+        runRenderObservers();
         return;
     }
 
     const renderBatch = new Set(pendingRenderers);
-    const interfaceSyncControls = pendingInterfaceSyncControls;
     pendingRenderers.clear();
-    pendingInterfaceSyncControls = false;
 
     flushingRenders = true;
     try {
@@ -90,14 +114,11 @@ export function flushConversationRenders() {
                 continue;
             }
 
-            if (name === 'interface') {
-                renderer({ syncControls: interfaceSyncControls });
-            } else {
-                renderer();
-            }
+            renderer();
         }
     } finally {
         flushingRenders = false;
+        runRenderObservers();
         if (pendingRenderers.size) {
             requestFlush();
         }

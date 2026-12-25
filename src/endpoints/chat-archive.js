@@ -7,6 +7,7 @@ import express from 'express';
 import sanitize from 'sanitize-filename';
 
 import { formatBytes, isPathUnderParent, tryParse } from '../util.js';
+import { sameFileIdentity as compareFileIdentity } from '../file-identity.js';
 
 const INVENTORY_SCOPES = new Set(['archive', 'orphans']);
 const DEFAULT_PAGE_SIZE = 200;
@@ -50,9 +51,7 @@ function forbiddenArchivePath(message = 'Archive file is outside the user direct
 }
 
 function sameFileIdentity(firstStats, secondStats) {
-    return firstStats.dev === secondStats.dev
-        && firstStats.ino !== 0n
-        && firstStats.ino === secondStats.ino;
+    return compareFileIdentity(firstStats, secondStats, { requireNonZeroIno: true });
 }
 
 async function resolveProcFileDescriptor(fileDescriptor) {

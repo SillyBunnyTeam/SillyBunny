@@ -1,0 +1,25 @@
+{
+    "repeatedKeys": {},
+    "droppedPlaceholders": {
+        "ru-ru.json": {
+            "Invalid return type '${0}', defaulting to 'reasoning'.": [
+                "${0}"
+            ]
+        },
+        "es-es.json": {
+            "Unlinked existing persona${0}: ${1}": [
+                "${0}"
+            ]
+        }
+    },
+    "dataI18n": {
+        "more than one text token": {
+            "-1 keeps all HTML tags; 0 keeps active turn only; N keeps through depth N": 1,
+            "-1 keeps all OOC blocks; 0 keeps active turn only; N keeps through depth N": 1,
+            "OpenAI-style options: low, medium, high, xhigh. Every effort is sent exactly as picked, aside from Minimum which is sent as 'minimal'. None is sent verbatim to GPT-5.1 and newer; other models get no effort level.": 1
+        },
+        "text before the [attribute] part": {
+            "[SP]) uses the OpenAI-compatible API. Keys are group-scoped on LinkAPI": 1
+        }
+    }
+}

@@ -1,0 +1,112 @@
+.sampler-order-lock {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    min-height: 32px;
+    padding: 0;
+    color: var(--SmartThemeQuoteColor);
+}
+
+.sampler-order-lock:not(.is-locked) {
+    color: var(--SmartThemeBodyColor);
+}
+
+/* Upstream sortable lists lead with the six-dot grip and use boxed-list row metrics. The sampler rows have no handle element, so the grip is their pseudo-element. */
+:is(.openai_logit_bias_form, .logit_bias_form, .regex-script-label, .qr--content, .qr--setList > .qr--item) > .drag-handle {
+    display: flex;
+    align-items: center;
+    font-size: 0;
+}
+
+:is(.openai_logit_bias_form, .logit_bias_form, .regex-script-label, .qr--content, .qr--setList > .qr--item) > .drag-handle::before,
+.prompt_order > div::after {
+    content: "\f58e";
+    font: var(--fa-font-solid);
+    font-size: var(--sb-type-body);
+    color: var(--sb-muted-fg);
+}
+
+.prompt_order > div::after {
+    position: static;
+    order: -1;
+}
+
+.prompt_order.is-sampler-order-locked > div {
+    cursor: default;
+}
+
+.prompt_order.is-sampler-order-locked > div::after {
+    opacity: 0.45;
+}
+
+.prompt_order {
+    gap: 0;
+    padding: 0;
+}
+
+.prompt_order > div {
+    min-height: 52px;
+    padding: 6px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 0;
+    background: transparent;
+}
+
+.prompt_order > div:last-child {
+    border-bottom: 0;
+}
+
+@media (hover: hover) {
+    .prompt_order:not(.ui-sortable-disabled) > div:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.openai_logit_bias_list,
+.logit_bias_list {
+    gap: 0;
+}
+
+.openai_logit_bias_form,
+.logit_bias_form {
+    min-height: 52px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+}
+
+.openai_logit_bias_form:last-child,
+.logit_bias_form:last-child {
+    border-bottom: 0;
+}
+
+/* The lifted row is a floating surface with the shadow and corners that the group member rows use when lifted
+   (sillybunny-entity-list.css), and the gap it leaves is drawn as theirs is. The surface is opaque, so that the row under
+   the lifted one does not show through its text. */
+:is(.prompt_order, .openai_logit_bias_list, .logit_bias_list) > .ui-sortable-helper,
+.prompt_order:not(.ui-sortable-disabled) > div.ui-sortable-helper {
+    border-bottom-color: transparent;
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-layer-popover);
+    box-shadow: var(--sb-shadow-popover);
+}
+
+:is(.prompt_order, .openai_logit_bias_list, .logit_bias_list) > .ui-sortable-placeholder {
+    position: relative;
+}
+
+/* jQuery UI hides the gap with an inline `visibility: hidden`, so the gap is drawn by a pseudo-element, which sets its own. */
+:is(.prompt_order, .openai_logit_bias_list, .logit_bias_list) > .ui-sortable-placeholder::before {
+    content: '';
+    visibility: visible;
+    position: absolute;
+    inset: 0;
+    border: 1px dashed var(--sb-shell-border);
+    border-radius: var(--sb-radius-card);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
+}
+
+.prompt_order > .ui-sortable-placeholder::after {
+    content: none;
+}
+

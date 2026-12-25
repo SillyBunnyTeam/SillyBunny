@@ -3,7 +3,8 @@
 * By CncAnon (@CncAnon1)
 * https://github.com/CncAnon1/TavernAITurbo
 */
-import { Fuse, DOMPurify } from '../lib.js';
+// SillyBunny: the server reads Exclude Body Parameters as YAML.
+import { Fuse, DOMPurify, yaml } from '../lib.js';
 
 import {
     abortStatusCheck,
@@ -46,15 +47,19 @@ import {
 } from './PromptManager.js';
 
 import { forceCharacterEditorTokenize, getCustomStoppingStrings, persona_description_positions, power_user } from './power-user.js';
-import { rotateSecret, SECRET_KEYS, secret_state, writeSecret } from './secrets.js';
+// SillyBunny: Manual endpoint profiles can rotate a saved Custom secret.
+import { rotateSecret, SECRET_KEYS, secret_state, writeSecret, updateSecretDisplay } from './secrets.js';
+import { CUSTOM_CONNECTION_FIELDS, CUSTOM_CREDENTIAL_KEYS, CUSTOM_PROVIDER_CONTROLS, applyCustomSnapshot, captureCustomConnection, captureCustomFields, ensureCustomProviderState, getCustomAuth, getCustomProvider, listCustomProviders, normalizeCustomEndpoint, reconcileCustomCredential, settingsForCustomRequest, switchCustomProvider, validateCustomSnapshot } from './custom-providers.js';
 
 import { getEventSourceStream } from './sse-stream.js';
 import { fetchResumable } from './resumable-generation.js';
 import { applyGenerationRequestControls, isGenerationLengthFinish } from './generation-request-controls.js';
 import {
+    cancelDebounce,
     createThumbnail,
     delay,
     download,
+    escapeHtml,
     getAudioDurationFromDataURL,
     getBase64Async,
     getFileText,
@@ -82,7 +87,11 @@ import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '
 import { renderTemplateAsync } from './templates.js';
 import { SlashCommandEnumValue } from './slash-commands/SlashCommandEnumValue.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
+import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
+import { shouldForwardChatId } from './local-url-utils.js'; // SillyBunny: decides which requests carry chat_id for provider cache routing.
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { ToolManager } from './tool-calling.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { COMETAPI_IGNORE_PATTERNS, IGNORE_SYMBOL, MEDIA_DISPLAY, MEDIA_TYPE } from './constants.js';
@@ -90,34 +99,59 @@ import { setOpenRouterProviders, syncNanoGptProvidersForModel, syncOpenRouterPro
 import { getNanoGptServiceTiers, isNanoGptPayg, updateServiceTierOptions } from './service-tiers.js';
 import { hasTextOrArrayPayload, shouldRetainContextAtDepth, stripHtmlTagsFromContext, stripOocBlocksFromContext } from './ooc-blocks.js';
 import { checkPostInterceptChatBudget, shouldCheckPostInterceptChatBudget } from './openai-prompt-budget.js';
+// SillyBunny: Connect with an empty key marks the key field and says what is missing.
+import { flagMissingKey } from './sillybunny-connection-notices.js';
+import { deferStatusCheck, prepareConnection, waitForServerKey } from './sillybunny-connection-state.js'; // SillyBunny: a status check waits until the server URL and its key are set.
+// SillyBunny: keep Chat Completion preset, endpoint profile, favorites, and model search logic out of this upstream-origin file.
 import {
     buildChatCompletionPresetForSave,
     buildChatCompletionSamplingProfileKey,
     buildChatCompletionSamplingSettingsSnapshot,
     buildCustomEndpointPresetForSave,
     buildReverseProxyPresetForSave,
+    createOpenAIModelSearchController,
+    fillMissingCustomEndpointParameters,
+    ensureModelFavoritesStore,
+    findCustomEndpointPresetByName,
     getChatCompletionSamplingProfileLookupKeys,
-    getCustomEndpointFavoritesKey,
+    isNoKeyEntry,
+    isSameServer,
     migrateNanoGptProviderSettings,
     normalizeCustomEndpointPreset,
     normalizeReverseProxyPreset,
+    pickCustomEndpointParameters,
+    removeCustomEndpointPreset,
+    resolveCustomEndpointSelectionBySecretId,
+    resolveSavedCustomEndpointSelection,
     shouldIncludeSamplingFieldsInPreset,
+    upsertCustomEndpointPreset,
 } from './openai-preset-utils.js';
 import {
     POLICY_SCHEMA_VERSION,
     applySamplingParameterPolicy,
     createSamplingRequestContext,
     createSamplingTargetKey,
+    getChatLegacyExclusions,
     getTargetSamplingPolicy,
     normalizeStoredSamplingPolicies,
     normalizeTransmissionState,
-    parseLegacySamplingExclusions,
+    // SillyBunny: Send takes priority over server exclusions.
     resolveEffectiveParameterDecision,
     setTargetParameterState,
 } from './sampling-parameter-policy.js';
-import { applyClaudeModelParameterConstraints, applyKimiK3ModelParameterConstraints, isKimiK3Model } from './openai-model-capabilities.js';
+import { applyClaude45SamplerExclusion, applyClaudeModelParameterConstraints, applyKimiK3ModelParameterConstraints, isKimiK3Model } from './openai-model-capabilities.js';
 import { TOOL_CALL_RECURSE_LIMIT_DEFAULT, normalizeToolCallRecurseLimit } from './tool-call-recurse-limit.js';
 import { LINKAPI_ENDPOINT, getLinkApiRequestFormat } from './linkapi-utils.js';
+// SillyBunny: the KoboldCpp Chat Completion state and model list live in the KoboldCpp module to keep this file close to upstream.
+import { getKoboldCppChatState, refreshKoboldCppModels } from './sillybunny-koboldcpp-models.js';
+// SillyBunny: the Chat Completion settings drawers are built by the settings content module to keep this file close to upstream.
+import { OPENAI_SETTINGS_GROUPS, groupSettingsIntoDrawers, syncGroupedSettingsVisibility } from './sillybunny-settings-content.js';
+// SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
+import { createFailedResponseError, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
+import { isProviderErrorPayload } from './sillybunny-provider-message.js';
+// SillyBunny: model details for the shared picker rows of the Connections select rows.
+import { registerOptionDetails } from './sillybunny-editor/option-details.js';
+import { describeAimlapiModel, describeChutesModel, describeElectronHubModel, describeOpenRouterModel } from './sillybunny-model-details.js';
 import { IN_CHAT_AGENT_PROMPT_KEY_PREFIX, RUNTIME_AGENTS_IDENTIFIER, collectInChatAgentInspectionRecords, getInChatAgentContributionKind, isInChatAgentPromptIdentifier, trimOldestRetainedContribution } from './in-chat-agent-inspection.js';
 
 export {
@@ -132,6 +166,8 @@ export {
     IdentifierNotFoundError,
     Message,
     MessageCollection,
+    // SillyBunny: the KoboldCpp model switcher reconnects after KoboldCpp loads a model.
+    getStatusOpen,
 };
 
 let openai_messages_count = 0;
@@ -161,35 +197,14 @@ const default_bias_presets = {
         { id: 'e63037c7-c9d1-4724-ab2d-7756008b433b', text: ' connection', value: -25 },
     ],
 };
-const SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS = Object.freeze({
-    claude: Object.freeze({
-        enableSystemPromptCache: false,
-        cachingAtDepth: -1,
-        extendedTTL: false,
-        enableAdaptiveThinking: true,
-    }),
-    gemini: Object.freeze({
-        apiVersion: 'v1beta',
-        thoughtSignatures: true,
-        enableSystemPromptCache: false,
-    }),
-});
-const OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX = 'OpenAIDrawerState:';
 
+// SillyBunny: a message that carries media or tool invocations and no text still counts as a prompt payload.
 function hasPromptPayload(chatItem) {
     return hasTextOrArrayPayload(chatItem?.content, [
         chatItem?.media,
         chatItem?.invocations,
     ]);
 }
-
-const serverChatCompletionConfigState = {
-    loaded: false,
-    busy: false,
-    restarting: false,
-    lastModifiedMs: 0,
-    originalSettings: null,
-};
 
 const max_2k = 2047;
 const max_4k = 4095;
@@ -241,8 +256,8 @@ const textCompletionModels = [
 
 let biasCache = undefined;
 export let model_list = [];
+// SillyBunny: the NanoGPT model list tells which models may take a flex or priority tier; the other two keep the reminder and the generation of a preset change.
 let nanoGptModelList = [];
-let openAiStaticModelGroups = null;
 let hasShownPresetConnectionBindingReminder = false;
 let settingsPresetChangeGeneration = 0;
 
@@ -252,6 +267,7 @@ export const chat_completion_sources = {
     OPENROUTER: 'openrouter',
     AI21: 'ai21',
     MAKERSUITE: 'makersuite',
+    GEMINI_INTERACTIONS: 'gemini_interactions',
     VERTEXAI: 'vertexai',
     MISTRALAI: 'mistralai',
     CUSTOM: 'custom',
@@ -275,6 +291,7 @@ export const chat_completion_sources = {
     MINIMAX: 'minimax',
     WORKERS_AI: 'workers_ai',
     LINKAPI: 'linkapi',
+    KOBOLDCPP: 'koboldcpp', // SillyBunny: KoboldCpp's own Chat Completions API, apart from Text Completion KoboldCpp.
 };
 
 export const REVERSE_PROXY_SUPPORTED_SOURCES = [
@@ -283,6 +300,7 @@ export const REVERSE_PROXY_SUPPORTED_SOURCES = [
     chat_completion_sources.OPENAI_RESPONSES,
     chat_completion_sources.MISTRALAI,
     chat_completion_sources.MAKERSUITE,
+    chat_completion_sources.GEMINI_INTERACTIONS,
     chat_completion_sources.VERTEXAI,
     chat_completion_sources.DEEPSEEK,
     chat_completion_sources.XAI,
@@ -296,44 +314,13 @@ const REVERSE_PROXY_SOURCE_LABELS = {
     [chat_completion_sources.CLAUDE]: 'Claude',
     [chat_completion_sources.MISTRALAI]: 'MistralAI',
     [chat_completion_sources.MAKERSUITE]: 'AI Studio',
+    [chat_completion_sources.GEMINI_INTERACTIONS]: 'Gemini Interactions API',
     [chat_completion_sources.VERTEXAI]: 'Vertex AI',
     [chat_completion_sources.DEEPSEEK]: 'DeepSeek',
     [chat_completion_sources.XAI]: 'xAI',
     [chat_completion_sources.ZAI]: 'Z.AI',
     [chat_completion_sources.MOONSHOT]: 'Moonshot',
 };
-
-const MODEL_ID_SEARCH_CONTROLS = [
-    { source: chat_completion_sources.CLAUDE, setting: 'claude_model', input: '#claude_model_id', select: '#model_claude_select', dynamicGroupId: 'claude_other_models' },
-    { source: chat_completion_sources.AI21, setting: 'ai21_model', input: '#ai21_model_id', select: '#model_ai21_select', dynamicGroupId: 'ai21_other_models' },
-    { source: chat_completion_sources.COHERE, setting: 'cohere_model', input: '#cohere_model_id', select: '#model_cohere_select', dynamicGroupId: 'cohere_other_models' },
-    { source: chat_completion_sources.PERPLEXITY, setting: 'perplexity_model', input: '#perplexity_model_id', select: '#model_perplexity_select', dynamicGroupId: 'perplexity_other_models' },
-    { source: chat_completion_sources.MAKERSUITE, setting: 'google_model', input: '#makersuite_model_id', select: '#model_google_select', dynamicGroupId: 'google_other_models' },
-    { source: chat_completion_sources.VERTEXAI, setting: 'vertexai_model', input: '#vertexai_model_id', select: '#model_vertexai_select', dynamicGroupId: 'vertexai_other_models' },
-    { source: chat_completion_sources.CUSTOM, setting: 'custom_model', input: '#custom_model_id', select: '#model_custom_select', datalist: '#model_custom_select_fill', dynamicOnly: true },
-    { source: chat_completion_sources.ZAI, setting: 'zai_model', input: '#zai_model_id', select: '#model_zai_select', dynamicGroupId: 'zai_other_models' },
-    { source: chat_completion_sources.LINKAPI, setting: 'linkapi_model', input: '#linkapi_model_id', select: '#model_linkapi_select', dynamicGroupId: 'linkapi_other_models', dynamicOnly: true },
-];
-
-const INLINE_SELECT_PICKER_CONTROLS = [
-    { source: 'nanogpt-model', select: '#model_nanogpt_select', label: 'NanoGPT Model' },
-    { source: 'nanogpt-allowed-providers', select: '#nanogpt_allowed_providers', label: 'Allowed providers', multiple: true },
-    { source: 'nanogpt-ignored-providers', select: '#nanogpt_ignored_providers', label: 'Ignored providers', multiple: true },
-    { source: 'openrouter-model-chat', select: '#model_openrouter_select', label: 'OpenRouter model' },
-    { source: 'openrouter-sort-models', select: '#openrouter_sort_models', label: 'OpenRouter model sorting' },
-    { source: 'openrouter-providers-chat', select: '#openrouter_providers_chat', label: 'OpenRouter providers', multiple: true },
-    { source: 'openrouter-quantizations-chat', select: '#openrouter_quantizations_chat', label: 'OpenRouter quantizations', multiple: true },
-    { source: 'openrouter-model-text', select: '#openrouter_model', label: 'OpenRouter model' },
-    { source: 'openrouter-middleout', select: '#openrouter_middleout', label: 'OpenRouter middle-out transform' },
-    { source: 'openrouter-providers-text', select: '#openrouter_providers_text', label: 'OpenRouter providers', multiple: true },
-    { source: 'openrouter-quantizations-text', select: '#openrouter_quantizations_text', label: 'OpenRouter quantizations', multiple: true },
-];
-
-// SillyBunny: touch browsers can open Select2 search as a keyboard-only field.
-// Keep mobile OpenRouter/API selects backed by native values while rendering an inline list.
-const modelIdSearchControlState = new Map();
-let modelSelectPickerDocumentListenerBound = false;
-let inlineSelectPickerObserverBound = false;
 
 const character_names_behavior = {
     NONE: -1,
@@ -443,6 +430,11 @@ const sensitiveFields = [
     'custom_include_body',
     'custom_exclude_body',
     'custom_include_headers',
+    // SillyBunny: KoboldCpp Chat Completion connection.
+    'koboldcpp_url',
+    'koboldcpp_include_body',
+    'koboldcpp_exclude_body',
+    'koboldcpp_include_headers',
     'vertexai_region',
     'vertexai_express_project_id',
     'azure_base_url',
@@ -469,6 +461,7 @@ export const settingsToUpdate = {
     repetition_penalty: ['#repetition_penalty_openai', 'repetition_penalty_openai', false, false, true],
     max_context_unlocked: ['#oai_max_context_unlocked', 'max_context_unlocked', true, false, false],
     openai_model: ['#model_openai_select', 'openai_model', false, true],
+    openai_token_limit_parameter: ['#openai_token_limit_parameter', 'openai_token_limit_parameter', false, true],
     claude_model: ['#model_claude_select', 'claude_model', false, true],
     openrouter_model: ['#model_openrouter_select', 'openrouter_model', false, true],
     openrouter_use_fallback: ['#openrouter_use_fallback', 'openrouter_use_fallback', true, true],
@@ -515,6 +508,11 @@ export const settingsToUpdate = {
     custom_exclude_body: ['#custom_exclude_body', 'custom_exclude_body', false, true],
     custom_include_headers: ['#custom_include_headers', 'custom_include_headers', false, true],
     custom_prompt_post_processing: ['#custom_prompt_post_processing', 'custom_prompt_post_processing', false, true],
+    // SillyBunny: KoboldCpp Chat Completion connection. The Additional Parameters popup reads its fields when it opens.
+    koboldcpp_url: ['#koboldcpp_chat_url_text', 'koboldcpp_url', false, true],
+    koboldcpp_include_body: ['', 'koboldcpp_include_body', false, true],
+    koboldcpp_exclude_body: ['', 'koboldcpp_exclude_body', false, true],
+    koboldcpp_include_headers: ['', 'koboldcpp_include_headers', false, true],
     google_model: ['#model_google_select', 'google_model', false, true],
     vertexai_model: ['#model_vertexai_select', 'vertexai_model', false, true],
     zai_model: ['#model_zai_select', 'zai_model', false, true],
@@ -588,8 +586,10 @@ const default_settings = {
     top_a_openai: 0,
     repetition_penalty_openai: 1,
     stream_openai: false,
-    openai_max_context: max_4k,
-    openai_max_tokens: 300,
+    // SillyBunny: upstream defaults to 4095 and 300. A reasoning model's hidden thinking counts against the reply cap,
+    // so a cap of 300 can end a reply before any text.
+    openai_max_context: max_32k,
+    openai_max_tokens: 2048,
     ...chatCompletionDefaultPrompts,
     ...promptManagerDefaultPromptOrders,
     send_if_empty: '',
@@ -604,15 +604,16 @@ const default_settings = {
     group_nudge_prompt: default_group_nudge_prompt,
     scenario_format: default_scenario_format,
     personality_format: default_personality_format,
-    openai_model: 'gpt-5.6-terra',
-    claude_model: 'claude-opus-5',
+    openai_model: 'gpt-6-sol',
+    openai_token_limit_parameter: 'auto',
+    claude_model: 'claude-sonnet-5-5',
     claude_disable_temperature: false,
     claude_disable_top_p: false,
-    google_model: 'gemini-3.7-flash',
-    vertexai_model: 'gemini-3.7-flash',
+    google_model: 'gemini-3.8-flash',
+    vertexai_model: 'gemini-3.8-flash',
     ai21_model: 'jamba-large',
     mistralai_model: 'mistral-large-latest',
-    cohere_model: 'command-r-plus',
+    cohere_model: 'command-r-plus-08-2024', // SillyBunny: a model that #model_cohere_select lists because the retired command-r-plus cannot be picked back once changed.
     perplexity_model: 'sonar-pro',
     groq_model: 'llama-3.3-70b-versatile',
     chutes_model: 'deepseek-ai/DeepSeek-V3-0324',
@@ -630,13 +631,13 @@ const default_settings = {
     nanogpt_ignored_providers: [],
     nanogpt_payg_override: false,
     nanogpt_service_tier: '',
-    deepseek_model: 'deepseek-v4-flash',
+    deepseek_model: 'deepseek-flash',
     aimlapi_model: 'chatgpt-4o-latest',
     xai_model: 'grok-3-beta',
     pollinations_model: 'openai',
     pollinations_endpoint: POLLINATIONS_ENDPOINT.AUTHENTICATED,
     cometapi_model: 'gpt-4o',
-    moonshot_model: 'kimi-latest',
+    moonshot_model: 'kimi-k3', // SillyBunny: a model that #model_moonshot_select lists; the retired 'kimi-latest' left the row blank.
     fireworks_model: 'accounts/fireworks/models/kimi-k2-instruct',
     zai_model: 'glm-5.3',
     zai_endpoint: ZAI_ENDPOINT.COMMON,
@@ -654,6 +655,12 @@ const default_settings = {
     custom_include_body: '',
     custom_exclude_body: '',
     custom_include_headers: '',
+    // SillyBunny: KoboldCpp Chat Completion connection.
+    koboldcpp_url: '',
+    koboldcpp_include_body: '',
+    koboldcpp_exclude_body: '',
+    koboldcpp_include_headers: '',
+    additional_parameters: {},
     openrouter_model: openrouter_website_model,
     openrouter_use_fallback: false,
     openrouter_group_models: false,
@@ -811,7 +818,8 @@ async function validateReverseProxy(signal) {
     const rememberKey = `Proxy_SkipConfirm_${getStringHash(oai_settings.reverse_proxy)}`;
     const skipConfirm = accountStorage.getItem(rememberKey) === 'true';
 
-    const confirmation = skipConfirm || await Popup.show.confirm(t`Connecting To Proxy`, await renderTemplateAsync('proxyConnectionWarning', { proxyURL: DOMPurify.sanitize(oai_settings.reverse_proxy) }));
+    // SillyBunny: names the response with a verb (confirmVerb).
+    const confirmation = skipConfirm || await Popup.show.confirm(t`Connecting to Proxy`, await renderTemplateAsync('proxyConnectionWarning', { proxyURL: DOMPurify.sanitize(oai_settings.reverse_proxy) }), confirmVerb(t`Connect`));
 
     if (signal?.aborted) {
         return;
@@ -1226,11 +1234,12 @@ async function primeChatHistoryTokenCache(preparedChatPrompts) {
             continue;
         }
 
-        candidates.push({ role, content });
-
+        // SillyBunny: Message.createAsync accepts name directly, so prime only the final named or unnamed payload.
         if (promptManager.serviceSettings.names_behavior === character_names_behavior.COMPLETION && prompt.name) {
             const name = promptManager.isValidName(prompt.name) ? prompt.name : promptManager.sanitizeName(prompt.name);
             candidates.push({ role, content, name });
+        } else {
+            candidates.push({ role, content });
         }
     }
 
@@ -1378,18 +1387,30 @@ async function populateChatHistory(messages, prompts, chatCompletion, type = nul
             // trimming path below mutates prompt.content, so those rebuilds prepare again.
             const prepared = preparedPrompt ?? promptManager.preparePrompt(prompt);
             preparedPrompt = null;
-            const message = await Message.fromPromptAsync(prepared);
+            // SillyBunny: pass completion name into fromPromptAsync so Message counts once instead of discarding and recounting in setName.
+            const messageName = promptManager.serviceSettings.names_behavior === character_names_behavior.COMPLETION && prompt.name
+                ? (promptManager.isValidName(prompt.name) ? prompt.name : promptManager.sanitizeName(prompt.name))
+                : undefined;
+            const message = await Message.fromPromptAsync(prepared, messageName);
             if (survivingContributions.length > 0) {
                 message.agentContributions = survivingContributions;
             }
-            if (promptManager.serviceSettings.names_behavior === character_names_behavior.COMPLETION && prompt.name) {
-                const messageName = promptManager.isValidName(prompt.name) ? prompt.name : promptManager.sanitizeName(prompt.name);
-                await message.setName(messageName);
-            }
             if (Array.isArray(chatPrompt.media) && chatPrompt.media.length) {
                 if (chatPrompt.mediaDisplay === MEDIA_DISPLAY.LIST) {
-                    for (const media of chatPrompt.media) {
-                        await inlineMediaAttachment(media, message);
+                    // SillyBunny: fetch and prepare list attachments in parallel, then append in deterministic order.
+                    if (chatPrompt.media.length > 1) {
+                        const preparedItems = await Promise.all(chatPrompt.media.map(media => prepareInlineMediaAttachment(media, { imageInlining, videoInlining, audioInlining })));
+                        for (const item of preparedItems) {
+                            if (item) {
+                                message.content = message.ensureContentIsArray();
+                                message.content.push(item.contentBlock);
+                                message.tokens += item.tokens;
+                            }
+                        }
+                    } else {
+                        for (const media of chatPrompt.media) {
+                            await inlineMediaAttachment(media, message);
+                        }
                     }
                 }
                 if (chatPrompt.mediaDisplay === MEDIA_DISPLAY.GALLERY) {
@@ -1521,21 +1542,28 @@ async function populateDialogueExamples(prompts, chatCompletion, messageExamples
 
     chatCompletion.add(new MessageCollection('dialogueExamples'), prompts.index('dialogueExamples'));
     if (Array.isArray(messageExamples) && messageExamples.length) {
-        const newExampleChat = await Message.createAsync('system', substituteParams(oai_settings.new_example_chat_prompt), 'newChat');
+        const newExampleChatContent = substituteParams(oai_settings.new_example_chat_prompt);
+        // SillyBunny: prime dialogue example token counts in one parallel batch and pass name into Message.createAsync to avoid double-counting.
+        const exampleTokenCandidates = [];
+        if (typeof newExampleChatContent === 'string' && newExampleChatContent.length > 0) {
+            exampleTokenCandidates.push({ role: 'system', content: newExampleChatContent });
+        }
+        for (const dialogue of messageExamples) {
+            for (const prompt of dialogue) {
+                exampleTokenCandidates.push({ role: 'system', content: prompt.content || '', name: prompt.name });
+            }
+        }
+        await primeOpenAITokenCache(exampleTokenCandidates);
+
+        const newExampleChat = await Message.createAsync('system', newExampleChatContent, 'newChat');
         for (const dialogue of [...messageExamples]) {
             const dialogueIndex = messageExamples.indexOf(dialogue);
-            const chatMessages = [];
-
-            for (let promptIndex = 0; promptIndex < dialogue.length; promptIndex++) {
-                const prompt = dialogue[promptIndex];
+            const chatMessages = await Promise.all(dialogue.map((prompt, promptIndex) => {
                 const role = 'system';
                 const content = prompt.content || '';
                 const identifier = `dialogueExamples ${dialogueIndex}-${promptIndex}`;
-
-                const chatMessage = await Message.createAsync(role, content, identifier);
-                await chatMessage.setName(prompt.name);
-                chatMessages.push(chatMessage);
-            }
+                return Message.createAsync(role, content, identifier, prompt.name);
+            }));
 
             if (!chatCompletion.canAffordAll([newExampleChat, ...chatMessages])) {
                 break;
@@ -1624,6 +1652,27 @@ async function populateChatCompletion(prompts, chatCompletion, { bias, quietProm
     };
 
     chatCompletion.reserveBudget(3); // every reply is primed with <|start|>assistant<|message|>
+
+    // SillyBunny: prime token counts for all prompt markers, custom prompts, and relative extensions in one parallel batch.
+    const promptTokenCandidates = [];
+    const queuePromptCandidate = (prompt) => {
+        if (!prompt || typeof prompt.content !== 'string' || prompt.content.length === 0) {
+            return;
+        }
+        promptTokenCandidates.push({ role: prompt.role || 'system', content: prompt.content });
+    };
+    for (const source of ['worldInfoBefore', 'main', 'worldInfoAfter', 'charDescription', 'charPersonality', 'scenario', 'personaDescription', 'impersonate', 'quietPrompt', 'nsfw', 'jailbreak', 'enhanceDefinitions', 'bias', 'summary', 'authorsNote', 'vectorsMemory', 'vectorsDataBank', 'smartContext', 'groupNudge']) {
+        if (prompts.has(source)) {
+            queuePromptCandidate(prompts.get(source));
+        }
+    }
+    for (const prompt of prompts.collection) {
+        if (prompt && (prompt.system_prompt === false || (prompt.extension && prompt.position))) {
+            queuePromptCandidate(prompt);
+        }
+    }
+    await primeOpenAITokenCache(promptTokenCandidates);
+
     // Character and world information
     await addToChatCompletion('worldInfoBefore');
     await addToChatCompletion('main');
@@ -1742,8 +1791,9 @@ async function populateChatCompletion(prompts, chatCompletion, { bias, quietProm
         const namesInCompletion = oai_settings.names_behavior === character_names_behavior.COMPLETION;
         const assistantPrefill = isAssistantRole && supportsAssistantPrefill ? substituteParams(oai_settings.assistant_prefill) : '';
         const messageContent = [assistantPrefill, chatMessage.content].filter(x => x).join('\n\n');
-        const continueMessage = await Message.createAsync(chatMessage.role, messageContent, 'continuePrefill');
-        chatMessage.name && namesInCompletion && await continueMessage.setName(promptManager.sanitizeName(chatMessage.name));
+        // SillyBunny: pass completion name directly into createAsync to avoid discarding the initial token count.
+        const continueName = chatMessage.name && namesInCompletion ? promptManager.sanitizeName(chatMessage.name) : undefined;
+        const continueMessage = await Message.createAsync(chatMessage.role, messageContent, 'continuePrefill', continueName);
         controlPrompts.add(continueMessage);
         chatCompletion.reserveBudget(continueMessage);
     }
@@ -2025,7 +2075,20 @@ export async function prepareOpenAIMessages({
             chatCompletion.log('----------------------------------------------------');
         }
     } finally {
-        await chatCompletion.buildRuntimeAgentMessages();
+        // SillyBunny: the detached In-Chat Agent records are collected on every send, so the Agents row has its data
+        // when the Prompt Manager opens later. Their tokens are counted off the send path unless the panel is showing them.
+        const isRuntimeAgentPanelShown = Boolean(
+            dryRun
+            || promptManager?.activePopupArea === 'inspect'
+            || (typeof document?.getElementById === 'function' && (
+                document.getElementById(`${promptManager?.configuration?.prefix ?? ''}prompt_manager_popup`)?.classList?.contains('openDrawer')
+                || document.getElementById(`${promptManager?.configuration?.prefix ?? ''}prompt_manager_list`)?.offsetParent !== null
+            )),
+        );
+        const runtimeAgentCounts = Promise.resolve(chatCompletion.buildRuntimeAgentMessages());
+        if (isRuntimeAgentPanelShown) {
+            await runtimeAgentCounts;
+        }
         // Pass chat completion to prompt manager for inspection
         promptManager.setChatCompletion(chatCompletion);
 
@@ -2035,6 +2098,17 @@ export async function prepareOpenAIMessages({
 
         // All information is up-to-date, render.
         if (false === dryRun) promptManager.render(false);
+
+        // SillyBunny: refresh Prompt Manager when deferred runtime-agent counts resolve so the Agents row gets its totals without blocking send.
+        if (!isRuntimeAgentPanelShown) {
+            void runtimeAgentCounts.then(runtimeMessages => {
+                // A newer prompt may have replaced this one while the counts ran.
+                if (runtimeMessages?.getCollection().length && promptManager.runtimeAgentMessages === runtimeMessages) {
+                    promptManager.setChatCompletion(chatCompletion);
+                    promptManager.render(false);
+                }
+            });
+        }
     }
 
     let chat = chatCompletion.getChat();
@@ -2053,7 +2127,7 @@ export async function prepareOpenAIMessages({
     if (!dryRun && shouldCheckPostInterceptChatBudget(eventData)) {
         const { promptTokens, promptTokenBudget, exceeded } = await checkPostInterceptChatBudget(chat, userSettings, countChatCompletionPayloadTokensOpenAIAsync);
         if (exceeded) {
-            toastr.error(t`Pre-generation intercepts exceed the context size.`);
+            toastr.error(t`Pre-generation intercepts exceed the context size`); // SillyBunny: no trailing period, by DESIGN.md
             chatCompletion.log(`Pre-generation intercepts exceed the context size. Tokens: ${promptTokens}. Budget: ${promptTokenBudget}.`);
             promptManager.error = t`Pre-generation intercepts made the prompt too large. Reduce intercept output, raise your token limit, or disable the intercept agent.`;
             promptManager.render(false);
@@ -2076,9 +2150,31 @@ export async function prepareOpenAIMessages({
  * @returns {string} Error message to display and throw
  */
 function getChatCompletionErrorMessage(data, response) {
-    const error = data?.error ?? data?.detail?.error;
-    const message = typeof error === 'string' ? error : (error?.message || error?.code || error?.type);
+    // SillyBunny: check trimmed top-level message and detail fallbacks before HTTP statusText so gateway/FastAPI errors surface real text.
+    const payload = /** @type {any} */ (data);
+    const error = payload?.error ?? payload?.detail?.error;
+    const stringMessage = (typeof payload?.message === 'string' && payload.message.trim())
+        || (typeof payload?.detail === 'string' && payload.detail.trim())
+        || (typeof payload?.detail?.[0]?.msg === 'string' && payload.detail[0].msg.trim())
+        || undefined;
+    const message = typeof error === 'string' ? error : (error?.message || error?.code || error?.type || stringMessage);
     return String(message || (!response.ok && response.statusText) || t`Unknown error`);
+}
+
+/**
+ * Shows a Chat Completion error body as a toast.
+ * @param {object} data Parsed response body
+ * @param {Response} response Fetch response
+ * @param {string} title Toast title
+ */
+function showChatCompletionError(data, response, title) {
+    // SillyBunny: the provider's message comes first, the HTTP reason only fills in when it said nothing.
+    showRequestError({
+        title,
+        status: getFailureStatus(response),
+        statusText: getChatCompletionErrorMessage(data, response),
+        body: data,
+    });
 }
 
 /**
@@ -2087,38 +2183,35 @@ function getChatCompletionErrorMessage(data, response) {
  * @param {string} decoded - response text or decoded stream data
  * @param {object} [options]
  * @param {boolean?} [options.quiet=false] Suppress toast messages
+ * @returns {boolean} True when the user was told about the error, so the caller knows whether it still has to.
  */
 export function tryParseStreamingError(response, decoded, { quiet = false } = {}) {
+    // SillyBunny: the three upstream branches share one toast path, and the return value tells the caller whether a toast was shown.
+    let reported = false;
     try {
         const data = JSON.parse(decoded);
 
         if (!data) {
-            return;
+            return reported;
         }
 
+        reported = Boolean(data.quota_error);
         checkQuotaError(data, { quiet });
         checkModerationError(data, { quiet });
 
         // these do not throw correctly (equiv to Error("[object Object]"))
         // if trying to fix "[object Object]" displayed to users, start here
 
-        if (data.error) {
-            !quiet && toastr.error(getChatCompletionErrorMessage(data, response), 'Chat Completion API');
-            throw new Error(typeof data === 'string' ? data : JSON.stringify(data));
-        }
-
-        if (data.message) {
-            !quiet && toastr.error(data.message, 'Chat Completion API');
-            throw new Error(typeof data === 'string' ? data : JSON.stringify(data));
-        }
-
-        if (data.detail) {
-            !quiet && toastr.error(getChatCompletionErrorMessage(data, response), 'Chat Completion API');
+        // SillyBunny: ignore non-error streaming frames whose `message` is an object (e.g. Anthropic message_start or Ollama chunks).
+        if (isProviderErrorPayload(data)) {
+            !quiet && showChatCompletionError(data, response, 'Chat Completion API');
+            reported = !quiet;
             throw new Error(typeof data === 'string' ? data : JSON.stringify(data));
         }
     } catch {
         // No JSON. Do nothing.
     }
+    return reported;
 }
 
 /**
@@ -2170,6 +2263,7 @@ export function getChatCompletionModel(settings = null) {
         case chat_completion_sources.OPENAI_RESPONSES:
             return settings.openai_model;
         case chat_completion_sources.MAKERSUITE:
+        case chat_completion_sources.GEMINI_INTERACTIONS:
             return settings.google_model;
         case chat_completion_sources.VERTEXAI:
             return settings.vertexai_model;
@@ -2219,6 +2313,11 @@ export function getChatCompletionModel(settings = null) {
             return settings.workers_ai_model;
         case chat_completion_sources.LINKAPI:
             return settings.linkapi_model;
+        case chat_completion_sources.KOBOLDCPP: {
+            // SillyBunny: KoboldCpp serves whichever model it has loaded, and reports "inactive" when none is.
+            const loadedModel = getKoboldCppChatState()?.loadedModel;
+            return loadedModel && loadedModel !== 'inactive' ? loadedModel : '';
+        }
         default:
             console.error(`Unknown chat completion source: ${source}`);
             return '';
@@ -2289,7 +2388,7 @@ function shouldInjectAutoAppendReasoningInstruction(settings = oai_settings, mod
         return ['gpt-4.5', 'o1', 'o3'].some(prefix => normalizedModel.startsWith(prefix));
     }
 
-    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.VERTEXAI].includes(source)) {
+    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMINI_INTERACTIONS, chat_completion_sources.VERTEXAI].includes(source)) {
         return ['gemini-2.0-flash-thinking-exp', 'gemini-2.0-pro-exp'].some(prefix => normalizedModel.startsWith(prefix));
     }
 
@@ -2323,48 +2422,6 @@ function getCustomReasoningPresetConfig(preset = custom_reasoning_preset_types.O
     return CUSTOM_REASONING_PRESETS[preset] ?? CUSTOM_REASONING_PRESETS[custom_reasoning_preset_types.OPENAI];
 }
 
-function ensureModelFavoritesStore(settings = oai_settings) {
-    if (!settings.model_favorites || typeof settings.model_favorites !== 'object' || Array.isArray(settings.model_favorites)) {
-        settings.model_favorites = {};
-    }
-
-    return settings.model_favorites;
-}
-
-function getModelFavoritesForSource(source = oai_settings.chat_completion_source, settings = oai_settings) {
-    const favoritesStore = ensureModelFavoritesStore(settings);
-    const favoritesKey = getCustomEndpointFavoritesKey(source, settings.custom_url);
-
-    if (source === chat_completion_sources.CUSTOM && favoritesKey !== source && !Object.hasOwn(favoritesStore, favoritesKey)) {
-        favoritesStore[favoritesKey] = Array.isArray(favoritesStore[source]) ? [...favoritesStore[source]] : [];
-    }
-
-    if (!Array.isArray(favoritesStore[favoritesKey])) {
-        favoritesStore[favoritesKey] = [];
-    }
-
-    favoritesStore[favoritesKey] = [...new Set(
-        favoritesStore[favoritesKey]
-            .filter(model => typeof model === 'string')
-            .map(model => model.trim())
-            .filter(Boolean),
-    )];
-
-    return favoritesStore[favoritesKey];
-}
-
-function setModelFavoritesForSource(source, favorites, settings = oai_settings) {
-    const favoritesStore = ensureModelFavoritesStore(settings);
-    const favoritesKey = getCustomEndpointFavoritesKey(source, settings.custom_url);
-
-    favoritesStore[favoritesKey] = [...new Set(
-        (Array.isArray(favorites) ? favorites : [])
-            .filter(model => typeof model === 'string')
-            .map(model => model.trim())
-            .filter(Boolean),
-    )];
-}
-
 function isMessageStyleChatCompletions(settings = oai_settings) {
     const activeMainApi = String($('#main_api').val() || main_api || '');
 
@@ -2380,129 +2437,17 @@ function updateAdvancedFormattingVisibility() {
     $('#AdvancedFormatting').toggleClass('sb-chat-completion-mode', isMessageStyleChatCompletions());
 }
 
-function cacheOpenAIStaticModelGroups() {
-    if (Array.isArray(openAiStaticModelGroups)) {
-        return openAiStaticModelGroups;
-    }
-
-    const $modelSelect = $('#model_openai_select');
-    if ($modelSelect.length === 0) {
-        openAiStaticModelGroups = [];
-        return openAiStaticModelGroups;
-    }
-
-    openAiStaticModelGroups = $modelSelect.children().not('#openai_external_category, [data-sb-generated="true"]').map((_, element) => {
-        if (element.tagName === 'OPTGROUP') {
-            return {
-                type: 'group',
-                label: element.label,
-                options: Array.from(element.children).map(option => ({
-                    value: option.value,
-                    text: option.textContent.trim(),
-                })),
-            };
-        }
-
-        return {
-            type: 'option',
-            value: element.value,
-            text: element.textContent.trim(),
-        };
-    }).get();
-
-    return openAiStaticModelGroups;
-}
-
-function collectOpenAIOptionMap() {
-    const optionMap = new Map();
-    const externalModels = [chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES].includes(oai_settings.chat_completion_source)
-        ? (Array.isArray(model_list) ? model_list : [])
-        : [];
-    const addOption = (option) => {
-        if (!option?.value || optionMap.has(option.value)) {
-            return;
-        }
-
-        optionMap.set(option.value, {
-            value: option.value,
-            text: option.text || option.value,
-        });
-    };
-
-    for (const entry of cacheOpenAIStaticModelGroups()) {
-        if (entry.type === 'group') {
-            entry.options.forEach(addOption);
-        } else {
-            addOption(entry);
-        }
-    }
-
-    for (const model of externalModels) {
-        if (typeof model?.id === 'string' && model.id.length > 0) {
-            addOption({ value: model.id, text: model.id });
-        }
-    }
-
-    return optionMap;
-}
-
-function createOpenAIModelOption(option, { favorite = false } = {}) {
-    return $('<option>', {
-        value: option.value,
-        text: option.text,
-    })
-        .attr('data-sb-generated', 'true')
-        .attr('data-favorite', favorite ? 'true' : 'false');
-}
-
-function syncOpenAIModelIdInput(modelId = oai_settings.openai_model) {
-    $('#openai_model_id').val(String(modelId || ''));
-}
-
-function ensureOpenAIModelSelectOption(modelId) {
-    const value = String(modelId || '');
-    const $modelSelect = $('#model_openai_select');
-
-    if (!value || $modelSelect.length === 0 || $modelSelect.find(`option[value="${CSS.escape(value)}"]`).length > 0) {
-        return;
-    }
-
-    let $currentGroup = $modelSelect.find('optgroup[data-sb-current-model="true"]');
-    if ($currentGroup.length === 0) {
-        $currentGroup = $('<optgroup>', {
-            label: t`Current`,
-        })
-            .attr('data-sb-generated', 'true')
-            .attr('data-sb-current-model', 'true');
-        $modelSelect.append($currentGroup);
-    } else {
-        $currentGroup.empty();
-    }
-
-    $currentGroup.append(createOpenAIModelOption({ value, text: value }));
-}
-
-function appendOpenAIModelEntry($container, entry, favoriteValues = new Set()) {
-    if (entry.type === 'group') {
-        const $group = $('<optgroup>', { label: entry.label }).attr('data-sb-generated', 'true');
-        entry.options
-            .filter(option => !favoriteValues.has(option.value))
-            .forEach(option => $group.append(createOpenAIModelOption(option)));
-
-        if ($group.children().length > 0) {
-            $container.append($group);
-        }
-        return;
-    }
-
-    if (!favoriteValues.has(entry.value)) {
-        $container.append(createOpenAIModelOption(entry));
-    }
-}
-
 function getApiSelect2DropdownParent() {
-    const apiDropdownParent = $('#rm_api_block');
-    return apiDropdownParent.length ? apiDropdownParent : $(document.body);
+    // SillyBunny: the provider forms live in the Connections panel, not in `#rm_api_block`.
+    // A dropdown parent that resolves to that empty block would render every model picker
+    // where the user cannot see it, so the panel is preferred and the block is only the
+    // fallback for the brief window before the panel is built.
+    const apiDropdownParent = $('.sb-connections-panel');
+    if (apiDropdownParent.length) {
+        return apiDropdownParent;
+    }
+    const apiBlock = $('#rm_api_block');
+    return apiBlock.length ? apiBlock : $(document.body);
 }
 
 function getPromptManagerSelect2DropdownParent() {
@@ -2510,1358 +2455,33 @@ function getPromptManagerSelect2DropdownParent() {
     return promptManagerPopup.length ? promptManagerPopup : getApiSelect2DropdownParent();
 }
 
-function closeModelSelectPickerMenus(exceptMenu = null) {
-    document.querySelectorAll('.sb-model-id-picker-menu').forEach(menu => {
-        if (menu !== exceptMenu) {
-            menu.hidden = true;
-            if (menu.id) document.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`)?.setAttribute('aria-expanded', 'false');
-        }
-    });
+// SillyBunny: Select2's search field opens the soft keyboard on touch screens, so a mobile browser or a window of 768px or less
+// keeps the native selects. Upstream tests `isMobile()` alone.
+function shouldUseNativeApiSelects() {
+    return isMobile() || (window.matchMedia?.('(max-width: 768px)')?.matches ?? false);
 }
 
-function bindModelSelectPickerDocumentListener() {
-    if (modelSelectPickerDocumentListenerBound) {
-        return;
-    }
-
-    document.addEventListener('click', event => {
-        if (event.target instanceof Element && event.target.closest('.sb-model-id-search-row, .sb-model-id-picker-menu, .sb-inline-select-picker-control')) {
-            return;
-        }
-
-        closeModelSelectPickerMenus();
-    });
-
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && document.querySelector('.sb-model-id-picker-menu:not([hidden])')) {
-            // Close nested pickers before the enclosing API panel handles Escape.
-            event.preventDefault();
-            event.stopPropagation();
-            closeModelSelectPickerMenus();
-        }
-    }, true);
-
-    modelSelectPickerDocumentListenerBound = true;
-}
-
-function getModelSelectPickerOptionEntries(select) {
-    const entries = [];
-
-    for (const child of select.children) {
-        if (child instanceof HTMLOptGroupElement) {
-            const groupLabel = child.label || '';
-            for (const option of child.children) {
-                if (option instanceof HTMLOptionElement && !option.disabled) {
-                    entries.push({ group: groupLabel, text: option.textContent.trim() || option.value, value: option.value });
-                }
-            }
-            continue;
-        }
-
-        if (child instanceof HTMLOptionElement && !child.disabled) {
-            entries.push({ group: '', text: child.textContent.trim() || child.value, value: child.value });
-        }
-    }
-
-    return entries.filter(entry => entry.value);
-}
-
-function clampScrollValue(value, min, max) {
-    return Math.min(Math.max(value, min), max);
-}
-
-function getLayoutViewportScrollAnchor() {
-    const scrollingElement = document.scrollingElement;
-
-    return {
-        left: Math.max(0, Math.round(window.scrollX || scrollingElement?.scrollLeft || 0)),
-        top: Math.max(0, Math.round(window.scrollY || scrollingElement?.scrollTop || 0)),
-    };
-}
-
-function restoreLayoutViewportScroll(anchor) {
-    if (!anchor) {
-        return;
-    }
-
-    const scrollingElement = document.scrollingElement;
-    if (scrollingElement instanceof Element) {
-        scrollingElement.scrollLeft = anchor.left;
-        scrollingElement.scrollTop = anchor.top;
-    }
-
-    if (window.scrollX !== anchor.left || window.scrollY !== anchor.top) {
-        window.scrollTo(anchor.left, anchor.top);
-    }
-}
-
-function scrollElementIntoNearestPanelScroller(element, { block = 'nearest' } = {}) {
-    if (!(element instanceof HTMLElement)) {
-        return;
-    }
-
-    const anchor = getLayoutViewportScrollAnchor();
-    const scroller = element.closest('.sb-model-id-picker-menu, .sb-shell-panel-scroller, .scrollableInner, .scrollableInnerFull');
-
-    if (!(scroller instanceof HTMLElement) || scroller.clientHeight <= 0) {
-        element.scrollIntoView({ block, inline: 'nearest' });
-        restoreLayoutViewportScroll(anchor);
-        requestAnimationFrame(() => restoreLayoutViewportScroll(anchor));
-        return;
-    }
-
-    const scrollerRect = scroller.getBoundingClientRect();
-    const elementRect = element.getBoundingClientRect();
-    const topOverflow = elementRect.top - scrollerRect.top;
-    const bottomOverflow = elementRect.bottom - scrollerRect.bottom;
-    let delta = 0;
-
-    if (block === 'center') {
-        delta = topOverflow - ((scrollerRect.height - elementRect.height) / 2);
-    } else if (block === 'start') {
-        delta = topOverflow;
-    } else if (block === 'end') {
-        delta = bottomOverflow;
-    } else if (topOverflow < 0) {
-        delta = topOverflow;
-    } else if (bottomOverflow > 0) {
-        delta = bottomOverflow;
-    }
-
-    if (Math.abs(delta) > 1) {
-        scroller.scrollTop = clampScrollValue(scroller.scrollTop + delta, 0, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
-    }
-
-    restoreLayoutViewportScroll(anchor);
-    requestAnimationFrame(() => restoreLayoutViewportScroll(anchor));
-}
-
-function openInlineModelSelectPicker(select, { input = null, source = select.id } = {}) {
-    const row = input instanceof HTMLInputElement && input.parentElement instanceof HTMLElement ? input.parentElement : null;
-    const menuParent = row?.parentElement;
-
-    if (!row || !menuParent) {
-        return false;
-    }
-
-    let menu = menuParent.querySelector(`.sb-model-id-picker-menu[data-sb-model-id-picker-menu-source="${CSS.escape(source)}"]`);
-    if (!(menu instanceof HTMLElement)) {
-        menu = document.createElement('div');
-        menu.className = 'sb-model-id-picker-menu';
-        menu.dataset.sbModelIdPickerMenuSource = source;
-        menu.hidden = true;
-        menu.setAttribute('role', 'listbox');
-        row.insertAdjacentElement('afterend', menu);
-    }
-
-    const entries = getModelSelectPickerOptionEntries(select);
-    const currentValue = select.value || input.value || '';
-    let currentGroup = null;
-
-    menu.innerHTML = '';
-    menu.setAttribute('aria-label', t`Available models`);
-
-    if (entries.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'sb-model-id-picker-empty';
-        empty.textContent = t`No models available`;
-        menu.appendChild(empty);
-    }
-
-    for (const entry of entries) {
-        if (entry.group && entry.group !== currentGroup) {
-            currentGroup = entry.group;
-            const heading = document.createElement('div');
-            heading.className = 'sb-model-id-picker-group';
-            heading.textContent = entry.group;
-            menu.appendChild(heading);
-        }
-
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'sb-model-id-picker-option';
-        button.textContent = entry.text;
-        button.dataset.value = entry.value;
-        button.setAttribute('role', 'option');
-        button.setAttribute('aria-selected', String(entry.value === currentValue));
-        button.addEventListener('click', () => {
-            select.value = entry.value;
-            input.value = entry.value;
-            select.dispatchEvent(new Event('change', { bubbles: true }));
-            closeModelSelectPickerMenus();
-        });
-        menu.appendChild(button);
-    }
-
-    bindModelSelectPickerDocumentListener();
-    const willOpen = menu.hidden;
-    closeModelSelectPickerMenus(menu);
-    menu.hidden = !willOpen;
-
-    if (!menu.hidden) {
-        scrollElementIntoNearestPanelScroller(menu.querySelector('[aria-selected="true"]'));
-    }
-
-    return true;
-}
-
-function getInlineSelectPickerEntries(select) {
-    const entries = [];
-
-    for (const child of select.children) {
-        if (child instanceof HTMLOptGroupElement) {
-            const groupLabel = child.label || '';
-            for (const option of child.children) {
-                if (option instanceof HTMLOptionElement && (!option.disabled || (select.multiple && option.selected))) {
-                    entries.push({ group: groupLabel, text: option.textContent.trim() || option.value, value: option.value, element: option });
-                }
-            }
-            continue;
-        }
-
-        if (child instanceof HTMLOptionElement && (!child.disabled || (select.multiple && child.selected))) {
-            entries.push({ group: '', text: child.textContent.trim() || child.value, value: child.value, element: child });
-        }
-    }
-
-    return entries;
-}
-
-function getInlineSelectPickerSelectedValues(select) {
-    return new Set(Array.from(select.selectedOptions).map(option => option.value));
-}
-
-function dispatchInlineSelectPickerChange(select) {
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    select.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
-function toggleInlineSelectPickerOption(select, value) {
-    if (select.multiple) {
-        for (const option of select.options) {
-            if (option.value === value) {
-                if (!option.disabled || option.selected) {
-                    option.selected = !option.selected;
-                    // SillyBunny: match desktop OpenRouter routing priority, newest selection last.
-                    if (option.selected && select.classList.contains('openrouter_providers')) select.append(option);
-                }
-                break;
-            }
-        }
-    } else {
-        select.value = value;
-    }
-
-    dispatchInlineSelectPickerChange(select);
-}
-
-function openInlineSelectPicker(select, { source = select.id, label = select.id, multiple = select.multiple, forceOpen = false } = {}) {
-    if (!(select instanceof HTMLSelectElement) || !(select.parentElement instanceof HTMLElement) || select.disabled) {
-        return false;
-    }
-
-    const menuParent = select.parentElement;
-    let menu = menuParent.querySelector(`.sb-model-id-picker-menu[data-sb-model-id-picker-menu-source="${CSS.escape(source)}"]`);
-    if (!(menu instanceof HTMLElement)) {
-        menu = document.createElement('div');
-        menu.id = `${select.id}_menu`;
-        menu.className = 'sb-model-id-picker-menu sb-inline-select-picker-menu';
-        menu.dataset.sbModelIdPickerMenuSource = source;
-        menu.hidden = true;
-        menu.setAttribute('role', 'listbox');
-        if (multiple) {
-            menu.setAttribute('aria-multiselectable', 'true');
-        }
-        select.insertAdjacentElement('afterend', menu);
-    }
-
-    const entries = getInlineSelectPickerEntries(select);
-    const selectedValues = getInlineSelectPickerSelectedValues(select);
-    let currentGroup = null;
-
-    menu.innerHTML = '';
-    menu.setAttribute('aria-label', label);
-    menu.toggleAttribute('data-sb-inline-select-multiple', Boolean(multiple));
-
-    if (entries.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'sb-model-id-picker-empty';
-        empty.textContent = t`No options available`;
-        menu.appendChild(empty);
-    }
-
-    for (const entry of entries) {
-        if (entry.group && entry.group !== currentGroup) {
-            currentGroup = entry.group;
-            const heading = document.createElement('div');
-            heading.className = 'sb-model-id-picker-group';
-            heading.textContent = entry.group;
-            menu.appendChild(heading);
-        }
-
-        const button = document.createElement('button');
-        const selected = selectedValues.has(entry.value);
-        button.type = 'button';
-        button.className = 'sb-model-id-picker-option sb-inline-select-picker-option';
-        button.textContent = entry.text;
-        if (select.id === 'model_nanogpt_select') {
-            const template = getNanoGptModelTemplate({ id: entry.value, text: entry.text, element: entry.element });
-            if (typeof template !== 'string') button.replaceChildren(template[0]);
-        }
-        button.dataset.value = entry.value;
-        button.setAttribute('role', 'option');
-        button.setAttribute('aria-selected', String(selected));
-        if (multiple) {
-            button.setAttribute('aria-pressed', String(selected));
-        }
-        button.addEventListener('click', () => {
-            toggleInlineSelectPickerOption(select, entry.value);
-            if (multiple) {
-                openInlineSelectPicker(select, { source, label, multiple, forceOpen: true });
-            } else {
-                closeModelSelectPickerMenus();
-            }
-        });
-        menu.appendChild(button);
-    }
-
-    bindModelSelectPickerDocumentListener();
-    const willOpen = forceOpen || menu.hidden;
-    closeModelSelectPickerMenus(menu);
-    menu.hidden = !willOpen;
-    document.getElementById(`${select.id}_picker`)?.setAttribute('aria-expanded', String(willOpen));
-
-    if (!menu.hidden) {
-        scrollElementIntoNearestPanelScroller(menu.querySelector('[aria-selected="true"]'));
-    }
-
-    return true;
-}
-
-function shouldUseInlineModelSelectPicker() {
-    return isMobile() || window.matchMedia('(max-width: 768px)').matches;
-}
-
-function bindInlineSelectPickerSelect(select, control) {
-    if (!(select instanceof HTMLSelectElement) || select.dataset.sbInlineSelectPickerBound === 'true') {
-        return;
-    }
-
-    select.dataset.sbInlineSelectPickerBound = 'true';
-    select.classList.add('sb-inline-select-picker-control');
-
-    // SillyBunny: repaint an open provider menu after async updates without saving settings.
-    if (select.classList.contains('openrouter_providers') || ['nanogpt_allowed_providers', 'nanogpt_ignored_providers'].includes(select.id)) {
-        $(select).on('change.select2', () => {
-            const menu = document.getElementById(`${select.id}_menu`);
-            if (shouldUseInlineModelSelectPicker() && menu && !menu.hidden) {
-                openInlineSelectPicker(select, { ...control, forceOpen: true });
-            }
-        });
-    }
-
-    const openPicker = event => {
-        if (!shouldUseInlineModelSelectPicker()) {
-            return;
-        }
-
-        event.preventDefault();
-        event.stopPropagation();
-        openInlineSelectPicker(select, control);
-    };
-
-    select.addEventListener('pointerdown', openPicker);
-    document.getElementById(`${select.id}_picker`)?.addEventListener('click', openPicker);
-    select.addEventListener('click', event => {
-        if (shouldUseInlineModelSelectPicker()) {
-            event.preventDefault();
-        }
-    });
-    select.addEventListener('keydown', event => {
-        if (!shouldUseInlineModelSelectPicker() || ![' ', 'Enter', 'ArrowDown'].includes(event.key)) {
-            return;
-        }
-
-        openPicker(event);
-    });
-}
-
-function bindInlineSelectPickerControl(control) {
-    document.querySelectorAll(control.select).forEach(select => bindInlineSelectPickerSelect(select, control));
-}
-
-function bindInlineSelectPickerControls() {
-    INLINE_SELECT_PICKER_CONTROLS.forEach(bindInlineSelectPickerControl);
-
-    if (!inlineSelectPickerObserverBound && document.body instanceof HTMLElement) {
-        const observer = new MutationObserver(() => {
-            INLINE_SELECT_PICKER_CONTROLS.forEach(bindInlineSelectPickerControl);
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
-        inlineSelectPickerObserverBound = true;
-    }
-}
-
-function setModelIdPickerTouchTarget(button) {
-    if (!(button instanceof HTMLButtonElement)) {
-        return;
-    }
-
-    for (const property of ['width', 'min-width', 'max-width', 'height', 'min-height', 'max-height', 'flex-basis']) {
-        button.style.setProperty(property, '44px', 'important');
-    }
-    button.style.setProperty('padding', '0', 'important');
-}
-
-function openModelSelectPicker(select, options = {}) {
-    if (!(select instanceof HTMLSelectElement) || select.disabled) {
-        return;
-    }
-
-    scrollElementIntoNearestPanelScroller(select);
-
-    if (shouldUseInlineModelSelectPicker() && openInlineModelSelectPicker(select, options)) {
-        return;
-    }
-
-    if (select.classList.contains('select2-hidden-accessible') && typeof $ === 'function') {
-        try {
-            $(select).select2('open');
-            return;
-        } catch {
-            // Fall back to the native picker below when Select2 is not ready.
-        }
-    }
-
-    select.focus({ preventScroll: true });
-
-    if (typeof select.showPicker === 'function') {
-        try {
-            select.showPicker();
-        } catch {
-            select.focus({ preventScroll: true });
-        }
-    }
-}
-
-function ensureOpenAIModelPickerButton() {
-    const input = document.querySelector('#openai_model_id');
-    const select = document.querySelector('#model_openai_select');
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement) || !(input.parentElement instanceof HTMLElement)) {
-        return;
-    }
-
-    const row = input.parentElement;
-    row.classList.add('sb-model-id-search-row');
-    input.classList.add('sb-model-id-search-input');
-
-    let button = row.querySelector('#model_openai_picker_toggle');
-    if (!(button instanceof HTMLButtonElement)) {
-        button = document.createElement('button');
-        button.id = 'model_openai_picker_toggle';
-        button.type = 'button';
-        button.className = 'menu_button menu_button_icon sb-model-id-picker-toggle';
-        button.innerHTML = '<i class="fa-solid fa-list-ul" aria-hidden="true"></i>';
-        button.addEventListener('click', () => openModelSelectPicker(select, { input, source: chat_completion_sources.OPENAI }));
-        input.insertAdjacentElement('afterend', button);
-    }
-
-    button.title = t`Open model list`;
-    button.setAttribute('aria-label', t`Open model list`);
-    button.disabled = select.disabled || select.options.length === 0;
-    setModelIdPickerTouchTarget(button);
-}
-
-function initOpenAIModelSearch() {
-    const $modelSelect = $('#model_openai_select');
-    ensureOpenAIModelPickerButton();
-
-    if (shouldUseInlineModelSelectPicker() || $modelSelect.length === 0) {
-        return;
-    }
-
-    if ($modelSelect.hasClass('select2-hidden-accessible')) {
-        $modelSelect.select2('destroy');
-    }
-
-    $modelSelect.select2({
-        dropdownParent: getApiSelect2DropdownParent(),
-        placeholder: t`Select a model`,
-        searchInputPlaceholder: t`Search models...`,
-        searchInputCssClass: 'text_pole',
-        width: '100%',
-        matcher: textValueMatcher,
-    });
-}
-
-function updateOpenAIModelFavoriteButton() {
-    const $favoriteButton = $('#model_openai_favorite_toggle');
-    if ($favoriteButton.length === 0) {
-        return;
-    }
-
-    const currentModel = String($('#openai_model_id').val() || oai_settings.openai_model || $('#model_openai_select').val() || '');
-    const isFavorite = currentModel.length > 0 && getModelFavoritesForSource(chat_completion_sources.OPENAI).includes(currentModel);
-    const title = currentModel.length === 0
-        ? t`Select a model first`
-        : isFavorite
-            ? t`Remove current model from favorites`
-            : t`Add current model to favorites`;
-
-    $favoriteButton.prop('disabled', currentModel.length === 0);
-    $favoriteButton.attr('title', title);
-    $favoriteButton.attr('aria-label', title);
-    $favoriteButton.attr('aria-pressed', String(isFavorite));
-    $favoriteButton.toggleClass('is-favorite', isFavorite);
-}
-
-function rebuildOpenAIModelSelect() {
-    const $modelSelect = $('#model_openai_select');
-
-    if ($modelSelect.length === 0) {
-        return;
-    }
-
-    const optionMap = collectOpenAIOptionMap();
-    const selectedValue = String(oai_settings.openai_model || $modelSelect.val() || default_settings.openai_model || '');
-    const favoriteOptions = getModelFavoritesForSource(chat_completion_sources.OPENAI)
-        .filter(Boolean)
-        .map(modelId => optionMap.get(modelId) || { value: modelId, text: modelId });
-    const favoriteValues = new Set(favoriteOptions.map(option => option.value));
-    const externalModels = [chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES].includes(oai_settings.chat_completion_source)
-        ? (Array.isArray(model_list) ? model_list : [])
-        : [];
-
-    $modelSelect.empty();
-
-    if (favoriteOptions.length > 0) {
-        const $favoritesGroup = $('<optgroup>', {
-            label: t`Favorites`,
-        }).attr('data-sb-generated', 'true');
-
-        favoriteOptions.forEach(option => $favoritesGroup.append(createOpenAIModelOption(option, { favorite: true })));
-        $modelSelect.append($favoritesGroup);
-    }
-
-    cacheOpenAIStaticModelGroups().forEach(entry => appendOpenAIModelEntry($modelSelect, entry, favoriteValues));
-
-    const $externalGroup = $('<optgroup>', {
-        id: 'openai_external_category',
-        label: 'External',
-    }).attr('data-sb-generated', 'true');
-
-    const externalIds = [...new Set(
-        externalModels
-            .map(model => typeof model?.id === 'string' ? model.id.trim() : '')
-            .filter(Boolean),
-    )].sort((left, right) => left.localeCompare(right));
-
-    externalIds
-        .filter(modelId => !favoriteValues.has(modelId))
-        .forEach(modelId => {
-            $externalGroup.append(createOpenAIModelOption({ value: modelId, text: modelId }));
-        });
-
-    $modelSelect.append($externalGroup);
-    $externalGroup.toggle(oai_settings.show_external_models);
-
-    if (selectedValue && $modelSelect.find(`option[value="${CSS.escape(selectedValue)}"]`).length === 0) {
-        const $currentGroup = $('<optgroup>', {
-            label: t`Current`,
-        })
-            .attr('data-sb-generated', 'true')
-            .attr('data-sb-current-model', 'true');
-
-        $currentGroup.append(createOpenAIModelOption({ value: selectedValue, text: selectedValue }));
-        $modelSelect.append($currentGroup);
-    }
-
-    let nextValue = selectedValue;
-    if (!nextValue || $modelSelect.find(`option[value="${CSS.escape(nextValue)}"]`).length === 0) {
-        nextValue = default_settings.openai_model;
-    }
-    if (!nextValue || $modelSelect.find(`option[value="${CSS.escape(nextValue)}"]`).length === 0) {
-        nextValue = String($modelSelect.find('option').first().val() || '');
-    }
-
-    if (nextValue) {
-        $modelSelect.val(nextValue);
-        oai_settings.openai_model = nextValue;
-    }
-
-    syncOpenAIModelIdInput(nextValue);
-    initOpenAIModelSearch();
-    $modelSelect.trigger('change.select2');
-    updateOpenAIModelFavoriteButton();
-}
-
-function toggleOpenAIModelFavorite() {
-    const modelId = String($('#openai_model_id').val() || oai_settings.openai_model || $('#model_openai_select').val() || '');
-    if (!modelId) {
-        return;
-    }
-
-    const favorites = [...getModelFavoritesForSource(chat_completion_sources.OPENAI)];
-    const favoriteIndex = favorites.indexOf(modelId);
-
-    if (favoriteIndex >= 0) {
-        favorites.splice(favoriteIndex, 1);
-    } else {
-        favorites.unshift(modelId);
-    }
-
-    setModelFavoritesForSource(chat_completion_sources.OPENAI, favorites);
-    rebuildOpenAIModelSelect();
-    $('#model_openai_select').val(modelId).trigger('change.select2');
-    updateOpenAIModelFavoriteButton();
-    saveSettingsDebounced();
-}
-
-function normalizeModelIdSearchValue(value) {
-    return String(value ?? '').trim();
-}
-
-function getModelIdSearchState(source) {
-    if (!modelIdSearchControlState.has(source)) {
-        modelIdSearchControlState.set(source, {
-            staticEntries: null,
-            query: '',
-        });
-    }
-
-    return modelIdSearchControlState.get(source);
-}
-
-function readModelIdSearchOption(option) {
-    const attrs = {};
-
-    for (const attribute of Array.from(option.attributes)) {
-        if (['selected', 'data-sb-model-id-generated', 'data-favorite'].includes(attribute.name)) {
-            continue;
-        }
-
-        attrs[attribute.name] = attribute.value;
-    }
-
-    return {
-        value: normalizeModelIdSearchValue(option.value),
-        text: option.textContent.trim() || option.value,
-        attrs,
-    };
-}
-
-function readModelIdSearchStaticEntries(control) {
-    if (control.dynamicOnly) {
-        return [];
-    }
-
-    const select = document.querySelector(control.select);
-    if (!(select instanceof HTMLSelectElement)) {
-        return [];
-    }
-
-    return Array.from(select.children).map(child => {
-        if (child.getAttribute('data-sb-model-id-generated') === 'true') {
-            return null;
-        }
-
-        if (child instanceof HTMLOptGroupElement) {
-            const attrs = {};
-            for (const attribute of Array.from(child.attributes)) {
-                if (['label', 'data-sb-model-id-generated'].includes(attribute.name)) {
-                    continue;
-                }
-
-                attrs[attribute.name] = attribute.value;
-            }
-
-            const isDynamicGroup = control.dynamicGroupId && child.id === control.dynamicGroupId;
-            return {
-                type: 'group',
-                label: child.label,
-                attrs,
-                dynamic: Boolean(isDynamicGroup),
-                options: isDynamicGroup
-                    ? []
-                    : Array.from(child.children)
-                        .filter(option => option instanceof HTMLOptionElement)
-                        .map(readModelIdSearchOption),
-            };
-        }
-
-        if (child instanceof HTMLOptionElement) {
-            return {
-                type: 'option',
-                option: readModelIdSearchOption(child),
-            };
-        }
-
-        return null;
-    }).filter(Boolean);
-}
-
-function getModelIdSearchStaticEntries(control) {
-    const state = getModelIdSearchState(control.source);
-
-    if (!Array.isArray(state.staticEntries)) {
-        state.staticEntries = readModelIdSearchStaticEntries(control);
-    }
-
-    return state.staticEntries;
-}
-
-function addModelIdSearchOption(optionMap, option) {
-    const value = normalizeModelIdSearchValue(option?.value);
-    if (!value || optionMap.has(value)) {
-        return;
-    }
-
-    optionMap.set(value, {
-        value,
-        text: String(option?.text || value),
-        attrs: option?.attrs || {},
-    });
-}
-
-function getModelIdSearchDynamicOptions(control) {
-    if (oai_settings.chat_completion_source !== control.source || !Array.isArray(model_list)) {
-        return [];
-    }
-
-    return model_list
-        .map(model => {
-            const id = normalizeModelIdSearchValue(model?.id);
-            if (!id) {
-                return null;
-            }
-
-            return {
-                value: id,
-                text: String(model?.name || model?.display_name || id),
-            };
-        })
-        .filter(Boolean);
-}
-
-function createModelIdSearchOptionElement(option, { favorite = false } = {}) {
-    const optionElement = new Option(option.text || option.value, option.value);
-
-    for (const [name, value] of Object.entries(option.attrs || {})) {
-        if (!['selected', 'data-sb-model-id-generated', 'data-favorite'].includes(name)) {
-            optionElement.setAttribute(name, value);
-        }
-    }
-
-    optionElement.setAttribute('data-sb-model-id-generated', 'true');
-    optionElement.setAttribute('data-favorite', favorite ? 'true' : 'false');
-    return optionElement;
-}
-
-function modelIdSearchOptionMatches(option, query) {
-    if (!query) {
-        return true;
-    }
-
-    const haystack = `${option.value} ${option.text}`.toLowerCase();
-    return haystack.includes(query);
-}
-
-function appendModelIdSearchOption(parent, option, renderedValues, { favorite = false } = {}) {
-    if (renderedValues.has(option.value)) {
-        return false;
-    }
-
-    parent.appendChild(createModelIdSearchOptionElement(option, { favorite }));
-    renderedValues.add(option.value);
-    return true;
-}
-
-function rebuildModelIdSearchDatalist(control, optionMap, favoriteOptions, query) {
-    if (!control.datalist) {
-        return;
-    }
-
-    const datalist = document.querySelector(control.datalist);
-    if (!(datalist instanceof HTMLDataListElement)) {
-        return;
-    }
-
-    const seen = new Set();
-    const options = [...favoriteOptions, ...optionMap.values()];
-    datalist.replaceChildren();
-
-    for (const option of options) {
-        if (seen.has(option.value) || !modelIdSearchOptionMatches(option, query)) {
-            continue;
-        }
-
-        const optionElement = document.createElement('option');
-        optionElement.value = option.value;
-        optionElement.label = option.text;
-        datalist.appendChild(optionElement);
-        seen.add(option.value);
-    }
-}
-
-function rebuildModelIdSearchControl(control, { preserveQuery = false } = {}) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement)) {
-        return;
-    }
-
-    const state = getModelIdSearchState(control.source);
-    const staticEntries = getModelIdSearchStaticEntries(control);
-    const query = preserveQuery ? normalizeModelIdSearchValue(state.query).toLowerCase() : '';
-    const selectedValue = normalizeModelIdSearchValue(oai_settings[control.setting] ?? input.value ?? select.value);
-    const favorites = [...getModelFavoritesForSource(control.source)].sort((left, right) => left.localeCompare(right));
-    const favoriteValues = new Set(favorites);
-    const dynamicOptions = getModelIdSearchDynamicOptions(control);
-    const optionMap = new Map();
-
-    for (const entry of staticEntries) {
-        if (entry.type === 'group') {
-            entry.options.forEach(option => addModelIdSearchOption(optionMap, option));
-        } else {
-            addModelIdSearchOption(optionMap, entry.option);
-        }
-    }
-
-    dynamicOptions.forEach(option => addModelIdSearchOption(optionMap, option));
-    favorites.forEach(modelId => addModelIdSearchOption(optionMap, { value: modelId, text: modelId }));
-    addModelIdSearchOption(optionMap, { value: selectedValue, text: selectedValue });
-
-    const favoriteOptions = favorites
-        .map(modelId => optionMap.get(modelId))
-        .filter(Boolean)
-        .filter(option => modelIdSearchOptionMatches(option, query));
-    const renderedValues = new Set();
-
-    select.replaceChildren();
-
-    if (favoriteOptions.length > 0) {
-        const favoritesGroup = document.createElement('optgroup');
-        favoritesGroup.label = t`Favorites`;
-        favoritesGroup.setAttribute('data-sb-model-id-generated', 'true');
-        favoriteOptions.forEach(option => appendModelIdSearchOption(favoritesGroup, option, renderedValues, { favorite: true }));
-        select.appendChild(favoritesGroup);
-    }
-
-    for (const entry of staticEntries) {
-        if (entry.type === 'option') {
-            const option = entry.option;
-            if (!favoriteValues.has(option.value) && modelIdSearchOptionMatches(option, query)) {
-                appendModelIdSearchOption(select, option, renderedValues);
-            }
-            continue;
-        }
-
-        const group = document.createElement('optgroup');
-        group.label = entry.label;
-        for (const [name, value] of Object.entries(entry.attrs || {})) {
-            group.setAttribute(name, value);
-        }
-        group.setAttribute('data-sb-model-id-generated', 'true');
-
-        const groupOptions = entry.dynamic ? dynamicOptions : entry.options;
-        groupOptions
-            .filter(option => !favoriteValues.has(option.value))
-            .filter(option => modelIdSearchOptionMatches(option, query))
-            .forEach(option => appendModelIdSearchOption(group, option, renderedValues));
-
-        if (group.children.length > 0 || entry.dynamic) {
-            select.appendChild(group);
-        }
-    }
-
-    if (!staticEntries.some(entry => entry.type === 'group' && entry.dynamic) && dynamicOptions.length > 0) {
-        const dynamicGroup = document.createElement('optgroup');
-        dynamicGroup.label = t`From API`;
-        dynamicGroup.setAttribute('data-sb-model-id-generated', 'true');
-        dynamicOptions
-            .filter(option => !favoriteValues.has(option.value))
-            .filter(option => modelIdSearchOptionMatches(option, query))
-            .forEach(option => appendModelIdSearchOption(dynamicGroup, option, renderedValues));
-
-        if (dynamicGroup.children.length > 0) {
-            select.appendChild(dynamicGroup);
-        }
-    }
-
-    if (selectedValue && !renderedValues.has(selectedValue)) {
-        const currentGroup = document.createElement('optgroup');
-        currentGroup.label = t`Current`;
-        currentGroup.setAttribute('data-sb-model-id-generated', 'true');
-        appendModelIdSearchOption(currentGroup, optionMap.get(selectedValue) || { value: selectedValue, text: selectedValue }, renderedValues);
-        select.appendChild(currentGroup);
-    }
-
-    if (select.options.length === 0) {
-        const emptyOption = new Option(t`No matching models`, '');
-        emptyOption.disabled = true;
-        emptyOption.setAttribute('data-sb-model-id-generated', 'true');
-        select.appendChild(emptyOption);
-    }
-
-    if (selectedValue && select.querySelector(`option[value="${CSS.escape(selectedValue)}"]`)) {
-        select.value = selectedValue;
-    }
-
-    if (!preserveQuery) {
-        input.value = selectedValue;
-    }
-
-    rebuildModelIdSearchDatalist(control, optionMap, favoriteOptions, query);
-    updateModelIdSearchFavoriteButton(control);
-}
-
-function getModelIdSearchControlBySource(source) {
-    return MODEL_ID_SEARCH_CONTROLS.find(control => control.source === source);
-}
-
-function refreshModelIdSearchControlsForSource(source = oai_settings.chat_completion_source) {
-    const control = getModelIdSearchControlBySource(source);
-    if (control) {
-        rebuildModelIdSearchControl(control);
-    }
-}
-
-function updateModelIdSearchFavoriteButton(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-    const button = document.querySelector(`[data-sb-model-id-favorite-source="${CSS.escape(control.source)}"]`);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement) || !(button instanceof HTMLButtonElement)) {
-        return;
-    }
-
-    const modelId = normalizeModelIdSearchValue(input.value || oai_settings[control.setting] || '');
-    const isFavorite = modelId.length > 0 && getModelFavoritesForSource(control.source).includes(modelId);
-    const title = modelId.length === 0
-        ? t`Enter a model first`
-        : isFavorite
-            ? t`Remove current model from favorites`
-            : t`Add current model to favorites`;
-
-    button.disabled = modelId.length === 0;
-    button.title = title;
-    button.setAttribute('aria-label', title);
-    button.setAttribute('aria-pressed', String(isFavorite));
-    button.classList.toggle('is-favorite', isFavorite);
-}
-
-function updateModelIdSearchFavoriteButtons() {
-    MODEL_ID_SEARCH_CONTROLS.forEach(updateModelIdSearchFavoriteButton);
-}
-
-function toggleModelIdSearchFavorite(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement)) {
-        return;
-    }
-
-    const modelId = normalizeModelIdSearchValue(input.value || oai_settings[control.setting] || '');
-    if (!modelId) {
-        return;
-    }
-
-    const favorites = [...getModelFavoritesForSource(control.source)];
-    const favoriteIndex = favorites.indexOf(modelId);
-
-    if (favoriteIndex >= 0) {
-        favorites.splice(favoriteIndex, 1);
-    } else {
-        favorites.unshift(modelId);
-    }
-
-    oai_settings[control.setting] = modelId;
-    input.value = modelId;
-    setModelFavoritesForSource(control.source, favorites);
-    getModelIdSearchState(control.source).query = '';
-    rebuildModelIdSearchControl(control);
-    saveSettingsDebounced();
-}
-
-function ensureModelIdSearchFavoriteButton(control) {
-    const input = document.querySelector(control.input);
-    if (!(input instanceof HTMLInputElement) || !(input.parentElement instanceof HTMLElement)) {
-        return;
-    }
-
-    const row = input.parentElement;
-    row.classList.add('sb-model-id-search-row');
-    input.classList.add('sb-model-id-search-input');
-
-    let button = row.querySelector(`[data-sb-model-id-favorite-source="${CSS.escape(control.source)}"]`);
-    if (button instanceof HTMLButtonElement) {
-        setModelIdPickerTouchTarget(button);
-        return;
-    }
-
-    button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'menu_button menu_button_icon sb-model-id-favorite-toggle';
-    button.dataset.sbModelIdFavoriteSource = control.source;
-    button.innerHTML = '<i class="fa-solid fa-star" aria-hidden="true"></i>';
-    button.addEventListener('click', () => toggleModelIdSearchFavorite(control));
-
-    const pickerButton = row.querySelector(`[data-sb-model-id-picker-source="${CSS.escape(control.source)}"]`);
-    if (pickerButton instanceof HTMLButtonElement) {
-        pickerButton.insertAdjacentElement('afterend', button);
-    } else {
-        input.insertAdjacentElement('afterend', button);
-    }
-    setModelIdPickerTouchTarget(button);
-}
-
-function openModelIdSearchSelect(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement)) {
-        return;
-    }
-
-    getModelIdSearchState(control.source).query = '';
-    rebuildModelIdSearchControl(control);
-    openModelSelectPicker(select, { input, source: control.source });
-}
-
-function ensureModelIdSearchPickerButton(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement) || !(input.parentElement instanceof HTMLElement)) {
-        return;
-    }
-
-    const row = input.parentElement;
-    row.classList.add('sb-model-id-search-row');
-    input.classList.add('sb-model-id-search-input');
-
-    let button = row.querySelector(`[data-sb-model-id-picker-source="${CSS.escape(control.source)}"]`);
-    if (!(button instanceof HTMLButtonElement)) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'menu_button menu_button_icon sb-model-id-picker-toggle';
-        button.dataset.sbModelIdPickerSource = control.source;
-        button.innerHTML = '<i class="fa-solid fa-list-ul" aria-hidden="true"></i>';
-        button.addEventListener('click', () => openModelIdSearchSelect(control));
-        input.insertAdjacentElement('afterend', button);
-    }
-
-    button.title = t`Open model list`;
-    button.setAttribute('aria-label', t`Open model list`);
-    button.disabled = select.disabled || select.options.length === 0;
-    setModelIdPickerTouchTarget(button);
-}
-
-function initModelIdSearchControl(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement)) {
-        return;
-    }
-
-    getModelIdSearchStaticEntries(control);
-    ensureModelIdSearchPickerButton(control);
-    ensureModelIdSearchFavoriteButton(control);
-
-    if (input.dataset.sbModelIdSearchBound !== 'true') {
-        input.addEventListener('input', () => {
-            const state = getModelIdSearchState(control.source);
-            state.query = input.value;
-            rebuildModelIdSearchControl(control, { preserveQuery: true });
-        });
-        input.addEventListener('focus', () => {
-            const state = getModelIdSearchState(control.source);
-            state.query = input.value;
-            rebuildModelIdSearchControl(control, { preserveQuery: true });
-        });
-        input.addEventListener('blur', () => {
-            window.setTimeout(() => {
-                if (document.activeElement !== input && document.activeElement !== select) {
-                    getModelIdSearchState(control.source).query = '';
-                    rebuildModelIdSearchControl(control);
-                }
-            }, 160);
-        });
-        input.dataset.sbModelIdSearchBound = 'true';
-    }
-
-    if (select.dataset.sbModelIdSearchBound !== 'true') {
-        select.addEventListener('change', () => {
-            window.setTimeout(() => {
-                getModelIdSearchState(control.source).query = '';
-                rebuildModelIdSearchControl(control);
-            }, 0);
-        });
-        select.dataset.sbModelIdSearchBound = 'true';
-    }
-
-    rebuildModelIdSearchControl(control);
-}
-
-function initModelIdSearchControls() {
-    MODEL_ID_SEARCH_CONTROLS.forEach(initModelIdSearchControl);
-}
-
-function getOpenAISettingsDrawerStateKey(drawerId) {
-    return `${OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX}${drawerId}`;
-}
-
-function getStoredOpenAISettingsDrawerExpanded(drawerId) {
-    if (!drawerId) {
-        return null;
-    }
-
-    const storedValue = accountStorage.getItem(getOpenAISettingsDrawerStateKey(drawerId));
-    if (storedValue === null) {
-        return null;
-    }
-
-    return storedValue === 'true';
-}
-
-function setStoredOpenAISettingsDrawerExpanded(drawerId, expanded) {
-    if (!drawerId) {
-        return;
-    }
-
-    accountStorage.setItem(getOpenAISettingsDrawerStateKey(drawerId), String(Boolean(expanded)));
-}
-
-function applyOpenAISettingsDrawerExpandedState($drawer, expanded) {
-    const drawer = $drawer.get(0);
-    if (!(drawer instanceof HTMLElement)) {
-        return;
-    }
-
-    const icon = drawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
-    const content = drawer.querySelector(':scope > .inline-drawer-content');
-    if (!(icon instanceof HTMLElement) || !(content instanceof HTMLElement)) {
-        return;
-    }
-
-    if (expanded) {
-        icon.classList.remove('down', 'fa-circle-chevron-down');
-        icon.classList.add('up', 'fa-circle-chevron-up');
-        content.style.display = 'block';
-
-        if (!CSS.supports('field-sizing', 'content')) {
-            content.querySelectorAll('textarea.autoSetHeight').forEach(resetScrollHeight);
-        }
-    } else {
-        icon.classList.remove('up', 'fa-circle-chevron-up');
-        icon.classList.add('down', 'fa-circle-chevron-down');
-        content.style.display = 'none';
-    }
-}
-
-function bindOpenAISettingsDrawerPersistence($drawer) {
-    const drawerId = String($drawer.attr('id') || '').trim();
-    if (!drawerId || $drawer.data('sbDrawerPersistenceBound')) {
-        return;
-    }
-
-    $drawer.data('sbDrawerPersistenceBound', true);
-
-    const expanded = getStoredOpenAISettingsDrawerExpanded(drawerId);
-    if (expanded !== null) {
-        applyOpenAISettingsDrawerExpandedState($drawer, expanded);
-    }
-
-    $drawer.on('inline-drawer-toggle', function () {
-        const icon = this.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
-        if (!(icon instanceof HTMLElement)) {
-            return;
-        }
-
-        setStoredOpenAISettingsDrawerExpanded(drawerId, icon.classList.contains('up'));
-    });
-}
-
-function createOpenAISettingsDrawer(id, title, description) {
-    const $drawer = $('<div>', {
-        id,
-        class: 'inline-drawer wide100p flexFlowColumn sb-openai-settings-drawer',
-    });
-    const $header = $('<div>', { class: 'inline-drawer-toggle inline-drawer-header' });
-    const $title = $('<b>').text(title);
-    const $label = $('<div>', { class: 'flex-container flexFlowColumn' })
-        .append($title);
-
-    if (id === 'sb-openai-sampling') {
-        const $helpLink = $('<a>', {
-            class: 'notes-link sb-sampling-docs-link',
-            href: 'https://docs.sillytavern.app/usage/common-settings/',
-            target: '_blank',
-            title: 'Documentation on sampling parameters.',
-            'data-i18n': '[title]Documentation on sampling parameters',
-        }).append($('<span>', {
-            name: 'samplerHelpButton',
-            class: 'note-link-span fa-solid fa-circle-question',
-        }));
-
-        $helpLink.on('click', event => event.stopPropagation());
-        $label.empty().append($('<div>', { class: 'sb-sampling-title-row' }).append($title, $helpLink));
-    }
-
-    if (description) {
-        $label.append($('<small>', { class: 'sb-group-meta' }).text(description));
-    }
-
-    $header.append($label);
-    $header.append($('<div>', { class: 'fa-solid fa-circle-chevron-down inline-drawer-icon down' }));
-    $drawer.append($header);
-    $drawer.append($('<div>', { class: 'inline-drawer-content', style: 'display:none' }));
-    bindOpenAISettingsDrawerPersistence($drawer);
-
-    return $drawer;
-}
-
+// SillyBunny: delegate model ID search fields, datalists, and favorites to keep this upstream-origin file thin.
+const openAIModelSearch = createOpenAIModelSearchController({
+    sources: chat_completion_sources,
+    getSettings: () => oai_settings,
+    getModelList: () => model_list,
+    defaultOpenAIModel: default_settings.openai_model,
+    shouldUseNativeApiSelects,
+    getDropdownParent: getApiSelect2DropdownParent,
+    // Wrap circularly imported bindings in closures to avoid TDZ errors during module evaluation.
+    textValueMatcher: (...args) => textValueMatcher(...args),
+    t: (strings, ...values) => t(strings, ...values),
+    saveSettingsDebounced: () => saveSettingsDebounced(),
+});
+
+// SillyBunny: keep preset-bound prompt controls grouped in drawers while preserving the live upstream nodes.
 function groupOpenAISettingsIntoDrawers() {
-    const $rangeBlock = $('#range_block_openai');
-
-    if ($rangeBlock.length === 0 || $rangeBlock.data('sb-grouped')) {
-        return;
-    }
-
-    const groupConfigs = [
-        {
-            id: 'sb-openai-budget',
-            title: 'Token Budget',
-            description: 'Context, response limits, swipes, and costs',
-            selectors: [
-                '#range_block_openai > .range-block:has(#openai_max_context)',
-                '#range_block_openai > .range-block:has(#openai_max_tokens)',
-                '#range_block_openai > .range-block:has(#n_openai)',
-                '#range_block_openai > .range-block:has(#openrouter_middleout)',
-                '#range_block_openai > div:has(#openrouter_max_prompt_cost)',
-                '#range_block_openai > div:has(#electronhub_max_prompt_cost)',
-                '#range_block_openai > div:has(#chutes_max_prompt_cost)',
-            ],
-        },
-        {
-            id: 'sb-openai-sampling',
-            title: 'Sampling',
-            description: 'Temperature, penalties, probability controls, seed, and logit bias',
-            selectors: [
-                '#range_block_openai > .flex-container.gap10h5v.justifyCenter:has([data-tg-samplers])',
-                '#range_block_openai > .range-block:has(#temp_openai)',
-                '#range_block_openai > .range-block:has(#claude_disable_temperature)',
-                '#range_block_openai > .range-block:has(#freq_pen_openai)',
-                '#range_block_openai > .range-block:has(#pres_pen_openai)',
-                '#range_block_openai > .range-block:has(#top_k_openai)',
-                '#range_block_openai > .range-block:has(#top_p_openai)',
-                '#range_block_openai > .range-block:has(#claude_disable_top_p)',
-                '#range_block_openai > .range-block:has(#repetition_penalty_openai)',
-                '#range_block_openai > .range-block:has(#min_p_openai)',
-                '#range_block_openai > .range-block:has(#top_a_openai)',
-                '#range_block_openai > .range-block:has(#seed_openai)',
-                '#openai_settings > .range-block:has(#openai_logit_bias_preset)',
-            ],
-        },
-        {
-            id: 'sb-openai-output',
-            title: 'Output',
-            description: 'Streaming, prompt templates, names, and continue behavior',
-            selectors: [
-                '#range_block_openai > .range-block:has(#stream_toggle)',
-                '#range_block_openai > .inline-drawer:has(#main_prompt_quick_edit_textarea)',
-                '#range_block_openai > .inline-drawer:has(#impersonation_prompt_textarea)',
-                '#openai_settings > div > .inline-drawer:has(#character_names_none)',
-                '#openai_settings > div > .inline-drawer:has(#continue_postfix_none)',
-                '#openai_settings > div > .range-block:has(#continue_prefill)',
-                '#openai_settings > div > .range-block:has(#squash_system_messages)',
-                '#openai_settings > div > .range-block:has(#use_sysprompt)',
-            ],
-        },
-        {
-            id: 'sb-openai-advanced',
-            title: 'Advanced & Reasoning',
-            description: 'Tools, media, reasoning, and server config',
-            selectors: [
-                '#openai_settings > div > .range-block:has(#openai_enable_web_search)',
-                '#openai_settings > div > .range-block:has(#openai_function_calling)',
-                '#openai_settings > div > .range-block:has(#tool_reasoning_mode)',
-                '#openai_settings > div > .range-block:has(#openai_media_inlining)',
-                '#openai_settings > div > #request_images_block',
-                '#openai_settings > div > .range-block:has(#openai_show_thoughts)',
-                '#openai_settings > div > .range-block:has(#openai_auto_append_reasoning_tags)',
-                '#openai_settings > div > .flex-container:has(#openai_reasoning_effort)',
-                '#openai_settings > div > .range-block:has(#openai_kimi_partial_prefill)',
-                '#openai_settings > div > .range-block:has(#openai_reasoning_tag_style)',
-                '#openai_settings > div > .flex-container:has(#openai_verbosity)',
-                '#openai_settings > div > .range-block:has(#claude_assistant_prefill)',
-            ],
-        },
-        {
-            id: 'sb-openai-prompt-manager',
-            title: 'Prompt Manager',
-            description: 'Inspect, reorder, toggle, and edit injected prompts',
-            selectors: [
-                '#openai_settings > div > .range-block:has(#completion_prompt_manager)',
-            ],
-        },
-    ];
-
-    const groupedBlocks = groupConfigs.map(config => ({
-        ...config,
-        blocks: config.selectors
-            .map(selector => {
-                const $block = $(selector).first();
-
-                if ($block.length > 0) {
-                    // Preserve direct event bindings while moving the settings blocks into drawers.
-                    $block.detach();
-                }
-
-                return $block;
-            })
-            .filter($block => $block.length > 0),
-    }));
-
-    $rangeBlock.empty();
-
-    groupedBlocks.forEach(group => {
-        const $drawer = createOpenAISettingsDrawer(group.id, group.title, group.description);
-        const $content = $drawer.children('.inline-drawer-content');
-
-        group.blocks.forEach($block => $content.append($block));
-        $rangeBlock.append($drawer);
-    });
-
-    $rangeBlock.data('sb-grouped', true);
-    updateOpenAISettingsGroupVisibility();
+    groupSettingsIntoDrawers($('#range_block_openai'), OPENAI_SETTINGS_GROUPS, { drawerClass: 'sb-openai-settings-drawer' });
 }
 
 function updateOpenAISettingsGroupVisibility() {
-    $('#range_block_openai .sb-openai-settings-drawer').each(function () {
-        const blocks = $(this).children('.inline-drawer-content').children().toArray();
-        const hasVisibleContent = blocks.some(block => {
-            if (!(block instanceof HTMLElement) || getComputedStyle(block).display === 'none') {
-                return false;
-            }
-
-            if (block.hasAttribute('data-source')) {
-                return true;
-            }
-
-            const sourceChildren = Array.from(block.querySelectorAll('[data-source]'));
-            if (sourceChildren.length > 0) {
-                return sourceChildren.some(child => child instanceof HTMLElement && getComputedStyle(child).display !== 'none');
-            }
-
-            return true;
-        });
-        $(this).toggle(hasVisibleContent);
-    });
+    syncGroupedSettingsVisibility('#range_block_openai .sb-openai-settings-drawer');
 }
 
 function isKimiK3PartialPrefillActive() {
@@ -3890,445 +2510,31 @@ export function getEffectivePromptBias() {
     return power_user.user_prompt_bias;
 }
 
-function updateServerChatCompletionConfigSourceVisibility() {
-    const currentSource = oai_settings.chat_completion_source;
-
-    $('#sb-chat-completion-server-config-drawer, #sb-chat-completion-server-config, #sb-chat-completion-server-config-drawer [data-source], #sb-chat-completion-server-config [data-source]').each(function () {
-        const mode = $(this).data('source-mode');
-        const sourceValue = $(this).data('source');
-
-        if (!sourceValue) {
-            return;
-        }
-
-        const validSources = String(sourceValue).split(',');
-        const matchesSource = validSources.includes(currentSource);
-        $(this).toggle(mode !== 'except' ? matchesSource : !matchesSource);
-    });
-}
-
-function cloneServerChatCompletionConfig(settings) {
-    return JSON.parse(JSON.stringify(settings));
-}
-
-function normalizeServerChatCompletionConfig(settings) {
-    const normalizedClaudeCachingDepth = Number.parseInt(String(settings?.claude?.cachingAtDepth ?? SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.claude.cachingAtDepth), 10);
-
-    return {
-        claude: {
-            enableSystemPromptCache: Boolean(settings?.claude?.enableSystemPromptCache ?? SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.claude.enableSystemPromptCache),
-            cachingAtDepth: Number.isFinite(normalizedClaudeCachingDepth) ? normalizedClaudeCachingDepth : SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.claude.cachingAtDepth,
-            extendedTTL: Boolean(settings?.claude?.extendedTTL ?? SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.claude.extendedTTL),
-            enableAdaptiveThinking: Boolean(settings?.claude?.enableAdaptiveThinking ?? SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.claude.enableAdaptiveThinking),
-        },
-        gemini: {
-            apiVersion: String(settings?.gemini?.apiVersion || SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.apiVersion).trim() || SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.apiVersion,
-            thoughtSignatures: Boolean(settings?.gemini?.thoughtSignatures ?? SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.thoughtSignatures),
-            enableSystemPromptCache: Boolean(settings?.gemini?.enableSystemPromptCache ?? SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.enableSystemPromptCache),
-        },
-    };
-}
-
-function getServerChatCompletionConfigRefs() {
-    return {
-        root: document.getElementById('sb-chat-completion-server-config'),
-        state: document.getElementById('sb-chat-completion-config-state'),
-        status: document.getElementById('sb-chat-completion-config-status'),
-        reloadButton: document.getElementById('sb-chat-completion-config-reload'),
-        saveButton: document.getElementById('sb-chat-completion-config-save'),
-        saveRestartButton: document.getElementById('sb-chat-completion-config-save-restart'),
-        claudeSystemPromptCache: document.getElementById('sb-config-claude-system-prompt-cache'),
-        claudeCachingDepth: document.getElementById('sb-config-claude-caching-depth'),
-        claudeExtendedTtl: document.getElementById('sb-config-claude-extended-ttl'),
-        claudeAdaptiveThinking: document.getElementById('sb-config-claude-adaptive-thinking'),
-        geminiApiVersion: document.getElementById('sb-config-gemini-api-version'),
-        geminiThoughtSignatures: document.getElementById('sb-config-gemini-thought-signatures'),
-        geminiSystemPromptCache: document.getElementById('sb-config-gemini-system-prompt-cache'),
-    };
-}
-
-async function requestServerChatCompletionConfig(endpoint, body = {}) {
-    const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: getRequestHeaders(),
-        body: JSON.stringify(body),
-    });
-
-    const text = await response.text();
-    let data = {};
-
-    try {
-        data = text ? JSON.parse(text) : {};
-    } catch {
-        data = { message: text };
-    }
-
-    if (!response.ok) {
-        throw new Error(data?.error || data?.message || text || `Request failed with status ${response.status}.`);
-    }
-
-    return data;
-}
-
-function setServerChatCompletionConfigMessage(message = '') {
-    const refs = getServerChatCompletionConfigRefs();
-
-    if (!(refs.status instanceof HTMLElement)) {
-        return;
-    }
-
-    refs.status.textContent = String(message ?? '').trim();
-    refs.status.hidden = !refs.status.textContent;
-}
-
-function collectServerChatCompletionConfigForm() {
-    const refs = getServerChatCompletionConfigRefs();
-
-    return normalizeServerChatCompletionConfig({
-        claude: {
-            enableSystemPromptCache: refs.claudeSystemPromptCache instanceof HTMLInputElement ? refs.claudeSystemPromptCache.checked : false,
-            cachingAtDepth: refs.claudeCachingDepth instanceof HTMLInputElement ? refs.claudeCachingDepth.value : SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.claude.cachingAtDepth,
-            extendedTTL: refs.claudeExtendedTtl instanceof HTMLInputElement ? refs.claudeExtendedTtl.checked : false,
-            enableAdaptiveThinking: refs.claudeAdaptiveThinking instanceof HTMLInputElement ? refs.claudeAdaptiveThinking.checked : SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.claude.enableAdaptiveThinking,
-        },
-        gemini: {
-            apiVersion: refs.geminiApiVersion instanceof HTMLInputElement ? refs.geminiApiVersion.value : SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.apiVersion,
-            thoughtSignatures: refs.geminiThoughtSignatures instanceof HTMLInputElement ? refs.geminiThoughtSignatures.checked : SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.thoughtSignatures,
-            enableSystemPromptCache: refs.geminiSystemPromptCache instanceof HTMLInputElement ? refs.geminiSystemPromptCache.checked : SERVER_CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.enableSystemPromptCache,
-        },
-    });
-}
-
-function fillServerChatCompletionConfigForm(settings) {
-    const refs = getServerChatCompletionConfigRefs();
-    const normalizedSettings = normalizeServerChatCompletionConfig(settings);
-
-    if (refs.claudeSystemPromptCache instanceof HTMLInputElement) {
-        refs.claudeSystemPromptCache.checked = normalizedSettings.claude.enableSystemPromptCache;
-    }
-
-    if (refs.claudeCachingDepth instanceof HTMLInputElement) {
-        refs.claudeCachingDepth.value = String(normalizedSettings.claude.cachingAtDepth);
-    }
-
-    if (refs.claudeExtendedTtl instanceof HTMLInputElement) {
-        refs.claudeExtendedTtl.checked = normalizedSettings.claude.extendedTTL;
-    }
-
-    if (refs.claudeAdaptiveThinking instanceof HTMLInputElement) {
-        refs.claudeAdaptiveThinking.checked = normalizedSettings.claude.enableAdaptiveThinking;
-    }
-
-    if (refs.geminiApiVersion instanceof HTMLInputElement) {
-        refs.geminiApiVersion.value = normalizedSettings.gemini.apiVersion;
-    }
-
-    if (refs.geminiThoughtSignatures instanceof HTMLInputElement) {
-        refs.geminiThoughtSignatures.checked = normalizedSettings.gemini.thoughtSignatures;
-    }
-
-    if (refs.geminiSystemPromptCache instanceof HTMLInputElement) {
-        refs.geminiSystemPromptCache.checked = normalizedSettings.gemini.enableSystemPromptCache;
-    }
-
-    serverChatCompletionConfigState.originalSettings = cloneServerChatCompletionConfig(normalizedSettings);
-    updateServerChatCompletionConfigDirtyState();
-}
-
-function updateServerChatCompletionConfigDirtyState() {
-    const refs = getServerChatCompletionConfigRefs();
-
-    if (!(refs.state instanceof HTMLElement)) {
-        return false;
-    }
-
-    const isDirty = JSON.stringify(collectServerChatCompletionConfigForm()) !== JSON.stringify(serverChatCompletionConfigState.originalSettings);
-    refs.state.textContent = isDirty ? 'Unsaved changes' : 'Saved';
-    refs.state.dataset.state = isDirty ? 'dirty' : 'saved';
-    return isDirty;
-}
-
-function updateServerChatCompletionConfigInteractivity() {
-    const refs = getServerChatCompletionConfigRefs();
-    const locked = serverChatCompletionConfigState.busy || serverChatCompletionConfigState.restarting;
-
-    [
-        refs.claudeSystemPromptCache,
-        refs.claudeCachingDepth,
-        refs.claudeExtendedTtl,
-        refs.claudeAdaptiveThinking,
-        refs.geminiApiVersion,
-        refs.geminiThoughtSignatures,
-        refs.geminiSystemPromptCache,
-        refs.reloadButton,
-        refs.saveButton,
-        refs.saveRestartButton,
-    ].forEach(element => {
-        if (element instanceof HTMLInputElement || element instanceof HTMLButtonElement) {
-            element.disabled = locked;
-        }
-    });
-}
-
-async function waitForServerChatCompletionConfigRestart() {
-    let sawOffline = false;
-    const timeoutAt = Date.now() + 180000;
-
-    while (Date.now() < timeoutAt) {
-        try {
-            const response = await fetch('/version', { cache: 'no-store' });
-
-            if (!response.ok) {
-                throw new Error('Server is not ready yet.');
-            }
-
-            if (sawOffline) {
-                location.reload();
-                return true;
-            }
-        } catch {
-            sawOffline = true;
-        }
-
-        await delay(1500);
-    }
-
-    return false;
-}
-
-async function loadServerChatCompletionConfig({ force = false } = {}) {
-    const refs = getServerChatCompletionConfigRefs();
-
-    if (!(refs.root instanceof HTMLElement) || serverChatCompletionConfigState.busy || serverChatCompletionConfigState.restarting) {
-        return;
-    }
-
-    serverChatCompletionConfigState.busy = true;
-    updateServerChatCompletionConfigInteractivity();
-    setServerChatCompletionConfigMessage('Loading server config values…');
-
-    try {
-        const result = await requestServerChatCompletionConfig('/api/server-admin/config/chat-completions/get');
-        const nextSettings = normalizeServerChatCompletionConfig(result?.settings);
-        const hasDraft = serverChatCompletionConfigState.loaded && updateServerChatCompletionConfigDirtyState();
-
-        if (!hasDraft || force) {
-            fillServerChatCompletionConfigForm(nextSettings);
-            setServerChatCompletionConfigMessage('Restart required after saving these server-side settings.');
-        } else {
-            serverChatCompletionConfigState.lastModifiedMs = Number(result?.lastModifiedMs ?? serverChatCompletionConfigState.lastModifiedMs) || 0;
-            setServerChatCompletionConfigMessage('config.yaml changed on disk, but your unsaved Presets draft was kept.');
-        }
-
-        serverChatCompletionConfigState.lastModifiedMs = Number(result?.lastModifiedMs ?? 0) || 0;
-        serverChatCompletionConfigState.loaded = true;
-    } catch (error) {
-        console.error('Failed to load chat completion server config.', error);
-        setServerChatCompletionConfigMessage(error.message || 'Failed to load chat completion server config.');
-    } finally {
-        serverChatCompletionConfigState.busy = false;
-        updateServerChatCompletionConfigInteractivity();
-    }
-}
-
-async function saveServerChatCompletionConfig({ restart = false } = {}) {
-    if (serverChatCompletionConfigState.busy || serverChatCompletionConfigState.restarting) {
-        return;
-    }
-
-    serverChatCompletionConfigState.busy = true;
-    updateServerChatCompletionConfigInteractivity();
-    setServerChatCompletionConfigMessage(restart ? 'Saving server config and preparing restart…' : 'Saving server config…');
-
-    try {
-        const result = await requestServerChatCompletionConfig('/api/server-admin/config/chat-completions/save', {
-            expectedLastModifiedMs: serverChatCompletionConfigState.lastModifiedMs,
-            restart,
-            settings: collectServerChatCompletionConfigForm(),
-        });
-
-        fillServerChatCompletionConfigForm(result?.settings);
-        serverChatCompletionConfigState.lastModifiedMs = Number(result?.lastModifiedMs ?? 0) || serverChatCompletionConfigState.lastModifiedMs;
-        setServerChatCompletionConfigMessage(result?.message || 'Chat completion server config saved.');
-        toastr.success(result?.message || 'Chat completion server config saved.', 'Server config');
-
-        if (restart) {
-            serverChatCompletionConfigState.busy = false;
-            serverChatCompletionConfigState.restarting = true;
-            updateServerChatCompletionConfigInteractivity();
-
-            const restarted = await waitForServerChatCompletionConfigRestart();
-            if (!restarted) {
-                serverChatCompletionConfigState.restarting = false;
-                setServerChatCompletionConfigMessage('Restart is taking longer than expected. Refresh the page once the server is back.');
-                toastr.warning('Restart is taking longer than expected. Refresh manually once the server is back.', 'Restart pending');
-            }
-        }
-    } catch (error) {
-        console.error('Failed to save chat completion server config.', error);
-        setServerChatCompletionConfigMessage(error.message || 'Failed to save chat completion server config.');
-        toastr.error(error.message || 'Failed to save chat completion server config.', 'Server config');
-    } finally {
-        if (!serverChatCompletionConfigState.restarting) {
-            serverChatCompletionConfigState.busy = false;
-            updateServerChatCompletionConfigInteractivity();
-        }
-    }
-}
-
-function buildServerChatCompletionConfigCard({ nested = false } = {}) {
-    const headerLead = nested
-        ? `
-            <div class="sb-chat-completion-config-inline-copy">
-                <strong>Claude & Gemini flags</strong>
-                <small>These values are saved into <code>config.yaml</code> and need a restart after saving.</small>
-            </div>
-        `
-        : '<div class="range-block-title">Server Config (config.yaml)</div>';
-
-    return $(`
-        <div id="sb-chat-completion-server-config" class="range-block sb-chat-completion-server-config${nested ? ' is-nested' : ''}" data-source="claude,makersuite,vertexai">
-            <div class="sb-chat-completion-config-header">
-                ${headerLead}
-                <span id="sb-chat-completion-config-state" class="sb-chat-completion-config-state">Loading…</span>
-            </div>
-            <div class="toggle-description justifyLeft">
-                Mirror the Claude and Gemini <code>config.yaml</code> flags here so you can tweak them from Presets. These are server-side settings, so a restart is required after saving.
-            </div>
-            <div class="sb-chat-completion-config-grid">
-                <section class="sb-chat-completion-config-section" data-source="claude">
-                    <strong class="sb-chat-completion-config-title">Claude</strong>
-                    <label class="checkbox_label widthFreeExpand" for="sb-config-claude-system-prompt-cache">
-                        <input id="sb-config-claude-system-prompt-cache" type="checkbox">
-                        <span>System prompt cache</span>
-                    </label>
-                    <label class="checkbox_label widthFreeExpand" for="sb-config-claude-extended-ttl">
-                        <input id="sb-config-claude-extended-ttl" type="checkbox">
-                        <span>Extended cache TTL</span>
-                    </label>
-                    <label class="checkbox_label widthFreeExpand" for="sb-config-claude-adaptive-thinking">
-                        <input id="sb-config-claude-adaptive-thinking" type="checkbox">
-                        <span>Adaptive thinking</span>
-                    </label>
-                    <label class="sb-chat-completion-config-field" for="sb-config-claude-caching-depth">
-                        <span>Caching at depth</span>
-                        <input id="sb-config-claude-caching-depth" class="text_pole" type="number" step="1" min="-1">
-                    </label>
-                    <div class="toggle-description justifyLeft">
-                        Use <code>-1</code> to disable depth-based cache insertion.
-                    </div>
-                </section>
-                <section class="sb-chat-completion-config-section" data-source="makersuite,vertexai">
-                    <strong class="sb-chat-completion-config-title">Gemini</strong>
-                    <label class="sb-chat-completion-config-field" for="sb-config-gemini-api-version">
-                        <span>API version</span>
-                        <input id="sb-config-gemini-api-version" class="text_pole" type="text" placeholder="v1beta">
-                    </label>
-                    <label class="checkbox_label widthFreeExpand" for="sb-config-gemini-thought-signatures">
-                        <input id="sb-config-gemini-thought-signatures" type="checkbox">
-                        <span>Thought signatures</span>
-                    </label>
-                    <label class="checkbox_label widthFreeExpand" for="sb-config-gemini-system-prompt-cache">
-                        <input id="sb-config-gemini-system-prompt-cache" type="checkbox">
-                        <span>System prompt cache</span>
-                    </label>
-                </section>
-            </div>
-            <div class="sb-chat-completion-config-actions">
-                <button id="sb-chat-completion-config-reload" class="menu_button menu_button_icon" type="button">
-                    <i class="fa-solid fa-rotate-right"></i>
-                    <span>Reload</span>
-                </button>
-                <button id="sb-chat-completion-config-save" class="menu_button menu_button_icon" type="button">
-                    <i class="fa-solid fa-floppy-disk"></i>
-                    <span>Save server config</span>
-                </button>
-                <button id="sb-chat-completion-config-save-restart" class="menu_button menu_button_icon menu_button_primary" type="button">
-                    <i class="fa-solid fa-power-off"></i>
-                    <span>Save & Restart</span>
-                </button>
-            </div>
-            <div id="sb-chat-completion-config-status" class="toggle-description justifyLeft sb-chat-completion-config-status">
-                Restart required after saving these server-side settings.
-            </div>
-        </div>
-    `);
-}
-
-function buildServerChatCompletionConfigDrawer() {
-    const $drawer = createOpenAISettingsDrawer(
-        'sb-chat-completion-server-config-drawer',
-        'Server Config (config.yaml)',
-        'Claude and Gemini server-side flags mirrored from config.yaml.',
-    );
-
-    $drawer
-        .attr('data-source', 'claude,makersuite,vertexai')
-        .addClass('sb-settings-subdrawer sb-openai-settings-subdrawer');
-
-    $drawer.children('.inline-drawer-content')
-        .addClass('sb-settings-subdrawer-body')
-        .append(buildServerChatCompletionConfigCard({ nested: true }));
-
-    return $drawer;
-}
-
-function injectServerChatCompletionConfigCard() {
-    const $advancedDrawerContent = $('#sb-openai-advanced > .inline-drawer-content');
-
-    if ($advancedDrawerContent.length === 0 || $('#sb-chat-completion-server-config, #sb-chat-completion-server-config-drawer').length) {
-        return;
-    }
-
-    $advancedDrawerContent.append(buildServerChatCompletionConfigDrawer());
-
-    document.getElementById('sb-chat-completion-config-reload')?.addEventListener('click', async () => {
-        if (serverChatCompletionConfigState.loaded && updateServerChatCompletionConfigDirtyState()
-            && !window.confirm('Discard your unsaved server config edits and reload from config.yaml?')) {
-            return;
-        }
-
-        await loadServerChatCompletionConfig({ force: true });
-    });
-    document.getElementById('sb-chat-completion-config-save')?.addEventListener('click', () => void saveServerChatCompletionConfig({ restart: false }));
-    document.getElementById('sb-chat-completion-config-save-restart')?.addEventListener('click', () => void saveServerChatCompletionConfig({ restart: true }));
-
-    [
-        'sb-config-claude-system-prompt-cache',
-        'sb-config-claude-caching-depth',
-        'sb-config-claude-extended-ttl',
-        'sb-config-claude-adaptive-thinking',
-        'sb-config-gemini-api-version',
-        'sb-config-gemini-thought-signatures',
-        'sb-config-gemini-system-prompt-cache',
-    ].forEach(id => {
-        document.getElementById(id)?.addEventListener('input', () => {
-            updateServerChatCompletionConfigDirtyState();
-        });
-    });
-
-    updateServerChatCompletionConfigInteractivity();
-    updateServerChatCompletionConfigSourceVisibility();
-    void loadServerChatCompletionConfig({ force: true });
-}
-
+// SillyBunny: deferred UI refresh reconciles fork formatting visibility, grouped drawers, and the OpenAI favorite toggle after layout settles.
 function scheduleOpenAIUiRefresh() {
     window.requestAnimationFrame(() => {
         updateAdvancedFormattingVisibility();
-        updateServerChatCompletionConfigSourceVisibility();
         updateOpenAISettingsGroupVisibility();
-        updateOpenAIModelFavoriteButton();
-        bindInlineSelectPickerControls();
+        openAIModelSearch.updateOpenAIFavoriteButton();
     });
 
     window.setTimeout(() => {
         updateAdvancedFormattingVisibility();
-        updateServerChatCompletionConfigSourceVisibility();
         updateOpenAISettingsGroupVisibility();
-        updateOpenAIModelFavoriteButton();
-        bindInlineSelectPickerControls();
+        openAIModelSearch.updateOpenAIFavoriteButton();
     }, 200);
 }
+
+// SillyBunny: the Connections select rows show each model's details (what the select2 templates show) as a
+// picker subtitle at every width; select2 itself is not initialised at 768px and below. NanoGPT's template
+// builds text nodes only; the others parse catalogue fields as HTML, so they are described in sillybunny-model-details.js.
+registerOptionDetails({
+    model_openrouter_select: option => describeOpenRouterModel(model_list.find(x => x.id === option.value)),
+    model_aimlapi_select: option => describeAimlapiModel(model_list.find(x => x.id === option.value)),
+    model_electronhub_select: option => describeElectronHubModel(model_list.find(x => x.id === option.value)),
+    model_chutes_select: option => describeChutesModel(model_list.find(x => x.id === option.value)),
+    model_nanogpt_select: option => getNanoGptModelTemplate({ id: option.value, text: option.textContent, element: option }),
+});
 
 function getOpenRouterModelTemplate(option) {
     const model = model_list.find(x => x.id === option?.element?.value);
@@ -4342,9 +2548,10 @@ function getOpenRouterModelTemplate(option) {
 
     const price = 0 === Number(model.pricing?.prompt) ? 'Free' : `${tokens_rounded}k t/$ `;
 
+    // SillyBunny: catalogue fields are untrusted, so every interpolated field is escaped before jQuery parses the markup.
     return $((`
-        <div class="flex-container flexFlowColumn" title="${DOMPurify.sanitize(model.id)}">
-            <div><strong>${DOMPurify.sanitize(model.name)}</strong> | ${model.context_length} ctx | <small>${price}</small></div>
+        <div class="flex-container flexFlowColumn" title="${escapeHtml(model.id)}">
+            <div><strong>${escapeHtml(model.name)}</strong> | ${escapeHtml(model.context_length)} ctx | <small>${escapeHtml(price)}</small></div>
         </div>
     `));
 }
@@ -4387,10 +2594,11 @@ function getElectronHubModelTemplate(option) {
     const outputPrice = model.pricing?.output;
     const price = inputPrice && outputPrice ? `$${inputPrice}/$${outputPrice} in/out Mtoken` : 'Unknown';
 
-    const visionIcon = model.metadata?.vision ? '<i class="fa-solid fa-eye fa-sm" title="This model supports vision"></i>' : '';
-    const reasoningIcon = model.metadata?.reasoning ? '<i class="fa-solid fa-brain fa-sm" title="This model supports reasoning"></i>' : '';
-    const toolCallsIcon = model.metadata?.function_call ? '<i class="fa-solid fa-wrench fa-sm" title="This model supports function tools"></i>' : '';
-    const premiumIcon = model?.premium_model ? '<i class="fa-solid fa-crown fa-sm" title="This model requires a subscription"></i>' : '';
+    // SillyBunny: a `title` is a tooltip, not an accessible name, so each capability icon is an image with the same words as its label.
+    const visionIcon = model.metadata?.vision ? '<i class="fa-solid fa-eye fa-sm" role="img" title="This model supports vision" aria-label="This model supports vision"></i>' : '';
+    const reasoningIcon = model.metadata?.reasoning ? '<i class="fa-solid fa-brain fa-sm" role="img" title="This model supports reasoning" aria-label="This model supports reasoning"></i>' : '';
+    const toolCallsIcon = model.metadata?.function_call ? '<i class="fa-solid fa-wrench fa-sm" role="img" title="This model supports function tools" aria-label="This model supports function tools"></i>' : '';
+    const premiumIcon = model?.premium_model ? '<i class="fa-solid fa-crown fa-sm" role="img" title="This model requires a subscription" aria-label="This model requires a subscription"></i>' : '';
 
     const iconsContainer = document.createElement('span');
     iconsContainer.insertAdjacentHTML('beforeend', visionIcon);
@@ -4400,9 +2608,10 @@ function getElectronHubModelTemplate(option) {
 
     const capabilities = (iconsContainer.children.length) ? ` | ${iconsContainer.innerHTML}` : '';
 
+    // SillyBunny: catalogue fields are untrusted, so every interpolated field is escaped before jQuery parses the markup.
     return $((`
-        <div class="flex-container alignItemsBaseline" title="${DOMPurify.sanitize(model.id)}">
-            <strong>${DOMPurify.sanitize(model.name)}</strong> | ${model.tokens} ctx | <small>${price}</small>${capabilities}
+        <div class="flex-container alignItemsBaseline" title="${escapeHtml(model.id)}">
+            <strong>${escapeHtml(model.name)}</strong> | ${escapeHtml(model.tokens)} ctx | <small>${escapeHtml(price)}</small>${capabilities}
         </div>
     `));
 }
@@ -4450,9 +2659,10 @@ function getChutesModelTemplate(option) {
     }
 
     const contextLength = model.context_length || model.max_model_len || 'Unknown';
-    const visionIcon = model.input_modalities?.includes('image') ? '<i class="fa-solid fa-eye fa-sm" title="This model supports vision"></i>' : '';
-    const reasoningIcon = model.supported_features?.includes('reasoning') ? '<i class="fa-solid fa-brain fa-sm" title="This model supports reasoning"></i>' : '';
-    const toolCallsIcon = model.supported_features?.includes('structured_outputs') ? '<i class="fa-solid fa-wrench fa-sm" title="This model supports function tools"></i>' : '';
+    // SillyBunny: a `title` is a tooltip, not an accessible name, so each capability icon is an image with the same words as its label.
+    const visionIcon = model.input_modalities?.includes('image') ? '<i class="fa-solid fa-eye fa-sm" role="img" title="This model supports vision" aria-label="This model supports vision"></i>' : '';
+    const reasoningIcon = model.supported_features?.includes('reasoning') ? '<i class="fa-solid fa-brain fa-sm" role="img" title="This model supports reasoning" aria-label="This model supports reasoning"></i>' : '';
+    const toolCallsIcon = model.supported_features?.includes('structured_outputs') ? '<i class="fa-solid fa-wrench fa-sm" role="img" title="This model supports function tools" aria-label="This model supports function tools"></i>' : '';
 
     const iconsContainer = document.createElement('span');
     iconsContainer.insertAdjacentHTML('beforeend', visionIcon);
@@ -4461,9 +2671,10 @@ function getChutesModelTemplate(option) {
 
     const capabilities = (iconsContainer.children.length) ? ` | ${iconsContainer.innerHTML}` : '';
 
+    // SillyBunny: catalogue fields are untrusted, so every interpolated field is escaped before jQuery parses the markup.
     return $((`
-        <div class="flex-container alignItemsBaseline" title="${DOMPurify.sanitize(model.id)}">
-            <strong>${DOMPurify.sanitize(model.id)}</strong> | ${contextLength} ctx | <small>${price}</small>${capabilities}
+        <div class="flex-container alignItemsBaseline" title="${escapeHtml(model.id)}">
+            <strong>${escapeHtml(model.id)}</strong> | ${escapeHtml(contextLength)} ctx | <small>${escapeHtml(price)}</small>${capabilities}
         </div>
     `));
 }
@@ -4500,7 +2711,7 @@ function getNanoGptModelTemplate(option) {
         ['tool_calling', 'wrench', 'This model supports tool calling'],
     ]) {
         if (model.capabilities?.[capability] === true) {
-            icons.append($('<i>', { class: `fa-solid fa-${icon} fa-sm`, title, 'aria-label': title }), ' ');
+            icons.append($('<i>', { class: `fa-solid fa-${icon} fa-sm`, role: 'img', title, 'aria-label': title }), ' ');
         }
     }
 
@@ -4568,7 +2779,8 @@ function saveModelList(data) {
     }
 
     if ([chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES].includes(oai_settings.chat_completion_source)) {
-        rebuildOpenAIModelSelect();
+        // SillyBunny: rebuild the OpenAI select with favorites and external models before reading the active selection.
+        openAIModelSearch.rebuildOpenAISelect();
         const selectedModel = $('#model_openai_select').find(`option[value="${CSS.escape(oai_settings.openai_model)}"]`).length > 0
             ? oai_settings.openai_model
             : String($('#model_openai_select').val() || default_settings.openai_model);
@@ -4590,7 +2802,7 @@ function saveModelList(data) {
                 }));
         });
 
-        if (!oai_settings.custom_model && model_list.length > 0) {
+        if (!oai_settings.custom_model && model_list.length > 0 && !oai_settings.custom_provider_state?.active) {
             $('#model_custom_select').val(model_list[0].id).trigger('change');
         }
     }
@@ -4664,6 +2876,7 @@ function saveModelList(data) {
 
     if (oai_settings.chat_completion_source == chat_completion_sources.NANOGPT) {
         $('#model_nanogpt_select').empty();
+        // SillyBunny: NanoGPT restrictions need the catalogue even after the visible source changes.
         nanoGptModelList = model_list;
         model_list.forEach((model) => {
             $('#model_nanogpt_select').append(
@@ -4699,7 +2912,7 @@ function saveModelList(data) {
         $('#model_workers_ai_select').val(oai_settings.workers_ai_model).trigger('change');
     }
 
-    if (oai_settings.chat_completion_source == chat_completion_sources.DEEPSEEK) {
+    if (oai_settings.chat_completion_source == chat_completion_sources.DEEPSEEK && model_list.length > 0) {
         $('#model_deepseek_select').empty();
         model_list.forEach((model) => {
             $('#model_deepseek_select').append(
@@ -4735,7 +2948,7 @@ function saveModelList(data) {
         $('#model_pollinations_select').val(oai_settings.pollinations_model).trigger('change');
     }
 
-    if (oai_settings.chat_completion_source === chat_completion_sources.MAKERSUITE) {
+    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMINI_INTERACTIONS].includes(oai_settings.chat_completion_source)) {
         // Clear only the "Other" optgroup for dynamic models
         $('#google_other_models').empty();
 
@@ -5024,19 +3237,16 @@ function saveModelList(data) {
     }
 
     // LinkAPI - dynamic list only (models are scoped to the active key's group)
+    // SillyBunny: rebuild through the search control so #linkapi_other_models stays populated and custom or profile-selected IDs are preserved.
     if (oai_settings.chat_completion_source == chat_completion_sources.LINKAPI) {
-        $('#linkapi_other_models').empty();
-        model_list.forEach((model) => {
-            $('#linkapi_other_models').append(
-                $('<option>', { value: model.id, text: model.id }),
-            );
-        });
-        if (model_list.length > 0) {
-            const selectedModel = model_list.map(m => m.id).includes(oai_settings.linkapi_model)
-                ? oai_settings.linkapi_model
-                : model_list[0]?.id || oai_settings.linkapi_model;
-            $('#model_linkapi_select').val(selectedModel).trigger('change');
-            $('#linkapi_model_id').val(selectedModel);
+        // SillyBunny: a whitespace-only ID is not a saved model.
+        if (model_list.length > 0 && !String(oai_settings.linkapi_model ?? '').trim()) {
+            oai_settings.linkapi_model = model_list[0].id;
+        }
+        openAIModelSearch.refreshSource(chat_completion_sources.LINKAPI);
+        if (String(oai_settings.linkapi_model ?? '').trim()) {
+            $('#model_linkapi_select').val(oai_settings.linkapi_model).trigger('change');
+            $('#linkapi_model_id').val(oai_settings.linkapi_model);
         }
     }
 
@@ -5076,7 +3286,8 @@ function saveModelList(data) {
         }
     }
 
-    refreshModelIdSearchControlsForSource(oai_settings.chat_completion_source);
+    // SillyBunny: upstream selects do not maintain per-source model search datalists or Favorites groups.
+    openAIModelSearch.refreshSource(oai_settings.chat_completion_source);
 }
 
 function appendOpenRouterOptions(model_list, groupModels = false, sort = false) {
@@ -5134,6 +3345,7 @@ function openRouterGroupByVendor(array) {
     }, new Map());
 }
 
+// SillyBunny: the Chutes and Electron Hub sort, group and append helpers below read per-source settings that saved presets hold (chutes_sort_models, electronhub_sort_models, electronhub_group_models). Upstream replaces them with sortModelsBy(), groupModelsByVendor() and shared settings: https://github.com/SillyTavern/SillyTavern/pull/5536
 function chutesSortBy(data, property = 'alphabetically') {
     return data.sort((a, b) => {
         if (property === 'context_length') {
@@ -5249,9 +3461,10 @@ function getAimlapiModelTemplate(option) {
 
     const vendor = model.id.split('/')[0];
 
+    // SillyBunny: catalogue fields are untrusted, so every interpolated field is escaped before jQuery parses the markup.
     return $((`
-        <div class="flex-container flexFlowColumn" title="${DOMPurify.sanitize(model.id)}">
-            <div><strong>${DOMPurify.sanitize(model.info?.name || model.name || model.id)}</strong> | ${vendor}</div>
+        <div class="flex-container flexFlowColumn" title="${escapeHtml(model.id)}">
+            <div><strong>${escapeHtml(model.info?.name || model.name || model.id)}</strong> | ${escapeHtml(vendor)}</div>
         </div>
     `));
 }
@@ -5281,6 +3494,7 @@ function getReasoningEffort(settings = null, model = null) {
         chat_completion_sources.ELECTRONHUB,
         chat_completion_sources.CHUTES,
         chat_completion_sources.FIREWORKS,
+        chat_completion_sources.KOBOLDCPP, // SillyBunny: KoboldCpp turns the effort into a thinking limit.
     ];
 
     if (!reasoningEffortSources.includes(settings.chat_completion_source)) {
@@ -5291,8 +3505,10 @@ function getReasoningEffort(settings = null, model = null) {
         if (settings.chat_completion_source === chat_completion_sources.FIREWORKS) {
             switch (settings.reasoning_effort) {
                 case 'auto':
-                case reasoning_effort_types.none:
                     return undefined;
+                case reasoning_effort_types.none:
+                    // SillyBunny: only None can switch thinking off. Minimum is a positive effort.
+                    return settings.show_thoughts ? undefined : 'none';
                 case reasoning_effort_types.min:
                     return reasoning_effort_types.low;
                 default:
@@ -5302,16 +3518,29 @@ function getReasoningEffort(settings = null, model = null) {
 
         switch (settings.reasoning_effort) {
             case reasoning_effort_types.none:
-                // GPT-5.1 and newer accept 'none' as a real value that pins thinking off;
+                if (settings.chat_completion_source === chat_completion_sources.OPENROUTER && !settings.show_thoughts) return 'none';
+                // GPT-5.1 and newer, GPT-6 Sol, GPT-6 Luna, and GPT-6.1 Terra accept 'none' as a real value that pins thinking off;
                 // omitting the field instead lets the model pick its own default depth.
                 // Everywhere else 'none' stays unsent, since endpoints that do not list it reject it.
-                return [chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES, chat_completion_sources.AZURE_OPENAI, chat_completion_sources.CUSTOM].includes(settings.chat_completion_source) && /^gpt-5\.([1-9]|\d{2,})/.test(model)
+                // SillyBunny: OpenRouter documents 'none' as "disables reasoning", and it names the same OpenAI models with an 'openai/' prefix.
+                return [chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES, chat_completion_sources.AZURE_OPENAI, chat_completion_sources.CUSTOM, chat_completion_sources.OPENROUTER].includes(settings.chat_completion_source) && /^(?:gpt-5\.(?:[1-9]|\d{2,})|gpt-6-(?:sol|luna)|gpt-6\.1-terra)/.test(settings.chat_completion_source === chat_completion_sources.OPENROUTER ? String(model ?? '').replace(/^openai\//, '') : model)
                     ? reasoning_effort_types.none
                     : undefined;
             case reasoning_effort_types.min:
-                // SillyBunny divergence: no endpoint accepts the literal 'min', and 'minimal' is how
-                // OpenAI-compatible ones spell this rung. Every other rung is sent exactly as picked.
+                // SillyBunny: Minimum is a positive effort, not the switch for disabling thinking.
                 return 'minimal';
+            case reasoning_effort_types.max:
+                if ([chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES, chat_completion_sources.AZURE_OPENAI, chat_completion_sources.OPENROUTER].includes(settings.chat_completion_source)
+                    && /^(?:openai\/)?gpt-6(?:\.\d+)?-/.test(model)) {
+                    return reasoning_effort_types.max;
+                }
+                if ([chat_completion_sources.OPENAI, chat_completion_sources.AZURE_OPENAI].includes(settings.chat_completion_source)
+                    && /^gpt-5\.6/.test(model)) {
+                    // GPT-5.6 reserves "max" effort for the Responses API.
+                    return 'xhigh';
+                }
+                // SillyBunny: Preserve the full ladder on proxies and the Responses API.
+                return [chat_completion_sources.OPENAI, chat_completion_sources.AZURE_OPENAI].includes(settings.chat_completion_source) ? reasoning_effort_types.high : reasoning_effort_types.max;
             default:
                 return settings.reasoning_effort;
         }
@@ -5364,6 +3593,30 @@ function getVerbosity(settings = null) {
 }
 
 /**
+ * Choose the token limit key independently of model-specific sampling rules.
+ * @param {Record<string, any>} payload Request after model-specific adjustments
+ * @param {ChatCompletionSettings} settings Chat completion settings
+ * @param {number} limit Response budget, including any per-request override
+ */
+export function applyOpenAITokenLimit(payload, settings, limit) {
+    if (payload.chat_completion_source !== chat_completion_sources.OPENAI || textCompletionModels.includes(payload.model)) {
+        return;
+    }
+
+    const mode = settings.openai_token_limit_parameter ?? 'auto';
+    // New GPT generations can arrive in the API model list before they have dedicated rules.
+    const major = /^(?:openai\/)?gpt-(\d+)(?:\.\d+)?(?:-|$)/i.exec(payload.model)?.[1];
+    const useCompletionTokens = Number(major) >= 5 || payload.max_completion_tokens != null;
+    if (mode === 'max_completion_tokens' || (mode === 'auto' && useCompletionTokens)) {
+        payload.max_completion_tokens = limit;
+        delete payload.max_tokens;
+    } else if (mode === 'max_tokens') {
+        payload.max_tokens = limit;
+        delete payload.max_completion_tokens;
+    }
+}
+
+/**
  * Build the generation parameter object for an OAI request.
  * @param {ChatCompletionSettings} settings Initial chat completion settings
  * @param {string} model Model name
@@ -5372,17 +3625,26 @@ function getVerbosity(settings = null) {
  * @param {import('../script.js').AdditionalRequestOptions} options Additional request options
  * @returns {Promise<object>} Final generation parameters object appropriate for the chat completion source
  */
+// SillyBunny: Auxiliary requests can opt out of chat-scoped caching.
 export async function createGenerationParameters(settings, model, type, messages, { jsonSchema = null, cacheScope = null } = {}) {
+    await waitForServerKey(); // SillyBunny: the server adds the active key to a request, so the request waits for the end of a change of that key.
+    if (settings === oai_settings && customConnectionTransition) throw new Error('A connection profile is still being applied.');
+    // The provider this request belongs to, fixed now: by the time the request is ready, another one may be selected.
+    const customProviderId = settings.chat_completion_source === chat_completion_sources.CUSTOM
+        ? settings.custom_provider_state?.active?.provider?.id ?? null : null;
+    // Tool/bias preparation can await; freeze a managed tuple before another selection can change it.
+    if (settings === oai_settings && settings.chat_completion_source === chat_completion_sources.CUSTOM && settings.custom_provider_state?.active) settings = settingsForCustomRequest(settings, captureCurrentCustomConnection());
     // HACK: Filter out null and non-object messages
     if (!Array.isArray(messages)) {
         throw new Error('messages must be an array');
     }
     messages = messages.filter(msg => msg && typeof msg === 'object');
+    // SillyBunny: A reasoning template can require explicit tags in generated text.
     messages = appendAutoAppendReasoningInstruction(messages, settings, model, type);
 
     // DeepSeek only accepts image blocks in user messages. Media can also be
     // attached to system and assistant messages by the shared inlining path.
-    const isDeepSeekVisionModel = typeof model === 'string' && model.toLowerCase().includes('deepseek-v4-flash-vision-exp');
+    const isDeepSeekVisionModel = typeof model === 'string' && /deepseek-(?:flash|v4-flash)/i.test(model);
     if (isDeepSeekVisionModel) {
         messages = messages.flatMap((message) => {
             if (!['system', 'assistant'].includes(message.role) || !Array.isArray(message.content)) {
@@ -5421,6 +3683,7 @@ export async function createGenerationParameters(settings, model, type, messages
         chat_completion_sources.MAKERSUITE,
         chat_completion_sources.CHUTES,
         chat_completion_sources.LINKAPI,
+        chat_completion_sources.KOBOLDCPP, // SillyBunny: KoboldCpp uses the seed as its sampler seed.
     ];
 
     // Sources that support logprobs
@@ -5573,11 +3836,12 @@ export async function createGenerationParameters(settings, model, type, messages
         generate_data.middleout = settings.openrouter_middleout;
     }
 
-    if (settings.chat_completion_source === chat_completion_sources.FIREWORKS && type !== 'quiet') {
+    // SillyBunny: forward chat_id on main turns so the backend can derive opaque session cache routing keys.
+    if (shouldForwardChatId(settings.chat_completion_source, type, generate_data.cacheScope)) {
         generate_data.chat_id = getCurrentChatId();
     }
 
-    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.VERTEXAI].includes(settings.chat_completion_source)) {
+    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMINI_INTERACTIONS, chat_completion_sources.VERTEXAI].includes(settings.chat_completion_source)) {
         const stopStringsLimit = 5;
         generate_data.top_k = settings.top_k_openai > 0 ? Number(settings.top_k_openai) : undefined;
         generate_data.stop = getCustomStoppingStrings(stopStringsLimit).slice(0, stopStringsLimit).filter(x => x.length >= 1 && x.length <= 16);
@@ -5599,16 +3863,43 @@ export async function createGenerationParameters(settings, model, type, messages
         generate_data.custom_include_body = substituteParams(settings.custom_include_body);
         generate_data.custom_exclude_body = substituteParams(settings.custom_exclude_body);
         generate_data.custom_include_headers = substituteParams(settings.custom_include_headers);
+        generate_data.custom_auth = getCustomAuth(settings);
+        // SillyBunny: a Custom endpoint profile binds the request to its saved secret, not to the last active CUSTOM key. The secret
+        // is read here with the URL, because a profile switch while bias or tools are awaited would pair one endpoint's key with the
+        // other endpoint's URL.
+        const endpointSecretId = settings === oai_settings && !generate_data.custom_auth && getEndpointSecretId();
+        if (endpointSecretId) generate_data.secret_id = endpointSecretId;
         generate_data.custom_reasoning_preset = settings.custom_reasoning_preset;
         generate_data.custom_reasoning_param_name = settings.custom_reasoning_param_name;
         generate_data.custom_reasoning_param_format = settings.custom_reasoning_param_format;
         generate_data.custom_reasoning_enabled_value = settings.custom_reasoning_enabled_value;
         generate_data.custom_reasoning_disabled_value = settings.custom_reasoning_disabled_value;
+    } else if (settings.chat_completion_source === chat_completion_sources.KOBOLDCPP) {
+        // SillyBunny: KoboldCpp's own Chat Completions API.
+        generate_data.koboldcpp_url = settings.koboldcpp_url;
+        generate_data.koboldcpp_include_body = substituteParams(settings.koboldcpp_include_body);
+        generate_data.koboldcpp_exclude_body = substituteParams(settings.koboldcpp_exclude_body);
+        generate_data.koboldcpp_include_headers = substituteParams(settings.koboldcpp_include_headers);
+        generate_data.top_k = Number(settings.top_k_openai);
+        generate_data.min_p = Number(settings.min_p_openai);
+        generate_data.top_a = Number(settings.top_a_openai);
+        generate_data.repetition_penalty = Number(settings.repetition_penalty_openai);
+        // KoboldCpp takes far more stop strings than the OpenAI limit.
+        generate_data.stop = getCustomStoppingStrings();
+        // KoboldCpp uses a frequency penalty only in place of a missing presence penalty.
+        delete generate_data.frequency_penalty;
+    } else {
+        // Every other source: the user's own request fields, applied last on the server
+        const additionalParameters = getAdditionalParameters(settings);
+        if (Object.values(additionalParameters).some(Boolean)) {
+            generate_data.additional_parameters = Object.fromEntries(Object.entries(additionalParameters).map(([field, value]) => [field, substituteParams(value)]));
+        }
     }
 
     if (settings.chat_completion_source === chat_completion_sources.COHERE) {
         // Clamp to 0.01 -> 0.99
         generate_data.top_p = Math.min(Math.max(Number(settings.top_p_openai), 0.01), 0.99);
+        // SillyBunny: A disabled Cohere top-k must not become a zero limit.
         generate_data.top_k = settings.top_k_openai > 0 ? Number(settings.top_k_openai) : undefined;
         // Clamp to 0 -> 1
         generate_data.frequency_penalty = Math.min(Math.max(Number(settings.freq_pen_openai), 0), 1);
@@ -5794,6 +4085,11 @@ export async function createGenerationParameters(settings, model, type, messages
             delete generate_data.presence_penalty;
             delete generate_data.logit_bias;
             delete generate_data.stop;
+            // SillyBunny: OpenAI accepts temperature and top_p on GPT-5.x only at reasoning effort none. An unset or 'auto' effort keeps them.
+            if (![undefined, 'auto', 'none'].includes(generate_data.reasoning_effort)) {
+                delete generate_data.temperature;
+                delete generate_data.top_p;
+            }
         } else {
             delete generate_data.temperature;
             delete generate_data.top_p;
@@ -5804,16 +4100,19 @@ export async function createGenerationParameters(settings, model, type, messages
         }
     }
 
-    if (gptSources.includes(settings.chat_completion_source) && /gpt-6-astra/.test(model)) {
+    if (gptSources.includes(settings.chat_completion_source) && /gpt-6(?:\.\d+)?-/.test(model)) {
         generate_data.max_completion_tokens = generate_data.max_tokens;
         delete generate_data.max_tokens;
-        delete generate_data.temperature;
-        delete generate_data.top_p;
-        delete generate_data.logprobs;
-        delete generate_data.top_logprobs;
+        if (model.includes('gpt-6-astra') || model.includes('gpt-6.1-sol') || generate_data.reasoning_effort !== 'none') {
+            delete generate_data.temperature;
+            delete generate_data.top_p;
+            delete generate_data.logprobs;
+            delete generate_data.top_logprobs;
+        }
     }
 
-    // SillyBunny: Claude Fable and Sonnet 5 reject sampling parameters, including through provider-prefixed proxy model ids.
+    applyOpenAITokenLimit(generate_data, settings, settings.openai_max_tokens);
+    // SillyBunny: Claude Fable, Claude 5 and Opus 4.7 and 4.8 reject sampling parameters, including through provider-prefixed proxy model ids.
     applyClaudeModelParameterConstraints(generate_data, {
         preserveReasoning: [chat_completion_sources.CLAUDE, chat_completion_sources.LINKAPI].includes(settings.chat_completion_source),
     });
@@ -5827,7 +4126,7 @@ export async function createGenerationParameters(settings, model, type, messages
 
     // SillyBunny: apply per-target transmission choices without changing sampler presets.
     const requestSource = settings.chat_completion_source || '';
-    const requestProfile = selected_custom_endpoint_preset?.secretId || undefined;
+    const requestProfile = samplingProfileId(settings);
     const targetKey = createSamplingTargetKey({
         source: requestSource,
         model: model,
@@ -5846,7 +4145,8 @@ export async function createGenerationParameters(settings, model, type, messages
         frequency_penalty: settings.freq_pen_openai,
     };
 
-    const legacyExclusions = parseLegacySamplingExclusions(settings.custom_exclude_body);
+    // SillyBunny: KoboldCpp keeps its own exclude list, and Custom exclusions never leak to other sources.
+    const legacyExclusions = getChatLegacyExclusions(settings.chat_completion_source, settings);
 
     const samplingContext = createSamplingRequestContext({
         backend: 'chat',
@@ -5858,9 +4158,16 @@ export async function createGenerationParameters(settings, model, type, messages
         legacyExclusions,
     });
 
-    applySamplingParameterPolicy(generate_data, samplingContext);
+    const { decisions } = applySamplingParameterPolicy(generate_data, samplingContext);
+    // SillyBunny: policy controls generated fields only. The server applies user YAML last.
 
-    return { generate_data, stream, canMultiSwipe };
+    // SillyBunny: the Claude source gets the Sonnet 4.5 and Haiku 4.5 rule from its server handler. Every other route needs it here,
+    // because the server pattern misses prefixed and dotted ids. It runs after the policy so that it sees which samplers the user omitted or sent.
+    if (settings.chat_completion_source !== chat_completion_sources.CLAUDE) {
+        applyClaude45SamplerExclusion(generate_data, { decisions });
+    }
+
+    return { generate_data, stream, canMultiSwipe, customProviderId };
 }
 
 /**
@@ -5879,23 +4186,19 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, ca
     }
 
     const model = getChatCompletionModel(oai_settings);
-    let { generate_data, stream, canMultiSwipe } = await createGenerationParameters(oai_settings, model, type, messages, { jsonSchema, cacheScope });
-
-    await eventSource.emit(event_types.CHAT_COMPLETION_SETTINGS_READY, generate_data);
+    let { generate_data, stream, canMultiSwipe, customProviderId } = await createGenerationParameters(oai_settings, model, type, messages, { jsonSchema, cacheScope });
+    // The second argument tells a provider extension whose request this is. The selected provider may have changed since.
+    await eventSource.emit(event_types.CHAT_COMPLETION_SETTINGS_READY, generate_data, { customProviderId });
 
     const requestControls = { maxOutputTokens, responseLength, preserveReasoningBudget };
-    if (generate_data.chat_completion_source === chat_completion_sources.CUSTOM) {
+    // SillyBunny: KoboldCpp also merges its Additional Parameters server-side.
+    if ([chat_completion_sources.CUSTOM, chat_completion_sources.KOBOLDCPP].includes(generate_data.chat_completion_source)) {
         if ((Number.isFinite(maxOutputTokens) && maxOutputTokens > 0) || (Number.isFinite(responseLength) && responseLength > 0)) {
             // SillyBunny: custom YAML is applied server-side, so its final payload owns the limit.
             generate_data.request_controls = requestControls;
         }
     } else {
         generate_data = applyGenerationRequestControls(generate_data, requestControls);
-    }
-
-    if (generate_data.chat_completion_source === chat_completion_sources.CUSTOM && selected_custom_endpoint_preset?.secretId) {
-        // SillyBunny: Custom endpoint profiles bind chat requests to their saved secret, not the last active CUSTOM key.
-        generate_data.secret_id = selected_custom_endpoint_preset.secretId;
     }
 
     console.log(`[OpenAI frontend] sendOpenAIRequest: type=${type} source=${generate_data.chat_completion_source} model=${generate_data.model} stream=${generate_data.stream}`);
@@ -5909,8 +4212,12 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, ca
     });
 
     if (!response.ok) {
-        tryParseStreamingError(response, await response.text());
-        throw new Error(`Got response status ${response.status}`);
+        const errorBody = await response.text();
+        // SillyBunny: bodies that are not JSON (proxy pages, plain text) still get an error message.
+        if (!tryParseStreamingError(response, errorBody)) {
+            showRequestError({ title: 'Chat Completion API', status: getFailureStatus(response), statusText: response.statusText, body: errorBody });
+        }
+        throw createFailedResponseError({ status: getFailureStatus(response), body: errorBody });
     }
     if (stream) {
         const eventStream = getEventSourceStream();
@@ -5957,7 +4264,8 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, ca
 
         if (data.error) {
             const message = getChatCompletionErrorMessage(data, response);
-            toastr.error(message, t`API returned an error`);
+            // SillyBunny: the toast shows the provider's message and a hint.
+            showChatCompletionError(data, response, t`API returned an error`);
             throw new Error(message);
         }
 
@@ -6035,7 +4343,7 @@ export function getStreamingReply(data, state, { chatCompletionSource = null, ov
             state.images.push(...inlineData.map(x => `data:${x.mimeType};base64,${x.data}`).filter(isDataURL));
         }
         if (show_thoughts) {
-            state.reasoning += (data?.candidates?.[0]?.content?.parts?.filter(x => x.thought)?.map(x => x.text)?.[0] || '');
+            state.reasoning += (data?.candidates?.[0]?.content?.parts?.filter(x => x.thought && typeof x.text === 'string')?.map(x => x.text)?.join('') || '');
         }
         // Extract thought signatures from streaming chunks (typically in final chunk)
         const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -6044,7 +4352,7 @@ export function getStreamingReply(data, state, { chatCompletionSource = null, ov
                 state.signature = part.thoughtSignature;
             }
         });
-        return data?.candidates?.[0]?.content?.parts?.filter(x => !x.thought)?.map(x => x.text)?.[0] || '';
+        return data?.candidates?.[0]?.content?.parts?.filter(x => !x.thought && typeof x.text === 'string')?.map(x => x.text)?.join('') || '';
     } else if (chat_completion_source === chat_completion_sources.COHERE) {
         return data?.delta?.message?.content?.text || data?.delta?.message?.tool_plan || '';
     } else if (chat_completion_source === chat_completion_sources.DEEPSEEK) {
@@ -6087,7 +4395,7 @@ export function getStreamingReply(data, state, { chatCompletionSource = null, ov
             }
         });
         return data.choices?.[0]?.delta?.content ?? data.choices?.[0]?.message?.content ?? data.choices?.[0]?.text ?? '';
-    } else if ([chat_completion_sources.CUSTOM, chat_completion_sources.POLLINATIONS, chat_completion_sources.AIMLAPI, chat_completion_sources.MOONSHOT, chat_completion_sources.COMETAPI, chat_completion_sources.ELECTRONHUB, chat_completion_sources.NANOGPT, chat_completion_sources.ZAI, chat_completion_sources.SILICONFLOW, chat_completion_sources.CHUTES, chat_completion_sources.MINIMAX, chat_completion_sources.WORKERS_AI, chat_completion_sources.FIREWORKS].includes(chat_completion_source)) {
+    } else if ([chat_completion_sources.CUSTOM, chat_completion_sources.POLLINATIONS, chat_completion_sources.AIMLAPI, chat_completion_sources.MOONSHOT, chat_completion_sources.COMETAPI, chat_completion_sources.ELECTRONHUB, chat_completion_sources.NANOGPT, chat_completion_sources.ZAI, chat_completion_sources.SILICONFLOW, chat_completion_sources.CHUTES, chat_completion_sources.MINIMAX, chat_completion_sources.WORKERS_AI, chat_completion_sources.FIREWORKS, chat_completion_sources.KOBOLDCPP].includes(chat_completion_source)) { // SillyBunny: KoboldCpp streams thinking as reasoning_content.
         if (show_thoughts) {
             state.reasoning +=
                 data.choices?.filter(x => x?.delta?.reasoning_content)?.[0]?.delta?.reasoning_content ??
@@ -6101,6 +4409,11 @@ export function getStreamingReply(data, state, { chatCompletionSource = null, ov
         }
         const content = data.choices?.[0]?.delta?.content ?? data.choices?.[0]?.message?.content ?? data.choices?.[0]?.text ?? '';
         return Array.isArray(content) ? content.map(x => x.text).filter(x => x).join('') : content;
+    } else if (chat_completion_source === chat_completion_sources.GEMINI_INTERACTIONS) {
+        if (show_thoughts) {
+            state.reasoning += (data.choices?.filter(x => x?.delta?.reasoning_content)?.[0]?.delta?.reasoning_content || '');
+        }
+        return data.choices?.[0]?.delta?.content || '';
     } else {
         return data.choices?.[0]?.delta?.content ?? data.choices?.[0]?.message?.content ?? data.choices?.[0]?.text ?? '';
     }
@@ -6311,6 +4624,274 @@ class InvalidCharacterNameError extends Error {
     }
 }
 
+// SillyBunny: bounded 32-entry LRU cache for inlined multimodal images keyed by (url, compressMode, quality), also capped by byte budget so uncompressed data URLs cannot pin unbounded memory.
+const MULTIMODAL_IMAGE_CACHE_MAX = 32;
+const MULTIMODAL_IMAGE_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+/** @type {Map<string, { value: { dataUrl: string, width: number, height: number, tokens: number }, bytes: number }>} */
+const multimodalImageCache = new Map();
+let multimodalImageCacheBytes = 0;
+
+function estimateMultimodalImageCacheBytes(key, value) {
+    const keyLength = typeof key === 'string' ? key.length : 0;
+    const dataUrlLength = typeof value?.dataUrl === 'string' ? value.dataUrl.length : 0;
+    return (keyLength + dataUrlLength) * 2;
+}
+
+const COMPRESS_IMAGE_SOURCES = [
+    chat_completion_sources.OPENROUTER,
+    chat_completion_sources.MAKERSUITE,
+    chat_completion_sources.MISTRALAI,
+    chat_completion_sources.VERTEXAI,
+];
+
+function getMultimodalImageCompressMode(source = oai_settings.chat_completion_source) {
+    return COMPRESS_IMAGE_SOURCES.includes(source) ? 'compress' : 'passthrough';
+}
+
+function getMultimodalImageCacheKey(image, compressMode, quality) {
+    const raw = String(image ?? '');
+    if (raw.length <= 256) {
+        return `${compressMode}|${quality}|${raw}`;
+    }
+    return `${compressMode}|${quality}|len:${raw.length}|h:${getStringHash(raw)}|${raw.slice(0, 64)}|${raw.slice(-32)}`;
+}
+
+function getCachedMultimodalImage(key) {
+    const entry = multimodalImageCache.get(key);
+    if (!entry) {
+        return null;
+    }
+    multimodalImageCache.delete(key);
+    multimodalImageCache.set(key, entry);
+    return entry.value;
+}
+
+function setCachedMultimodalImage(key, value) {
+    const existing = multimodalImageCache.get(key);
+    if (existing) {
+        multimodalImageCacheBytes = Math.max(0, multimodalImageCacheBytes - existing.bytes);
+        multimodalImageCache.delete(key);
+    }
+    const entryBytes = estimateMultimodalImageCacheBytes(key, value);
+    if (entryBytes > MULTIMODAL_IMAGE_CACHE_MAX_BYTES) {
+        return;
+    }
+    while (
+        multimodalImageCache.size > 0
+        && (
+            multimodalImageCache.size >= MULTIMODAL_IMAGE_CACHE_MAX
+            || multimodalImageCacheBytes + entryBytes > MULTIMODAL_IMAGE_CACHE_MAX_BYTES
+        )
+    ) {
+        const oldestKey = multimodalImageCache.keys().next().value;
+        const oldest = multimodalImageCache.get(oldestKey);
+        multimodalImageCache.delete(oldestKey);
+        if (oldest) {
+            multimodalImageCacheBytes = Math.max(0, multimodalImageCacheBytes - oldest.bytes);
+        }
+    }
+    multimodalImageCache.set(key, { value, bytes: entryBytes });
+    multimodalImageCacheBytes += entryBytes;
+}
+
+/**
+ * Clears the multimodal attachment LRU cache.
+ */
+export function clearMultimodalImageCache() {
+    multimodalImageCache.clear();
+    multimodalImageCacheBytes = 0;
+}
+
+/**
+ * Returns the current number of entries in the multimodal attachment LRU cache.
+ * @returns {number}
+ */
+export function getMultimodalImageCacheSize() {
+    return multimodalImageCache.size;
+}
+
+/**
+ * SillyBunny: returns the estimated UTF-16 byte size of the multimodal attachment LRU cache.
+ * @returns {number}
+ */
+export function getMultimodalImageCacheBytes() {
+    return multimodalImageCacheBytes;
+}
+
+/**
+ * Computes OpenAI vision token cost from image dimensions and quality mode.
+ * @param {number} width
+ * @param {number} height
+ * @param {string} quality
+ * @returns {number}
+ */
+function calculateImageTokensFromDimensions(width, height, quality) {
+    if (quality === 'low') {
+        return Message.tokensPerImage;
+    }
+    if (quality === 'auto' && width <= 512 && height <= 512) {
+        return Message.tokensPerImage;
+    }
+    const scale = 2048 / Math.min(width, height);
+    const scaledWidth = Math.round(width * scale);
+    const scaledHeight = Math.round(height * scale);
+    const finalScale = 768 / Math.min(scaledWidth, scaledHeight);
+    const finalWidth = Math.round(scaledWidth * finalScale);
+    const finalHeight = Math.round(scaledHeight * finalScale);
+    const squares = Math.ceil(finalWidth / 512) * Math.ceil(finalHeight / 512);
+    return squares * 170 + 85;
+}
+
+/**
+ * SillyBunny: resolves, compresses, and token-costs an image attachment using the entry- and byte-bounded LRU cache.
+ * @param {string} image Image URL or Data URL.
+ * @param {object} [options]
+ * @param {string} [options.compressMode]
+ * @param {string} [options.quality]
+ * @param {(url: string) => Promise<string>} [options.fetchDataUrl]
+ * @param {(dataUrl: string) => Promise<string>} [options.compressImage]
+ * @param {(dataUrl: string) => Promise<{ width: number, height: number }>} [options.getImageSize]
+ * @returns {Promise<{ dataUrl: string, width: number, height: number, tokens: number } | null>}
+ */
+export async function prepareMultimodalImage(image, {
+    compressMode = getMultimodalImageCompressMode(),
+    quality = oai_settings.inline_image_quality || default_settings.inline_image_quality,
+    fetchDataUrl = null,
+    compressImage = null,
+    getImageSize = getImageSizeFromDataURL,
+} = {}) {
+    const cacheKey = getMultimodalImageCacheKey(image, compressMode, quality);
+    const cached = getCachedMultimodalImage(cacheKey);
+    if (cached) {
+        return cached;
+    }
+
+    let resolvedImage = image;
+    if (!isDataURL(resolvedImage)) {
+        try {
+            if (typeof fetchDataUrl === 'function') {
+                resolvedImage = await fetchDataUrl(resolvedImage);
+            } else {
+                const response = await fetch(resolvedImage, { method: 'GET', cache: 'force-cache' });
+                if (!response.ok) throw new Error('Failed to fetch image');
+                const blob = await response.blob();
+                resolvedImage = await getBase64Async(blob);
+            }
+        } catch (error) {
+            console.error('Image adding skipped', error);
+            return null;
+        }
+    }
+
+    if (typeof compressImage === 'function') {
+        resolvedImage = await compressImage(resolvedImage);
+    } else {
+        resolvedImage = await Message.prototype.compressImage.call(null, resolvedImage);
+    }
+
+    let width = 0;
+    let height = 0;
+    let tokens = Message.tokensPerImage;
+    if (quality !== 'low') {
+        try {
+            const size = await getImageSize(resolvedImage);
+            width = Number(size?.width) || 0;
+            height = Number(size?.height) || 0;
+            tokens = width > 0 && height > 0
+                ? calculateImageTokensFromDimensions(width, height, quality)
+                : Message.tokensPerImage;
+        } catch (error) {
+            tokens = Message.tokensPerImage;
+            console.error('Failed to get image token cost', error);
+        }
+    }
+
+    const prepared = { dataUrl: resolvedImage, width, height, tokens };
+    setCachedMultimodalImage(cacheKey, prepared);
+    return prepared;
+}
+
+/**
+ * Prepares a single media attachment without mutating the target Message so lists can run via Promise.all.
+ * @param {any} media
+ * @param {{ imageInlining: boolean, videoInlining: boolean, audioInlining: boolean }} flags
+ * @returns {Promise<{ contentBlock: object, tokens: number } | null>}
+ */
+async function prepareInlineMediaAttachment(media, { imageInlining, videoInlining, audioInlining }) {
+    if (!media || !media.url) {
+        return null;
+    }
+    if (!media.type) {
+        media.type = MEDIA_TYPE.IMAGE;
+    }
+    const quality = oai_settings.inline_image_quality || default_settings.inline_image_quality;
+
+    if (imageInlining && media.type === MEDIA_TYPE.IMAGE) {
+        const prepared = await prepareMultimodalImage(media.url, { quality });
+        if (!prepared) {
+            return null;
+        }
+        return {
+            contentBlock: { type: 'image_url', image_url: { url: prepared.dataUrl, detail: quality } },
+            tokens: prepared.tokens,
+        };
+    }
+
+    if (videoInlining && media.type === MEDIA_TYPE.VIDEO) {
+        let video = media.url;
+        if (!isDataURL(video)) {
+            try {
+                const response = await fetch(video, { method: 'GET', cache: 'force-cache' });
+                if (!response.ok) throw new Error('Failed to fetch video');
+                const blob = await response.blob();
+                video = await getBase64Async(blob);
+            } catch (error) {
+                console.error('Video adding skipped', error);
+                return null;
+            }
+        }
+        let tokens = 263 * 40;
+        try {
+            const duration = await getVideoDurationFromDataURL(video);
+            tokens = 263 * Math.ceil(duration);
+        } catch (error) {
+            console.error('Failed to get video token cost', error);
+        }
+        return {
+            contentBlock: { type: 'video_url', video_url: { url: video, detail: quality } },
+            tokens,
+        };
+    }
+
+    if (audioInlining && media.type === MEDIA_TYPE.AUDIO) {
+        let audio = media.url;
+        if (!isDataURL(audio)) {
+            try {
+                const response = await fetch(audio, { method: 'GET', cache: 'force-cache' });
+                if (!response.ok) throw new Error('Failed to fetch audio');
+                const blob = await response.blob();
+                audio = await getBase64Async(blob);
+            } catch (error) {
+                console.error('Audio adding skipped', error);
+                return null;
+            }
+        }
+        let tokens = 32 * 300;
+        try {
+            const duration = await getAudioDurationFromDataURL(audio);
+            tokens = 32 * Math.ceil(duration);
+        } catch (error) {
+            console.error('Failed to get audio token cost', error);
+        }
+        return {
+            contentBlock: { type: 'audio_url', audio_url: { url: audio } },
+            tokens,
+        };
+    }
+
+    return null;
+}
+
 /**
  * Used for creating, managing, and interacting with a specific message object.
  */
@@ -6363,12 +4944,17 @@ class Message {
      * @param {string} role
      * @param {string} content
      * @param {string} identifier
+     * @param {string} [name]
      * @returns {Promise<Message>} Message instance
      */
-    static async createAsync(role, content, identifier) {
+    static async createAsync(role, content, identifier, name = undefined) {
         const message = new Message(role, content, identifier);
 
-        if (typeof message.content === 'string' && message.content.length > 0) {
+        // SillyBunny: accept optional name upfront so callers count named messages once instead of recounting in setName.
+        if (name !== undefined) {
+            message.name = name;
+            message.tokens = await tokenHandler.countAsync({ role: message.role, content: message.content, name: message.name });
+        } else if (typeof message.content === 'string' && message.content.length > 0) {
             message.tokens = await tokenHandler.countAsync({ role: message.role, content: message.content });
         }
 
@@ -6433,31 +5019,18 @@ class Message {
      */
     async addImage(image) {
         this.content = this.ensureContentIsArray();
-        const isDataUrl = isDataURL(image);
-        if (!isDataUrl) {
-            try {
-                const response = await fetch(image, { method: 'GET', cache: 'force-cache' });
-                if (!response.ok) throw new Error('Failed to fetch image');
-                const blob = await response.blob();
-                image = await getBase64Async(blob);
-            } catch (error) {
-                console.error('Image adding skipped', error);
-                return;
-            }
-        }
-
-        image = await this.compressImage(image);
-
         const quality = oai_settings.inline_image_quality || default_settings.inline_image_quality;
-        this.content.push({ type: 'image_url', image_url: { 'url': image, 'detail': quality } });
-
-        try {
-            const tokens = await this.getImageTokenCost(image, quality);
-            this.tokens += tokens;
-        } catch (error) {
-            this.tokens += Message.tokensPerImage;
-            console.error('Failed to get image token cost', error);
+        // SillyBunny: reuse compressed dataUrl and vision token cost from bounded multimodal LRU across turns.
+        const prepared = await prepareMultimodalImage(image, {
+            quality,
+            compressImage: img => this.compressImage(img),
+        });
+        if (!prepared) {
+            return;
         }
+
+        this.content.push({ type: 'image_url', image_url: { 'url': prepared.dataUrl, 'detail': quality } });
+        this.tokens += prepared.tokens;
     }
 
     /**
@@ -6597,10 +5170,11 @@ class Message {
      * Create a new Message instance from a prompt asynchronously.
      * @static
      * @param {Object} prompt - The prompt object.
+     * @param {string} [name] - Optional completion name to include in the initial token count.
      * @returns {Promise<Message>} A new instance of Message.
      */
-    static async fromPromptAsync(prompt) {
-        const message = await Message.createAsync(prompt.role, prompt.content, prompt.identifier);
+    static async fromPromptAsync(prompt, name = undefined) {
+        const message = await Message.createAsync(prompt.role, prompt.content, prompt.identifier, name);
         const promptName = typeof prompt.name === 'string' ? prompt.name.trim() : '';
         if (prompt.extension && promptName) {
             message.displayName = promptName;
@@ -6738,31 +5312,54 @@ export class ChatCompletion {
         const excludeList = ['newMainChat', 'newChat', 'groupNudge'];
         this.messages.collection = this.messages.flatten();
 
-        let lastMessage = null;
-        let squashedMessages = [];
+        // SillyBunny: concatenate consecutive system runs first and count merged runs once in parallel
+        // instead of O(S^2) serial prefix counts, preserving upstream squashing boundaries verbatim.
+        const shouldSquash = (message) => {
+            return !excludeList.includes(message.identifier) && message.role === 'system' && !message.name;
+        };
 
-        for (let message of this.messages.collection) {
+        let lastMessage = null;
+        let lastParts = null;
+        const squashedMessages = [];
+        const mergedRuns = [];
+
+        const flushRun = () => {
+            if (lastMessage && lastParts && lastParts.length > 1) {
+                lastMessage.content = lastParts.join('\n');
+                mergedRuns.push(lastMessage);
+            }
+            lastParts = null;
+        };
+
+        for (const message of this.messages.collection) {
             // Force exclude empty messages
             if (message.role === 'system' && !message.content) {
                 continue;
             }
 
-            const shouldSquash = (message) => {
-                return !excludeList.includes(message.identifier) && message.role === 'system' && !message.name;
-            };
-
             if (shouldSquash(message)) {
                 if (lastMessage && shouldSquash(lastMessage)) {
-                    lastMessage.content += '\n' + message.content;
-                    lastMessage.tokens = await tokenHandler.countAsync({ role: lastMessage.role, content: lastMessage.content });
+                    if (!lastParts) {
+                        lastParts = [lastMessage.content];
+                    }
+                    lastParts.push(message.content);
                 } else {
+                    flushRun();
                     squashedMessages.push(message);
                     lastMessage = message;
                 }
             } else {
+                flushRun();
                 squashedMessages.push(message);
                 lastMessage = message;
             }
+        }
+        flushRun();
+
+        if (mergedRuns.length > 0) {
+            await Promise.all(mergedRuns.map(async (message) => {
+                message.tokens = await tokenHandler.countAsync({ role: message.role, content: message.content });
+            }));
         }
 
         this.messages.collection = squashedMessages;
@@ -6793,21 +5390,46 @@ export class ChatCompletion {
         return this.runtimeAgentMessages;
     }
 
+    /**
+     * Collects the detached In-Chat Agent inspection records into `runtimeAgentMessages`, which is set before the first
+     * await, so a caller that does not wait for the returned promise still has the records. The promise settles when
+     * every record has its token count.
+     * @returns {Promise<MessageCollection|null>} The collection, or null when the records could not be collected.
+     */
     async buildRuntimeAgentMessages() {
         this.runtimeAgentMessages = null;
         const runtimeMessages = new MessageCollection(RUNTIME_AGENTS_IDENTIFIER);
 
         try {
-            for (const record of collectInChatAgentInspectionRecords(this.messages.flatten())) {
-                const message = await Message.createAsync(record.role, record.content, record.identifier);
+            // SillyBunny: count detached In-Chat Agent inspection records concurrently in one batch,
+            // deduplicating identical {role, content} payloads and using countUntrackedAsync to avoid tokenHandler.counts.undefined pollution.
+            const countMessageTokens = typeof tokenHandler.countUntrackedAsync === 'function'
+                ? message => tokenHandler.countUntrackedAsync(message)
+                : message => tokenHandler.countAsync(message);
+            const builtMessages = collectInChatAgentInspectionRecords(this.messages.flatten()).map((record) => {
+                const message = new Message(record.role, record.content, record.identifier);
                 message.displayName = record.name;
                 message.kind = record.kind;
                 runtimeMessages.add(message);
-            }
+                return message;
+            });
             this.runtimeAgentMessages = runtimeMessages;
+            const pendingCounts = new Map();
+            await Promise.all(builtMessages.map(async (message) => {
+                const contentKey = typeof message.content === 'string' ? `s:${message.content}` : `j:${JSON.stringify(message.content)}`;
+                const key = `${message.role}\0${contentKey}`;
+                let countPromise = pendingCounts.get(key);
+                if (!countPromise) {
+                    countPromise = countMessageTokens({ role: message.role, content: message.content });
+                    pendingCounts.set(key, countPromise);
+                }
+                message.tokens = await countPromise;
+            }));
         } catch (error) {
             console.warn('[PromptManager] Failed to count detached In-Chat Agent inspection tokens:', error);
         }
+
+        return this.runtimeAgentMessages;
     }
 
     /**
@@ -7110,6 +5732,15 @@ export class ChatCompletion {
  */
 function migrateChatCompletionSettings(settings) {
     migrateNanoGptProviderSettings(settings);
+    if (Object.hasOwn(settings, 'openai_token_limit_parameter') && !['auto', 'max_tokens', 'max_completion_tokens'].includes(settings.openai_token_limit_parameter)) {
+        settings.openai_token_limit_parameter = default_settings.openai_token_limit_parameter;
+    }
+
+    // SillyBunny: import shared sort preferences without replacing per-source choices.
+    for (const source of ['openrouter', 'electronhub', 'chutes']) {
+        if (settings.sort_models !== undefined) settings[`${source}_sort_models`] ??= settings.sort_models;
+        if (source !== 'chutes' && settings.group_models !== undefined) settings[`${source}_group_models`] ??= settings.group_models;
+    }
     const migrateMap = [
         { oldKey: 'group_nudge_prompt', oldValue: legacy_group_nudge_prompt, newKey: 'group_nudge_prompt', newValue: default_group_nudge_prompt },
         { oldKey: 'names_in_completion', oldValue: true, newKey: 'names_behavior', newValue: character_names_behavior.COMPLETION },
@@ -7122,6 +5753,9 @@ function migrateChatCompletionSettings(settings) {
         { oldKey: 'vertexai_model', oldValue: 'gemini-3.1-flash-image-preview', newKey: 'vertexai_model', newValue: 'gemini-3.1-flash-image' },
         { oldKey: 'google_model', oldValue: 'gemini-3-pro-image-preview', newKey: 'google_model', newValue: 'gemini-3-pro-image' },
         { oldKey: 'vertexai_model', oldValue: 'gemini-3-pro-image-preview', newKey: 'vertexai_model', newValue: 'gemini-3-pro-image' },
+        // SillyBunny: AI Studio routes requests for these IDs to the newer model, so saved selections move to the model that answers.
+        { oldKey: 'google_model', oldValue: 'gemini-3.7-flash', newKey: 'google_model', newValue: 'gemini-3.8-flash' },
+        { oldKey: 'google_model', oldValue: 'gemini-3.5-flash', newKey: 'google_model', newValue: 'gemini-3.6-flash' },
         { oldKey: 'image_inlining', oldValue: false, newKey: 'media_inlining', newValue: false },
         { oldKey: 'image_inlining', oldValue: true, newKey: 'media_inlining', newValue: true },
         { oldKey: 'video_inlining', oldValue: true, newKey: 'media_inlining', newValue: true },
@@ -7129,6 +5763,8 @@ function migrateChatCompletionSettings(settings) {
         { oldKey: 'claude_use_sysprompt', oldValue: true, newKey: 'use_sysprompt', newValue: true },
         { oldKey: 'use_makersuite_sysprompt', oldValue: true, newKey: 'use_sysprompt', newValue: true },
         { oldKey: 'mistralai_model', oldValue: /^(mistral-medium|mistral-small)$/, newKey: 'mistralai_model', newValue: (settings.mistralai_model + '-latest') },
+        { oldKey: 'deepseek_model', oldValue: /^deepseek-(chat|reasoner|coder|v4-flash)$/, newKey: 'deepseek_model', newValue: 'deepseek-flash' },
+        // SillyBunny: Older presets used auto to leave reasoning effort unset.
         { oldKey: 'reasoning_effort', oldValue: 'auto', newKey: 'reasoning_effort', newValue: reasoning_effort_types.none },
     ];
 
@@ -7147,6 +5783,7 @@ function migrateChatCompletionSettings(settings) {
     }
 }
 
+// SillyBunny: the flex and priority tiers of NanoGPT need the billing eligibility of the model, which its list tells.
 export async function getNanoGptServiceTier(settings, modelId) {
     const tier = settings.nanogpt_service_tier;
     if (!tier) return undefined;
@@ -7188,7 +5825,6 @@ function updateNanoGptProviderControls() {
             }
         }
         $(select).val(providers).trigger('change.select2');
-        $(`#${key}_picker`).text(Array.from(select.selectedOptions, option => option.text).join(', ') || t`Select providers`);
     }
     $('#nanogpt_payg_override').prop('checked', oai_settings.nanogpt_payg_override === true);
     $('#nanogpt_service_tier').val(oai_settings.nanogpt_service_tier);
@@ -7202,6 +5838,9 @@ function updateNanoGptProviderControls() {
  * @param {ChatCompletionSettings} settings Saved settings from backend
  */
 function loadOpenAISettings(data, settings) {
+    // Private metadata is deliberately absent from settingsToUpdate/preset serialization.
+    if (settings.custom_provider_state !== undefined) oai_settings.custom_provider_state = structuredClone(settings.custom_provider_state);
+    else delete oai_settings.custom_provider_state;
     openai_setting_names = data.openai_setting_names;
     openai_settings = data.openai_settings;
     openai_settings.forEach(function (item, i) {
@@ -7223,11 +5862,13 @@ function loadOpenAISettings(data, settings) {
     ensureModelFavoritesStore(settings);
 
 
+    // SillyBunny: index settingsToUpdate by key once so initial settings hydration stays O(K) instead of O(K^2).
+    const settingsToUpdateByKey = new Map(Object.values(settingsToUpdate).map(entry => [entry[1], entry]));
     for (const key of Object.keys(default_settings)) {
         // Invalid NanoGPT restrictions must reach request validation, not become unrestricted defaults.
         const isNanoGptRequestSetting = ['nanogpt_allowed_providers', 'nanogpt_ignored_providers', 'nanogpt_payg_override'].includes(key);
         oai_settings[key] = isNanoGptRequestSetting && Object.hasOwn(settings, key) ? settings[key] : settings[key] ?? default_settings[key];
-        const settingToUpdate = Object.values(settingsToUpdate).find(([_, k]) => k === key);
+        const settingToUpdate = settingsToUpdateByKey.get(key);
         if (settingToUpdate) {
             const [selector] = settingToUpdate;
             const $element = $(selector);
@@ -7284,48 +5925,37 @@ function loadOpenAISettings(data, settings) {
     setOpenRouterProviders('#openrouter_providers_chat', oai_settings.openrouter_providers);
     $('#openrouter_quantizations_chat').trigger('change');
     updateNanoGptProviderControls();
-    rebuildOpenAIModelSelect();
-    updateOpenAIModelFavoriteButton();
+    // SillyBunny: upstream has no Favorites optgroup or star toggle on the OpenAI model select.
+    openAIModelSearch.rebuildOpenAISelect();
+    openAIModelSearch.updateOpenAIFavoriteButton();
     updateAdvancedFormattingVisibility();
     updateOpenAISettingsGroupVisibility();
     $('#chat_completion_source').trigger('change');
     scheduleOpenAIUiRefresh();
 }
 
+// SillyBunny: each row shows one subtitle, the description of its current mode, so the recommendation is not a second line.
 function updateBindPresetToConnectionHelp() {
     const copy = document.getElementById('bind_preset_to_connection_copy');
-    const tip = document.getElementById('bind_preset_to_connection_tip');
-
-    if (!(copy instanceof HTMLElement) || !(tip instanceof HTMLElement)) {
+    if (!(copy instanceof HTMLElement)) {
         return;
     }
 
-    if (oai_settings.bind_preset_to_connection) {
-        copy.textContent = t`Linked mode: choosing a preset can also switch the provider, model, and other connection-specific options saved inside that preset.`;
-        tip.textContent = t`Use this when each preset is meant for one exact API setup.`;
-        return;
-    }
-
-    copy.textContent = t`Independent mode: choosing a preset keeps your current provider and model, so one preset can be reused across multiple connections.`;
-    tip.textContent = t`Recommended for most setups and especially for shared preset libraries.`;
+    copy.textContent = oai_settings.bind_preset_to_connection
+        ? t`Linked mode: choosing a preset can also switch the provider, model, and other connection-specific options saved inside that preset`
+        : t`Independent mode: choosing a preset keeps your current provider and model, so one preset can be reused across multiple connections`;
 }
 
+// SillyBunny: see updateBindPresetToConnectionHelp().
 function updateBindPresetToSamplingHelp() {
     const copy = document.getElementById('bind_preset_to_sampling_copy');
-    const tip = document.getElementById('bind_preset_to_sampling_tip');
-
-    if (!(copy instanceof HTMLElement) || !(tip instanceof HTMLElement)) {
+    if (!(copy instanceof HTMLElement)) {
         return;
     }
 
-    if (shouldIncludeSamplingFieldsInPreset(oai_settings)) {
-        copy.textContent = t`Linked mode: choosing a preset also updates temperature, penalties, and other sampling sliders to values saved inside that preset.`;
-        tip.textContent = t`Use this when each preset stores its own sampling values.`;
-        return;
-    }
-
-    copy.textContent = t`Independent mode: choosing a preset leaves your current sampling sliders unchanged, so one set of sampling values can be reused across multiple presets.`;
-    tip.textContent = t`Recommended when different models need different sampling settings.`;
+    copy.textContent = shouldIncludeSamplingFieldsInPreset(oai_settings)
+        ? t`Linked mode: choosing a preset also updates temperature, penalties, and other sampling sliders to values saved inside that preset`
+        : t`Independent mode: choosing a preset leaves your current sampling sliders unchanged, so one set of sampling values can be reused across multiple presets`;
 }
 
 function syncModelSamplingProfilesUI() {
@@ -7415,7 +6045,8 @@ function applySamplingSettings(profile) {
 function saveSamplingProfileForCurrentModel() {
     const profileKey = getModelSamplingProfileKey();
     if (!profileKey) {
-        toastr.warning(t`No model is currently selected.`, t`Cannot save sampling profile`);
+        // SillyBunny: capitalisation by DESIGN.md
+        toastr.warning(t`No model is currently selected`, t`Cannot save sampling profile`);
         return;
     }
     oai_settings.model_sampling_profiles ??= {};
@@ -7435,13 +6066,15 @@ function saveSamplingProfileForCurrentModel() {
         $saveButton.removeClass('success-flash');
     }, 1200);
 
-    toastr.success(t`Saved sampling settings for ${modelLabel}.`, t`Model sampling profile saved`);
+    // SillyBunny: capitalisation by DESIGN.md
+    toastr.success(t`Saved sampling settings for ${modelLabel}`, t`Model sampling profile saved`);
 }
 
 function clearSamplingProfileForCurrentModel() {
     const profileKeys = getModelSamplingProfileKeys();
     if (!profileKeys.length) {
-        toastr.warning(t`No model is currently selected.`, t`Cannot clear sampling profile`);
+        // SillyBunny: capitalisation by DESIGN.md
+        toastr.warning(t`No model is currently selected`, t`Cannot clear sampling profile`);
         return;
     }
     const profiles = oai_settings.model_sampling_profiles;
@@ -7453,10 +6086,11 @@ function clearSamplingProfileForCurrentModel() {
         }
         saveSettingsDebounced();
         const modelLabel = getChatCompletionModel();
-        toastr.info(t`Cleared sampling profile for ${modelLabel}.`, t`Model sampling profile removed`);
+        // SillyBunny: capitalisation by DESIGN.md
+        toastr.info(t`Cleared sampling profile for ${modelLabel}`, t`Model sampling profile removed`);
     } else {
         const modelLabel = getChatCompletionModel();
-        toastr.info(t`No saved sampling profile exists for ${modelLabel}.`, t`No sampling profile to clear`);
+        toastr.info(t`No saved sampling profile exists for ${modelLabel}`, t`No sampling profile to clear`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
     }
 }
 
@@ -7486,8 +6120,9 @@ function maybeShowPresetConnectionBindingReminder(previousPresetName, nextPreset
     }
 
     hasShownPresetConnectionBindingReminder = true;
+    // SillyBunny: the reminder quotes the #bind_preset_to_connection label in index.html, so keep the two in step.
     toastr.info(
-        t`This preset is linked to your API and model settings. Turn off "Keep API/model linked to preset" if you want one preset to stay reusable across multiple connections.`,
+        t`This preset is linked to your API and model settings. Turn off "Keep API/Model Linked to Preset" if you want one preset to stay reusable across multiple connections.`,
         t`Preset switch also changes the connection setup`,
         { timeOut: 9000 },
     );
@@ -7550,12 +6185,23 @@ function setAutoAppendReasoningTagControls() {
 }
 
 async function getStatusOpen() {
+    if (customConnectionTransition) return;
+    if (deferStatusCheck()) return; // SillyBunny: no check starts between the server URL and the key of a connection profile.
     // SillyBunny: only the latest connection attempt may update status or provider models.
     cancelStatusCheck('New Chat Completion status check');
-    const { signal } = abortStatusCheck;
-    const isCurrentCheck = () => !signal.aborted && main_api === 'openai';
-
+    const revision = customConnectionRevision;
+    const statusSignal = abortStatusCheck.signal;
+    const isCurrentCheck = () => !statusSignal.aborted && main_api === 'openai' && revision === customConnectionRevision && !customConnectionTransition;
+    let customAuth;
+    if (oai_settings.chat_completion_source === chat_completion_sources.CUSTOM) {
+        try { customAuth = getCustomAuth(oai_settings); } catch (error) { showCustomProviderError(error); setOnlineStatus('no_connection'); return resultCheckStatus(); }
+        if (customAuth && oai_settings.custom_provider_state.active.models.mode === 'manual') {
+            setOnlineStatus(t`Not checked; use Test Message`);
+            return resultCheckStatus();
+        }
+    }
     const noValidateSources = [
+        // SillyBunny: Claude supports the live catalogue check.
         chat_completion_sources.AI21,
         chat_completion_sources.PERPLEXITY,
         chat_completion_sources.ZAI,
@@ -7580,6 +6226,13 @@ async function getStatusOpen() {
         return resultCheckStatus();
     }
 
+    // SillyBunny: KoboldCpp's own Chat Completions API cannot connect without its URL.
+    if (oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP && !isValidUrl(oai_settings.koboldcpp_url)) {
+        console.debug('Invalid KoboldCpp API URL:', oai_settings.koboldcpp_url);
+        setOnlineStatus('no_connection');
+        return resultCheckStatus();
+    }
+
     let data = {
         reverse_proxy: oai_settings.reverse_proxy,
         proxy_password: oai_settings.proxy_password,
@@ -7588,7 +6241,7 @@ async function getStatusOpen() {
 
     if (oai_settings.reverse_proxy && REVERSE_PROXY_SUPPORTED_SOURCES.includes(oai_settings.chat_completion_source)) {
         try {
-            await validateReverseProxy(signal);
+            await validateReverseProxy(statusSignal);
         } catch (error) {
             if (!isCurrentCheck()) {
                 return;
@@ -7606,9 +6259,20 @@ async function getStatusOpen() {
         $('.model_custom_select').empty();
         data.custom_url = oai_settings.custom_url;
         data.custom_include_headers = substituteParams(oai_settings.custom_include_headers);
-        if (selected_custom_endpoint_preset?.secretId) {
-            data.secret_id = selected_custom_endpoint_preset.secretId;
+        data.custom_include_body = substituteParams(oai_settings.custom_include_body);
+        data.custom_exclude_body = substituteParams(oai_settings.custom_exclude_body);
+        data.custom_auth = customAuth;
+        // SillyBunny: names the key of the endpoint profile, for its own server only.
+        const endpointSecretId = getEndpointSecretId();
+        if (!customAuth && endpointSecretId) {
+            data.secret_id = endpointSecretId;
         }
+    }
+
+    // SillyBunny: KoboldCpp's own Chat Completions API.
+    if (oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP) {
+        data.koboldcpp_url = oai_settings.koboldcpp_url;
+        data.koboldcpp_include_headers = substituteParams(oai_settings.koboldcpp_include_headers);
     }
 
     if (oai_settings.chat_completion_source === chat_completion_sources.AZURE_OPENAI) {
@@ -7646,7 +6310,7 @@ async function getStatusOpen() {
     const canBypass = ([chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES].includes(oai_settings.chat_completion_source) && oai_settings.bypass_status_check)
         || oai_settings.chat_completion_source === chat_completion_sources.CUSTOM;
     if (canBypass) {
-        setOnlineStatus(t`Status check bypassed`);
+        setOnlineStatus(customAuth ? t`Not checked; use Test Message` : t`Status check bypassed`);
     }
 
     try {
@@ -7654,19 +6318,19 @@ async function getStatusOpen() {
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify(data),
-            signal,
+            signal: statusSignal,
             cache: 'no-cache',
         });
 
-        if (!response.ok) {
-            throw new Error(response.statusText);
-        }
-
         const responseData = await response.json();
-
-        if (!isCurrentCheck()) {
-            return;
+        // SillyBunny: A superseded check cannot update the new source or end its spinner.
+        if (!isCurrentCheck()) return;
+        if (responseData.error?.code === 'CUSTOM_AUTH') {
+            showCustomProviderError(new Error(responseData.error.message));
+            setOnlineStatus('no_connection');
+            return resultCheckStatus();
         }
+        if (!response.ok) throw new Error(response.statusText);
 
         if ('data' in responseData && Array.isArray(responseData.data)) {
             saveModelList(responseData.data);
@@ -7675,7 +6339,7 @@ async function getStatusOpen() {
             setOnlineStatus(t`Valid`);
         }
         if (responseData.bypass) {
-            setOnlineStatus(t`Status check bypassed`);
+            setOnlineStatus(customAuth ? t`Not checked; use Test Message` : t`Status check bypassed`);
         }
     } catch (error) {
         if (!isCurrentCheck()) {
@@ -7686,6 +6350,15 @@ async function getStatusOpen() {
         if (!canBypass) {
             setOnlineStatus('no_connection');
         }
+    }
+
+    // SillyBunny: the KoboldCpp model switcher gets the loaded model's context size and media support.
+    if (oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP) {
+        await refreshKoboldCppModels('chat');
+        if (!isCurrentCheck()) {
+            return;
+        }
+        applyConfigurableContextLimit();
     }
 
     updateFeatureSupportFlags();
@@ -7716,12 +6389,27 @@ function normalizeLogitBiasEntry(entry) {
     };
 }
 
-function normalizeLogitBiasPresets(source, { includeDefaults = false } = {}) {
+function normalizeLogitBiasPresets(source, { includeDefaults = false, keepEntries = false } = {}) {
     const presets = includeDefaults ? structuredClone(default_bias_presets) : {};
 
     if (source && typeof source === 'object' && !Array.isArray(source)) {
         for (const [name, entries] of Object.entries(source)) {
             if (!Array.isArray(entries)) {
+                continue;
+            }
+
+            // SillyBunny: the Logit Bias list keeps each row's entry object and the array its drag handler sorts, so the
+            // state that is already live is normalised in place; copying it on every call (the Add button runs this) cut
+            // the rows already drawn off from what is saved.
+            if (keepEntries) {
+                const kept = entries.map(entry => {
+                    const normalized = normalizeLogitBiasEntry(entry);
+                    return normalized ? Object.assign(entry, normalized) : null;
+                }).filter(Boolean);
+                if (kept.length !== entries.length || kept.some((entry, index) => entry !== entries[index])) {
+                    entries.splice(0, entries.length, ...kept);
+                }
+                presets[name] = entries;
                 continue;
             }
 
@@ -7733,7 +6421,7 @@ function normalizeLogitBiasPresets(source, { includeDefaults = false } = {}) {
 }
 
 function normalizeLogitBiasState(selectedPreset = oai_settings.bias_preset_selected) {
-    oai_settings.bias_presets = normalizeLogitBiasPresets(oai_settings.bias_presets, { includeDefaults: true });
+    oai_settings.bias_presets = normalizeLogitBiasPresets(oai_settings.bias_presets, { includeDefaults: true, keepEntries: true }); // SillyBunny: see normalizeLogitBiasPresets.
 
     let selected = typeof selectedPreset === 'string' && selectedPreset.trim()
         ? selectedPreset
@@ -7816,9 +6504,11 @@ async function saveOpenAIPreset(name, settings, triggerUi = true) {
             if (triggerUi) $('#settings_preset_openai').append(option).trigger('change');
         }
 
+        // SillyBunny: Background saves have no UI change event to notify preset listeners.
         if (!triggerUi) {
             await eventSource.emit(event_types.PRESET_CHANGED, { apiId: 'openai', name: data.name });
         }
+        eventSource.emit(event_types.OAI_PRESET_SAVED, { data: presetBody, presetName: data.name });
     } else {
         toastr.error(t`Failed to save preset`);
         throw new Error('Failed to save preset');
@@ -7826,6 +6516,7 @@ async function saveOpenAIPreset(name, settings, triggerUi = true) {
 }
 
 function onLogitBiasPresetChange() {
+    // SillyBunny: Removed bias presets must not leave the editor pointing at missing data.
     const value = String($('#openai_logit_bias_preset').find(':selected').val() ?? oai_settings.bias_preset_selected ?? default_bias);
     const preset = normalizeLogitBiasState(value);
     refreshLogitBiasPresetOptions();
@@ -7988,7 +6679,8 @@ async function onPresetImportFileChange(e) {
     }
 
     if (name in openai_setting_names) {
-        const confirm = await callGenericPopup('Preset name already exists. Overwrite?', POPUP_TYPE.CONFIRM);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const confirm = await callGenericPopup('Preset name already exists. Overwrite?', POPUP_TYPE.CONFIRM, '', confirmVerb(t`Overwrite`, { destructive: true }));
 
         if (!confirm) {
             return;
@@ -8047,7 +6739,8 @@ async function onExportPresetClick() {
         const textHeader = t`Your preset contains proxy and/or custom endpoint settings.`;
         const textMessage = '<div>' + t`Do you want to remove these fields before exporting?` + `</div><br>${DOMPurify.sanitize(fieldValues.join('<br>'))}`;
         const cancelButton = { text: 'Cancel', result: POPUP_RESULT.CANCELLED, appendAtEnd: true };
-        const popupOptions = { customButtons: [cancelButton] };
+        // SillyBunny: "No" exports with the fields, so it keeps its own label and the custom Cancel is the only Cancel (confirmVerb).
+        const popupOptions = { ...confirmVerb(t`Remove`, { negative: t`No` }), customButtons: [cancelButton] };
         const popupResult = await Popup.show.confirm(textHeader, textMessage, popupOptions);
 
         if (popupResult === POPUP_RESULT.CANCELLED) {
@@ -8131,7 +6824,8 @@ function onLogitBiasPresetExportClick() {
 }
 
 async function onDeletePresetClick() {
-    const confirm = await callGenericPopup(t`Delete the preset? This action is irreversible and your current settings will be overwritten.`, POPUP_TYPE.CONFIRM);
+    // SillyBunny: names the response with a verb (confirmVerb).
+    const confirm = await callGenericPopup(t`Delete the preset? This action is irreversible and your current settings will be overwritten.`, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Delete`, { destructive: true }));
 
     if (!confirm) {
         return;
@@ -8167,7 +6861,8 @@ async function onDeletePresetClick() {
 }
 
 async function onLogitBiasPresetDeleteClick() {
-    const value = await callGenericPopup(t`Delete the preset?`, POPUP_TYPE.CONFIRM);
+    // SillyBunny: names the response with a verb (confirmVerb).
+    const value = await callGenericPopup(t`Delete the preset?`, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Delete`, { destructive: true }));
 
     if (!value) {
         return;
@@ -8215,6 +6910,15 @@ function restoreOpenAIPresetSelection(presetName = oai_settings.preset_settings_
     $('#settings_preset_openai').val(String(presetValue));
 }
 
+// SillyBunny: suppress redundant debounced saves while applying a preset; onSettingsPresetChange saves once at completion.
+let isApplyingOpenAiPreset = false;
+
+function scheduleOpenAiSettingsSave() {
+    if (!isApplyingOpenAiPreset) {
+        saveSettingsDebounced();
+    }
+}
+
 // Load OpenAI preset settings
 function onSettingsPresetChange() {
     const changeGeneration = ++settingsPresetChangeGeneration;
@@ -8240,73 +6944,103 @@ function onSettingsPresetChange() {
         savePreset: saveOpenAIPreset,
         presetNameBefore: presetNameBefore,
     }).finally(async () => {
+        // SillyBunny: A newer selection can win while extensions inspect the preset.
         if (changeGeneration !== settingsPresetChangeGeneration) {
             return;
         }
 
-        if (oai_settings.bind_preset_to_connection) {
-            $('.model_custom_select').empty();
-        }
-
-        for (const [key, [selector, setting, isCheckbox, isConnection, isSampling]] of Object.entries(settingsToUpdate)) {
-            if (isConnection && !oai_settings.bind_preset_to_connection) {
-                continue;
+        isApplyingOpenAiPreset = true;
+        const replacingConnection = oai_settings.bind_preset_to_connection && CUSTOM_CONNECTION_FIELDS.some(field => preset[field] !== undefined && preset[field] !== oai_settings[field]);
+        const ownsTransition = !customConnectionTransition;
+        const oldProviderId = oai_settings.custom_provider_state?.active?.provider?.id ?? null;
+        const release = ownsTransition ? beginCustomConnectionTransition() : () => {};
+        try {
+            if (oai_settings.bind_preset_to_connection) $('.model_custom_select').empty();
+            if (replacingConnection && oai_settings.custom_provider_state?.active?.provider && ownsTransition) {
+                switchCustomProvider(oai_settings, null, currentCustomSecretId());
             }
+            const previousConnection = captureCustomFields(oai_settings, true);
 
-            if (isSampling && !shouldIncludeSamplingFieldsInPreset(oai_settings)) {
-                continue;
-            }
-
-            // Extensions don't need UI updates and shouldn't fallback to current settings
-            if (key === 'extensions') {
-                oai_settings.extensions = preset.extensions || {};
-                continue;
-            }
-
-            if (key === 'bias_preset_selected') {
-                continue;
-            }
-
-            if (key === 'bias_presets') {
-                applyLogitBiasPresetSettings(preset);
-                continue;
-            }
-
-            if (preset[key] !== undefined) {
-                if (isCheckbox) {
-                    updateCheckbox(selector, preset[key]);
-                } else {
-                    updateInput(selector, preset[key]);
+            for (const [key, [selector, setting, isCheckbox, isConnection, isSampling]] of Object.entries(settingsToUpdate)) {
+                if (isConnection && !oai_settings.bind_preset_to_connection) {
+                    continue;
                 }
-                oai_settings[setting] = preset[key];
+
+                if (isSampling && !shouldIncludeSamplingFieldsInPreset(oai_settings)) {
+                    continue;
+                }
+
+                // Extensions don't need UI updates and shouldn't fallback to current settings
+                if (key === 'extensions') {
+                    oai_settings.extensions = preset.extensions || {};
+                    continue;
+                }
+
+                if (key === 'bias_preset_selected') {
+                    continue;
+                }
+
+                if (key === 'bias_presets') {
+                    applyLogitBiasPresetSettings(preset);
+                    continue;
+                }
+
+                if (preset[key] !== undefined) {
+                    if (isCheckbox) {
+                        updateCheckbox(selector, preset[key]);
+                    } else {
+                        updateInput(selector, preset[key]);
+                    }
+                    oai_settings[setting] = preset[key];
+                }
             }
+
+            if (replacingConnection && oai_settings.custom_provider_state?.active && ownsTransition) {
+                const active = oai_settings.custom_provider_state.active;
+                active.credential = oai_settings.custom_url !== previousConnection.custom_url && active.credential.mode === 'legacy-custom' && active.credential.id
+                    ? { mode: 'unbound' } : reconcileCustomCredential(active.auth, active.credential, oai_settings.custom_url);
+            }
+            release();
+            if (replacingConnection && ownsTransition) commitCustomConnection(oldProviderId, 'preset');
+            syncMaxContextUnlockedControl(oai_settings);
+
+            // These cannot be changed via preset if unbound to connection
+            if (oai_settings.bind_preset_to_connection) {
+                $('#chat_completion_source').trigger('change');
+                setOpenRouterProviders('#openrouter_providers_chat', oai_settings.openrouter_providers);
+                $('#openrouter_quantizations_chat').trigger('change');
+                updateNanoGptProviderControls();
+            } else if (deferUnboundPresetContextCapDepth === 0 && contextCapState === getContextCapState()) {
+                // SillyBunny: an unbound preset keeps the selected model but writes its own context size, which can be
+                // larger than that model's cap. The slider maximum is that cap only when it was set for this source,
+                // model and unlock state: a source change empties the model list, and until the list loads,
+                // onModelChange() sets no cap, so the maximum still belongs to the previous source.
+                applyOpenAIContextMax($('#openai_max_context').attr('max'));
+            }
+
+            // SillyBunny: upstream has no Favorites optgroup or star toggle to update after preset changes.
+            openAIModelSearch.rebuildOpenAISelect();
+            openAIModelSearch.updateOpenAIFavoriteButton();
+            updateAdvancedFormattingVisibility();
+            updateOpenAISettingsGroupVisibility();
+            scheduleOpenAIUiRefresh();
+            $('#openai_logit_bias_preset').trigger('change');
+
+            // SillyBunny: re-assert the per-model sampling profile after a preset has
+            // written its sampling values, so a bound model profile always wins over
+            // the (Default/char) preset. Without this, starting a new chat or switching to a backend
+            // with a saved sampling profile silently reverts to the preset's sampling.
+            maybeApplyModelSamplingProfile();
+        } finally {
+            release();
+            isApplyingOpenAiPreset = false;
         }
 
-        syncMaxContextUnlockedControl(oai_settings);
-
-        // These cannot be changed via preset if unbound to connection
-        if (oai_settings.bind_preset_to_connection) {
-            $('#chat_completion_source').trigger('change');
-            setOpenRouterProviders('#openrouter_providers_chat', oai_settings.openrouter_providers);
-            $('#openrouter_quantizations_chat').trigger('change');
-            updateNanoGptProviderControls();
-        }
-
-        rebuildOpenAIModelSelect();
-        updateOpenAIModelFavoriteButton();
-        updateAdvancedFormattingVisibility();
-        updateOpenAISettingsGroupVisibility();
-        scheduleOpenAIUiRefresh();
-        $('#openai_logit_bias_preset').trigger('change');
-
-        // SillyBunny: re-assert the per-model sampling profile after a preset has
-        // written its sampling values, so a bound model profile always wins over
-        // the (Default/char) preset — the core promise of "decouple sampling from
-        // preset". Without this, starting a new chat or switching to a backend
-        // with a saved sampling profile silently reverts to the preset's sampling.
-        maybeApplyModelSamplingProfile();
-
-        await saveSettings();
+        calculateOpenRouterCost();
+        calculateElectronHubCost();
+        calculateChutesCost();
+        cancelDebounce(saveSettingsDebounced);
+        if (ownsTransition) await saveSettings();
         await eventSource.emit(event_types.OAI_PRESET_CHANGED_AFTER);
         await eventSource.emit(event_types.PRESET_CHANGED, { apiId: 'openai', name: presetName });
     });
@@ -8319,7 +7053,7 @@ function getMaxContextOpenAI(value) {
 
     /** @type {[RegExp, number][]} */
     const contextMap = [
-        [/^gpt-6-astra/, max_1050k],
+        [/^gpt-6(?:\.\d+)?-/, max_1050k],
         [/^gpt-5\.6/, max_1050k],
         [/^gpt-5\.[45]/, max_1mil],
         [/^gpt-5/, max_400k],
@@ -8346,6 +7080,83 @@ function getMaxContextOpenAI(value) {
 
     // Safe default for most modern models
     return max_128k;
+}
+
+/**
+ * @param {string} model MiniMax model identifier
+ * @returns {number} Maximum context size in tokens
+ */
+function getMiniMaxMaxContext(model) {
+    switch (model) {
+        case 'MiniMax-M3': // SillyBunny: keep the M3 context cap for saved model IDs.
+        case 'MiniMax-M4': return max_1mil;
+        case 'M2-her': return 65536;
+        default: return 204800;
+    }
+}
+
+/**
+ * Get the maximum context size for Gemini models based on model identifier and optional model list.
+ * @param {string} model Model identifier
+ * @param {boolean} isUnlocked Whether context limits are unlocked
+ * @returns {number} Maximum context size in tokens
+ */
+function getGeminiMaxContext(model, isUnlocked) {
+    if (isUnlocked) {
+        return unlocked_max;
+    }
+
+    if (Array.isArray(model_list) && model_list.length > 0) {
+        const contextLength = model_list.find((record) => record.id === model)?.inputTokenLimit;
+        if (Number.isFinite(contextLength) && contextLength > 0) {
+            return contextLength;
+        }
+    }
+
+    /** @type {[RegExp, number][]} */
+    const contextMap = [
+        [/gemini-2\.5-flash-image/, max_32k],
+        [/gemini-3\.1-flash-image/, max_128k],
+        [/gemini-3-pro-image/, max_64k],
+        // SillyBunny: image IDs must match before the broader text-model fallback.
+        [/gemini-3\.1-flash-lite-image/, max_64k],
+        [/gemini-nano-banana/, max_128k],
+        [/^gemini-(?:4|helium)(?:-|$)/, max_1mil],
+        [/gemini-(?:3[.\d]*|2\.(?:5|0))-(pro|flash)/, max_1mil],
+        [/(gemini-exp|learnlm-2\.0-flash|gemini-robotics)/, max_1mil],
+        [/gemma-3-27b-it/, max_128k],
+        [/gemma-3n-e4b-it/, max_8k],
+        [/gemma-3/, max_32k],
+        [/gemma-4/, max_256k],
+    ];
+
+    for (const [regex, max] of contextMap) {
+        if (regex.test(model)) {
+            return max;
+        }
+    }
+
+    return max_128k;
+}
+
+/**
+ * Get the maximum temperature for Gemini models based on model identifier and optional model list.
+ * @param {string} model Model identifier
+ * @returns {number} Maximum temperature for Gemini models
+ */
+function getGeminiMaxTemp(model) {
+    if (Array.isArray(model_list) && model_list.length > 0) {
+        const temp = model_list.find((record) => record.id === model)?.maxTemperature;
+        if (Number.isFinite(temp) && temp > 0) {
+            return temp;
+        }
+    }
+
+    if (/(vision|ultra)/.test(model)) {
+        return 1.0;
+    }
+
+    return 2.0;
 }
 
 /**
@@ -8429,8 +7240,9 @@ function getZaiMaxContext(model, isUnlocked) {
     }
 
     const contextMap = {
-        'glm-5.3-flash': max_1mil,
+        'glm-5.4': max_1mil,
         'glm-5.3': max_1mil,
+        'glm-5.3-flash': max_1mil,
         'glm-5.2': max_1mil,
         'glm-5.1': max_200k,
         'glm-5-turbo': max_200k,
@@ -8639,6 +7451,26 @@ function getNanoGptMaxContext(model, isUnlocked) {
     return max_128k;
 }
 
+// SillyBunny: tracks the (source, model, unlock) tuple the slider max belongs to so unbound presets only clamp against a matching cap.
+let contextCapState = '';
+let deferUnboundPresetContextCapDepth = 0;
+
+function getContextCapState() {
+    return JSON.stringify([oai_settings.chat_completion_source, getChatCompletionModel() ?? '', isMaxContextUnlockedForSource()]);
+}
+
+// SillyBunny: connection profiles run /preset before /model, so defer unbound preset clamping until the target model applies.
+export function beginDeferUnboundPresetContextCap() {
+    deferUnboundPresetContextCapDepth += 1;
+}
+
+export function endDeferUnboundPresetContextCap({ applyFallbackCap = false } = {}) {
+    deferUnboundPresetContextCapDepth = Math.max(0, deferUnboundPresetContextCapDepth - 1);
+    if (applyFallbackCap && deferUnboundPresetContextCapDepth === 0 && contextCapState === getContextCapState()) {
+        applyOpenAIContextMax($('#openai_max_context').attr('max'));
+    }
+}
+
 function applyOpenAIContextMax(maxContext) {
     const normalizedMaxContext = Number(maxContext) || max_128k;
 
@@ -8654,9 +7486,12 @@ function applyConfigurableContextLimit() {
     if (oai_settings.chat_completion_source === chat_completion_sources.OPENROUTER) {
         if (maxContextUnlocked) {
             applyOpenAIContextMax(unlocked_max);
+            // SillyBunny: record the cap state when a preset or unlock toggle applies a known limit so later unbound preset clamping matches.
+            contextCapState = getContextCapState();
         } else {
             const model = model_list.find(m => m.id == oai_settings.openrouter_model);
             applyOpenAIContextMax(model?.context_length || max_128k);
+            contextCapState = Array.isArray(model_list) && model_list.length > 0 ? getContextCapState() : '';
         }
         calculateOpenRouterCost();
         return true;
@@ -8664,6 +7499,16 @@ function applyConfigurableContextLimit() {
 
     if (oai_settings.chat_completion_source === chat_completion_sources.NANOGPT) {
         applyOpenAIContextMax(getNanoGptMaxContext(oai_settings.nanogpt_model, maxContextUnlocked));
+        // SillyBunny: record the cap state when unlock is active or models are loaded, and clear it while falling back on an unloaded list.
+        contextCapState = (maxContextUnlocked || (Array.isArray(model_list) && model_list.length > 0)) ? getContextCapState() : '';
+        return true;
+    }
+
+    // SillyBunny: KoboldCpp drops the start of a prompt longer than the context it loaded.
+    if (oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP) {
+        const koboldContext = getKoboldCppChatState()?.contextSize;
+        applyOpenAIContextMax(koboldContext ?? unlocked_max);
+        contextCapState = koboldContext != null ? getContextCapState() : '';
         return true;
     }
 
@@ -8736,7 +7581,9 @@ async function onModelChange() {
     if ($(this).is('#model_openai_select')) {
         console.log('OpenAI model changed to', value);
         oai_settings.openai_model = value;
-        syncOpenAIModelIdInput(value);
+        // SillyBunny: upstream has no OpenAI model ID search input.
+        openAIModelSearch.syncOpenAIInput(value);
+        $('#openai_token_limit_parameter').prop('disabled', textCompletionModels.includes(value));
     }
 
     if ($(this).is('#model_openrouter_select')) {
@@ -8769,12 +7616,19 @@ async function onModelChange() {
 
         console.log('Google model changed to', value);
         oai_settings.google_model = value;
+        // SillyBunny: The manual model field and picker must agree.
         $('#makersuite_model_id').val(value);
     }
 
     if ($(this).is('#model_vertexai_select')) {
+        if (!value) {
+            console.debug('Null Vertex AI model selected. Ignoring.');
+            return;
+        }
+
         console.log('Vertex AI model changed to', value);
         oai_settings.vertexai_model = value;
+        // SillyBunny: Vertex AI keeps a manual ID outside its picker.
         $('#vertexai_model_id').val(value);
     }
 
@@ -8876,7 +7730,7 @@ async function onModelChange() {
         oai_settings.deepseek_model = value;
     }
 
-    if (value && $(this).is('#model_custom_select')) {
+    if (value && $(this).is('#model_custom_select') && value !== oai_settings.custom_model) {
         console.log('Custom model changed to', value);
         oai_settings.custom_model = value;
         $('#custom_model_id').val(value).trigger('input');
@@ -8952,29 +7806,11 @@ async function onModelChange() {
         $('#linkapi_model_id').val(value);
     }
 
-    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.VERTEXAI].includes(oai_settings.chat_completion_source)) {
-        if (maxContextUnlocked) {
-            $('#openai_max_context').attr('max', max_2mil);
-        } else if (value.includes('gemini-2.5-flash-image')) {
-            $('#openai_max_context').attr('max', max_32k);
-        } else if (value.includes('gemini-3.1-flash-image')) {
-            $('#openai_max_context').attr('max', max_128k);
-        } else if (value.includes('gemini-3-pro-image')) {
-            $('#openai_max_context').attr('max', max_64k);
-        } else if (/gemini-3[.\d]*-(pro|flash)/.test(value) || /gemini-2.5-(pro|flash)/.test(value) || /gemini-2.0-(pro|flash)/.test(value)) {
-            $('#openai_max_context').attr('max', max_1mil);
-        } else if (value.includes('gemini-exp') || value.includes('learnlm-2.0-flash') || value.includes('gemini-robotics')) {
-            $('#openai_max_context').attr('max', max_1mil);
-        } else if (value.includes('gemma-3-27b-it')) {
-            $('#openai_max_context').attr('max', max_128k);
-        } else if (value.includes('gemma-3n-e4b-it')) {
-            $('#openai_max_context').attr('max', max_8k);
-        } else if (value.includes('gemma-3')) {
-            $('#openai_max_context').attr('max', max_32k);
-        } else {
-            $('#openai_max_context').attr('max', max_32k);
-        }
-        let makersuite_max_temp = (value.includes('vision') || value.includes('ultra') || value.includes('gemma')) ? 1.0 : 2.0;
+    // SillyBunny: the Interactions source uses the AI Studio models, so it takes their context caps. Without a cap, the
+    // slider keeps the maximum of the previous source or of the page.
+    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMINI_INTERACTIONS, chat_completion_sources.VERTEXAI].includes(oai_settings.chat_completion_source)) {
+        $('#openai_max_context').attr('max', getGeminiMaxContext(value, maxContextUnlocked));
+        const makersuite_max_temp = getGeminiMaxTemp(value);
         oai_settings.temp_openai = Math.min(makersuite_max_temp, oai_settings.temp_openai);
         $('#temp_openai').attr('max', makersuite_max_temp).val(oai_settings.temp_openai).trigger('input');
         oai_settings.openai_max_context = Math.min(Number($('#openai_max_context').attr('max')), oai_settings.openai_max_context);
@@ -8996,7 +7832,7 @@ async function onModelChange() {
     if (oai_settings.chat_completion_source == chat_completion_sources.CLAUDE) {
         if (maxContextUnlocked) {
             $('#openai_max_context').attr('max', unlocked_max);
-        } else if (/^claude-(opus-5|sonnet-5|sonnet-4-(?:[5-9]|\d{2,})|opus-4-(?:[6-9]|\d{2,})|fable)/.test(value)) { // SillyBunny: current Claude models with 1M context windows
+        } else if (/^claude-(opus-5|sonnet-5|haiku-5|sonnet-4-(?:[5-9]|\d{2,})|opus-4-(?:[6-9]|\d{2,})|fable)/.test(value)) { // SillyBunny: current Claude models with 1M context windows
             $('#openai_max_context').attr('max', max_1mil);
         } else if (/^claude-(3|opus|haiku|sonnet)/.test(value)) {
             $('#openai_max_context').attr('max', max_200k);
@@ -9142,11 +7978,12 @@ async function onModelChange() {
 
         oai_settings.openai_max_context = Math.min(Number($('#openai_max_context').attr('max')), oai_settings.openai_max_context);
         $('#openai_max_context').val(oai_settings.openai_max_context).trigger('input');
+        // SillyBunny: Workers AI must not inherit another source’s temperature cap.
         $('#temp_openai').attr('max', oai_max_temp).val(oai_settings.temp_openai).trigger('input');
     }
 
     if (oai_settings.chat_completion_source === chat_completion_sources.MINIMAX) {
-        const maxContext = oai_settings.minimax_model === 'MiniMax-M3' ? max_1mil : oai_settings.minimax_model === 'M2-her' ? 65536 : 204800;
+        const maxContext = getMiniMaxMaxContext(oai_settings.minimax_model);
         $('#openai_max_context').attr('max', maxContext);
         oai_settings.openai_max_context = Math.min(Number($('#openai_max_context').attr('max')), oai_settings.openai_max_context);
         $('#openai_max_context').val(oai_settings.openai_max_context).trigger('input');
@@ -9302,14 +8139,17 @@ async function onModelChange() {
     }
 
     $('#openai_max_context_counter').attr('max', Number($('#openai_max_context').attr('max')));
+    // SillyBunny: an unbound preset caps its context at this maximum only while the state matches.
+    contextCapState = getContextCapState();
 
     saveSettingsDebounced();
     updateFeatureSupportFlags();
     updateKimiK3PrefillVisibility();
     updateAdvancedFormattingVisibility();
-    updateOpenAIModelFavoriteButton();
-    refreshModelIdSearchControlsForSource(oai_settings.chat_completion_source);
-    updateModelIdSearchFavoriteButtons();
+    // SillyBunny: upstream has no per-source model search controls or favorite star buttons.
+    openAIModelSearch.updateOpenAIFavoriteButton();
+    openAIModelSearch.refreshSource(oai_settings.chat_completion_source);
+    openAIModelSearch.updateSearchFavoriteButtons();
     maybeApplyModelSamplingProfile();
     eventSource.emit(event_types.CHATCOMPLETION_MODEL_CHANGED, value);
 }
@@ -9344,11 +8184,14 @@ function onReverseProxyInput() {
 
 async function onConnectButtonClick(e) {
     e.stopPropagation();
+    if (customConnectionTransition) return;
+    if (deferStatusCheck()) return; // SillyBunny: a held Connect starts no loading state and saves no typed key.
 
     /** @type {Object.<string, {key: string, selector: string, proxy?: boolean, keyless?: boolean}>} */
     const apiSourceConfig = {
         [chat_completion_sources.OPENROUTER]: { key: SECRET_KEYS.OPENROUTER, selector: '#api_key_openrouter', proxy: false },
         [chat_completion_sources.MAKERSUITE]: { key: SECRET_KEYS.MAKERSUITE, selector: '#api_key_makersuite', proxy: true },
+        [chat_completion_sources.GEMINI_INTERACTIONS]: { key: SECRET_KEYS.MAKERSUITE, selector: '#api_key_makersuite', proxy: true },
         [chat_completion_sources.CLAUDE]: { key: SECRET_KEYS.CLAUDE, selector: '#api_key_claude', proxy: true },
         [chat_completion_sources.OPENAI]: { key: SECRET_KEYS.OPENAI, selector: '#api_key_openai', proxy: true },
         [chat_completion_sources.OPENAI_RESPONSES]: { key: SECRET_KEYS.OPENAI, selector: '#api_key_openai', proxy: true },
@@ -9374,6 +8217,8 @@ async function onConnectButtonClick(e) {
         [chat_completion_sources.WORKERS_AI]: { key: SECRET_KEYS.WORKERS_AI, selector: '#api_key_workers_ai', proxy: false },
         [chat_completion_sources.MINIMAX]: { key: SECRET_KEYS.MINIMAX, selector: '#api_key_minimax', proxy: false },
         [chat_completion_sources.LINKAPI]: { key: SECRET_KEYS.LINKAPI, selector: '#api_key_linkapi', proxy: false },
+        // SillyBunny: KoboldCpp needs a key only when it was started with a password.
+        [chat_completion_sources.KOBOLDCPP]: { key: SECRET_KEYS.KOBOLDCPP, selector: '#api_key_koboldcpp_chat', proxy: false, keyless: true },
     };
 
     // Vertex AI Express version - use API key
@@ -9395,29 +8240,52 @@ async function onConnectButtonClick(e) {
         const apiKey = String($(config.selector).val()).trim();
         const customEndpointPreset = oai_settings.chat_completion_source === chat_completion_sources.CUSTOM
             && selected_custom_endpoint_preset?.name !== 'None'
+            // SillyBunny: a key for an address that was typed over the profile's is not the profile's key.
+            && isSameServer(selected_custom_endpoint_preset?.url ?? '', oai_settings.custom_url)
             ? selected_custom_endpoint_preset
             : null;
 
         // SillyBunny: an explicitly entered key replaces the profile binding; an empty input reuses it.
         if (apiKey.length) {
-            const secretId = await writeSecret(config.key, apiKey);
-            if (customEndpointPreset) {
-                if (!secretId) {
-                    return;
-                }
-                customEndpointPreset.secretId = secretId;
-                customEndpointPreset.key = '';
-                if (customEndpointPreset === selected_custom_endpoint_preset) {
-                    updateCustomEndpointKeyInput(customEndpointPreset, '');
-                }
-                if (await saveSettings(0, { returnResult: true }) !== true) {
-                    return;
+            const managed = oai_settings.chat_completion_source === chat_completion_sources.CUSTOM && oai_settings.custom_provider_state?.active;
+            if (managed) {
+                if (managed.auth.mode === 'none') { showCustomProviderError(new Error(t`This setup does not accept a key.`)); return; }
+                const revision = customConnectionRevision;
+                const endpoint = normalizeCustomEndpoint(oai_settings.custom_url);
+                // SillyBunny: names the response with a verb (confirmVerb).
+                if (endpoint.startsWith('http:') && !await Popup.show.confirm(t`Send a key over HTTP?`, t`This API root is not encrypted. Only approve it on a trusted local network.`, confirmVerb(t`Send`))) return;
+                const id = await writeSecret(config.key, apiKey, undefined, { activate: false });
+                if (!id) { showCustomProviderError(new Error(t`Could not save the connection key.`)); return; }
+                if (revision !== customConnectionRevision) return;
+                managed.credential = validateCustomSnapshot({ ...captureCurrentCustomConnection(), credential: { mode: 'reference', key: config.key, id, endpoint } }).credential;
+                customConnectionChanged('edit', { invalidateStatus: true, clearKey: true });
+            } else {
+                const secretId = await writeSecret(config.key, apiKey);
+                if (customEndpointPreset) {
+                    if (!secretId) {
+                        return;
+                    }
+                    customEndpointPreset.secretId = secretId;
+                    customEndpointPreset.key = '';
+                    if (customEndpointPreset === selected_custom_endpoint_preset) {
+                        updateCustomEndpointKeyInput(customEndpointPreset, '');
+                    }
+                    if (await saveSettings(0, { returnResult: true }) !== true) {
+                        return;
+                    }
                 }
             }
         }
 
         if (!secret_state[config.key] && (!config.proxy || !oai_settings.reverse_proxy) && !config.keyless) {
-            console.log(`No secret key saved for ${oai_settings.chat_completion_source}`);
+            // SillyBunny: an empty key gets an answer, but only for a real click, because auto-connect
+            // and profile changes click this button through jQuery's trigger(), which has no originalEvent. A keyboard
+            // click made with element.click() has one but is not trusted, so isTrusted would silence it.
+            if (e.originalEvent) {
+                flagMissingKey(document.querySelector(config.selector));
+            } else {
+                console.log(`No secret key saved for ${oai_settings.chat_completion_source}`);
+            }
             return;
         }
     }
@@ -9431,7 +8299,8 @@ function toggleChatCompletionForms() {
     if (oai_settings.chat_completion_source == chat_completion_sources.CLAUDE) {
         $('#model_claude_select').trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.OPENAI || oai_settings.chat_completion_source == chat_completion_sources.OPENAI_RESPONSES) {
-        rebuildOpenAIModelSelect();
+        // SillyBunny: upstream does not rebuild OpenAI favorites and external optgroups on source switch.
+        openAIModelSearch.rebuildOpenAISelect();
         if (oai_settings.show_external_models && (!Array.isArray(model_list) || model_list.length == 0)) {
             const hasSelectedModel = $('#model_openai_select').find(`option[value="${CSS.escape(oai_settings.openai_model)}"]`).length > 0;
             if (hasSelectedModel) {
@@ -9440,13 +8309,14 @@ function toggleChatCompletionForms() {
         } else {
             $('#model_openai_select').trigger('change');
         }
-    } else if (oai_settings.chat_completion_source == chat_completion_sources.MAKERSUITE) {
-        refreshModelIdSearchControlsForSource(chat_completion_sources.MAKERSUITE);
+    } else if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMINI_INTERACTIONS].includes(oai_settings.chat_completion_source)) {
+        // SillyBunny: the Interactions source shares the AI Studio model search picker.
+        openAIModelSearch.refreshSource(chat_completion_sources.MAKERSUITE);
         $('#model_google_select').val(oai_settings.google_model).trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.VERTEXAI) {
-        $('#model_vertexai_select').trigger('change');
-        // Update UI based on authentication mode
+        // Enable the selected mode's options before reading the model from the dropdown.
         onVertexAIAuthModeChange.call($('#vertexai_auth_mode')[0]);
+        $('#model_vertexai_select').trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.OPENROUTER) {
         $('#model_openrouter_select').trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.AI21) {
@@ -9470,6 +8340,7 @@ function toggleChatCompletionForms() {
     } else if (oai_settings.chat_completion_source == chat_completion_sources.NANOGPT) {
         $('#model_nanogpt_select').trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.CUSTOM) {
+        syncCustomModelSelect();
         $('#model_custom_select').trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.DEEPSEEK) {
         $('#model_deepseek_select').trigger('change');
@@ -9493,23 +8364,87 @@ function toggleChatCompletionForms() {
     } else if (oai_settings.chat_completion_source == chat_completion_sources.WORKERS_AI) {
         $('#model_workers_ai_select').trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.LINKAPI) {
+        // SillyBunny: populate Current/dynamic options before triggering change so linkapi_model is selectable immediately.
+        openAIModelSearch.refreshSource(chat_completion_sources.LINKAPI);
         $('#linkapi_model_id').val(oai_settings.linkapi_model);
         $('#model_linkapi_select').val(oai_settings.linkapi_model).trigger('change');
+    } else if (oai_settings.chat_completion_source == chat_completion_sources.KOBOLDCPP) {
+        // SillyBunny: KoboldCpp has no model setting whose change handler would reset the temperature and penalty limits.
+        $('#temp_openai').attr('max', oai_max_temp).val(oai_settings.temp_openai).trigger('input');
+        $('#pres_pen_openai').attr('max', 2).attr('min', -2).val(oai_settings.pres_pen_openai).trigger('input');
+        $('#freq_pen_openai').attr('max', 2).attr('min', -2).val(oai_settings.freq_pen_openai).trigger('input');
     }
 
     $('[data-source]').each(function () {
+        // SillyBunny: the shared Sampling tab shows every sampler for every provider
+        // (sillybunny-tabs.js SB_SAMPLER_REGISTRY); unsupported values are ignored by the provider.
+        if (this.hasAttribute('data-sb-sampler-ungated')) {
+            $(this).show();
+            return;
+        }
+
         const mode = $(this).data('source-mode');
         const validSources = $(this).data('source').split(',');
-        const effectiveSource = oai_settings.chat_completion_source === chat_completion_sources.OPENAI_RESPONSES ? chat_completion_sources.OPENAI : oai_settings.chat_completion_source;
+        const effectiveSource = oai_settings.chat_completion_source === chat_completion_sources.OPENAI_RESPONSES
+            ? chat_completion_sources.OPENAI
+            : oai_settings.chat_completion_source === chat_completion_sources.GEMINI_INTERACTIONS
+                ? chat_completion_sources.MAKERSUITE
+                : oai_settings.chat_completion_source;
         const matchesSource = validSources.includes(oai_settings.chat_completion_source) || validSources.includes(effectiveSource);
         $(this).toggle(mode !== 'except' ? matchesSource : !matchesSource);
     });
 
+    applyCustomProviderControls();
     setToolReasoningControls();
     updateAdvancedFormattingVisibility();
     updateKimiK3PrefillVisibility();
     updateOpenAISettingsGroupVisibility();
-    updateOpenAIModelFavoriteButton();
+    // SillyBunny: upstream has no OpenAI favorite toggle to resync after form changes.
+    openAIModelSearch.updateOpenAIFavoriteButton();
+    renderAdditionalParametersSummary();
+}
+
+/**
+ * The input of each control a Custom provider may show or hide. The control's block is its closest data-source element.
+ * @type {Record<import('./custom-providers.js').CustomProviderControl, string>}
+ */
+const CUSTOM_PROVIDER_CONTROL_INPUTS = {
+    temperature: '#temp_openai', top_p: '#top_p_openai', top_k: '#top_k_openai', top_a: '#top_a_openai', min_p: '#min_p_openai',
+    repetition_penalty: '#repetition_penalty_openai', frequency_penalty: '#freq_pen_openai', presence_penalty: '#pres_pen_openai',
+    seed: '#seed_openai', n: '#n_openai', logit_bias: '#openai_logit_bias_preset', reasoning_effort: '#openai_reasoning_effort',
+    verbosity: '#openai_verbosity', show_thoughts: '#openai_show_thoughts', function_calling: '#openai_function_calling',
+    web_search: '#openai_enable_web_search', inline_media: '#openai_media_inlining', inline_image_quality: '#openai_inline_image_quality',
+    request_images: '#openai_request_images', system_prompt: '#use_sysprompt',
+};
+
+/**
+ * Gets the ID of the named Custom provider that is the selected connection.
+ * @returns {string|null} Provider ID, or null for Manual and for every other source or API
+ */
+export function getActiveCustomProviderId() {
+    if (main_api !== 'openai' || oai_settings.chat_completion_source !== chat_completion_sources.CUSTOM) return null;
+    return oai_settings.custom_provider_state?.active?.provider?.id ?? null;
+}
+
+/**
+ * Shows and hides the controls a selected Custom provider declared, on top of what the Custom source shows by default.
+ * Everything a provider did not name keeps the visibility its data-source attribute gives it.
+ */
+function applyCustomProviderControls() {
+    const controls = getCustomProvider(getActiveCustomProviderId())?.controls;
+    for (const name of CUSTOM_PROVIDER_CONTROLS) {
+        const block = $(CUSTOM_PROVIDER_CONTROL_INPUTS[name]).closest('[data-source]');
+        if (!block.length) continue;
+        // SillyBunny: the Responses and Interactions forms share their parent source's controls.
+        const source = oai_settings.chat_completion_source;
+        const sources = String(block.data('source')).split(',');
+        const matchesSource = sources.includes(source) || (source === chat_completion_sources.OPENAI_RESPONSES && sources.includes(chat_completion_sources.OPENAI))
+            || (source === chat_completion_sources.GEMINI_INTERACTIONS && sources.includes(chat_completion_sources.MAKERSUITE));
+        let visible = block.data('source-mode') !== 'except' ? matchesSource : !matchesSource;
+        if (controls?.hide?.includes(name)) visible = false;
+        if (controls?.show?.includes(name)) visible = true;
+        block.toggle(visible);
+    }
 }
 
 async function testApiConnection() {
@@ -9529,6 +8464,7 @@ async function testApiConnection() {
 }
 
 export function reconnectOpenAi() {
+    if (customConnectionTransition) return;
     if (main_api == 'openai') {
         setOnlineStatus('no_connection');
         resultCheckStatus();
@@ -9541,24 +8477,157 @@ function onProxyAccessKeyShowClick() {
     $(this).toggleClass('fa-eye-slash fa-eye');
 }
 
+/** The three additional parameter fields of a connection. Each one holds YAML text. */
+export const ADDITIONAL_PARAMETER_FIELDS = Object.freeze(['include_body', 'exclude_body', 'include_headers']);
+
+/**
+ * Gets the additional parameters of a Chat Completion source.
+ * SillyBunny: KoboldCpp has a separate YAML store so it never inherits Manual headers.
+ * Custom and KoboldCpp keep their own settings; every other source has an entry in `additional_parameters`.
+ * @param {object} [settings] Chat Completion settings
+ * @param {string} [source] Chat Completion source, defaults to the selected one
+ * @returns {{include_body: string, exclude_body: string, include_headers: string}} YAML text per field, empty if unset
+ */
+export function getAdditionalParameters(settings = oai_settings, source = settings.chat_completion_source) {
+    const stored = source === chat_completion_sources.KOBOLDCPP
+        ? { include_body: settings.koboldcpp_include_body, exclude_body: settings.koboldcpp_exclude_body, include_headers: settings.koboldcpp_include_headers }
+        : source === chat_completion_sources.CUSTOM
+            ? { include_body: settings.custom_include_body, exclude_body: settings.custom_exclude_body, include_headers: settings.custom_include_headers }
+            : settings.additional_parameters?.[source];
+    return {
+        include_body: String(stored?.include_body ?? ''),
+        exclude_body: String(stored?.exclude_body ?? ''),
+        include_headers: String(stored?.include_headers ?? ''),
+    };
+}
+
+/**
+ * Sets the additional parameters of a Chat Completion source. Fields that are not passed keep their value.
+ * @param {{include_body?: string, exclude_body?: string, include_headers?: string}} values YAML text per field
+ * @param {string} [source] Chat Completion source, defaults to the selected one
+ */
+export function setAdditionalParameters(values, source = oai_settings.chat_completion_source) {
+    const next = { ...getAdditionalParameters(oai_settings, source) };
+    for (const field of ADDITIONAL_PARAMETER_FIELDS) {
+        if (values[field] !== undefined) next[field] = String(values[field] ?? '');
+    }
+
+    if (source === chat_completion_sources.CUSTOM) {
+        for (const field of ADDITIONAL_PARAMETER_FIELDS) {
+            const key = `custom_${field}`;
+            if (oai_settings[key] === next[field]) continue;
+            oai_settings[key] = next[field];
+            // SillyBunny: a named setup must never edit the remembered Manual endpoint.
+            if (selected_custom_endpoint_preset && selected_custom_endpoint_preset.name !== 'None' && !oai_settings.custom_provider_state?.active?.provider) {
+                selected_custom_endpoint_preset[key] = next[field];
+            }
+            customConnectionEdited(key);
+        }
+    } else if (source === chat_completion_sources.KOBOLDCPP) {
+        for (const field of ADDITIONAL_PARAMETER_FIELDS) oai_settings[`koboldcpp_${field}`] = next[field];
+    } else {
+        if (!oai_settings.additional_parameters || typeof oai_settings.additional_parameters !== 'object') oai_settings.additional_parameters = {};
+        if (Object.values(next).some(Boolean)) {
+            oai_settings.additional_parameters[source] = next;
+        } else {
+            delete oai_settings.additional_parameters[source];
+        }
+    }
+
+    renderAdditionalParametersSummary();
+    saveSettingsDebounced();
+}
+
+/**
+ * Counts what a set of additional parameters does, for display.
+ * @param {{include_body: string, exclude_body: string, include_headers: string}} parameters YAML text per field
+ * @returns {{added: number, removed: number, headers: number, invalid: string[]}} Counts, and the fields that are not valid YAML
+ */
+export function countAdditionalParameters(parameters) {
+    const result = { added: 0, removed: 0, headers: 0, invalid: [] };
+    const parse = (field) => {
+        const text = parameters[field];
+        if (!text.trim()) return undefined;
+        try {
+            return yaml.parse(text);
+        } catch {
+            result.invalid.push(field);
+            return undefined;
+        }
+    };
+    const countKeys = (value) => (Array.isArray(value) ? value : [value])
+        .filter(item => item && typeof item === 'object' && !Array.isArray(item))
+        .reduce((count, item) => count + Object.keys(item).length, 0);
+
+    result.added = countKeys(parse('include_body'));
+    const removed = parse('exclude_body');
+    result.removed = Array.isArray(removed) ? removed.length : removed && typeof removed === 'object' ? Object.keys(removed).length : typeof removed === 'string' ? 1 : 0;
+    result.headers = countKeys(parse('include_headers'));
+    return result;
+}
+
+/**
+ * Shows on the connection panel whether the selected source has additional parameters, without opening the dialog.
+ * A screenshot of the panel is then enough to see that a connection sends something of its own.
+ */
+export function renderAdditionalParametersSummary() {
+    const button = document.getElementById('customize_additional_parameters');
+    const summary = document.getElementById('additional_parameters_summary');
+    if (!button || !summary) return;
+
+    const counts = countAdditionalParameters(getAdditionalParameters());
+    const total = counts.added + counts.removed + counts.headers;
+    const active = total > 0 || counts.invalid.length > 0;
+
+    button.classList.toggle('additional_parameters_active', active);
+    const badge = button.querySelector('.additional_parameters_count');
+    if (badge) badge.textContent = active ? String(total) : '';
+
+    const parts = [];
+    if (counts.added) parts.push(t`body added: ${counts.added}`);
+    if (counts.removed) parts.push(t`body removed: ${counts.removed}`);
+    if (counts.headers) parts.push(t`headers: ${counts.headers}`);
+    if (counts.invalid.length) parts.push(t`invalid YAML, ignored`);
+    summary.textContent = active ? t`Additional parameters:` + ' ' + parts.join(', ') : '';
+    summary.classList.toggle('displayNone', !active);
+}
+
 async function onCustomizeParametersClick() {
+    const source = oai_settings.chat_completion_source;
     const template = $(await renderTemplateAsync('customEndpointAdditionalParameters'));
+    const sourceName = $(`#chat_completion_source option[value="${source}"]`).first().text() || source;
+    template.find('#additional_parameters_source').text(source === chat_completion_sources.CUSTOM ? $('#chat_completion_source option:selected').text() || sourceName : sourceName);
 
-    template.find('#custom_include_body').val(oai_settings.custom_include_body).on('input', function () {
-        oai_settings.custom_include_body = String($(this).val());
-        saveSettingsDebounced();
-    });
+    // SillyBunny: rebind stale editor text instead of saving it to a different endpoint.
+    let endpoint = selected_custom_endpoint_preset;
+    let setup = oai_settings.custom_provider_state?.active;
+    const current = getAdditionalParameters(oai_settings, source);
+    for (const field of ADDITIONAL_PARAMETER_FIELDS) {
+        template.find(`#custom_${field}`).val(current[field]).on('input', function () {
+            if (source === chat_completion_sources.CUSTOM && (endpoint !== selected_custom_endpoint_preset || setup !== oai_settings.custom_provider_state?.active)) {
+                endpoint = selected_custom_endpoint_preset;
+                setup = oai_settings.custom_provider_state?.active;
+                const next = getAdditionalParameters(oai_settings, source);
+                for (const key of ADDITIONAL_PARAMETER_FIELDS) template.find(`#custom_${key}`).val(next[key]);
+                return;
+            }
+            setAdditionalParameters({ [field]: String($(this).val()) }, source);
+        });
+    }
+    if (source !== chat_completion_sources.CUSTOM) {
+        template.find('#custom_reasoning_preset').closest('.flex1').remove();
+    } else {
+        bindCustomReasoningFields(template);
+    }
 
-    template.find('#custom_exclude_body').val(oai_settings.custom_exclude_body).on('input', function () {
-        oai_settings.custom_exclude_body = String($(this).val());
-        saveSettingsDebounced();
-    });
+    // SillyBunny: load the Window adapter on demand and preserve YAML whitespace while the shared Window body owns scrolling.
+    const adapter = await importOrReport(import('./sillybunny-editor/adapters/window-content-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { customEndpointParametersOptions } = adapter;
+    await callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: true, large: true, ...customEndpointParametersOptions(template) });
+}
 
-    template.find('#custom_include_headers').val(oai_settings.custom_include_headers).on('input', function () {
-        oai_settings.custom_include_headers = String($(this).val());
-        saveSettingsDebounced();
-    });
-
+function bindCustomReasoningFields(template) {
     const syncCustomReasoningPopup = () => {
         template.find('#custom_reasoning_preset').val(oai_settings.custom_reasoning_preset);
         template.find('#custom_reasoning_param_name').val(oai_settings.custom_reasoning_param_name);
@@ -9610,8 +8679,6 @@ async function onCustomizeParametersClick() {
     });
 
     syncCustomReasoningPopup();
-
-    await callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: true, large: true });
 }
 
 /**
@@ -9636,8 +8703,12 @@ export function isImageInliningSupported() {
         'gpt-4.1',
         'gpt-4.5-preview',
         'gpt-4o',
+        'gpt-6-astra',
+        'gpt-6.1-sol',
+        'gpt-6.1-terra',
+        'gpt-6-sol',
+        'gpt-6-luna',
         'gpt-5',
-        'gpt-6-astra', // SillyBunny: Astra supports image input in both native OpenAI API modes.
         'o1',
         'o3',
         'o4-mini',
@@ -9646,6 +8717,7 @@ export function isImageInliningSupported() {
         'claude-fable', // SillyBunny: claude-fable-5 vision support
         'claude-opus-5', // SillyBunny: claude-opus-5 vision support
         'claude-sonnet-5', // SillyBunny: claude-sonnet-5 vision support
+        'claude-haiku-5',
         'claude-opus-4',
         'claude-sonnet-4',
         'claude-haiku-4',
@@ -9656,6 +8728,9 @@ export function isImageInliningSupported() {
         'gemini-2.0',
         'gemini-2.5',
         'gemini-3',
+        'gemini-4',
+        'gemini-helium',
+        'gemini-nano-banana', // SillyBunny: Nano Banana vision support
         'gemini-exp-1206',
         'learnlm',
         'gemini-robotics',
@@ -9678,8 +8753,12 @@ export function isImageInliningSupported() {
         'kimi-latest',
         // DeepSeek
         'deepseek-v4-flash-vision-exp',
+        'deepseek-flash',
+        'deepseek-v4-flash',
         // Z.AI (GLM)
+        'glm-5.4',
         'glm-5.3-flash',
+        // SillyBunny: GLM vision variants do not all share the same prefix.
         'glm-5v-turbo',
         'glm-4.5v',
         'glm-4.6v',
@@ -9706,6 +8785,8 @@ export function isImageInliningSupported() {
         }
         case chat_completion_sources.MAKERSUITE:
             return visionSupportedModels.some(model => oai_settings.google_model.includes(model));
+        case chat_completion_sources.GEMINI_INTERACTIONS:
+            return visionSupportedModels.some(model => oai_settings.google_model.includes(model));
         case chat_completion_sources.VERTEXAI:
             return visionSupportedModels.some(model => oai_settings.vertexai_model.includes(model));
         case chat_completion_sources.CLAUDE:
@@ -9714,6 +8795,9 @@ export function isImageInliningSupported() {
             return (Array.isArray(model_list) && model_list.find(m => m.id === oai_settings.openrouter_model)?.architecture?.input_modalities?.includes('image'));
         case chat_completion_sources.CUSTOM:
             return true;
+        // SillyBunny: KoboldCpp reads images only with a vision projector loaded.
+        case chat_completion_sources.KOBOLDCPP:
+            return getKoboldCppChatState()?.vision === true;
         case chat_completion_sources.MISTRALAI:
             return (Array.isArray(model_list) && model_list.find(m => m.id === oai_settings.mistralai_model)?.capabilities?.vision);
         case chat_completion_sources.COHERE:
@@ -9775,7 +8859,12 @@ export function isVideoInliningSupported() {
         'gemini-2.5',
         'gemini-exp-1206',
         'gemini-3',
+        'gemini-4',
+        'gemini-helium',
+        'gemma-4',
+        'gemini-nano-banana', // SillyBunny: Nano Banana video support
         // Z.AI (GLM)
+        'glm-5.4',
         'glm-5.3-flash',
         'glm-5v-turbo',
         'glm-4.5v',
@@ -9784,6 +8873,8 @@ export function isVideoInliningSupported() {
 
     switch (oai_settings.chat_completion_source) {
         case chat_completion_sources.MAKERSUITE:
+            return videoSupportedModels.some(model => oai_settings.google_model.includes(model));
+        case chat_completion_sources.GEMINI_INTERACTIONS:
             return videoSupportedModels.some(model => oai_settings.google_model.includes(model));
         case chat_completion_sources.VERTEXAI:
             return videoSupportedModels.some(model => oai_settings.vertexai_model.includes(model));
@@ -9817,6 +8908,8 @@ export function isAudioInliningSupported() {
         'gemini-2.0',
         'gemini-2.5',
         'gemini-3',
+        'gemini-4',
+        'gemini-helium',
         'gemini-exp-1206',
         'gpt-4o-audio',
         'gpt-4o-realtime',
@@ -9832,12 +8925,17 @@ export function isAudioInliningSupported() {
             return audioSupportedModels.some(model => oai_settings.openai_model.includes(model));
         case chat_completion_sources.MAKERSUITE:
             return audioSupportedModels.some(model => oai_settings.google_model.includes(model));
+        case chat_completion_sources.GEMINI_INTERACTIONS:
+            return audioSupportedModels.some(model => oai_settings.google_model.includes(model));
         case chat_completion_sources.VERTEXAI:
             return audioSupportedModels.some(model => oai_settings.vertexai_model.includes(model));
         case chat_completion_sources.OPENROUTER:
             return (Array.isArray(model_list) && model_list.find(m => m.id === oai_settings.openrouter_model)?.architecture?.input_modalities?.includes('audio'));
         case chat_completion_sources.CUSTOM:
             return true;
+        // SillyBunny: KoboldCpp reads audio only with an audio projector loaded.
+        case chat_completion_sources.KOBOLDCPP:
+            return getKoboldCppChatState()?.audio === true;
         default:
             return false;
     }
@@ -9877,7 +8975,7 @@ function getEffectiveToolReasoningMode(settings = oai_settings) {
  */
 export function isReasoningSignatureSupported(settings = oai_settings) {
     // If it's Vertex AI or Makersuite, that's OK - convertGooglePrompt() will handle it later
-    const isGoogle = [chat_completion_sources.VERTEXAI, chat_completion_sources.MAKERSUITE].includes(settings.chat_completion_source);
+    const isGoogle = [chat_completion_sources.VERTEXAI, chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMINI_INTERACTIONS].includes(settings.chat_completion_source);
     // Need a more crunchy check for OpenRouter: look for Gemini models
     const isOpenRouterGemini = settings.chat_completion_source === chat_completion_sources.OPENROUTER && /google\/gemini/i.test(settings.openrouter_model);
     return isGoogle || isOpenRouterGemini;
@@ -10100,15 +9198,14 @@ export async function loadCustomEndpointPresets(settings) {
         custom_endpoint_presets.unshift(normalizeCustomEndpointPreset({ name: 'None' }));
     }
 
-    const savedSelectedPreset = settings.selected_custom_endpoint_preset;
     // SillyBunny: re-resolve the saved selection against the presets array so both point at the same object.
-    const savedSelectedName = savedSelectedPreset ? normalizeCustomEndpointPreset(savedSelectedPreset).name : null;
-    selected_custom_endpoint_preset = savedSelectedName
-        ? custom_endpoint_presets.find(preset => preset.name === savedSelectedName) ?? null
-        : null;
-    if (savedSelectedName && !selected_custom_endpoint_preset) {
-        selected_custom_endpoint_preset = normalizeCustomEndpointPreset(savedSelectedPreset);
-        custom_endpoint_presets.push(selected_custom_endpoint_preset);
+    selected_custom_endpoint_preset = resolveSavedCustomEndpointSelection(custom_endpoint_presets, settings.selected_custom_endpoint_preset);
+
+    // SillyBunny: the live Additional Parameters belong to the selected endpoint profile. A selected profile that
+    // stores none takes them, so it keeps them from then on. No other profile takes them, because that would send
+    // the headers of one provider to another. The settings save stores the filled values, so this runs once.
+    if (!oai_settings.custom_provider_state?.active && fillMissingCustomEndpointParameters(selected_custom_endpoint_preset, oai_settings)) {
+        saveSettingsDebounced();
     }
 
     $('#custom_endpoint_preset').empty();
@@ -10120,7 +9217,7 @@ export async function loadCustomEndpointPresets(settings) {
     $('#custom_endpoint_preset').val(selected_custom_endpoint_preset?.name || 'None');
 
     // SillyBunny: 'None' means "use the URL/model typed in the fields"; applying it at load would blank them.
-    if (selected_custom_endpoint_preset && selected_custom_endpoint_preset.name !== 'None') {
+    if (!oai_settings.custom_provider_state?.active && selected_custom_endpoint_preset && selected_custom_endpoint_preset.name !== 'None') {
         // SillyBunny: load-time apply must not rotate or write secrets; requests send secret_id explicitly.
         await setCustomEndpointPreset(
             selected_custom_endpoint_preset.name,
@@ -10190,45 +9287,60 @@ function updateCustomEndpointKeyInput(preset, key) {
 }
 
 // SillyBunny: connection profiles can rotate CUSTOM secrets without using the endpoint preset dropdown.
+// This runs only while a connection profile is applied, and that sets the profile's own Additional Parameters
+// afterwards. A new selection therefore takes the Additional Parameters that its endpoint profile stores, so the
+// live ones do not stay with the profile that was selected before. A caller outside that application would change
+// the live parameters with no profile values to follow.
 export function syncCustomEndpointPresetSelectionBySecretId(secretId) {
-    const normalizedSecretId = String(secretId ?? '').trim();
-    if (!normalizedSecretId) {
+    if (oai_settings.custom_provider_state?.active?.provider) return false;
+    const selection = resolveCustomEndpointSelectionBySecretId(custom_endpoint_presets, selected_custom_endpoint_preset, secretId);
+    if (!selection) {
         return false;
     }
 
-    const matchedPreset = custom_endpoint_presets.find(preset => preset.name !== 'None' && String(preset.secretId ?? '').trim() === normalizedSecretId);
-    if (matchedPreset) {
-        selected_custom_endpoint_preset = matchedPreset;
-        $('#custom_endpoint_preset').val(matchedPreset.name);
-        updateCustomEndpointKeyInput(matchedPreset, matchedPreset.key);
-        return true;
+    selected_custom_endpoint_preset = selection.preset;
+    $('#custom_endpoint_preset').val(selection.preset.name);
+    updateCustomEndpointKeyInput(selection.preset, selection.key);
+    if (selection.applyParameters) {
+        Object.assign(oai_settings, pickCustomEndpointParameters(selection.preset));
+        renderAdditionalParametersSummary();
     }
-
-    const selectedSecretId = String(selected_custom_endpoint_preset?.secretId ?? '').trim();
-    if (selectedSecretId && selectedSecretId !== normalizedSecretId) {
-        selected_custom_endpoint_preset = custom_endpoint_presets.find(preset => preset.name === 'None') ?? normalizeCustomEndpointPreset({ name: 'None' });
-        $('#custom_endpoint_preset').val(selected_custom_endpoint_preset.name);
-        updateCustomEndpointKeyInput(selected_custom_endpoint_preset, '');
-        return true;
-    }
-
-    return false;
+    return true;
 }
 
-async function setCustomEndpointPreset(name, url, key, model, { secretId = '', writeKey = true, reconnect = true } = {}) {
-    const normalizedPreset = normalizeCustomEndpointPreset({ name, url, key, model, secretId });
-    const preset = custom_endpoint_presets.find(p => p.name === normalizedPreset.name);
-    if (preset) {
-        preset.url = normalizedPreset.url;
-        preset.key = normalizedPreset.key;
-        preset.model = normalizedPreset.model;
-        preset.secretId = normalizedPreset.secretId || preset.secretId || '';
-        selected_custom_endpoint_preset = preset;
-    } else {
-        const newPreset = normalizedPreset;
-        custom_endpoint_presets.push(newPreset);
-        selected_custom_endpoint_preset = newPreset;
-        appendCustomEndpointPresetOption(newPreset);
+/**
+ * SillyBunny: a profile rollback selects the endpoint profile of the restored tuple again. The endpoint setter would rotate or
+ * write its key and reconnect while the rollback still restores the rest.
+ * @param {object|null} preset Endpoint profile that was selected before the profile applied
+ */
+export function restoreCustomEndpointPresetSelection(preset) {
+    selected_custom_endpoint_preset = preset;
+    $('#custom_endpoint_preset').val(preset?.name || 'None');
+    $('#custom_endpoint_preset_name').val(preset && preset.name !== 'None' ? preset.name : '');
+    updateCustomEndpointKeyInput(preset, preset?.key ?? '');
+}
+
+/** SillyBunny: endpoint setters also rotate keys and replace live fields, which are already resolved in a snapshot. */
+export function syncCustomEndpointPresetSelectionForSnapshot(name, snapshot) {
+    const endpoint = custom_endpoint_presets.find(item => item.name === name && item.url === snapshot.settings.custom_url);
+    selected_custom_endpoint_preset = endpoint ?? custom_endpoint_presets.find(item => item.name === 'None');
+    $('#custom_endpoint_preset').val(selected_custom_endpoint_preset?.name || 'None');
+    $('#custom_endpoint_preset_name').val(endpoint && name !== 'None' ? name : '');
+}
+
+// SillyBunny: endpoint profiles also store the Additional Parameters. Without `parameters` the stored and the live
+// values stay as they are, because the live values can differ from the stored ones on purpose, for example when a
+// connection profile sets its own.
+async function setCustomEndpointPreset(name, url, key, model, { secretId = '', writeKey = true, reconnect = true, parameters = null } = {}) {
+    // SillyBunny: an explicit endpoint selection returns Manual to its own key binding.
+    if (oai_settings.custom_provider_state?.active?.provider) return;
+    if (oai_settings.custom_provider_state?.active) oai_settings.custom_provider_state.active = null;
+    const normalizedPreset = normalizeCustomEndpointPreset({ name, url, key, model, secretId, ...pickCustomEndpointParameters(parameters) });
+    const parametersToApply = parameters ? pickCustomEndpointParameters(normalizedPreset) : {};
+    const { preset, created } = upsertCustomEndpointPreset(custom_endpoint_presets, normalizedPreset, parametersToApply);
+    selected_custom_endpoint_preset = preset;
+    if (created) {
+        appendCustomEndpointPresetOption(preset);
     }
 
     $('#custom_endpoint_preset_name').val(normalizedPreset.name === 'None' ? '' : normalizedPreset.name);
@@ -10237,7 +9349,13 @@ async function setCustomEndpointPreset(name, url, key, model, { secretId = '', w
     oai_settings.custom_model = normalizedPreset.model;
     $('#custom_model_id').val(oai_settings.custom_model);
     $('#model_custom_select').val(oai_settings.custom_model);
-    refreshModelIdSearchControlsForSource(chat_completion_sources.CUSTOM);
+    // SillyBunny: refresh Custom endpoint favorites and datalist for the selected profile URL.
+    openAIModelSearch.refreshSource(chat_completion_sources.CUSTOM);
+    Object.assign(oai_settings, parametersToApply);
+    if (reconnect) {
+        renderAdditionalParametersSummary();
+        renderCustomProviderSetup();
+    }
 
     if (writeKey) {
         await activateCustomEndpointPresetSecret(selected_custom_endpoint_preset);
@@ -10254,7 +9372,7 @@ async function onCustomEndpointPresetChange() {
     const selectedPreset = custom_endpoint_presets.find(preset => preset.name === value);
 
     if (selectedPreset) {
-        await setCustomEndpointPreset(selectedPreset.name, selectedPreset.url, selectedPreset.key, selectedPreset.model, { secretId: selectedPreset.secretId });
+        await setCustomEndpointPreset(selectedPreset.name, selectedPreset.url, selectedPreset.key, selectedPreset.model, { secretId: selectedPreset.secretId, parameters: selectedPreset });
     } else {
         console.error(t`Custom endpoint profile '${value}' not found in custom endpoint profiles array.`);
     }
@@ -10266,17 +9384,24 @@ $('#save_custom_endpoint').on('click', async function () {
     const keyInputValue = String($('#api_key_custom').val()).trim();
 
     if (!presetName || presetName === 'None') {
-        toastr.error(t`Please enter a name for the endpoint profile.`);
+        toastr.error(t`Please enter a name for the endpoint profile`); // SillyBunny: no trailing period, by DESIGN.md
         return;
     }
 
     const existingPreset = custom_endpoint_presets.find(preset => preset.name === presetName);
+    // SillyBunny: a new address does not take the key of the saved one. The active key is for it, once the change of the address has ended.
+    const url = String($('#custom_api_url_text').val());
+    const keepsKey = Boolean(existingPreset) && !keyInputValue && isSameServer(existingPreset.url, url);
+    if (await prepareConnection() === false) return;
     const preset = buildCustomEndpointPresetForSave({
         name: presetName,
-        url: $('#custom_api_url_text').val(),
+        url,
         key: keyInputValue,
         model: $('#custom_model_id').val(),
-        secretId: keyInputValue ? '' : existingPreset?.secretId,
+        secretId: keepsKey ? existingPreset.secretId : '',
+        // SillyBunny: Save stores the Additional Parameters in effect, which are the live ones. The selected profile
+        // can hold other values when a connection profile set its own.
+        ...pickCustomEndpointParameters(oai_settings),
     });
 
     // Bind the active CUSTOM secret when saving without typing a new key (e.g. picked via the secrets manager)
@@ -10287,14 +9412,18 @@ $('#save_custom_endpoint').on('click', async function () {
 
     // Write a secret when a key was typed, or mint a stable empty secret for keyless endpoints
     if (keyInputValue || !preset.secretId) {
+        const selected = selected_custom_endpoint_preset;
+        const selectedSecretId = selected?.secretId;
         await activateCustomEndpointPresetSecret(preset, { forceWrite: true });
+        // SillyBunny: the selected endpoint profile takes a key that the user chooses at its server, and this one is for the saved profile only.
+        if (selected && selected.name !== preset.name) selected.secretId = selectedSecretId;
         // SillyBunny: a failed secret write must not fall back to the old profile binding.
         if (!preset.secretId) {
             return;
         }
     }
 
-    await setCustomEndpointPreset(preset.name, preset.url, preset.key, preset.model, { secretId: preset.secretId, writeKey: false });
+    await setCustomEndpointPreset(preset.name, preset.url, preset.key, preset.model, { secretId: preset.secretId, writeKey: false, parameters: preset });
     // SillyBunny: update selection before yielding to persistence so a later user selection wins.
     updateCustomEndpointPresetOption(preset);
     $('#custom_endpoint_preset').val(preset.name);
@@ -10302,35 +9431,29 @@ $('#save_custom_endpoint').on('click', async function () {
     if (await saveSettings(0, { returnResult: true }) !== true) {
         return;
     }
-    toastr.success(t`Custom Endpoint Profile Saved`);
+    toastr.success(t`Custom endpoint profile saved`);
 });
 
 $('#delete_custom_endpoint').on('click', async function () {
     const presetName = $('#custom_endpoint_preset_name').val();
-    const index = custom_endpoint_presets.findIndex(preset => preset.name === presetName);
+    const removal = removeCustomEndpointPreset(custom_endpoint_presets, presetName);
 
-    if (index !== -1) {
-        custom_endpoint_presets.splice(index, 1);
+    if (removal) {
         getCustomEndpointPresetOption(presetName).remove();
-
-        if (custom_endpoint_presets.length > 0) {
-            const newIndex = Math.max(0, index - 1);
-            selected_custom_endpoint_preset = custom_endpoint_presets[newIndex];
-        } else {
-            selected_custom_endpoint_preset = normalizeCustomEndpointPreset({ name: 'None' });
-        }
+        selected_custom_endpoint_preset = removal.next;
 
         await setCustomEndpointPreset(
             selected_custom_endpoint_preset.name,
             selected_custom_endpoint_preset.url,
             selected_custom_endpoint_preset.key,
             selected_custom_endpoint_preset.model,
-            { secretId: selected_custom_endpoint_preset.secretId },
+            { secretId: selected_custom_endpoint_preset.secretId, parameters: selected_custom_endpoint_preset },
         );
 
         saveSettingsDebounced();
         $('#custom_endpoint_preset').val(selected_custom_endpoint_preset.name);
-        toastr.success(t`Custom Endpoint Profile Deleted`);
+        // SillyBunny: capitalisation by DESIGN.md
+        toastr.success(t`Custom endpoint profile deleted`);
     } else {
         toastr.error(t`Could not find custom endpoint profile with name '${presetName}'`);
     }
@@ -10340,6 +9463,7 @@ $('#delete_custom_endpoint').on('click', async function () {
 // reverse proxies. Secret ids are not unique across endpoint profiles (saving one without retyping the key binds it
 // to the active secret), so re-selecting by secret alone lands on the first profile that shares it.
 async function runCustomEndpointPresetCallback(_, value) {
+    if (oai_settings.custom_provider_state?.active?.provider) return '';
     if (!value) {
         return oai_settings.chat_completion_source === chat_completion_sources.CUSTOM
             ? (selected_custom_endpoint_preset?.name || 'None')
@@ -10347,9 +9471,7 @@ async function runCustomEndpointPresetCallback(_, value) {
     }
 
     const name = String(value).trim();
-    // Exact match only: a fuzzy hit could silently route a profile to a different endpoint.
-    const preset = custom_endpoint_presets.find(p => p.name === name)
-        ?? (name.toLowerCase() === 'none' ? custom_endpoint_presets.find(p => p.name === 'None') : undefined);
+    const preset = findCustomEndpointPresetByName(custom_endpoint_presets, name);
 
     if (!preset) {
         toastr.warning(t`Custom endpoint profile '${name}' not found`);
@@ -10357,7 +9479,7 @@ async function runCustomEndpointPresetCallback(_, value) {
     }
 
     $('#custom_endpoint_preset').val(preset.name);
-    await setCustomEndpointPreset(preset.name, preset.url, preset.key, preset.model, { secretId: preset.secretId });
+    await setCustomEndpointPreset(preset.name, preset.url, preset.key, preset.model, { secretId: preset.secretId, parameters: preset });
     saveSettingsDebounced();
     return preset.name;
 }
@@ -10514,14 +9636,20 @@ function runStringChatCompletionSettingCallback(commandName, settingName, select
 
 // SillyBunny: the Custom endpoint additional parameters are YAML, which is indentation-sensitive, so unlike the
 // other string settings the value is stored verbatim instead of trimmed.
-function runCustomEndpointParameterCallback(settingName, selector) {
+function runCustomEndpointParameterCallback(customSettingName, selector) {
     return (args, value) => {
+        // SillyBunny: KoboldCpp keeps its own Additional Parameters, so its connection profiles record and apply those.
+        const settingName = oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP
+            ? customSettingName.replace(/^custom_/, 'koboldcpp_')
+            : customSettingName;
+
         if (!hasSlashCommandValue(args, value)) {
             return getSlashCommandStringValue(oai_settings[settingName]);
         }
 
         oai_settings[settingName] = getSlashCommandStringValue(value);
         $(selector).val(oai_settings[settingName]);
+        renderAdditionalParametersSummary();
         saveSettingsDebounced();
         return oai_settings[settingName];
     };
@@ -10654,20 +9782,21 @@ function registerChatCompletionProfileSlashCommands() {
         callback: runStringChatCompletionSettingCallback('custom-reasoning-disabled-value', 'custom_reasoning_disabled_value', '#custom_reasoning_disabled_value', markCustomReasoningPresetForManualCommand),
         description: 'custom reasoning disabled value',
     });
+    // SillyBunny: these three commands also save KoboldCpp connection profiles, which keep their own Additional Parameters.
     registerChatCompletionProfileSlashCommand({
         name: 'custom-include-body',
         callback: runCustomEndpointParameterCallback('custom_include_body', '#custom_include_body'),
-        description: 'custom endpoint include body parameters (YAML)',
+        description: 'include body parameters (YAML) of the Custom endpoint, or of KoboldCpp while it is selected',
     });
     registerChatCompletionProfileSlashCommand({
         name: 'custom-exclude-body',
         callback: runCustomEndpointParameterCallback('custom_exclude_body', '#custom_exclude_body'),
-        description: 'custom endpoint exclude body parameters (YAML)',
+        description: 'exclude body parameters (YAML) of the Custom endpoint, or of KoboldCpp while it is selected',
     });
     registerChatCompletionProfileSlashCommand({
         name: 'custom-include-headers',
         callback: runCustomEndpointParameterCallback('custom_include_headers', '#custom_include_headers'),
-        description: 'custom endpoint include request headers (YAML)',
+        description: 'include request headers (YAML) of the Custom endpoint, or of KoboldCpp while it is selected',
     });
 }
 
@@ -10682,7 +9811,14 @@ function onVertexAIAuthModeChange() {
         const mode = $(this).data('mode');
         $(this).toggle(mode === authMode);
         $(this).find('option').toggle(mode === authMode);
+        $(this).filter('optgroup').prop('disabled', mode !== authMode);
     });
+
+    const modelSelect = $('#model_vertexai_select');
+    const selectedMode = modelSelect.find('option:selected').closest('[data-mode]').data('mode');
+    if (selectedMode && selectedMode !== authMode) {
+        modelSelect.val(default_settings.vertexai_model).trigger('change');
+    }
 
     saveSettingsDebounced();
 }
@@ -10794,11 +9930,12 @@ function updateVertexAIServiceAccountStatus(isValid = false, message = '') {
         message = t`Service Account JSON is saved and ready to use`;
     }
 
+    // SillyBunny: escape status messages because callers pass uploaded JSON fields into this HTML slot.
     if (isValid && message) {
-        infoSpan.html(`<i class="fa-solid fa-check-circle" style="color: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));"></i> ${message}`);
+        infoSpan.html(`<i class="fa-solid fa-check-circle" style="color: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));"></i> ${escapeHtml(message)}`);
         statusDiv.show();
     } else if (!isValid && message) {
-        infoSpan.html(`<i class="fa-solid fa-exclamation-triangle" style="color: var(--warning, #ffb46b);"></i> ${message}`);
+        infoSpan.html(`<i class="fa-solid fa-exclamation-triangle" style="color: var(--warning, #ffb46b);"></i> ${escapeHtml(message)}`);
         statusDiv.show();
     } else {
         statusDiv.hide();
@@ -10821,7 +9958,400 @@ function updateFeatureSupportFlags() {
     }
 }
 
+let customConnectionRevision = 0;
+let customConnectionTransition = 0;
+let settingsSaveDeferred = false;
+
+/** Longest a transition may hold back settings saves and status updates before it is released for its owner. */
+const CUSTOM_CONNECTION_TRANSITION_TIMEOUT = 30000;
+
+/**
+ * Suppress connection-dependent requests during a profile's final overlay.
+ * @returns {() => void} Release function. Safe to call more than once.
+ */
+export function beginCustomConnectionTransition() {
+    customConnectionTransition++;
+    let released = false;
+    let timer = null;
+    const release = () => {
+        if (released) return;
+        released = true;
+        clearTimeout(timer);
+        customConnectionTransition--;
+        // A save requested during the transition was held back, not dropped.
+        if (customConnectionTransition === 0 && settingsSaveDeferred) {
+            settingsSaveDeferred = false;
+            saveSettingsDebounced();
+        }
+    };
+    // Settings saves are held back while a transition is open, so one that never ends must not stay open.
+    timer = setTimeout(() => {
+        console.warn('A Custom connection transition was not released in time. Releasing it so settings can be saved again.');
+        release();
+    }, CUSTOM_CONNECTION_TRANSITION_TIMEOUT);
+    return release;
+}
+
+/**
+ * Holds a settings save back while a Custom connection transition is open.
+ * The save is repeated once the last open transition is released.
+ * @returns {boolean} True if the save was held back and the caller should not save now
+ */
+export function deferSettingsSaveForCustomConnection() {
+    if (!customConnectionTransition) return false;
+    settingsSaveDeferred = true;
+    return true;
+}
+
+/** Whether the active Custom tuple is being restored by a Profile. */
+export function isCustomConnectionTransition() {
+    return customConnectionTransition > 0;
+}
+
+/** Reproject a restored tuple after a compositional load or rollback. */
+export function refreshCustomConnection() {
+    renderCustomProviderSetup();
+    // SillyBunny: Rollback can replace YAML without firing any field events.
+    renderAdditionalParametersSummary();
+    updateSecretDisplay();
+}
+
+/** Publish the final tuple after staging has ended; only real connection replacements invalidate discovery. */
+export function commitCustomConnection(oldProviderId, reason = 'profile restore') {
+    customConnectionChanged(reason, { oldProviderId, invalidateStatus: true, clearModels: true, clearKey: true });
+}
+
+/** Connect the committed Chat Completion source once, without submitting pending key input. */
+export async function connectChatCompletion() {
+    startStatusLoading();
+    await getStatusOpen();
+}
+
+/**
+ * SillyBunny: gets the key of the selected endpoint profile, which is for the server of that profile only. Another address that is typed over it
+ * gets the active key.
+ * @returns {string} Secret ID, or an empty string
+ */
+export function getEndpointSecretId() {
+    const { url, secretId } = selected_custom_endpoint_preset ?? {};
+    return secretId && isSameServer(url, oai_settings.custom_url) ? secretId : '';
+}
+
+function currentCustomSecretId() {
+    // SillyBunny: the selected endpoint can bind a different secret than the active vault entry.
+    const id = getEndpointSecretId() || (secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
+    // SillyBunny: the No key entry is captured as the ID null, so that a profile still works after that entry is deleted.
+    return isNoKeyEntry(secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.id === id)) ? null : id;
+}
+
+/** Capture the active tuple for private Profile persistence. */
+export function captureCurrentCustomConnection() {
+    return captureCustomConnection(oai_settings, currentCustomSecretId());
+}
+
+function showCustomProviderError(error) {
+    $('#custom_provider_error').text(error.message);
+}
+
+function customConnectionChanged(reason, { oldProviderId = oai_settings.custom_provider_state?.active?.provider?.id ?? null, invalidateStatus = false, clearModels = false, clearKey = false } = {}) {
+    if (customConnectionTransition) return;
+    if (invalidateStatus) {
+        customConnectionRevision++;
+        cancelStatusCheck();
+        $('#custom_provider_error').text('');
+        if (main_api === 'openai' && oai_settings.chat_completion_source === 'custom') setOnlineStatus('no_connection');
+        resultCheckStatus();
+    }
+    if (clearModels) {
+        model_list = [];
+        $('.model_custom_select').empty().append(new Option(t`None`, ''));
+    }
+    if (clearKey) $('#api_key_custom').val('');
+    renderCustomProviderSetup();
+    // SillyBunny: Switching a setup can replace YAML without a source change.
+    renderAdditionalParametersSummary();
+    updateSecretDisplay();
+    updateFeatureSupportFlags();
+    saveSettingsDebounced();
+    void eventSource.emit(event_types.CUSTOM_CONNECTION_CHANGED, { oldProviderId, newProviderId: oai_settings.custom_provider_state?.active?.provider?.id ?? null, reason });
+}
+
+function customConnectionEdited(field, previousValue) {
+    if (customConnectionTransition) return;
+    const endpointChanged = field === 'custom_url' && previousValue !== oai_settings.custom_url;
+    const active = oai_settings.custom_provider_state?.active;
+    if (endpointChanged && active) {
+        active.credential = active.credential.mode === 'legacy-custom' && active.credential.id
+            ? { mode: 'unbound' } : reconcileCustomCredential(active.auth, active.credential, oai_settings.custom_url);
+    }
+    customConnectionChanged('edit', { invalidateStatus: endpointChanged || field === 'custom_include_headers', clearModels: endpointChanged });
+}
+
+/** Restore a resolved tuple; a missing helper does not prevent using saved values. */
+export function restoreCustomConnection(snapshot, reason = 'profile restore') {
+    const value = validateCustomSnapshot(snapshot);
+    if (value.credential.mode === 'reference' && !secret_state[value.credential.key]?.some(item => item.id === value.credential.id)) throw new Error('The profile key no longer exists. Choose a stored key.');
+    if (value.credential.mode === 'legacy-custom' && value.credential.id && !secret_state[SECRET_KEYS.CUSTOM]?.some(item => item.id === value.credential.id)) throw new Error('The captured Custom key no longer exists. Choose a stored key.');
+    if (value.credential.mode === 'reference' && value.credential.endpoint !== normalizeCustomEndpoint(value.settings.custom_url)) throw new Error('The profile key is not approved for this API root.');
+    const oldProviderId = oai_settings.custom_provider_state?.active?.provider?.id ?? null;
+    applyCustomSnapshot(oai_settings, value, currentCustomSecretId());
+    customConnectionChanged(reason, { oldProviderId, invalidateStatus: true, clearModels: true, clearKey: true });
+}
+
+/**
+ * Select within Chat Completion / Custom only. No implicit API switch or paid request.
+ * @param {string|null} id Opaque registered/saved provider ID, or null for remembered Manual
+ * @returns {Promise<void>}
+ */
+export async function selectCustomProvider(id) {
+    if (main_api !== 'openai' || oai_settings.chat_completion_source !== chat_completion_sources.CUSTOM) throw new Error('Select Chat Completion → Custom before choosing a provider setup.');
+    if ((oai_settings.custom_provider_state?.active?.provider?.id ?? null) === id) return;
+    const oldProviderId = oai_settings.custom_provider_state?.active?.provider?.id ?? null;
+    switchCustomProvider(oai_settings, id, currentCustomSecretId());
+    customConnectionChanged('selection', { oldProviderId, invalidateStatus: true, clearModels: true, clearKey: true });
+}
+
+/** Bind a masked vault entry to the visible connection, without rotating its category. */
+export async function bindCustomCredential(key, id) {
+    if (!oai_settings.custom_provider_state?.active) throw new Error('No managed Custom connection is selected.');
+    if (!CUSTOM_CREDENTIAL_KEYS.includes(key) || !secret_state[key]?.some(item => item.id === id)) throw new Error('Choose an existing eligible Chat Completion key.');
+    const endpoint = normalizeCustomEndpoint(oai_settings.custom_url);
+    const revision = customConnectionRevision;
+    if (oai_settings.custom_provider_state.active.auth.mode === 'none') throw new Error('This connection does not accept a key.');
+    // SillyBunny: names the response with a verb (confirmVerb).
+    if (endpoint.startsWith('http:') && !await Popup.show.confirm(t`Send a key over HTTP?`, t`This API root is not encrypted. Only approve it on a trusted local network.`, confirmVerb(t`Send`))) return;
+    if (revision !== customConnectionRevision) throw new Error('The connection changed. Select its key again.');
+    oai_settings.custom_provider_state.active.credential = validateCustomSnapshot({ ...captureCurrentCustomConnection(), credential: { mode: 'reference', key, id, endpoint } }).credential;
+    customConnectionChanged('edit', { invalidateStatus: true });
+}
+
+/** Prefix of a source dropdown option that stands for a named Custom provider setup. */
+const CUSTOM_PROVIDER_OPTION_PREFIX = 'custom:';
+
+/**
+ * Splits a source dropdown value into the Chat Completion source and, for a named setup, its provider ID.
+ * @param {string} value Selected option value
+ * @returns {{source: string, providerId?: string}} The source to use and the provider ID if the option names a setup
+ */
+function parseSourceOption(value) {
+    return value.startsWith(CUSTOM_PROVIDER_OPTION_PREFIX)
+        ? { source: chat_completion_sources.CUSTOM, providerId: value.slice(CUSTOM_PROVIDER_OPTION_PREFIX.length) }
+        : { source: value };
+}
+
+/**
+ * Lists the named Custom provider setups in the source dropdown, in their own group, and shows the active one as selected.
+ * They stay Custom connections: the group only makes them findable by name where every other provider is picked.
+ * @param {Map<string, {label: string, owner: string, registered: boolean}>} entries Setups by provider ID, including unavailable saved ones
+ * @param {string[]} labels Labels of the registered setups, to tell apart equal names
+ * @param {string} activeId Provider ID of the active setup, or an empty string for Manual
+ */
+function renderCustomProviderSourceOptions(entries, labels, activeId) {
+    const select = /** @type {HTMLSelectElement} */ (document.getElementById('chat_completion_source'));
+    if (!select) return;
+    const groupId = 'chat_completion_custom_providers';
+    document.getElementById(groupId)?.remove();
+
+    // Saved setups of removed extensions are only listed while they are the active connection.
+    const listed = [...entries].filter(([key, entry]) => entry.registered || key === activeId)
+        .sort((a, b) => a[1].label.localeCompare(b[1].label) || a[0].localeCompare(b[0]));
+    if (listed.length) {
+        const group = document.createElement('optgroup');
+        group.id = groupId;
+        group.label = t`Custom Providers`;
+        for (const [key, entry] of listed) {
+            const label = labels.filter(label => label === entry.label).length > 1 ? `${entry.label} (${entry.owner})` : entry.label;
+            group.append(new Option(label, CUSTOM_PROVIDER_OPTION_PREFIX + key));
+        }
+        select.querySelector('optgroup')?.after(group);
+    }
+
+    const isCustom = oai_settings.chat_completion_source === chat_completion_sources.CUSTOM;
+    select.value = isCustom && activeId ? CUSTOM_PROVIDER_OPTION_PREFIX + activeId : oai_settings.chat_completion_source;
+}
+
+/**
+ * Makes the Custom model dropdown show the model in use, adding it to the list if it is not there.
+ * The dropdown is the model picker of a named provider, and a stale selection must never be read back as a choice.
+ */
+function syncCustomModelSelect() {
+    const select = /** @type {HTMLSelectElement} */ (document.getElementById('model_custom_select'));
+    if (!select) return;
+    const model = oai_settings.custom_model ?? '';
+    if (model && ![...select.options].some(option => option.value === model)) {
+        select.add(new Option(model, model));
+    }
+    select.value = model;
+}
+
+function renderCustomProviderSetup() {
+    const state = oai_settings.custom_provider_state;
+    const card = document.getElementById('custom_provider_card');
+    if (!card) return;
+    if (state && state.version !== 1) {
+        $('#custom_provider_card, #custom_credential_binding, #custom_provider_advanced').addClass('displayNone');
+        showCustomProviderError(new Error('Unsupported Custom provider state version. Keep this record and use a supporting build.'));
+        return;
+    }
+    const registrations = listCustomProviders();
+    const active = state?.active;
+    const id = active?.provider?.id ?? '';
+    const saved = Object.values(state?.drafts ?? {});
+    if (active?.provider) saved.push({ provider: active.provider });
+    const entries = new Map(registrations.map(entry => [entry.id, { label: entry.definition.label, owner: entry.ownerExtension, registered: true }]));
+    for (const slot of saved) {
+        if (!entries.has(slot.provider.id)) entries.set(slot.provider.id, { label: `${slot.provider.label} (${t`extension unavailable`})`, owner: slot.provider.id.split(':')[0], registered: false });
+    }
+    const labels = registrations.map(entry => entry.definition.label);
+    renderCustomProviderSourceOptions(entries, labels, id);
+
+    // The provider card: who this is and which extension added it. Hidden for the Manual connection.
+    const named = Boolean(active?.provider);
+    const definition = getCustomProvider(id);
+    const entry = entries.get(id);
+    $('#custom_provider_card').toggleClass('displayNone', !named);
+    $('#custom_provider_name').text(entry?.label ?? '');
+    $('#custom_provider_owner').text((entry?.owner ?? '').replace(/^third-party\//, ''));
+    $('#custom_provider_info').text(named ? definition ? definition.note ?? '' : t`extension unavailable` : '');
+    // A place for the provider's own inputs. It is emptied whenever another connection takes over.
+    const slot = document.getElementById('custom_provider_extension_settings');
+    // Also when the provider's extension is gone: its inputs would look alive without doing anything.
+    if (slot && (slot.dataset.provider !== id || !definition)) {
+        slot.replaceChildren();
+        slot.dataset.provider = id;
+    }
+    applyCustomProviderControls();
+    for (const [selector, url] of [['#custom_provider_documentation', definition?.documentationUrl], ['#custom_provider_support', definition?.supportUrl]]) $(selector).attr('href', url ?? '').toggleClass('displayNone', !url);
+
+    for (const [field, selector] of [['custom_url', '#custom_api_url_text'], ['custom_model', '#custom_model_id'], ['custom_prompt_post_processing', '#custom_prompt_post_processing'], ['custom_include_headers', '#custom_include_headers'], ['custom_include_body', '#custom_include_body'], ['custom_exclude_body', '#custom_exclude_body']]) $(selector).val(oai_settings[field]);
+    if (active?.models.suggestions?.length && !model_list.length) {
+        const models = /** @type {HTMLSelectElement} */ (document.getElementById('model_custom_select'));
+        models.replaceChildren(new Option(t`None`, ''), ...active.models.suggestions.map(model => new Option(model.label ?? model.id, model.id)));
+    }
+    syncCustomModelSelect();
+    $('#custom_credential_binding').toggleClass('displayNone', !active);
+    $('#api_key_custom').prop('disabled', active?.auth.mode === 'none');
+
+    // A named provider brings its own endpoint and model source, so the manual fields step back.
+    // The Advanced switch brings them back, together with the actions that change the setup itself.
+    const details = !named || Boolean($('#custom_provider_details_toggle').prop('checked'));
+    const otherDrafts = saved.some(slot => slot.provider.id !== id);
+    $('#custom_provider_advanced').toggleClass('displayNone', !named && !otherDrafts);
+    $('#custom_provider_details').toggleClass('displayNone', !named);
+    $('#custom_provider_actions').toggleClass('displayNone', !details || (!named && !otherDrafts));
+    // SillyBunny: endpoint profiles belong to Manual, not an extension's setup.
+    $('#custom_endpoint_profiles').toggleClass('displayNone', named);
+    $('#custom_endpoint_block').toggleClass('displayNone', !details);
+    $('#custom_key_block').toggleClass('displayNone', named && active.auth.mode === 'none');
+    $('#custom_key_optional').toggleClass('displayNone', named && active.auth.mode !== 'none' && active.auth.required);
+    $('#custom_model_id_block').toggleClass('displayNone', !details && active.models.mode === 'discover');
+    $('#custom_model_select_block').toggleClass('displayNone', !details && active.models.mode === 'manual' && !active.models.suggestions?.length);
+    $('#custom_key_title').text(named ? t`API Key` : t`Custom API Key`);
+    $('#custom_model_select_title').text(named ? t`Model` : t`Available Models`);
+    // Prompt post-processing is shared by several sources. For a named provider it is one of the connection details.
+    const isCustomSource = oai_settings.chat_completion_source === chat_completion_sources.CUSTOM;
+    $('#prompt_post_processing_form').toggleClass('displayNone', isCustomSource && !details);
+    const modified = definition && CUSTOM_CONNECTION_FIELDS.some(field => definition.defaults[field] !== oai_settings[field]);
+    $('#custom_provider_modified').text(named && definition ? modified ? t`Changed from the provider defaults.` : t`Using the provider defaults.` : '');
+    $('#custom_provider_reset').prop('disabled', !definition).toggleClass('displayNone', !named);
+    $('#custom_provider_detach').prop('disabled', !named).toggleClass('displayNone', !named);
+    $('#custom_provider_forget').prop('disabled', !otherDrafts);
+    const credentialSelect = document.getElementById('custom_credential_select');
+    if (!credentialSelect) return;
+    const unbound = new Option(t`Choose a saved key`, 'unbound');
+    unbound.disabled = active?.auth.mode === 'none';
+    credentialSelect.replaceChildren(unbound);
+    if (active && (active.auth.mode === 'none' || !active.auth.required)) credentialSelect.add(new Option(t`No key`, 'none'));
+    if (active?.credential.mode === 'legacy-custom') credentialSelect.add(new Option(t`Captured Manual key selection`, 'legacy'));
+    if (active?.auth.mode !== 'none') for (const key of CUSTOM_CREDENTIAL_KEYS) for (const secret of secret_state[key] ?? []) credentialSelect.add(new Option(`${key.replace('api_key_', '')}: ${secret.label || t`Unlabeled`} (••••••••)`, JSON.stringify([key, secret.id])));
+    credentialSelect.value = active?.credential.mode === 'reference' ? JSON.stringify([active.credential.key, active.credential.id]) : active?.credential.mode === 'none' ? 'none' : active?.credential.mode === 'legacy-custom' ? 'legacy' : 'unbound';
+}
+
+function initCustomProviderSetup() {
+    const handleError = error => { showCustomProviderError(error); renderCustomProviderSetup(); };
+    $('#custom_provider_details_toggle').on('input', renderCustomProviderSetup);
+    $('#custom_credential_select').on('change', async function () {
+        const value = String($(this).val());
+        try {
+            if (value === 'unbound') {
+                oai_settings.custom_provider_state.active.credential = validateCustomSnapshot({ ...captureCurrentCustomConnection(), credential: { mode: 'unbound' } }).credential;
+                customConnectionChanged('edit', { invalidateStatus: true });
+            } else if (value === 'none') {
+                const active = oai_settings.custom_provider_state.active;
+                if (active.auth.mode !== 'none' && active.auth.required) throw new Error('This provider requires a key.');
+                active.credential = validateCustomSnapshot({ ...captureCurrentCustomConnection(), credential: { mode: 'none' } }).credential;
+                customConnectionChanged('edit', { invalidateStatus: true });
+            } else if (value && value !== 'legacy') await bindCustomCredential(...JSON.parse(value));
+        } catch (error) { handleError(error); }
+    });
+    $('#custom_provider_reset').on('click', async () => {
+        const active = oai_settings.custom_provider_state?.active;
+        const definition = getCustomProvider(active?.provider?.id);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        if (!definition || !await Popup.show.confirm(t`Reset provider defaults?`, t`This replaces the connection fields. Your stored keys are kept.`, confirmVerb(t`Reset`, { destructive: true }))) return;
+        const credential = reconcileCustomCredential(definition.auth, active.credential, definition.defaults.custom_url);
+        restoreCustomConnection({ version: 1, settings: definition.defaults, provider: active.provider, models: definition.models, auth: definition.auth, credential }, 'reset');
+    });
+    $('#custom_provider_detach').on('click', () => {
+        const snapshot = captureCurrentCustomConnection();
+        snapshot.provider = null;
+        restoreCustomConnection(snapshot, 'detach');
+    });
+    $('#custom_provider_forget').on('click', async () => {
+        const state = ensureCustomProviderState(oai_settings);
+        const select = document.createElement('select');
+        for (const [id, snapshot] of Object.entries(state.drafts)) select.add(new Option(snapshot.provider.label, id));
+        // SillyBunny: names the response with a verb (confirmVerb).
+        if (!select.options.length || !await Popup.show.confirm(t`Forget saved setup?`, select, confirmVerb(t`Forget`, { destructive: true }))) return;
+        delete state.drafts[select.value];
+        renderCustomProviderSetup();
+        saveSettingsDebounced();
+    });
+    eventSource.on(event_types.CUSTOM_PROVIDER_REGISTRY_CHANGED, renderCustomProviderSetup);
+    eventSource.on(event_types.SETTINGS_LOADED_AFTER, renderCustomProviderSetup);
+    eventSource.on(event_types.SECRET_WRITTEN, renderCustomProviderSetup);
+    // SillyBunny: an endpoint profile that still names a deleted key would keep the key that the user chooses next from its server, and the cleared binding must be saved.
+    eventSource.on(event_types.SECRET_DELETED, (key, id) => {
+        if (key === SECRET_KEYS.CUSTOM && id) {
+            for (const preset of custom_endpoint_presets) {
+                if (preset.secretId === id) preset.secretId = '';
+            }
+            saveSettingsDebounced();
+        }
+        renderCustomProviderSetup();
+    });
+    eventSource.on(event_types.CHATCOMPLETION_SOURCE_CHANGED, renderCustomProviderSetup);
+    renderCustomProviderSetup();
+}
+
 export function initOpenAI() {
+    initCustomProviderSetup();
+    SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+        name: 'openrouter-providers',
+        callback: (_args, value) => {
+            if (value) {
+                const providers = JSON.parse(String(value));
+                if (!Array.isArray(providers) || !providers.every(provider => typeof provider === 'string')) {
+                    throw new Error('OpenRouter providers must be a JSON array of strings.');
+                }
+                oai_settings.openrouter_providers = providers;
+                // Refresh the widget without dropping selected providers disabled for the current model.
+                // SillyBunny: The live catalogue can omit a saved provider.
+                setOpenRouterProviders('#openrouter_providers_chat', providers);
+                saveSettingsDebounced();
+            }
+            return JSON.stringify(oai_settings.openrouter_providers);
+        },
+        returns: 'JSON array of selected OpenRouter providers',
+        unnamedArgumentList: [
+            SlashCommandArgument.fromProps({
+                description: 'JSON array of provider names; [] clears the selection',
+                typeList: [ARGUMENT_TYPE.LIST],
+            }),
+        ],
+        helpString: 'Gets or sets the OpenRouter providers for Chat Completion. Omit the argument to read the current selection.',
+    }));
+
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'proxy',
         callback: runProxyCallback,
@@ -10860,136 +10390,140 @@ export function initOpenAI() {
     $('#temp_openai').on('input', function () {
         oai_settings.temp_openai = Number($(this).val());
         $('#temp_counter_openai').val(Number($(this).val()).toFixed(2));
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#freq_pen_openai').on('input', function () {
         oai_settings.freq_pen_openai = Number($(this).val());
         $('#freq_pen_counter_openai').val(Number($(this).val()).toFixed(2));
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#pres_pen_openai').on('input', function () {
         oai_settings.pres_pen_openai = Number($(this).val());
         $('#pres_pen_counter_openai').val(Number($(this).val()).toFixed(2));
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#top_p_openai').on('input', function () {
         oai_settings.top_p_openai = Number($(this).val());
         $('#top_p_counter_openai').val(Number($(this).val()).toFixed(2));
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#claude_disable_temperature').on('input', function () {
         oai_settings.claude_disable_temperature = !!$(this).prop('checked');
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#claude_disable_top_p').on('input', function () {
         oai_settings.claude_disable_top_p = !!$(this).prop('checked');
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#top_k_openai').on('input', function () {
         oai_settings.top_k_openai = Number($(this).val());
         $('#top_k_counter_openai').val(Number($(this).val()).toFixed(0));
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#top_a_openai').on('input', function () {
         oai_settings.top_a_openai = Number($(this).val());
         $('#top_a_counter_openai').val(Number($(this).val()));
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#min_p_openai').on('input', function () {
         oai_settings.min_p_openai = Number($(this).val());
         $('#min_p_counter_openai').val(Number($(this).val()));
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#repetition_penalty_openai').on('input', function () {
         oai_settings.repetition_penalty_openai = Number($(this).val());
         $('#repetition_penalty_counter_openai').val(Number($(this).val()));
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#openai_max_context').on('input', function () {
         oai_settings.openai_max_context = Number($(this).val());
         $('#openai_max_context_counter').val(`${$(this).val()}`);
-        calculateOpenRouterCost();
-        calculateElectronHubCost();
-        calculateChutesCost();
-        saveSettingsDebounced();
+        if (!isApplyingOpenAiPreset) {
+            calculateOpenRouterCost();
+            calculateElectronHubCost();
+            calculateChutesCost();
+        }
+        scheduleOpenAiSettingsSave();
     });
 
     $('#openai_max_tokens').on('input', function () {
         oai_settings.openai_max_tokens = Number($(this).val());
-        calculateOpenRouterCost();
-        calculateElectronHubCost();
-        calculateChutesCost();
-        saveSettingsDebounced();
+        if (!isApplyingOpenAiPreset) {
+            calculateOpenRouterCost();
+            calculateElectronHubCost();
+            calculateChutesCost();
+        }
+        scheduleOpenAiSettingsSave();
     });
 
     $('#stream_toggle').on('change', function () {
         oai_settings.stream_openai = !!$('#stream_toggle').prop('checked');
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#use_sysprompt').on('change', function () {
         oai_settings.use_sysprompt = !!$('#use_sysprompt').prop('checked');
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#send_if_empty_textarea').on('input', function () {
         oai_settings.send_if_empty = String($('#send_if_empty_textarea').val());
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#impersonation_prompt_textarea').on('input', function () {
         oai_settings.impersonation_prompt = String($('#impersonation_prompt_textarea').val());
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#newchat_prompt_textarea').on('input', function () {
         oai_settings.new_chat_prompt = String($('#newchat_prompt_textarea').val());
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#newgroupchat_prompt_textarea').on('input', function () {
         oai_settings.new_group_chat_prompt = String($('#newgroupchat_prompt_textarea').val());
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#newexamplechat_prompt_textarea').on('input', function () {
         oai_settings.new_example_chat_prompt = String($('#newexamplechat_prompt_textarea').val());
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#continue_nudge_prompt_textarea').on('input', function () {
         oai_settings.continue_nudge_prompt = String($('#continue_nudge_prompt_textarea').val());
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#wi_format_textarea').on('input', function () {
         oai_settings.wi_format = String($('#wi_format_textarea').val());
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#scenario_format_textarea').on('input', function () {
         oai_settings.scenario_format = String($('#scenario_format_textarea').val());
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#personality_format_textarea').on('input', function () {
         oai_settings.personality_format = String($('#personality_format_textarea').val());
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#group_nudge_prompt_textarea').on('input', function () {
         oai_settings.group_nudge_prompt = String($('#group_nudge_prompt_textarea').val());
-        saveSettingsDebounced();
+        scheduleOpenAiSettingsSave();
     });
 
     $('#update_oai_preset').on('click', async function () {
@@ -11058,11 +10592,20 @@ export function initOpenAI() {
         saveSettingsDebounced();
     });
 
-    $('#chat_completion_source').on('change', function () {
+    $('#chat_completion_source').on('change', function (event) {
+        // SillyBunny: Changing source must not replace the independently selected preset.
         const presetName = oai_settings.preset_settings_openai;
+        const { source, providerId } = parseSourceOption(String($(this).find(':selected').val()));
+        if (customConnectionTransition) {
+            oai_settings.chat_completion_source = source;
+            toggleChatCompletionForms();
+            return;
+        }
+        customConnectionRevision++;
         cancelStatusCheck('Chat Completion source changed');
         model_list = [];
-        oai_settings.chat_completion_source = String($(this).find(':selected').val());
+        oai_settings.chat_completion_source = source;
+        contextCapState = '';
         syncMaxContextUnlockedControl(oai_settings);
         toggleChatCompletionForms();
         applyConfigurableContextLimit();
@@ -11071,13 +10614,26 @@ export function initOpenAI() {
         restoreOpenAIPresetSelection(presetName);
         maybeApplyModelSamplingProfile();
         saveSettingsDebounced();
-        reconnectOpenAi();
+
+        // A named setup was picked, or the user picked plain Custom, which means the Manual connection.
+        // Code that only re-triggers this event keeps whichever setup is active.
+        const pickedByUser = Boolean(event.originalEvent);
+        const targetProvider = providerId ?? (pickedByUser && source === chat_completion_sources.CUSTOM ? null : undefined);
+        const activeProvider = oai_settings.custom_provider_state?.active?.provider?.id ?? null;
+        if (targetProvider !== undefined && targetProvider !== activeProvider) {
+            // Selecting a setup never connects on its own: the user chooses a key and clicks Connect.
+            void selectCustomProvider(targetProvider).catch(error => { showCustomProviderError(error); renderCustomProviderSetup(); });
+        } else {
+            reconnectOpenAi();
+            renderCustomProviderSetup();
+        }
         forceCharacterEditorTokenize();
         updateFeatureSupportFlags();
         eventSource.emit(event_types.CHATCOMPLETION_SOURCE_CHANGED, oai_settings.chat_completion_source);
     });
 
     $('#oai_max_context_unlocked').on('input', function (_e, data) {
+        // SillyBunny: A preset can carry an unlock flag for a different source.
         if (isContextUnlockConfigurable()) {
             oai_settings.max_context_unlocked = !!$(this).prop('checked');
         }
@@ -11090,9 +10646,15 @@ export function initOpenAI() {
         saveSettingsDebounced();
     });
 
+    $('#openai_token_limit_parameter').on('input', function () {
+        oai_settings.openai_token_limit_parameter = String($(this).val());
+        saveSettingsDebounced();
+    });
+
     $('#openai_show_external_models').on('input', function () {
         oai_settings.show_external_models = !!$(this).prop('checked');
-        rebuildOpenAIModelSelect();
+        // SillyBunny: upstream does not rebuild the OpenAI model select around a Favorites optgroup.
+        openAIModelSearch.rebuildOpenAISelect();
         saveSettingsDebounced();
     });
 
@@ -11214,34 +10776,45 @@ export function initOpenAI() {
     });
 
     $('#custom_api_url_text').on('input', function () {
+        const previous = oai_settings.custom_url;
         oai_settings.custom_url = String($(this).val());
+        customConnectionEdited('custom_url', previous);
+        saveSettingsDebounced();
+    });
+
+    // SillyBunny: KoboldCpp Chat Completion URL.
+    $('#koboldcpp_chat_url_text').on('input', function () {
+        oai_settings.koboldcpp_url = String($(this).val());
         saveSettingsDebounced();
     });
 
     $('#custom_api_url_text').on('change', function () {
         oai_settings.custom_url = String($(this).val());
         if (oai_settings.chat_completion_source === chat_completion_sources.CUSTOM) {
-            refreshModelIdSearchControlsForSource(chat_completion_sources.CUSTOM);
+            // SillyBunny: reload URL-scoped Custom favorites when the endpoint URL changes.
+            openAIModelSearch.refreshSource(chat_completion_sources.CUSTOM);
         }
         saveSettingsDebounced();
     });
 
     $('#custom_model_id').on('input', function () {
         oai_settings.custom_model = String($(this).val());
+        customConnectionEdited('custom_model');
         updateKimiK3PrefillVisibility();
         updateOpenAISettingsGroupVisibility();
         saveSettingsDebounced();
     });
 
+    // SillyBunny: upstream has no manual OpenAI model ID input or Current optgroup fallback.
     $('#openai_model_id').on('input', function () {
         const value = String($(this).val());
         oai_settings.openai_model = value;
 
         if (value) {
-            ensureOpenAIModelSelectOption(value);
+            openAIModelSearch.ensureOpenAIOption(value);
             $('#model_openai_select').val(value).trigger('change');
         } else {
-            updateOpenAIModelFavoriteButton();
+            openAIModelSearch.updateOpenAIFavoriteButton();
             saveSettingsDebounced();
         }
     });
@@ -11262,15 +10835,16 @@ export function initOpenAI() {
         oai_settings.perplexity_model = String($(this).val());
         saveSettingsDebounced();
     });
+    // SillyBunny: upstream has no AI Studio model ID search input or favorite star toggle.
     $('#makersuite_model_id').on('input', function () {
         const value = String($(this).val());
         oai_settings.google_model = value;
 
         if (value) {
-            refreshModelIdSearchControlsForSource(chat_completion_sources.MAKERSUITE);
+            openAIModelSearch.refreshSource(chat_completion_sources.MAKERSUITE);
             $('#model_google_select').val(value).trigger('change');
         } else {
-            updateModelIdSearchFavoriteButtons();
+            openAIModelSearch.updateSearchFavoriteButtons();
             saveSettingsDebounced();
         }
     });
@@ -11278,9 +10852,21 @@ export function initOpenAI() {
         oai_settings.zai_model = String($(this).val());
         saveSettingsDebounced();
     });
+    // SillyBunny: sync #model_linkapi_select and trigger onModelChange on input so /model and profile switches update LinkAPI limits and UI.
     $('#linkapi_model_id').on('input', function () {
-        oai_settings.linkapi_model = String($(this).val());
-        saveSettingsDebounced();
+        const value = String($(this).val());
+        oai_settings.linkapi_model = value;
+
+        if (value.trim()) {
+            const isFocused = document.activeElement === this;
+            void onModelChange.call(this);
+            if (isFocused && $(this).val() !== value) {
+                $(this).val(value);
+            }
+        } else {
+            openAIModelSearch.updateSearchFavoriteButtons();
+            saveSettingsDebounced();
+        }
     });
     $('#vertexai_model_id').on('input', function () {
         oai_settings.vertexai_model = String($(this).val());
@@ -11295,6 +10881,7 @@ export function initOpenAI() {
 
     $('#custom_prompt_post_processing').on('change', function () {
         oai_settings.custom_prompt_post_processing = String($(this).val());
+        customConnectionEdited('custom_prompt_post_processing');
         updateFeatureSupportFlags();
         saveSettingsDebounced();
     });
@@ -11429,7 +11016,8 @@ export function initOpenAI() {
         });
     }
 
-    if (!shouldUseInlineModelSelectPicker()) {
+    // SillyBunny: `shouldUseNativeApiSelects()` also covers a window of 768px or less, where upstream tests `isMobile()` alone.
+    if (!shouldUseNativeApiSelects()) {
         $('#model_openai_select').select2({
             dropdownParent: getApiSelect2DropdownParent(),
             placeholder: t`Select a model`,
@@ -11489,6 +11077,13 @@ export function initOpenAI() {
             searchInputCssClass: 'text_pole',
             width: '100%',
             matcher: textValueMatcher,
+        });
+        // SillyBunny: KoboldCpp admin-mode model switcher.
+        $('#koboldcpp_chat_model').select2({
+            dropdownParent: getApiSelect2DropdownParent(),
+            searchInputPlaceholder: t`Search models...`,
+            searchInputCssClass: 'text_pole',
+            width: '100%',
         });
         $('#completion_prompt_manager_popup_entry_form_injection_trigger').select2({
             dropdownParent: getPromptManagerSelect2DropdownParent(),
@@ -11568,11 +11163,8 @@ export function initOpenAI() {
     });
 
     groupOpenAISettingsIntoDrawers();
-    injectServerChatCompletionConfigCard();
-    cacheOpenAIStaticModelGroups();
-    bindInlineSelectPickerControls();
-    rebuildOpenAIModelSelect();
-    initModelIdSearchControls();
+    // SillyBunny: upstream has no per-source model ID search fields, datalists, or favorite star toggles.
+    openAIModelSearch.init();
     updateAdvancedFormattingVisibility();
     updateOpenAISettingsGroupVisibility();
     scheduleOpenAIUiRefresh();
@@ -11580,7 +11172,6 @@ export function initOpenAI() {
     $('#api_button_openai').on('click', onConnectButtonClick);
     $('#main_api').on('change', updateAdvancedFormattingVisibility);
     $('#openai_reverse_proxy').on('input', onReverseProxyInput);
-    $('#model_openai_favorite_toggle').on('click', toggleOpenAIModelFavorite);
     $('#model_openai_select').on('change', onModelChange);
     $('#model_claude_select').on('change', onModelChange);
     $('#model_google_select').on('change', onModelChange);
@@ -11670,10 +11261,16 @@ export function initOpenAI() {
     $('#custom_endpoint_preset').on('change', onCustomEndpointPresetChange);
 }
 
+// SillyBunny: managed requests must not pick up a sampling policy from an inactive Manual endpoint.
+function samplingProfileId(settings) {
+    const active = settings.custom_provider_state?.active;
+    return active ? active.credential.id : selected_custom_endpoint_preset?.secretId || undefined;
+}
+
 export function getSamplingParameterTransmissionState(parameterId) {
     const source = oai_settings.chat_completion_source || '';
     const model = getChatCompletionModel(oai_settings);
-    const customProfileId = selected_custom_endpoint_preset?.secretId || undefined;
+    const customProfileId = samplingProfileId(oai_settings);
     const targetKey = createSamplingTargetKey({ source, model, customProfileId });
     if (!targetKey) {
         return 'inherit';
@@ -11685,7 +11282,7 @@ export function getSamplingParameterTransmissionState(parameterId) {
 export function setSamplingParameterTransmissionState(parameterId, state) {
     const source = oai_settings.chat_completion_source || '';
     const model = getChatCompletionModel(oai_settings);
-    const customProfileId = selected_custom_endpoint_preset?.secretId || undefined;
+    const customProfileId = samplingProfileId(oai_settings);
     const targetKey = createSamplingTargetKey({ source, model, customProfileId });
     if (!targetKey) {
         return false;
@@ -11700,18 +11297,19 @@ export function setSamplingParameterTransmissionState(parameterId, state) {
 export function getSamplingParameterViewModel(parameterId) {
     const source = oai_settings.chat_completion_source || '';
     const model = getChatCompletionModel(oai_settings);
-    const customProfileId = selected_custom_endpoint_preset?.secretId || undefined;
+    const customProfileId = samplingProfileId(oai_settings);
     const targetKey = createSamplingTargetKey({ source, model, customProfileId });
     const policy = getTargetSamplingPolicy(oai_settings.model_sampling_policies, targetKey);
-    const decision = resolveEffectiveParameterDecision(parameterId, {
+    // SillyBunny: the badge shows the exclusions that request assembly applies.
+    const decision = resolveEffectiveParameterDecision(parameterId, createSamplingRequestContext({
         backend: 'chat',
         source,
         model,
         customProfileId,
         policy,
-        legacyExclusions: new Set(),
+        legacyExclusions: getChatLegacyExclusions(source, oai_settings),
         activeValues: {},
-    });
+    }));
     return {
         ...decision,
         targetKey: targetKey || null,

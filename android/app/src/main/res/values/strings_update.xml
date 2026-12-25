@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">App update</string>
+    <string name="update_required_title">App update required</string>
+    <string name="update_available_body">A new version of SillyBunny Android app is now available.</string>
+    <string name="update_required_body">The latest SillyBunny update requires a newer Android application version. Please upgrade the APK first.</string>
+    <string name="update_confirm">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_retry">Try again</string>
+    <string name="update_checking">Checking for app updates...</string>
+    <string name="update_downloading">Downloading update...</string>
+    <string name="update_installing">Installing update...</string>
+    <string name="update_unknown_sources">Allow SillyBunny to install unknown apps in system settings, then resume here.</string>
+    <string name="update_error">Couldn\'t finish updating the app. Try again, or download the latest APK available via GitHub releases.</string>
+    <string name="update_up_to_date">You\'re already on the latest version of the SillyBunny app.</string>
+    <string name="update_updated">The SillyBunny app has been updated.</string>
+    <string name="update_notification_channel">App updates</string>
+    <string name="update_replaced_title">SillyBunny updated</string>
+    <string name="update_replaced_body">Tap to start the server.</string>
+    <string name="update_install_title">Finish your update</string>
+    <string name="update_install_body">Android needs your OK. Tap to continue.</string>
+</resources>

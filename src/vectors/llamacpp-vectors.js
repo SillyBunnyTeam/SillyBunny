@@ -3,16 +3,18 @@ import urlJoin from 'url-join';
 import { setAdditionalHeadersByType } from '../additional-headers.js';
 import { TEXTGEN_TYPES } from '../constants.js';
 import { trimV1 } from '../util.js';
+// SillyBunny: single and batch requests must use the same embedding order and model.
 import { createSingleVectorFn, extractOpenAIEmbeddings } from './common.js';
 
 /**
  * Gets the vector for the given text from LlamaCpp
  * @param {string[]} texts - The array of texts to get the vectors for
  * @param {string} apiUrl - The API URL
+ * @param {string} model - The model to use (required by a router-mode server, optional otherwise)
  * @param {import('../users.js').UserDirectoryList} directories - The directories object for the user
  * @returns {Promise<number[][]>} - The array of vectors for the texts
  */
-export async function getLlamaCppBatchVector(texts, apiUrl, directories) {
+export async function getLlamaCppBatchVector(texts, apiUrl, model, directories) {
     const url = new URL(urlJoin(trimV1(apiUrl), '/v1/embeddings'));
 
     const headers = {};
@@ -24,7 +26,7 @@ export async function getLlamaCppBatchVector(texts, apiUrl, directories) {
             'Content-Type': 'application/json',
             ...headers,
         },
-        body: JSON.stringify({ input: texts }),
+        body: JSON.stringify({ input: texts, model: model || undefined }),
     });
 
     if (!response.ok) {
@@ -41,8 +43,9 @@ export async function getLlamaCppBatchVector(texts, apiUrl, directories) {
  * Gets the vector for the given text from LlamaCpp
  * @param {string} text - The text to get the vector for
  * @param {string} apiUrl - The API URL
+ * @param {string} model - The model to use (required by a router-mode server, optional otherwise)
  * @param {import('../users.js').UserDirectoryList} directories - The directories object for the user
  * @returns {Promise<number[]>} - The vector for the text
  */
+// SillyBunny: the shared adapter forwards the router model ID and user directories to the batch request.
 export const getLlamaCppVector = createSingleVectorFn(getLlamaCppBatchVector);
-

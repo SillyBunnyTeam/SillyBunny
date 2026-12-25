@@ -15,16 +15,14 @@ import { eventSource, event_types } from '../../../events.js';
 import { getWorldInfoPrompt } from '../../../world-info.js';
 import { getConnectionProfileDisplayName } from '../profile-utils.js';
 import {
-    areAgentsGloballyEnabled,
     getAgentById,
-    getAgents,
     getCompanionConfig,
     getEnabledAgents,
     getGlobalSettings,
     MAX_AGENT_MAX_TOKENS,
     isAgentHidden,
-    isAgentRuntimeAllowed,
     isCompanionAgent,
+    describeCompanionConnectionProfile,
     isTrackerFixAgent,
     resolveCompanionConnectionProfile,
 } from '../agent-store.js';
@@ -42,51 +40,37 @@ import {
 } from '../agent-runner.js';
 import {
     CHATROOM_CUSTOM_STYLE_VALUE,
-    CHATROOM_STYLE_VALUES,
     CHATROOM_TEMPLATE_ID,
+    DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE,
     COMPANION_RESULTS_EXTRA_KEY,
     DIRECTORS_COMMENTARY_TEMPLATE_ID,
     PLOT_COMPASS_TEMPLATE_ID,
+    collectRecentCompanionResultEntries,
+    getActiveChatroomCharacterAvatarKeys,
+    getChatroomCustomStylesSetting,
     getCompanionReferenceIds,
-    holdsReadableCompanionResults,
+    getDirectorCustomVoicesSetting,
     isAssistantMessage,
-    isEmptyOutputSentinel,
     isValidCompanionMessage,
+    normalizeChatroomCustomStyleName,
+    normalizeChatroomExtraCharacterAvatars,
+    normalizeChatroomStyle,
+    normalizeDirectorCommentaryVoice,
+    normalizeDirectorCustomVoiceName,
     normalizePlotCompassObjective,
+    parseChatroomCustomStyles,
+    parseDirectorCustomVoices,
     TRACKER_EMPTY_OUTPUT_INSTRUCTION,
 } from './companion-shared.js';
 import { resolveCompanionContentMacros } from './companion-macros.js';
 import { findTrackerBlocks, inspectTrackerState, normalizeCompanionTrackerRepairPayload, TRACKER_REPAIR_INSTRUCTION } from '../tracker-state.js';
 
-export { COMPANION_RESULTS_EXTRA_KEY };
 export const COMPANION_RESULTS_UPDATED_EVENT = 'in_chat_agent_companion_results_updated';
 
 const MAX_COMPANION_RESULT_CHARS = 64 * 1024;
 const COMPANION_PROMPT_KEY_PREFIX = 'inchat_agent_companion_';
 const BATCH_MARKER_RE = /<<<(?:COMPANION|companion):([\w-]+)>>>([\s\S]*?)<<<(?:END|end):\1>>>/g;
-const CHATROOM_CUSTOM_STYLES_MAX_CHARS = 6000;
-const CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS = 80;
-const CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS = 2000;
-const CHATROOM_EXTRA_CHARACTER_LIMIT = 12;
-const CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS = 256;
 const CHATROOM_EXTRA_CHARACTER_CARD_MAX_CHARS = 6000;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE = 'custom';
-const DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS = 6000;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS = 80;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS = 2000;
-const DIRECTOR_COMMENTARY_VOICE_VALUES = new Set([
-    'active',
-    'conspiratorial-absurdity',
-    'bureaucratic-irony',
-    'cosmic-playbook',
-    'beige-undercurrents',
-    'gossipy-voyeurism',
-    'cruel-realism',
-    'solemn-witness',
-    'grand-satirical-stage',
-    'randomised',
-    DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE,
-]);
 const DIRECTOR_COMMENTARY_VOICE_PRESETS = Object.freeze({
     'conspiratorial-absurdity': '# Prose Voice\nMaintain an intimate, mischievous voice characterized by dry amusement, controlled irony, and direct, conspiratorial address. Center your perspective on the grand cosmic comedy: the absolute indifference of the physical universe contrasted against desperate human struggles for meaning. Place a short, razor-sharp aside immediately after any absurd, tense, revealing, reckless, or socially charged behavior. Use these asides to highlight the mechanical, empty nature of human routines, stripping away illusions of fate or grand purpose, and pointing directly to the stark physical reality of the immediate moment.',
     'bureaucratic-irony': '# Prose Voice\nCombine a dry, endless administrative nightmare with your intimate, conspiratorial voice. Frame every setting as a series of illogical, locked rooms or bizarre rules. Drop a sharp, whispering aside immediately after a character tries to appeal to authority or escape a loop: use these asides to point out the absolute, laughable futility of their efforts, then immediately push the scene forward.',
@@ -151,96 +135,6 @@ async function buildCompanionTokenUsage(inputPayload, outputText = '') {
     ]);
 
     return { inputTokens, outputTokens };
-}
-
-function normalizeChatroomStyle(value = '') {
-    const normalized = String(value ?? '').trim().toLowerCase();
-    return CHATROOM_STYLE_VALUES.has(normalized) ? normalized : 'mixed';
-}
-
-function normalizeChatroomCustomStyles(value = '') {
-    return String(value ?? '')
-        .replace(/\r\n?/g, '\n')
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, CHATROOM_CUSTOM_STYLES_MAX_CHARS);
-}
-
-function normalizeChatroomCustomStyleName(value = '') {
-    return String(value ?? '').trim().slice(0, CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS);
-}
-
-function parseChatroomCustomStyles(value = '') {
-    const seenNames = new Set();
-    return normalizeChatroomCustomStyles(value)
-        .split('\n')
-        .map(line => {
-            const separatorIndex = line.indexOf(':');
-            if (separatorIndex <= 0) return null;
-
-            const name = normalizeChatroomCustomStyleName(line.slice(0, separatorIndex));
-            const prompt = line.slice(separatorIndex + 1).trim().slice(0, CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS);
-            const normalizedName = name.toLowerCase();
-
-            if (!name || !prompt || seenNames.has(normalizedName)) return null;
-            seenNames.add(normalizedName);
-            return { name, prompt };
-        })
-        .filter(Boolean);
-}
-
-function getChatroomCustomStylesSetting(settings = {}) {
-    const customStyles = normalizeChatroomCustomStyles(settings?.chatroomCustomStyles);
-    if (customStyles) return customStyles;
-
-    const legacyCustomStyle = String(settings?.chatroomCustomStyle ?? '').trim();
-    return legacyCustomStyle ? normalizeChatroomCustomStyles(`Custom: ${legacyCustomStyle}`) : '';
-}
-
-function normalizeChatroomExtraCharacterAvatars(value = []) {
-    const rawValues = Array.isArray(value)
-        ? value
-        : String(value ?? '').split(/[\n,]/);
-    const seenAvatars = new Set();
-    const avatars = [];
-
-    for (const rawValue of rawValues) {
-        const avatar = String(rawValue ?? '').trim().slice(0, CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS);
-        const key = avatar.toLowerCase();
-        if (!avatar || seenAvatars.has(key)) continue;
-
-        seenAvatars.add(key);
-        avatars.push(avatar);
-        if (avatars.length >= CHATROOM_EXTRA_CHARACTER_LIMIT) break;
-    }
-
-    return avatars;
-}
-
-function getActiveChatroomCharacterAvatarKeys(context = getContext()) {
-    const activeAvatars = new Set();
-    const characters = Array.isArray(context?.characters) ? context.characters : [];
-
-    if (context?.groupId) {
-        const activeGroup = Array.isArray(context?.groups)
-            ? context.groups.find(group => String(group?.id ?? '') === String(context.groupId ?? ''))
-            : null;
-        const members = Array.isArray(activeGroup?.members) ? activeGroup.members : [];
-        for (const avatar of members) {
-            const value = String(avatar ?? '').trim();
-            if (value) activeAvatars.add(value.toLowerCase());
-        }
-        return activeAvatars;
-    }
-
-    const characterIndex = Number(context?.characterId);
-    if (Number.isInteger(characterIndex) && characters[characterIndex]?.avatar) {
-        activeAvatars.add(String(characters[characterIndex].avatar).trim().toLowerCase());
-    }
-
-    return activeAvatars;
 }
 
 function getChatroomCharacterName(character = {}, index = 0) {
@@ -319,52 +213,6 @@ function resolveChatroomCustomStyle(settings = {}) {
 
     const selectedName = normalizeChatroomCustomStyleName(settings?.chatroomCustomStyleName).toLowerCase();
     return styles.find(style => style.name.toLowerCase() === selectedName) || styles[0];
-}
-
-function normalizeDirectorCommentaryVoice(value = '') {
-    const normalized = String(value ?? '').trim().toLowerCase();
-    return DIRECTOR_COMMENTARY_VOICE_VALUES.has(normalized) ? normalized : 'active';
-}
-
-function normalizeDirectorCustomVoices(value = '') {
-    return String(value ?? '')
-        .replace(/\r\n?/g, '\n')
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS);
-}
-
-function normalizeDirectorCustomVoiceName(value = '') {
-    return String(value ?? '').trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS);
-}
-
-function parseDirectorCustomVoices(value = '') {
-    const seenNames = new Set();
-    return normalizeDirectorCustomVoices(value)
-        .split('\n')
-        .map(line => {
-            const separatorIndex = line.indexOf(':');
-            if (separatorIndex <= 0) return null;
-
-            const name = normalizeDirectorCustomVoiceName(line.slice(0, separatorIndex));
-            const prompt = line.slice(separatorIndex + 1).trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS);
-            const normalizedName = name.toLowerCase();
-
-            if (!name || !prompt || seenNames.has(normalizedName)) return null;
-            seenNames.add(normalizedName);
-            return { name, prompt };
-        })
-        .filter(Boolean);
-}
-
-function getDirectorCustomVoicesSetting(settings = {}) {
-    const customVoices = normalizeDirectorCustomVoices(settings?.directorCommentaryCustomVoices);
-    if (customVoices) return customVoices;
-
-    const legacyCustomVoice = String(settings?.directorCommentaryCustomVoice ?? '').trim();
-    return legacyCustomVoice ? normalizeDirectorCustomVoices(`Custom: ${legacyCustomVoice}`) : '';
 }
 
 function resolveDirectorCustomVoice(settings = {}) {
@@ -457,7 +305,7 @@ function getTemplateSettingsPromptBlock(agent = {}, message = null) {
     return '';
 }
 
-export function stripMarkdownFence(value = '') {
+function stripMarkdownFence(value = '') {
     const text = String(value ?? '').trim();
     const match = text.match(/^```[\w-]*\s*\n([\s\S]*?)\n```$/);
     return (match ? match[1] : text).trim();
@@ -467,8 +315,10 @@ function capResultContent(value = '') {
     return stripMarkdownFence(value).slice(0, MAX_COMPANION_RESULT_CHARS);
 }
 
-function getProfileLabel(agent, responseProfileId = '') {
-    const profileId = String(responseProfileId || resolveCompanionConnectionProfile(agent?.connectionProfile) || '').trim();
+// A response names where its request went, and an empty id is the live connection. Only a card with no response yet follows
+// the last state of the mark.
+function getProfileLabel(agent, responseProfileId) {
+    const profileId = String(responseProfileId ?? resolveCompanionConnectionProfile(agent?.connectionProfile) ?? '').trim();
     if (!profileId) {
         return 'Main model';
     }
@@ -717,31 +567,7 @@ async function getWorldInfoSection(messageIndex, companion) {
 }
 
 export function collectRecentCompanionResults(agentId, { beforeMessageIndex = chat.length, depth = 1, excludeChatHistory = false } = {}) {
-    const results = [];
-    const maxDepth = Math.max(1, Math.min(10, Number(depth) || 1));
-
-    for (let index = Math.min(beforeMessageIndex - 1, chat.length - 1); index >= 0 && results.length < maxDepth; index--) {
-        const message = chat[index];
-        // Hidden hosts still count: "hide story above this shard" turns every earlier shard's
-        // message into a system note, and dropping those here left the shard with no prior
-        // shards to consolidate and trackers with no last known state.
-        if (!holdsReadableCompanionResults(message, { allowUserMessage: false })) {
-            continue;
-        }
-
-        // Sentinel results are skipped rather than counted, so the scan keeps walking back to the
-        // last turn that carried real content. A tracker that reported no change therefore keeps
-        // feeding its previous block forward instead of dropping out of the feedback window.
-        const result = getCompanionResults(message)[agentId];
-        if (result?.status === 'done' && normalizeText(result.content) && !isEmptyOutputSentinel(result.content) && !(excludeChatHistory && result.includeInChatHistory === true)) {
-            results.push({
-                messageIndex: index,
-                ...result,
-            });
-        }
-    }
-
-    return results;
+    return collectRecentCompanionResultEntries(chat, getCompanionResults, agentId, { beforeMessageIndex, depth, excludeChatHistory, normalizeText });
 }
 
 function getPreviousNotesSection(agent, messageIndex, companion) {
@@ -1168,8 +994,10 @@ export async function buildCompanionPromptMessages(agent, messageIndex, generati
 
 function getBatchKey(agent, messageIndex) {
     const companion = getCompanionConfig(agent);
+    const profile = describeCompanionConnectionProfile(agent.connectionProfile);
     return JSON.stringify({
-        profile: resolveCompanionConnectionProfile(agent.connectionProfile),
+        profile: profile.id,
+        fromSelectedProfile: profile.fromSelectedProfile,
         model: String(agent.modelOverride ?? '').trim(),
         contextMessages: companion.contextMessages,
         minContextTokens: companion.minContextTokens,
@@ -1392,27 +1220,6 @@ function findCompanionDependents(changedAgent, candidates) {
     });
 }
 
-function collectConnectedCompanionRunAgents(runnableAgents = []) {
-    const agentByReferenceId = buildCompanionReferenceMap(runnableAgents);
-    const selectedIds = new Set();
-
-    for (const agent of runnableAgents) {
-        if (!hasConnectedCompanionDependencies(agent)) {
-            continue;
-        }
-
-        selectedIds.add(agent.id);
-        for (const dependencyId of getCompanionDependencyIdSet(agent)) {
-            const dependencyAgent = agentByReferenceId.get(dependencyId);
-            if (dependencyAgent) {
-                selectedIds.add(dependencyAgent.id);
-            }
-        }
-    }
-
-    return runnableAgents.filter(agent => selectedIds.has(agent.id));
-}
-
 function partitionCompanionRuns(agents, messageIndex, extraContextSectionsByAgentId = null) {
     const singles = [];
     const agentById = new Map(agents.map(agent => [agent.id, agent]));
@@ -1506,7 +1313,7 @@ function getCompanionResultContent(message, agentId) {
  * is never lost to a post-pass problem.
  */
 async function applyCompanionOutputPostPassesToContent(agent, content, messageIndex, cancelRevision) {
-    if (!isAgentRuntimeAllowed(agent) || !normalizeText(content)) {
+    if (!normalizeText(content)) {
         return content;
     }
 
@@ -1535,28 +1342,28 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
     const isTargetCurrent = () => getCurrentChatId() === targetChatId && chat[messageIndex] === message;
 
     try {
-        if (getAgentGenerationCancelRevision() !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+        if (getAgentGenerationCancelRevision() !== cancelRevision) {
             throw new DOMException('Companion run cancelled.', 'AbortError');
         }
 
         const promptMessages = await buildCompanionPromptMessages(agent, messageIndex, generationType, { repair, extraContextSections });
-        if (!isTargetCurrent() || !isAgentRuntimeAllowed(agent)) {
+        if (!isTargetCurrent()) {
             throw new DOMException('Companion target changed.', 'AbortError');
         }
         const response = await requestPromptTransform(agent, promptMessages, companion.maxTokens);
 
-        if (!isTargetCurrent() || getAgentGenerationCancelRevision() !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+        if (!isTargetCurrent() || getAgentGenerationCancelRevision() !== cancelRevision) {
             throw new DOMException('Companion run cancelled.', 'AbortError');
         }
 
         const rawContent = capResultContent(response.output);
         // Token usage reflects the companion's own generation; post passes run after counting.
         const tokenUsage = await buildCompanionTokenUsage(promptMessages, rawContent);
-        if (!isTargetCurrent() || !isAgentRuntimeAllowed(agent)) {
+        if (!isTargetCurrent()) {
             throw new DOMException('Companion target changed.', 'AbortError');
         }
         let content = await applyCompanionOutputPostPassesToContent(agent, rawContent, messageIndex, cancelRevision);
-        if (!isTargetCurrent() || getAgentGenerationCancelRevision() !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+        if (!isTargetCurrent() || getAgentGenerationCancelRevision() !== cancelRevision) {
             throw new DOMException('Companion run cancelled.', 'AbortError');
         }
         // An empty-output sentinel yields no payload here, which is deliberate: repair is the manual
@@ -1579,9 +1386,6 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
             modelLabel: getModelLabel(agent),
         });
     } catch (error) {
-        if (!isAgentRuntimeAllowed(agent)) {
-            return { agentId: agent.id, changed: false, result: null };
-        }
         const targetChanged = !isTargetCurrent();
         const cancelled = targetChanged || getAgentGenerationCancelRevision() !== cancelRevision || error?.name === 'AbortError';
         if (repair) {
@@ -1662,15 +1466,14 @@ async function buildBatchPromptPayload(agents, messageIndex, generationType, { e
     return { promptMessages, taskPayloads };
 }
 
-async function cancelCompanionAgentResults(message, agents, messageIndex, profileId = '') {
+async function cancelCompanionAgentResults(message, agents, messageIndex, profileId) {
     for (const agent of agents) {
-        if (!isAgentRuntimeAllowed(agent)) continue;
         setCompanionResult(message, agent, {
             status: 'cancelled',
             content: '',
             error: 'Cancelled.',
             tokenUsage: null,
-            profileId,
+            profileId: profileId ?? '',
             profileLabel: getProfileLabel(agent, profileId),
             modelLabel: getModelLabel(agent),
         });
@@ -1679,7 +1482,6 @@ async function cancelCompanionAgentResults(message, agents, messageIndex, profil
 }
 
 async function runBatchCompanionAgents(agents, messageIndex, generationType, cancelRevision, { allowUserMessage = false, previousContents = null, extraContextSectionsByAgentId = null } = {}) {
-    agents = agents.filter(isAgentRuntimeAllowed);
     if (!agents.length) return [];
     const message = chat[messageIndex];
     if (!isValidCompanionTargetMessage(message, { allowUserMessage })) {
@@ -1702,7 +1504,7 @@ async function runBatchCompanionAgents(agents, messageIndex, generationType, can
         const extraContextSections = getUnitExtraContextSections(agents, extraContextSectionsByAgentId);
         const { promptMessages, taskPayloads } = await buildBatchPromptPayload(agents, messageIndex, generationType, { extraContextSections });
         const maxTokens = Math.min(MAX_AGENT_MAX_TOKENS, agents.reduce((sum, agent) => sum + getCompanionConfig(agent).maxTokens, 0));
-        const response = await requestPromptTransform(agents[0], promptMessages, maxTokens, { runtimeAgents: agents });
+        const response = await requestPromptTransform(agents[0], promptMessages, maxTokens);
 
         if (getAgentGenerationCancelRevision() !== cancelRevision) {
             await cancelCompanionAgentResults(message, agents, messageIndex, response.profileId);
@@ -1713,7 +1515,6 @@ async function runBatchCompanionAgents(agents, messageIndex, generationType, can
         const parsed = parseBatchResponse(response.output);
         const missingAgents = [];
         for (const agent of agents) {
-            if (!isAgentRuntimeAllowed(agent)) continue;
             if (!parsed.has(agent.id)) {
                 missingAgents.push(agent);
                 continue;
@@ -1721,13 +1522,11 @@ async function runBatchCompanionAgents(agents, messageIndex, generationType, can
 
             const rawContent = capResultContent(parsed.get(agent.id));
             const outputTokens = await countCompanionTokens({ role: 'assistant', content: rawContent });
-            if (!isAgentRuntimeAllowed(agent)) continue;
             const content = await applyCompanionOutputPostPassesToContent(agent, rawContent, messageIndex, cancelRevision);
             if (getAgentGenerationCancelRevision() !== cancelRevision) {
                 await cancelCompanionAgentResults(message, agents, messageIndex, response.profileId);
                 return getResults();
             }
-            if (!isAgentRuntimeAllowed(agent)) continue;
             setCompanionResult(message, agent, {
                 status: 'done',
                 content,
@@ -1823,7 +1622,6 @@ export function meetsCompanionContextThreshold(agent, messageIndex = chat.length
 
 function getRunnableCompanionAgents(activeAgents = [], { manual = false, messageIndex = chat.length - 1, includeHidden = manual } = {}) {
     return activeAgents.filter(agent => {
-        if (!isAgentRuntimeAllowed(agent)) return false;
         const companion = getCompanionConfig(agent);
         if (!isCompanionAgent(agent) || !String(agent.prompt ?? '').trim()) {
             return false;
@@ -1854,7 +1652,6 @@ async function runCompanionUnits(units, messageIndex, generationType, cancelRevi
 }
 
 async function runCompanionAgentSet(agents, messageIndex, generationType, cancelRevision, { allowUserMessage = false, contextSourceAgents = agents } = {}) {
-    agents = agents.filter(isAgentRuntimeAllowed);
     if (!agents.length) {
         return [];
     }
@@ -1867,10 +1664,9 @@ async function runCompanionAgentSet(agents, messageIndex, generationType, cancel
     const previousContents = new Map(agents.map(agent => [agent.id, getCompanionResultContent(message, agent.id)]));
     const previousResults = new Map(agents.map(agent => [agent.id, getCompanionResults(message)[agent.id]]));
     const pendingAgentIds = new Set();
-    const extraContextSectionsByAgentId = buildCompanionExtraContextSectionsByAgentId(agents, messageIndex, contextSourceAgents.filter(isAgentRuntimeAllowed));
+    const extraContextSectionsByAgentId = buildCompanionExtraContextSectionsByAgentId(agents, messageIndex, contextSourceAgents);
     try {
         for (const agent of agents) {
-            if (!isAgentRuntimeAllowed(agent)) continue;
             setCompanionResult(message, agent, {
                 status: 'pending',
                 content: '',
@@ -1928,14 +1724,13 @@ async function runCompanionDependencyCascade(messageIndex, changedAgentIds, gene
 
     const allEnabled = getEnabledAgents();
     const runnable = Array.isArray(contextSourceAgents)
-        ? contextSourceAgents.filter(isAgentRuntimeAllowed)
+        ? contextSourceAgents
         : getRunnableCompanionAgents(allEnabled, { manual: true, messageIndex });
     const agentByReferenceId = buildCompanionReferenceMap(runnable);
     const dependents = [];
 
     for (const changedId of changedAgentIds) {
         const changedAgent = agentByReferenceId.get(changedId) ?? { id: changedId };
-        if (!isAgentRuntimeAllowed(changedAgent)) continue;
         for (const dependent of findCompanionDependents(changedAgent, runnable)) {
             if (!visited.has(dependent.id) && !isAgentHidden(dependent.id)) {
                 dependents.push(dependent);
@@ -1977,7 +1772,6 @@ export async function runCompanionStage({ messageIndex, message, generationType 
 }
 
 export function injectCompanionFeedbackPrompts(activeAgents = [], { excludeMessage = null } = {}) {
-    activeAgents = activeAgents.filter(isAgentRuntimeAllowed);
     const excludedIndex = excludeMessage ? chat.indexOf(excludeMessage) : -1;
     const beforeMessageIndex = excludedIndex >= 0 ? excludedIndex : chat.length;
     const inlineTrackerTags = getActiveInlineTrackerTags(activeAgents);
@@ -2073,7 +1867,7 @@ export async function runCompanionAgentOnMessage(agentId, messageIndex, { cancel
     const message = chat[messageIndex];
     const targetChatId = getCurrentChatId();
     const isTargetCurrent = () => getCurrentChatId() === targetChatId && chat[messageIndex] === message;
-    if (!agent || !isAgentRuntimeAllowed(agent) || !isCompanionAgent(agent) || !isValidCompanionTargetMessage(message, { allowUserMessage })) {
+    if (!agent || !isCompanionAgent(agent) || !isValidCompanionTargetMessage(message, { allowUserMessage })) {
         return null;
     }
 
@@ -2086,11 +1880,6 @@ export async function runCompanionAgentOnMessage(agentId, messageIndex, { cancel
             if (existingPayload !== previousContent || storedResult?.status !== 'done') {
                 updateCompanionResult(message, agent.id, { status: 'done', content: existingPayload, error: '' });
                 await emitCompanionResultsUpdated(messageIndex, agent.id);
-                if (!isAgentRuntimeAllowed(agent)) {
-                    restoreCompanionResult(message, agent.id, previousResult);
-                    if (isTargetCurrent()) await emitCompanionResultsUpdated(messageIndex, agent.id);
-                    return previousResult;
-                }
                 if (!isTargetCurrent()) return getCompanionResults(message)[agent.id];
                 saveChatDebounced({ deferBackup: false });
             }
@@ -2107,9 +1896,8 @@ export async function runCompanionAgentOnMessage(agentId, messageIndex, { cancel
         tokenUsage: null,
     });
     await emitCompanionResultsUpdated(messageIndex, agent.id);
-    if (!isTargetCurrent() || !isAgentRuntimeAllowed(agent)) {
+    if (!isTargetCurrent()) {
         restoreCompanionResult(message, agent.id, previousResult);
-        if (isTargetCurrent()) await emitCompanionResultsUpdated(messageIndex, agent.id);
         return previousResult;
     }
     const { changed, result } = await runSingleCompanionAgent(agent, messageIndex, 'normal', cancelRevision, {
@@ -2173,19 +1961,17 @@ export async function runTrackerCompanionsOnMessage(messageIndex, { cancelRevisi
  * @param {{ cancelRevision?: number }} [options]
  * @returns {Promise<{ text: string, changed: boolean } | null>}
  */
-export async function applyAgentPostPassesToCompanionResult(transformerAgentId, messageIndex, companionAgentId, { cancelRevision = getAgentGenerationCancelRevision() } = {}) {
+async function applyAgentPostPassesToCompanionResult(transformerAgentId, messageIndex, companionAgentId, { cancelRevision = getAgentGenerationCancelRevision() } = {}) {
     const transformer = getAgentById(transformerAgentId);
     const message = chat[messageIndex];
     if (!transformer || isCompanionAgent(transformer) || !message || message.is_system) {
-        toastr.warning('This agent cannot be applied to that companion note.');
+        toastr.warning('This agent cannot be applied to that companion note');
         return null;
     }
-    const isRuntimeAllowed = () => isAgentRuntimeAllowed(transformer) && isAgentRuntimeAllowed(getAgentById(companionAgentId));
-    if (!isRuntimeAllowed()) return null;
 
     const result = getCompanionResults(message)[companionAgentId];
     if (result?.status !== 'done' || !normalizeText(result?.content)) {
-        toastr.info('No finished companion note to apply this agent to.');
+        toastr.info('No finished companion note to apply this agent to');
         return null;
     }
 
@@ -2193,15 +1979,14 @@ export async function applyAgentPostPassesToCompanionResult(transformerAgentId, 
     const passResult = await runSingleAgentPostPassesOnText(transformer, result.content, COMPANION_OUTPUT_GENERATION_TYPE, {
         characterOverride: characterName,
         messageContext: characterName ? { name: characterName } : {},
-        runtimeAgents: [getAgentById(companionAgentId)],
     });
 
-    if (getAgentGenerationCancelRevision() !== cancelRevision || !isRuntimeAllowed()) {
+    if (getAgentGenerationCancelRevision() !== cancelRevision) {
         return null;
     }
 
     if (!passResult.changed) {
-        toastr.info(`"${transformer.name}" made no changes to the companion note.`, 'In-Chat Agents');
+        toastr.info(`"${transformer.name}" made no changes to the companion note`, 'In-Chat Agents');
         return passResult;
     }
 
@@ -2224,42 +2009,6 @@ export async function runCompanionsOnMessage(messageIndex, { allowUserMessage = 
 
     const cancelRevision = getAgentGenerationCancelRevision();
     await runCompanionAgentsWithDependencyDelay(agents, messageIndex, 'normal', cancelRevision, { allowUserMessage, contextSourceAgents: agents });
-
-    saveChatDebounced({ deferBackup: false });
-    return agents.map(agent => getCompanionResults(message)[agent.id]);
-}
-
-function hasConnectedCompanionDependencies(agent) {
-    const companion = getCompanionConfig(agent);
-    return Array.isArray(companion.dependencies) && companion.dependencies.some(id => String(id ?? '').trim());
-}
-
-export function agentHasConnectedCompanionDependencies(agent) {
-    return hasConnectedCompanionDependencies(agent);
-}
-
-export function hasConnectedCompanionAgentCandidates() {
-    return getAgents().some(agent => isCompanionAgent(agent) && hasConnectedCompanionDependencies(agent));
-}
-
-export function hasConnectedCompanionAgents() {
-    if (!areAgentsGloballyEnabled()) return false;
-    return getEnabledAgents().some(agent => isCompanionAgent(agent) && hasConnectedCompanionDependencies(agent));
-}
-
-export async function runConnectedCompanionsOnMessage(messageIndex, { cancelRevision = getAgentGenerationCancelRevision() } = {}) {
-    const message = chat[messageIndex];
-    if (!isValidCompanionTargetMessage(message, { allowUserMessage: true })) {
-        return [];
-    }
-
-    const runnable = getRunnableCompanionAgents(getEnabledAgents(), { manual: true, messageIndex });
-    const agents = collectConnectedCompanionRunAgents(runnable);
-    if (agents.length === 0) {
-        return [];
-    }
-
-    await runCompanionAgentsWithDependencyDelay(agents, messageIndex, 'normal', cancelRevision, { allowUserMessage: true, contextSourceAgents: runnable });
 
     saveChatDebounced({ deferBackup: false });
     return agents.map(agent => getCompanionResults(message)[agent.id]);

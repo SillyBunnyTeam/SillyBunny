@@ -1,8 +1,14 @@
 import dialogPolyfill from '../lib/dialog-polyfill.esm.js';
+import { event_types, eventSource } from './events.js';
 import { shouldSendOnEnter } from './RossAscends-mods.js';
 import { t } from './i18n.js';
 import { power_user, toastPositionClasses } from './power-user.js';
 import { clamp, removeFromArray, runAfterAnimation, uuidv4 } from './utils.js';
+// SillyBunny: frames popups in the shared Alert/Dialog/Window tiers (docs/UPSTREAM-TOUCH-LEDGER.md).
+import { framePopup } from './sillybunny-editor/popup-frame.js';
+// SillyBunny: avoid auto-focusing text entries on touch devices so dialogs do not open the virtual keyboard.
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusOnlyTextEntry, shouldSkipAutoFocus, showModalWithoutTextAutoFocus } from './sillybunny-editor/touch-focus.js';
+import { getNotificationPosition, placeToastContainers } from './sillybunny-toast-motion.js'; // SillyBunny: toasts have a container of their own
 
 /** @readonly */
 /** @enum {Number} */
@@ -60,6 +66,10 @@ export const POPUP_RESULT = {
  * @property {(popup: Popup) => Promise<void?>|void?} [onOpen=null] - Handler called after the popup opens
  * @property {number?} [cropAspect=null] - Aspect ratio for the crop popup
  * @property {string?} [cropImage=null] - Image URL to display in the crop popup
+ * @property {('alert'|'dialog'|'window')?} [tier=null] - SillyBunny: explicit dialog presentation tier.
+ * @property {string?} [title=null] - SillyBunny: header title; null promotes the content's leading heading
+ * @property {'content'|'fill'} [size='fill'] - SillyBunny: whether a Window fills its frame.
+ * @property {(popup: Popup) => void} [onOpening=null] - SillyBunny: handler called in `show()` once the frame is built and before the first paint, so the popup never shows its upstream layout. A throw is logged and the popup still opens. `onOpen` still runs later, after the opening animation, and is the place for code that reads bounding rects.
  */
 
 /**
@@ -146,6 +156,9 @@ const showPopupHelper = {
     },
 };
 
+// SillyBunny: the longest `show()` waits for a closing popup that holds the same ids. The exit animation takes 200ms and `runAfterAnimation` falls back at 500ms.
+const POPUP_CLOSING_TWIN_WAIT_MS = 1000;
+
 export class Popup {
     /** @readonly @type {POPUP_TYPE} */ type;
 
@@ -169,6 +182,7 @@ export class Popup {
     /** @type {(popup: Popup) => Promise<boolean?>|boolean?} */ onClosing;
     /** @type {(popup: Popup) => Promise<void?>|void?} */ onClose;
     /** @type {(popup: Popup) => Promise<void?>|void?} */ onOpen;
+    /** SillyBunny: `show()` calls this before the first paint. @type {(popup: Popup) => void} */ onOpening;
 
     /** @type {POPUP_RESULT|number} */ result;
     /** @type {any} */ value;
@@ -216,6 +230,12 @@ export class Popup {
         onOpen = null,
         cropAspect = null,
         cropImage = null,
+        // SillyBunny: tier and title for the shared dialog frame.
+        tier = null,
+        title = null,
+        size = 'fill',
+        // SillyBunny: `onOpen` runs after the opening animation, so a layout change there shows as a jump.
+        onOpening = null,
     } = {}) {
         Popup.util.popups.push(this);
 
@@ -230,6 +250,8 @@ export class Popup {
         this.onClosing = onClosing;
         this.onClose = onClose;
         this.onOpen = onOpen;
+        // SillyBunny: `show()` calls this before the first paint.
+        this.onOpening = onOpening;
 
         /**@type {HTMLTemplateElement}*/
         const template = document.querySelector('#popup_template');
@@ -272,7 +294,8 @@ export class Popup {
         this.okButton.textContent = typeof okButton === 'string' ? okButton : 'OK';
         this.okButton.dataset.i18n = this.okButton.textContent;
         this.cancelButton.textContent = typeof cancelButton === 'string' ? cancelButton : template.getAttribute('popup-button-cancel');
-        this.cancelButton.dataset.i18n = this.cancelButton.textContent;
+        // SillyBunny: a default caption is translated by the template key it was read from, not by its already translated text.
+        this.cancelButton.dataset.i18n = typeof cancelButton === 'string' ? this.cancelButton.textContent : 'popup-button-cancel';
 
         /** @param {HTMLElement} control @param {string} text Sets the title attribute and translation, if text is provided  */
         function setTitleFromTooltip(control, text) {
@@ -337,7 +360,8 @@ export class Popup {
                 inputElement.id = input.id;
                 inputElement.checked = Boolean(input.defaultState ?? false);
                 inputElement.disabled = Boolean(input.disabled ?? false);
-                if (input.autoFocus) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
+                // SillyBunny: skip autofocus on text entries on touch devices.
+                if (input.autoFocus && !shouldSkipAutoFocus(inputElement)) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
                 label.appendChild(inputElement);
                 const labelText = document.createElement('span');
                 labelText.innerText = input.label;
@@ -364,7 +388,8 @@ export class Popup {
                 inputElement.value = String(input.defaultState ?? '');
                 inputElement.placeholder = input.tooltip ?? '';
                 inputElement.disabled = Boolean(input.disabled ?? false);
-                if (input.autoFocus) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
+                // SillyBunny: skip autofocus on text entries on touch devices.
+                if (input.autoFocus && !shouldSkipAutoFocus(inputElement)) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
                 setTitleFromTooltip(inputElement, input.tooltip);
 
                 const labelText = document.createElement('span');
@@ -387,7 +412,8 @@ export class Popup {
                 inputElement.rows = input.rows ?? 1;
                 inputElement.placeholder = input.tooltip ?? '';
                 inputElement.disabled = Boolean(input.disabled ?? false);
-                if (input.autoFocus) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
+                // SillyBunny: skip autofocus on text entries on touch devices.
+                if (input.autoFocus && !shouldSkipAutoFocus(inputElement)) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
                 setTitleFromTooltip(inputElement, input.tooltip);
 
                 const labelText = document.createElement('span');
@@ -413,7 +439,8 @@ export class Popup {
                 inputElement.max = String(input.max ?? '');
                 inputElement.step = String(input.step ?? '');
                 inputElement.disabled = Boolean(input.disabled ?? false);
-                if (input.autoFocus) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
+                // SillyBunny: skip autofocus on text entries on touch devices.
+                if (input.autoFocus && !shouldSkipAutoFocus(inputElement)) { inputElement.setAttribute('autofocus', ''); inputElement.tabIndex = 0; }
                 setTitleFromTooltip(inputElement, input.tooltip);
 
                 inputElement.addEventListener('change', () => {
@@ -467,8 +494,15 @@ export class Popup {
                 if (okButton === false) this.okButton.style.display = 'none';
                 if (cancelButton === false) this.cancelButton.style.display = 'none';
                 // Override default captions for confirm on OK->Yes, CANCEL->No
-                if (!okButton) this.okButton.textContent = template.getAttribute('popup-button-yes');
-                if (!cancelButton) this.cancelButton.textContent = template.getAttribute('popup-button-no');
+                // SillyBunny: each default caption keeps the template key it came from, so a later locale pass translates it as Yes and No, not as OK and Cancel.
+                if (!okButton) {
+                    this.okButton.textContent = template.getAttribute('popup-button-yes');
+                    this.okButton.dataset.i18n = 'popup-button-yes';
+                }
+                if (!cancelButton) {
+                    this.cancelButton.textContent = template.getAttribute('popup-button-no');
+                    this.cancelButton.dataset.i18n = 'popup-button-no';
+                }
                 break;
             }
             case POPUP_TYPE.INPUT: {
@@ -477,7 +511,11 @@ export class Popup {
                 if (okButton === false) this.okButton.style.display = 'none';
                 if (cancelButton === false) this.cancelButton.style.display = 'none';
                 // Override default captions for input on OK->Save
-                if (!okButton) this.okButton.textContent = template.getAttribute('popup-button-save');
+                // SillyBunny: the default caption keeps its template key, as in the confirm branch.
+                if (!okButton) {
+                    this.okButton.textContent = template.getAttribute('popup-button-save');
+                    this.okButton.dataset.i18n = 'popup-button-save';
+                }
                 break;
             }
             case POPUP_TYPE.DISPLAY: {
@@ -503,7 +541,11 @@ export class Popup {
                 if (okButton === false) this.okButton.style.display = 'none';
                 if (cancelButton === false) this.cancelButton.style.display = 'none';
                 // Override default captions for crop on OK->Crop
-                if (!okButton) this.okButton.textContent = template.getAttribute('popup-button-crop');
+                // SillyBunny: the default caption keeps its template key, as in the confirm branch.
+                if (!okButton) {
+                    this.okButton.textContent = template.getAttribute('popup-button-crop');
+                    this.okButton.dataset.i18n = 'popup-button-crop';
+                }
                 break;
             }
             default: {
@@ -620,7 +662,9 @@ export class Popup {
             if (this.#isClosingPrevented) {
                 evt.preventDefault();
                 evt.stopPropagation();
-                this.dlg.showModal();
+                // SillyBunny: dismiss any open touch keyboard and stop native showModal() from focusing text entries on touch devices.
+                if (avoidsAutoTextFocus()) blurActiveTextEntry();
+                showModalWithoutTextAutoFocus(this.dlg, { fallback: this.cancelButton ?? this.okButton ?? this.dlg });
             }
         };
         this.dlg.addEventListener('close', closeListener.bind(this));
@@ -668,6 +712,16 @@ export class Popup {
             }
         };
         this.dlg.addEventListener('keydown', keyListener.bind(this));
+
+        // SillyBunny: the frame lays itself out in show(), once the popup is in the DOM.
+        this.sbFrame = framePopup(this, {
+            tier,
+            title,
+            // SillyBunny: pass Window sizing to the shared frame without changing Popup behavior.
+            size,
+            allowEscapeClose,
+            cancelButtonProvided: Object.prototype.hasOwnProperty.call(arguments[3] ?? {}, 'cancelButton'),
+        });
     }
 
     /**
@@ -677,12 +731,28 @@ export class Popup {
      * @returns {Promise<string|number|boolean?>} A promise that resolves with the value of the popup when it is completed.
      */
     async show() {
+        // SillyBunny: a closing popup stays in the document until its exit animation ends. Content with the same ids would then exist twice, so wait for it.
+        // The wait is bounded: a closing popup whose `onClose` handler awaits this popup would otherwise never finish.
+        const closingTwins = this.#closingPopupsSharingIds();
+        if (closingTwins.length > 0) {
+            await Promise.race([
+                Promise.all(closingTwins.map(popup => popup.#promise)),
+                new Promise(resolve => setTimeout(resolve, POPUP_CLOSING_TWIN_WAIT_MS)),
+            ]);
+        }
+
         document.body.append(this.dlg);
 
         // Run opening animation
         this.dlg.setAttribute('opening', '');
 
-        this.dlg.showModal();
+        // SillyBunny: dismiss any open touch keyboard and stop native showModal() from focusing text entries on touch devices.
+        if (avoidsAutoTextFocus()) blurActiveTextEntry();
+        showModalWithoutTextAutoFocus(this.dlg, { fallback: this.cancelButton ?? this.okButton ?? this.dlg });
+        // SillyBunny: tier and layout are applied before the first paint; promotion needs layout. `opened()` also runs `onOpening`.
+        this.sbFrame?.opened();
+        // SillyBunny: a prompt whose only field is its input asks the user to type, so on touch the input takes the focus here, synchronously for iOS, after the adapters have placed it.
+        if (this.type === POPUP_TYPE.INPUT) focusOnlyTextEntry(this.dlg, this.mainInput);
 
         // We need to fix the toastr to be present inside this dialog
         fixToastrForDialogs();
@@ -699,7 +769,23 @@ export class Popup {
         this.#promise = new Promise((resolve) => {
             this.#resolver = resolve;
         });
+
+        void eventSource.emit(event_types.POPUP_OPENED, this);
+
         return this.#promise;
+    }
+
+    /**
+     * SillyBunny: the popups that are closing and whose content holds an id that this popup's content also holds.
+     * @returns {Popup[]}
+     */
+    #closingPopupsSharingIds() {
+        const ids = Array.from(this.dlg.querySelectorAll('[id]'), element => element.id).filter(Boolean);
+        if (ids.length === 0) return [];
+        return Popup.util.popups.filter(popup => popup !== this
+            && popup.dlg.hasAttribute('closing')
+            && popup.#promise
+            && ids.some(id => popup.dlg.querySelector(`[id="${CSS.escape(id)}"]`)));
     }
 
     setAutoFocus({ applyAutoFocus = false } = {}) {
@@ -727,12 +813,24 @@ export class Popup {
             return;
         }
 
+        // SillyBunny: on touch devices, fall back to a visible non-text control instead of auto-focusing a text field.
+        if (shouldSkipAutoFocus(control)) {
+            const isVisibleControl = el => el instanceof HTMLElement && !el.hidden && el.style.display !== 'none' && !el.hasAttribute('disabled');
+            const defaultButton = this.buttonControls.querySelector(`[data-result="${this.defaultResult}"]`);
+            control = [defaultButton, this.cancelButton, this.okButton].find(isVisibleControl) ?? this.dlg;
+            if (!control) {
+                return;
+            }
+        }
+
         if (applyAutoFocus) {
             control.setAttribute('autofocus', '');
             // Manually enable tabindex too, as this might only be applied by the interactable functionality in the background, but too late for HTML autofocus
             // interactable only gets applied when inserted into the DOM
-            control.tabIndex = 0;
+            if (control !== this.dlg) control.tabIndex = 0;
+            else if (!control.hasAttribute('tabindex')) control.tabIndex = -1;
         } else {
+            if (control === this.dlg && !control.hasAttribute('tabindex')) control.tabIndex = -1;
             control.focus({ preventScroll: true });
         }
     }
@@ -820,12 +918,17 @@ export class Popup {
     #hide() {
         // We close the dialog, first running the animation
         this.dlg.setAttribute('closing', '');
+        // SillyBunny: uncover a parent page and release menus hosted in this dialog.
+        this.sbFrame?.closing();
 
         // Once the hiding starts, we need to fix the toastr to the layer below
         fixToastrForDialogs();
 
         // After the dialog is actually completely closed, remove it from the DOM
-        runAfterAnimation(this.dlg, async () => {
+        // SillyBunny: the theme's exit animation ignores `popup--animation-none`, and WebKit does not report the end
+        // of that popup's 0ms backdrop animation, so the popup would wait out the 200ms exit. It is removed at once instead.
+        const afterExit = this.dlg.classList.contains('popup--animation-none') ? (_dlg, callback) => callback() : runAfterAnimation;
+        afterExit(this.dlg, async () => {
             // Call the close on the dialog
             this.dlg.close();
 
@@ -836,9 +939,13 @@ export class Popup {
 
             // Remove it from the dom
             this.dlg.remove();
+            // SillyBunny: unbind the frame's listeners.
+            this.sbFrame?.dispose();
 
             // Remove it from the popup references
             removeFromArray(Popup.util.popups, this);
+
+            void eventSource.emit(event_types.POPUP_CLOSED, this);
 
             // If there is any popup below this one, see if we can set the focus
             if (Popup.util.popups.length > 0) {
@@ -846,7 +953,8 @@ export class Popup {
                 const id = activeDialog?.getAttribute('data-id');
                 const popup = Popup.util.popups.find(x => x.id == id);
                 if (popup) {
-                    if (popup.lastFocus) popup.lastFocus.focus({ preventScroll: true });
+                    // SillyBunny: avoid refocusing a text field on touch devices when returning to a lower popup.
+                    if (popup.lastFocus && !shouldSkipAutoFocus(popup.lastFocus)) popup.lastFocus.focus({ preventScroll: true });
                     else popup.setAutoFocus();
                 }
             }
@@ -940,6 +1048,9 @@ export function getTopmostModalLayer() {
  * Fixes the issue with toastr not displaying on top of the dialog by moving the toastr container inside the dialog or back to the main body
  */
 export function fixToastrForDialogs() {
+    // SillyBunny: both containers follow the dialogs.
+    placeToastContainers();
+
     // Hacky way of getting toastr to actually display on top of the popup...
     const dlg = Array.from(document.querySelectorAll('dialog[open]:not([closing])')).pop();
 
@@ -948,7 +1059,8 @@ export function fixToastrForDialogs() {
     if (!toastContainer) {
         toastContainer = document.createElement('div');
         toastContainer.setAttribute('id', 'toast-container');
-        if (toastr.options.positionClass) toastContainer.classList.add(toastr.options.positionClass);
+        // SillyBunny: the notification setting owns this class, and a write of toastr.options.positionClass by an extension does not.
+        toastContainer.classList.add(getNotificationPosition());
     }
 
     // Check if toastr is already a child. If not, we need to move it inside this dialog.
@@ -968,7 +1080,7 @@ export function fixToastrForDialogs() {
         } else {
             document.body.appendChild(toastContainer);
             toastContainer.classList.remove(...toastPositionClasses);
-            toastContainer.classList.add(toastr.options.positionClass);
+            toastContainer.classList.add(getNotificationPosition()); // SillyBunny: see above
         }
     }
 }

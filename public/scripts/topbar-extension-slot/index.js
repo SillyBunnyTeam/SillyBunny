@@ -1,8 +1,8 @@
 export const TOPBAR_EXTENSION_SLOT_ID = 'sb-topbar-extension-slot';
 
-export const TOPBAR_ADOPTION_ATTRIBUTE = 'data-sb-topbar-adopt';
+const TOPBAR_ADOPTION_ATTRIBUTE = 'data-sb-topbar-adopt';
 
-export const TOPBAR_ADOPTED_MARKER_ATTRIBUTE = 'data-sb-topbar-adopted';
+const TOPBAR_ADOPTED_MARKER_ATTRIBUTE = 'data-sb-topbar-adopted';
 
 /**
  * The nine upstream drawers that live in #top-settings-holder. SillyBunny relocates or
@@ -22,7 +22,7 @@ export const TOPBAR_NATIVE_DRAWER_IDS = Object.freeze([
 ]);
 
 /** Tags that are never buttons, so adopting them into the bar would only break layout. */
-export const TOPBAR_ADOPTION_EXCLUDED_TAGS = Object.freeze([
+const TOPBAR_ADOPTION_EXCLUDED_TAGS = Object.freeze([
     'SCRIPT',
     'STYLE',
     'TEMPLATE',
@@ -35,7 +35,7 @@ export const TOPBAR_ADOPTION_EXCLUDED_TAGS = Object.freeze([
  * Panels an extension parked in the top strip rather than a control. These are positioned
  * against the strip and would be mangled by the slot's flex layout.
  */
-export const TOPBAR_ADOPTION_EXCLUDED_CLASSES = Object.freeze([
+const TOPBAR_ADOPTION_EXCLUDED_CLASSES = Object.freeze([
     'drawer-content',
     'popup',
     'popup-holder',
@@ -193,4 +193,195 @@ export function resolveCharacterBadgeMirrorPlan({ iconBadges = [], hostBadges = 
     const moveKeys = Array.from(winnerBySignature.values()).filter(key => adoptableKeys.has(key));
 
     return { moveKeys, removeKeys };
+}
+
+export function createTopbarExtensionAdoptionController({
+    getSlot,
+    getTopSettingsHolder,
+    getNativeCharacterDrawerIcon,
+    isSillyBunnyOwnedElement,
+    onAdopted,
+}) {
+    const state = {
+        syncFrame: 0,
+        adopting: false,
+        observer: null,
+    };
+
+    function describeTopbarNode(node, index) {
+        const isElement = node instanceof Element;
+
+        return {
+            node,
+            key: isElement && node.id ? `id:${node.id}` : `index:${index}`,
+            isElement,
+            id: isElement ? node.id : '',
+            tagName: isElement ? node.tagName : '',
+            classNames: isElement ? Array.from(node.classList) : [],
+            adoptAttribute: isElement ? node.getAttribute(TOPBAR_ADOPTION_ATTRIBUTE) : null,
+            isSillyBunnyOwned: isSillyBunnyOwnedElement(node),
+        };
+    }
+
+    function describeCharacterBadge(node, index) {
+        const descriptor = describeTopbarNode(node, index);
+
+        return {
+            ...descriptor,
+            key: `badge:${index}`,
+            signature: `${descriptor.tagName}:${descriptor.classNames.join(' ')}`,
+        };
+    }
+
+    /**
+     * Mirrors extension badges from the ghosted native Characters icon onto the visible proxy
+     * button. The badges are moved rather than copied because extensions flip visibility through
+     * a global querySelector that reaches only the first copy.
+     */
+    function syncCharacterToggleBadges() {
+        const drawerIcon = getNativeCharacterDrawerIcon();
+        const proxyButton = document.getElementById('sb-character-toggle');
+
+        if (!(drawerIcon instanceof HTMLElement) || !(proxyButton instanceof HTMLElement)) {
+            return;
+        }
+
+        const iconNodes = Array.from(drawerIcon.children);
+        const hostNodes = Array.from(proxyButton.querySelectorAll(`:scope > [${TOPBAR_ADOPTED_MARKER_ATTRIBUTE}='true']`));
+        const iconBadges = iconNodes.map((node, index) => describeCharacterBadge(node, index));
+        const hostBadges = hostNodes.map((node, index) => describeCharacterBadge(node, `host-${index}`));
+        const plan = resolveCharacterBadgeMirrorPlan({ iconBadges, hostBadges });
+        const byKey = new Map([...iconBadges, ...hostBadges].map(badge => [badge.key, badge.node]));
+
+        for (const key of plan.removeKeys) {
+            byKey.get(key)?.remove();
+        }
+
+        for (const key of plan.moveKeys) {
+            const badge = byKey.get(key);
+
+            if (badge instanceof HTMLElement) {
+                badge.setAttribute(TOPBAR_ADOPTED_MARKER_ATTRIBUTE, 'true');
+                proxyButton.appendChild(badge);
+            }
+        }
+
+        proxyButton.classList.toggle(
+            'sb-has-adopted-badge',
+            proxyButton.querySelector(`:scope > [${TOPBAR_ADOPTED_MARKER_ATTRIBUTE}='true']`) !== null,
+        );
+    }
+
+    function syncTopbarExtensionSlotEmptyState() {
+        const slot = getSlot();
+
+        if (!slot) {
+            return;
+        }
+
+        slot.dataset.sbTopbarSlotEmpty = String(slot.children.length === 0);
+    }
+
+    /**
+     * Moves third-party top-bar controls into the shell's own bar so bare upstream `.drawer`
+     * rules in `#top-settings-holder` cannot stretch across the strip and swallow clicks.
+     */
+    function adopt(extraNodes = []) {
+        const slot = getSlot();
+
+        if (!slot || state.adopting) {
+            return;
+        }
+
+        state.adopting = true;
+
+        try {
+            const candidates = [...extraNodes];
+
+            for (const source of [getTopSettingsHolder(), document.getElementById('top-bar')]) {
+                if (source instanceof HTMLElement) {
+                    candidates.push(...source.children);
+                }
+            }
+
+            const descriptors = candidates.map((node, index) => describeTopbarNode(node, index));
+            // Only id-bearing slot children can be matched by key; id-less descriptors fall back to a
+            // per-pass index, which would collide across the two lists. Those are covered by the
+            // parentElement check instead.
+            const slotChildKeys = Array.from(slot.children)
+                .filter(node => node instanceof Element && node.id)
+                .map(node => `id:${node.id}`);
+            const plan = resolveTopbarAdoptionPlan({ nodes: descriptors, slotChildKeys });
+            const byKey = new Map(descriptors.map(descriptor => [descriptor.key, descriptor.node]));
+
+            for (const key of plan.adoptKeys) {
+                const node = byKey.get(key);
+
+                // The parent check, not an "already in place" helper, is what terminates repeated
+                // passes: appendChild on a node the slot already holds still mutates childList.
+                if (node instanceof HTMLElement && node.parentElement !== slot) {
+                    slot.appendChild(node);
+                }
+            }
+
+            syncCharacterToggleBadges();
+            syncTopbarExtensionSlotEmptyState();
+        } finally {
+            state.adopting = false;
+            // Drop the records our own moves just produced before they reach the callback.
+            state.observer?.takeRecords();
+        }
+
+        onAdopted?.();
+    }
+
+    function queue() {
+        if (state.syncFrame) {
+            return;
+        }
+
+        state.syncFrame = window.requestAnimationFrame(() => {
+            state.syncFrame = 0;
+            adopt();
+        });
+    }
+
+    function bind() {
+        if (!getSlot()) {
+            return;
+        }
+
+        if (!(state.observer instanceof MutationObserver)) {
+            state.observer = new MutationObserver(() => queue());
+        }
+
+        const observer = state.observer;
+        observer.disconnect();
+
+        // childList only: extensions inject direct children, and subtree on #top-bar would fire on
+        // every chatbar and search re-render inside #sb-topbar-stack.
+        for (const target of [getTopSettingsHolder(), document.getElementById('top-bar'), getNativeCharacterDrawerIcon()]) {
+            if (target instanceof HTMLElement) {
+                observer.observe(target, { childList: true });
+            }
+        }
+
+        queue();
+    }
+
+    function dispose() {
+        if (state.syncFrame && typeof window.cancelAnimationFrame === 'function') {
+            window.cancelAnimationFrame(state.syncFrame);
+        }
+        state.syncFrame = 0;
+        state.observer?.disconnect();
+        state.observer = null;
+    }
+
+    return {
+        adopt,
+        queue,
+        bind,
+        dispose,
+    };
 }

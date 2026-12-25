@@ -1,0 +1,349 @@
+/* =============================================================================
+   SillyBunny Theme Overhaul
+   ============================================================================= */
+
+:root {
+    /* Radii: libadwaita values (DESIGN.md Shapes) */
+    --sb-radius-control: 9px;
+    --sb-radius-card: 12px;
+    --sb-radius-overlay: 15px;
+    --sb-radius-alert: 18px;
+    --sb-radius-inner: 6px;
+    --sb-radius-pill: 999px;
+    /* Older names, kept for existing rules and user CSS */
+    --sb-radius-sm: var(--sb-radius-control);
+    --sb-radius-md: var(--sb-radius-card);
+    --sb-radius-lg: var(--sb-radius-card);
+    --sb-radius-xl: var(--sb-radius-card);
+    --sb-radius-button: var(--sb-radius-control);
+    --sb-shell-control-radius: var(--sb-radius-control);
+    /* Motion: libadwaita-aligned timing and easing */
+    --sb-duration-fast: 200ms;
+    --sb-duration-normal: 250ms;
+    --sb-duration-slow: 300ms;
+    --sb-transition-fast: var(--sb-duration-fast) cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    --sb-transition: var(--sb-duration-normal) cubic-bezier(0.25, 0.1, 0.25, 1);
+    --sb-transition-slow: var(--sb-duration-slow) cubic-bezier(0.25, 0.1, 0.25, 1);
+    --sb-ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    --sb-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+    --sb-ease-out-cubic: cubic-bezier(0.33, 1, 0.68, 1);
+    --sb-ease-out-back: cubic-bezier(0.34, 1.56, 0.64, 1);
+    /* Switch: one size for every switch. The thumb sits one padding from the outer edge, so its inset is the padding less the border. */
+    --sb-switch-width: 46px;
+    --sb-switch-height: 26px;
+    --sb-switch-thumb: 20px;
+    --sb-switch-padding: 3px;
+    --sb-switch-border: 1px;
+    /* libadwaita draws the slider white on both tones, so an off thumb stays light on the light tone's pale trough. */
+    --sb-switch-thumb-bg: #fff;
+    /* Disabled strength: libadwaita's 50%, and 40% under prefers-contrast: more so a disabled control stays apart from the stronger enabled one. */
+    --sb-disabled-opacity: 0.5;
+    --sb-switch-inset: calc(var(--sb-switch-padding) - var(--sb-switch-border));
+    --sb-switch-inset-on: calc(var(--sb-switch-width) - var(--sb-switch-thumb) - var(--sb-switch-padding) - var(--sb-switch-border));
+    /* Kept for existing rules and user CSS */
+    --sb-ease-out: var(--sb-ease-out-cubic);
+    /* libadwaita springs; linear() samples are swapped in below where supported. */
+    --sb-spring-dialog-duration: 511ms;
+    --sb-spring-dialog: cubic-bezier(0.34, 1.36, 0.64, 1);
+    --sb-spring-sheet-duration: 472ms;
+    --sb-spring-sheet: cubic-bezier(0.22, 1, 0.36, 1);
+    --sb-spring-navigation-duration: 334ms;
+    --sb-spring-navigation: cubic-bezier(0.16, 1, 0.3, 1);
+    --sb-z-base: 0;
+    --sb-z-raised: 10;
+    /* Layer ladder: chat < expression sprites < zoomed avatars < docked side panels < top bar <
+       shell drawers / sidebar < settings page < popovers / menus / toasts < dialogs (top layer). */
+    --sb-z-dropdown: 100;
+    --sb-z-sprites: 100;
+    --sb-z-zoomed-avatar: 200;
+    --sb-z-side-panel: 300;
+    --sb-z-sticky: 500;
+    --sb-z-shell: 1000;
+    --sb-z-shell-panel: 1100;
+    --sb-z-shell-sidebar: 1200;
+    --sb-z-overlay: 2000;
+    --sb-z-modal: 3000;
+    --sb-z-modal-content: 3000;
+    --sb-z-popout: 4000;
+    --sb-z-toast: 5000;
+    --sb-z-streaming: 6000;
+    --sb-z-context-menu: 4000;
+    --sb-z-loader: 9000;
+    --sb-z-critical: 10000;
+    --sb-color-warning: var(--color-warning, #ffc252);
+    --sb-color-danger: var(--color-danger, #ff938c);
+    --sb-color-error: var(--color-danger, #ff938c);
+    /* Destructive Red as text on a row's own fill. power-user.js sets the share from the theme's colours: the smallest mix
+       toward white (black on the light tone) that keeps 4.5:1 on every row fill, 0% where the red already does. */
+    --sb-color-danger-text: color-mix(in srgb, var(--sb-color-danger), white var(--sb-destructive-text-share, 0%));
+    --sb-color-success: var(--color-success, #78e9ab);
+    --sb-color-info: var(--color-primary, var(--SmartThemeQuoteColor));
+    /* Density. --sb-density-scale (tabs.css) is the one input: --sb-density-t turns it into 0 in normal density and 1 in
+       compact, so a token reads "normal value, less what compact takes off". A token that sizes a target never drops under
+       --sb-density-floor, the pointer's floor: 32px for a fine pointer and 44px for a coarse one (set below). */
+    --sb-density-compact-scale: 0.88;
+    --sb-density-t: calc((1 - var(--sb-density-scale, 1)) / (1 - var(--sb-density-compact-scale)));
+    --sb-density-floor: 32px;
+    --sb-control-min-height: max(var(--sb-density-floor), calc(38px - 6px * var(--sb-density-t)));
+    --sb-field-min-height: max(var(--sb-density-floor), calc(46px - 6px * var(--sb-density-t)));
+    /* A row is a target, so compact keeps the floor; only a row that is not a target may shrink. */
+    --sb-density-row-min-height: max(var(--sb-density-floor), calc(50px - 4px * var(--sb-density-t)));
+    --sb-density-row-padding-block: 6px;
+    --sb-density-row-padding-inline: 12px;
+    /* Between the parts of a row (text and control), and between the lines of a group's heading block. */
+    --sb-density-row-gap: 6px;
+    --sb-density-row-text-gap: 3px;
+    /* A row's control stays beside its title until both no longer fit: the title gets at least the first
+       size and a range, select or field the second, in units of the row's own text size. */
+    --sb-row-title-min: 7em;
+    --sb-row-control-min: 10em;
+    /* A settings page: groups apart, the heading block above its box, and the page's own padding. */
+    --sb-settings-group-gap: calc(24px - 6px * var(--sb-density-t));
+    --sb-settings-heading-gap: 6px;
+    --sb-settings-inset: var(--sb-density-container-padding);
+    --sb-settings-inset-top: calc(24px - 6px * var(--sb-density-t));
+    /* libadwaita's `sp` is a pixel scaled by the text size, which is --fontScale here, so these maximums grow with the text.
+       A settings page keeps its content in an AdwClamp of one of the two maximums, and --sb-page-max is the maximum of the
+       page that is shown. */
+    --sb-measure-preference: calc(1000px * var(--fontScale, 1));
+    --sb-measure-wide: calc(1440px * var(--fontScale, 1));
+    --sb-page-max: var(--sb-measure-preference);
+    /* The widest a Window dialog grows, aside included. Below it a Window keeps following Page Width. */
+    --sb-window-ceiling: calc(1440px * var(--fontScale, 1));
+    /* AdwNavigationSplitView sizes its sidebar to 25% of the split view, between 180sp and 280sp. */
+    --sb-split-sidebar-width: clamp(calc(180px * var(--fontScale, 1)), 25%, calc(280px * var(--fontScale, 1)));
+    --sb-density-container-padding: calc(12px - 3px * var(--sb-density-t));
+    --sb-row-gap: calc(10px - 2px * var(--sb-density-t));
+    --sb-section-gap: calc(14px - 4px * var(--sb-density-t));
+    --sb-select-arrow-space: calc(38px - 4px * var(--sb-density-t));
+    --sb-select-arrow-inset: calc(14px - 2px * var(--sb-density-t));
+    --sb-icon-control-size: max(var(--sb-density-floor), calc(2rem - 0.15rem * var(--sb-density-t)));
+    --sb-icon-control-radius: var(--sb-radius-control);
+    --sb-inline-drawer-icon-size: max(var(--sb-density-floor), calc(2rem - 0.15rem * var(--sb-density-t)));
+    --sb-control-icon-physical-size: max(var(--sb-icon-control-size), var(--sb-control-min-height));
+    --sb-field-padding-x: 12px;
+    --sb-settings-card-padding: var(--sb-density-container-padding);
+    --sb-message-icon-size: clamp(24px, calc(var(--bottomFormBlockSize, 36px) * 0.78), 30px);
+    --sb-message-hit-size: max(var(--sb-message-icon-size), var(--sb-density-floor));
+    --sb-message-glyph-size: calc(var(--sb-message-icon-size) * 0.52);
+    --sb-composer-action-size: max(var(--sb-density-floor), clamp(34px, calc(var(--bottomFormBlockSize, 36px) * 0.94), 38px));
+    --sb-composer-send-width: var(--sb-composer-action-size);
+    --sb-composer-action-icon-size: clamp(14px, calc(var(--bottomFormIconSize, 20px) * 0.72), 17px);
+    --sb-message-meta-line-height: 1.18;
+    --sb-chat-composer-gap: 8px;
+    --sb-chat-composer-edge-gap: 8px;
+    --sb-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --sb-safe-area-left: env(safe-area-inset-left, 0px);
+    --sb-safe-area-right: env(safe-area-inset-right, 0px);
+    --sb-mobile-safe-area-bottom: max(34px, env(safe-area-inset-bottom, 0px));
+    --sb-mobile-touch-target: 44px;
+    --sb-everforest-dusk-main: rgba(131, 179, 142, 1);
+    --sb-everforest-dusk-soft: rgba(161, 209, 172, 1);
+    --sb-everforest-dusk-surface: rgba(55, 60, 63, 1);
+    --sb-everforest-dawn-main: rgba(214, 93, 14, 1);
+    --sb-everforest-dawn-soft: rgba(238, 146, 87, 1);
+    --sb-everforest-dawn-surface: rgba(255, 247, 238, 1);
+    --sb-rose-main: rgba(235, 188, 186, 1);
+    --sb-accent: color-mix(in srgb, var(--SmartThemeQuoteColor) 62%, var(--SmartThemeBodyColor) 38%);
+    --sb-accent-soft: color-mix(in srgb, var(--SmartThemeUnderlineColor) 60%, var(--SmartThemeQuoteColor) 40%);
+    --color-primary: var(--sb-accent);
+    --color-accent: var(--sb-accent-soft);
+    --color-background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 94%, black 6%);
+    --color-surface: color-mix(in srgb, var(--SmartThemeBlurTintColor) 96%, var(--SmartThemeBodyColor) 4%);
+    --color-surface-strong: color-mix(in srgb, var(--SmartThemeBlurTintColor) 90%, var(--SmartThemeBodyColor) 10%);
+    --color-surface-hover: color-mix(in srgb, var(--SmartThemeBlurTintColor) 84%, var(--SmartThemeBodyColor) 16%);
+    --sb-accent-ink: color-mix(in srgb, var(--sb-accent) 72%, var(--SmartThemeBodyColor) 28%);
+    --sb-accent-soft-ink: color-mix(in srgb, var(--sb-accent-soft) 76%, var(--SmartThemeBodyColor) 24%);
+    --sb-surface-elevated: color-mix(in srgb, var(--SmartThemeBlurTintColor) 90%, var(--SmartThemeChatTintColor) 10%);
+    --sb-surface-elevated-soft: color-mix(in srgb, var(--SmartThemeBlurTintColor) 94%, var(--SmartThemeBodyColor) 6%);
+    --sb-surface-highlight: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
+    --sb-surface-raised: var(--color-surface-strong);
+    --sb-surface-hover: var(--color-surface-hover);
+    --sb-color-muted: var(--sb-muted-fg);
+    --sb-panel-strong: color-mix(in srgb, var(--SmartThemeBlurTintColor) 90%, transparent);
+    --sb-panel-soft: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
+
+    --sb-shell-surface: color-mix(in srgb, var(--SmartThemeBlurTintColor) 97%, transparent);
+    --sb-shell-main-bg: color-mix(in srgb, var(--SmartThemeBlurTintColor) 93%, transparent);
+    --sb-shell-nav-bg: color-mix(in srgb, var(--SmartThemeBlurTintColor) 88%, transparent);
+    --sb-shell-header-bg: color-mix(in srgb, var(--SmartThemeBlurTintColor) 90%, transparent);
+    --sb-shell-header-glow: color-mix(in srgb, var(--SmartThemeQuoteColor) 8%, transparent);
+    --sb-shell-tab-active-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, var(--SmartThemeBlurTintColor) 93%);
+    --sb-shell-border: color-mix(in srgb, var(--SmartThemeBorderColor) 96%, transparent);
+    /* Shell text scale (primary and dim foreground). Every `--sb-shell-text*`
+       consumer resolves here; without these the declarations are dropped and the text inherits
+       whatever colour its ancestor carries. */
+    --sb-shell-text: var(--SmartThemeBodyColor);
+    --sb-shell-text-secondary: var(--sb-muted-fg);
+    --sb-shell-shadow: 0 8px 24px color-mix(in srgb, var(--SmartThemeShadowColor) 24%, transparent);
+    --sb-shadow-panel: var(--sb-shell-shadow);
+    --sb-shadow-control: 0 1px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 24%, transparent);
+    --sb-card-fill: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+    /* libadwaita's card shade (`card_shade_color`). It takes the neutral shade ink, as the scrim does, because themes set
+       their shadow colour as a glow. */
+    --sb-card-shade: rgb(0 0 6 / 36%);
+    /* The rows inside an expander row sit on half the card shade, as libadwaita's `list.nested`. */
+    --sb-nested-list-bg: color-mix(in srgb, var(--sb-card-shade) 50%, transparent);
+    --sb-shadow-card:
+        0 0 0 1px color-mix(in srgb, var(--SmartThemeShadowColor) 8%, transparent),
+        0 1px 3px 1px color-mix(in srgb, var(--SmartThemeShadowColor) 20%, transparent),
+        0 2px 6px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 8%, transparent);
+    --sb-chat-surface-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 92%, var(--SmartThemeChatTintColor) 8%);
+    --sb-chat-surface-base: var(--sb-chat-surface-source);
+    --sb-fixed-surface-base: var(--sb-chat-surface-source);
+    --sb-composer-surface-base: var(--sb-chat-surface-source);
+    --sb-chat-surface-bg: linear-gradient(180deg, color-mix(in srgb, var(--SmartThemeBodyColor) 4%, var(--sb-chat-surface-base)), var(--sb-chat-surface-base));
+    --sb-fixed-surface-bg: linear-gradient(180deg, color-mix(in srgb, var(--SmartThemeBodyColor) 4%, var(--sb-fixed-surface-base)), var(--sb-fixed-surface-base));
+    --sb-composer-surface-bg: linear-gradient(180deg, color-mix(in srgb, var(--SmartThemeBodyColor) 4%, var(--sb-composer-surface-base)), var(--sb-composer-surface-base));
+    --sb-composer-input-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+    --sb-card-bg: linear-gradient(180deg, color-mix(in srgb, var(--SmartThemeBodyColor) 6%, var(--SmartThemeBlurTintColor)), color-mix(in srgb, var(--SmartThemeBlurTintColor) 92%, transparent));
+    --sb-button-bg: color-mix(in srgb, var(--SmartThemeBlurTintColor) 84%, transparent);
+    --sb-button-hover: color-mix(in srgb, var(--SmartThemeQuoteColor) 8%, var(--SmartThemeBodyColor) 4%);
+    --sb-topbar-surface-bg: var(--sb-fixed-surface-bg);
+    --sb-chatbar-surface-bg: var(--sb-fixed-surface-bg);
+    --sb-mobile-overlay-bg: color-mix(in srgb, var(--sb-shell-main-bg) 96%, transparent);
+    --sb-mobile-panel-bg: color-mix(in srgb, var(--sb-shell-surface) 96%, transparent);
+    --sb-positive-fg: color-mix(in srgb, var(--SmartThemeQuoteColor) 82%, white);
+    --sb-positive-bg: color-mix(in srgb, var(--SmartThemeQuoteColor) 22%, transparent);
+    /* libadwaita's .dimmed strength; the light tone keeps 74%, because 55% gives 3.2:1 on white. */
+    --sb-muted-fg: color-mix(in srgb, var(--SmartThemeBodyColor) 55%, transparent);
+    --sb-muted-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
+    /* OSD colours of overlaid controls: black 70%, white 90%. */
+    --sb-osd-bg: color-mix(in srgb, black 70%, transparent);
+    --sb-osd-ink: color-mix(in srgb, white 90%, transparent);
+    /* The focus ring of an overlaid control sits on its OSD fill: a ring outside it, in the theme's focus colour, can match the
+       picture around it. */
+    --sb-osd-focus-color: color-mix(in srgb, var(--sb-accent) 50%, white);
+    --sb-osd-focus-ring: inset 0 0 0 2px var(--sb-osd-focus-color);
+    --sb-state-favorite: color-mix(in srgb, var(--color-warning, var(--sb-color-warning)) 82%, var(--SmartThemeBodyColor) 18%);
+    --sb-state-favorite-bg: color-mix(in srgb, var(--sb-state-favorite) 14%, var(--sb-button-bg));
+    --sb-state-favorite-border: color-mix(in srgb, var(--sb-state-favorite) 40%, var(--sb-shell-border));
+    --sb-state-attention: color-mix(in srgb, var(--color-danger, var(--sb-color-danger)) 86%, var(--SmartThemeBodyColor) 14%);
+    --sb-state-attention-bg: color-mix(in srgb, var(--sb-state-attention) 18%, transparent);
+    --sb-state-attention-border: color-mix(in srgb, var(--sb-state-attention) 44%, transparent);
+    --sb-state-active-bg: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 16%, var(--sb-button-bg));
+    --sb-state-active-border: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 50%, var(--sb-shell-border));
+    --sb-state-active-shadow: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 34%, transparent);
+    --sb-state-busy-bg: color-mix(in srgb, var(--sb-color-warning) 14%, var(--sb-button-bg));
+    --sb-state-busy-border: color-mix(in srgb, var(--sb-color-warning) 48%, var(--sb-shell-border));
+    --sb-editing-bg: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 7%, transparent);
+    --sb-editing-border: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 48%, var(--sb-shell-border));
+    --sb-on-accent: rgb(0, 0, 0);
+    --sb-on-solid-accent: var(--sb-on-accent);
+    /* Tint the page surface rather than paint over it, so the theme's own body
+       colour stays legible on top in both light and dark themes. The accent is
+       derived from the text colours, so a heavier mix eats contrast: 20% keeps
+       every theme that relies on this above 4.5:1 while staying clearly visible. */
+    --sb-selection-bg: color-mix(in srgb, var(--sb-accent) 20%, var(--SmartThemeBlurTintColor));
+    --sb-selection-fg: var(--SmartThemeBodyColor);
+    --sb-warning-fg: color-mix(in srgb, var(--color-danger, var(--sb-color-error)) 72%, var(--SmartThemeBodyColor) 28%);
+    /* Upstream's warning text (.warning, .neutral_warning) is a literal red; it follows the theme's danger colour instead. */
+    --warning: var(--sb-warning-fg);
+    --sb-warning-bg: color-mix(in srgb, var(--color-danger, var(--sb-color-error)) 12%, var(--SmartThemeBlurTintColor) 88%);
+    --sb-warning-border: color-mix(in srgb, var(--color-danger, var(--sb-color-error)) 42%, var(--SmartThemeBorderColor) 58%);
+    --sb-input-bg: color-mix(in srgb, var(--SmartThemeBlurTintColor) 90%, transparent);
+    --sb-input-border: color-mix(in srgb, var(--SmartThemeBorderColor) 92%, transparent);
+    /* power-user.js sets --sb-placeholder-body-share from the theme's colours, so the placeholder reaches 4.5:1 in every theme. */
+    --sb-input-placeholder: color-mix(in srgb, var(--SmartThemeBodyColor) var(--sb-placeholder-body-share, 78%), var(--SmartThemeBlurTintColor));
+    /* The ring, the field focus edge and the outlines of a switch, a checkbox and a radio draw the accent at 80% in both tones and
+       under prefers-contrast: more: libadwaita's $focus_border_opacity_hc. Its default 50% falls under 3:1 (WCAG 2.2 SC 1.4.11) in most
+       bundled themes (tests/unit/settings/focus-ring-alpha.test.js). A theme may recolour the ring, not draw it fainter. */
+    --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 80%, transparent);
+    --sb-focus-ring-color: var(--sb-focus-ring);
+    --sb-focus-ring-inset: inset 0 0 0 2px var(--sb-focus-ring-color);
+    /* A focused message: the shared ring (Accent at 80%) is 2.53:1 on the own bubble of Solarized Dark, solid Accent is not under 3:1 on any message surface. */
+    --sb-transcript-focus-ring: inset 0 0 0 2px var(--sb-accent);
+    /* libadwaita entry focus: the 1px border plus a 1px inset in the focus-ring colour read as one 2px accent ring. */
+    --sb-entry-focus-border: var(--sb-focus-ring-color);
+    --sb-entry-focus-ring: 1px solid var(--sb-entry-focus-border);
+    /* libadwaita composer entry: body-colour tint at rest, accent outline on focus. */
+    --sb-composer-focus-border: var(--color-primary, var(--sb-accent));
+    --sb-composer-focus-ring: 0 0 0 1px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 50%, transparent);
+    /* libadwaita flat-button fills, mixed from the body colour so they follow light and dark themes. */
+    --sb-flat-hover-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
+    --sb-flat-active-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 16%, transparent);
+    --sb-flat-selected-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+    --sb-flat-selected-hover-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 13%, transparent);
+    /* libadwaita boxed-list rows: a row that activates fills lighter than a flat button, 3% on hover and 8% pressed. */
+    --sb-row-hover-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 3%, transparent);
+    --sb-row-active-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+    --sb-raised-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+    --sb-raised-hover-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
+    --sb-raised-active-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 30%, transparent);
+    /* The selected toggle of a toggle group (AdwToggleGroup): white at 20% on the tray, two soft shadows. */
+    --sb-toggle-raised-bg: rgb(255 255 255 / 20%);
+    --sb-toggle-raised-shadow: 0 1px 3px 1px rgb(0 0 6 / 7%), 0 2px 6px 2px rgb(0 0 6 / 3%);
+    /* The outline of a selection-mode check at rest and hovered, the body colour at libadwaita's trough strengths. */
+    --sb-selection-check-outline: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
+    --sb-selection-check-outline-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 20%, transparent);
+    /* Shell layer ladder; forced opaque below where rgb(from) is supported. */
+    --sb-layer-view-source: var(--SmartThemeChatTintColor);
+    --sb-layer-window-source: var(--SmartThemeBlurTintColor);
+    /* The mixes give libadwaita's role colours on the bundled dark theme, whose 0.9 BlurTint alpha color-mix() weighs in:
+       header bar and sidebar #2e2e32, popover and dialog #36363a, toast #505053, which tooltips and the press-and-hold label use. */
+    --sb-layer-canvas-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 95%, var(--SmartThemeBodyColor) 5%);
+    --sb-layer-headerbar-source: var(--sb-layer-canvas-source);
+    --sb-layer-drawer-source: var(--sb-layer-headerbar-source);
+    --sb-layer-popover-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 91.8%, var(--SmartThemeBodyColor) 8.2%);
+    --sb-layer-dialog-source: var(--sb-layer-popover-source);
+    --sb-layer-toast-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 81%, var(--SmartThemeBodyColor) 19%);
+    /* Bottom toolbar (Roleplay composer stack, Conversation composer). Anchored to Canvas so a
+       light SmartThemeChatTintColor does not produce a white bar in dark mode. */
+    --sb-layer-bottombar-source: var(--sb-layer-canvas-source);
+    --sb-layer-view: var(--sb-layer-view-source);
+    /* Desktop chat opacity follows Background Visibility; bundled 0.9-alpha tints stay opaque at the default slider. */
+    --sb-chat-view-bg: var(--sb-layer-view-source);
+    --sb-layer-bottombar: var(--sb-layer-bottombar-source);
+    --sb-layer-window: var(--sb-layer-window-source);
+    /* Alert surfaces keep the dialog layer; document windows (maximized editors, inspectors)
+       use the View layer like a document body. */
+    --sb-layer-alert: var(--sb-layer-dialog);
+    --sb-layer-view-surface: var(--sb-layer-view);
+    /* Complementary rail (Conversation list, Settings sidebar and its header).
+       libadwaita sidebar-bg: #2e2e32 in Libadwaita dark, #ebebed in light. */
+    --sb-sidebar-bg-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 95%, var(--SmartThemeBodyColor) 5%);
+    --sb-sidebar-bg: var(--sb-sidebar-bg-source);
+    /* Page behind #sheld: a step away from Window/View so the main column does not melt into the canvas. */
+    --sb-page-bg-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 88%, var(--SmartThemeBodyColor) 12%);
+    --sb-page-bg: var(--sb-page-bg-source);
+    --sb-layer-canvas: var(--sb-layer-canvas-source);
+    --sb-layer-headerbar: var(--sb-layer-headerbar-source);
+    --sb-layer-drawer: var(--sb-layer-drawer-source);
+    --sb-layer-popover: var(--sb-layer-popover-source);
+    --sb-layer-dialog: var(--sb-layer-dialog-source);
+    --sb-layer-toast: var(--sb-layer-toast-source);
+    --sb-layer-toast-fg: var(--SmartThemeBodyColor);
+    --sb-headerbar-shade: 1px solid var(--sb-shell-border);
+    --sb-popover-ring: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
+    --sb-shadow-popover:
+        0 0 0 1px var(--sb-popover-ring),
+        0 1px 5px 1px color-mix(in srgb, var(--SmartThemeShadowColor) 50%, transparent),
+        0 2px 14px 3px color-mix(in srgb, var(--SmartThemeShadowColor) 30%, transparent);
+    --sb-shadow-dialog:
+        0 0 14px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 30%, transparent),
+        0 0 5px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 60%, transparent);
+    --sb-shadow-dialog-highlight: inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
+    /* The scrim keeps libadwaita's neutral shade ink in every theme. Themes set their shadow colour as a text glow,
+       often in their accent colour, so a scrim mixed from it tints the page instead of dimming it. */
+    --sb-dialog-backdrop-alpha: 0.5;
+    --sb-dialog-backdrop: rgba(0, 0, 6, var(--sb-dialog-backdrop-alpha));
+    --sb-ambient-a: color-mix(in srgb, var(--SmartThemeQuoteColor) 12%, transparent);
+    --sb-ambient-b: color-mix(in srgb, var(--SmartThemeUnderlineColor) 9%, transparent);
+    --sb-shell-surface-opacity: 1;
+    --sb-shell-surface-opacity-percent: 100%;
+    --sb-shell-card-opacity: 1;
+    --sb-shell-control-opacity: 1;
+    --sb-shell-overlay-opacity: 1;
+    --sb-page-surface-opacity: 1;
+    --sb-page-card-opacity: 1;
+    --sb-page-control-opacity: 1;
+    --sb-page-overlay-opacity: 1;
+    --sb-composer-surface-opacity: 1;
+    --sb-message-radius: 22px;
+}
+
+/* Limit Content Width is off: a ceiling of 100dvw is no ceiling. */
+:root[data-sb-content-clamp='off'] {
+    --sb-window-ceiling: 100dvw;
+}
+

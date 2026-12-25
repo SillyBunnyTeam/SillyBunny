@@ -12,12 +12,53 @@ import {
     FEATHERLESS_KEYS,
     OPENAI_KEYS,
 } from '../../constants.js';
-import { abortOnRequestClose, forwardFetchResponse, trimV1, getConfigValue, pollStreamingRequestConnection, summarizeLlmPayloadForLog } from '../../util.js';
+// SillyBunny: resumable requests must outlive the original browser connection.
+import { abortOnRequestClose, forwardFetchResponse, getRelayedStatus, trimV1, getConfigValue, isHttpsUrlOnDomain, pollStreamingRequestConnection, summarizeLlmPayloadForLog } from '../../util.js';
 import { getResumableGeneration } from '../../resumable-generations.js';
 import { setAdditionalHeaders } from '../../additional-headers.js';
 import { createHash } from 'node:crypto';
+// SillyBunny: KoboldCpp admin-mode model switching lives in its own module to keep this file close to upstream.
+import { router as koboldCppAdminRouter } from './koboldcpp-admin.js';
 
 export const router = express.Router();
+
+/**
+ * Hosted providers with one official API host. Requests for these types always use this URL.
+ * Keep in sync with the server constants in public/scripts/textgen-settings.js.
+ */
+const HOSTED_PROVIDER_SERVERS = Object.freeze({
+    [TEXTGEN_TYPES.TOGETHERAI]: 'https://api.together.xyz',
+    [TEXTGEN_TYPES.INFERMATICAI]: 'https://api.totalgpt.ai',
+    [TEXTGEN_TYPES.DREAMGEN]: 'https://dreamgen.com',
+    [TEXTGEN_TYPES.OPENROUTER]: 'https://openrouter.ai/api',
+    [TEXTGEN_TYPES.FEATHERLESS]: 'https://api.featherless.ai/v1',
+});
+
+/**
+ * Hosted providers that allow a custom base URL within their own domain.
+ */
+const HOSTED_PROVIDER_DOMAINS = Object.freeze({
+    [TEXTGEN_TYPES.MANCER]: ['mancer.tech'],
+});
+
+/**
+ * Resolves the API server URL to use for a text completion API type.
+ * Hosted providers always use their official host; self-hosted backends use the requested URL.
+ * @param {string} apiType Text completion API type
+ * @param {any} apiServer API server URL from the request
+ * @returns {string|null} API server URL to use, or null if the URL is not usable for this API type
+ */
+export function resolveApiServer(apiType, apiServer) {
+    if (Object.hasOwn(HOSTED_PROVIDER_SERVERS, apiType)) {
+        return HOSTED_PROVIDER_SERVERS[apiType];
+    }
+
+    if (Object.hasOwn(HOSTED_PROVIDER_DOMAINS, apiType)) {
+        return isHttpsUrlOnDomain(apiServer, HOSTED_PROVIDER_DOMAINS[apiType]) ? String(apiServer) : null;
+    }
+
+    return apiServer ? String(apiServer) : null;
+}
 
 /**
  * Special boy's steaming routine. Wrap this abomination into proper SSE stream.
@@ -62,19 +103,29 @@ async function parseOllamaStream(jsonStream, request, response, onDisconnect = n
                 return;
             }
 
-            const chunk = data.toString();
-            partialData += chunk;
-            while (true) {
+            // SillyBunny: one chunk can hold several NDJSON lines or the start of the next one, so frame by newline.
+            const writeFrame = (/** @type {string} */ line) => {
                 let json;
                 try {
-                    json = JSON.parse(partialData);
-                } catch (e) {
-                    break;
+                    json = JSON.parse(line);
+                } catch {
+                    return false;
                 }
                 const text = json.response || '';
                 const thinking = json.thinking || '';
                 const chunk = { choices: [{ text, thinking }] };
                 response.write(`data: ${JSON.stringify(chunk)}\n\n`);
+                return true;
+            };
+
+            const lines = (partialData + data.toString()).split('\n');
+            partialData = lines.pop() ?? '';
+            for (const line of lines) {
+                if (line.trim() && !writeFrame(line)) {
+                    console.warn('Ollama stream line is not valid JSON.');
+                }
+            }
+            if (writeFrame(partialData)) {
                 partialData = '';
             }
         });
@@ -154,6 +205,10 @@ async function abortKoboldCppRequest(request, url) {
 //************** Ooba/OpenAI text completions API
 router.post('/status', async function (request, response) {
     if (!request.body) return response.sendStatus(400);
+
+    const apiServer = resolveApiServer(request.body.api_type, request.body.api_server);
+    if (!apiServer) return response.sendStatus(400);
+    request.body.api_server = apiServer;
 
     try {
         if (request.body.api_server.indexOf('localhost') !== -1) {
@@ -287,10 +342,11 @@ router.post('/status', async function (request, response) {
 });
 
 router.post('/props', async function (request, response) {
-    if (!request.body.api_server) return response.sendStatus(400);
+    const apiServer = resolveApiServer(request.body.api_type, request.body.api_server);
+    if (!apiServer) return response.sendStatus(400);
 
     try {
-        const baseUrl = trimV1(request.body.api_server);
+        const baseUrl = trimV1(apiServer);
         const args = {
             headers: {},
         };
@@ -315,7 +371,10 @@ router.post('/props', async function (request, response) {
         if (apiType === TEXTGEN_TYPES.LLAMACPP && props.chat_template && props.chat_template.endsWith('\u0000')) {
             props.chat_template = props.chat_template.slice(0, -1) + '\n';
         }
-        props.chat_template_hash = createHash('sha256').update(props.chat_template).digest('hex');
+        // SillyBunny: base models and older KoboldCpp builds can omit chat_template; keep /props succeeding so context_size_derived still reads n_ctx.
+        props.chat_template_hash = typeof props.chat_template === 'string'
+            ? createHash('sha256').update(props.chat_template).digest('hex')
+            : '';
         console.debug(`Model properties: ${JSON.stringify(props)}`);
         return response.send(props);
     } catch (error) {
@@ -329,9 +388,12 @@ function getSafeCompletionErrorStatus(status) {
     return Number.isInteger(parsed) && parsed >= 400 && parsed < 500 ? parsed : 502;
 }
 
-// SillyBunny divergence: export the existing handler so Conversation REST can reuse upstream text-generation flow without duplicating provider glue.
-export async function handleTextCompletionsGenerate(request, response) {
+async function handleTextCompletionsGenerate(request, response) {
     if (!request.body) return response.sendStatus(400);
+
+    const apiServer = resolveApiServer(request.body.api_type, request.body.api_server);
+    if (!apiServer) return response.sendStatus(400);
+    request.body.api_server = apiServer;
 
     try {
         if (request.body.api_server.indexOf('localhost') !== -1) {
@@ -467,6 +529,10 @@ export async function handleTextCompletionsGenerate(request, response) {
 
         if (request.body.api_type === TEXTGEN_TYPES.OLLAMA && request.body.stream) {
             const stream = await fetch(url, args);
+            if (!stream.ok) {
+                // SillyBunny: an error answer is not a generation, so relay it as the other stream sources do.
+                return await forwardFetchResponse(stream, response, request);
+            }
             parseOllamaStream(stream, request, response, () => controller.abort());
         } else if (request.body.stream) {
             const completionsStream = await fetch(url, args);
@@ -495,8 +561,9 @@ export async function handleTextCompletionsGenerate(request, response) {
                 const text = await completionsReply.text();
                 const errorBody = { error: true, status: completionsReply.status, response: text };
 
+                // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
                 return !response.headersSent
-                    ? response.status(getSafeCompletionErrorStatus(completionsReply.status)).send(errorBody)
+                    ? response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(completionsReply.status))).send(errorBody)
                     : response.end();
             }
         }
@@ -506,8 +573,9 @@ export async function handleTextCompletionsGenerate(request, response) {
         let value = { error: true, status: status, response: text };
         console.error('Endpoint error:', error);
 
+        // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
         return !response.headersSent
-            ? response.status(getSafeCompletionErrorStatus(status)).send(value)
+            ? response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(status))).send(value)
             : response.end();
     }
 }
@@ -673,7 +741,10 @@ const tabby = express.Router();
 
 tabby.post('/download', async function (request, response) {
     try {
-        const baseUrl = String(request.body.api_server).replace(/\/$/, '');
+        const apiServer = resolveApiServer(request.body.api_type, request.body.api_server);
+        if (!apiServer) return response.sendStatus(400);
+
+        const baseUrl = apiServer.replace(/\/$/, '');
 
         const args = {
             method: 'POST',
@@ -718,3 +789,5 @@ tabby.post('/download', async function (request, response) {
 router.use('/ollama', ollama);
 router.use('/llamacpp', llamacpp);
 router.use('/tabby', tabby);
+// SillyBunny: KoboldCpp admin-mode model switching lives in its own module to keep this file close to upstream.
+router.use('/koboldcpp', koboldCppAdminRouter);

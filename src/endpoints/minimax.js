@@ -1,8 +1,16 @@
 import express from 'express';
 import fetch from 'node-fetch';
 import { readSecret, SECRET_KEYS } from './secrets.js';
+import { tryParse, trimTrailingSlashes } from '../util.js';
 
 export const router = express.Router();
+
+// SillyBunny: restrict MiniMax TTS apiHost to official MiniMax origins so the stored API key cannot be exfiltrated.
+const ALLOWED_MINIMAX_HOSTS = new Map([
+    ['https://api.minimax.io', 'https://api.minimax.io'],
+    ['https://api.minimaxi.chat', 'https://api.minimaxi.chat'],
+    ['https://api.minimax.chat', 'https://api.minimax.chat'],
+]);
 
 // Audio format MIME type mapping
 const getAudioMimeType = (format) => {
@@ -40,6 +48,14 @@ router.post('/generate-voice', async (request, response) => {
             return response.status(400).json({ error: 'Missing required parameters: text, voiceId, and apiKey are required' });
         }
 
+        // SillyBunny: the trailing-slash trim is a linear scan so a long apiHost cannot slow the check down.
+        const normalizedApiHost = typeof apiHost === 'string' ? trimTrailingSlashes(apiHost) : '';
+        const resolvedApiHost = ALLOWED_MINIMAX_HOSTS.get(normalizedApiHost);
+        if (!resolvedApiHost) {
+            console.warn('MiniMax TTS: Invalid API host');
+            return response.status(400).json({ error: 'Invalid MiniMax API host' });
+        }
+
         const requestBody = {
             model: model,
             text: text,
@@ -63,7 +79,7 @@ router.post('/generate-voice', async (request, response) => {
             requestBody.lang = language;
         }
 
-        const apiUrl = `${apiHost}/v1/t2a_v2`;
+        const apiUrl = `${resolvedApiHost}/v1/t2a_v2`;
 
         console.debug('MiniMax TTS Request:', {
             url: apiUrl,
@@ -84,36 +100,36 @@ router.post('/generate-voice', async (request, response) => {
             let errorMessage = `HTTP ${apiResponse.status}`;
 
             try {
-                // Try to parse JSON error response
+                // SillyBunny: read the body once as text, because a body that `json()` rejected cannot be read again.
+                const errorText = await apiResponse.text();
                 /** @type {any} */
-                const errorData = await apiResponse.json();
-                console.error('MiniMax TTS API error (JSON):', errorData);
+                const errorData = tryParse(errorText);
+                if (errorData && typeof errorData === 'object') {
+                    console.error('MiniMax TTS API error (JSON):', errorData);
 
-                // Check for MiniMax specific error format
-                const baseResp = errorData?.base_resp;
-                if (baseResp && baseResp.status_code !== 0) {
-                    if (baseResp.status_code === 1004) {
-                        errorMessage = 'Authentication failed - Please check your API key and API host';
+                    // Check for MiniMax specific error format
+                    const baseResp = errorData.base_resp;
+                    if (baseResp && baseResp.status_code !== 0) {
+                        if (baseResp.status_code === 1004) {
+                            errorMessage = 'Authentication failed - Please check your API key and API host';
+                        } else {
+                            errorMessage = `API Error: ${baseResp.status_msg}`;
+                        }
                     } else {
-                        errorMessage = `API Error: ${baseResp.status_msg}`;
+                        errorMessage = errorData.error?.message || errorData.message || errorData.detail || `HTTP ${apiResponse.status}`;
                     }
                 } else {
-                    errorMessage = errorData.error?.message || errorData.message || errorData.detail || `HTTP ${apiResponse.status}`;
-                }
-            } catch (jsonError) {
-                // If not JSON, try to read text
-                try {
-                    const errorText = await apiResponse.text();
+                    // SillyBunny: a body that does not parse as a JSON object is reported from the text of the one read, where upstream reads the body a second time.
                     console.error('MiniMax TTS API error (Text):', errorText);
                     if (errorText && errorText.length > 500) {
                         errorMessage = `HTTP ${apiResponse.status}: Response too large (${errorText.length} characters)`;
                     } else {
                         errorMessage = errorText || `HTTP ${apiResponse.status}`;
                     }
-                } catch (textError) {
-                    console.error('MiniMax TTS: Failed to read error response:', textError);
-                    errorMessage = `HTTP ${apiResponse.status}: Unable to read error details`;
                 }
+            } catch (textError) {
+                console.error('MiniMax TTS: Failed to read error response:', textError);
+                errorMessage = `HTTP ${apiResponse.status}: Unable to read error details`;
             }
 
             console.error('MiniMax TTS API request failed:', errorMessage);

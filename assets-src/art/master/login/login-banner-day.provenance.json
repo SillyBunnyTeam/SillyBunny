@@ -1,0 +1,72 @@
+{
+    "format": 1,
+    "file": "login-banner-day.png",
+    "sha256": "7845f3608628631d539a4c38749c117cc3609699384117f01d79a3b508b9fdc6",
+    "characters": [
+        "reisen",
+        "tewi"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-30",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-gemini",
+            "model": "gemini-nano-banana-2.1",
+            "uses": [
+                "patch"
+            ],
+            "first": "2026-11-29",
+            "last": "2026-11-29"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-29"
+        }
+    ],
+    "references": "own-art",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "unchanged",
+        "compose-expression",
+        "frame-composite",
+        "patch-composite",
+        "compose-scene"
+    ],
+    "handEdits": false,
+    "record": "sha256:d6749ab97bfda4633410b0ef9d108dee8dd5045ccfd6fa9b3a1fff66b6363515",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

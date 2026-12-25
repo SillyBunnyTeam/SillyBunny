@@ -1,0 +1,72 @@
+{
+    "format": 1,
+    "file": "login-column-day.png",
+    "sha256": "d0931efb3d7c267a54bebd8a1e9dff0629bcaacc0da6c85552f18cc81917a4f2",
+    "characters": [
+        "reisen",
+        "tewi"
+    ],
+    "licence": "CC-BY-NC-SA-4.0",
+    "made": "2026-11-30",
+    "models": [
+        {
+            "provider": "openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-01",
+            "last": "2026-11-02"
+        },
+        {
+            "provider": "relay-gemini",
+            "model": "gemini-nano-banana-2.1",
+            "uses": [
+                "patch"
+            ],
+            "first": "2026-11-29",
+            "last": "2026-11-29"
+        },
+        {
+            "provider": "relay-openai",
+            "model": "gpt-image-2.5-sunburst-h",
+            "uses": [
+                "generate",
+                "edit",
+                "patch"
+            ],
+            "first": "2026-11-21",
+            "last": "2026-11-29"
+        }
+    ],
+    "references": "own-art",
+    "steps": [
+        "rim-recolour",
+        "pixel-snap",
+        "sheet-patch-clear",
+        "sheet-patch-ref",
+        "sheet-patch-composite",
+        "compose",
+        "card-sprite",
+        "erase-composite",
+        "unchanged",
+        "compose-expression",
+        "frame-composite",
+        "patch-composite",
+        "compose-scene"
+    ],
+    "handEdits": false,
+    "record": "sha256:4c3e0182b45e2d82b0e585869c35a3ce0d7be575e092604a1247160274f093f3",
+    "tools": [
+        {
+            "name": "sharp",
+            "version": "0.35.5"
+        },
+        {
+            "name": "libvips",
+            "version": "8.18.7"
+        }
+    ]
+}

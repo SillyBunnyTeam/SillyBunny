@@ -1,4 +1,8 @@
 import { initAccessibility } from './a11y.js';
+// SillyBunny: the art loads apart from the form, so a failed load or a throw in it cannot stop a login.
+import('./sillybunny-login-art.js')
+    .then(({ mountLoginArt }) => mountLoginArt(document.getElementById('loginArt')))
+    .catch(error => console.warn('The login art did not load.', error));
 
 /**
  * CRSF token for requests.
@@ -222,6 +226,20 @@ function onCancelRecoveryClick() {
 }
 
 /**
+ * SillyBunny: this page loads no keyboard layer, so a div that has a click handler needs its own Tab stop, and Enter and Space act as a click.
+ * @param {JQuery<HTMLElement>} $button The element to make a button
+ */
+function makeKeyboardButton($button) {
+    $button.attr({ role: 'button', tabindex: '0' });
+    $button.on('keydown', function (evt) {
+        if (evt.key === 'Enter' || evt.key === ' ') {
+            evt.preventDefault();
+            $(this).trigger('click');
+        }
+    });
+}
+
+/**
  * Configures the login page for normal login.
  * @param {import('../../src/users').UserViewModel[]} userList List of users
  */
@@ -234,11 +252,15 @@ function configureNormalLogin(userList) {
     for (const user of userList) {
         const userBlock = $('<div></div>').addClass('userSelect');
         const avatarBlock = $('<div></div>').addClass('avatar');
-        avatarBlock.append($('<img>').attr('src', user.avatar));
+        // SillyBunny: the card is named by its text, so the avatar is decoration.
+        avatarBlock.append($('<img>').attr({ src: user.avatar, alt: '' }));
         userBlock.append(avatarBlock);
         userBlock.append($('<span></span>').addClass('userName').text(user.name));
         userBlock.append($('<small></small>').addClass('userHandle').text(user.handle));
         userBlock.on('click', () => onUserSelected(user));
+        // SillyBunny: the card is a button for the keyboard and for assistive technology.
+        // Its name comes from its text (the user's name and handle), so a label cannot differ from what is shown.
+        makeKeyboardButton(userBlock);
         $('#userList').append(userBlock);
     }
 }
@@ -286,6 +308,8 @@ function configureDiscreetLogin() {
     }
     document.getElementById('shadow_popup').style.opacity = '';
     $('#cancelRecovery').on('click', onCancelRecoveryClick);
+    // SillyBunny: the three buttons of the form take a Tab stop and Enter and Space, as the user cards do.
+    makeKeyboardButton($('#loginButton, #sendRecovery, #cancelRecovery'));
     $(document).on('keydown', (evt) => {
         if (evt.key === 'Enter' && document.activeElement.tagName === 'INPUT') {
             if ($('#passwordRecoveryBlock').is(':visible')) {

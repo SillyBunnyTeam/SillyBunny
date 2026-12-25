@@ -1,0 +1,357 @@
+/* Persona quick-access bubble */
+#sb-persona-bubble {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 0;
+    background-size: cover;
+    background-position: center;
+    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, var(--sb-composer-surface-base, var(--SmartThemeBlurTintColor)));
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: box-shadow var(--sb-transition-fast);
+}
+
+/* libadwaita avatar button: no border or scale; a neutral ring marks hover. */
+@media (hover: hover) {
+    #sb-persona-bubble:hover {
+        box-shadow: 0 0 0 2px var(--sb-flat-active-bg);
+    }
+}
+
+#sb-persona-bubble:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--sb-focus-ring);
+}
+
+@media screen and (max-width: 768px), screen and (pointer: coarse) and (max-height: 450px) {
+    #sb-persona-bubble {
+        flex: 0 0 var(--sb-bottom-chat-mobile-persona-size, 36px);
+        width: var(--sb-bottom-chat-mobile-persona-size, 44px);
+        height: var(--sb-bottom-chat-mobile-persona-size, 44px);
+        min-width: var(--sb-bottom-chat-mobile-persona-size, 44px);
+        min-height: var(--sb-bottom-chat-mobile-persona-size, 44px);
+        max-width: var(--sb-bottom-chat-mobile-persona-size, 44px);
+        max-height: var(--sb-bottom-chat-mobile-persona-size, 44px);
+        border-width: 1px;
+    }
+}
+
+/* ── Mode dropdown (GNOME-style) ── */
+#sb-mode-menu {
+    position: fixed;
+    left: max(var(--sb-mode-menu-left, 8px), calc(env(safe-area-inset-left, 0px) + 8px));
+    top: var(--sb-mode-menu-top, 48px);
+    min-width: 220px;
+    max-width: min(280px, calc(100vw - 16px));
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    background: var(--sb-layer-popover);
+    border-radius: var(--sb-radius-overlay);
+    box-shadow: var(--sb-shadow-popover);
+    z-index: calc(var(--sb-z-modal-content, 3100) + 1);
+    animation: sbShellContentReveal var(--sb-duration-fast) var(--sb-ease-out);
+}
+
+.sb-mode-menu-item {
+    -webkit-appearance: none;
+    appearance: none;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) minmax(16px, auto);
+    grid-template-rows: auto auto;
+    grid-template-areas: 'icon label check' 'icon desc check';
+    align-items: center;
+    gap: 0 8px;
+    width: 100%;
+    border: 0;
+    padding: 8px 10px;
+    border-radius: var(--sb-radius-control);
+    background: transparent;
+    color: var(--sb-shell-text);
+    cursor: pointer;
+    text-align: left;
+    transition: background-color var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    .sb-mode-menu-item:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.sb-mode-menu-item:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    background: var(--sb-flat-selected-bg);
+}
+
+.sb-mode-menu-item.is-active {
+    color: var(--color-primary, var(--sb-accent));
+}
+
+.sb-mode-menu-check {
+    grid-area: check;
+    font-size: 0.8rem;
+    visibility: hidden;
+}
+
+.sb-mode-menu-item.is-active .sb-mode-menu-check {
+    visibility: visible;
+}
+
+.sb-mode-menu-icon {
+    grid-area: icon;
+    font-size: 1rem;
+    text-align: center;
+}
+
+.sb-mode-menu-label {
+    grid-area: label;
+    font-size: var(--sb-type-control);
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.sb-mode-menu-desc {
+    grid-area: desc;
+    font-size: var(--sb-type-meta);
+    color: var(--sb-shell-text-secondary);
+    line-height: 1.3;
+}
+
+/* The count takes the place of the check, which only the item of the active mode shows. */
+.sb-mode-menu-item > .sb-mode-badge {
+    grid-area: check;
+    justify-self: end;
+}
+
+#sb-persona-picker {
+    position: fixed;
+    left: 0;
+    top: 0;
+    min-width: 240px;
+    max-width: min(340px, calc(100vw - 16px));
+    max-height: min(430px, calc(100dvh - 96px));
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow: hidden;
+    background: var(--sb-layer-popover);
+    border-radius: var(--sb-radius-overlay);
+    padding: 6px;
+    z-index: calc(var(--sb-z-modal-content, 3100) + 1);
+    box-shadow: var(--sb-shadow-popover);
+    animation: sbShellContentReveal var(--sb-duration-fast) var(--sb-ease-out);
+}
+
+.sb-persona-options {
+    min-height: 0;
+    max-height: min(260px, 48dvh);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+.sb-persona-option {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: var(--sb-radius-control);
+    cursor: pointer;
+    text-align: left;
+    transition: background-color var(--sb-transition-fast);
+    font-size: var(--sb-type-control);
+    color: var(--SmartThemeBodyColor);
+    min-height: 40px;
+}
+
+@media (hover: hover) {
+    .sb-persona-option:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+/* Keyboard selection is a fill; a transparent outline is repainted by forced colours, which remove fills. */
+.sb-persona-option:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    background: var(--sb-flat-selected-bg);
+}
+
+.sb-persona-option.is-active {
+    background: var(--sb-flat-selected-bg);
+}
+
+/* The keyboard selection takes the same fill, so the current persona carries the check of the shared picker (.sb-picker__check). */
+.sb-persona-option-check {
+    color: var(--sb-accent);
+}
+
+.sb-persona-option-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.sb-persona-option-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sb-persona-option-description {
+    font-size: var(--sb-type-caption);
+    color: color-mix(in srgb, var(--SmartThemeBodyColor) 60%, transparent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.2;
+}
+
+.sb-persona-option-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.sb-persona-option-appendices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    min-width: 0;
+}
+
+.sb-persona-appendix-chip {
+    min-height: 18px;
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 6px;
+    border-radius: var(--sb-radius-pill);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--SmartThemeBodyColor);
+    background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-primary, var(--sb-accent)) 28%, var(--SmartThemeBorderColor) 72%);
+    font-size: var(--sb-type-caption);
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.sb-persona-picker-appendices {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 6px;
+    border-top: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 74%, transparent);
+}
+
+.sb-persona-picker-appendices-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+
+.sb-persona-picker-appendices-header strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: calc(var(--mainFontSize) * 0.78);
+    opacity: 0.8;
+}
+
+.sb-persona-picker-manage {
+    min-height: 32px;
+    padding-inline: 8px;
+    font-size: var(--sb-type-meta);
+}
+
+.sb-inline-hint {
+    margin: 0;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-caption);
+    line-height: 1.4;
+    text-align: center;
+}
+
+/* In a boxed list the hint is a row, such as the empty line above a list's add row; `.ds-row` would set its colour, alignment and size. */
+.ds-row.sb-inline-hint {
+    justify-content: center;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-caption);
+    text-align: center;
+}
+
+.sb-persona-picker-appendix-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.sb-persona-picker-appendix-toggle {
+    min-height: 32px;
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 4px 7px;
+    border-radius: var(--sb-radius-pill);
+    cursor: pointer;
+    color: var(--SmartThemeBodyColor);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 72%, transparent);
+}
+
+.sb-persona-picker-appendix-toggle input {
+    accent-color: var(--color-primary, var(--sb-accent));
+}
+
+.sb-persona-picker-appendix-toggle span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--sb-type-meta);
+    font-weight: 700;
+}
+
+@media screen and (max-width: 620px) {
+    #sb-persona-picker {
+        min-width: min(300px, calc(100vw - 16px));
+    }
+
+    .sb-persona-picker-appendices-header {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .sb-persona-picker-manage {
+        width: 100%;
+        justify-content: center;
+    }
+}
+

@@ -10,20 +10,23 @@ import {
 import {
     createFrameWriteScheduler,
     runSettledFrames,
+    waitForNextFrame,
 } from './scheduler.js';
 import {
     CHAT_SCROLL_ACTION,
     CHAT_SCROLL_INTENT,
+    CHAT_SCROLL_STATE,
     resolveChatScrollAction,
+    resolveChatScrollStateTransition,
 } from './scroll-intent.js';
 import {
-    CHAT_SCROLL_STATE,
-    resolveChatScrollStateTransition,
+    createChatScrollGuard,
 } from './scroll-state.js';
 import {
     CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,
     CHAT_RENDER_LIFECYCLE_ROUTE,
     CHAT_RENDER_LIFECYCLE_ROUTE_DEFAULTS,
+    createChatRenderLifecycleRolloutCache,
     resolveChatRenderLifecycleRollout,
 } from './rollout-guard.js';
 import {
@@ -32,7 +35,6 @@ import {
 import {
     CHAT_RENDER_WINDOW_DEFAULT,
     CHAT_RENDER_WINDOW_MAX,
-    CHAT_RENDER_WINDOW_AGGRESSIVE_DEFAULT,
     getChatHistoryPageSize,
     getChatRenderWindowStartIndex,
     normalizeChatRenderWindowSize,
@@ -53,6 +55,12 @@ import {
     createMobileViewportObserver,
     MOBILE_VIEWPORT_SETTLE_DELAY_MS,
 } from './mobile-viewport.js';
+import {
+    createMessageAvatarSync,
+    createOffscreenMessageTracker,
+    OFFSCREEN_MESSAGE_SIZED_CLASS,
+    OFFSCREEN_MESSAGE_WIDTH_SETTLE_MS,
+} from './message-dom.js';
 
 export {
     CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,
@@ -60,21 +68,26 @@ export {
     CHAT_RENDER_LIFECYCLE_ROUTE_DEFAULTS,
     CHAT_RENDER_WINDOW_DEFAULT,
     CHAT_RENDER_WINDOW_MAX,
-    CHAT_RENDER_WINDOW_AGGRESSIVE_DEFAULT,
     CHAT_SCROLL_ACTION,
     CHAT_SCROLL_INTENT,
     CHAT_SCROLL_STATE,
     captureVisibleMessageAnchor,
+    createChatRenderLifecycleRolloutCache,
+    createChatScrollGuard,
     createMessageUpdateQueue,
     createDelegatedResizeObserver,
     createFrameWriteScheduler,
+    createMessageAvatarSync,
     createMobileViewportObserver,
+    createOffscreenMessageTracker,
     createStreamWriteBuffer,
     getChatHistoryPageSize,
     getChatRenderWindowStartIndex,
     getNonSystemMessageDepth,
     MOBILE_VIEWPORT_SETTLE_DELAY_MS,
     normalizeChatRenderWindowSize,
+    OFFSCREEN_MESSAGE_SIZED_CLASS,
+    OFFSCREEN_MESSAGE_WIDTH_SETTLE_MS,
     resolveChatBottomScrollAction,
     resolveChatScrollAction,
     resolveChatScrollStateTransition,
@@ -84,6 +97,7 @@ export {
     runSettledFrames,
     settleVisibleMessageAnchor,
     shouldApplyChatBottomScrollAction,
+    waitForNextFrame,
 };
 
 /**
@@ -143,6 +157,11 @@ export function createChatRenderLifecycle() {
         mobileViewport: {
             create: createMobileViewportObserver,
             settleDelayMs: MOBILE_VIEWPORT_SETTLE_DELAY_MS,
+        },
+        offscreenMessages: {
+            create: createOffscreenMessageTracker,
+            sizedClass: OFFSCREEN_MESSAGE_SIZED_CLASS,
+            widthSettleMs: OFFSCREEN_MESSAGE_WIDTH_SETTLE_MS,
         },
     };
 }

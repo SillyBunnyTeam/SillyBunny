@@ -1,3 +1,9 @@
+import { NOVELAI_IMAGE_MODELS, isNovelAIV5Model, normalizeNovelAIImageParameters } from "../../novelai-image-models.js";
+// SillyBunny divergence: NovelAI Precise Reference shares its request checks and editor with Image Generation.
+import { normalizeNovelAIPreciseReferencePath, resolveNovelAIPreciseReferences } from "../../novelai-precise-reference.js";
+import { deleteNovelAIPreciseReferenceFile, mountNovelAIPreciseReferenceEditor } from "../../novelai-precise-reference-ui.js";
+import { focusAutoTarget } from "../../sillybunny-editor/touch-focus.js";
+import { createModelCatalogRefresher, fetchModelCatalog, getModelCatalogRequest, getRoutewayModelSizes, LIVE_MODEL_PROVIDERS, modelSuggestions, QIG_MODEL_INPUTS } from "./lib/model-catalogs.js";
 import {
     MAX_IMAGE_BYTES,
     MAX_PROVIDER_RESPONSE_BYTES,
@@ -219,6 +225,8 @@ import {
 } from "./lib/world-info-context.js";
 import {
     captureRegenerationReferences,
+    // SillyBunny divergence: copies of NovelAI Precise Reference state must not share reference objects.
+    cloneNovelAIPreciseReferenceState,
     normalizeInjectInsertMode,
     parseContextualFilterSelection,
     RegenerationReferenceStore,
@@ -250,6 +258,8 @@ let checkWorldInfo, hostScriptModule, hostWorldInfoModule;
 let createGenerationParameters, getChatCompletionModel;
 let saveBase64AsFile, getSanitizedFilename, humanizedDateTime;
 let nativePopupModule = null;
+// SillyBunny divergence: track the active server user handle to scope unconfirmed localStorage claims.
+let getCurrentUserHandle = null;
 
 // Dialogs route through SillyTavern's Popup API once `popup.js` is imported during
 // init. Until then — and if that import fails — the browser dialogs stand in, so a
@@ -421,7 +431,6 @@ const NANOBANANA_MODEL_OPTIONS = [
     { id: "gemini-3-pro-image", name: "Nano Banana Pro (Gemini 3 Pro Image)" },
     { id: "gemini-3.1-flash-image", name: "Nano Banana 2 (Gemini 3.1 Flash Image)" },
     { id: "gemini-2.5-flash-image", name: "Nano Banana (Gemini 2.5 Flash Image)" },
-    { id: "gemini-2.0-flash-exp", name: "Gemini 2.0 Flash Exp" },
 ];
 
 const NBP_DIRECTOR_PROMPTS = {
@@ -501,18 +510,6 @@ function buildNbpDirectorInstruction(settings = getSettings()) {
     ].filter(Boolean).join(" ");
 }
 
-function buildNanobananaModelOptions(selectedModel) {
-    const selected = String(selectedModel || "").trim();
-    const seen = new Set();
-    const options = NANOBANANA_MODEL_OPTIONS.map(model => {
-        seen.add(model.id);
-        return `<option value="${escapeHtml(model.id)}" ${selected === model.id ? "selected" : ""}>${escapeHtml(model.name)}</option>`;
-    });
-    if (selected && !seen.has(selected)) {
-        options.push(`<option value="${escapeHtml(selected)}" selected>${escapeHtml(`${selected} (custom saved model)`)}</option>`);
-    }
-    return options.join("");
-}
 
 function getCollapsedSections(settings = getSettings()) {
     const stored = settings?.collapsedSections && typeof settings.collapsedSections === "object"
@@ -1149,6 +1146,8 @@ const defaultSettings = {
     naiModel: "nai-diffusion-4-5-curated",
     naiProxyUrl: "",
     naiProxyKey: "",
+    // SillyBunny divergence: NovelAI Precise Reference starts off, with no reference images.
+    naiPreciseReference: { enabled: false, references: [] },
     // OpenAI GPT Image
     gptImageKey: "",
     gptImageModel: "gpt-image-2",
@@ -1373,6 +1372,10 @@ const BACKUP_KEYS = {
     [CONTEXT_MEDIA_STORE_KEY]: "_backupContextMedia",
 };
 const SYNC_CACHE_ID_KEY = "qig_sync_cache_id";
+// SillyBunny divergence: { id, user } for a sync id that the server has not confirmed yet.
+// Do not merge it into SYNC_CACHE_ID_KEY: a confirmed id that the server does not have means
+// that the server lost its settings, and loadSettings() must then ask about the browser data.
+const UNCONFIRMED_SYNC_CACHE_ID_KEY = "qig_sync_cache_id_unconfirmed";
 function writeBackupToSettings(localKey, data) {
     const backupKey = BACKUP_KEYS[localKey];
     if (!backupKey) return false;
@@ -1417,6 +1420,31 @@ async function confirmSyncCacheIdSaved(expectedId) {
     });
 }
 
+let unconfirmedClaimLifecycle = null;
+let deferredInitialSyncLifecycle = null;
+let deferredInitialSyncInFlight = false;
+let deferredInitialSyncGeneration = 0;
+
+function disposeUnconfirmedClaimListener() {
+    unconfirmedClaimLifecycle?.dispose();
+    unconfirmedClaimLifecycle = null;
+}
+
+function disposeDeferredInitialSyncListener({ invalidate = false } = {}) {
+    if (invalidate) {
+        deferredInitialSyncGeneration += 1;
+    }
+    deferredInitialSyncLifecycle?.dispose();
+    deferredInitialSyncLifecycle = null;
+}
+
+function clearConfirmedUnconfirmedClaim(id) {
+    if (safeParse(UNCONFIRMED_SYNC_CACHE_ID_KEY, null)?.id === id) {
+        localStorage.removeItem(UNCONFIRMED_SYNC_CACHE_ID_KEY);
+    }
+    disposeUnconfirmedClaimListener();
+}
+
 async function retrySyncCacheIdClaim() {
     if (syncCacheIdClaimed || syncCacheIdClaimInFlight) return syncCacheIdClaimed;
     const id = getSettings()?._syncCacheId;
@@ -1427,6 +1455,7 @@ async function retrySyncCacheIdClaim() {
         if (confirmed) {
             syncCacheIdClaimed = true;
             safeSetStorage(SYNC_CACHE_ID_KEY, id);
+            try { clearConfirmedUnconfirmedClaim(id); } catch { /* next settings save retries claim cleanup */ }
             accountStorageScope = createAccountStorageScope(id);
             promptHistory = accountStorageScope
                 ? normalizePromptHistory(safeParse(accountStorageScope.promptHistoryKey, []))
@@ -1438,6 +1467,97 @@ async function retrySyncCacheIdClaim() {
     } finally {
         syncCacheIdClaimInFlight = false;
     }
+}
+
+// SillyBunny divergence: the host's next successful settings save, for example the one after the
+// user answers its Welcome prompt, also stores the claimed id, but QIG confirms the id only after
+// its own store saves. A claim that outlives that save gives this browser's caches and the id to
+// the next server on this origin with the same user handle, or to this server after it loses its
+// settings, without the import question.
+function removeUnconfirmedClaimWhenSaved(id) {
+    disposeUnconfirmedClaimListener();
+    const lifecycle = createLifecycleScope();
+    unconfirmedClaimLifecycle = lifecycle;
+    lifecycle.subscribe(hostScriptModule?.eventSource, hostScriptModule?.event_types?.SETTINGS_UPDATED, () => {
+        if (deferredInitialSyncInFlight) return;
+        // SETTINGS_UPDATED has no payload and can belong to a save that started before the claim.
+        void confirmSyncCacheIdSaved(id).then((confirmed) => {
+            if (!confirmed) return;
+            clearConfirmedUnconfirmedClaim(id);
+        }).catch(() => { /* the next settings save checks again */ });
+    });
+}
+
+// SillyBunny divergence: while the host skips settings saves during first-run onboarding
+// (settingsReady === false), defer the initial flush until SETTINGS_LOADED so boot does not
+// fail or warn before Welcome finishes, and still claims account storage once saves unlock.
+function scheduleDeferredInitialSync({
+    syncCacheId,
+    canWriteSyncCacheId = false,
+    hasUnconfirmedClaim = false,
+    shouldCleanupLegacyReplacements = false,
+    localCacheWritesAllowed = false,
+    quarantinedLegacyCacheKeys = new Set(),
+    restoreTargets = [],
+}) {
+    disposeDeferredInitialSyncListener({ invalidate: true });
+    const generation = deferredInitialSyncGeneration;
+    const eventSource = hostScriptModule?.eventSource;
+    const eventType = hostScriptModule?.event_types?.SETTINGS_LOADED;
+    if (!eventSource || typeof eventSource.on !== "function" || !eventType) {
+        saveSettingsDebounced?.();
+        return;
+    }
+    const lifecycle = createLifecycleScope();
+    deferredInitialSyncLifecycle = lifecycle;
+    lifecycle.subscribe(eventSource, eventType, () => {
+        disposeDeferredInitialSyncListener();
+        if (generation !== deferredInitialSyncGeneration || deferredInitialSyncInFlight || syncCacheIdClaimed) return;
+        if (getSettings()?._syncCacheId !== syncCacheId) return;
+        deferredInitialSyncInFlight = true;
+        void (async () => {
+            try {
+                await flushSettingsBackup();
+                if (generation !== deferredInitialSyncGeneration) return;
+                clearPendingSyncMarkers();
+                if (shouldCleanupLegacyReplacements) {
+                    cleanupLegacyReplacementLocalStores();
+                }
+                let localCachesRefreshed = true;
+                if (localCacheWritesAllowed) {
+                    for (const { localKey, getter, readOnly } of restoreTargets) {
+                        if (readOnly) continue;
+                        if (quarantinedLegacyCacheKeys.has(localKey)) continue;
+                        if (localKey === CONTEXT_MEDIA_STORE_KEY && contextMediaQuarantined) continue;
+                        localCachesRefreshed = safeSetStorage(localKey, JSON.stringify(getter())) && localCachesRefreshed;
+                    }
+                }
+                if (getSettings()?._syncCacheId === syncCacheId) {
+                    syncCacheIdClaimed = true;
+                    if (canWriteSyncCacheId && localCachesRefreshed) {
+                        safeSetStorage(SYNC_CACHE_ID_KEY, syncCacheId);
+                    }
+                    try {
+                        clearConfirmedUnconfirmedClaim(syncCacheId);
+                    } catch {
+                        if (hasUnconfirmedClaim) removeUnconfirmedClaimWhenSaved(syncCacheId);
+                    }
+                    accountStorageScope = createAccountStorageScope(syncCacheId);
+                    promptHistory = accountStorageScope
+                        ? normalizePromptHistory(safeParse(accountStorageScope.promptHistoryKey, []))
+                        : [];
+                    galleryInitializationPromise = initializeGalleryRepository();
+                    await galleryInitializationPromise;
+                    log("Deferred initial settings synchronization completed");
+                }
+            } catch (error) {
+                log(`Deferred initial settings synchronization failed: ${error.message}`);
+                saveSettingsDebounced?.();
+            } finally {
+                deferredInitialSyncInFlight = false;
+            }
+        })();
+    });
 }
 
 function confirmSettingsSaveEvent(expectedValues = getSettings(), timeoutMs = 2500) {
@@ -1586,18 +1706,20 @@ let galleryRepository = null;
 let galleryInitializationPromise = Promise.resolve();
 let accountStorageScope = null;
 let promptHistory = [];
-let charSettings = safeParse("qig_char_settings", {});
-let connectionProfiles = safeParse("qig_profiles", {});
-let charRefImages = safeParse("qig_char_ref_images", {});
-let generationPresets = safeParse("qig_gen_presets", []);
-let comfyWorkflows = safeParse("qig_comfy_workflows", []);
-let configurations = safeParse("qig_configurations", []);
-let contextualFilters = safeParse("qig_contextual_filters", []);
-let filterPools = safeParse("qig_filter_pools", []);
-let activeFilterPoolIdsGlobal = safeParse("qig_active_pool_ids_global", []);
-let activeFilterPoolIdsByCard = safeParse("qig_active_pool_ids_by_card", {});
-let activeFilterPoolIdsByChar = safeParse("qig_active_pool_ids_by_char", {});
-let contextMediaLibrary;
+// SillyBunny divergence: defer synchronous localStorage parses until loadSettings() or first on-demand store read.
+let localStoresHydrated = false;
+let charSettings = {};
+let connectionProfiles = {};
+let charRefImages = {};
+let generationPresets = [];
+let comfyWorkflows = [];
+let configurations = [];
+let contextualFilters = [];
+let filterPools = [];
+let activeFilterPoolIdsGlobal = [];
+let activeFilterPoolIdsByCard = {};
+let activeFilterPoolIdsByChar = {};
+let contextMediaLibrary = null;
 let contextMediaQuarantined = false;
 let contextMediaTestController = null;
 function quarantineContextMediaData(reason) {
@@ -1626,12 +1748,28 @@ function quarantineContextMediaData(reason) {
         console.warn(`[Quick Image Gen] Failed to quarantine Context Media data: ${quarantineError.message}`);
     }
 }
-try {
-    contextMediaLibrary = normalizeContextMediaLibrary(safeParse(CONTEXT_MEDIA_STORE_KEY, {}));
-} catch (error) {
-    console.warn(`[Quick Image Gen] Quarantining unsupported Context Media storage: ${error.message}`);
-    quarantineContextMediaData(error);
-    contextMediaLibrary = normalizeContextMediaLibrary({});
+// SillyBunny divergence: hydrate deferred localStorage stores lazily for callers before loadSettings() finishes.
+function ensureLocalStoresHydrated() {
+    if (localStoresHydrated) return;
+    localStoresHydrated = true;
+    charSettings = safeParse("qig_char_settings", {});
+    connectionProfiles = safeParse("qig_profiles", {});
+    charRefImages = safeParse("qig_char_ref_images", {});
+    generationPresets = safeParse("qig_gen_presets", []);
+    comfyWorkflows = safeParse("qig_comfy_workflows", []);
+    configurations = safeParse("qig_configurations", []);
+    contextualFilters = safeParse("qig_contextual_filters", []);
+    filterPools = safeParse("qig_filter_pools", []);
+    activeFilterPoolIdsGlobal = safeParse("qig_active_pool_ids_global", []);
+    activeFilterPoolIdsByCard = safeParse("qig_active_pool_ids_by_card", {});
+    activeFilterPoolIdsByChar = safeParse("qig_active_pool_ids_by_char", {});
+    try {
+        contextMediaLibrary = normalizeContextMediaLibrary(safeParse(CONTEXT_MEDIA_STORE_KEY, {}));
+    } catch (error) {
+        console.warn(`[Quick Image Gen] Quarantining unsupported Context Media storage: ${error.message}`);
+        quarantineContextMediaData(error);
+        contextMediaLibrary = normalizeContextMediaLibrary({});
+    }
 }
 let isGenerating = false;
 const generationRunManager = new GenerationRunManager();
@@ -1689,6 +1827,9 @@ let qigMessageActionObserver = null;
 let qigMessageActionObserverRetryTimer = null;
 let qigMessageActionRefreshQueued = false;
 let qigMessageActionRefreshCancel = null;
+let qigMessageActionAddedQueued = false;
+let qigMessageActionAddedCancel = null;
+const qigPendingAddedMessageNodes = new Set();
 let qigMessageActionClicksBound = false;
 let qigSlashCommandsRegistered = false;
 const PALETTE_GENERATE_LOCK_MS = 350;
@@ -2281,7 +2422,8 @@ const CUSTOM_API_RECIPE_KEYS = [
 
 const PROVIDER_KEYS = {
     pollinations: ["pollinationsKey", "pollinationsModel"],
-    novelai: ["naiKey", "naiModel", "naiProxyUrl", "naiProxyKey"],
+    // SillyBunny divergence: NovelAI configurations keep their Precise References.
+    novelai: ["naiKey", "naiModel", "naiProxyUrl", "naiProxyKey", "naiPreciseReference"],
     gptimage: ["gptImageKey", "gptImageModel", "gptImageProxyUrl", "gptImageProxyKey", "gptImageQuality", "gptImageFormat", "gptImageBackground", "gptImageModeration"],
     arliai: ["arliKey", "arliModel"],
     routeway: ["routewayKey", "routewayModel"],
@@ -3025,12 +3167,6 @@ const POLLINATIONS_MODEL_OPTIONS = [
 ];
 
 const PROVIDER_MODELS = {
-    pollinations: [
-        { id: "", name: "Default" },
-        { id: "flux", name: "Flux" },
-        { id: "turbo", name: "Turbo" },
-        { id: "xiaolong", name: "Xiaolong" }
-    ],
     gptimage: [
         { id: "gpt-image-2", name: "GPT Image 2" },
         { id: "gpt-image-1.5", name: "GPT Image 1.5" },
@@ -3059,6 +3195,18 @@ const PROVIDER_MODELS = {
         { id: "nano-banana-2", name: "Nano Banana 2" },
         { id: "imagen-4", name: "Imagen 4" }
     ],
+    novelai: NOVELAI_IMAGE_MODELS.map(model => ({ id: model.value, name: model.text })),
+    nanobanana: NANOBANANA_MODEL_OPTIONS,
+    arliai: [{ id: "arliai-realistic-v1", name: "arliai-realistic-v1" }],
+    nanogpt: [{ id: "flux-schnell", name: "FLUX.1 Schnell" }],
+    chutes: [{ id: "stabilityai/stable-diffusion-xl-base-1.0", name: "SDXL 1.0" }],
+    civitai: [{ id: "urn:air:sd1:checkpoint:civitai:4201@130072", name: "urn:air:sd1:checkpoint:civitai:4201@130072" }],
+    replicate: [{ id: "stability-ai/sdxl:39ed52f2a78e934b3ba6e2a89f5b1c712de7dfea535525255b1aa35c5565e08b", name: "SDXL" }],
+    fal: [
+        { id: "fal-ai/flux/schnell", name: "FLUX.1 Schnell" },
+        { id: "fal-ai/flux/dev", name: "FLUX.1 Dev" },
+    ],
+    together: [{ id: "black-forest-labs/FLUX.1-schnell", name: "FLUX.1 Schnell" }],
     zai: [
         { id: "cogview-4-250304", name: "CogView 4" },
         { id: "glm-image", name: "GLM Image" }
@@ -4619,6 +4767,22 @@ async function loadSettings() {
     const savedCacheId = typeof saved?._syncCacheId === "string" ? saved._syncCacheId : "";
     let localCacheId = "";
     try { localCacheId = localStorage.getItem(SYNC_CACHE_ID_KEY) || ""; } catch { /* server state remains usable */ }
+    // SillyBunny divergence: a boot writes these caches even when its settings saves fail, for
+    // example while the host skips every save until the user answers its Welcome prompt. The
+    // server then does not get the new sync id, and without an unconfirmed claim the next boot
+    // shows the caches as legacy data. A claim counts only for the server user that wrote it,
+    // so that another user of this browser still gets the import question.
+    const userHandle = String(getCurrentUserHandle?.() || "").trim();
+    let unconfirmedCacheId = "";
+    try {
+        const claim = JSON.parse(localStorage.getItem(UNCONFIRMED_SYNC_CACHE_ID_KEY));
+        if (!savedCacheId && !localCacheId && userHandle.length > 0 && claim?.user === userHandle && typeof claim.id === "string" && claim.id.length > 0) {
+            unconfirmedCacheId = claim.id;
+        }
+    } catch { /* an unreadable claim is no claim */ }
+    if (!unconfirmedCacheId) {
+        try { localStorage.removeItem(UNCONFIRMED_SYNC_CACHE_ID_KEY); } catch { /* checked again on the next boot */ }
+    }
     let localCacheWritesAllowed = true;
     if (localCacheId && localCacheId !== savedCacheId) {
         try {
@@ -4642,7 +4806,7 @@ async function loadSettings() {
         || injectInsertModeNeedsMigration
         || reviewBeforeGenerateNeedsMigration;
     if (!savedCacheId) {
-        s._syncCacheId = generateUUID();
+        s._syncCacheId = unconfirmedCacheId || generateUUID();
         serverSettingsNeedSave = true;
     }
     const restoreTargets = [
@@ -4688,10 +4852,19 @@ async function loadSettings() {
         && localLegacyReplacementRules.length > 0;
     const hasUnownedLegacyData = !savedCacheId
         && !localCacheId
+        && !unconfirmedCacheId
         && (hasUnownedSynchronizedData || hasUnownedLegacyReplacementData);
     const legacySeedApproved = hasUnownedLegacyData && await qigConfirm("Quick Image Gen found legacy browser-only settings that are not linked to a SillyTavern account. Import them into the current server user? They may include API keys and private reference images. Choose Cancel if this browser data belongs to another user.", { okButton: "Import", wide: true });
     const legacySeedDeclined = hasUnownedLegacyData && !legacySeedApproved;
-    const maySeedFromLocal = cacheOwnerMatches || legacySeedApproved;
+    const maySeedFromLocal = cacheOwnerMatches || legacySeedApproved || Boolean(unconfirmedCacheId);
+    // SillyBunny divergence: write the claim before the cache writes below, because the page can
+    // close before the server confirms the id. Declined legacy data or an unknown user handle gets
+    // no claim, so that another user's data is never claimed silently.
+    const wroteUnconfirmedClaim = !savedCacheId
+        && !legacySeedDeclined
+        && localCacheWritesAllowed
+        && userHandle.length > 0
+        && safeSetStorage(UNCONFIRMED_SYNC_CACHE_ID_KEY, JSON.stringify({ id: s._syncCacheId, user: userHandle }));
     const quarantinedLegacyCacheKeys = new Set();
     let synchronizedFromServer = 0;
     let serverStoresSeeded = 0;
@@ -4742,6 +4915,10 @@ async function loadSettings() {
     }
     if (synchronizedFromServer > 0) log(`Synchronized ${synchronizedFromServer} setting store(s) from SillyTavern`);
     if (serverStoresSeeded > 0) log(`Seeded ${serverStoresSeeded} setting store(s) into SillyTavern`);
+    // SillyBunny divergence: mark deferred local stores hydrated once loadSettings() reconciles them.
+    if (typeof localStoresHydrated !== "undefined") {
+        localStoresHydrated = true;
+    }
     let contextMediaSupported = false;
     try {
         contextMediaLibrary = normalizeContextMediaLibrary(contextMediaLibrary);
@@ -4801,6 +4978,9 @@ async function loadSettings() {
     if (legacyReplacementMigrationPending) serverSettingsNeedSave = true;
     syncCacheIdClaimed = Boolean(savedCacheId);
     let initialServerSaveSucceeded = !serverSettingsNeedSave;
+    // SillyBunny divergence: the host keeps settingsReady false until first-run Welcome ends, so
+    // an immediate flush always fails and pops a warning over Welcome; defer until SETTINGS_LOADED.
+    const hostSettingsDeferred = hostScriptModule?.settingsReady === false;
     if (serverSettingsNeedSave) {
         if (localCacheWritesAllowed && !quarantinedLegacyCacheKeys.has("qig_configurations")) {
             const cacheSaved = safeSetStorage("qig_configurations", JSON.stringify(configurations), "Failed to cache configurations. Keep this tab open and retry.");
@@ -4809,13 +4989,26 @@ async function loadSettings() {
                 localCachesRefreshed = safeSetStorage(`${PENDING_SYNC_MARKER_PREFIX}qig_configurations`, "1") && localCachesRefreshed;
             }
         }
-        try {
-            await flushSettingsBackup();
-            initialServerSaveSucceeded = true;
-        } catch (error) {
-            log(`Initial settings synchronization failed: ${error.message}`);
-            qigToast.warning("Quick Image Gen loaded, but synchronized settings could not be saved to SillyTavern yet.");
-            saveSettingsDebounced?.();
+        if (hostSettingsDeferred) {
+            log("Deferring initial settings synchronization until host settings are ready");
+            scheduleDeferredInitialSync({
+                syncCacheId: s._syncCacheId,
+                canWriteSyncCacheId: localCacheWritesAllowed && !legacySeedDeclined,
+                hasUnconfirmedClaim: Boolean(wroteUnconfirmedClaim || unconfirmedCacheId),
+                shouldCleanupLegacyReplacements: maySeedFromLocal && legacyReplacementMigrationPending,
+                localCacheWritesAllowed,
+                quarantinedLegacyCacheKeys,
+                restoreTargets,
+            });
+        } else {
+            try {
+                await flushSettingsBackup();
+                initialServerSaveSucceeded = true;
+            } catch (error) {
+                log(`Initial settings synchronization failed: ${error.message}`);
+                qigToast.warning("Quick Image Gen loaded, but synchronized settings could not be saved to SillyTavern yet.");
+                saveSettingsDebounced?.();
+            }
         }
     } else {
         saveSettingsDebounced?.();
@@ -4844,8 +5037,22 @@ async function loadSettings() {
     }
     if (initialServerSaveSucceeded && syncCacheIdClaimed && localCachesRefreshed && !legacySeedDeclined) {
         safeSetStorage(SYNC_CACHE_ID_KEY, s._syncCacheId);
-    } else if (!localCachesRefreshed) {
-        log("Synchronized cache ownership marker was not updated because one or more local cache writes failed");
+        // SillyBunny divergence: remove the unconfirmed claim once the server has confirmed this id.
+        try {
+            clearConfirmedUnconfirmedClaim(s._syncCacheId);
+        } catch {
+            if (wroteUnconfirmedClaim || unconfirmedCacheId) {
+                removeUnconfirmedClaimWhenSaved(s._syncCacheId);
+            }
+        }
+    } else {
+        if (!localCachesRefreshed) {
+            log("Synchronized cache ownership marker was not updated because one or more local cache writes failed");
+        }
+        // SillyBunny divergence: subscribe for later host saves only when initial boot did not confirm the id.
+        if (wroteUnconfirmedClaim || unconfirmedCacheId) {
+            removeUnconfirmedClaimWhenSaved(s._syncCacheId);
+        }
     }
 }
 
@@ -5956,6 +6163,10 @@ function shouldReviewPrompt(settings) {
 }
 
 function getGenerationSettingsForRun(context = null) {
+    // SillyBunny divergence: lazily hydrate local stores if invoked before loadSettings() finishes.
+    if (typeof ensureLocalStoresHydrated === "function") {
+        ensureLocalStoresHydrated();
+    }
     const baseSettings = getSettings();
     const transientValues = transientGenerationSettingsState.current?.value;
     const merged = transientValues && typeof transientValues === "object"
@@ -7762,11 +7973,7 @@ async function genPollinations(prompt, negative, s, signal, options = {}) {
     return imageResponseToDataUrl(limitGenerationOutputResponse(response, options.reserveOutput(0)));
 }
 
-async function genNovelAI(prompt, negative, s, signal, options = {}) {
-    normalizeSize(s);
-    const effectiveDimensions = { width: s.width, height: s.height };
-    const withEffectiveDimensions = (url, dimensions = effectiveDimensions) => ({ url, effectiveRequest: { parameters: dimensions } });
-    const isV4 = s.naiModel.includes("-4");
+function getNovelAISampler(sampler, isV3OrNewer) {
     // Map SillyTavern sampler names to NovelAI API format
     const samplerMap = {
         "euler_a": "k_euler_ancestral", "euler": "k_euler",
@@ -7780,10 +7987,23 @@ async function genNovelAI(prompt, negative, s, signal, options = {}) {
         "plms": "k_euler", "uni_pc": "k_euler", "uni_pc_bh2": "k_euler",
         "lcm": "k_euler", "deis": "k_euler", "restart": "k_euler"
     };
-    const isV3OrNewer = s.naiModel.includes("diffusion-3") || s.naiModel.includes("diffusion-4");
-    const sampler = (s.sampler === "ddim" && isV3OrNewer)
-        ? "ddim_v3"
-        : (samplerMap[s.sampler] || "k_euler_ancestral");
+    return sampler === "ddim" && isV3OrNewer ? "ddim_v3" : samplerMap[sampler] || "k_euler_ancestral";
+}
+
+async function genNovelAI(prompt, negative, s, signal, options = {}) {
+    // SillyBunny divergence: check Precise References before any request, and refuse them
+    // for OpenAI-compatible proxies, which cannot carry them.
+    const references = s.naiPreciseReference?.enabled ? s.naiPreciseReference.references : [];
+    if (references?.length && s.naiProxyUrl && isNovelAICompatibleProxyUrl(s.naiProxyUrl)) {
+        throw new Error("NovelAI Precise Reference requires the official API or a native NovelAI proxy; OpenAI-compatible proxies are not supported");
+    }
+    const { parameters: preciseReferenceParameters } = await resolveNovelAIPreciseReferences(s.naiModel, references);
+    normalizeSize(s);
+    const effectiveDimensions = { width: s.width, height: s.height };
+    const withEffectiveDimensions = (url, dimensions = effectiveDimensions) => ({ url, effectiveRequest: { parameters: dimensions } });
+    const isV4OrNewer = s.naiModel.includes("-4") || isNovelAIV5Model(s.naiModel);
+    const isV3OrNewer = s.naiModel.includes("diffusion-3") || isV4OrNewer;
+    const sampler = getNovelAISampler(s.sampler, isV3OrNewer);
     const seed = resolveRandomSeed(s.seed, s);
 
     const params = {
@@ -7805,12 +8025,18 @@ async function genNovelAI(prompt, negative, s, signal, options = {}) {
         noise_schedule: "native"
     };
 
-    if (isV4) {
+    if (isV4OrNewer) {
         params.v4_prompt = { caption: { base_caption: prompt, char_captions: [] }, use_coords: false, use_order: true };
         params.v4_negative_prompt = { caption: { base_caption: negative, char_captions: [] }, legacy_uc: false };
         params.characterPrompts = [];
         params.skip_cfg_above_sigma = null;
     }
+    normalizeNovelAIImageParameters(s.naiModel, params);
+    if (isNovelAIV5Model(s.naiModel)) {
+        effectiveDimensions.sampler = params.sampler === sampler ? s.sampler : "euler_a";
+        effectiveDimensions.schedule = params.noise_schedule;
+    }
+    Object.assign(params, preciseReferenceParameters);
 
     const payload = { input: prompt, model: s.naiModel, action: "generate", parameters: params };
 
@@ -7835,7 +8061,7 @@ async function genNovelAI(prompt, negative, s, signal, options = {}) {
             messages: [{ role: "user", content: prompt }],
             size: v1Size,
             negative_prompt: negative,
-            sampler: v1SamplerMap[sampler] || "Euler Ancestral",
+            sampler: v1SamplerMap[params.sampler] || "Euler Ancestral",
             steps: s.steps,
             scale: s.cfgScale,
             seed,
@@ -7953,7 +8179,7 @@ function getOpenAICompatibleImageSize(provider, model, settings = getSettings())
         navy: NAVY_MODEL_SIZES,
     };
     const configuredSize = getConfiguredImageSize(settings);
-    const supportedSizes = sizeMaps[provider]?.[model];
+    const supportedSizes = (provider === "routeway" && getRoutewayModelSizes(model)) || sizeMaps[provider]?.[model];
     const resolvedSize = getClosestSupportedImageSize(settings, supportedSizes);
     if (resolvedSize !== configuredSize) {
         log(`${PROVIDERS[provider]?.name || provider}: mapped requested size ${configuredSize} to supported size ${resolvedSize} for ${model}`);
@@ -12147,8 +12373,15 @@ function warnGalleryEviction(event) {
 
 async function initializeGalleryRepository() {
     let repository = null;
+    // SillyBunny divergence: leave the gallery session-only without a toast when the server has
+    // not confirmed accountStorageScope yet or storage fails at boot before any image exists.
+    if (!accountStorageScope) {
+        galleryRepository = null;
+        sessionGallery = [];
+        renderOpenGallery();
+        return;
+    }
     try {
-        if (!accountStorageScope) throw new Error("Account storage identity is unavailable");
         repository = new GalleryRepository({
             createId: generateUUID,
             dbName: accountStorageScope.galleryDbName,
@@ -12166,7 +12399,6 @@ async function initializeGalleryRepository() {
         await repository?.close().catch(() => {});
         sessionGallery = [];
         log(`Gallery storage unavailable: ${error.message}`);
-        warnGalleryPersistence({ ephemeral: true });
     }
     renderOpenGallery();
 }
@@ -12225,6 +12457,8 @@ export function teardownQuickImageGen() {
     pageLifecycleScope = null;
     lifecycleCleanupInstalled = false;
     lifecycle?.dispose();
+    disposeUnconfirmedClaimListener();
+    disposeDeferredInitialSyncListener({ invalidate: true });
 }
 
 function installLifecycleCleanup() {
@@ -13611,6 +13845,10 @@ async function genOpenAICompatibleImageProvider(provider, providerName, apiUrl, 
 }
 
 async function genRouteway(prompt, negative, s, signal, options = {}) {
+    const model = s.routewayModel || "flux-1-schnell";
+    if (!getRoutewayModelSizes(model) && !ROUTEWAY_MODEL_SIZES[model]) {
+        await fetchModelCatalog(getModelCatalogRequest("routeway", s), signal, corsFetch);
+    }
     const seed = resolveRandomSeed(s.seed, s);
     const steps = Math.max(1, Math.trunc(Number(s.steps) || 25));
     const guidance = Number.isFinite(Number(s.cfgScale)) ? Number(s.cfgScale) : 7;
@@ -13619,7 +13857,7 @@ async function genRouteway(prompt, negative, s, signal, options = {}) {
         "Routeway",
         "https://api.routeway.ai/v1/images/generations",
         s.routewayKey,
-        s.routewayModel || "flux-1-schnell",
+        model,
         prompt,
         negative,
         s,
@@ -14089,6 +14327,10 @@ async function executeExternalImageGeneration(prompt, negative, settings, contex
 }
 
 function getCapabilitySettingsSnapshot({ avatar = "", character = null, characterName = "" } = {}) {
+    // SillyBunny divergence: lazily hydrate local stores if queried before loadSettings() finishes.
+    if (typeof ensureLocalStoresHydrated === "function") {
+        ensureLocalStoresHydrated();
+    }
     const context = avatar || character || characterName
         ? createScopedCharacterGenerationContext({ avatar, character, characterName })
         : null;
@@ -14197,6 +14439,8 @@ async function regenerateImage(effectiveRequest = lastEffectiveRequest, returnFo
         customApiRefImages: [],
         nanobananaRefImages: [],
         nanogptRefImages: [],
+        // SillyBunny divergence: regeneration sends only the Precise References kept from the original run.
+        naiPreciseReference: { enabled: false, references: [] },
         localRefImage: "",
         a1111ControlNetImage: "",
         ...(reproducibleSettings || {}),
@@ -15790,6 +16034,8 @@ function getCurrentRefImages(s) {
     if (s.provider === "custom") return s.customApiRefImages || [];
     if (s.provider === "nanobanana") return s.nanobananaRefImages || [];
     if (s.provider === "nanogpt") return s.nanogptRefImages || [];
+    // SillyBunny divergence: a character override saves the whole NovelAI Precise Reference state.
+    if (s.provider === "novelai") return cloneNovelAIPreciseReferenceState(s.naiPreciseReference);
     if (s.provider === "local") return s.localRefImage || "";
     return [];
 }
@@ -15805,6 +16051,8 @@ function cloneCharScopedState(s = getSettings()) {
         customApiRefImages: [...(s.customApiRefImages || [])],
         nanobananaRefImages: [...(s.nanobananaRefImages || [])],
         nanogptRefImages: [...(s.nanogptRefImages || [])],
+        // SillyBunny divergence: global and character states also hold the NovelAI Precise References.
+        naiPreciseReference: cloneNovelAIPreciseReferenceState(s.naiPreciseReference),
         localRefImage: s.localRefImage || "",
     };
 }
@@ -15822,6 +16070,10 @@ function applyCharScopedStateToGenerationSettings(settings, state) {
             settings[key] = [...(state[key] || [])];
         }
     }
+    // SillyBunny divergence: NovelAI Precise References follow the state like the reference image lists.
+    if (Object.prototype.hasOwnProperty.call(state, "naiPreciseReference")) {
+        settings.naiPreciseReference = cloneNovelAIPreciseReferenceState(state.naiPreciseReference);
+    }
     if (Object.prototype.hasOwnProperty.call(state, "localRefImage")) {
         settings.localRefImage = state.localRefImage || "";
     }
@@ -15832,6 +16084,8 @@ function clearCharacterReferenceSettings(settings) {
     settings.customApiRefImages = [];
     settings.nanobananaRefImages = [];
     settings.nanogptRefImages = [];
+    // SillyBunny divergence: clear the NovelAI Precise References with the other reference images.
+    settings.naiPreciseReference = { enabled: false, references: [] };
     settings.localRefImage = "";
 }
 
@@ -15877,6 +16131,8 @@ function getScopedCharacterGenerationSettings(baseSettings, context) {
     if (settings.provider === "custom") settings.customApiRefImages = referenceList;
     if (settings.provider === "nanobanana") settings.nanobananaRefImages = referenceList;
     if (settings.provider === "nanogpt") settings.nanogptRefImages = referenceList;
+    // SillyBunny divergence: scoped NovelAI runs use the character's Precise Reference state.
+    if (settings.provider === "novelai") settings.naiPreciseReference = cloneNovelAIPreciseReferenceState(references);
     if (settings.provider === "local") settings.localRefImage = typeof references === "string" ? references : "";
     return settings;
 }
@@ -15908,6 +16164,8 @@ function applyCharScopedState(state, s = getSettings(), { forcePrompt = false } 
     s.customApiRefImages = [...(state.customApiRefImages || [])];
     s.nanobananaRefImages = [...(state.nanobananaRefImages || [])];
     s.nanogptRefImages = [...(state.nanogptRefImages || [])];
+    // SillyBunny divergence: apply the NovelAI Precise References of the state and refresh their editor.
+    s.naiPreciseReference = cloneNovelAIPreciseReferenceState(state.naiPreciseReference);
     s.localRefImage = state.localRefImage || "";
 
     const negativeEl = document.getElementById("qig-negative");
@@ -15934,6 +16192,7 @@ function applyCharScopedState(state, s = getSettings(), { forcePrompt = false } 
     renderCustomApiRefImages();
     renderNanobananaRefImages();
     renderNanogptRefImages();
+    refreshNaiPreciseReferenceEditor();
     const localPreview = document.getElementById("qig-local-ref-preview");
     if (localPreview) {
         localPreview.src = s.localRefImage || "";
@@ -15961,6 +16220,11 @@ function getGlobalConfigurationSettings(s = getSettings()) {
         nanobananaRefImages: Array.isArray(base.nanobananaRefImages) ? [...base.nanobananaRefImages] : [...(s.nanobananaRefImages || [])],
         nanogptRefImages: Array.isArray(base.nanogptRefImages) ? [...base.nanogptRefImages] : [...(s.nanogptRefImages || [])],
         localRefImage: typeof base.localRefImage === "string" ? base.localRefImage : (s.localRefImage || ""),
+        // SillyBunny divergence: Precise References come from the in-memory base only during an override,
+        // because the saved base copy does not change on edits and can be older than the live value.
+        naiPreciseReference: cloneNovelAIPreciseReferenceState(charSettingsOverrideApplied && charSettingsBaseState
+            ? charSettingsBaseState.naiPreciseReference
+            : s.naiPreciseReference),
     };
 }
 
@@ -16442,7 +16706,9 @@ async function performLoadCharSettings(isCurrent) {
     const hasSettings = !!settingsRecord;
     const refRecord = normalizeCharacterReferenceRecord(getCharacterStoreRecord(charRefImages, storageKey) || normalizedRefRecord, s.provider);
     const refs = getCharacterProviderReferences(refRecord, s.provider);
-    const hasRefs = typeof refs === "string" ? !!refs : refs.length > 0;
+    // SillyBunny divergence: characters also keep a NovelAI Precise Reference state.
+    // A saved state is an object and applies even when it is off.
+    const hasRefs = s.provider === "novelai" ? !!refRecord.naiPreciseReference : (typeof refs === "string" ? !!refs : refs.length > 0);
     const hasStoredRefs = hasCharacterReferenceOverrides(refRecord);
     const hasOverride = hasSettings || hasStoredRefs;
     if (charSettingsBaseCharId !== storageKey) {
@@ -16502,6 +16768,7 @@ async function performLoadCharSettings(isCurrent) {
     s.customApiRefImages = [];
     s.nanobananaRefImages = [];
     s.nanogptRefImages = [];
+    s.naiPreciseReference = { enabled: false, references: [] };
     s.localRefImage = "";
     if (hasRefs) {
         if (s.provider === "proxy") {
@@ -16512,6 +16779,8 @@ async function performLoadCharSettings(isCurrent) {
             s.nanobananaRefImages = [...refs];
         } else if (s.provider === "nanogpt") {
             s.nanogptRefImages = [...refs];
+        } else if (s.provider === "novelai") {
+            s.naiPreciseReference = cloneNovelAIPreciseReferenceState(refs);
         } else if (s.provider === "local") {
             s.localRefImage = refs;
         }
@@ -16520,6 +16789,7 @@ async function performLoadCharSettings(isCurrent) {
     renderCustomApiRefImages();
     renderNanobananaRefImages();
     renderNanogptRefImages();
+    refreshNaiPreciseReferenceEditor();
     const localPreview = document.getElementById("qig-local-ref-preview");
     if (localPreview) {
         localPreview.src = s.localRefImage || "";
@@ -17030,7 +17300,7 @@ function revealProviderSettings() {
         target.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
         const firstField = section?.querySelector("input:not([type=hidden]), select, textarea");
         if (firstField) setTimeout(() => {
-            if (firstField.isConnected && !getTopQigPopup() && !document.querySelector("dialog[open]")) firstField.focus({ preventScroll: true });
+            if (firstField.isConnected && !getTopQigPopup() && !document.querySelector("dialog[open]")) focusAutoTarget(firstField);
         }, 350);
     }, 260);
 }
@@ -17640,6 +17910,51 @@ const DYNAMIC_PROVIDER_SELECT_IDS = new Set([
     "qig-a1111-cn-model",
 ]);
 
+// SillyBunny divergence: check every QIG copy before deleting a removed Precise Reference user file.
+function hasNaiPreciseReferencePath(state, filePath) {
+    return Array.isArray(state?.references)
+        && state.references.some(reference => normalizeNovelAIPreciseReferencePath(reference?.path) === filePath);
+}
+
+function isNaiPreciseReferencePathInUse(filePath) {
+    const s = getSettings();
+    if (hasNaiPreciseReferencePath(s?.naiPreciseReference, filePath)) return true;
+    if (hasNaiPreciseReferencePath(charSettingsBaseState?.naiPreciseReference, filePath)) return true;
+    if (hasNaiPreciseReferencePath(s?._charSettingsBaseState?.naiPreciseReference, filePath)) return true;
+    if (Array.isArray(configurations) && configurations.some(entry => hasNaiPreciseReferencePath(entry?.naiPreciseReference, filePath))) return true;
+    if (charRefImages && typeof charRefImages === "object"
+        && Object.values(charRefImages).some(record => hasNaiPreciseReferencePath(record?.naiPreciseReference, filePath))) return true;
+    return regenerationReferenceStore.hasPreciseReferencePath(filePath);
+}
+
+// SillyBunny divergence: the Precise Reference editor is kept on its container, so a rebuilt panel mounts a new one.
+function refreshNaiPreciseReferenceEditor() {
+    const container = document.getElementById("qig-nai-precise-reference");
+    if (!container) return;
+    if (!container.preciseReferenceEditor) {
+        const headers = () => (typeof getRequestHeaders === "function" ? getRequestHeaders() : { "Content-Type": "application/json" });
+        container.preciseReferenceEditor = mountNovelAIPreciseReferenceEditor(container, {
+            id: "qig-nai-precise-reference-enabled",
+            getState: () => getSettings().naiPreciseReference || { enabled: false, references: [] },
+            getModel: () => getSettings().naiModel,
+            getRequestHeaders: headers,
+            onRemoveFile: filePath => {
+                if (!isNaiPreciseReferencePathInUse(filePath)) {
+                    return deleteNovelAIPreciseReferenceFile(filePath, { getRequestHeaders: headers });
+                }
+            },
+            onChange: state => {
+                if (settingsImportInProgress) return;
+                getSettings().naiPreciseReference = cloneNovelAIPreciseReferenceState(state);
+                saveSettingsDebounced();
+                syncConfigurationIndicators();
+            },
+        });
+    } else {
+        container.preciseReferenceEditor.refresh();
+    }
+}
+
 function refreshProviderInputs(provider, { updateProviderVisibility = true } = {}) {
     const s = getSettings();
     // This provider's fields may be parked out of the document; they have to be back in it
@@ -17791,6 +18106,8 @@ function refreshProviderInputs(provider, { updateProviderVisibility = true } = {
     }
 
     // Update reference images display
+    // SillyBunny divergence: the Precise Reference editor shows the settings only when it refreshes.
+    if (provider === "novelai") refreshNaiPreciseReferenceEditor();
     if (provider === "proxy") {
         normalizeProxyChatImageSettings(s, s);
         s.proxyEndpointMode = normalizeProxyEndpointSetting(s.proxyEndpointMode);
@@ -17863,6 +18180,7 @@ function parkInactiveProviderSections(activeProvider) {
 }
 
 function updateProviderUI() {
+    cloudModelCatalogRefresher?.cancel();
     const s = getSettings();
     const section = ensureProviderSectionAttached(s.provider);
     document.querySelectorAll(".qig-provider-section").forEach(el => el.style.display = "none");
@@ -17879,6 +18197,8 @@ function updateProviderUI() {
     if (sizeCustomEl) sizeCustomEl.style.display = "grid";
     if (naiResolutionEl) naiResolutionEl.style.display = isNai ? "block" : "none";
     if (isNai) {
+        // SillyBunny divergence: refresh the Precise Reference editor when the NovelAI section shows.
+        refreshNaiPreciseReferenceEditor();
         const changed = normalizeSize(s);
         syncSizeInputs(s.width, s.height);
         syncNaiResolutionSelect();
@@ -18081,6 +18401,11 @@ function updateGenerationCapabilitiesUI(settings = getSettings()) {
     for (const [id, capability] of Object.entries(capabilityById)) {
         const field = document.getElementById(id)?.closest(".qig-field");
         if (field) field.style.display = !capabilities[capability] ? "none" : "";
+    }
+    const isNaiV5 = settings.provider === "novelai" && isNovelAIV5Model(settings.naiModel);
+    for (const option of document.getElementById("qig-sampler")?.options || []) {
+        const sampler = getNovelAISampler(option.value, true);
+        option.disabled = isNaiV5 && normalizeNovelAIImageParameters(settings.naiModel, { sampler }).sampler !== sampler;
     }
     const sizeField = document.getElementById("qig-size-fieldset");
     if (sizeField) sizeField.style.display = customCapabilities && !customCapabilities.size ? "none" : "";
@@ -18381,94 +18706,44 @@ function bindAutoGenerateNumberInput(id, key, normalizer) {
     el.onchange = () => syncAutoGenerateControls();
 }
 
-function modelSelect(provider, settingKey, currentVal) {
-    const models = PROVIDER_MODELS[provider];
-    if (!models) return `<input id="qig-${settingKey}" type="text" value="${escapeHtml(currentVal ?? "")}" placeholder="Model ID">`;
-    const opts = models.map(m => `<option value="${escapeHtml(m.id)}" ${currentVal === m.id ? "selected" : ""}>${escapeHtml(m.name)}</option>`).join("");
-    return `<select id="qig-${settingKey}">${opts}</select>`;
-}
-
-function pollinationsModelInput(currentVal) {
-    const value = escapeHtml(currentVal ?? "");
-    const knownIds = new Set();
-    const datalistOptions = [];
-
-    for (const model of POLLINATIONS_MODEL_OPTIONS) {
-        if (knownIds.has(model.id)) continue;
-        knownIds.add(model.id);
-        const authLabel = pollinationsModelRequiresAuth(model.id) ? " (API key required)" : "";
-        const label = model.id
-            ? `${model.name}${authLabel} - ${model.id}`
-            : model.name;
-        datalistOptions.push(`<option value="${escapeHtml(model.id)}" label="${escapeHtml(label)}"></option>`);
-    }
-
-    const normalizedCurrent = String(currentVal ?? "").trim();
-    if (normalizedCurrent && !knownIds.has(normalizedCurrent)) {
-        datalistOptions.push(`<option value="${escapeHtml(normalizedCurrent)}" label="${escapeHtml(`${normalizedCurrent} - current custom model`)}"></option>`);
-    }
-
+function cloudModelInput(provider, currentVal, placeholder = "Model ID") {
+    const { id } = QIG_MODEL_INPUTS[provider];
+    const models = provider === "pollinations" ? POLLINATIONS_MODEL_OPTIONS : PROVIDER_MODELS[provider] || [];
+    const options = modelSuggestions(models.map(model => ({ value: model.id, text: model.name })), currentVal)
+        .map(model => `<option value="${escapeHtml(model.value)}" label="${escapeHtml(model.text)}"></option>`).join("");
+    const refresh = LIVE_MODEL_PROVIDERS.has(provider)
+        ? `<button id="${id}-refresh" type="button" class="menu_button" title="Refresh models" aria-label="Refresh models"><span class="fa-solid fa-arrows-rotate" aria-hidden="true"></span></button>`
+        : "";
     return `
-        <input id="qig-pollinations-model" type="text" list="qig-pollinations-model-list" value="${value}" placeholder="Leave blank for default or type any Pollinations model ID">
-        <datalist id="qig-pollinations-model-list">${datalistOptions.join("")}</datalist>
+        <div class="qig-ref-controls qig-model-controls">
+            <input id="${id}" type="text" list="${id}-list" value="${escapeHtml(currentVal ?? "")}" placeholder="${escapeHtml(placeholder)}">
+            ${refresh}
+        </div>
+        <datalist id="${id}-list">${options}</datalist>
     `;
 }
 
-function gptImageModelInput(currentVal) {
-    const value = escapeHtml(currentVal ?? "");
-    const knownIds = new Set();
-    const options = [];
-    for (const model of PROVIDER_MODELS.gptimage || []) {
-        if (!model?.id || knownIds.has(model.id)) continue;
-        knownIds.add(model.id);
-        options.push(`<option value="${escapeHtml(model.id)}" label="${escapeHtml(model.name || model.id)}"></option>`);
-    }
-    const normalizedCurrent = String(currentVal ?? "").trim();
-    if (normalizedCurrent && !knownIds.has(normalizedCurrent)) {
-        options.push(`<option value="${escapeHtml(normalizedCurrent)}" label="${escapeHtml(`${normalizedCurrent} - current custom model`)}"></option>`);
-    }
-    return `
-        <input id="qig-gpt-image-model" type="text" list="qig-gpt-image-model-list" value="${value}" placeholder="gpt-image-2">
-        <datalist id="qig-gpt-image-model-list">${options.join("")}</datalist>
-    `;
-}
+let cloudModelCatalogRefresher = null;
 
-function routewayModelInput(currentVal) {
-    const value = escapeHtml(currentVal ?? "");
-    const knownIds = new Set();
-    const options = [];
-    for (const model of PROVIDER_MODELS.routeway || []) {
-        if (!model?.id || knownIds.has(model.id)) continue;
-        knownIds.add(model.id);
-        options.push(`<option value="${escapeHtml(model.id)}" label="${escapeHtml(model.name || model.id)}"></option>`);
+function bindCloudModelCatalogs() {
+    cloudModelCatalogRefresher?.cancel();
+    cloudModelCatalogRefresher = createModelCatalogRefresher({
+        getSettings,
+        getTarget: provider => {
+            const id = QIG_MODEL_INPUTS[provider]?.id;
+            const input = document.getElementById(id);
+            const datalist = document.getElementById(`${id}-list`);
+            const button = document.getElementById(`${id}-refresh`);
+            return input && datalist && button ? { input, datalist, button } : null;
+        },
+        fetchModels: (request, signal) => fetchModelCatalog(request, signal, corsFetch),
+        onError: error => qigToast.warning(error.message, "Quick Image Gen", { escapeHtml: true }),
+    });
+    for (const provider of LIVE_MODEL_PROVIDERS) {
+        const id = QIG_MODEL_INPUTS[provider].id;
+        const button = document.getElementById(`${id}-refresh`);
+        if (button) button.onclick = () => cloudModelCatalogRefresher.refresh(provider);
     }
-    const normalizedCurrent = String(currentVal ?? "").trim();
-    if (normalizedCurrent && !knownIds.has(normalizedCurrent)) {
-        options.push(`<option value="${escapeHtml(normalizedCurrent)}" label="${escapeHtml(`${normalizedCurrent} - current custom model`)}"></option>`);
-    }
-    return `
-        <input id="qig-routeway-model" type="text" list="qig-routeway-model-list" value="${value}" placeholder="flux-1-schnell">
-        <datalist id="qig-routeway-model-list">${options.join("")}</datalist>
-    `;
-}
-
-function navyModelInput(currentVal) {
-    const value = escapeHtml(currentVal ?? "");
-    const knownIds = new Set();
-    const options = [];
-    for (const model of PROVIDER_MODELS.navy || []) {
-        if (!model?.id || knownIds.has(model.id)) continue;
-        knownIds.add(model.id);
-        options.push(`<option value="${escapeHtml(model.id)}" label="${escapeHtml(model.name || model.id)}"></option>`);
-    }
-    const normalizedCurrent = String(currentVal ?? "").trim();
-    if (normalizedCurrent && !knownIds.has(normalizedCurrent)) {
-        options.push(`<option value="${escapeHtml(normalizedCurrent)}" label="${escapeHtml(`${normalizedCurrent} - current custom model`)}"></option>`);
-    }
-    return `
-        <input id="qig-navy-model" type="text" list="qig-navy-model-list" value="${value}" placeholder="flux">
-        <datalist id="qig-navy-model-list">${options.join("")}</datalist>
-    `;
 }
 
 function buildOptions(items, selectedValue, labelFn) {
@@ -18478,6 +18753,7 @@ function buildOptions(items, selectedValue, labelFn) {
 }
 
 function createUI() {
+    cloudModelCatalogRefresher?.cancel();
     clearCache();
     // The old panel is torn down below; parked provider sections belonged to it and must not be
     // re-attached into the new one, or the new panel's freshly built section stays parked and
@@ -18640,7 +18916,7 @@ function createUI() {
                     <input id="qig-pollinations-key" type="password" value="${esc(s.pollinationsKey)}" placeholder="pk_... or sk_...">
                     <small>Latest Pollinations paid access uses API keys. Use <code>pk_</code> keys for browser/client-side use when possible.</small>
                     <label>Model</label>
-                    ${pollinationsModelInput(s.pollinationsModel)}
+                    ${cloudModelInput("pollinations", s.pollinationsModel, "Leave blank for default or type any Pollinations model ID")}
                     <small>Suggestions include current free and paid Pollinations image models. You can also type any custom model ID manually.</small>
                 </div>
                 
@@ -18648,18 +18924,19 @@ function createUI() {
                     <label>NovelAI API Key</label>
                     <input id="qig-nai-key" type="password" value="${esc(s.naiKey)}">
                     <label>Model</label>
-                    <input id="qig-nai-model" type="text" value="${esc(s.naiModel)}" placeholder="nai-diffusion-4-5-curated">
+                    ${cloudModelInput("novelai", s.naiModel, "nai-diffusion-5-full")}
                     <label>Proxy URL <small>(optional — leave blank to use official API)</small></label>
                     <input id="qig-nai-proxy-url" type="text" value="${esc(s.naiProxyUrl)}" placeholder="https://your-proxy-url">
                     <label>Proxy Key <small>(optional — overrides API key above for proxy)</small></label>
                     <input id="qig-nai-proxy-key" type="password" value="${esc(s.naiProxyKey)}" placeholder="Leave blank to use API key above">
+                    <div id="qig-nai-precise-reference"></div>
                 </div>
 
                 <div id="qig-gptimage-settings" class="qig-provider-section">
                     <label>OpenAI API Key</label>
                     <input id="qig-gpt-image-key" type="password" value="${esc(s.gptImageKey)}" placeholder="sk-...">
                     <label>Model</label>
-                    ${gptImageModelInput(s.gptImageModel)}
+                    ${cloudModelInput("gptimage", s.gptImageModel, "gpt-image-2")}
                     <small>Defaults to <code>gpt-image-2</code>. You can type any compatible model ID for proxies.</small>
                     <label>Proxy URL <small>(optional — leave blank to use official OpenAI API)</small></label>
                     <input id="qig-gpt-image-proxy-url" type="text" value="${esc(s.gptImageProxyUrl)}" placeholder="https://your-proxy-url/v1">
@@ -18709,14 +18986,14 @@ function createUI() {
                     <label>ArliAI API Key</label>
                     <input id="qig-arli-key" type="password" value="${esc(s.arliKey)}">
                     <label>Model</label>
-                    <input id="qig-arli-model" type="text" value="${esc(s.arliModel)}" placeholder="arliai-realistic-v1">
+                    ${cloudModelInput("arliai", s.arliModel, "arliai-realistic-v1")}
                 </div>
 
                 <div id="qig-routeway-settings" class="qig-provider-section">
                     <label>Routeway API Key</label>
                     <input id="qig-routeway-key" type="password" value="${esc(s.routewayKey)}" placeholder="clsk-...">
                     <label>Model</label>
-                    ${routewayModelInput(s.routewayModel)}
+                    ${cloudModelInput("routeway", s.routewayModel, "flux-1-schnell")}
                     <small>Suggestions include known Routeway image models. Custom model IDs are supported. Known models auto-map the shared size controls to the nearest supported API size.</small>
                 </div>
 
@@ -18724,7 +19001,7 @@ function createUI() {
                     <label>Navy.ai API Key</label>
                     <input id="qig-navy-key" type="password" value="${esc(s.navyKey)}">
                     <label>Model</label>
-                    ${navyModelInput(s.navyModel)}
+                    ${cloudModelInput("navy", s.navyModel, "flux")}
                     <small>Suggestions include known Navy.ai image models. Custom model IDs are supported.</small>
                 </div>
 
@@ -18732,7 +19009,7 @@ function createUI() {
                     <label>NanoGPT API Key</label>
                     <input id="qig-nanogpt-key" type="password" value="${esc(s.nanogptKey)}">
                     <label>Model</label>
-                    <input id="qig-nanogpt-model" type="text" value="${esc(s.nanogptModel)}" placeholder="flux-schnell">
+                    ${cloudModelInput("nanogpt", s.nanogptModel, "flux-schnell")}
                     <div id="qig-nanogpt-reference-fields">
                         <div id="qig-nanogpt-strength-field">
                             <label>Strength <span id="qig-nanogpt-strength-val">${esc(s.nanogptStrength ?? 0.75)}</span></label>
@@ -18753,14 +19030,14 @@ function createUI() {
                     <label>Chutes API Key</label>
                     <input id="qig-chutes-key" type="password" value="${esc(s.chutesKey)}">
                     <label>Model</label>
-                    <input id="qig-chutes-model" type="text" value="${esc(s.chutesModel)}" placeholder="stabilityai/stable-diffusion-xl-base-1.0">
+                    ${cloudModelInput("chutes", s.chutesModel, "stabilityai/stable-diffusion-xl-base-1.0")}
                 </div>
                 
                 <div id="qig-civitai-settings" class="qig-provider-section">
                     <label>CivitAI API Key</label>
                     <input id="qig-civitai-key" type="password" value="${esc(s.civitaiKey)}">
                     <label>Model URN</label>
-                    <input id="qig-civitai-model" type="text" value="${esc(s.civitaiModel)}" placeholder="urn:air:sd1:checkpoint:civitai:4201@130072">
+                    ${cloudModelInput("civitai", s.civitaiModel, "urn:air:sd1:checkpoint:civitai:4201@130072")}
                     <small>Find this on the model page → API tab → copy the URN</small>
                     <label>Scheduler</label>
                     <select id="qig-civitai-scheduler">
@@ -18790,9 +19067,7 @@ function createUI() {
                         </div>
                         <div>
                             <label for="qig-nanobanana-model">Model</label>
-                            <select id="qig-nanobanana-model">
-                                ${buildNanobananaModelOptions(s.nanobananaModel)}
-                            </select>
+                            ${cloudModelInput("nanobanana", s.nanobananaModel, "gemini-3-pro-image")}
                             <small>Pro gives the strongest instruction following. Flash is better for quick drafts.</small>
                         </div>
                     </div>
@@ -18857,7 +19132,7 @@ function createUI() {
                     <label>Replicate API Key</label>
                     <input id="qig-replicate-key" type="password" value="${esc(s.replicateKey)}">
                     <label>Model Version</label>
-                    <input id="qig-replicate-model" type="text" value="${esc(s.replicateModel)}" placeholder="stability-ai/sdxl:...">
+                    ${cloudModelInput("replicate", s.replicateModel, "stability-ai/sdxl:...")}
                     <small>owner/model:version format from the Replicate model page</small>
                 </div>
 
@@ -18865,7 +19140,7 @@ function createUI() {
                     <label>Fal.ai API Key</label>
                     <input id="qig-fal-key" type="password" value="${esc(s.falKey)}">
                     <label>Model Endpoint</label>
-                    <input id="qig-fal-model" type="text" value="${esc(s.falModel)}" placeholder="fal-ai/flux/schnell">
+                    ${cloudModelInput("fal", s.falModel, "fal-ai/flux/schnell")}
                     <small>Model path from the Fal.ai dashboard (e.g., fal-ai/flux/schnell)</small>
                 </div>
 
@@ -18873,14 +19148,14 @@ function createUI() {
                     <label>Together AI API Key</label>
                     <input id="qig-together-key" type="password" value="${esc(s.togetherKey)}">
                     <label>Model</label>
-                    <input id="qig-together-model" type="text" value="${esc(s.togetherModel)}" placeholder="stabilityai/stable-diffusion-xl-base-1.0">
+                    ${cloudModelInput("together", s.togetherModel, "black-forest-labs/FLUX.1-schnell")}
                 </div>
 
                 <div id="qig-zai-settings" class="qig-provider-section">
                     <label>Z.AI API Key</label>
                     <input id="qig-zai-key" type="password" value="${esc(s.zaiKey)}">
                     <label>Model</label>
-                    ${modelSelect("zai", "zai-model", s.zaiModel)}
+                    ${cloudModelInput("zai", s.zaiModel, "cogview-4-250304")}
                     <label>Quality</label>
                     <select id="qig-zai-quality">
                         <option value="hd" ${s.zaiQuality === "hd" ? "selected" : ""}>HD (slower, more detail)</option>
@@ -19951,6 +20226,7 @@ function createUI() {
     });
 
     document.getElementById("qig-provider").onchange = async (e) => {
+        cloudModelCatalogRefresher?.cancel();
         a1111ModelRefreshController?.abort();
         comfyModelRefreshController?.abort();
         getSettings().provider = e.target.value;
@@ -19968,7 +20244,11 @@ function createUI() {
     bind("qig-pollinations-key", "pollinationsKey");
     bind("qig-pollinations-model", "pollinationsModel");
     bind("qig-nai-key", "naiKey");
-    bind("qig-nai-model", "naiModel");
+    bind("qig-nai-model", "naiModel", false, false, () => {
+        updateGenerationCapabilitiesUI();
+        // SillyBunny divergence: the Precise Reference editor in the NovelAI section shows whether the model accepts references.
+        refreshNaiPreciseReferenceEditor();
+    });
     bind("qig-nai-proxy-url", "naiProxyUrl");
     bind("qig-nai-proxy-key", "naiProxyKey");
     bind("qig-gpt-image-key", "gptImageKey");
@@ -21023,6 +21303,7 @@ function createUI() {
     bindGenerationSetting("qig-sampler", "sampler", "proxySampler");
     bindGenerationSetting("qig-seed", "seed", "proxySeed", true);
 
+    bindCloudModelCatalogs();
     updateProviderUI();
     updatePromptSourceUI(s);
     updateCharacterSettingsUI();
@@ -21234,6 +21515,38 @@ function scheduleRefreshMessageGenerateActions() {
     }
 }
 
+// SillyBunny divergence: process only newly added #chat message elements instead of rescanning the full chat on streaming ticks.
+function flushPendingAddedMessageGenerateActions() {
+    qigMessageActionAddedCancel = null;
+    qigMessageActionAddedQueued = false;
+    if (qigPendingAddedMessageNodes.size === 0) return;
+    const nodes = [...qigPendingAddedMessageNodes];
+    qigPendingAddedMessageNodes.clear();
+    const ctx = getContext?.();
+    for (const node of nodes) {
+        if (!node.isConnected) continue;
+        if (node.matches(".mes[mesid]")) {
+            ensureMessageGenerateAction(node, ctx);
+        } else if (node.firstElementChild) {
+            for (const messageElement of node.querySelectorAll(".mes[mesid]")) {
+                ensureMessageGenerateAction(messageElement, ctx);
+            }
+        }
+    }
+}
+
+function scheduleAddedMessageGenerateActions() {
+    if (qigMessageActionAddedQueued) return;
+    qigMessageActionAddedQueued = true;
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+        const frameId = window.requestAnimationFrame(flushPendingAddedMessageGenerateActions);
+        qigMessageActionAddedCancel = () => window.cancelAnimationFrame(frameId);
+    } else {
+        const timeoutId = setTimeout(flushPendingAddedMessageGenerateActions, 0);
+        qigMessageActionAddedCancel = () => clearTimeout(timeoutId);
+    }
+}
+
 function initMessageGenerateActionObserver() {
     if (qigMessageActionObserverRetryTimer !== null) {
         clearTimeout(qigMessageActionObserverRetryTimer);
@@ -21251,12 +21564,23 @@ function initMessageGenerateActionObserver() {
     if (qigMessageActionObserver) {
         qigMessageActionObserver.disconnect();
     }
+    // SillyBunny divergence: observe direct #chat child additions only (subtree: false) so streaming text updates do not fire the observer.
     qigMessageActionObserver = new MutationObserver((mutations) => {
-        if (mutations.some(mutation => mutation.type === "childList" && (mutation.addedNodes.length > 0 || mutation.removedNodes.length > 0))) {
-            scheduleRefreshMessageGenerateActions();
+        let hasAddedElements = false;
+        for (const mutation of mutations) {
+            if (mutation.type !== "childList" || mutation.addedNodes.length === 0) continue;
+            for (const node of mutation.addedNodes) {
+                if (node instanceof Element) {
+                    qigPendingAddedMessageNodes.add(node);
+                    hasAddedElements = true;
+                }
+            }
+        }
+        if (hasAddedElements) {
+            scheduleAddedMessageGenerateActions();
         }
     });
-    qigMessageActionObserver.observe(chatRoot, { childList: true, subtree: true });
+    qigMessageActionObserver.observe(chatRoot, { childList: true, subtree: false });
     scheduleRefreshMessageGenerateActions();
 }
 
@@ -21270,6 +21594,16 @@ function cleanupMessageGenerateActionBindings() {
     qigMessageActionRefreshCancel?.();
     qigMessageActionRefreshCancel = null;
     qigMessageActionRefreshQueued = false;
+    if (typeof qigMessageActionAddedCancel !== "undefined") {
+        qigMessageActionAddedCancel?.();
+        qigMessageActionAddedCancel = null;
+    }
+    if (typeof qigMessageActionAddedQueued !== "undefined") {
+        qigMessageActionAddedQueued = false;
+    }
+    if (typeof qigPendingAddedMessageNodes !== "undefined") {
+        qigPendingAddedMessageNodes.clear();
+    }
     if (qigMessageActionClicksBound) {
         $(document).off("click.qigMessageGenerate", `.${QIG_MESSAGE_ACTION_CLASS}`);
         qigMessageActionClicksBound = false;
@@ -23001,6 +23335,24 @@ function bindHostEventHandlers(eventSource, eventTypes) {
         lifecycle.subscribe(eventSource, eventTypes.CHAT_COMPLETION_PROMPT_READY, onChatCompletionPromptReady);
     }
     lifecycle.subscribe(eventSource, eventTypes.CHAT_CHANGED, handleHostChatChanged);
+    // SillyBunny divergence: with #chat observed at subtree:false, refresh remote context media privacy on in-place swipe/render events.
+    const handleMessageInPlaceRefresh = (messageIndex) => {
+        const numericIndex = Number(messageIndex);
+        if (Number.isInteger(numericIndex) && numericIndex >= 0) {
+            const messageElement = document.querySelector(`#chat .mes[mesid="${numericIndex}"]`);
+            if (messageElement) {
+                ensureMessageGenerateAction(messageElement, getContext?.());
+                return;
+            }
+        }
+        scheduleRefreshMessageGenerateActions();
+    };
+    if (eventTypes.MESSAGE_SWIPED) {
+        lifecycle.subscribe(eventSource, eventTypes.MESSAGE_SWIPED, handleMessageInPlaceRefresh);
+    }
+    if (eventTypes.CHARACTER_MESSAGE_RENDERED) {
+        lifecycle.subscribe(eventSource, eventTypes.CHARACTER_MESSAGE_RENDERED, handleMessageInPlaceRefresh);
+    }
     hostEventLifecycleScope = lifecycle;
 }
 
@@ -23070,6 +23422,15 @@ function initializeQuickImageGen() {
                 });
             } catch (e) {
                 console.warn("[ImageGen] Could not import popup module, using browser dialogs:", e.message);
+            }
+
+            // SillyBunny divergence: imported before loadSettings(), which binds an unconfirmed
+            // claim to the current server user.
+            try {
+                const userModule = await import("../../user.js");
+                getCurrentUserHandle = userModule.getCurrentUserHandle;
+            } catch (e) {
+                console.warn("[ImageGen] Could not import user module:", e.message);
             }
 
             await loadSettings();
@@ -23682,6 +24043,8 @@ unregisterQuickImageGenCapability = registerExtensionCapability(extensionName, q
 
 export function deactivate() {
     abortExternalGenerationRun(activeExternalGenerationRun);
+    disposeUnconfirmedClaimListener();
+    disposeDeferredInitialSyncListener({ invalidate: true });
     unregisterQuickImageGenCapability?.();
     unregisterQuickImageGenCapability = null;
 }

@@ -1,0 +1,115 @@
+{
+    "id": "splash-tewi",
+    "grid": {
+        "cell": 3.1731448763250882,
+        "width": 230,
+        "height": 287
+    },
+    "layers": [
+        {
+            "id": "tewi",
+            "z": 1,
+            "left": 0,
+            "top": 0,
+            "width": 230,
+            "height": 287,
+            "base": "raised",
+            "frames": {
+                "raised": "splash-tewi--raised@native.webp",
+                "windup": "splash-tewi--windup@native.webp",
+                "swing": "splash-tewi--swing@native.webp",
+                "mid": "splash-tewi--mid@native.webp",
+                "down": "splash-tewi--down@native.webp",
+                "strike": "splash-tewi--strike@native.webp",
+                "rebound": "splash-tewi--rebound@native.webp",
+                "hoist": "splash-tewi--hoist@native.webp",
+                "raised-half": "splash-tewi--raised-half@native.webp",
+                "raised-closed": "splash-tewi--raised-closed@native.webp",
+                "hoist-half": "splash-tewi--hoist-half@native.webp",
+                "hoist-closed": "splash-tewi--hoist-closed@native.webp"
+            }
+        }
+    ],
+    "timelines": {
+        "tewi": {
+            "seconds": 1.72,
+            "keys": [
+                {
+                    "at": 0,
+                    "frame": "raised"
+                },
+                {
+                    "at": 0.3,
+                    "frame": "windup"
+                },
+                {
+                    "at": 0.6,
+                    "frame": "swing"
+                },
+                {
+                    "at": 0.72,
+                    "frame": "mid"
+                },
+                {
+                    "at": 0.84,
+                    "frame": "down"
+                },
+                {
+                    "at": 0.94,
+                    "frame": "strike"
+                },
+                {
+                    "at": 1.16,
+                    "frame": "rebound"
+                },
+                {
+                    "at": 1.38,
+                    "frame": "hoist"
+                }
+            ],
+            "effects": [
+                {
+                    "kind": "burst",
+                    "frames": [
+                        "strike",
+                        "rebound",
+                        "hoist"
+                    ],
+                    "from": 0.94,
+                    "x": 174,
+                    "y": 220
+                }
+            ]
+        }
+    },
+    "blinks": {
+        "steps": [
+            {
+                "variant": "half",
+                "ms": 70
+            },
+            {
+                "variant": "closed",
+                "ms": 110
+            },
+            {
+                "variant": "half",
+                "ms": 70
+            }
+        ],
+        "gapMs": [
+            3000,
+            8000
+        ],
+        "never": {
+            "tewi": [
+                "strike",
+                "windup",
+                "swing",
+                "mid",
+                "down",
+                "rebound"
+            ]
+        }
+    }
+}

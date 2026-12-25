@@ -41,10 +41,96 @@ let backgroundMutationObserver = null;
 let backgroundCardObserversAttached = false;
 let backgroundSyncTimer = null;
 let backgroundLifecycleHandlersAttached = false;
+let renderedSourcesContainer = null;
+let renderedSourcesKey = '';
+let syncedDividerInput = null;
+let syncedDividerValue = null;
 let legacySettingsMigrationChecked = false;
 let activeSectionDrag = null;
 let sectionDropIndicator = null;
 let suppressSectionToggleUntil = 0;
+// SillyBunny: one-shot cold-load mount observer replaces the permanent 1s setInterval(bootstrap) poller.
+let bootstrapMountObserver = null;
+let bootstrapScheduled = false;
+let lastPromptConfigKey = '';
+let isEnsuringSettings = false;
+const hookedSettingsObjects = new WeakSet();
+const WATCHED_SETTINGS_KEYS = [
+    'enablePromptSections',
+    'dividerRegexPattern',
+    'settingsPanelExpanded',
+    'enableAnimatedBackgrounds',
+    'animatedBackgroundMuted',
+    'animatedBackgroundLoop',
+    'animatedBackgroundAutoplay',
+    'animatedBackgroundShowControls',
+    'animatedBackgroundVolume',
+    'savedAnimatedSources',
+];
+
+function getPromptConfigKey(settings) {
+    return JSON.stringify([Boolean(settings?.enablePromptSections), String(settings?.dividerRegexPattern || '')]);
+}
+
+function installSettingsKeyHooks(settings) {
+    if (!settings || typeof settings !== 'object' || hookedSettingsObjects.has(settings)) {
+        return;
+    }
+    hookedSettingsObjects.add(settings);
+    for (const key of WATCHED_SETTINGS_KEYS) {
+        const descriptor = Object.getOwnPropertyDescriptor(settings, key);
+        if (descriptor && (!descriptor.configurable || descriptor.get || descriptor.set)) {
+            continue;
+        }
+        let currentValue = settings[key];
+        Object.defineProperty(settings, key, {
+            configurable: true,
+            enumerable: true,
+            get() {
+                return currentValue;
+            },
+            set(nextValue) {
+                if (Object.is(currentValue, nextValue)) {
+                    return;
+                }
+                currentValue = nextValue;
+                if (!isEnsuringSettings) {
+                    scheduleBootstrap();
+                }
+            },
+        });
+    }
+}
+
+function installExtensionSettingsBucketHook() {
+    if (!extension_settings || typeof extension_settings !== 'object') {
+        return;
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(extension_settings, EXTENSION_NAME);
+    if (descriptor && (!descriptor.configurable || descriptor.get || descriptor.set)) {
+        return;
+    }
+    let currentBucket = extension_settings[EXTENSION_NAME];
+    Object.defineProperty(extension_settings, EXTENSION_NAME, {
+        configurable: true,
+        enumerable: true,
+        get() {
+            return currentBucket;
+        },
+        set(nextBucket) {
+            if (Object.is(currentBucket, nextBucket)) {
+                return;
+            }
+            currentBucket = nextBucket;
+            if (nextBucket && typeof nextBucket === 'object') {
+                installSettingsKeyHooks(nextBucket);
+            }
+            if (!isEnsuringSettings) {
+                scheduleBootstrap();
+            }
+        },
+    });
+}
 
 function migrateLegacySettings() {
     if (legacySettingsMigrationChecked) {
@@ -67,55 +153,62 @@ function migrateLegacySettings() {
 }
 
 function ensureSettings() {
-    migrateLegacySettings();
+    isEnsuringSettings = true;
+    try {
+        migrateLegacySettings();
+        installExtensionSettingsBucketHook();
 
-    if (!extension_settings[EXTENSION_NAME] || typeof extension_settings[EXTENSION_NAME] !== 'object') {
-        extension_settings[EXTENSION_NAME] = {};
-    }
+        if (!extension_settings[EXTENSION_NAME] || typeof extension_settings[EXTENSION_NAME] !== 'object') {
+            extension_settings[EXTENSION_NAME] = {};
+        }
 
-    const settings = extension_settings[EXTENSION_NAME];
+        const settings = extension_settings[EXTENSION_NAME];
 
-    if (typeof settings.enablePromptSections !== 'boolean') {
-        settings.enablePromptSections = true;
-    }
-    if (typeof settings.dividerRegexPattern !== 'string') {
-        settings.dividerRegexPattern = '';
-    }
-    if (!settings.promptSectionStates || typeof settings.promptSectionStates !== 'object') {
-        settings.promptSectionStates = {};
-    }
-    if (!settings.promptSectionLocks || typeof settings.promptSectionLocks !== 'object') {
-        settings.promptSectionLocks = {};
-    }
-    if (!settings.openSectionStates || typeof settings.openSectionStates !== 'object') {
-        settings.openSectionStates = {};
-    }
-    if (typeof settings.settingsPanelExpanded !== 'boolean') {
-        settings.settingsPanelExpanded = false;
-    }
-    if (typeof settings.enableAnimatedBackgrounds !== 'boolean') {
-        settings.enableAnimatedBackgrounds = true;
-    }
-    if (typeof settings.animatedBackgroundMuted !== 'boolean') {
-        settings.animatedBackgroundMuted = true;
-    }
-    if (typeof settings.animatedBackgroundLoop !== 'boolean') {
-        settings.animatedBackgroundLoop = true;
-    }
-    if (typeof settings.animatedBackgroundAutoplay !== 'boolean') {
-        settings.animatedBackgroundAutoplay = true;
-    }
-    if (typeof settings.animatedBackgroundShowControls !== 'boolean') {
-        settings.animatedBackgroundShowControls = false;
-    }
-    if (typeof settings.animatedBackgroundVolume !== 'number') {
-        settings.animatedBackgroundVolume = 15;
-    }
-    if (!Array.isArray(settings.savedAnimatedSources)) {
-        settings.savedAnimatedSources = [];
-    }
+        if (typeof settings.enablePromptSections !== 'boolean') {
+            settings.enablePromptSections = true;
+        }
+        if (typeof settings.dividerRegexPattern !== 'string') {
+            settings.dividerRegexPattern = '';
+        }
+        if (!settings.promptSectionStates || typeof settings.promptSectionStates !== 'object') {
+            settings.promptSectionStates = {};
+        }
+        if (!settings.promptSectionLocks || typeof settings.promptSectionLocks !== 'object') {
+            settings.promptSectionLocks = {};
+        }
+        if (!settings.openSectionStates || typeof settings.openSectionStates !== 'object') {
+            settings.openSectionStates = {};
+        }
+        if (typeof settings.settingsPanelExpanded !== 'boolean') {
+            settings.settingsPanelExpanded = false;
+        }
+        if (typeof settings.enableAnimatedBackgrounds !== 'boolean') {
+            settings.enableAnimatedBackgrounds = true;
+        }
+        if (typeof settings.animatedBackgroundMuted !== 'boolean') {
+            settings.animatedBackgroundMuted = true;
+        }
+        if (typeof settings.animatedBackgroundLoop !== 'boolean') {
+            settings.animatedBackgroundLoop = true;
+        }
+        if (typeof settings.animatedBackgroundAutoplay !== 'boolean') {
+            settings.animatedBackgroundAutoplay = true;
+        }
+        if (typeof settings.animatedBackgroundShowControls !== 'boolean') {
+            settings.animatedBackgroundShowControls = false;
+        }
+        if (typeof settings.animatedBackgroundVolume !== 'number') {
+            settings.animatedBackgroundVolume = 15;
+        }
+        if (!Array.isArray(settings.savedAnimatedSources)) {
+            settings.savedAnimatedSources = [];
+        }
 
-    return settings;
+        installSettingsKeyHooks(settings);
+        return settings;
+    } finally {
+        isEnsuringSettings = false;
+    }
 }
 
 function bootstrap() {
@@ -179,12 +272,21 @@ function watchPromptContainer() {
 function attachPromptEnhancer() {
     watchPromptContainer();
 
+    const promptConfigKey = getPromptConfigKey(ensureSettings());
     const nextPromptList = document.querySelector('#completion_prompt_manager_list');
-    if (!nextPromptList || nextPromptList === promptListElement) {
+    if (!nextPromptList) {
+        return;
+    }
+    if (nextPromptList === promptListElement) {
+        if (promptConfigKey !== lastPromptConfigKey) {
+            lastPromptConfigKey = promptConfigKey;
+            schedulePromptRefresh();
+        }
         return;
     }
 
     promptListElement = nextPromptList;
+    lastPromptConfigKey = promptConfigKey;
     injectPromptToolbar(promptListElement);
 
     if (promptListObserver) {
@@ -1339,9 +1441,14 @@ function clearAnimatedBackgroundLayer() {
         return;
     }
 
-    backgroundLayerElement.innerHTML = '';
+    // Runs on every bootstrap tick, so it must not write when already clear. classList.remove()
+    // rewrites the class attribute even for an absent class, and each class write on <body>
+    // makes keyboard.js rescan the whole document; toggle() with a matching force writes nothing.
+    if (backgroundLayerElement.hasChildNodes()) {
+        backgroundLayerElement.replaceChildren();
+    }
     backgroundLayerElement.removeAttribute('data-active-key');
-    document.body.classList.remove('bpt-animated-bg-active');
+    document.body.classList.toggle('bpt-animated-bg-active', false);
     renderAnimatedSourceList();
 }
 
@@ -1421,8 +1528,13 @@ function syncAnimatedBackgroundLayer() {
         const video = backgroundLayerElement.querySelector('video');
         if (video) {
             video.muted = settings.animatedBackgroundMuted;
-            video.loop = settings.animatedBackgroundLoop;
-            video.controls = settings.animatedBackgroundShowControls;
+            // loop and controls reflect to attributes, which are rewritten even when unchanged.
+            if (video.loop !== settings.animatedBackgroundLoop) {
+                video.loop = settings.animatedBackgroundLoop;
+            }
+            if (video.controls !== settings.animatedBackgroundShowControls) {
+                video.controls = settings.animatedBackgroundShowControls;
+            }
             video.volume = settings.animatedBackgroundMuted ? 0 : settings.animatedBackgroundVolume / 100;
             video.style.objectFit = getObjectFitValue();
         }
@@ -1458,7 +1570,7 @@ function syncAnimatedBackgroundLayer() {
         }
     }
 
-    document.body.classList.add('bpt-animated-bg-active');
+    document.body.classList.toggle('bpt-animated-bg-active', true);
     renderAnimatedSourceList();
 }
 
@@ -1524,6 +1636,15 @@ function renderAnimatedSourceList() {
     const activeSource = getCurrentBackgroundReference();
     const sources = settings.savedAnimatedSources;
 
+    // Called several times per bootstrap tick; rebuilding unchanged cards wakes every
+    // document-wide observer and drops focus from the card buttons.
+    const renderKey = JSON.stringify([activeSource, sources]);
+    if (container === renderedSourcesContainer && renderKey === renderedSourcesKey && container.childElementCount === Math.max(sources.length, 1)) {
+        return;
+    }
+    renderedSourcesContainer = container;
+    renderedSourcesKey = renderKey;
+
     if (!sources.length) {
         container.innerHTML = '<div class="bpt-animated-source-empty">Saved video and YouTube URLs will show up here.</div>';
         return;
@@ -1551,7 +1672,8 @@ function renderAnimatedSourceList() {
         card.querySelector('.bpt-animated-source-label').textContent = makeAnimatedSourceLabel(source);
         card.querySelector('.bpt-animated-source-main').addEventListener('click', () => applyAnimatedSource(source));
         card.querySelector('.menu_button').addEventListener('click', () => {
-            settings.savedAnimatedSources = settings.savedAnimatedSources.filter(item => item !== source);
+            const currentSettings = ensureSettings();
+            currentSettings.savedAnimatedSources = currentSettings.savedAnimatedSources.filter(item => item !== source);
             saveSettingsDebounced();
             renderAnimatedSourceList();
         });
@@ -1593,8 +1715,10 @@ function setSettingsPanelExpanded(expand) {
         return;
     }
 
-    if (header instanceof HTMLElement) {
-        header.setAttribute('aria-expanded', String(expand));
+    // Re-applied on every bootstrap tick; setAttribute and dataset write even when unchanged.
+    const expandedValue = String(expand);
+    if (header instanceof HTMLElement && header.getAttribute('aria-expanded') !== expandedValue) {
+        header.setAttribute('aria-expanded', expandedValue);
     }
 
     icon.classList.toggle('down', !expand);
@@ -1602,7 +1726,9 @@ function setSettingsPanelExpanded(expand) {
     icon.classList.toggle('up', expand);
     icon.classList.toggle('fa-circle-chevron-up', expand);
     content.style.display = expand ? 'block' : 'none';
-    panel.dataset.expanded = String(expand);
+    if (panel.dataset.expanded !== expandedValue) {
+        panel.dataset.expanded = expandedValue;
+    }
 }
 
 function isSettingsPanelExpanded(panel = document.getElementById('bpt-settings')) {
@@ -1681,6 +1807,7 @@ function injectSettingsPanel() {
             const nextExpanded = !isSettingsPanelExpanded(panel);
             setSettingsPanelExpanded(nextExpanded);
             persistSettingsPanelExpanded(nextExpanded);
+            syncSettingsPanel();
         };
 
         header.addEventListener('click', togglePanel);
@@ -1705,7 +1832,12 @@ function injectSettingsPanel() {
     });
 
     panel.querySelector('#bpt-save-divider-patterns').addEventListener('click', () => {
-        ensureSettings().dividerRegexPattern = String(panel.querySelector('#bpt-divider-patterns').value || '').trim();
+        const dividerInput = panel.querySelector('#bpt-divider-patterns');
+        const dividerValue = String(dividerInput.value || '').trim();
+        ensureSettings().dividerRegexPattern = dividerValue;
+        dividerInput.value = dividerValue;
+        syncedDividerInput = dividerInput;
+        syncedDividerValue = dividerValue;
         saveSettingsDebounced();
         schedulePromptRefresh();
     });
@@ -1722,10 +1854,96 @@ function syncSettingsPanel() {
     const settings = ensureSettings();
     panel.querySelector('#bpt-enable-sections').checked = settings.enablePromptSections;
     panel.querySelector('#bpt-enable-animated').checked = settings.enableAnimatedBackgrounds;
-    panel.querySelector('#bpt-divider-patterns').value = settings.dividerRegexPattern;
-    setSettingsPanelExpanded(settings.settingsPanelExpanded);
+    // Runs every bootstrap tick: only write the field when the saved value changed, so unsaved
+    // typing is not replaced.
+    const dividerInput = panel.querySelector('#bpt-divider-patterns');
+    if (dividerInput !== syncedDividerInput || settings.dividerRegexPattern !== syncedDividerValue) {
+        dividerInput.value = settings.dividerRegexPattern;
+        syncedDividerInput = dividerInput;
+        syncedDividerValue = settings.dividerRegexPattern;
+    }
+    // SillyBunny: the Extensions page opens this drawer as the body of its subpage and hides the header, so the saved state
+    // must not shut it again on a settings event: nothing on the page could open it.
+    if (panel.dataset.sbDetailOpened !== 'true') {
+        setSettingsPanelExpanded(settings.settingsPanelExpanded);
+    }
 }
 
-bootstrap();
-setInterval(bootstrap, 1000);
+// SillyBunny: event-driven bootstrap + one-shot mount observer instead of permanent 1s setInterval polling.
+// The prompt list is not a target of its own: it only exists once Prompt Manager renders, which never happens
+// on text-completion APIs, and the observer on the static prompt container attaches the enhancer when it appears.
+// Waiting for the list would keep this document-wide observer on for the whole session.
+function hasAllBootstrapTargets() {
+    return Boolean(
+        settingsContainerElement
+        && promptContainerElement
+        && backgroundLayerElement
+        && document.getElementById('Backgrounds'),
+    );
+}
+
+function stopBootstrapMountObserver() {
+    if (!bootstrapMountObserver) {
+        return;
+    }
+    bootstrapMountObserver.disconnect();
+    bootstrapMountObserver = null;
+}
+
+function runBootstrap() {
+    bootstrap();
+    if (hasAllBootstrapTargets()) {
+        stopBootstrapMountObserver();
+    }
+}
+
+function scheduleBootstrap() {
+    if (bootstrapScheduled) {
+        return;
+    }
+    bootstrapScheduled = true;
+    queueMicrotask(() => {
+        bootstrapScheduled = false;
+        runBootstrap();
+    });
+}
+
+function watchBootstrapTargetsOnce() {
+    if (hasAllBootstrapTargets() || bootstrapMountObserver || typeof MutationObserver !== 'function') {
+        return;
+    }
+    const root = document.body || document.documentElement;
+    if (!root) {
+        return;
+    }
+    bootstrapMountObserver = new MutationObserver(() => {
+        scheduleBootstrap();
+    });
+    bootstrapMountObserver.observe(root, { childList: true, subtree: true });
+}
+
+runBootstrap();
+watchBootstrapTargetsOnce();
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+            runBootstrap();
+            watchBootstrapTargetsOnce();
+        }, { once: true });
+    }
+    document.addEventListener('sb:settings-content-revealed', scheduleBootstrap);
+}
+// Re-read extension settings on app lifecycle events: external writes emit SETTINGS_UPDATED and loads rebuild them.
+// Sync only writes the divider field when the saved value changed so unsaved divider edits stay intact.
+for (const eventName of [
+    event_types?.APP_READY,
+    event_types?.SETTINGS_LOADED,
+    event_types?.SETTINGS_LOADED_AFTER,
+    event_types?.SETTINGS_UPDATED,
+    event_types?.EXTENSION_SETTINGS_LOADED,
+    event_types?.OAI_PRESET_CHANGED_AFTER,
+    event_types?.CHAT_CHANGED,
+].filter(Boolean)) {
+    eventSource.on(eventName, scheduleBootstrap);
+}
 eventSource.on(event_types.CHAT_CHANGED, scheduleBackgroundSync);

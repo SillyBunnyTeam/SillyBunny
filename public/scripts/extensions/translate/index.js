@@ -12,6 +12,7 @@ import {
 } from '../../../script.js';
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../extensions.js';
 import { POPUP_TYPE, callGenericPopup } from '../../popup.js';
+import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { updateReasoningUI } from '../../reasoning.js';
 import { secret_state } from '../../secrets.js';
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
@@ -20,6 +21,7 @@ import { enumIcons } from '../../slash-commands/SlashCommandCommonEnumsProvider.
 import { enumTypes, SlashCommandEnumValue } from '../../slash-commands/SlashCommandEnumValue.js';
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { splitRecursive } from '../../utils.js';
+import { t } from '../../i18n.js';
 
 export const autoModeOptions = {
     NONE: 'none',
@@ -561,11 +563,11 @@ async function onTranslateInputMessageClick() {
     }
 
     if (!textarea.value) {
-        toastr.warning('Enter a message first');
+        toastr.warning(t`Enter a message first`);
         return;
     }
 
-    const toast = toastr.info('Input Message is translating', 'Please wait...');
+    const toast = toastr.info(t`Input Message is translating`, 'Please wait...');
     const translatedText = await translate(textarea.value, extension_settings.translate.internal_language);
     textarea.value = translatedText;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
@@ -595,7 +597,7 @@ async function onTranslateChatClick() {
         await context.saveChat();
     } catch (error) {
         console.log(error);
-        toastr.error('Failed to translate chat');
+        toastr.error(t`Failed to translate chat`);
     } finally {
         translateChatExecuting = false;
     }
@@ -603,7 +605,8 @@ async function onTranslateChatClick() {
 
 async function onTranslationsClearClick() {
     const popupHtml = await renderExtensionTemplateAsync('translate', 'deleteConfirmation');
-    const confirm = await callGenericPopup(popupHtml, POPUP_TYPE.CONFIRM);
+    // SillyBunny: names the response with a verb (confirmVerb).
+    const confirm = await callGenericPopup(popupHtml, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Remove`, { destructive: true }));
 
     if (!confirm) {
         return;

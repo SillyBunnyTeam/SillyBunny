@@ -21,6 +21,9 @@ import {
 } from './utils.js';
 import { BIAS_CACHE, createNewLogitBiasEntry, displayLogitBias, getLogitBiasListResult } from './logit-bias.js';
 import { SECRET_KEYS, secret_state, writeSecret } from './secrets.js';
+// SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
+import { createFailedResponseError, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
+import { isProviderErrorPayload } from './sillybunny-provider-message.js';
 
 const default_preamble = '[ Style: chat, complex, sensory, visceral ]';
 const default_order = [1, 5, 0, 2, 3, 4];
@@ -75,22 +78,16 @@ function initNovelSamplerOrderLock() {
         button.classList.toggle('fa-lock', locked);
         button.classList.toggle('fa-lock-open', !locked);
         button.setAttribute('aria-pressed', String(locked));
-        button.setAttribute('aria-label', locked ? 'Sampler reordering locked' : 'Sampler reordering unlocked');
-        button.title = locked ? 'Unlock sampler reordering' : 'Lock sampler reordering';
+        // SillyBunny: capitalisation by DESIGN.md
+        button.setAttribute('aria-label', locked ? 'Sampler Reordering Locked' : 'Sampler Reordering Unlocked');
+        button.title = locked ? 'Unlock Sampler Reordering' : 'Lock Sampler Reordering';
         $sortable.sortable(locked ? 'disable' : 'enable');
         $sortable.toggleClass('is-sampler-order-locked', locked);
     };
 
     setLocked(true);
     button.addEventListener('click', () => setLocked(!button.classList.contains('is-locked')));
-    button.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') {
-            return;
-        }
-
-        event.preventDefault();
-        button.click();
-    });
+    // SillyBunny: keyboard.js clicks a `.menu_button` on Enter and Space, so a keydown handler here would click twice on Enter.
 }
 
 const nai_tiers = {
@@ -753,21 +750,26 @@ export function adjustNovelInstructionPrompt(prompt) {
     return stripedPrompt;
 }
 
+// SillyBunny: returns whether the user was told, so the caller can report bodies that are not JSON.
 function tryParseStreamingError(response, decoded) {
+    let reported = false;
     try {
         const data = JSON.parse(decoded);
 
         if (!data) {
-            return;
+            return reported;
         }
 
-        if (data.message || data.error) {
-            toastr.error(data.message || data.error?.message || response.statusText, 'NovelAI API');
+        // SillyBunny: ignore non-error payloads whose `message` is an object.
+        if (isProviderErrorPayload(data)) {
+            showRequestError({ title: 'NovelAI API', status: getFailureStatus(response), statusText: response.statusText, body: data });
+            reported = true;
             throw new Error(data);
         }
     } catch {
         // No JSON. Do nothing.
     }
+    return reported;
 }
 
 export async function generateNovelWithStreaming(generate_data, signal) {
@@ -780,8 +782,12 @@ export async function generateNovelWithStreaming(generate_data, signal) {
         signal: signal,
     });
     if (!response.ok) {
-        tryParseStreamingError(response, await response.text());
-        throw new Error(`Got response status ${response.status}`);
+        // SillyBunny: bodies that are not JSON (proxy pages, plain text) still get an error message.
+        const errorBody = await response.text();
+        if (!tryParseStreamingError(response, errorBody)) {
+            showRequestError({ title: 'NovelAI API', status: getFailureStatus(response), statusText: response.statusText, body: errorBody });
+        }
+        throw createFailedResponseError({ status: getFailureStatus(response), body: errorBody });
     }
     const eventStream = getEventSourceStream();
     response.body.pipeThrough(eventStream);

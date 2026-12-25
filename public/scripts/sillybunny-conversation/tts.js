@@ -1,6 +1,6 @@
 import { name1 } from '../../script.js';
 import { getExtensionCapability } from './extension-capabilities.js';
-import { getConversationAttachmentSummary } from './thread-store-utils.js';
+import { getConversationAttachmentSummary } from './conversation-store-utils.js';
 
 function getConversationTtsText(message) {
     const displayText = String(message?.extra?.display_text || '').trim();
@@ -44,7 +44,7 @@ export async function narrateConversationMessage(message, { isStillVisible = nul
 
     if (!ttsMessage.mes && !ttsMessage.extra?.display_text) {
         if (manual || force) {
-            globalThis.toastr?.info?.('No text to narrate.');
+            globalThis.toastr?.info?.('No text to narrate');
         }
         return false;
     }

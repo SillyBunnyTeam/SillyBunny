@@ -80,10 +80,9 @@ enableCorsProxy: false
 cors:
   # Enable or disable CORS middleware
   enabled: true
-  # Allowed origins. Use "null" to match the default browser file origin.
+  # Allowed origins. Empty list = no cross-origin access (recommended).
   # You can set "*" to allow any origin, or a list of allowed origins.
-  origin:
-    - "null"
+  origin: []
   # Allowed methods
   methods:
     - "OPTIONS"
@@ -140,10 +139,11 @@ sso:
     - ::1
     - 127.0.0.1
 
-# Host whitelist configuration. Recommended if you're using a listen mode
+# Host whitelist configuration. Protects against DNS rebinding attacks.
+# Requests with "localhost", "*.localhost" or an IP address in the Host header are always allowed.
 hostWhitelist:
   # Enable or disable host whitelisting
-  enabled: false
+  enabled: true
   # Scan incoming requests for potential host header spoofing
   scan: true
   # List of allowed hosts. Do not include localhost or IPs, these are safe.
@@ -154,11 +154,16 @@ hostWhitelist:
   hosts: []
 
 # Perform whitelist checks against server-side HTTP requests that resolve to private IP addresses.
-# This is an additional layer of security to prevent Server-Side Request Forgery (SSRF) attacks.
-# Recommended when listen mode is enabled, or if your server is accessible by untrusted users.
+# Keeps the server from being used to reach machines and services in your private network.
 privateAddressWhitelist:
-  # Enable private address whitelist to block requests to private IP ranges.
-  enabled: false
+  # Block server-side requests to private IP ranges that are not listed in allowedRanges.
+  ## auto: on when the server listens on the network (listen: true) or user accounts are enabled, off otherwise
+  ## true: always on
+  ## false: always off
+  # Loopback stays allowed by default, so backends on the same machine keep working.
+  # Backends on other machines in your network need their address or range in allowedRanges.
+  # In Docker, auto also allows the host (host.docker.internal) and the networks of the container.
+  mode: auto
   # If true, requests to hosts that cannot be resolved will be allowed instead of blocked.
   allowUnresolvedHosts: false
   # Log blocked and allowed requests to the console.
@@ -172,6 +177,9 @@ privateAddressWhitelist:
   allowedRanges:
     - '127.0.0.0/8'      # Loopback (IPv4)
     - '::1/128'          # Loopback (IPv6)
+    ## Add the ranges of the networks your own backends are on, for example:
+    # - '192.168.0.0/16'   # Home network
+    # SillyBunny: Tailscale and other overlay networks on 100.64.0.0/10 are not blocked, so they need no entry.
 
 # User session timeout *in seconds* (defaults to 24 hours).
 ## Set to a positive number to expire session after a certain time of inactivity
@@ -191,8 +199,9 @@ logging:
   minLogLevel: 1
 # -- RATE LIMITING CONFIGURATION --
 rateLimiting:
-  # Use any of the enabled headers in the `forwardedHeaders` section to identify the client IP for rate limiting.
-  # If disabled, only the socket IP will be used, which may not work correctly if you are behind a reverse proxy.
+  # Use the client IP from the headers enabled in the `forwardedHeaders` section for rate limiting.
+  # The headers count only on requests from an address in `forwardedHeaders.trustedProxies`, such as your reverse proxy, and only when they all name the same IP.
+  # Otherwise, or if disabled, the socket IP is used, so all clients behind a reverse proxy share one limit.
   preferRealIpHeader: false
   # Set the maximum number of allowed failed basic authentication attempts before rate limiting is applied. Set to 0 to disable rate limiting for basic auth.
   basicAuthMaxAttempts: 5
@@ -202,15 +211,31 @@ rateLimiting:
   accountsRecoverMaxAttempts: 5
   # Set the maximum number of allowed failed account reset attempts before rate limiting is applied. Set to 0 to disable rate limiting for account resets.
   accountsResetMaxAttempts: 5
-# Set to true to enable support for real IPs in certain request headers for features like IP whitelisting, rate limiting and access logging.
-# Only change if you are sure that you use a correctly configured reverse proxy, otherwise this may lead to IP spoofing.
+# Set to true to read real client IPs from these request headers for features like IP whitelisting, rate limiting and access logging.
+# A client cannot use them to get past the whitelist: with `enableForwardedWhitelist`, every enabled header must name an allowed IP.
+# Rate limiting and access logging use them only on requests from an address in `trustedProxies`, such as your reverse proxy.
 forwardedHeaders:
   # X-Real-IP header (common with Nginx and Caddy)
   xRealIp: true
-  # X-Forwarded-For header (common with many proxies, but may contain multiple IPs - only the first one will be used)
+  # X-Forwarded-For header (common with many proxies). When it lists several IPs, the client IP is the last one that is not in `trustedProxies`.
   xForwardedFor: true
   # CF-Connecting-IP header (used by Cloudflare Tunnels)
   cfConnectingIp: false
+  # Only read the headers above from requests that one of the `trustedProxies` sent. Anyone else can put any
+  # address into them. Disable only if you cannot list your proxies; rate limits can then be evaded by changing the header.
+  requireTrustedProxy: true
+  # IP addresses of your reverse proxies. Supports wildcards or CIDR notation for subnets.
+  # If your proxy runs on another machine or in another container, add its address here.
+  # Example: ['127.0.0.1', '::1', '172.18.0.0/16']
+  trustedProxies:
+    - ::1
+    - 127.0.0.1
+
+# -- UPLOAD CONFIGURATION --
+uploads:
+  # Maximum size of a single uploaded file in megabytes (character cards, images, archives, audio).
+  # Larger uploads are rejected. Set to 0 for no limit.
+  maxFileSizeMb: 500
 
 ## BACKUP CONFIGURATION
 backups:
@@ -239,9 +264,11 @@ thumbnails:
   # Image format of avatar thumbnails:
   # * "jpg": best compression with adjustable quality, no transparency
   # * "png": preserves transparency but increases filesize by about 100%
+  # SillyBunny: support "webp" thumbnails for smaller files with transparency.
+  # * "webp": modern compression with adjustable quality and transparency
   # Changing this only affects new thumbnails. To recreate the old ones, clear out /thumbnails folder in your user data.
   format: "png"
-  # Thumbnail quality (0-100). Applies to JPG thumbnails; PNG thumbnails are lossless.
+  # Thumbnail quality (0-100). Applies to JPG and WebP thumbnails; PNG thumbnails are lossless.
   quality: 100
   # Maximum thumbnail dimensions per type [width, height]
   dimensions:
@@ -296,11 +323,14 @@ performance:
     # Timeout for request compression in milliseconds.
     timeout: 4000
   frontendBuild:
-    # Serve hashed frontend assets from dist/frontend when a production asset manifest is present.
-    # Dev mode continues to serve plain files from public for upstream compatibility.
-    enabled: false
+    # SillyBunny: default 'auto' serves dist/frontend when a valid manifest matches current inputs and SB_DEV is unset.
+    # Set false to force raw public/ serving, or true to require production mode when a manifest exists.
+    enabled: auto
     # Static cache max age for hashed frontend assets in seconds.
     immutableMaxAge: 31536000
+  # SillyBunny: skip dynamic response compression on direct loopback sockets without proxy headers.
+  compression:
+    loopbackBypass: auto
 
 # CACHE BUSTER CONFIGURATION
 # IMPORTANT: Requires localhost or a domain with HTTPS, otherwise will not work!
@@ -311,16 +341,26 @@ cacheBuster:
   # Example: 'firefox|safari' (case-insensitive)
   userAgentPattern: ''
 
+# SillyBunny: RESTART CACHE CLEAR CONFIGURATION
+# Clears each browser's cache when served frontend content changes (mode: content) or on every start (mode: always),
+# so stale scripts and styles are never served after an update. Saved settings, chats and cookies are kept.
+# Requires localhost or HTTPS, like the cache buster above.
+restartCacheClear:
+  enabled: true
+  mode: content
+
 # Allow secret keys exposure via API
 allowKeysExposure: false
 # Skip new default content checks
 skipContentCheck: false
-# Allowed hosts for card downloads
+# Allowed hosts for card and asset downloads. Redirects are only followed to hosts on this list.
 whitelistImportDomains:
-  - localhost
   - cdn.discordapp.com
   - files.catbox.moe
   - raw.githubusercontent.com
+# Allow users to save the external images of imported cards and lorebooks to their own image folder.
+# Set to false to forbid it for every user, whatever their setting.
+allowExternalMediaImport: true
 # API request overrides (for KoboldAI and Text Completion APIs)
 ## Note: host includes the port number if it's not the default (80 or 443)
 ## Format is an array of objects:
@@ -430,6 +470,13 @@ gemini:
   image:
     # Leave empty to use the API-default value.
     personGeneration: 'allow_adult'
+# -- NANOGPT API CONFIGURATION --
+nanogpt:
+  # Set to true to use the direct API host for larger requests and longer inference.
+  # Keep false in IPv6-only environments.
+  # Requires a server restart after changing.
+  # https://docs.nano-gpt.com/api-reference/miscellaneous/api-hosts
+  useDirectApi: false
 # -- SERVER PLUGIN CONFIGURATION --
 enableServerPlugins: false
 # Attempt to automatically update server plugins on startup

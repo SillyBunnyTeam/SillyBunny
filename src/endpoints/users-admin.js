@@ -3,6 +3,7 @@ import { promises as fsPromises } from 'node:fs';
 import storage from 'node-persist';
 import express from 'express';
 import lodash from 'lodash';
+import sanitize from 'sanitize-filename'; // SillyBunny: refuses handles that are not portable file names
 import { checkForNewContent, CONTENT_TYPES } from './content-manager.js';
 import {
     KEY_PREFIX,
@@ -14,10 +15,22 @@ import {
     getPasswordHash,
     getUserDirectories,
     ensurePublicDirectoriesExist,
+    isUserRootInsideDataRoot,
+    endAllUserSessions,
 } from '../users.js';
 import { DEFAULT_USER } from '../constants.js';
+// SillyBunny: revoke Bearer sessions when an admin disables or deletes an account.
+import { invalidateUserBearerSessions } from '../middleware/sessionAuth.js';
+// SillyBunny: purge conversation index previews when an admin purges a user's data folder.
+import { conversationIndex } from '../conversation-index.js';
+// SillyBunny: the handle limit leaves room for the settings backup name that the handle is part of.
+import { getSettingsBackupFilePrefix } from './settings.js';
+import { generateTimestamp } from '../util.js';
 
 export const router = express.Router();
+
+// SillyBunny: the handle names the account folder and is part of each settings backup name, the longest file name that the server builds from a handle. A file system holds at most 255 bytes in a name, and a slug is ASCII, so one byte per character.
+const MAX_HANDLE_LENGTH = 255 - `${getSettingsBackupFilePrefix('')}${generateTimestamp()}.json`.length;
 
 /**
  * Slugifies a given text string.
@@ -30,7 +43,8 @@ export const router = express.Router();
  * @returns {string} Slugified text
  */
 function slugify(text) {
-    return lodash.deburr(String(text ?? '').toLowerCase().trim()).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    // SillyBunny: the preceding pass collapses runs into one hyphen, so at most one hyphen sits at either end.
+    return lodash.deburr(String(text ?? '').toLowerCase().trim()).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
 router.post('/get', requireAdminMiddleware, async (_request, response) => {
@@ -65,7 +79,8 @@ router.post('/get', requireAdminMiddleware, async (_request, response) => {
 
 router.post('/disable', requireAdminMiddleware, async (request, response) => {
     try {
-        if (!request.body.handle) {
+        // SillyBunny: toKey() reads an array as the handle in it, so a handle must be a string.
+        if (typeof request.body.handle !== 'string' || !request.body.handle) {
             console.warn('Disable user failed: Missing required fields');
             return response.status(400).json({ error: 'Missing required fields' });
         }
@@ -84,7 +99,10 @@ router.post('/disable', requireAdminMiddleware, async (request, response) => {
         }
 
         user.enabled = false;
+        endAllUserSessions(user);
         await storage.setItem(toKey(request.body.handle), user);
+        // SillyBunny: cut off the Bearer sessions of the disabled user at once.
+        invalidateUserBearerSessions(user.handle);
         return response.sendStatus(204);
     } catch (error) {
         console.error('User disable failed:', error);
@@ -94,7 +112,8 @@ router.post('/disable', requireAdminMiddleware, async (request, response) => {
 
 router.post('/enable', requireAdminMiddleware, async (request, response) => {
     try {
-        if (!request.body.handle) {
+        // SillyBunny: toKey() reads an array as the handle in it, so a handle must be a string.
+        if (typeof request.body.handle !== 'string' || !request.body.handle) {
             console.warn('Enable user failed: Missing required fields');
             return response.status(400).json({ error: 'Missing required fields' });
         }
@@ -118,7 +137,8 @@ router.post('/enable', requireAdminMiddleware, async (request, response) => {
 
 router.post('/promote', requireAdminMiddleware, async (request, response) => {
     try {
-        if (!request.body.handle) {
+        // SillyBunny: toKey() reads an array as the handle in it, so a handle must be a string.
+        if (typeof request.body.handle !== 'string' || !request.body.handle) {
             console.warn('Promote user failed: Missing required fields');
             return response.status(400).json({ error: 'Missing required fields' });
         }
@@ -142,7 +162,8 @@ router.post('/promote', requireAdminMiddleware, async (request, response) => {
 
 router.post('/demote', requireAdminMiddleware, async (request, response) => {
     try {
-        if (!request.body.handle) {
+        // SillyBunny: toKey() reads an array as the handle in it, so a handle must be a string.
+        if (typeof request.body.handle !== 'string' || !request.body.handle) {
             console.warn('Demote user failed: Missing required fields');
             return response.status(400).json({ error: 'Missing required fields' });
         }
@@ -171,7 +192,8 @@ router.post('/demote', requireAdminMiddleware, async (request, response) => {
 
 router.post('/create', requireAdminMiddleware, async (request, response) => {
     try {
-        if (!request.body.handle || !request.body.name) {
+        // SillyBunny: slugify() turns any value into text, and getPasswordHash() throws on a value that is not a string.
+        if (typeof request.body.handle !== 'string' || !request.body.handle || !request.body.name || typeof (request.body.password ?? '') !== 'string') {
             console.warn('Create user failed: Missing required fields');
             return response.status(400).json({ error: 'Missing required fields' });
         }
@@ -179,7 +201,8 @@ router.post('/create', requireAdminMiddleware, async (request, response) => {
         const handles = await getAllUserHandles();
         const handle = slugify(request.body.handle);
 
-        if (!handle) {
+        // SillyBunny: reject reserved Windows device names and non-portable handles before persisting the account.
+        if (!handle || handle.length > MAX_HANDLE_LENGTH || sanitize(handle) !== handle || !isUserRootInsideDataRoot(handle)) {
             console.warn('Create user failed: Invalid handle');
             return response.status(400).json({ error: 'Invalid handle' });
         }
@@ -204,11 +227,17 @@ router.post('/create', requireAdminMiddleware, async (request, response) => {
 
         await storage.setItem(toKey(handle), newUser);
 
-        // Create user directories
-        console.info('Creating data directories for', newUser.handle);
-        await ensurePublicDirectoriesExist();
-        const directories = getUserDirectories(newUser.handle);
-        await checkForNewContent([directories], [CONTENT_TYPES.SETTINGS]);
+        // SillyBunny: an account whose folder was never made would answer 409 to a second create, so it is removed again.
+        try {
+            // Create user directories
+            console.info('Creating data directories for', newUser.handle);
+            await ensurePublicDirectoriesExist();
+            const directories = getUserDirectories(newUser.handle);
+            await checkForNewContent([directories], [CONTENT_TYPES.SETTINGS]);
+        } catch (error) {
+            await storage.removeItem(toKey(handle));
+            throw error;
+        }
         return response.json({ handle: newUser.handle });
     } catch (error) {
         console.error('User create failed:', error);
@@ -218,7 +247,8 @@ router.post('/create', requireAdminMiddleware, async (request, response) => {
 
 router.post('/delete', requireAdminMiddleware, async (request, response) => {
     try {
-        if (!request.body.handle || typeof request.body.handle !== 'string') {
+        // SillyBunny: toKey() reads an array as the handle in it, so a handle must be a string.
+        if (typeof request.body.handle !== 'string' || !request.body.handle) {
             console.warn('Delete user failed: Missing required fields');
             return response.status(400).json({ error: 'Missing required fields' });
         }
@@ -233,19 +263,33 @@ router.post('/delete', requireAdminMiddleware, async (request, response) => {
             return response.status(400).json({ error: 'Sorry, but the default user cannot be deleted. It is required as a fallback.' });
         }
 
+        // SillyBunny: a purge removes the folder that the handle names, so the handle must belong to an account whose folder is directly inside the data root.
         const user = await storage.getItem(toKey(request.body.handle));
-
         if (!user) {
-            console.warn('Delete user failed: User not found');
+            console.error('Delete user failed: User not found');
             return response.status(404).json({ error: 'User not found' });
         }
 
+        if (request.body.purge && !isUserRootInsideDataRoot(request.body.handle)) {
+            console.error('Delete user failed: Invalid handle');
+            return response.status(400).json({ error: 'Invalid handle' });
+        }
+
         await storage.removeItem(toKey(request.body.handle));
+        invalidateUserBearerSessions(user.handle);
 
         if (request.body.purge) {
             const directories = getUserDirectories(request.body.handle);
             console.info('Deleting data directories for', request.body.handle);
             await fsPromises.rm(directories.root, { recursive: true, force: true });
+            // SillyBunny: drop purged user's conversation message previews from _cache/conversations.sqlite.
+            try {
+                if (directories.conversations) {
+                    conversationIndex.retain(directories.conversations, []);
+                }
+            } catch (indexError) {
+                console.warn('Could not clear conversation index rows for purged user:', indexError);
+            }
         }
 
         return response.sendStatus(204);

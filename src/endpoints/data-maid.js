@@ -1,14 +1,200 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
 import express from 'express';
 import mime from 'mime-types';
 import { getSettingsBackupFilePrefix } from './settings.js';
 import { CHAT_BACKUPS_PREFIX } from './chats.js';
 import { isPathUnderParent, recoverFileWriteSync, tryParse } from '../util.js';
 import { SETTINGS_FILE } from '../constants.js';
+import { getKeptExternalMediaPaths, noteNamedExternalMedia } from '../external-media-manifest.js';
+import { readConversationChatMessages } from '../conversation-media-references.js';
+// SillyBunny: NovelAI Precise Reference PNGs stored as user files are listed in settings.json.
+import { normalizeNovelAIPreciseReferencePath } from '../../public/scripts/novelai-precise-reference.js';
+// SillyBunny: Conversation Mode stores messages, attachments, and group avatars under extension_settings.
+import { CONVERSATION_STORE_KEY } from '../../public/scripts/sillybunny-conversation/constants.js';
 
 const sha256 = str => crypto.createHash('sha256').update(str).digest('hex');
+
+/**
+ * SillyBunny: lists a directory that may not exist. A missing directory holds no references, so it counts as empty.
+ * Any other failure is rethrown, because a reference that cannot be read would make the file that it names look loose.
+ * @param {string} directory Directory to list
+ * @returns {Promise<import('node:fs').Dirent[]>}
+ */
+async function readDirectoryOrEmpty(directory) {
+    try {
+        return await fs.promises.readdir(directory, { withFileTypes: true });
+    } catch (error) {
+        if (error?.code === 'ENOENT') {
+            return [];
+        }
+        throw error;
+    }
+}
+
+/**
+ * SillyBunny: reads a text file that may not exist. A missing file holds no references, so it reads as `null`.
+ * Any other failure is rethrown, for the same reason as in `readDirectoryOrEmpty`.
+ * @param {string} filePath File to read
+ * @returns {Promise<string | null>}
+ */
+async function readTextFileOrNull(filePath) {
+    try {
+        return await fs.promises.readFile(filePath, 'utf-8');
+    } catch (error) {
+        if (error?.code === 'ENOENT') {
+            return null;
+        }
+        throw error;
+    }
+}
+
+/**
+ * SillyBunny: records NovelAI Precise Reference PNG paths saved in Image Generation or Quick Image Gen settings
+ * so Data Maid keeps active references and still flags orphaned files.
+ * @param {object} settings Parsed settings.json object
+ * @param {Set<string>} knownFiles Set of referenced file paths relative to the user root
+ */
+function collectPreciseReferenceFiles(settings, knownFiles) {
+    const addState = state => {
+        if (!Array.isArray(state?.references)) return;
+        for (const reference of state.references) {
+            const normalized = normalizeNovelAIPreciseReferencePath(reference?.path);
+            if (normalized) knownFiles.add(normalized.slice(1));
+        }
+    };
+    addState(settings?.extension_settings?.sd?.novel_precise_reference);
+    const qig = settings?.extension_settings?.['quick-image-gen'];
+    if (!qig || typeof qig !== 'object') return;
+    addState(qig.naiPreciseReference);
+    addState(qig._charSettingsBaseState?.naiPreciseReference);
+    if (Array.isArray(qig._backupConfigurations)) {
+        for (const configuration of qig._backupConfigurations) {
+            addState(configuration?.naiPreciseReference);
+        }
+    }
+    if (qig._backupCharRefImages && typeof qig._backupCharRefImages === 'object') {
+        for (const record of Object.values(qig._backupCharRefImages)) {
+            addState(record?.naiPreciseReference);
+        }
+    }
+}
+
+/**
+ * SillyBunny: normalizes a local user media/file URL stored in Conversation Mode so Data Maid keeps it intact.
+ * @param {unknown} rawUrl
+ * @returns {string | null}
+ */
+function normalizeLocalAssetRef(rawUrl) {
+    if (typeof rawUrl !== 'string') {
+        return null;
+    }
+    const trimmed = rawUrl.trim();
+    if (!trimmed || /^(?:https?:|data:|blob:)/i.test(trimmed)) {
+        return null;
+    }
+    const withoutQuery = trimmed.split(/[?#]/, 1)[0];
+    if (!withoutQuery) {
+        return null;
+    }
+    try {
+        return decodeURIComponent(withoutQuery).replace(/^\/+/, '');
+    } catch {
+        return withoutQuery.replace(/^\/+/, '');
+    }
+}
+
+/**
+ * SillyBunny: collects user image and file references stored inside Conversation Mode settings
+ * so Data Maid never deletes active Conversation Mode attachments or group avatars as orphans.
+ * @param {object} settings Parsed settings.json object
+ * @param {Set<string>} knownImages Set of referenced image paths relative to the user root
+ * @param {Set<string>} knownFiles Set of referenced file paths relative to the user root
+ */
+function collectConversationModeReferences(settings, knownImages, knownFiles) {
+    const store = settings?.extension_settings?.[CONVERSATION_STORE_KEY];
+    if (!store || typeof store !== 'object') {
+        return;
+    }
+
+    const addRef = (rawUrl, targetSet) => {
+        const normalized = normalizeLocalAssetRef(rawUrl);
+        if (normalized) {
+            targetSet.add(normalized);
+        }
+    };
+
+    const recordMessage = (message) => {
+        const extra = message?.extra;
+        if (!extra || typeof extra !== 'object') {
+            return;
+        }
+        addRef(extra.image_url, knownImages);
+        addRef(extra.image, knownImages);
+        addRef(extra.video, knownImages);
+        if (Array.isArray(extra.image_swipes)) {
+            for (const swipe of extra.image_swipes) {
+                addRef(swipe, knownImages);
+            }
+        }
+        if (Array.isArray(extra.media)) {
+            for (const item of extra.media) {
+                addRef(item?.url, knownImages);
+            }
+        }
+        addRef(extra.file?.url, knownFiles);
+        if (Array.isArray(extra.files)) {
+            for (const item of extra.files) {
+                addRef(item?.url, knownFiles);
+            }
+        }
+        if (Array.isArray(extra.attachments)) {
+            for (const item of extra.attachments) {
+                const normalized = normalizeLocalAssetRef(item?.url);
+                if (!normalized) {
+                    continue;
+                }
+                const type = String(item?.type || '').toLowerCase();
+                const mimeType = String(item?.mime || item?.mimeType || item?.contentType || '').toLowerCase();
+                if (type === 'file' || (mimeType && !/^(?:image|audio|video)\//.test(mimeType)) || normalized.startsWith('user/files/')) {
+                    knownFiles.add(normalized);
+                } else {
+                    knownImages.add(normalized);
+                }
+            }
+        }
+    };
+
+    if (store.characters && typeof store.characters === 'object') {
+        for (const threadStore of Object.values(store.characters)) {
+            if (!threadStore || typeof threadStore !== 'object') {
+                continue;
+            }
+            if (Array.isArray(threadStore.messages)) {
+                for (const message of threadStore.messages) {
+                    recordMessage(message);
+                }
+            }
+            if (threadStore.branches && typeof threadStore.branches === 'object') {
+                for (const branch of Object.values(threadStore.branches)) {
+                    if (Array.isArray(branch?.messages)) {
+                        for (const message of branch.messages) {
+                            recordMessage(message);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (Array.isArray(store.groups)) {
+        for (const group of store.groups) {
+            addRef(group?.avatar_url, knownImages);
+        }
+    }
+}
 
 /**
  * @typedef {object} DataMaidRawReport
@@ -108,12 +294,21 @@ export class DataMaidService {
      * @returns {Promise<DataMaidRawReport>} A report containing lists of loose user data.
      */
     async generateReport() {
+        // SillyBunny: stream every .jsonl chat and settings.json once instead of parsing all chats four times serially.
+        const [references, settings] = await Promise.all([
+            this.#collectChatAndGroupReferences(),
+            this.#readSettingsOnce(),
+        ]);
+        if (settings) {
+            collectConversationModeReferences(settings, references.knownImages, references.knownFiles);
+        }
+
         /** @type {DataMaidRawReport} */
         const report = {
-            images: await this.#collectImages(),
-            files: await this.#collectFiles(),
+            images: await this.#collectImages(references.knownImages, references.namedExternalMedia),
+            files: await this.#collectFiles(references.knownFiles, settings),
             chats: await this.#collectChats(),
-            groupChats: await this.#collectGroupChats(),
+            groupChats: await this.#collectGroupChats(references.knownGroupChats),
             avatarThumbnails: await this.#collectAvatarThumbnails(),
             backgroundThumbnails: await this.#collectBackgroundThumbnails(),
             personaThumbnails: await this.#collectPersonaThumbnails(),
@@ -122,6 +317,202 @@ export class DataMaidService {
         };
 
         return report;
+    }
+
+    /**
+     * SillyBunny: reads and parses user settings.json once per report.
+     * Rejects when an existing settings.json cannot be read or parsed as a JSON object so its references are never treated as absent.
+     * @returns {Promise<object | null>}
+     */
+    async #readSettingsOnce() {
+        const settingsContent = await readTextFileOrNull(path.join(this.directories.root, SETTINGS_FILE));
+        if (settingsContent === null) {
+            return null;
+        }
+        let parsed;
+        try {
+            parsed = JSON.parse(settingsContent);
+        } catch (error) {
+            throw new Error(`Failed to parse ${SETTINGS_FILE} during Data Maid scan`, { cause: error });
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error(`Invalid ${SETTINGS_FILE} root value during Data Maid scan`);
+        }
+        return parsed;
+    }
+
+    /**
+     * SillyBunny: single-pass streaming scan of all group definitions and .jsonl chat files
+     * collecting image, file, and group-chat references without retaining full chats in memory.
+     * Rejects when any of them cannot be read or a group definition cannot be parsed as a JSON object, so referenced files are never listed as loose.
+     * @returns {Promise<{ knownImages: Set<string>, knownFiles: Set<string>, knownGroupChats: Set<string>, namedExternalMedia: Set<string> }>}
+     */
+    async #collectChatAndGroupReferences() {
+        const knownImages = new Set();
+        const knownFiles = new Set();
+        const knownGroupChats = new Set();
+        const namedExternalMedia = new Set();
+        const addKnownGroupChat = (chatId) => {
+            if (typeof chatId === 'string' && chatId) {
+                knownGroupChats.add(chatId);
+            } else if (typeof chatId === 'number' && Number.isFinite(chatId)) {
+                knownGroupChats.add(String(chatId));
+            }
+        };
+
+        const recordMetadata = (meta) => {
+            if (!meta || typeof meta !== 'object') {
+                return;
+            }
+            if (Array.isArray(meta.chat_backgrounds)) {
+                for (const background of meta.chat_backgrounds) {
+                    if (background) {
+                        knownImages.add(background);
+                    }
+                }
+            }
+            if (Array.isArray(meta.attachments)) {
+                for (const attachment of meta.attachments) {
+                    if (attachment?.url) {
+                        knownFiles.add(attachment.url);
+                    }
+                }
+            }
+        };
+
+        const recordMessage = (message) => {
+            // SillyBunny: a new chat copies the greeting of a card, so its text can be the only place that names an external media file.
+            if (typeof message?.mes === 'string') {
+                noteNamedExternalMedia(message.mes, this.directories.userImages, namedExternalMedia);
+            }
+            if (Array.isArray(message?.swipes)) {
+                for (const swipe of message.swipes) {
+                    if (typeof swipe === 'string') {
+                        noteNamedExternalMedia(swipe, this.directories.userImages, namedExternalMedia);
+                    }
+                }
+            }
+            const extra = message?.extra;
+            if (!extra || typeof extra !== 'object') {
+                return;
+            }
+            if (extra.image) {
+                knownImages.add(extra.image);
+            }
+            if (extra.video) {
+                knownImages.add(extra.video);
+            }
+            if (Array.isArray(extra.image_swipes)) {
+                for (const swipe of extra.image_swipes) {
+                    if (swipe) {
+                        knownImages.add(swipe);
+                    }
+                }
+            }
+            if (Array.isArray(extra.media)) {
+                for (const media of extra.media) {
+                    if (media?.url) {
+                        knownImages.add(media.url);
+                    }
+                }
+            }
+            if (extra.file?.url) {
+                knownFiles.add(extra.file.url);
+            }
+            if (Array.isArray(extra.files)) {
+                for (const file of extra.files) {
+                    if (file?.url) {
+                        knownFiles.add(file.url);
+                    }
+                }
+            }
+        };
+
+        const scanJsonlFile = async (filePath) => {
+            const stream = fs.createReadStream(filePath, { encoding: 'utf-8' });
+            const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+            let isFirstRecord = true;
+            try {
+                for await (const line of rl) {
+                    if (!line) {
+                        continue;
+                    }
+                    const record = tryParse(line);
+                    if (!record || typeof record !== 'object') {
+                        continue;
+                    }
+                    if (isFirstRecord) {
+                        isFirstRecord = false;
+                        if (record.chat_metadata) {
+                            recordMetadata(record.chat_metadata);
+                        }
+                    }
+                    recordMessage(record);
+                }
+            } catch (error) {
+                // A chat file that vanished after it was listed names nothing any more.
+                if (error?.code !== 'ENOENT') {
+                    throw error;
+                }
+            }
+        };
+
+        for (const file of await readDirectoryOrEmpty(this.directories.groups)) {
+            if (file.isFile() && path.parse(file.name).ext === '.json') {
+                const fileContent = await readTextFileOrNull(path.join(this.directories.groups, file.name));
+                if (fileContent === null) {
+                    continue;
+                }
+                let groupData;
+                try {
+                    groupData = JSON.parse(fileContent);
+                } catch (error) {
+                    throw new Error(`Failed to parse group file ${JSON.stringify(file.name)} during Data Maid scan`, { cause: error });
+                }
+                if (!groupData || typeof groupData !== 'object' || Array.isArray(groupData)) {
+                    throw new Error(`Invalid group file ${JSON.stringify(file.name)} during Data Maid scan`);
+                }
+                addKnownGroupChat(groupData.chat_id);
+                if (Array.isArray(groupData.chats)) {
+                    for (const chat of groupData.chats) {
+                        addKnownGroupChat(chat);
+                    }
+                }
+                if (groupData.chat_metadata) {
+                    console.warn('Found group chat metadata in group definition - this is deprecated behavior.');
+                    recordMetadata(groupData.chat_metadata);
+                }
+                if (groupData.past_metadata && typeof groupData.past_metadata === 'object') {
+                    console.warn('Found group past chat metadata in group definition - this is deprecated behavior.');
+                    for (const pastMeta of Object.values(groupData.past_metadata)) {
+                        recordMetadata(pastMeta);
+                    }
+                }
+            }
+        }
+
+        for (const file of await readDirectoryOrEmpty(this.directories.groupChats)) {
+            if (file.isFile() && path.parse(file.name).ext === '.jsonl') {
+                await scanJsonlFile(path.join(this.directories.groupChats, file.name));
+            }
+        }
+
+        for (const directory of await readDirectoryOrEmpty(this.directories.chats)) {
+            if (directory.isDirectory()) {
+                for (const file of await readDirectoryOrEmpty(path.join(this.directories.chats, directory.name))) {
+                    if (file.isFile() && path.parse(file.name).ext === '.jsonl') {
+                        await scanJsonlFile(path.join(this.directories.chats, directory.name, file.name));
+                    }
+                }
+            }
+        }
+
+        // SillyBunny: conversation chats live in conversations/<id>/chats, which the two scans above do not read.
+        for (const record of await readConversationChatMessages(this.directories, { strict: true })) {
+            recordMessage(record);
+        }
+
+        return { knownImages, knownFiles, knownGroupChats, namedExternalMedia };
     }
 
 
@@ -168,51 +559,34 @@ export class DataMaidService {
      * Collects loose user images from the provided directories.
      * Images are considered loose if they exist in the user images directory
      * but are not referenced in any chat messages.
+     * SillyBunny: the caller collects both sets in its single streaming scan, so this method parses no chat again. A chat
+     * can name an image with a value that is not a string, so such a value is skipped.
+     * @param {Set<string>} knownImages
+     * @param {Set<string>} namedExternalMedia
      * @returns {Promise<string[]>} List of paths to loose user images
      */
-    async #collectImages() {
+    async #collectImages(knownImages, namedExternalMedia) {
         const result = [];
 
         try {
-            const messages = await this.#parseAllChats(x => !!x?.extra?.image || !!x?.extra?.video || Array.isArray(x?.extra?.image_swipes) || Array.isArray(x?.extra?.media));
-            const knownImages = new Set();
-            for (const message of messages) {
-                if (message?.extra?.image) {
-                    knownImages.add(message.extra.image);
-                }
-                if (message?.extra?.video) {
-                    knownImages.add(message.extra.video);
-                }
-                if (Array.isArray(message?.extra?.image_swipes)) {
-                    for (const swipe of message.extra.image_swipes) {
-                        knownImages.add(swipe);
-                    }
-                }
-                if (Array.isArray(message?.extra?.media)) {
-                    for (const media of message.extra.media) {
-                        if (media?.url) {
-                            knownImages.add(media.url);
-                        }
-                    }
-                }
-            }
-            const metadata = await this.#parseAllMetadata(x => Array.isArray(x?.chat_backgrounds) && x.chat_backgrounds.length > 0);
-            for (const meta of metadata) {
-                if (Array.isArray(meta?.chat_backgrounds)) {
-                    for (const background of meta.chat_backgrounds) {
-                        if (background) {
-                            knownImages.add(background);
-                        }
-                    }
-                }
-            }
             const knownImageFullPaths = new Set();
             knownImages.forEach(image => {
-                if (image.startsWith('http') || image.startsWith('data:')) {
+                if (typeof image !== 'string' || image.startsWith('http') || image.startsWith('data:')) {
                     return; // Skip URLs and data URIs
                 }
                 knownImageFullPaths.add(path.normalize(path.join(this.directories.root, image)));
+                // Uploaded image paths are stored URL-encoded, the files on disk are not
+                try {
+                    const decodedImage = decodeURIComponent(image);
+                    if (decodedImage !== image) {
+                        knownImageFullPaths.add(path.normalize(path.join(this.directories.root, decodedImage)));
+                    }
+                } catch {
+                    // Not a valid encoded path, the as-is variant is enough
+                }
             });
+            // SillyBunny: a file that an external media import stored is named by card and lorebook text, which the chat scan above cannot see.
+            const keptExternalMedia = await getKeptExternalMediaPaths(this.directories, namedExternalMedia);
             const images = await fs.promises.readdir(this.directories.userImages, { withFileTypes: true });
             for (const dirent of images) {
                 const direntPath = path.join(dirent.parentPath, dirent.name);
@@ -223,7 +597,7 @@ export class DataMaidService {
                     const subdirFiles = await fs.promises.readdir(direntPath, { withFileTypes: true });
                     for (const file of subdirFiles) {
                         const subdirFilePath = path.join(direntPath, file.name);
-                        if (file.isFile() && !knownImageFullPaths.has(subdirFilePath)) {
+                        if (file.isFile() && !knownImageFullPaths.has(subdirFilePath) && !keptExternalMedia.has(subdirFilePath)) {
                             result.push(subdirFilePath);
                         }
                     }
@@ -240,72 +614,57 @@ export class DataMaidService {
      * Collects loose user files from the provided directories.
      * Files are considered loose if they exist in the files directory
      * but are not referenced in chat messages, metadata, or settings.
+     * @param {Set<string>} knownFiles
+     * @param {object | null} settings
      * @returns {Promise<string[]>} List of paths to loose user files
      */
-    async #collectFiles() {
+    async #collectFiles(knownFiles, settings) {
         const result = [];
 
         try {
-            const messages = await this.#parseAllChats(x => !!x?.extra?.file?.url || (Array.isArray(x?.extra?.files) && x.extra.files.length > 0));
-            const knownFiles = new Set();
-            for (const message of messages) {
-                if (message?.extra?.file?.url) {
-                    knownFiles.add(message.extra.file.url);
-                }
-                if (Array.isArray(message?.extra?.files)) {
-                    for (const file of message.extra.files) {
+            if (settings) {
+                if (Array.isArray(settings?.extension_settings?.attachments)) {
+                    for (const file of settings.extension_settings.attachments) {
                         if (file?.url) {
                             knownFiles.add(file.url);
                         }
                     }
                 }
-            }
-            const metadata = await this.#parseAllMetadata(x => Array.isArray(x?.attachments) && x.attachments.length > 0);
-            for (const meta of metadata) {
-                if (Array.isArray(meta?.attachments)) {
-                    for (const attachment of meta.attachments) {
-                        if (attachment?.url) {
-                            knownFiles.add(attachment.url);
+                if (typeof settings?.extension_settings?.character_attachments === 'object' && settings.extension_settings.character_attachments !== null) {
+                    for (const files of Object.values(settings.extension_settings.character_attachments)) {
+                        if (!Array.isArray(files)) {
+                            continue;
                         }
-                    }
-                }
-            }
-            const pathToSettings = path.join(this.directories.root, SETTINGS_FILE);
-            if (fs.existsSync(pathToSettings)) {
-                try {
-                    const settingsContent = await fs.promises.readFile(pathToSettings, 'utf-8');
-                    const settings = tryParse(settingsContent);
-                    if (Array.isArray(settings?.extension_settings?.attachments)) {
-                        for (const file of settings.extension_settings.attachments) {
+                        for (const file of files) {
                             if (file?.url) {
                                 knownFiles.add(file.url);
                             }
                         }
                     }
-                    if (typeof settings?.extension_settings?.character_attachments === 'object') {
-                        for (const files of Object.values(settings.extension_settings.character_attachments)) {
-                            if (!Array.isArray(files)) {
-                                continue;
-                            }
-                            for (const file of files) {
-                                if (file?.url) {
-                                    knownFiles.add(file.url);
-                                }
-                            }
-                        }
-                    }
-                } catch (error) {
-                    console.error('[Data Maid] Error reading settings file:', error);
                 }
+                // SillyBunny: keep NovelAI Precise Reference PNGs referenced by Image Generation or Quick Image Gen.
+                collectPreciseReferenceFiles(settings, knownFiles);
             }
             const knownFileFullPaths = new Set();
             knownFiles.forEach(file => {
+                if (typeof file !== 'string' || file.startsWith('http') || file.startsWith('data:')) {
+                    return;
+                }
                 knownFileFullPaths.add(path.normalize(path.join(this.directories.root, file)));
             });
+            // SillyBunny: without readable settings, or with a saved font list of the wrong type, every font file stays known.
+            const savedFonts = settings ? settings.power_user?.sb_fonts ?? [] : null;
+            const savedFontFiles = Array.isArray(savedFonts)
+                ? new Set(savedFonts.map(font => font?.file).filter(file => typeof file === 'string').map(file => path.basename(file)))
+                : null;
             const files = await fs.promises.readdir(this.directories.files, { withFileTypes: true });
             for (const file of files) {
                 // SillyBunny: Chat Archive organization metadata is app state, not a loose upload.
                 if (file.name === '_sbca_organization.json') {
+                    continue;
+                }
+                // SillyBunny: imported fonts are listed in settings.json, not referenced by chats, so they would look loose.
+                if (file.name.startsWith('sb-font-') && (!savedFontFiles || savedFontFiles.has(file.name))) {
                     continue;
                 }
                 const filePath = path.join(this.directories.files, file.name);
@@ -357,45 +716,20 @@ export class DataMaidService {
     /**
      * Collects loose group chats from the provided directories.
      * Group chat files are considered loose if they're not referenced by any group definition.
+     * @param {Set<string>} knownGroupChats Group chat IDs already collected during the fail-closed group scan.
      * @returns {Promise<string[]>} List of paths to loose group chats
      */
-    async #collectGroupChats() {
+    async #collectGroupChats(knownGroupChats) {
         const result = [];
-
-        try {
-            const groups = await fs.promises.readdir(this.directories.groups, { withFileTypes: true });
-            const knownGroupChats = new Set();
-            for (const file of groups) {
-                if (file.isFile() && path.parse(file.name).ext === '.json') {
-                    try {
-                        const pathToFile = path.join(this.directories.groups, file.name);
-                        const fileContent = await fs.promises.readFile(pathToFile, 'utf-8');
-                        const groupData = tryParse(fileContent);
-                        if (groupData?.chat_id) {
-                            knownGroupChats.add(groupData.chat_id);
-                        }
-                        if (Array.isArray(groupData?.chats)) {
-                            for (const chat of groupData.chats) {
-                                knownGroupChats.add(chat);
-                            }
-                        }
-                    } catch (error) {
-                        console.error(`[Data Maid] Error parsing group chat file ${file.name}:`, error);
-                    }
+        // SillyBunny: reuse the fail-closed group scan results and reject non-ENOENT groupChats read errors so an unreadable directory never produces a partial orphan list.
+        const groupChats = await readDirectoryOrEmpty(this.directories.groupChats);
+        for (const file of groupChats) {
+            if (file.isFile() && path.parse(file.name).ext === '.jsonl') {
+                if (!knownGroupChats.has(path.parse(file.name).name)) {
+                    result.push(path.join(this.directories.groupChats, file.name));
                 }
             }
-            const groupChats = await fs.promises.readdir(this.directories.groupChats, { withFileTypes: true });
-            for (const file of groupChats) {
-                if (file.isFile() && path.parse(file.name).ext === '.jsonl') {
-                    if (!knownGroupChats.has(path.parse(file.name).name)) {
-                        result.push(path.join(this.directories.groupChats, file.name));
-                    }
-                }
-            }
-        } catch (error) {
-            console.error('[Data Maid] Error collecting group chats:', error);
         }
-
         return result;
     }
 
@@ -414,10 +748,16 @@ export class DataMaidService {
                     knownAvatars.add(file.name);
                 }
             }
-            const avatarThumbnails = await fs.promises.readdir(this.directories.thumbnailsAvatar, { withFileTypes: true });
-            for (const file of avatarThumbnails) {
-                if (file.isFile() && !knownAvatars.has(file.name)) {
-                    result.push(path.join(this.directories.thumbnailsAvatar, file.name));
+            // SillyBunny: include mobile avatar thumbnails alongside desktop thumbnails.
+            for (const thumbnailDirectory of [this.directories.thumbnailsAvatar, this.directories.thumbnailsAvatarMobile]) {
+                if (!thumbnailDirectory || !fs.existsSync(thumbnailDirectory)) {
+                    continue;
+                }
+                const avatarThumbnails = await fs.promises.readdir(thumbnailDirectory, { withFileTypes: true });
+                for (const file of avatarThumbnails) {
+                    if (file.isFile() && !knownAvatars.has(file.name)) {
+                        result.push(path.join(thumbnailDirectory, file.name));
+                    }
                 }
             }
         } catch (error) {
@@ -472,10 +812,16 @@ export class DataMaidService {
                     knownPersonas.add(file.name);
                 }
             }
-            const personaThumbnails = await fs.promises.readdir(this.directories.thumbnailsPersona, { withFileTypes: true });
-            for (const file of personaThumbnails) {
-                if (file.isFile() && !knownPersonas.has(file.name)) {
-                    result.push(path.join(this.directories.thumbnailsPersona, file.name));
+            // SillyBunny: include mobile persona thumbnails alongside desktop thumbnails.
+            for (const thumbnailDirectory of [this.directories.thumbnailsPersona, this.directories.thumbnailsPersonaMobile]) {
+                if (!thumbnailDirectory || !fs.existsSync(thumbnailDirectory)) {
+                    continue;
+                }
+                const personaThumbnails = await fs.promises.readdir(thumbnailDirectory, { withFileTypes: true });
+                for (const file of personaThumbnails) {
+                    if (file.isFile() && !knownPersonas.has(file.name)) {
+                        result.push(path.join(thumbnailDirectory, file.name));
+                    }
                 }
             }
         } catch (error) {
@@ -529,123 +875,57 @@ export class DataMaidService {
         return result;
     }
 
+    // SillyBunny: track per-handle report generations so overlapping scans cannot mint a stale delete token or revoke a newer scan's token.
+    /** @type {Map<string, { generation: number, inFlight: number }>} */
+    static REPORT_GENERATIONS = new Map();
+
     /**
-     * Parses all chat files and returns an array of chat messages.
-     * Searches both individual character chats and group chats.
-     * @param {function(DataMaidMessage): boolean} filterFn - Filter function to apply to each message.
-     * @returns {Promise<DataMaidMessage[]>} Array of chat messages
+     * SillyBunny: revokes every active cleanup token for a user handle so a failed re-scan leaves no stale delete token behind.
+     * @param {string} handle
      */
-    async #parseAllChats(filterFn) {
-        try {
-            const allChats = [];
-
-            const groupChats = await fs.promises.readdir(this.directories.groupChats, { withFileTypes: true });
-            for (const file of groupChats) {
-                if (file.isFile() && path.parse(file.name).ext === '.jsonl') {
-                    const chatMessages = await this.#parseChatFile(path.join(this.directories.groupChats, file.name));
-                    allChats.push(...chatMessages.filter(filterFn));
-                }
+    static revokeTokensForHandle(handle) {
+        for (const [token, entry] of this.TOKENS.entries()) {
+            if (entry.handle === handle) {
+                this.TOKENS.delete(token);
             }
-
-            const chatDirectories = await fs.promises.readdir(this.directories.chats, { withFileTypes: true });
-            for (const directory of chatDirectories) {
-                if (directory.isDirectory()) {
-                    const chatFiles = await fs.promises.readdir(path.join(this.directories.chats, directory.name), { withFileTypes: true });
-                    for (const file of chatFiles) {
-                        if (file.isFile() && path.parse(file.name).ext === '.jsonl') {
-                            const chatMessages = await this.#parseChatFile(path.join(this.directories.chats, directory.name, file.name));
-                            allChats.push(...chatMessages.filter(filterFn));
-                        }
-                    }
-                }
-            }
-
-            return allChats;
-        } catch (error) {
-            console.error('[Data Maid] Error parsing chats:', error);
-            return [];
         }
     }
 
     /**
-     * Parses all metadata from chat files and group definitions.
-     * Extracts metadata from both active and historical chat data.
-     * @param {function(DataMaidChatMetadata): boolean} filterFn - Filter function to apply to each metadata entry.
-     * @returns {Promise<DataMaidChatMetadata[]>} Parsed chat metadata as an array.
+     * SillyBunny: opens a report generation for a handle and revokes prior tokens so overlapping scans cannot mint a stale token or revoke a newer one.
+     * @param {string} handle
+     * @returns {number}
      */
-    async #parseAllMetadata(filterFn) {
-        try {
-            const allMetadata = [];
-
-            const groups = await fs.promises.readdir(this.directories.groups, { withFileTypes: true });
-            for (const file of groups) {
-                if (file.isFile() && path.parse(file.name).ext === '.json') {
-                    try {
-                        const pathToFile = path.join(this.directories.groups, file.name);
-                        const fileContent = await fs.promises.readFile(pathToFile, 'utf-8');
-                        const groupData = tryParse(fileContent);
-                        if (groupData?.chat_metadata && filterFn(groupData.chat_metadata)) {
-                            console.warn('Found group chat metadata in group definition - this is deprecated behavior.');
-                            allMetadata.push(groupData.chat_metadata);
-                        }
-                        if (groupData?.past_metadata) {
-                            console.warn('Found group past chat metadata in group definition - this is deprecated behavior.');
-                            allMetadata.push(...Object.values(groupData.past_metadata).filter(filterFn));
-                        }
-                    } catch (error) {
-                        console.error(`[Data Maid] Error parsing group chat file ${file.name}:`, error);
-                    }
-                }
-            }
-
-            const groupChats = await fs.promises.readdir(this.directories.groupChats, { withFileTypes: true });
-            for (const file of groupChats) {
-                if (file.isFile() && path.parse(file.name).ext === '.jsonl') {
-                    const chatMessages = await this.#parseChatFile(path.join(this.directories.groupChats, file.name));
-                    const chatMetadata = chatMessages?.[0]?.chat_metadata;
-                    if (chatMetadata && filterFn(chatMetadata)) {
-                        allMetadata.push(chatMetadata);
-                    }
-                }
-            }
-
-            const chatDirectories = await fs.promises.readdir(this.directories.chats, { withFileTypes: true });
-            for (const directory of chatDirectories) {
-                if (directory.isDirectory()) {
-                    const chatFiles = await fs.promises.readdir(path.join(this.directories.chats, directory.name), { withFileTypes: true });
-                    for (const file of chatFiles) {
-                        if (file.isFile() && path.parse(file.name).ext === '.jsonl') {
-                            const chatMessages = await this.#parseChatFile(path.join(this.directories.chats, directory.name, file.name));
-                            const chatMetadata = chatMessages?.[0]?.chat_metadata;
-                            if (chatMetadata && filterFn(chatMetadata)) {
-                                allMetadata.push(chatMetadata);
-                            }
-                        }
-                    }
-                }
-            }
-
-            return allMetadata;
-        } catch (error) {
-            console.error('[Data Maid] Error parsing chats:', error);
-            return [];
-        }
+    static beginReportGeneration(handle) {
+        const state = this.REPORT_GENERATIONS.get(handle) ?? { generation: 0, inFlight: 0 };
+        state.generation += 1;
+        state.inFlight += 1;
+        this.REPORT_GENERATIONS.set(handle, state);
+        this.revokeTokensForHandle(handle);
+        return state.generation;
     }
 
     /**
-     * Parses a single chat file and returns an array of chat messages.
-     * Each line in the JSONL file represents one message.
-     * @param {string} filePath Path to the chat file to parse.
-     * @returns {Promise<DataMaidMessage[]>} Parsed chat messages as an array.
+     * @param {string} handle
+     * @param {number} generation
+     * @returns {boolean}
      */
-    async #parseChatFile(filePath) {
-        try {
-            const content = await fs.promises.readFile(filePath, 'utf-8');
-            const chatData = content.split('\n').map(tryParse).filter(Boolean);
-            return chatData;
-        } catch (error) {
-            console.error(`[Data Maid] Error reading chat file ${filePath}:`, error);
-            return [];
+    static isCurrentReportGeneration(handle, generation) {
+        return this.REPORT_GENERATIONS.get(handle)?.generation === generation;
+    }
+
+    /**
+     * SillyBunny: keep the generation entry alive while older overlapping scans remain in flight, then drop it to avoid unbounded map growth for idle handles.
+     * @param {string} handle
+     */
+    static endReportGeneration(handle) {
+        const state = this.REPORT_GENERATIONS.get(handle);
+        if (!state) {
+            return;
+        }
+        state.inFlight -= 1;
+        if (state.inFlight <= 0) {
+            this.REPORT_GENERATIONS.delete(handle);
         }
     }
 
@@ -657,12 +937,8 @@ export class DataMaidService {
      * @returns {string} A unique token.
      */
     static generateToken(handle, report) {
-        // Remove any existing token for this user
-        for (const [token, entry] of this.TOKENS.entries()) {
-            if (entry.handle === handle) {
-                this.TOKENS.delete(token);
-            }
-        }
+        // SillyBunny: reuse shared handle token revocation so replacement and failure cleanup stay aligned.
+        this.revokeTokensForHandle(handle);
 
         const token = crypto.randomBytes(32).toString('hex');
         const tokenEntry = {
@@ -677,21 +953,29 @@ export class DataMaidService {
 export const router = express.Router();
 
 router.post('/report', async (req, res) => {
-    try {
-        if (!req.user || !req.user.directories) {
-            return res.sendStatus(403);
-        }
+    // SillyBunny: require a user handle and track per-handle report generations so a superseded scan cannot mint a stale token or revoke a newer scan's token.
+    const handle = req.user?.profile?.handle;
+    if (!req.user || !req.user.directories || !handle) {
+        return res.sendStatus(403);
+    }
 
-        const dataMaid = new DataMaidService(req.user.profile.handle, req.user.directories);
+    const reportGeneration = DataMaidService.beginReportGeneration(handle);
+    try {
+        const dataMaid = new DataMaidService(handle, req.user.directories);
         const rawReport = await dataMaid.generateReport();
 
         const report = await dataMaid.sanitizeReport(rawReport);
-        const token = DataMaidService.generateToken(req.user.profile.handle, rawReport);
+        if (!DataMaidService.isCurrentReportGeneration(handle, reportGeneration)) {
+            return res.sendStatus(409);
+        }
+        const token = DataMaidService.generateToken(handle, rawReport);
 
         return res.json({ report, token });
     } catch (error) {
         console.error('[Data Maid] Error generating data maid report:', error);
         return res.sendStatus(500);
+    } finally {
+        DataMaidService.endReportGeneration(handle);
     }
 });
 

@@ -1,25 +1,27 @@
 @charset "UTF-8";
 
-@import url(css/animations.css);
-@import url(css/popup.css?v=20260803a);
-@import url(css/promptmanager.css?v=20260507a);
-@import url(css/loader.css);
-@import url(css/character-group-overlay.css);
-@import url(css/file-form.css);
-@import url(css/logprobs.css);
-@import url(css/accounts.css);
-@import url(css/tags.css);
-@import url(css/scrollable-button.css?v=20260517a);
-@import url(css/welcome.css?v=20260609a);
-@import url(css/data-maid.css);
-@import url(css/secrets.css);
-@import url(css/backgrounds.css?v=20260606a);
-@import url(css/chat-backups.css);
-@import url(css/spacing-system.css);
-@import url(css/streaming-display.css);
+/* SillyBunny: every imported sheet carries a key from `npm run stamp:css`, because the service worker caches /css/ by the full URL. */
+@import url(css/animations.css?v=93198966ed);
+@import url(css/popup.css?v=e8eed50ecb);
+@import url(css/promptmanager.css?v=1e4540c0a1);
+@import url(css/loader.css?v=5e43150e6d);
+@import url(css/character-group-overlay.css?v=f4d05036b0);
+@import url(css/file-form.css?v=3a49581cb4);
+@import url(css/logprobs.css?v=34c6c47c98);
+@import url(css/accounts.css?v=2b20a3dd12);
+@import url(css/tags.css?v=c120c1373c);
+@import url(css/scrollable-button.css?v=9ac56e1256);
+/* SillyBunny: Home rules live in their own sheet */
+@import url(css/sillybunny-home.css?v=c46a5e5a45);
+@import url(css/data-maid.css?v=264fab9b3d);
+@import url(css/secrets.css?v=7d857e993c);
+@import url(css/backgrounds.css?v=13f0e89b9c);
+@import url(css/chat-backups.css?v=aabccdae8f);
+@import url(css/spacing-system.css?v=c5c6c073c6);
+@import url(css/streaming-display.css?v=a7c243cfa8);
 
 :root {
-    interpolate-size: allow-keywords;
+    /* SillyBunny: removed upstream interpolate-size: allow-keywords from :root to avoid whole-document keyword-interpolation invalidation. */
     --doc-height: 100%;
     --transparent: rgba(0, 0, 0, 0);
 
@@ -97,24 +99,15 @@
     --color-text: var(--SmartThemeBodyColor);
     --color-text-secondary: var(--SmartThemeEmColor);
     --color-border: var(--SmartThemeBorderColor);
-    --color-success: #f3c985;
-    --color-danger: #fb7185;
-    --color-warning: #facc15;
+    /* SillyBunny: libadwaita dark standalone status colours; light values live in sillybunny-theme.css. */
+    --color-success: #78e9ab;
+    --color-danger: #ff938c;
+    --color-warning: #ffc252;
     --color-shadow: var(--SmartThemeShadowColor);
     --color-focus-ring: color-mix(in srgb, var(--color-primary) 72%, transparent);
-    --toast-surface-color: color-mix(in srgb, var(--color-surface-strong, var(--SmartThemeBlurTintColor)) 92%, var(--SmartThemeBodyColor) 8%);
     --toast-text-color: var(--SmartThemeBodyColor);
     --toast-link-color: color-mix(in srgb, var(--toast-text-color) 86%, var(--SmartThemeQuoteColor) 14%);
-    --toast-border-color: color-mix(in srgb, var(--toast-text-color) 14%, transparent);
-    --toast-shadow-color: color-mix(in srgb, var(--color-shadow, var(--SmartThemeShadowColor)) 32%, transparent);
-    --toast-success-accent: var(--sb-color-success, var(--color-success, var(--SmartThemeQuoteColor)));
-    --toast-error-accent: var(--sb-color-error, var(--color-danger, var(--SmartThemeUnderlineColor)));
-    --toast-info-accent: var(--sb-color-info, var(--color-primary, var(--SmartThemeQuoteColor)));
-    --toast-warning-accent: var(--sb-color-warning, var(--color-warning, var(--SmartThemeQuoteColor)));
-    --toast-success-bg: color-mix(in srgb, var(--toast-success-accent) 26%, var(--toast-surface-color) 74%);
-    --toast-error-bg: color-mix(in srgb, var(--toast-error-accent) 28%, var(--toast-surface-color) 72%);
-    --toast-info-bg: color-mix(in srgb, var(--toast-info-accent) 26%, var(--toast-surface-color) 74%);
-    --toast-warning-bg: color-mix(in srgb, var(--toast-warning-accent) 30%, var(--toast-surface-color) 70%);
+    /* SillyBunny: the unused toast tokens are gone. */
     --sb-scrollbar-track: color-mix(in srgb, var(--color-background, var(--SmartThemeBlurTintColor)) 86%, transparent);
     --sb-scrollbar-track-hover: color-mix(in srgb, var(--color-background, var(--SmartThemeBlurTintColor)) 70%, transparent);
     --sb-scrollbar-thumb: color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 34%, transparent);
@@ -135,24 +128,23 @@
     --lineSpacingMobileLeading: .504rem;
     --messageMarginScale: 1;
     --mainFontSize: calc(var(--fontScale) * 15px);
-    --mainFontFamily: 'Figtree', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', sans-serif;
-    --monoFontFamily: 'Noto Sans Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-    --sb-type-caption: calc(var(--mainFontSize) * 0.72);
+    --mainFontFamily: 'Adwaita Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', sans-serif;
+    --monoFontFamily: 'Adwaita Mono', 'Noto Sans Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+    --sb-type-caption: calc(var(--mainFontSize) * 0.82);
     --sb-type-meta: calc(var(--mainFontSize) * 0.78);
     --sb-type-control: calc(var(--mainFontSize) * 0.86);
     --sb-type-body: var(--mainFontSize);
-    --sb-type-title: calc(var(--mainFontSize) * 1.08);
-    --sb-type-headline: calc(var(--mainFontSize) * 1.35);
-    --sb-type-display: calc(var(--mainFontSize) * 1.62);
+    --sb-type-title: var(--mainFontSize);
+    --sb-type-headline: calc(var(--mainFontSize) * 1.36);
+    --sb-type-display: calc(var(--mainFontSize) * 1.81);
     --sb-line-compact: 1.2;
     --sb-line-title: 1.18;
-    --sb-line-body: 1.55;
+    /* SillyBunny: libadwaita's `.body` line height (DESIGN.md, Typography). Every Body rule reads this token, so the value is set once. */
+    --sb-line-body: 1.4;
     --sb-line-prose: 1.65;
     --sb-weight-body: 400;
     --sb-weight-control: 600;
     --sb-weight-title: 700;
-    --sb-tracking-label: 0.06em;
-    --sb-tracking-kicker: 0.1em;
     /* Compatibility aliases for older imported themes and extension-style presets. */
     --mainFont: var(--mainFontFamily);
     --headerFont: var(--mainFontFamily);
@@ -215,6 +207,17 @@ html {
        top-bar, because the shell is positioned fixed-ish and not overflow-y
        scrollable. `none` prevents any scroll chaining off the document. */
     overscroll-behavior: none;
+}
+
+/* The Chromium workaround above promotes the root element to its own
+   compositing layer. Firefox 157+ stops compositing backdrop-filter
+   correctly once that layer exists, so blurred surfaces lose their
+   transparency. Keep the workaround for Chromium/WebKit and opt Firefox
+   out of it. */
+@supports (-moz-appearance: none) {
+    html {
+        -webkit-transform: none;
+    }
 }
 
 body {
@@ -403,14 +406,11 @@ input[type='checkbox']:focus-visible {
 }
 
 /* General dragover styling */
+/* SillyBunny: a whole drop area is a 2px inset ring at 40% Accent over a 10% Accent fill (DESIGN.md Elevation, Drop Target), in place of the dashed outline and its pulse. The ring is an outline pulled inside the box so it paints over the children, which matters for body. The fill is an inset shadow so the element keeps its own background. */
 .dragover {
-    filter: brightness(1.1) saturate(1.0);
-    outline: 3px dashed var(--SmartThemeBorderColor);
-    animation: pulse var(--animation-duration-3x) infinite alternate;
-}
-
-.dragover.no_animation {
-    animation: none;
+    outline: 2px solid color-mix(in srgb, var(--sb-accent, var(--SmartThemeQuoteColor)) 40%, transparent);
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--sb-accent, var(--SmartThemeQuoteColor)) 10%, transparent);
 }
 
 .tokenItemizingSubclass {
@@ -525,6 +525,12 @@ input[type='checkbox']:focus-visible {
 .mes_reasoning_details .mes_reasoning_summary {
     list-style: none;
     margin-right: calc(var(--mes-right-spacing) * -1);
+}
+
+/* SillyBunny: keep chat disclosures aligned with the shell's short, low-distance reveals. */
+.mes_reasoning_details[open] > :not(summary) {
+    animation: sb-chat-disclosure-in var(--sb-duration-fast) var(--sb-ease-out-cubic) both;
+    transform-origin: top;
 }
 
 .mes_reasoning_details summary::-webkit-details-marker {
@@ -645,40 +651,17 @@ input[type='checkbox']:focus-visible {
     color: var(--SmartThemeQuoteColor);
 }
 
-#chat .mes_text .ooc_block {
-    color: var(--SmartThemeBodyColor);
-    border: 1px solid color-mix(in srgb, var(--color-primary, var(--SmartThemeQuoteColor)) 45%, transparent);
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--color-primary, var(--SmartThemeQuoteColor)) 10%, transparent);
-    margin: 0.5em 0;
-    overflow: hidden;
-}
+/* SillyBunny: the short, low-distance reveal of a chat disclosure; sillybunny-theme.css plays it for OOC blocks as well. */
+@keyframes sb-chat-disclosure-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px) scaleY(0.98);
+    }
 
-#chat .mes_text .ooc_block summary {
-    box-sizing: border-box;
-    color: var(--color-primary, var(--SmartThemeQuoteColor));
-    cursor: pointer;
-    font-weight: 700;
-    line-height: 1.35;
-    min-height: 44px;
-    padding: 0.75em;
-    -webkit-user-select: none;
-    user-select: none;
-}
-
-#chat .mes_text .ooc_block summary:focus-visible {
-    outline: 2px solid var(--color-focus-ring, var(--SmartThemeQuoteColor));
-    outline-offset: -3px;
-}
-
-#chat .mes_text .ooc_block summary::marker {
-    color: var(--color-primary, var(--SmartThemeQuoteColor));
-}
-
-#chat .mes_text .ooc_block .ooc_content {
-    border-top: 1px solid color-mix(in srgb, var(--color-primary, var(--SmartThemeQuoteColor)) 28%, transparent);
-    padding: 0.5em 0.65em 0.65em;
-    white-space: normal;
+    to {
+        opacity: 1;
+        transform: translateY(0) scaleY(1);
+    }
 }
 
 .mes_reasoning q {
@@ -973,7 +956,8 @@ body .panelControlBar {
     opacity: 0;
 }
 
-.zoomed_avatar:hover .panelControlBar {
+/* SillyBunny: focus reveals Close as hover does. */
+.zoomed_avatar:is(:hover, :focus-within) .panelControlBar {
     opacity: 1;
 }
 
@@ -1017,10 +1001,26 @@ body .panelControlBar {
     overscroll-behavior-y: contain;
 }
 
+/* Not an element, so that the chat still contains only messages */
+#chat.chat_opened:not(:has(> .mes))::before {
+    content: attr(data-empty-hint);
+    max-width: 30em;
+    margin: auto;
+    padding: 1em;
+    text-align: center;
+    text-wrap: balance;
+    opacity: 0.7;
+}
+
+.empty_chat_preview {
+    font-style: italic;
+    opacity: 0.7;
+}
+
 #form_sheld {
     white-space: nowrap;
     width: 100%;
-    margin: 1px auto 0;
+    margin: 1px auto 0 auto;
     z-index: 30;
 }
 
@@ -1329,9 +1329,6 @@ body .panelControlBar {
     padding: 1px;
 }
 
-.options-content a,
-#extensionsMenu>.extension_container>div,
-#extensionsMenu>*:not(.extension_container),
 .list-group>div,
 .list-group .list-group-item,
 #sd_dropdown .list-group span {
@@ -1344,16 +1341,11 @@ body .panelControlBar {
     align-items: baseline;
 }
 
-#extensionsMenu>.extension_container>div,
-#extensionsMenu>*:not(.extension_container),
-.options-content a,
+/* SillyBunny: the rows of the Options and wand menus are full strength (sillybunny-theme.css). */
 .list-group-item {
     opacity: 0.5;
 }
 
-#extensionsMenu>.extension_container>div:hover,
-#extensionsMenu>*:not(.extension_container):hover,
-.options-content a:hover,
 .list-group-item:hover {
     opacity: 1;
 }
@@ -1391,6 +1383,20 @@ body .panelControlBar {
     position: relative;
     border-radius: 1rem;
     transition: background-color 200ms ease;
+}
+
+#chat > .mes {
+    /* SillyBunny: a message skipped by content-visibility is size-contained, and the #chat column
+       flexbox would shrink it to its padding. Unskipped messages never shrink, so this changes nothing else. */
+    flex-shrink: 0;
+}
+
+/* SillyBunny: long chats lag when every message renders on every frame (#911). Once a message has been
+   laid out, the chat render lifecycle adds .sb-mes-sized, so contain-intrinsic-size: auto holds its real
+   height whenever it is far enough off screen to skip. The newest messages always render because
+   streaming, swipes, and edits happen there. */
+#chat > .mes.sb-mes-sized:not(.last_mes):not(:nth-last-child(-n + 20)) {
+    content-visibility: auto;
 }
 
 #chat .mes.selected {
@@ -1489,13 +1495,6 @@ body .panelControlBar {
 .swipes-counter.swipe-picker-enabled:hover,
 .swipes-counter.swipe-picker-enabled:focus-visible {
     opacity: 0.7;
-}
-
-.swipe_picker_header {
-    position: -webkit-sticky;
-    position: sticky;
-    top: 0;
-    z-index: 1;
 }
 
 .swipe_picker_popup .popup-body,
@@ -1626,10 +1625,6 @@ body.hideAllSwipeButtons :is(.swipe_left, .swipe_right),
     justify-content: space-evenly;
 }
 
-#HotSwapWrapper {
-    justify-content: space-evenly;
-}
-
 .avatar.interactable {
     opacity: 0.6;
 }
@@ -1659,6 +1654,8 @@ body.hideAllSwipeButtons :is(.swipe_left, .swipe_right),
     box-shadow: 0 0 5px var(--black50a);
 }
 
+/* SillyBunny: the logo files, and the earlier pixel logo that saved chats still show */
+img[src*="img/sillybunny/logo-"],
 img[src*="sillybunny-pixel-logo"] {
     object-fit: contain;
 }
@@ -1724,7 +1721,7 @@ img[src*="sillybunny-pixel-logo"] {
 
 .mes_text,
 .mes_reasoning {
-    font-family: var(--mainFontFamily, 'Figtree', 'Noto Sans', sans-serif);
+    font-family: var(--mainFontFamily, 'Adwaita Sans', 'Noto Sans', sans-serif);
     font-weight: 500;
     line-height: calc(var(--mainFontSize) + var(--lineSpacingDesktopLeading, .5rem)); /* SillyBunny: line-spacing slider. */
     max-width: 100%;
@@ -2406,7 +2403,7 @@ body[data-stscript-style] .hljs.language-stscript {
             >.helpContent {
                 text-overflow: ellipsis;
                 overflow: hidden;
-                font-size: 0.9em;
+                font-size: var(--sb-type-control); /* SillyBunny: the size comes from the --sb-type-* scale. */
                 white-space: nowrap;
                 line-height: 1.2;
                 max-height: 1.2em;
@@ -2546,7 +2543,7 @@ body[data-stscript-style] .hljs.language-stscript {
                 .argument-description {
                     margin-left: 0.5em;
                     font-family: var(--mainFontFamily);
-                    font-size: 0.9em;
+                    font-size: var(--sb-type-control); /* SillyBunny: the size comes from the --sb-type-* scale. */
                 }
             }
 
@@ -2864,7 +2861,6 @@ textarea::placeholder {
 }
 
 
-
 .text_pole {
     background-color: var(--color-surface, var(--black30a));
     color: var(--SmartThemeBodyColor);
@@ -2945,66 +2941,11 @@ input[type="file"] {
     display: none;
 }
 
-#right-nav-panel-tabs {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    width: 100%;
-    padding: 8px;
-    background: color-mix(in srgb, var(--color-surface-strong, color-mix(in srgb, var(--SmartThemeBlurTintColor) 90%, var(--SmartThemeBodyColor) 10%)) 80%, transparent);
-    border-bottom: 1px solid var(--color-border, var(--SmartThemeBorderColor));
-    border-radius: 1.65rem 1.65rem 0 0;
-    position: -webkit-sticky;
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-}
-
-/* Navigation pill style for panel tabs */
-#right-nav-panel-tabs .right_menu_button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border-radius: 9999px;
-    border: 1px solid transparent;
-    padding: 8px 16px;
-    font-size: calc(var(--mainFontSize) * 0.9);
-    font-weight: 600;
-    color: var(--color-text-secondary, var(--SmartThemeEmColor));
-    transition: all 200ms ease;
-    opacity: 1;
-    filter: none;
-}
-
-#right-nav-panel-tabs .right_menu_button.active {
-    border-color: var(--color-border, var(--SmartThemeBorderColor));
-    background-color: var(--color-surface, var(--SmartThemeBlurTintColor));
-    color: var(--color-text, var(--SmartThemeBodyColor));
-}
-
-#right-nav-panel-tabs .right_menu_button:hover {
-    color: var(--color-text, var(--SmartThemeBodyColor));
-    background-color: var(--color-surface-hover, color-mix(in srgb, var(--SmartThemeBlurTintColor) 84%, var(--SmartThemeBodyColor) 16%));
-}
-
-#rm_PinAndTabs {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    padding: 0;
-}
-
-#chartokenwarning.menu_button {
-    font-size: unset;
-    height: fit-content;
-    aspect-ratio: unset;
-}
-
 /* ##################################################################### */
 /*                      Right Panel's Upper Tabs                         */
 /* ##################################################################### */
+
+/* SillyBunny: #rm_PinAndTabs and #CharListButtonAndHotSwaps never show; the one rule that hides them is in sillybunny-tabs.css. */
 
 .right_menu_button {
     display: inline-flex;
@@ -3025,89 +2966,44 @@ input[type="file"] {
     color: var(--color-primary);
 }
 
-#rm_button_characters,
-#rm_button_panel_pin_div,
 #WI_button_panel_pin_div {
     font-size: 24px;
     display: inline;
     padding: 1px;
 }
 
-#rm_button_panel_pin_div,
 #WI_button_panel_pin_div {
     opacity: 0.5;
     transition: var(--animation-duration-2x);
 }
 
-#rm_button_panel_pin_div:hover,
-#rm_button_panel_pin_div:has(:focus-visible),
 #WI_button_panel_pin_div:hover,
 #WI_button_panel_pin_div:has(:focus-visible) {
     opacity: 1;
 }
 
-#rm_button_panel_pin,
 #WI_panel_pin {
     display: none;
 }
 
-#rm_button_panel_pin:checked+label,
 #WI_panel_pin:checked+label {
     display: inline;
 }
 
-#rm_button_panel_pin:checked+label .checked,
 #WI_panel_pin:checked+label .checked {
     display: inline;
 }
 
-#rm_button_panel_pin:checked+label .unchecked,
 #WI_panel_pin:checked+label .unchecked {
     display: none;
 }
 
-#rm_button_panel_pin:not(:checked)+label .checked,
 #WI_panel_pin:not(:checked)+label .checked {
     display: none;
 }
 
-#rm_button_panel_pin:not(:checked)+label .unchecked,
 #WI_panel_pin:not(:checked)+label .unchecked {
     display: inline;
-}
-
-#rm_button_selected_ch {
-    flex: 1;
-    overflow: hidden;
-    padding: 6px 14px;
-    border-radius: 9999px;
-    border: 1px solid transparent;
-    transition: all 200ms ease;
-    cursor: pointer;
-}
-
-#rm_button_selected_ch:hover {
-    background-color: var(--color-surface-hover, color-mix(in srgb, var(--SmartThemeBlurTintColor) 84%, var(--SmartThemeBodyColor) 16%));
-}
-
-#rm_button_selected_ch h2 {
-    cursor: pointer;
-    text-overflow: ellipsis;
-    overflow: hidden;
-    text-align: left;
-    white-space: nowrap;
-    margin: 0;
-    font-size: calc(var(--mainFontSize) * 1.25);
-}
-
-#rm_button_selected_ch h2:empty {
-    display: none;
-}
-
-.selected-right-tab {
-    border-color: var(--color-border, var(--SmartThemeBorderColor)) !important;
-    background-color: var(--color-surface, var(--SmartThemeBlurTintColor)) !important;
-    color: var(--color-text, var(--SmartThemeBodyColor)) !important;
 }
 
 #rm_print_characters_pagination {
@@ -3243,7 +3139,7 @@ input[type="file"] {
 }
 
 .extension_token_counter {
-    font-size: calc(var(--mainFontSize) * 0.875);
+    font-size: var(--sb-type-control); /* SillyBunny: the size comes from the --sb-type-* scale. */
     width: 100%;
     text-align: right;
     margin-bottom: 5px;
@@ -3317,6 +3213,32 @@ select option:not(:checked) {
 
 select option[disabled]:not(:checked) {
     color: var(--white30a);
+}
+
+.custom_provider_card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    margin: 5px 0;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 10px;
+    background-color: var(--black30a);
+}
+
+.custom_provider_card .custom_provider_origin {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    opacity: 0.85;
+}
+
+select optgroup {
+    /* group headings of the dropdown list: same dark surface as the options, set apart by weight and colour */
+    background-color: var(--black70a);
+    color: var(--golden);
+    font-weight: bold;
+    font-style: normal;
 }
 
 /*#######################################################################*/
@@ -3399,7 +3321,7 @@ select option[disabled]:not(:checked) {
 
 /* Fix font size difference in API Connections dropdowns - Issue #4599 */
 #custom_model_id {
-    font-size: calc(var(--mainFontSize) * 0.95);
+    font-size: var(--sb-type-body); /* SillyBunny: the size comes from the --sb-type-* scale. */
 }
 
 .menu_button.api_button:hover {
@@ -3427,24 +3349,14 @@ select option[disabled]:not(:checked) {
     flex-direction: column;
 }
 
-#rm_characters_topbar_buttons {
-    margin-top: 0;
-    margin-bottom: 10px;
-    display: flex;
-    flex-direction: row;
-    align-items: baseline;
-}
+/* SillyBunny: #rm_characters_topbar_buttons rule removed, nothing uses it. */
 
 #rm_characters_topbar_expander {
     flex-grow: 1;
 }
 
 #charListFixedTop {
-    padding: 0 5px 5px;
-}
-
-#CharListButtonAndHotSwaps {
-    margin-top: 0 !important;
+    padding: 5px;
 }
 
 #form_character_search_form {
@@ -3454,13 +3366,7 @@ select option[disabled]:not(:checked) {
     column-gap: 5px;
 }
 
-#GroupFavDelOkBack .menu_button {
-    margin: 0;
-    height: fit-content;
-    padding: 5px;
-    border-radius: 5px;
-    aspect-ratio: 1 / 1;
-}
+/* SillyBunny: the upstream `#GroupFavDelOkBack .menu_button` rule stays removed. The shell toolbar rules in sillybunny-character-editor.css style the buttons of the `#GroupFavDelOkBack` slot of the group editor toolbar. */
 
 #character_sort_order {
     flex: 1;
@@ -3694,37 +3600,20 @@ input[type=search]:focus::-webkit-search-cancel-button {
     position: relative;
 }
 
-#rm_group_top_bar:not(:has(#rm_group_activation_strategy option[value="0"]:checked)) label:has(#rm_group_allow_self_responses) {
-    display: none;
-}
+/* SillyBunny: the allow-self-responses row lives in the group editor's Chat
+   Settings section, and toggleHiddenControls() shows or hides it from the
+   draft, so no #rm_group_top_bar :has() rule is needed. */
 
-.group_member .queue_position:not(:empty)::before {
-    content: "#";
-}
-
-.group_member .queue_position {
-    margin-right: 0.75rem;
-    font-size: calc(var(--mainFontSize) * 0.9);
-}
-
-.group_member.is_queued {
-    outline: 2px solid var(--golden);
-}
-
-.group_member.is_active {
-    outline: 2px solid var(--active);
-}
+/* SillyBunny: group queue state uses the entity-row badge, not row outlines. */
 
 .character_select.is_fav .avatar,
 .group_select.is_fav .avatar,
-.group_member.is_fav .avatar,
 .avatar.is_fav {
     outline: 2px solid var(--golden);
 }
 
 .character_select.is_fav .ch_name,
-.group_select.is_fav .ch_name,
-.group_member.is_fav .ch_name {
+.group_select.is_fav .ch_name {
     color: var(--golden);
 }
 
@@ -3807,24 +3696,6 @@ grammarly-extension {
     height: 100%;
     /* Avoids cutting off the box shadow on the avatar*/
     margin: 10px;
-}
-
-#avatar_controls {
-    height: 100%;
-    width: 100%;
-    flex-grow: 1;
-    align-items: flex-start;
-    flex-flow: row wrap;
-    justify-content: center;
-    gap: 8px;
-    padding: 5px 5px 10px 0;
-}
-
-#avatar_controls>label {
-    flex: 0 1 220px;
-    min-width: min(220px, 100%);
-    height: auto !important;
-    margin: 0;
 }
 
 #description_div,
@@ -3925,64 +3796,6 @@ grammarly-extension {
     margin: 0;
 }
 
-/* Character button groups */
-.char-button-group {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-    padding: 4px;
-    border-radius: 1rem;
-}
-
-.char-button-group-primary {
-    background: color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 8%, transparent);
-    border: 1px solid color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 20%, transparent);
-}
-
-.char-button-group-secondary {
-    background: color-mix(in srgb, var(--color-surface, var(--SmartThemeBlurTintColor)) 50%, transparent);
-    border: 1px solid var(--color-border, var(--SmartThemeBorderColor));
-}
-
-.char-button-group-manage {
-    background: color-mix(in srgb, var(--color-surface, var(--SmartThemeBlurTintColor)) 50%, transparent);
-    border: 1px solid var(--color-border, var(--SmartThemeBorderColor));
-}
-
-.char-button-toolbar {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 100%;
-    min-width: 0;
-    align-items: center;
-}
-
-.char-button-group-icons {
-    flex-wrap: nowrap;
-    justify-content: center;
-    overflow-x: auto;
-    scrollbar-width: thin;
-}
-
-.char-button-group-utility {
-    align-self: center;
-    justify-content: center;
-}
-
-.char-button-group-icons .menu_button,
-.char-button-group-utility .menu_button {
-    flex: 0 0 auto;
-}
-
-/* Labels on primary character buttons */
-.char-button-group-primary .menu_button[data-label]::after {
-    content: attr(data-label);
-    font-size: calc(var(--mainFontSize) * 0.75);
-    font-weight: 600;
-    margin-left: 2px;
-}
-
 .form_create_bottom_buttons_block {
     display: flex;
     flex-direction: column;
@@ -3993,43 +3806,7 @@ grammarly-extension {
     min-width: 0;
 }
 
-#avatar_controls > label[for="char-management-dropdown"] {
-    align-self: center;
-    margin-inline: auto;
-}
-
-.greetings-editor-shell {
-    gap: 10px;
-}
-
-.character-greetings-summary {
-    color: var(--SmartThemeEmColor);
-    line-height: 1.45;
-}
-
-.character-greetings-primary,
-.character-greetings-editor {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 12px;
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--color-surface, var(--SmartThemeBlurTintColor)) 65%, transparent);
-}
-
-.character-greeting-label-row,
-.character-greetings-editor-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    justify-content: space-between;
-}
-
-.character-greeting-label-row {
-    font-weight: 600;
-}
-
+/* SillyBunny: the rules of the removed character editor action block (#avatar_controls, .char-button-*, .sb-character-editor-side-actions), .greetings-editor-shell and .character-greeting-label-row are removed, nothing uses them. */
 #character_greetings_editor .alternate_greetings_list {
     overflow-y: auto;
     max-height: 45dvh;
@@ -4052,25 +3829,6 @@ grammarly-extension {
 .red_button:hover,
 .redWarningBG:hover {
     background-color: var(--fullred) !important;
-}
-
-#result_info {
-    font-size: calc(var(--mainFontSize) * 0.9);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 1px 3px;
-}
-
-#result_info_text {
-    display: flex;
-    flex-direction: column;
-    line-height: 0.9;
-    text-align: right;
-}
-
-#result_info .right_menu_button {
-    padding: 4px;
 }
 
 /* Focus */
@@ -4236,7 +3994,7 @@ grammarly-extension {
     background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: var(--sb-radius-button, 14px);
-    padding: 6px 16px;
+    padding: 6px 18px; /* SillyBunny: spacing scale */
     width: min-content;
     cursor: pointer;
     margin: 4px 0;
@@ -4247,7 +4005,7 @@ grammarly-extension {
     text-align: center;
     gap: 6px;
     font-weight: 500;
-    font-size: calc(var(--mainFontSize) * 0.9);
+    font-size: var(--sb-type-control); /* SillyBunny: the size comes from the --sb-type-* scale. */
     min-width: var(--sb-control-min-height, 30px);
     min-height: var(--sb-control-min-height, 30px);
     white-space: nowrap;
@@ -4311,16 +4069,7 @@ grammarly-extension {
     top: 0;
 }
 
-#bgtest {
-    display: none;
-    width: 100vw;
-    width: 100dvw;
-    height: 100vh;
-    height: 100dvh;
-    position: absolute;
-    z-index: -100;
-    background-color: red;
-}
+/* SillyBunny: #bgtest rule removed, nothing uses it. */
 
 .prompt_order {
     display: flex;
@@ -4392,7 +4141,7 @@ grammarly-extension {
     gap: 8px;
     padding: 6px 14px;
     border-radius: 9999px;
-    font-size: calc(var(--mainFontSize) * 0.85);
+    font-size: var(--sb-type-control); /* SillyBunny: the size comes from the --sb-type-* scale. */
     font-weight: 600;
     margin-top: 2px;
     margin-bottom: 15px;
@@ -4450,13 +4199,7 @@ grammarly-extension {
     user-select: none;
 }
 
-#form_rename_chat {
-    display: flex;
-    align-items: center;
-    flex: 1;
-    opacity: 0.8;
-    gap: 5px;
-}
+/* SillyBunny: #form_rename_chat rule removed, nothing uses it. */
 
 
 /* Override toastr default styles */
@@ -4464,16 +4207,12 @@ body #toast-container {
     margin-top: var(--topBarBlockSize);
 }
 
+/* SillyBunny: a toast's size, ink, edge and fill are sillybunny-theme.css's. */
 body #toast-container>div {
     opacity: 1;
     filter: unset;
     -ms-filter: unset;
-    padding: 10px 10px 10px 50px;
     font-size: calc(var(--mainFontSize) * 0.95);
-    width: 300px;
-    color: var(--toast-text-color);
-    border: 1px solid var(--toast-border-color);
-    box-shadow: 0 16px 36px var(--toast-shadow-color);
 }
 
 body #toast-container .toast-message a,
@@ -4494,22 +4233,6 @@ body #toast-container .toast-close-button:hover {
 
 body #toast-container .toast.toast-non-interactable {
     cursor: default;
-}
-
-body #toast-container .toast-success {
-    background-color: var(--toast-success-bg);
-}
-
-body #toast-container .toast-error {
-    background-color: var(--toast-error-bg);
-}
-
-body #toast-container .toast-info {
-    background-color: var(--toast-info-bg);
-}
-
-body #toast-container .toast-warning {
-    background-color: var(--toast-warning-bg);
 }
 
 button.toast-close-button {
@@ -4538,61 +4261,66 @@ input[type='checkbox'] {
     min-height: var(--sb-checkbox-size);
     aspect-ratio: 1 / 1;
     overflow: hidden;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 88%, var(--SmartThemeBodyColor) 14%);
-    background:
-        radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.1), transparent 58%),
-        color-mix(in srgb, var(--SmartThemeBlurTintColor) 88%, transparent);
-    box-shadow:
-        inset 0 1px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 25%, transparent),
-        0 0 0 1px color-mix(in srgb, var(--SmartThemeShadowColor) 10%, transparent);
+    /* SillyBunny divergence: libadwaita check button (rounded square + check glyph); radios keep the circle. */
+    border-radius: calc(var(--sb-checkbox-size) * 0.3);
+    border: 2px solid color-mix(in srgb, var(--SmartThemeBodyColor) 28%, transparent);
+    background: transparent;
+    box-shadow: none;
     cursor: pointer;
     transform: none;
     flex-shrink: 0;
     align-self: center;
     place-content: center;
     display: grid;
-    transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+    transition: border-color var(--sb-transition-fast), background-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
 }
 
 input[type="checkbox"]::before {
     content: "";
-    width: calc(var(--sb-checkbox-size) * 0.5);
-    height: calc(var(--sb-checkbox-size) * 0.5);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 86%, white 14%);
+    width: calc(var(--sb-checkbox-size) * 0.56);
+    height: calc(var(--sb-checkbox-size) * 0.56);
+    background: var(--sb-on-solid-accent, var(--SmartThemeCheckboxTickColor));
+    -webkit-clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
     transform: scale(0);
-    transition: var(--animation-duration) transform ease-in-out, background-color 160ms ease;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 16%, transparent);
+    transition: var(--animation-duration) transform ease-in-out, background-color var(--sb-transition-fast);
 }
 
 input[type="checkbox"]:checked::before {
     transform: scale(1);
 }
 
+/* Solid accent fill with a contrast-aware check, matching libadwaita's checked controls. */
 input[type='checkbox']:checked {
-    border-color: color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 60%, var(--SmartThemeBorderColor));
-    background:
-        radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.12), transparent 58%),
-        color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 14%, var(--SmartThemeBlurTintColor));
+    border-color: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));
+    background: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));
+    box-shadow: none;
 }
 
-input[type='checkbox']:hover {
-    border-color: color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 42%, var(--SmartThemeBorderColor));
-    transform: none;
+@media (hover: hover) {
+    input[type='checkbox']:not(:checked):not(:disabled):hover {
+        border-color: color-mix(in srgb, var(--SmartThemeBodyColor) 44%, transparent);
+        transform: none;
+    }
 }
 
 input[type='checkbox']:focus-visible {
-    outline: none;
-    box-shadow:
-        inset 0 1px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 25%, transparent),
-        0 0 0 3px color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 20%, transparent);
+    outline: 2px solid var(--sb-focus-ring);
+    outline-offset: 2px;
 }
 
 input[type="checkbox"]:disabled {
     color: grey;
     cursor: not-allowed;
-    opacity: 0.55;
+    /* SillyBunny: every disabled control takes the shared disabled strength. */
+    opacity: var(--sb-disabled-opacity);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    input[type='checkbox'],
+    input[type='checkbox']::before {
+        transition: none;
+    }
 }
 
 input[type='checkbox'].del_checkbox {
@@ -4709,7 +4437,7 @@ input[type='checkbox'].del_checkbox {
     margin-left: 5px;
     /*previously needed to avoid firefox scrollbar overlap, no longer necessary?*/
     /* margin-right: 15px; */
-    font-size: calc(var(--mainFontSize) * 0.95);
+    font-size: var(--sb-type-body); /* SillyBunny: the size comes from the --sb-type-* scale. */
     color: var(--SmartThemeBodyColor);
     flex: 1;
     gap: 5px;
@@ -4720,7 +4448,7 @@ input[type='checkbox'].del_checkbox {
     width: max-content;
     margin-left: 5px;
     margin-right: 15px;
-    font-size: calc(var(--mainFontSize) * 0.85);
+    font-size: var(--sb-type-control); /* SillyBunny: the size comes from the --sb-type-* scale. */
     color: var(--SmartThemeEmColor);
     text-align: center;
 }
@@ -4969,10 +4697,6 @@ input[type="range"]::-webkit-slider-thumb {
     white-space: nowrap;
 }
 
-#chartokenwarning a {
-    color: var(--SmartThemeBodyColor);
-}
-
 #char-management-dropdown {
     height: auto;
     margin-bottom: 0;
@@ -5052,6 +4776,28 @@ input[type="range"]::-webkit-slider-thumb {
     padding-bottom: 5px;
     filter: drop-shadow(0px 0px 2px black);
     transition: var(--animation-duration-2x) ease-in-out;
+}
+
+/* Backwards fill only: a held transform would leave stacking contexts that paint the text over the action popover. */
+#chat .mes.sb-message-editing .mes_text,
+#chat .mes.sb-message-editing .mes_edit_buttons {
+    animation: sb-message-edit-surface-in var(--sb-duration-fast) var(--sb-ease-out-cubic) backwards;
+}
+
+#chat .mes.sb-message-edit-restored .mes_text {
+    animation: sb-message-edit-surface-in var(--sb-duration-fast) var(--sb-ease-out-cubic) backwards;
+}
+
+@keyframes sb-message-edit-surface-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .mes_reasoning_actions {
@@ -5222,6 +4968,15 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
     -webkit-backdrop-filter: var(--SmartThemeBackdropFilter);
 }
 
+/* SillyBunny: legacy visibility checks still track the window while its source nodes live in the shared frame. */
+#shadow_select_chat_popup.sb-chat-history-compat-open {
+    pointer-events: none;
+    visibility: hidden;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
 #select_chat_popup {
     display: flex;
     flex-direction: column;
@@ -5258,6 +5013,7 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
     overflow-y: auto;
 }
 
+/* SillyBunny: the header of Chat History wraps, and the tools that name saved chats have a row of their own. */
 #select_chat_popup [name="selectChatPopupHeader"] {
     flex-wrap: wrap;
     gap: 8px;
@@ -5302,50 +5058,10 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
     flex: 1 1 290px;
 }
 
-.chat_cleanup_group {
-    flex: 2 1 460px;
-    justify-content: flex-end;
-}
-
 .chat_management_tools .menu_button {
     min-height: 34px;
     margin: 0;
     padding-inline: 10px;
-}
-
-.chat_cleanup_field {
-    display: inline-grid;
-    grid-template-columns: max-content minmax(4.5rem, 5.5rem);
-    align-items: center;
-    gap: 6px;
-    min-height: 34px;
-}
-
-.chat_cleanup_field span,
-.chat_cleanup_checkbox span {
-    line-height: 1.2;
-    white-space: nowrap;
-}
-
-.chat_cleanup_field input,
-#chat_cleanup_unit {
-    height: 34px;
-    min-height: 34px;
-    box-sizing: border-box;
-}
-
-.chat_cleanup_field input {
-    width: 100%;
-    text-align: center;
-}
-
-#chat_cleanup_unit {
-    width: 7rem;
-}
-
-.chat_cleanup_checkbox {
-    min-height: 34px;
-    margin: 0;
 }
 
 .chat_cleanup_status {
@@ -5353,23 +5069,6 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
     font-size: calc(var(--mainFontSize) - 0.15rem);
     opacity: 0.78;
     text-align: center;
-}
-
-.chat_cleanup_preview_list {
-    display: grid;
-    gap: 4px;
-    max-height: min(45vh, 24rem);
-    overflow: auto;
-    padding-inline-start: 1.4rem;
-    text-align: left;
-}
-
-.chat_cleanup_preview_list li {
-    line-height: 1.35;
-}
-
-.chat_cleanup_preview_list code {
-    overflow-wrap: anywhere;
 }
 
 #select_chat_div hr,
@@ -5407,10 +5106,6 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
 
 .swipe_picker_block .select_chat_block_mes {
     text-align: left;
-}
-
-.swipe_picker_block .select_chat_actions {
-    align-items: baseline;
 }
 
 .swipe_picker_expand_toggle {
@@ -5489,6 +5184,7 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
     animation: infinite-spinning 1s ease-out 0s infinite normal;
 }
 
+/* SillyBunny: the header of Chat History and its tools fill the width of a narrow window. */
 @media screen and (max-width: 700px) {
     .chat_management_tools,
     .chat_management_group {
@@ -5499,20 +5195,11 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
         flex: 1 1 100%;
     }
 
-    .chat_cleanup_group {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        justify-content: stretch;
-    }
-
-    .chat_label_group,
-    .chat_cleanup_group {
+    .chat_label_group {
         width: 100%;
     }
 
-    .chat_management_tools .menu_button,
-    .chat_cleanup_checkbox,
-    #chat_cleanup_unit {
+    .chat_management_tools .menu_button {
         width: 100%;
     }
 
@@ -5533,10 +5220,6 @@ body:is([data-generating="true"], [data-swiping="true"]) :is(
 
     #select_chat_cross {
         flex: 0 0 34px;
-    }
-
-    .chat_cleanup_field {
-        grid-template-columns: 1fr minmax(4.5rem, 5.5rem);
     }
 }
 
@@ -5606,7 +5289,8 @@ body .ui-slider-handle {
     border-color: var(--SmartThemeBorderColor) !important;
 }
 
-body .ui-widget-content {
+/* SillyBunny: the autocomplete list is a popover (surface and rows in sillybunny-theme.css), so these widget rules leave it out. */
+body .ui-widget-content:not(.ui-autocomplete) {
     background-color: var(--SmartThemeBlurTintColor);
     border: 1px solid var(--SmartThemeBorderColor) !important;
     border-radius: 10px;
@@ -5636,7 +5320,7 @@ body .ui-widget-content .ui-menu-item-wrapper {
     border: unset;
 }
 
-body .ui-widget-content li {
+body .ui-widget-content:not(.ui-autocomplete) li {
     padding: 5px;
     text-decoration: none;
     display: flex;
@@ -5646,7 +5330,7 @@ body .ui-widget-content li {
     transition: opacity var(--animation-duration-2x);
 }
 
-body .ui-widget-content li:hover {
+body .ui-widget-content:not(.ui-autocomplete) li:hover {
     /* background-color: var(--SmartThemeEmColor); */
     opacity: 1;
 }
@@ -5705,7 +5389,7 @@ body.big-avatars .missing-avatar {
 }
 
 .slider_hint span {
-    font-size: calc(var(--mainFontSize) - .25rem);
+    font-size: var(--sb-type-caption); /* SillyBunny: the size comes from the --sb-type-* scale. */
 }
 
 .slider_hint span:nth-child(2) {
@@ -5880,16 +5564,16 @@ a:hover {
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
-    padding: 10px;
+    padding: 6px;
     z-index: 1;
     transition: opacity var(--animation-duration) ease-in-out;
-    background: linear-gradient(rgba(0, 0, 0, 0.8), transparent);
+    background: var(--sb-osd-bg);
+    color: var(--sb-osd-ink);
 }
 
 .mes_img_swipes {
     top: unset;
     bottom: 0;
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
 }
 
 /* Pass-through pointer events to the swipe buttons only */
@@ -5904,25 +5588,32 @@ a:hover {
 .mes_img_swipes .right_menu_button,
 .mes_img_controls .right_menu_button,
 .mes_video_controls .right_menu_button {
-    filter: brightness(90%);
-    text-shadow: 1px 1px var(--SmartThemeShadowColor) !important;
-    padding: 1px;
-    height: 1.25em;
-    width: 1.25em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: var(--sb-radius-control);
+    color: var(--sb-osd-ink);
+    text-shadow: none !important;
 }
 
-.mes_img_swipes .right_menu_button::before,
-.mes_img_controls .right_menu_button::before,
-.mes_video_controls .right_menu_button::before {
-    /* Fix weird alignment with this font-awesome icons on focus */
-    position: relative;
-    top: 0.6125em;
+@media (hover: hover) {
+    .mes_img_swipes .right_menu_button:hover,
+    .mes_img_controls .right_menu_button:hover,
+    .mes_video_controls .right_menu_button:hover {
+        background: color-mix(in srgb, white 12%, transparent);
+    }
 }
 
-.mes_img_swipes .right_menu_button:hover,
-.mes_img_controls .right_menu_button:hover,
-.mes_video_controls .right_menu_button:hover {
-    filter: brightness(150%);
+@media (prefers-contrast: more) {
+    .mes_img_swipes .right_menu_button,
+    .mes_img_controls .right_menu_button,
+    .mes_video_controls .right_menu_button {
+        box-shadow: 0 0 0 1px var(--sb-osd-ink);
+    }
 }
 
 /* It's better to show controls only when the video is not playing */
@@ -5959,7 +5650,7 @@ body:not(.caption) .mes_img_caption {
 
 .mes_img_swipe_counter {
     font-weight: 600;
-    filter: drop-shadow(2px 4px 6px black);
+    color: var(--sb-osd-ink);
     cursor: default;
 }
 
@@ -6122,7 +5813,7 @@ body:not(.caption) .mes_img_caption {
 }
 
 .menu_button_icon span {
-    font-size: calc(var(--mainFontSize) * 0.9);
+    font-size: var(--sb-type-control); /* SillyBunny: the size comes from the --sb-type-* scale. */
 }
 
 /*------------ TOP SIDE SETTINGS ----------------*/
@@ -6139,8 +5830,9 @@ body:not(.caption) .mes_img_caption {
 
 }
 
-body:has(.drawer-content.maximized) #top-settings-holder:has(.drawer-content.openDrawer:not(.fillLeft):not(.fillRight)),
-body:has(.drawer-content.open) #top-settings-holder:has(.drawer-content.openDrawer:not(.fillLeft):not(.fillRight)),
+/* SillyBunny: body classes managed by bindBodyStateClassObservers() replace document-wide body:has(...) selectors. */
+body.sb-drawer-maximized #top-settings-holder,
+body.sb-drawer-open #top-settings-holder,
 .drawer {
     align-items: center;
     justify-content: center;
@@ -6224,9 +5916,12 @@ body:has(.drawer-content.open) #top-settings-holder:has(.drawer-content.openDraw
     border: 1px solid var(--SmartThemeBorderColor);
 }
 
-.inline-drawer-header:hover {
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
-    border-color: color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 30%, transparent);
+/* SillyBunny: hover fills only where a pointer can hover; a tap on touch would leave the fill stuck. */
+@media (hover: hover) {
+    .inline-drawer-header:hover {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+        border-color: color-mix(in srgb, var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor))) 30%, transparent);
+    }
 }
 
 /* Top-level settings section headers */
@@ -6236,7 +5931,7 @@ body:has(.drawer-content.open) #top-settings-holder:has(.drawer-content.openDraw
     border-radius: 1rem;
     background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 90%, transparent);
     border: 1px solid var(--color-border, var(--SmartThemeBorderColor));
-    font-size: calc(var(--mainFontSize) * 0.85);
+    font-size: var(--sb-type-control); /* SillyBunny: the size comes from the --sb-type-* scale. */
     letter-spacing: 0.03em;
     transition: all 0.5s ease;
 }
@@ -6335,13 +6030,15 @@ body:not(.movingUI) .drawer-content.maximized {
 
 .fillLeft,
 .fillRight {
+    /* Positive when the Chat Width is 75% or more, which leaves the side panels too narrow to use, so they go fullscreen like on mobile */
+    --fullscreenNavPanels: calc((var(--sheldWidth) - 74.5vw) * 1000);
     width: calc((100vw - var(--sheldWidth) - 2px) /2);
-    width: calc((100dvw - var(--sheldWidth) - 2px) /2);
+    width: max(calc((100dvw - var(--sheldWidth) - 2px) /2), min(100dvw, var(--fullscreenNavPanels)));
     max-height: calc(100vh - var(--topBarBlockSize));
     max-height: calc(100dvh - var(--topBarBlockSize));
     height: 0;
     position: fixed;
-    top: 0;
+    top: clamp(0px, var(--fullscreenNavPanels), var(--topBarBlockSize));
     margin: 0;
     box-shadow: none;
     overflow: hidden;
@@ -6370,6 +6067,31 @@ body:not(.movingUI) .drawer-content.maximized {
     }
 }
 
+/* Move sliders onto more rows instead of squashing them when the side panel is narrow */
+#left-nav-panel .flexFlowColumn:has(> .neo-range-slider) {
+    min-width: calc(var(--mainFontSize) * 5);
+}
+
+/* Rows of sliders that share one line (Mirostat, DRY, etc.) split it equally and wrap when it gets too narrow */
+#left-nav-panel .flexFlowRow:has(> .flexFlowColumn > .neo-range-slider) {
+    flex-wrap: wrap;
+}
+
+#left-nav-panel .flexFlowRow > .flexFlowColumn:has(> .neo-range-slider) {
+    flex-basis: 0;
+}
+
+/*
+.fillRight #rm_print_characters_block {
+    overflow-y: hidden;
+}
+
+.fillRight.openDrawer #rm_print_characters_block {
+    overflow-y: auto;
+    animation: hide-scroll var(--animation-duration-2x) backwards;
+}
+*/
+
 .scrollableInner {
     overflow-x: hidden;
     height: 100%;
@@ -6391,7 +6113,7 @@ body:not(.movingUI) .drawer-content.maximized {
 
 .drawer-content select {
     width: 100%;
-    font-size: calc(var(--mainFontSize) * 0.95);
+    font-size: var(--sb-type-body); /* SillyBunny: the size comes from the --sb-type-* scale. */
 }
 
 .settingsSectionWrap {
@@ -6401,7 +6123,7 @@ body:not(.movingUI) .drawer-content.maximized {
 }
 
 .wi-enter-footer-text {
-    font-size: calc(var(--mainFontSize) * 0.8);
+    font-size: var(--sb-type-meta); /* SillyBunny: the size comes from the --sb-type-* scale. */
     color: var(--SmartThemeBodyColor);
 }
 
@@ -6418,18 +6140,6 @@ body:not(.movingUI) .drawer-content.maximized {
 .logit_bias_text,
 .logit_bias_value {
     flex: 1;
-}
-
-.editable-slider-notification {
-    position: absolute;
-    right: 0px;
-    left: 0px;
-    margin: 0 auto;
-    width: 70%;
-    top: 5px;
-    padding: 0;
-    display: block;
-    text-align: center;
 }
 
 .openai_logit_bias_form,
@@ -6499,7 +6209,7 @@ body:not(.movingUI) .drawer-content.maximized {
 
 /* Eyebrow label for section headers */
 .eyebrow-label {
-    font-size: calc(var(--mainFontSize) * 0.7);
+    font-size: var(--sb-type-caption); /* SillyBunny: the size comes from the --sb-type-* scale. */
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.2em;
@@ -6517,7 +6227,7 @@ body:not(.movingUI) .drawer-content.maximized {
 /* Settings panel h4 headers as eyebrow labels */
 #user-settings-block h4,
 #left-nav-panel h4 {
-    font-size: calc(var(--mainFontSize) * 0.8);
+    font-size: var(--sb-type-meta); /* SillyBunny: the size comes from the --sb-type-* scale. */
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.1em;
@@ -6580,10 +6290,7 @@ body:not(.movingUI) .drawer-content.maximized {
     display: none;
 }
 
-#rm_group_add_members a,
-#rm_group_members a {
-    color: var(--SmartThemeBodyColor);
-}
+/* SillyBunny: entity-list links inherit their shared control/tag styles. */
 
 .draggable {
     min-width: 100px;
@@ -6601,15 +6308,18 @@ body:not(.movingUI) .drawer-content.maximized {
     border-radius: 10px;
     border: 1px solid var(--SmartThemeBorderColor);
     aspect-ratio: unset;
-    -webkit-backdrop-filter: var(--SmartThemeBackdropFilter);
-    backdrop-filter: var(--SmartThemeBackdropFilter);
-    background-color: var(--SmartThemeBlurTintColor);
+    /* SillyBunny: a Window layer is opaque, no blur. */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--sb-layer-window, var(--SmartThemeBlurTintColor));
     padding: 5px;
 }
 
 .zoomed_avatar {
+    /* SillyBunny: capped to the window less the top bar, so Close is never under it. */
+    --sb-zoomed-avatar-height: calc(100dvh - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
     /* Max height with 2/3 aspect ratio */
-    --maxWidth: calc(90vh * 0.666);
+    --maxWidth: calc(var(--sb-zoomed-avatar-height) * 0.666);
     /* Left gap between the left corner and chat */
     --leftGapWidth: calc((100vw - var(--sheldWidth)) / 2);
     /* Left position of the avatar (half of the gap minus half of the avatar width) */
@@ -6621,18 +6331,19 @@ body:not(.movingUI) .drawer-content.maximized {
     left: var(--leftPosition);
     position: absolute;
     height: auto;
-    max-height: 90vh !important;
+    max-height: var(--sb-zoomed-avatar-height) !important;
     align-items: start;
 }
 
 .zoomed_avatar_container {
     width: 100%;
     /* margin-inline: 10px; */
-    max-height: 90vh;
+    max-height: var(--sb-zoomed-avatar-height, 90vh);
     max-width: 90dvh;
 }
 
 .zoomed_avatar img {
+    max-height: var(--sb-zoomed-avatar-height);
     height: unset !important;
     width: 100%;
     object-fit: contain !important;
@@ -6669,11 +6380,7 @@ body:not(.movingUI) .drawer-content.maximized {
     height: 100%;
 }
 
-#groupMemberListPopout #rm_group_members {
-    margin: 0;
-    padding: 20px 0 0;
-}
-
+/* SillyBunny: detached member rows retain ds-entity-list spacing. */
 
 
 .timestamp,
@@ -6725,7 +6432,7 @@ body:not(.movingUI) .drawer-content.maximized {
 .paginationjs-size-changer select {
     width: unset;
     margin: 0;
-    font-size: calc(var(--mainFontSize) * 0.85);
+    font-size: var(--sb-type-control); /* SillyBunny: the size comes from the --sb-type-* scale. */
     padding-right: 20px;
 }
 
@@ -6758,7 +6465,7 @@ body:not(.movingUI) .drawer-content.maximized {
 
 .paginationjs-nav {
     padding: 2px;
-    font-size: calc(var(--mainFontSize) * .8);
+    font-size: var(--sb-type-meta); /* SillyBunny: the size comes from the --sb-type-* scale. */
     font-weight: bold;
     width: auto;
 }
@@ -6910,7 +6617,7 @@ body:not(.movingUI) .drawer-content.maximized {
 
 #SystemPromptColumn summary,
 #InstructSequencesColumn summary {
-    font-size: 0.95em;
+    font-size: var(--sb-type-body); /* SillyBunny: the size comes from the --sb-type-* scale. */
     cursor: pointer;
 }
 
@@ -6958,7 +6665,7 @@ body:not(.movingUI) .drawer-content.maximized {
 }
 
 .model-title {
-    font-size: calc(var(--mainFontSize) * 0.95);
+    font-size: var(--sb-type-body); /* SillyBunny: the size comes from the --sb-type-* scale. */
     font-weight: bold;
     overflow: hidden;
 }
@@ -6974,7 +6681,7 @@ body:not(.movingUI) .drawer-content.maximized {
 .model-class,
 .model-context-length,
 .model-date-added {
-    font-size: calc(var(--mainFontSize) * 0.75);
+    font-size: var(--sb-type-meta); /* SillyBunny: the size comes from the --sb-type-* scale. */
 }
 
 .model-class,
@@ -7123,145 +6830,8 @@ body:not(.movingUI) .drawer-content.maximized {
     flex: 0 0 clamp(160px, 32%, 220px);
 }
 
-.sb-chat-completion-server-config {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    gap: 12px;
-    min-width: 0;
-}
-
-.sb-chat-completion-server-config > * {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-.sb-chat-completion-config-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    min-width: 0;
-    width: 100%;
-    max-width: 100%;
-}
-
-.sb-chat-completion-config-state {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 28px;
-    padding: 0 10px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
-    font-size: calc(var(--mainFontSize) * 0.7);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    max-width: 100%;
-    white-space: normal;
-    text-align: center;
-    overflow-wrap: anywhere;
-}
-
-.sb-chat-completion-config-state[data-state='saved'] {
-    color: color-mix(in srgb, var(--color-success, #22c55e) 86%, white);
-    background: color-mix(in srgb, var(--color-success, #22c55e) 18%, transparent);
-}
-
-.sb-chat-completion-config-state[data-state='dirty'] {
-    color: color-mix(in srgb, var(--warning, #ef4444) 90%, white);
-    background: color-mix(in srgb, var(--warning, #ef4444) 16%, transparent);
-}
-
-.sb-chat-completion-config-grid {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-    gap: 12px;
-}
-
-.sb-chat-completion-config-section {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    min-width: 0;
-    padding: 14px;
-    border-radius: 16px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 72%, transparent);
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent);
-    overflow: hidden;
-}
-
-.sb-chat-completion-config-title {
-    font-size: calc(var(--mainFontSize) * 0.88);
-    overflow-wrap: anywhere;
-}
-
-.sb-chat-completion-config-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    text-align: left;
-    min-width: 0;
-}
-
-.sb-chat-completion-config-actions {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-    gap: 8px;
-}
-
-.sb-chat-completion-config-actions .menu_button {
-    width: 100%;
-    min-width: 0;
-    min-height: 34px;
-    padding: 7px 10px;
-    white-space: normal;
-    line-height: 1.3;
-}
-
-.sb-chat-completion-config-status {
-    margin-bottom: 0;
-}
-
-.sb-chat-completion-config-inline-copy,
-.sb-chat-completion-config-inline-copy small,
-.sb-chat-completion-server-config .toggle-description,
-.sb-chat-completion-config-section .checkbox_label,
-.sb-chat-completion-config-field > span,
-.sb-chat-completion-config-actions .menu_button span {
-    min-width: 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-
-.sb-chat-completion-config-inline-copy {
-    flex: 1 1 220px;
-    max-width: 100%;
-}
-
-.sb-chat-completion-config-inline-copy strong,
-.sb-chat-completion-config-inline-copy small {
-    display: block;
-    max-width: 100%;
-}
-
-.sb-chat-completion-config-field .text_pole {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
 @media screen and (max-width: 850px) {
-    .sb-setting-inline-help,
-    .sb-chat-completion-config-header {
+    .sb-setting-inline-help {
         flex-direction: column;
         align-items: stretch;
     }
@@ -7269,10 +6839,6 @@ body:not(.movingUI) .drawer-content.maximized {
     .sb-setting-inline-help select {
         flex-basis: auto;
         width: 100%;
-    }
-
-    .sb-chat-completion-config-state {
-        align-self: flex-start;
     }
 }
 
@@ -7324,37 +6890,7 @@ body:not(.movingUI) .drawer-content.maximized {
     }
 }
 
-.nanogpt_info_btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.8em;
-    min-height: 1.8em;
-    margin-left: 0.15em;
-    vertical-align: middle;
-}
-
-.nanogpt-credits-popup {
-    display: grid;
-    gap: 0.25em 1em;
-    grid-template-columns: max-content minmax(0, 1fr);
-    text-align: left;
-}
-
-.nanogpt-credits-popup h3 {
-    grid-column: 1 / -1;
-    margin: 0 0 0.25em;
-}
-
-.nanogpt-credits-popup div:nth-of-type(odd) {
-    opacity: 0.8;
-    white-space: nowrap;
-}
-
-.nanogpt-credits-popup div:nth-of-type(even) {
-    font-weight: 600;
-    overflow-wrap: anywhere;
-}
+/* SillyBunny: the .nanogpt-credits-popup, .swipe_picker_header, .select_chat_actions and .editable-slider-notification rules are removed, nothing builds them. */
 
 @media (prefers-contrast: more) {
     :root {
@@ -7379,204 +6915,18 @@ body:not(.movingUI) .drawer-content.maximized {
     }
 }
 
-.reasoning-tokens-badge {
-    display: inline-flex;
-    align-items: center;
-    vertical-align: middle;
-    gap: 4px;
-    margin-left: 4px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeQuoteColor, #8b8) 34%, transparent);
-    background: color-mix(in srgb, var(--SmartThemeQuoteColor, #8b8) 14%, transparent);
-    color: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 82%, var(--SmartThemeQuoteColor, #8b8) 18%);
-    font-size: 0.75em;
-    font-weight: 600;
-    line-height: 1;
-    cursor: default;
-    white-space: nowrap;
-    box-shadow: 0 1px 3px color-mix(in srgb, #000 12%, transparent);
-}
 
-.reasoning-tokens-badge i {
-    font-size: 0.9em;
-    opacity: 0.85;
-    line-height: 1;
-}
-
-.agent-transform-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    margin-left: 4px;
-    padding: 0;
-    -webkit-appearance: none;
-    appearance: none;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, #555) 50%, transparent);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 36%, transparent);
-    color: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 88%, var(--SmartThemeQuoteColor, #8b8) 12%);
-    font-size: 0.7em;
-    opacity: 0.78;
-    line-height: 1;
-    cursor: pointer;
-    transition: opacity 0.15s, border-color 0.15s, background 0.15s;
-}
-
-.agent-transform-badge:hover {
-    opacity: 1;
-    border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, #8b8) 42%, transparent);
-    background: color-mix(in srgb, var(--SmartThemeQuoteColor, #8b8) 14%, transparent);
-}
-
-.popup:has(.ica-transform-history) .popup-content {
-    min-height: 0;
-    overflow-y: auto;
-}
-
-.ica-transform-history {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.ica-transform-history-section {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.ica-transform-history-section h4 {
-    margin: 0;
-    font-size: calc(var(--mainFontSize) * 0.95);
-    letter-spacing: 0.02em;
-}
-
-.ica-transform-history-entry {
-    padding: 12px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, #444) 55%, transparent);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 26%, transparent);
-}
-
-.ica-transform-history-entry h5 {
-    margin: 0 0 4px 0;
-}
-
-.ica-transform-history-entry small {
-    display: block;
-    margin-bottom: 8px;
-    opacity: 0.72;
-}
-
-.ica-transform-output-title {
-    margin: 10px 0 5px;
-    font-size: calc(var(--mainFontSize) * 0.72);
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    opacity: 0.68;
-}
-
-.ica-transform-diff {
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, #444) 45%, transparent);
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 22%, transparent);
-    white-space: pre-wrap;
-    word-break: break-word;
-    line-height: 1.55;
-    font-family: var(--monoFontFamily, monospace);
-    font-size: calc(var(--mainFontSize) * 0.84);
-    max-height: min(48vh, 520px);
-    max-height: min(48dvh, 520px);
-    overflow-y: auto;
-}
-
-.ica-transform-diff-part--ins {
-    background: color-mix(in srgb, var(--color-success, var(--success, var(--SmartThemeQuoteColor))) 24%, transparent);
-    color: color-mix(in srgb, var(--color-success, var(--success, var(--SmartThemeQuoteColor))) 86%, var(--SmartThemeBodyColor));
-    text-decoration: none;
-    border-radius: 2px;
-    padding: 0 1px;
-}
-
-.ica-transform-diff-part--del {
-    background: color-mix(in srgb, var(--color-danger, var(--SmartThemeUnderlineColor)) 28%, transparent);
-    color: color-mix(in srgb, var(--color-danger, var(--SmartThemeUnderlineColor)) 88%, var(--SmartThemeBodyColor));
-    text-decoration: line-through;
-    text-decoration-color: color-mix(in srgb, var(--color-danger, var(--SmartThemeUnderlineColor)) 62%, transparent);
-    border-radius: 2px;
-    padding: 0 1px;
-}
-
-.ica-transform-actions {
-    display: flex;
-    gap: 6px;
-    margin-top: 10px;
-    flex-wrap: wrap;
-}
-
-.ica-preintercept-message-change {
-    padding: 10px 12px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, #444) 38%, transparent);
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 14%, transparent);
-}
-
-.ica-preintercept-message-change + .ica-preintercept-message-change {
-    margin-top: 8px;
-}
-
-.ica-preintercept-message-header {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-    margin-bottom: 6px;
-}
-
-.ica-preintercept-role {
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-
-.ica-preintercept-change-kind {
-    font-size: 0.78em;
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor, #444) 45%, transparent);
-    background: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 10%, transparent);
-}
-
-.ica-preintercept-empty,
-.ica-preintercept-fallback-notice {
-    font-style: italic;
-    opacity: 0.72;
-}
-
-.ica-preintercept-raw {
-    margin-top: 10px;
-}
-
-.ica-preintercept-raw > summary {
-    cursor: pointer;
-    opacity: 0.78;
-}
-
-
+/* SillyBunny: speaker bar on the Bottom bar layer, chips and buttons at the Control radius. */
 .group_speaker_controls {
+    container-type: inline-size;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 4px 8px;
-    background: var(--SmartThemeBlurTintColor);
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 10px;
+    gap: 6px;
+    padding: 3px 6px;
+    background: var(--sb-layer-bottombar);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 80%, transparent);
+    border-radius: var(--sb-radius-overlay);
     margin-bottom: 4px;
 }
 
@@ -7595,42 +6945,52 @@ body.groupSpeakerControlsHidden #extensionsMenu>#wand_group_speaker_controls {
 
 .group_typing_indicator {
     flex: 0 0 100%;
-    width: 100%;
     color: var(--SmartThemeQuoteColor);
     font-size: calc(var(--mainFontSize) * 0.86);
-    line-height: 1.2;
     padding: 1px 4px;
-    opacity: 0.9;
 }
 
 .group_speaker_list {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
-    overflow-x: auto;
-    flex: 1;
+    flex: 1 1 0;
     min-width: 0;
 }
 
 .group_speaker_avatar {
-    position: relative;
-    isolation: isolate;
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 5px;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--SmartThemeBodyColor);
-    padding: 2px 7px 2px 2px;
+    gap: 6px;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: var(--sb-density-floor);
     max-width: 150px;
+    padding: 2px 9px 2px 3px;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: var(--sb-raised-bg);
+    color: var(--SmartThemeBodyColor);
     cursor: pointer;
-    flex: 0 0 auto;
-    overflow: visible;
 }
 
 .group_speaker_avatar.selected {
-    border-color: var(--SmartThemeQuoteColor);
-    background: color-mix(in srgb, var(--SmartThemeQuoteColor) 20%, transparent);
+    background: color-mix(in srgb, var(--sb-accent) 16%, transparent);
+}
+
+@media (hover: hover) {
+    .group_speaker_avatar:hover {
+        background: var(--sb-raised-hover-bg);
+    }
+}
+
+.group_speaker_avatar:active {
+    background: var(--sb-raised-active-bg);
+}
+
+.group_speaker_avatar:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
 }
 
 .group_speaker_avatar img {
@@ -7638,7 +6998,7 @@ body.groupSpeakerControlsHidden #extensionsMenu>#wand_group_speaker_controls {
     height: 24px;
     border-radius: 50%;
     object-fit: cover;
-    flex: 0 0 auto;
+    flex-shrink: 0;
 }
 
 .group_speaker_avatar span {
@@ -7647,34 +7007,14 @@ body.groupSpeakerControlsHidden #extensionsMenu>#wand_group_speaker_controls {
     text-overflow: ellipsis;
 }
 
-@media screen and (max-width: 600px) {
+/* SillyBunny: with the buttons label-only, a phone held sideways has no height for a second row, so the bar stays one row and the chips scroll beside the buttons. */
+@media (max-height: 500px) {
     .group_speaker_controls {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 34px 34px 34px;
-        grid-template-areas: "typing typing typing typing" "avatars greeting speak hide";
-        align-items: center;
-        gap: 4px;
-        padding: 4px 6px;
-        overflow: hidden;
-    }
-
-    .group_typing_indicator {
-        grid-area: typing;
-        font-size: calc(var(--mainFontSize) * 0.72);
-        padding: 0 2px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        flex-wrap: nowrap;
     }
 
     .group_speaker_list {
-        grid-area: avatars;
-        flex: none;
-        max-width: 100%;
-        min-width: 0;
-        min-height: 30px;
-        gap: 4px;
-        padding-bottom: 0;
+        flex-wrap: nowrap;
         overflow-x: auto;
         scrollbar-width: none;
     }
@@ -7684,69 +7024,30 @@ body.groupSpeakerControlsHidden #extensionsMenu>#wand_group_speaker_controls {
     }
 
     .group_speaker_avatar {
-        flex: 0 0 30px;
-        max-width: 30px;
-        min-width: 30px;
-        width: 30px;
-        height: 30px;
-        padding: 1px;
-        justify-content: center;
+        flex: 0 0 auto;
     }
 
-    .group_speaker_avatar span,
-    #group_add_greeting span,
-    #group_speaker_now span,
-    #group_speaker_hide span {
+    .group_speaker_controls :is(#group_add_greeting, #group_speaker_now, #group_speaker_hide) {
+        flex: 0 0 auto;
+        padding-inline: 8px;
+    }
+}
+
+@container (max-width: 520px) {
+    .group_speaker_avatar {
+        justify-content: center;
+        min-width: var(--sb-density-floor);
+        padding: 2px;
+    }
+
+    .group_speaker_avatar span {
         display: none;
     }
 
     .group_speaker_avatar img {
-        width: 24px;
-        height: 24px;
+        width: calc(var(--sb-density-floor) - 8px);
+        height: calc(var(--sb-density-floor) - 8px);
     }
-
-    #group_add_greeting,
-    #group_speaker_now,
-    #group_speaker_hide {
-        width: 34px;
-        min-width: 34px;
-        max-width: 34px;
-        height: 30px;
-        min-height: 30px;
-        max-height: 30px;
-        padding: 0;
-        justify-content: center;
-        gap: 0;
-        font-size: calc(var(--mainFontSize) * 0.95);
-    }
-
-    #group_add_greeting {
-        grid-area: greeting;
-    }
-
-    #group_speaker_now {
-        grid-area: speak;
-    }
-
-    #group_speaker_hide {
-        grid-area: hide;
-    }
-
-}
-
-@media screen and (max-width: 420px) {
-    .group_speaker_controls {
-        grid-template-columns: minmax(0, 1fr) 30px 30px 30px;
-    }
-
-    #group_add_greeting,
-    #group_speaker_now,
-    #group_speaker_hide {
-        width: 30px;
-        min-width: 30px;
-        max-width: 30px;
-    }
-
 }
 
 /* Mobile chat input guardrails: keep send/stop controls square and centered. */
@@ -7809,58 +7110,25 @@ body.groupSpeakerControlsHidden #extensionsMenu>#wand_group_speaker_controls {
     }
 }
 
-@media screen and (max-width: 768px) {
-    #right-nav-panel.openDrawer:is([data-menu-type="character_edit"], [data-menu-type="create"]) .sb-character-editor-side-actions {
-        width: 100%;
-        max-width: 100%;
-        align-self: start;
-        justify-self: stretch;
-        justify-content: flex-start;
-    }
+/* Additional Parameters: visible on the connection panel whenever a source sends fields of its own */
+#customize_additional_parameters.additional_parameters_active {
+    border-color: var(--golden);
+    box-shadow: 0 0 3px var(--golden);
+}
 
-    #right-nav-panel.openDrawer:is([data-menu-type="character_edit"], [data-menu-type="create"]) .sb-character-editor-side-actions #favorite_button {
-        flex: 0 0 auto;
-        width: auto;
-        min-width: max(var(--sb-mobile-touch-target, 44px), 4.5rem);
-        overflow: visible;
-    }
+#customize_additional_parameters .additional_parameters_count:not(:empty) {
+    margin-left: 5px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background-color: var(--golden);
+    color: var(--black90a, #000);
+    font-weight: bold;
+    font-size: 0.85em;
+}
 
-    #right-nav-panel.openDrawer:is([data-menu-type="character_edit"], [data-menu-type="create"]) #avatar_controls {
-        grid-column: 1 / -1;
-        width: 100%;
-        min-width: 0;
-        height: auto;
-        flex-direction: column;
-        flex-wrap: nowrap;
-        align-items: stretch;
-        justify-content: flex-start;
-        padding: 0;
-    }
-
-    #right-nav-panel.openDrawer:is([data-menu-type="character_edit"], [data-menu-type="create"]) #avatar_controls > .form_create_bottom_buttons_block,
-    #right-nav-panel.openDrawer:is([data-menu-type="character_edit"], [data-menu-type="create"]) #avatar_controls .char-button-toolbar {
-        flex: 0 0 auto;
-        width: 100%;
-        min-width: 0;
-        align-items: stretch;
-    }
-
-    #right-nav-panel.openDrawer:is([data-menu-type="character_edit"], [data-menu-type="create"]) #avatar_controls .char-button-group-icons {
-        width: 100%;
-        max-width: 100%;
-        box-sizing: border-box;
-        flex-wrap: wrap;
-        justify-content: flex-start;
-        overflow-x: visible;
-    }
-
-    #right-nav-panel.openDrawer:is([data-menu-type="character_edit"], [data-menu-type="create"]) #avatar_controls .char-button-group-icons .menu_button {
-        flex: 0 0 40px;
-    }
-
-    #right-nav-panel.openDrawer:is([data-menu-type="character_edit"], [data-menu-type="create"]) #avatar_controls > #tags_div {
-        width: 100%;
-        min-width: 0;
-        max-width: 100%;
-    }
+.additional_parameters_summary {
+    margin: 5px 0;
+    padding: 2px 8px;
+    border-left: 3px solid var(--golden);
+    font-size: 0.9em;
 }

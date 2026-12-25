@@ -8,8 +8,7 @@
   "author": "platberlitz (vendored by TLD)",
   "version": "3.5.0",
   "minimum_client_version": "1.14.0",
-  "homePage": "https://github.com/platberlitz/sillytavern-image-gen",
-  "auto_update": true,
+  "homePage": "https://github.com/SillyBunnyTeam/SillyBunny-Quick-Image-Gen",
   "manifest_version": 3,
   "hooks": {
     "disable": "deactivate"

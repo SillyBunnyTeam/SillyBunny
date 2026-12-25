@@ -1,6 +1,6 @@
 import { listConnectionProfiles as listSupportedConnectionProfiles } from '../profile-utils.js';
 
-export const generateNodeId = () => 'node_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const generateNodeId = () => 'node_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 export const createTreeNode = (name = '', description = '', entries = [], children = []) => ({
     id: generateNodeId(),
@@ -9,8 +9,6 @@ export const createTreeNode = (name = '', description = '', entries = [], childr
     entries: entries || [],
     children: children || [],
 });
-
-export const createEmptyTree = () => createTreeNode('Root', 'Top-level waypoint map');
 
 export const SETTING_DEFAULTS = {
     searchMode: 'traversal',
@@ -121,23 +119,20 @@ export function saveTree(bookName, tree) {
 
 export function deleteTree(bookName, resetIds = false) {
     trees.delete(bookName);
-    trackerUids.delete(bookName);
     if (resetIds) nodeIds.delete(bookName);
 }
 
 export function renameTree(oldName, newName) {
     if (selfWriteBooks.has(oldName)) selfWriteBooks.add(newName);
-    if (oldName === newName || (!trees.has(oldName) && !trackerUids.has(oldName) && !nodeIds.has(oldName))) return;
+    if (oldName === newName || (!trees.has(oldName) && !nodeIds.has(oldName))) return;
     deleteTree(newName, true);
     if (trees.has(oldName)) trees.set(newName, trees.get(oldName));
-    if (trackerUids.has(oldName)) trackerUids.set(newName, trackerUids.get(oldName));
     if (nodeIds.has(oldName)) nodeIds.set(newName, nodeIds.get(oldName));
     deleteTree(oldName, true);
 }
 
 export function clearAllTrees() {
     trees.clear();
-    trackerUids.clear();
 }
 
 export function findNodeById(tree, nodeId) {
@@ -150,46 +145,10 @@ export function findNodeById(tree, nodeId) {
     return null;
 }
 
-export function findParentNode(tree, nodeId) {
-    if (!tree || !nodeId) return null;
-    for (const child of tree.children || []) {
-        if (child.id === nodeId) return tree;
-        const found = findParentNode(child, nodeId);
-        if (found) return found;
-    }
-    return null;
-}
-
-export function removeNode(tree, nodeId) {
-    if (!tree || !nodeId) return false;
-    const idx = (tree.children || []).findIndex(c => c.id === nodeId);
-    if (idx >= 0) {
-        tree.children.splice(idx, 1);
-        return true;
-    }
-    for (const child of tree.children || []) {
-        if (removeNode(child, nodeId)) return true;
-    }
-    return false;
-}
-
 export function addEntryToNode(node, uid) {
     if (!node) return;
     if (!Array.isArray(node.entries)) node.entries = [];
     if (!node.entries.includes(uid)) node.entries.push(uid);
-}
-
-export function removeEntryFromTree(tree, uid) {
-    if (!tree) return false;
-    let removed = false;
-    if (Array.isArray(tree.entries)) {
-        const idx = tree.entries.indexOf(uid);
-        if (idx >= 0) { tree.entries.splice(idx, 1); removed = true; }
-    }
-    for (const child of tree.children || []) {
-        if (removeEntryFromTree(child, uid)) removed = true;
-    }
-    return removed;
 }
 
 export function getAllEntryUids(tree) {
@@ -211,90 +170,12 @@ export function parseEntryUid(value) {
     return Number.isSafeInteger(uid) && uid >= 0 ? uid : null;
 }
 
-export function buildTreeDescription(tree, depth = 0) {
-    if (!tree) return '';
-    const indent = '  '.repeat(depth);
-    const entries = (tree.entries || []).length;
-    const children = (tree.children || []).length;
-    let desc = `${indent}${tree.name || 'Untitled'}`;
-    if (entries) desc += ` (${entries} entries)`;
-    if (children) desc += ` [${children} sub-waypoints]`;
-    let result = desc + '\n';
-    for (const child of tree.children || []) {
-        result += buildTreeDescription(child, depth + 1);
-    }
-    return result;
-}
-
-export function getEntriesForNodes(tree, nodeIds) {
-    if (!tree || !Array.isArray(nodeIds)) return [];
-    const uids = new Set();
-    for (const nodeId of nodeIds) {
-        const node = findNodeById(tree, nodeId);
-        if (node) {
-            for (const uid of node.entries || []) uids.add(uid);
-        }
-    }
-    return [...uids];
-}
-
-export function isTrackerTitle(title) {
-    return /^\[Tracker\]/i.test(String(title || '').trim());
-}
-
-const trackerUids = new Map();
-
-export function getTrackerUids(bookName) {
-    return trackerUids.get(bookName) ?? new Set();
-}
-
-export function isTrackerUid(bookName, uid) {
-    const uids = trackerUids.get(bookName);
-    return uids ? uids.has(uid) : false;
-}
-
-export function setTrackerUid(bookName, uid) {
-    if (!trackerUids.has(bookName)) trackerUids.set(bookName, new Set());
-    trackerUids.get(bookName).add(uid);
-}
-
-export function syncTrackerUidsForLorebook(bookName, bookData) {
-    if (!bookData || !bookData.entries) return;
-    const trackerSet = new Set();
-    for (const [, entry] of Object.entries(bookData.entries)) {
-        if (isEntryEligible(entry) && isTrackerTitle(entry.comment || entry.key?.[0])) {
-            trackerSet.add(entry.uid);
-        }
-    }
-    trackerUids.set(bookName, trackerSet);
-}
-
-export function getSelectedLorebook() {
-    const s = getSettings();
-    return s.selectedLorebook ?? '';
-}
-
-export function setSelectedLorebook(name) {
-    const s = getSettings();
-    s.selectedLorebook = name;
-}
-
 export function isLorebookEnabled(bookName, s = getSettings()) {
     return s.bookPermissions?.[bookName]?.enabled !== false
         && Array.isArray(s.enabledLorebooks) && s.enabledLorebooks.includes(bookName);
 }
 
-export function setLorebookEnabled(bookName, enabled) {
-    const s = getSettings();
-    if (!Array.isArray(s.enabledLorebooks)) s.enabledLorebooks = [];
-    if (enabled && !s.enabledLorebooks.includes(bookName)) {
-        s.enabledLorebooks.push(bookName);
-    } else if (!enabled) {
-        s.enabledLorebooks = s.enabledLorebooks.filter(b => b !== bookName);
-    }
-}
-
-export function getToolStates() {
+function getToolStates() {
     const s = getSettings();
     if (!s.toolStates || typeof s.toolStates !== 'object') {
         s.toolStates = {};
@@ -314,29 +195,6 @@ export function isPathfinderToolEnabled(toolName, fallback = true) {
 export function setPathfinderToolEnabled(toolName, enabled) {
     const states = getToolStates();
     states[toolName] = Boolean(enabled);
-}
-
-export function getBookDescription(bookName) {
-    const tree = getTree(bookName);
-    return tree?.description ?? '';
-}
-
-export function setBookDescription(bookName, desc) {
-    const tree = getTree(bookName);
-    if (tree) tree.description = desc;
-}
-
-export function getConnectionProfileId() {
-    return getSettings().connectionProfile ?? '';
-}
-
-export function setConnectionProfileId(id) {
-    getSettings().connectionProfile = id ?? '';
-}
-
-export function findConnectionProfile(profileId) {
-    const profiles = listSupportedConnectionProfiles();
-    return profiles.find(p => p.id === profileId) ?? null;
 }
 
 export function listConnectionProfiles() {

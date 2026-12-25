@@ -1,0 +1,122 @@
+.sb-chat-history-dialog #select_chat_popup {
+    display: flex;
+    position: static;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    overflow: visible;
+    z-index: auto;
+}
+
+.sb-chat-history-dialog #select_chat_popup [hidden] {
+    display: none !important;
+}
+
+.sb-chat-history-list-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+}
+
+.sb-chat-history-list-page #select_chat_div {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    overflow: auto;
+}
+
+.sb-chat-history-list-page .select_chat_block_wrapper + .select_chat_block_wrapper {
+    border-top: 1px solid var(--SmartThemeBorderColor);
+}
+
+/* The row is the shared entity row on the upstream node; this resets what `.select_chat_block` and `.flex-container` set. */
+.sb-chat-history-list-page .select_chat_block.ds-entity-row {
+    flex-wrap: nowrap;
+    margin: 0;
+    padding-block: 6px;
+}
+
+/* A tap leaves `:hover` on, and the shared row draws its hover fill only where hover exists. This rule ties with the upstream hover fill and loads after it; the deferred entity sheet loads after this one. */
+.sb-chat-history-row:not(.is-selected) {
+    background-color: transparent;
+}
+
+.sb-chat-history-row .ds-entity-row__preview {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-caption);
+    line-height: 1.4;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.sb-chat-history-row .select_chat_info > * + *::before {
+    content: '·';
+    margin-inline-end: 8px;
+}
+
+.sb-chat-history-legacy-actions {
+    display: none;
+}
+
+.sb-chat-history-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-block: 1px solid var(--sb-shell-border);
+    background: var(--sb-layer-headerbar);
+    color: var(--SmartThemeBodyColor);
+}
+
+.sb-chat-history-banner #chat_cleanup_status {
+    flex: 1 1 auto;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+
+.sb-chat-history-rule {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: min(20rem, 100%);
+}
+
+.sb-chat-history-rule__shortcuts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.sb-chat-history-rule__shortcuts .menu_button {
+    width: auto;
+    min-width: var(--sb-control-min-height);
+    min-height: var(--sb-control-min-height);
+    margin: 0;
+    padding-inline: 6px;
+}
+
+.sb-chat-history-rule__status {
+    min-height: 1lh;
+    color: var(--sb-muted-fg);
+}
+
+.sb-chat-history-rule__submit {
+    width: 100%;
+    min-height: var(--sb-control-min-height);
+    margin: 0;
+}

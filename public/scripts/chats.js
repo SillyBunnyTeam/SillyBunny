@@ -50,13 +50,19 @@ import {
 } from './utils.js';
 import { extension_settings, renderExtensionTemplateAsync, saveMetadataDebounced } from './extensions.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup, callGenericPopup } from './popup.js';
+import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
+import { removeUnscopableCss } from './sillybunny-style-tag-scope.js'; // SillyBunny: keeps message CSS scoped under @adobe/css-tools 4.5.
 import { ScraperManager } from './scrapers.js';
 import { DragAndDropHandler } from './dragdrop.js';
 import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { humanizedDateTime } from './RossAscends-mods.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { MEDIA_DISPLAY, MEDIA_SOURCE, MEDIA_TYPE, SCROLL_BEHAVIOR, SWIPE_DIRECTION } from './constants.js';
+// SillyBunny: the Data Bank Add menu is presented as a bottom sheet on phones, on its upstream node.
+import { presentMenuAsSheet } from './sillybunny-editor/sheet-gestures.js';
 
 /**
  * @typedef {Object} FileAttachment
@@ -319,7 +325,7 @@ export async function getFileAttachment(url) {
         const text = await result.text();
         return text;
     } catch (error) {
-        toastr.error(error, t`Could not download file`);
+        toastr.error(String(error?.message ?? error), t`Could not download file`);
         console.error('Could not download file', error);
     }
 }
@@ -352,6 +358,51 @@ export function hasPendingFileAttachment() {
     const fileInput = document.getElementById('file_form_input');
     if (!(fileInput instanceof HTMLInputElement)) return false;
     return fileInput.files.length > 0;
+}
+
+/**
+ * Gets the files waiting in the send form to be attached to the next message.
+ * @returns {File[]} Pending files, in the order they were attached
+ */
+export function getPendingFileAttachments() {
+    const fileInput = document.getElementById('file_form_input');
+    if (!(fileInput instanceof HTMLInputElement)) return [];
+    return Array.from(fileInput.files);
+}
+
+/**
+ * Adds files to the send form, to be attached to the next message, the same way as
+ * choosing, pasting or dropping them. Files already pending are kept; duplicates are skipped.
+ * If any file is not supported, the user is told and the pending files are cleared.
+ * @param {File[]} files Files to attach
+ * @returns {Promise<void>}
+ */
+export async function attachFiles(files) {
+    const fileInput = document.getElementById('file_form_input');
+    if (!(fileInput instanceof HTMLInputElement)) return;
+
+    // Workaround for Firefox: Use a DataTransfer object to indirectly set fileInput.files
+    const dataTransfer = new DataTransfer();
+    for (const file of fileInput.files) {
+        dataTransfer.items.add(file);
+    }
+
+    // Preserve existing non-duplicate files in the input
+    for (const file of files) {
+        if (!Array.from(dataTransfer.files).some(f => isSameFile(f, file))) {
+            dataTransfer.items.add(file);
+        }
+    }
+
+    fileInput.files = dataTransfer.files;
+    await onFileAttach(fileInput.files);
+}
+
+/**
+ * Removes all files waiting in the send form.
+ */
+export function clearPendingFileAttachments() {
+    $('#file_form').trigger('reset');
 }
 
 /**
@@ -401,7 +452,8 @@ async function deleteMessageFile(messageBlock, messageId, fileIndex) {
         return;
     }
 
-    const confirm = await callGenericPopup('Are you sure you want to delete this file?', POPUP_TYPE.CONFIRM);
+    // SillyBunny: message file confirmations use an explicit destructive action.
+    const confirm = await callGenericPopup('Are you sure you want to delete this file?', POPUP_TYPE.CONFIRM, '', { okButton: t`Delete`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') });
 
     if (confirm !== POPUP_RESULT.AFFIRMATIVE) {
         console.debug('Delete file cancelled');
@@ -523,11 +575,50 @@ export async function appendFileContent(message, messageText) {
                 fileTexts.push(fileText);
             }
         }
+        if (!fileTexts.length) {
+            return messageText;
+        }
         const mergedFileTexts = fileTexts.join('\n\n') + '\n\n';
         message.extra.fileLength = mergedFileTexts.length;
         return mergedFileTexts + messageText;
     }
     return messageText;
+}
+
+// SillyBunny: hoist style sanitization regexes and LRU-cache sanitized <style> blocks across streaming ticks.
+const STYLE_ENCODE_REGEX = /<style>(.+?)<\/style>/gims;
+const STYLE_DECODE_REGEX = /<custom-style>(.+?)<\/custom-style>/gms;
+const PSEUDO_SELECTOR_REGEX = /:(has|not|where|is|matches|any)\(([^)]+)\)/g;
+const CLASS_SELECTOR_REGEX = /\.([\w-]+)/g;
+const SANITIZED_STYLE_CACHE_LIMIT = 128;
+/** @type {Map<string, string>} */
+const sanitizedStyleCache = new Map();
+const EXTERNAL_MEDIA_TAG_NAMES = new Set(['AUDIO', 'VIDEO', 'SOURCE', 'TRACK', 'EMBED', 'OBJECT', 'IMG']);
+
+function sanitizeSimpleSelector(selector) {
+    // Split by spaces but preserve complex selectors
+    return selector.split(/\s+/).map((part) => {
+        // Handle class selectors, but preserve pseudo-classes and other complex parts
+        return part.replace(CLASS_SELECTOR_REGEX, (match, className) => {
+            // Don't modify if it's already prefixed with 'custom-'
+            if (className.startsWith('custom-')) {
+                return match;
+            }
+            return `.custom-${className}`;
+        });
+    }).join(' ');
+}
+
+function sanitizeSelector(selector) {
+    // First, sanitize any nested selectors within pseudo-classes
+    selector = selector.replace(PSEUDO_SELECTOR_REGEX, (match, pseudoClass, content) => {
+        // Recursively sanitize the content within the pseudo-class
+        const sanitizedContent = sanitizeSimpleSelector(content);
+        return `:${pseudoClass}(${sanitizedContent})`;
+    });
+
+    // Then sanitize the main selector parts
+    return sanitizeSimpleSelector(selector);
 }
 
 /**
@@ -537,10 +628,101 @@ export async function appendFileContent(message, messageText) {
  * @copyright https://github.com/kwaroran/risuAI
  */
 export function encodeStyleTags(text) {
-    const styleRegex = /<style>(.+?)<\/style>/gims;
-    return text.replaceAll(styleRegex, (_, match) => {
+    // SillyBunny: fast-path messages without any <style> tag (case-insensitive) to avoid full-text regex scanning.
+    if (!text || !text.includes('<') || !/<style/i.test(text)) {
+        return text;
+    }
+
+    return text.replaceAll(STYLE_ENCODE_REGEX, (_, match) => {
         return `<custom-style>${encodeURIComponent(match)}</custom-style>`;
     });
+}
+
+/**
+ * Checks if a URL points to a resource outside of this origin.
+ * @param {string} url URL to check
+ * @returns {boolean} True if the URL is external
+ */
+function isExternalUrl(url) {
+    const value = String(url ?? '').trim();
+    if (!value) {
+        return false;
+    }
+
+    try {
+        // Resolve it like the browser would, so that every spelling of a URL is compared the same way
+        const resolved = new URL(value, window.location.href);
+        const networkProtocols = ['http:', 'https:', 'ws:', 'wss:', 'ftp:'];
+        return networkProtocols.includes(resolved.protocol) && resolved.origin !== window.location.origin;
+    } catch {
+        return true;
+    }
+}
+
+/**
+ * Resolves the escapes in a piece of CSS.
+ * @param {string} text CSS text with normalized line breaks
+ * @param {(char: string) => string} [mapEscaped] Called for every character that came from an escape, to replace it
+ * @returns {string} The text with its escapes resolved
+ */
+function unescapeCss(text, mapEscaped = (char) => char) {
+    return text.replace(/\\(?:([0-9a-f]{1,6})[ \t\n]?|([\s\S]))/gi, (_, hex, char) => {
+        if (!hex) return char === '\n' ? '' : mapEscaped(char);
+        const codePoint = parseInt(hex, 16);
+        return mapEscaped(codePoint > 0 && codePoint <= 0x10FFFF ? String.fromCodePoint(codePoint) : '\uFFFD');
+    });
+}
+
+/**
+ * Collects the contents of all strings in a piece of CSS, the way a browser splits it into strings and comments.
+ * @param {string} text CSS text with normalized line breaks
+ * @returns {string[]} String contents, with their escapes still in place
+ */
+function getCssStrings(text) {
+    const strings = [];
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (char === '\\') {
+            i++;
+        } else if (char === '/' && text[i + 1] === '*') {
+            const end = text.indexOf('*/', i + 2);
+            i = end === -1 ? text.length : end + 1;
+        } else if (char === '"' || char === '\'') {
+            let end = i + 1;
+            // A string ends at its quote, at a line break, or with the text
+            while (end < text.length && text[end] !== char && text[end] !== '\n') {
+                end += text[end] === '\\' ? 2 : 1;
+            }
+            strings.push(text.slice(i + 1, end));
+            i = end;
+        }
+    }
+    return strings;
+}
+
+/**
+ * Checks if a CSS value references a resource outside of this origin.
+ * This does not parse CSS. It looks at everything that could be a resource reference, and rather reports one too many:
+ * every url(), and every string, as a string can become a reference through image-set() or var().
+ * @param {string} value CSS declaration value, or the text of a style attribute
+ * @returns {boolean} True if the value contains an external reference
+ */
+export function hasExternalCssReference(value) {
+    const text = String(value ?? '').replace(/\r\n?|\f/g, '\n');
+    const leadingNoise = /^(?:\s|\/\*[\s\S]*?\*\/)*/;
+
+    // url(...) with a quoted or unquoted argument. Escapes are resolved first, as they can be part of the function name.
+    // The start of the argument decides where it points to.
+    // An escaped parenthesis does not end the argument, so it is set aside while the argument is cut out.
+    const escapedParenthesis = '\uE000';
+    for (const match of unescapeCss(text, char => char === ')' ? escapedParenthesis : char).matchAll(/url\(([^)]*)/gi)) {
+        const reference = match[1].replaceAll(escapedParenthesis, ')').replace(leadingNoise, '').replace(/^["']/, '');
+        if (isExternalUrl(reference)) {
+            return true;
+        }
+    }
+
+    return getCssStrings(text).some(string => isExternalUrl(unescapeCss(string)));
 }
 
 /**
@@ -552,7 +734,11 @@ export function encodeStyleTags(text) {
  * @copyright https://github.com/kwaroran/risuAI
  */
 export function decodeStyleTags(text, { prefix } = { prefix: '.mes_text ' }) {
-    const styleDecodeRegex = /<custom-style>(.+?)<\/custom-style>/gms;
+    // SillyBunny: fast-path messages without encoded <custom-style> tags.
+    if (!text || !text.includes('<custom-style>')) {
+        return text;
+    }
+
     const mediaAllowed = isExternalMediaAllowed();
 
     function sanitizeRule(rule) {
@@ -565,38 +751,8 @@ export function decodeStyleTags(text, { prefix } = { prefix: '.mes_text ' }) {
             }
         }
         if (!mediaAllowed && Array.isArray(rule.declarations) && rule.declarations.length > 0) {
-            rule.declarations = rule.declarations.filter(declaration => !declaration.value.includes('://'));
+            rule.declarations = rule.declarations.filter(declaration => !hasExternalCssReference(declaration.value));
         }
-    }
-
-    function sanitizeSelector(selector) {
-        // Handle pseudo-classes that can contain nested selectors
-        const pseudoClasses = ['has', 'not', 'where', 'is', 'matches', 'any'];
-        const pseudoRegex = new RegExp(`:(${pseudoClasses.join('|')})\\(([^)]+)\\)`, 'g');
-
-        // First, sanitize any nested selectors within pseudo-classes
-        selector = selector.replace(pseudoRegex, (match, pseudoClass, content) => {
-            // Recursively sanitize the content within the pseudo-class
-            const sanitizedContent = sanitizeSimpleSelector(content);
-            return `:${pseudoClass}(${sanitizedContent})`;
-        });
-
-        // Then sanitize the main selector parts
-        return sanitizeSimpleSelector(selector);
-    }
-
-    function sanitizeSimpleSelector(selector) {
-        // Split by spaces but preserve complex selectors
-        return selector.split(/\s+/).map((part) => {
-            // Handle class selectors, but preserve pseudo-classes and other complex parts
-            return part.replace(/\.([\w-]+)/g, (match, className) => {
-                // Don't modify if it's already prefixed with 'custom-'
-                if (className.startsWith('custom-')) {
-                    return match;
-                }
-                return `.custom-${className}`;
-            });
-        }).join(' ');
     }
 
     function sanitizeRuleSet(ruleSet) {
@@ -613,17 +769,33 @@ export function decodeStyleTags(text, { prefix } = { prefix: '.mes_text ' }) {
         }
     }
 
-    return text.replaceAll(styleDecodeRegex, (_, style) => {
+    return text.replaceAll(STYLE_DECODE_REGEX, (_, style) => {
+        const cacheKey = `${prefix}\0${mediaAllowed ? 1 : 0}\0${style}`;
+        const cached = sanitizedStyleCache.get(cacheKey);
+        if (cached !== undefined) {
+            sanitizedStyleCache.delete(cacheKey);
+            sanitizedStyleCache.set(cacheKey, cached);
+            return cached;
+        }
+
         try {
             let styleCleaned = decodeURIComponent(style).replaceAll(/<br\/>/g, '');
             const ast = css.parse(styleCleaned);
             const sheet = ast?.stylesheet;
             if (sheet) {
+                // SillyBunny: sanitizeRuleSet() scopes only rule selectors, and css-tools 4.5 parses at-rules and nested rules that have none.
+                removeUnscopableCss(sheet);
                 sanitizeRuleSet(ast.stylesheet);
             }
             // The CSS is placed into HTML as text, so it must not be able to end the style element
             const styleText = css.stringify(ast).replace(/<\//g, '<\\/');
-            return `<style>${styleText}</style>`;
+            const rendered = `<style>${styleText}</style>`;
+            if (sanitizedStyleCache.size >= SANITIZED_STYLE_CACHE_LIMIT) {
+                const oldestKey = sanitizedStyleCache.keys().next().value;
+                sanitizedStyleCache.delete(oldestKey);
+            }
+            sanitizedStyleCache.set(cacheKey, rendered);
+            return rendered;
         } catch (error) {
             return `CSS ERROR: ${error}`;
         }
@@ -717,7 +889,16 @@ async function openGlobalStylesPreferenceDialog() {
     const preference = new StylesPreference(entityId);
     const currentValue = preference.get();
 
-    const template = $(await renderTemplateAsync('globalStylesPreference'));
+    // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('globalStylesPreference'),
+        importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { creatorStylesPreferenceOptions } = adapter;
+    const template = $(templateMarkup);
+    // SillyBunny: preserve the template controls and immediate-apply result contract.
+    const dialogOptions = creatorStylesPreferenceOptions(template);
 
     const allowedRadio = template.find('#global_styles_allowed');
     const forbiddenRadio = template.find('#global_styles_forbidden');
@@ -737,7 +918,7 @@ async function openGlobalStylesPreferenceDialog() {
     const currentPreferenceRadio = currentValue ? allowedRadio : forbiddenRadio;
     template.find(currentPreferenceRadio).prop('checked', true);
 
-    await callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: false, large: false });
+    await callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: false, large: false, ...dialogOptions });
 
     // Re-render the notes if the preference changed
     const newValue = preference.get();
@@ -831,7 +1012,16 @@ async function openExternalMediaOverridesDialog() {
         return;
     }
 
-    const template = $(await renderTemplateAsync('forbidMedia'));
+    // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('forbidMedia'),
+        importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { externalMediaOptions } = adapter;
+    const template = $(templateMarkup);
+    // SillyBunny: keep delegated input handlers attached to the original radios.
+    const dialogOptions = externalMediaOptions(template);
     template.find('.forbid_media_global_state_forbidden').toggle(power_user.forbid_external_media);
     template.find('.forbid_media_global_state_allowed').toggle(!power_user.forbid_external_media);
 
@@ -843,7 +1033,7 @@ async function openExternalMediaOverridesDialog() {
         template.find('#forbid_media_override_global').prop('checked', true);
     }
 
-    callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: false, large: false });
+    callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: false, large: false, ...dialogOptions });
 }
 
 export function getCurrentEntityId() {
@@ -994,13 +1184,15 @@ async function deleteMessageMedia(messageId, mediaIndex, messageBlock) {
     let deleteFromServer = true;
 
     const value = await Popup.show.confirm(t`Delete media from message?`, t`This action can't be undone.`, {
-        okButton: t`Delete one`,
+        // SillyBunny: both delete responses are destructive and Return cancels (confirmVerb, is-destructive).
+        ...confirmVerb(t`Delete One`, { destructive: true }),
         cancelButton: false,
         customButtons: [
             {
                 text: t`Delete all`,
                 appendAtEnd: true,
                 result: POPUP_RESULT.CUSTOM1,
+                classes: ['is-destructive'],
             },
             {
                 text: t`Cancel`,
@@ -1164,13 +1356,18 @@ export async function deleteFileFromServer(url, silent = false) {
  */
 async function openFilePopup(attachment) {
     const fileText = attachment.text || (await getFileAttachment(attachment.url));
+    // SillyBunny: getFileAttachment returns undefined after a failed fetch; do not open an empty file popup.
+    if (typeof fileText !== 'string') {
+        return;
+    }
 
     const modalTemplate = $('<div><pre><code></code></pre></div>');
     modalTemplate.find('code').addClass('txt').text(fileText);
     modalTemplate.addClass('file_modal').addClass('textarea_compact').addClass('fontsize90p');
     addCopyToCodeBlocks(modalTemplate);
 
-    callGenericPopup(modalTemplate, POPUP_TYPE.TEXT, '', { wide: true, large: true });
+    // SillyBunny: keep attachment viewing in the Data Bank Window tier so it is presented as a page.
+    callGenericPopup(modalTemplate, POPUP_TYPE.TEXT, '', { tier: 'window', title: attachment.name, wide: true, large: true });
 }
 
 /**
@@ -1181,6 +1378,10 @@ async function openFilePopup(attachment) {
  */
 async function editAttachment(attachment, source, callback) {
     const originalFileText = attachment.text || (await getFileAttachment(attachment.url));
+    // SillyBunny: getFileAttachment returns undefined after a failed fetch; saving would replace the original with an empty edit or the text "undefined".
+    if (typeof originalFileText !== 'string') {
+        return;
+    }
     const template = $(await renderExtensionTemplateAsync('attachments', 'notepad'));
 
     let editedFileText = originalFileText;
@@ -1193,7 +1394,8 @@ async function editAttachment(attachment, source, callback) {
         editedFileName = String($(this).val());
     });
 
-    const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', { wide: true, large: true, okButton: 'Save', cancelButton: 'Cancel' });
+    // SillyBunny: present the notepad as a Window page above the Data Bank manager.
+    const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', { tier: 'window', title: attachment.name, wide: true, large: true, okButton: 'Save', cancelButton: 'Cancel' });
 
     if (result !== POPUP_RESULT.AFFIRMATIVE) {
         return;
@@ -1217,6 +1419,10 @@ async function editAttachment(attachment, source, callback) {
  */
 async function downloadAttachment(attachment) {
     const fileText = attachment.text || (await getFileAttachment(attachment.url));
+    // SillyBunny: getFileAttachment returns undefined after a failed fetch; a Blob of [undefined] would download the text "undefined".
+    if (typeof fileText !== 'string') {
+        return;
+    }
     const blob = new Blob([fileText], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1278,6 +1484,10 @@ async function moveAttachment(attachment, source, callback) {
     }
 
     const content = await getFileAttachment(attachment.url);
+    // SillyBunny: getFileAttachment returns undefined after a failed fetch; a File of [undefined] holds the text "undefined" and the original is deleted first.
+    if (typeof content !== 'string') {
+        return;
+    }
     const file = new File([content], attachment.name, { type: 'text/plain' });
     await deleteAttachment(attachment, source, () => { }, false);
     await uploadFileAttachmentToServer(file, selectedTarget);
@@ -1294,7 +1504,8 @@ async function moveAttachment(attachment, source, callback) {
  */
 export async function deleteAttachment(attachment, source, callback, confirm = true) {
     if (confirm) {
-        const result = await callGenericPopup('Are you sure you want to delete this attachment?', POPUP_TYPE.CONFIRM);
+        // SillyBunny: deleting an attachment is destructive and names the delete action.
+        const result = await callGenericPopup('Are you sure you want to delete this attachment?', POPUP_TYPE.CONFIRM, '', { okButton: t`Delete`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') });
 
         if (result !== POPUP_RESULT.AFFIRMATIVE) {
             return;
@@ -1340,6 +1551,8 @@ function isAttachmentDisabled(attachment) {
  * Opens the attachment manager.
  */
 async function openAttachmentManager() {
+    // SillyBunny: populated when the manager opens so startup does not load the Data Bank adapter.
+    let dataBankAdapter = null;
     /**
      * Renders a list of attachments.
      * @param {FileAttachment[]} attachments List of attachments
@@ -1407,11 +1620,28 @@ async function openAttachmentManager() {
             attachmentTemplate.find('.moveAttachmentButton').on('click', () => moveAttachment(attachment, source, renderAttachments));
             attachmentTemplate.find('.enableAttachmentButton').toggle(isDisabled).on('click', () => enableAttachment(attachment, renderAttachments));
             attachmentTemplate.find('.disableAttachmentButton').toggle(!isDisabled).on('click', () => disableAttachment(attachment, renderAttachments));
+            // SillyBunny: keep upstream action nodes intact so the shared menu forwards to their existing handlers.
+            dataBankAdapter.decorateDataBankRow(attachmentTemplate.get(0), {
+                view: attachmentTemplate.find('.viewAttachmentButton').get(0),
+                actions: [
+                    ...(isDisabled
+                        ? [{ label: t`Enable`, icon: 'fa-solid fa-comment', button: attachmentTemplate.find('.enableAttachmentButton').get(0) }]
+                        : [{ label: t`Disable`, icon: 'fa-solid fa-comment-slash', button: attachmentTemplate.find('.disableAttachmentButton').get(0) }]),
+                    { label: t`Move`, icon: 'fa-solid fa-arrows-alt', button: attachmentTemplate.find('.moveAttachmentButton').get(0) },
+                    { label: t`Edit`, icon: 'fa-solid fa-pencil', button: attachmentTemplate.find('.editAttachmentButton').get(0) },
+                    { label: t`Download`, icon: 'fa-solid fa-download', button: attachmentTemplate.find('.downloadAttachmentButton').get(0) },
+                    { label: t`Delete`, icon: 'fa-solid fa-trash', button: attachmentTemplate.find('.deleteAttachmentButton').get(0) },
+                ],
+            });
             template.find(sources[source]).append(attachmentTemplate);
 
             if (selected.includes(attachment.url)) {
                 attachmentTemplate.find('.attachmentListItemCheckbox').prop('checked', true);
             }
+        }
+        // SillyBunny: preserve an explicit empty row because shared list surfaces do not use pseudo-content placeholders.
+        if (sortedAttachmentList.length === 0 && !filterString) {
+            template.find(sources[source]).append($('<div class="attachmentEmptyRow ds-row"></div>').text(t`No data`));
         }
     }
 
@@ -1427,6 +1657,9 @@ async function openAttachmentManager() {
 
         const modal = template.find('.actionButtonsModal').hide();
         const scrapers = ScraperManager.getDataBankScrapers();
+        // SillyBunny: the Add menu is a bottom sheet on phones, on this same node. Its three triggers share it, so the last one pressed is the trigger.
+        let addMenuTrigger = null;
+        const addMenuSheet = presentMenuAsSheet({ node: modal.get(0), getTrigger: () => addMenuTrigger, close: () => modal.hide() });
 
         for (const scraper of scrapers) {
             const isAvailable = await ScraperManager.isScraperAvailable(scraper.id);
@@ -1473,6 +1706,7 @@ async function openAttachmentManager() {
 
             const popper = Popper.createPopper(button, modal.get(0), { placement: 'bottom-end' });
             button.addEventListener('click', () => {
+                addMenuTrigger = button;
                 modal.attr('data-attachment-manager-target', source);
                 modal.toggle();
                 popper.update();
@@ -1482,6 +1716,7 @@ async function openAttachmentManager() {
         }).filter(Boolean);
 
         return () => {
+            addMenuSheet.dispose();
             modalButtonData.forEach(p => {
                 const { popper, bodyListener } = p;
                 popper.destroy();
@@ -1513,6 +1748,12 @@ async function openAttachmentManager() {
 
         const chatName = getCurrentChatId() || 'Unnamed chat';
         template.find('.chatAttachmentsName').text(chatName);
+
+        // SillyBunny: report filtered counts through the shared status page without changing attachment state.
+        const visibleCount = template.find('.attachmentsList > .attachmentListItem').length;
+        const totalCount = globalAttachments.length + characterAttachments.length + chatAttachments.length;
+        dataBankFrame?.report(visibleCount, totalCount);
+        template.toggleClass('dataBank-search-empty', Boolean(filterString) && visibleCount === 0);
     }
 
     const dragDropHandler = new DragAndDropHandler('.popup', async (files, event) => {
@@ -1538,7 +1779,17 @@ async function openAttachmentManager() {
     let sortOrder = accountStorage.getItem('DataBank_sortOrder') || 'desc';
     let filterString = '';
 
-    const template = $(await renderExtensionTemplateAsync('attachments', 'manager', {}));
+    // SillyBunny: load the Data Bank adapter and template together; row styles load while attachments verify.
+    let templateMarkup;
+    [dataBankAdapter, templateMarkup] = await Promise.all([
+        importOrReport(import('./sillybunny-editor/adapters/data-bank-dialog.js'), 'the dialog'),
+        renderExtensionTemplateAsync('attachments', 'manager', {}),
+    ]);
+    if (!dataBankAdapter) return;
+    const rowStylesReady = dataBankAdapter.loadDataBankStyles();
+    const template = $(templateMarkup);
+    // SillyBunny: keep the shared frame handle beside the legacy template for lifecycle cleanup.
+    let dataBankFrame = null;
 
     template.find('.attachmentSearch').on('input', function () {
         filterString = String($(this).val());
@@ -1565,7 +1816,8 @@ async function openAttachmentManager() {
             }
 
             if (action.confirmMessage) {
-                const confirm = await callGenericPopup(action.confirmMessage, POPUP_TYPE.CONFIRM);
+                // SillyBunny: forward the destructive confirmation policy so bulk Delete keeps a negative default.
+                const confirm = await callGenericPopup(action.confirmMessage, POPUP_TYPE.CONFIRM, '', action.confirmOptions);
                 if (confirm !== POPUP_RESULT.AFFIRMATIVE) {
                     return;
                 }
@@ -1607,6 +1859,8 @@ async function openAttachmentManager() {
 
     template.find('.bulkActionDelete').on('click', handleBulkAction({
         confirmMessage: 'Are you sure you want to delete the selected attachments?',
+        // SillyBunny: Enter must cancel bulk deletion because it cannot be undone.
+        confirmOptions: { okButton: t`Delete`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') },
         perform: async (attachment, source) => await deleteAttachment(attachment, source, () => { }, false),
     }));
 
@@ -1628,7 +1882,22 @@ async function openAttachmentManager() {
     const cleanupFn = await renderButtons();
     await verifyAttachments();
     await renderAttachments();
-    await callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: true, large: true, okButton: 'Close', allowVerticalScrolling: true });
+    await rowStylesReady;
+    // SillyBunny: make the manager an explicit Window while retaining its .popup drop target.
+    // SillyBunny: move the existing Data Bank controls into shared Window chrome without changing their handlers.
+    await callGenericPopup(template, POPUP_TYPE.TEXT, '', {
+        tier: 'window', title: t`Data Bank`, wide: true, large: true, okButton: 'Close', allowVerticalScrolling: true,
+        onOpening: popup => {
+            dataBankFrame = dataBankAdapter.frameDataBankManager(popup, {
+                // SillyBunny: the saved sort lives in local variables, and the adapter shows it in the adopted select.
+                sort: { field: sortField, order: sortOrder },
+                onSearch() {
+                    dataBankFrame.report(template.find('.attachmentsList > .attachmentListItem').length, getDataBankAttachments(true).length);
+                },
+            });
+        },
+        onClose: () => dataBankFrame?.destroy(),
+    });
 
     cleanupFn();
     dragDropHandler.destroy();
@@ -1908,6 +2177,12 @@ export function registerFileConverter(mimeType, converter) {
 }
 
 export function addDOMPurifyHooks() {
+    // SillyBunny: cache external-media policy once per detached DOMPurify document (never via mutable depth counters).
+    /** @type {WeakMap<Document, boolean>} */
+    const sanitizeMediaAllowedByDoc = new WeakMap();
+    /** @type {WeakMap<object, boolean>} */
+    const sanitizeMediaAllowedByConfig = new WeakMap();
+
     // Allow target="_blank" in links
     DOMPurify.addHook('afterSanitizeAttributes', function (node) {
         if ('target' in node) {
@@ -1937,6 +2212,32 @@ export function addDOMPurifyHooks() {
 
                         return 'custom-' + v;
                     }).join(' ');
+                }
+                break;
+            }
+            case 'style': {
+                if (data.attrValue && !isExternalMediaAllowed() && hasExternalCssReference(data.attrValue)) {
+                    console.warn('External media blocked', data.attrValue);
+                    data.keepAttr = false;
+                }
+                break;
+            }
+            case 'background':
+            case 'poster': {
+                if (data.attrValue && !isExternalMediaAllowed() && isExternalUrl(data.attrValue)) {
+                    console.warn('External media blocked', data.attrValue);
+                    data.keepAttr = false;
+                }
+                break;
+            }
+            case 'src':
+            case 'href':
+            case 'xlink:href': {
+                // Elements that load what they point to, other than the media elements that are removed as a whole
+                const loadingElements = ['image', 'feimage', 'use', 'input'];
+                if (data.attrValue && loadingElements.includes(node.nodeName.toLowerCase()) && !isExternalMediaAllowed() && isExternalUrl(data.attrValue)) {
+                    console.warn('External media blocked', data.attrValue);
+                    data.keepAttr = false;
                 }
                 break;
             }
@@ -1980,12 +2281,29 @@ export function addDOMPurifyHooks() {
             }
         }
 
-        const isMediaAllowed = isExternalMediaAllowed();
-        if (isMediaAllowed) {
+        // SillyBunny: filter to external-media tags before querying policy, and cache once per detached sanitize document.
+        if (!(node instanceof Element) || !EXTERNAL_MEDIA_TAG_NAMES.has(node.tagName)) {
             return;
         }
 
-        if (!(node instanceof Element)) {
+        const ownerDoc = node.ownerDocument;
+        let isMediaAllowed;
+        if (ownerDoc && ownerDoc !== globalThis.document) {
+            isMediaAllowed = sanitizeMediaAllowedByDoc.get(ownerDoc);
+            if (isMediaAllowed === undefined) {
+                isMediaAllowed = isExternalMediaAllowed();
+                sanitizeMediaAllowedByDoc.set(ownerDoc, isMediaAllowed);
+            }
+        } else if (config && typeof config === 'object' && !ownerDoc) {
+            isMediaAllowed = sanitizeMediaAllowedByConfig.get(config);
+            if (isMediaAllowed === undefined) {
+                isMediaAllowed = isExternalMediaAllowed();
+                sanitizeMediaAllowedByConfig.set(config, isMediaAllowed);
+            }
+        } else {
+            isMediaAllowed = isExternalMediaAllowed();
+        }
+        if (isMediaAllowed) {
             return;
         }
 
@@ -1999,7 +2317,6 @@ export function addDOMPurifyHooks() {
             case 'EMBED':
             case 'OBJECT':
             case 'IMG': {
-                const isExternalUrl = (url) => (url.indexOf('://') > 0 || url.indexOf('//') === 0) && !url.startsWith(window.location.origin);
                 const src = node.getAttribute('src');
                 const data = node.getAttribute('data');
                 const srcset = node.getAttribute('srcset');
@@ -2241,6 +2558,10 @@ export function initChatUtilities() {
         }
 
         const wrapper = document.createElement('div');
+        // SillyBunny: this marker lets the Window body hand its only scroll area to the textarea.
+        wrapper.classList.add('sb-maximized-editor');
+        // SillyBunny: an editor is a document, so its Window body uses the View surface.
+        wrapper.classList.add('sb-document');
         wrapper.classList.add('height100p', 'wide100p', 'flex-container');
         wrapper.classList.add('flexFlowColumn', 'justifyCenter', 'alignitemscenter');
         const textarea = document.createElement('textarea');
@@ -2295,14 +2616,21 @@ export function initChatUtilities() {
             });
         }
 
-        await callGenericPopup(wrapper, POPUP_TYPE.TEXT, '', { wide: true, large: true });
+        // SillyBunny: the maximized editor is an explicit Window with its source field's title, which also names its text area. A field that sits in a group takes the group's heading.
+        const title = document.querySelector(`label[for="${CSS.escape(broId)}"]`)?.textContent.trim()
+            || document.querySelector(`.editor_maximize[data-for="${CSS.escape(broId)}"]`)?.closest('h4, .ds-field-header')?.textContent.trim()
+            || document.querySelector(`.editor_maximize[data-for="${CSS.escape(broId)}"]`)?.closest('.ds-pref-group-header')?.querySelector('.ds-pref-group-heading')?.textContent.trim();
+        if (title) textarea.setAttribute('aria-label', title);
+        await callGenericPopup(wrapper, POPUP_TYPE.TEXT, '', { tier: 'window', ...(title ? { title } : {}), wide: true, large: true });
     });
 
     $(document).on('click', 'body .mes .mes_text, body .mes .mes_reasoning', function (event) {
         if (!power_user.click_to_edit) return;
         if (window.getSelection().toString()) return;
         if ($('.edit_textarea').length) return;
-        $(this).closest('.mes').find('.mes_edit').trigger('click');
+        const messageBlock = $(this).closest('.mes');
+        if (messageBlock.hasClass('last_mes') && (document.body.dataset.generating === 'true' || document.body.dataset.swiping === 'true')) return;
+        messageBlock.find('.mes_edit').trigger('click');
         if ($(event.target).closest('.mes_reasoning').length) {
             $('.reasoning_edit_textarea')[0]?.focus({ preventScroll: true }); // SillyBunny: reasoning.js already reveals the textarea; a scrolling focus double-jumps.
         }
@@ -2396,37 +2724,12 @@ export function initChatUtilities() {
         event.preventDefault();
         event.stopPropagation();
 
-        await handleFileAttach(Array.from(event.clipboardData.files));
+        await attachFiles(Array.from(event.clipboardData.files));
     });
 
     new DragAndDropHandler('#form_sheld', async (files) => {
-        await handleFileAttach(files);
+        await attachFiles(files);
     });
-
-    /**
-     * Common handler for file attachments.
-     * @param {File[]} files Files to attach
-     * @returns {Promise<void>}
-     */
-    async function handleFileAttach(files) {
-        if (!(fileInput instanceof HTMLInputElement)) return;
-
-        // Workaround for Firefox: Use a DataTransfer object to indirectly set fileInput.files
-        const dataTransfer = new DataTransfer();
-        for (const file of fileInput.files) {
-            dataTransfer.items.add(file);
-        }
-
-        // Preserve existing non-duplicate files in the input
-        for (const file of files) {
-            if (!Array.from(dataTransfer.files).some(f => isSameFile(f, file))) {
-                dataTransfer.items.add(file);
-            }
-        }
-
-        fileInput.files = dataTransfer.files;
-        await onFileAttach(fileInput.files);
-    }
 
     eventSource.on(event_types.CHAT_CHANGED, checkForCreatorNotesStyles);
 }

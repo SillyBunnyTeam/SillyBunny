@@ -1,27 +1,25 @@
 import { name1, saveSettingsDebounced } from '../../script.js';
 import { event_types, eventSource } from '../events.js';
 import { extension_settings } from '../extensions.js';
-import { user_avatar } from '../personas.js';
+import { normalizePersonaAppendixSelections, user_avatar } from '../personas.js';
 import { power_user } from '../power-user.js';
+import { personaSubtitle } from '../sillybunny-entity-subtitles.js';
 import {
     AVAILABILITY_COPY,
-    CHROME_IDS,
     PERSONA_APPENDICES_DEFAULT_SCOPE_KEY,
-    PERSONA_APPENDICES_SELECTIONS_KEY,
     USER_STATUS_OPTIONS,
     USER_STATUS_STORAGE_KEY,
 } from './constants.js';
 import {
     getConversationGroupIdForAvatar,
     getConversationPersonaId,
-    getRawConversationThreadKey,
+    getConversationRecord,
     getConversationStore,
-    getConversationThreadKey,
+    getConversationKey,
     getCurrentCharAvatar,
     isAvatarInConversationGroup,
     persistConversationStore,
 } from './context.js';
-import { updateUserFooter } from './pickers.js';
 
 export function getAvailabilityCopy(status) {
     return AVAILABILITY_COPY[status] ?? AVAILABILITY_COPY.online;
@@ -32,7 +30,7 @@ export function getUserStatus() {
     return USER_STATUS_OPTIONS.includes(status) ? status : 'online';
 }
 
-export function normalizeUserPersonaStatus(value) {
+function normalizeUserPersonaStatus(value) {
     return String(value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
@@ -52,27 +50,6 @@ export function setUserPersonaStatus(statusText) {
     persistConversationStore();
 }
 
-export function editUserPersonaStatus() {
-    const nextStatus = globalThis.prompt?.('Set your Conversation persona status. Leave blank to clear it.', getUserPersonaStatus());
-    if (typeof nextStatus !== 'string') {
-        return;
-    }
-
-    setUserPersonaStatus(nextStatus);
-    document.getElementById(CHROME_IDS.personaPicker)?.setAttribute('hidden', '');
-    document.getElementById(CHROME_IDS.userStatusPicker)?.setAttribute('hidden', '');
-    updateUserFooter();
-}
-
-export function safeParseWeeklySchedule(value) {
-    try {
-        const parsed = JSON.parse(value || '[]');
-        return Array.isArray(parsed) ? parsed : [];
-    } catch {
-        return [];
-    }
-}
-
 export function getConnectionProfiles() {
     return extension_settings.connectionManager?.profiles ?? [];
 }
@@ -83,7 +60,11 @@ export function getPersonaOptions() {
         return [];
     }
 
-    return Object.entries(personas).map(([avatarId, personaName]) => ({ avatarId, personaName: String(personaName) }));
+    return Object.entries(personas).map(([avatarId, personaName]) => ({
+        avatarId,
+        personaName: String(personaName),
+        subtitle: personaSubtitle(power_user.persona_descriptions?.[avatarId]),
+    }));
 }
 
 export function getConversationPersonaName(personaId, fallback = 'User') {
@@ -99,32 +80,20 @@ export function getConversationPersonaName(personaId, fallback = 'User') {
     return fallbackName;
 }
 
-export function getConversationPersonaAppendixScopeKey({ avatar = getCurrentCharAvatar(), groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+/**
+ * The key under which a persona's Scenario Notes for one conversation are stored: the id of the conversation. A
+ * conversation that came from the old store also has its old key, which is read as a fallback.
+ */
+function getConversationPersonaAppendixScopeKey({ avatar = getCurrentCharAvatar(), groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const targetGroupId = groupId && isAvatarInConversationGroup(avatar, groupId, { personaId }) ? groupId : '';
-    return String(getConversationThreadKey(avatar, targetGroupId, { personaId }) || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
+    const key = getConversationKey(avatar, targetGroupId, { personaId });
+    return key && !key.startsWith('pending:') ? key : PERSONA_APPENDICES_DEFAULT_SCOPE_KEY;
 }
 
-function getLegacyConversationPersonaAppendixScopeKey({ avatar = getCurrentCharAvatar(), groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+function getLegacyConversationPersonaAppendixScopeKeys({ avatar = getCurrentCharAvatar(), groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const targetGroupId = groupId && isAvatarInConversationGroup(avatar, groupId, { personaId }) ? groupId : '';
-    return String(getRawConversationThreadKey(avatar, targetGroupId, '') || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
-}
-
-function normalizeConversationPersonaAppendixSelections(descriptor) {
-    const source = descriptor?.[PERSONA_APPENDICES_SELECTIONS_KEY];
-    if (Array.isArray(source)) {
-        const selections = { [PERSONA_APPENDICES_DEFAULT_SCOPE_KEY]: [...source] };
-        descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = selections;
-        return { selections, changed: true };
-    }
-    if (source && typeof source === 'object') {
-        return { selections: source, changed: false };
-    }
-
-    const selections = {};
-    if (descriptor) {
-        descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = selections;
-    }
-    return { selections, changed: Boolean(descriptor && typeof source !== 'undefined') };
+    const record = getConversationRecord(avatar, { groupId: targetGroupId, personaId });
+    return [record?.legacyKey, targetGroupId ? `group:${targetGroupId}:${avatar}` : avatar].filter(Boolean);
 }
 
 export function getConversationPersonaAppendices(avatarId) {
@@ -148,13 +117,12 @@ export function getActiveConversationPersonaAppendixIds(avatarId, options = {}) 
     const descriptor = power_user?.persona_descriptions?.[avatarId];
     const appendices = getConversationPersonaAppendices(avatarId);
     const appendixIds = new Set(appendices.map(appendix => appendix.id));
-    const normalized = normalizeConversationPersonaAppendixSelections(descriptor);
-    const selections = normalized.selections;
+    const selections = normalizePersonaAppendixSelections(descriptor);
     const scopeKey = getConversationPersonaAppendixScopeKey(options);
-    const legacyScopeKey = getLegacyConversationPersonaAppendixScopeKey(options);
-    let changed = normalized.changed;
+    let changed = false;
     if (!Object.prototype.hasOwnProperty.call(selections, scopeKey)) {
-        const legacyIds = selections[legacyScopeKey] ?? selections[PERSONA_APPENDICES_DEFAULT_SCOPE_KEY];
+        const legacyScopeKey = getLegacyConversationPersonaAppendixScopeKeys(options).find(key => Object.prototype.hasOwnProperty.call(selections, key));
+        const legacyIds = (legacyScopeKey ? selections[legacyScopeKey] : undefined) ?? selections[PERSONA_APPENDICES_DEFAULT_SCOPE_KEY];
         if (Array.isArray(legacyIds)) {
             selections[scopeKey] = [...legacyIds];
             changed = true;
@@ -200,9 +168,7 @@ export function setActiveConversationPersonaAppendixIds(avatarId, ids, options =
 
     const availableIds = new Set(getConversationPersonaAppendices(avatarId).map(appendix => appendix.id));
     const cleanIds = ids.map(String).filter((id, index, array) => availableIds.has(id) && array.indexOf(id) === index);
-    const selections = normalizeConversationPersonaAppendixSelections(descriptor).selections;
-    selections[getConversationPersonaAppendixScopeKey(options)] = cleanIds;
-    descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = selections;
+    normalizePersonaAppendixSelections(descriptor)[getConversationPersonaAppendixScopeKey(options)] = cleanIds;
 
     if (avatarId === user_avatar) {
         power_user.persona_description = composeConversationPersonaDescription(avatarId, options);

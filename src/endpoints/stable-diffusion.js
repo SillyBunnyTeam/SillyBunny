@@ -9,10 +9,19 @@ import urlJoin from 'url-join';
 import _ from 'lodash';
 import mime from 'mime-types';
 
-import { abortOnRequestClose, delay, getBasicAuthHeader, isValidUrl, tryParse } from '../util.js';
+import { abortOnRequestClose, delay, getBasicAuthHeader, isValidUrl, mergeObjectWithYaml, tryParse } from '../util.js';
 import { readSecret, SECRET_KEYS } from './secrets.js';
+import { NANOGPT_HOST } from '../nanogpt-host.js';
 import { getFileNameValidationFunction } from '../middleware/validateFileName.js';
-import { AIMLAPI_HEADERS } from '../constants.js';
+import { AIMLAPI_HEADERS, MINIMAX_ENDPOINT } from '../constants.js';
+import { router as imageModelsRouter } from './image-models.js';
+import { getPollinationsImageModels } from '../../public/scripts/image-model-catalogs.js';
+// SillyBunny: downloads a provider's image URL with HTTPS only, the strict agent, and size and time limits.
+import { downloadProviderImage } from '../provider-image-download.js';
+// SillyBunny: validate provider model paths and account segments before building outbound API URLs, and fetch a
+// Custom image link to another host with fetchUntrustedUrl() instead of upstream's agent, which Bun ignores.
+import { discardUntrustedResponseBody, encodeSafePathSegment, fetchUntrustedUrl, isProviderJobUrl, isSafePathSegment, normalizeSafeMultiSegmentPath } from '../provider-url-validation.js';
+import { readResponseBufferBounded } from '../external-media-import.js';
 
 /**
  * Gets the comfy workflows.
@@ -27,6 +36,9 @@ function getComfyWorkflows(directories) {
 }
 
 export const router = express.Router();
+
+// SillyBunny: image catalogs stay separate from Conversations provider routing.
+router.use(imageModelsRouter);
 
 router.post('/ping', async (request, response) => {
     try {
@@ -226,6 +238,10 @@ router.post('/get-model', async (request, response) => {
                 'Authorization': getBasicAuthHeader(request.body.auth),
             },
         });
+        // SillyBunny: an error body is not an options object, so answer 500 instead of an empty 200.
+        if (!result.ok) {
+            throw new Error('SD WebUI API returned an error.');
+        }
         /** @type {any} */
         const data = await result.json();
         return response.send(data.sd_model_checkpoint);
@@ -631,7 +647,8 @@ comfy.post('/generate', async (request, response) => {
         return response.send({ format: format, data: Buffer.from(imgBuffer).toString('base64') });
     } catch (error) {
         console.error('ComfyUI error:', error);
-        response.status(500).send(error.message);
+        // SillyBunny: send error text as text/plain so remote exception text is never rendered as HTML.
+        response.status(500).type('text/plain').send(error.message);
         return response;
     }
 });
@@ -735,7 +752,8 @@ comfyRunPod.post('/generate', async (request, response) => {
         return response.send({ format: format, data: item.data });
     } catch (error) {
         console.error('ComfyUI error:', error);
-        response.status(500).send(error.message);
+        // SillyBunny: send error text as text/plain so remote exception text is never rendered as HTML.
+        response.status(500).type('text/plain').send(error.message);
         return response;
     }
 });
@@ -824,8 +842,14 @@ together.post('/generate', async (request, response) => {
         let b64_json = choice.b64_json;
 
         if (!b64_json) {
-            const buffer = await (await fetch(choice.url)).arrayBuffer();
-            b64_json = Buffer.from(buffer).toString('base64');
+            // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch().
+            try {
+                b64_json = (await downloadProviderImage(choice.url)).toString('base64');
+            } catch (error) {
+                console.warn('TogetherAI image download failed.', error.message);
+                // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML.
+                return response.status(500).type('text/plain').send(`TogetherAI ${error.message}.`);
+            }
         }
 
         return response.send({ format: 'jpg', data: b64_json });
@@ -951,6 +975,11 @@ drawthings.post('/get-model', async (request, response) => {
             method: 'GET',
         });
 
+        // SillyBunny: an error body is not an options object, so answer 500 instead of an empty 200.
+        if (!result.ok) {
+            throw new Error('SD DrawThings API returned an error.');
+        }
+
         /** @type {any} */
         const data = await result.json();
 
@@ -969,6 +998,11 @@ drawthings.post('/get-upscaler', async (request, response) => {
         const result = await fetch(url, {
             method: 'GET',
         });
+
+        // SillyBunny: an error body is not an options object, so answer 500 instead of an empty 200.
+        if (!result.ok) {
+            throw new Error('SD DrawThings API returned an error.');
+        }
 
         /** @type {any} */
         const data = await result.json();
@@ -1033,7 +1067,8 @@ pollinations.post('/models', async (_request, response) => {
             throw new Error('Pollinations request failed.');
         }
 
-        const models = data.map(x => ({ value: x.name, text: x.name }));
+        const models = getPollinationsImageModels(data);
+        if (!models.length) throw new Error('Pollinations returned no compatible image models.');
         return response.send(models);
     } catch (error) {
         console.error(error);
@@ -1120,7 +1155,10 @@ stability.post('/generate', async (request, response) => {
                 apiUrl = 'https://api.stability.ai/v2beta/stable-image/generate/sd3';
                 break;
             default:
-                throw new Error('Invalid Stability AI model selected');
+                if (typeof model !== 'string' || !model.trim()) throw new Error('Invalid Stability AI model selected');
+                apiUrl = 'https://api.stability.ai/v2beta/stable-image/generate/sd3';
+                formData.set('model', model.trim());
+                break;
         }
 
         const result = await fetch(apiUrl, {
@@ -1157,9 +1195,16 @@ huggingface.post('/generate', async (request, response) => {
             return response.sendStatus(400);
         }
 
+        // SillyBunny: validate the Hugging Face model path so traversal or query characters cannot alter the API path.
+        const modelPath = normalizeSafeMultiSegmentPath(request.body.model, { minSegments: 1, maxSegments: 2 });
+        if (!modelPath) {
+            console.warn('Hugging Face model is missing or invalid.');
+            return response.sendStatus(400);
+        }
+
         console.debug('Hugging Face request:', request.body);
 
-        const result = await fetch(`https://api-inference.huggingface.co/models/${request.body.model}`, {
+        const result = await fetch(`https://api-inference.huggingface.co/models/${modelPath}`, {
             method: 'POST',
             body: JSON.stringify({
                 inputs: request.body.prompt,
@@ -1286,29 +1331,41 @@ electronhub.post('/generate', async (request, response) => {
 });
 
 electronhub.post('/sizes', async (request, response) => {
-    const result = await fetch(`https://api.electronhub.ai/v1/models/${request.body.model}`, {
-        method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-    });
+    try {
+        // SillyBunny: validate the Electron Hub model path so traversal or query delimiters cannot alter the API route.
+        const modelPath = normalizeSafeMultiSegmentPath(request.body.model, { minSegments: 1, maxSegments: 2 });
+        if (!modelPath) {
+            console.warn('Electron Hub model is missing or invalid.');
+            return response.sendStatus(400);
+        }
 
-    if (!result.ok) {
-        console.warn('Electron Hub returned an error.');
+        const result = await fetch(`https://api.electronhub.ai/v1/models/${modelPath}`, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+        });
+
+        if (!result.ok) {
+            console.warn('Electron Hub returned an error.');
+            return response.sendStatus(500);
+        }
+
+        /** @type {any} */
+        const data = await result.json();
+
+        const sizes = data.sizes;
+
+        if (!sizes) {
+            console.warn('Electron Hub returned invalid data.');
+            return response.sendStatus(500);
+        }
+
+        return response.send({ sizes });
+    } catch (error) {
+        console.error(error);
         return response.sendStatus(500);
     }
-
-    /** @type {any} */
-    const data = await result.json();
-
-    const sizes = data.sizes;
-
-    if (!sizes) {
-        console.warn('Electron Hub returned invalid data.');
-        return response.sendStatus(500);
-    }
-
-    return response.send({ sizes });
 });
 
 const chutes = express.Router();
@@ -1403,7 +1460,7 @@ nanogpt.post('/models', async (request, response) => {
             return response.sendStatus(400);
         }
 
-        const modelsResponse = await fetch('https://nano-gpt.com/api/models', {
+        const modelsResponse = await fetch(`${NANOGPT_HOST}/api/models`, {
             method: 'GET',
             headers: {
                 'x-api-key': key,
@@ -1444,7 +1501,7 @@ nanogpt.post('/generate', async (request, response) => {
 
         console.debug('NanoGPT request:', request.body);
 
-        const result = await fetch('https://nano-gpt.com/api/generate-image', {
+        const result = await fetch(`${NANOGPT_HOST}/api/generate-image`, {
             method: 'POST',
             body: JSON.stringify(request.body),
             headers: {
@@ -1454,14 +1511,27 @@ nanogpt.post('/generate', async (request, response) => {
         });
 
         if (!result.ok) {
-            console.warn('NanoGPT returned an error.');
-            return response.sendStatus(500);
+            const text = await result.text();
+            console.warn('NanoGPT returned an error.', text);
+            return response.status(500).send(text);
         }
 
         /** @type {any} */
         const data = await result.json();
+        const choice = data?.data?.[0];
+        let image = choice?.b64_json;
 
-        const image = data?.data?.[0]?.b64_json;
+        // Large images are returned as a download URL instead of inline base64.
+        if (!image && choice?.url) {
+            // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch(). The request carries no API key.
+            try {
+                image = (await downloadProviderImage(choice.url)).toString('base64');
+            } catch (error) {
+                console.warn('NanoGPT image download failed.', error.message);
+                return response.status(500).send(`NanoGPT ${error.message}.`);
+            }
+        }
+
         if (!image) {
             console.warn('NanoGPT returned invalid data.');
             return response.sendStatus(500);
@@ -1533,9 +1603,15 @@ bfl.post('/generate', async (request, response) => {
             delete requestBody.guidance;
         }
 
+        // SillyBunny: validate the BFL model as a single path segment so crafted values cannot traverse /v1/.
+        if (!isSafePathSegment(request.body.model)) {
+            console.warn('BFL model is missing or invalid.');
+            return response.sendStatus(400);
+        }
+
         console.debug('BFL request:', requestBody);
 
-        const result = await fetch(`https://api.bfl.ai/v1/${request.body.model}`, {
+        const result = await fetch(`https://api.bfl.ai/v1/${encodeURIComponent(request.body.model)}`, {
             method: 'POST',
             body: JSON.stringify(requestBody),
             headers: {
@@ -1553,6 +1629,12 @@ bfl.post('/generate', async (request, response) => {
         const taskData = await result.json();
         const { id } = taskData;
         const pollingUrl = taskData.polling_url ?? `https://api.bfl.ai/v1/get_result?id=${id}`;
+
+        // SillyBunny: the polling URL is remote data and each poll carries the API key, so only a bfl.ai host gets a request.
+        if (!isProviderJobUrl(pollingUrl, 'bfl.ai')) {
+            console.warn('BFL returned a polling URL on another host.');
+            return response.sendStatus(500);
+        }
 
         const MAX_ATTEMPTS = 100;
         for (let i = 0; i < MAX_ATTEMPTS; i++) {
@@ -1580,14 +1662,22 @@ bfl.post('/generate', async (request, response) => {
 
             if (statusData?.status === 'Ready') {
                 const { sample } = statusData.result;
-                const fetchResult = await fetch(sample);
-                const fetchData = await fetchResult.arrayBuffer();
-                const image = Buffer.from(fetchData).toString('base64');
-                return response.send({ image: image });
+                // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch().
+                try {
+                    const image = (await downloadProviderImage(sample)).toString('base64');
+                    return response.send({ image: image });
+                } catch (error) {
+                    console.warn('BFL image download failed.', error.message);
+                    // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML.
+                    return response.status(500).type('text/plain').send(`BFL ${error.message}.`);
+                }
             }
 
             throw new Error('BFL failed to generate image.', { cause: statusData });
         }
+
+        // SillyBunny: answer when the job is still pending after the last poll, as Horde does, so the client request does not hang.
+        return response.sendStatus(504);
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
@@ -1630,8 +1720,9 @@ falai.post('/models', async (_request, response) => {
                 ),
             );
 
+            // SillyBunny: `page` is 1-based, so the loop runs through `pages` itself.
             page = modelsResponse.page + 1;
-        } while (modelsResponse != null && page < modelsResponse.pages);
+        } while (modelsResponse != null && page <= modelsResponse.pages);
 
         const modelOptions = models
             .sort((a, b) => a.title.localeCompare(b.title))
@@ -1663,9 +1754,16 @@ falai.post('/generate', async (request, response) => {
             safety_tolerance: 6, // Make Flux the least strict
         };
 
+        // SillyBunny: validate the FAL.AI model path so traversal or query characters cannot alter the queue route.
+        const modelPath = normalizeSafeMultiSegmentPath(request.body.model, { minSegments: 1, maxSegments: 4 });
+        if (!modelPath) {
+            console.warn('FAL.AI model is missing or invalid.');
+            return response.sendStatus(400);
+        }
+
         console.debug('FAL.AI request:', requestBody);
 
-        const result = await fetch(`https://queue.fal.run/fal-ai/${request.body.model}`, {
+        const result = await fetch(`https://queue.fal.run/fal-ai/${modelPath}`, {
             method: 'POST',
             body: JSON.stringify(requestBody),
             headers: {
@@ -1682,6 +1780,12 @@ falai.post('/generate', async (request, response) => {
         /** @type {any} */
         const taskData = await result.json();
         const { status_url } = taskData;
+
+        // SillyBunny: the status and response URLs are remote data and each request to them carries the API key, so only the queue host gets a request.
+        if (!isProviderJobUrl(status_url, 'queue.fal.run')) {
+            console.warn('FAL.AI returned a status URL on another host.');
+            return response.sendStatus(500);
+        }
 
         const MAX_ATTEMPTS = 100;
         for (let i = 0; i < MAX_ATTEMPTS; i++) {
@@ -1707,6 +1811,12 @@ falai.post('/generate', async (request, response) => {
             }
 
             if (statusData?.status === 'COMPLETED') {
+                // SillyBunny: the response URL is remote data and its request carries the API key, so only the queue host gets a request.
+                if (!isProviderJobUrl(statusData?.response_url, 'queue.fal.run')) {
+                    console.warn('FAL.AI returned a response URL on another host.');
+                    return response.sendStatus(500);
+                }
+
                 const resultFetch = await fetch(statusData?.response_url, {
                     method: 'GET',
                     headers: {
@@ -1720,22 +1830,28 @@ falai.post('/generate', async (request, response) => {
                     throw new Error('FAL.AI failed to generate image.', { cause: `${resultData.detail[0].loc[1]}: ${resultData.detail[0].msg}` });
                 }
 
-                const imageFetch = await fetch(resultData?.images[0].url, {
-                    headers: {
-                        'Authorization': `Key ${key}`,
-                    },
-                });
-
-                const fetchData = await imageFetch.arrayBuffer();
-                const image = Buffer.from(fetchData).toString('base64');
-                return response.send({ image: image });
+                // SillyBunny: the URL is remote data on fal's public CDN, so downloadProviderImage() replaces upstream's bare fetch() and the key is not sent to it.
+                try {
+                    const image = (await downloadProviderImage(resultData?.images[0].url)).toString('base64');
+                    return response.send({ image: image });
+                } catch (error) {
+                    console.warn('FAL.AI image download failed.', error.message);
+                    return response.status(500).type('text/plain').send(`FAL.AI ${error.message}.`);
+                }
             }
 
             throw new Error('FAL.AI failed to generate image.', { cause: statusData });
         }
+
+        // SillyBunny: answer when the job is still queued after the last poll, as Horde does, so the client request does not hang.
+        return response.sendStatus(504);
     } catch (error) {
         console.error(error);
-        return response.status(500).send(error.cause || error.message);
+        // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML. An Error cause is a network failure with an address in it, so only the message of the error goes to the client.
+        const payload = error.cause instanceof Error ? error.message : (error.cause || error.message);
+        return typeof payload === 'string'
+            ? response.status(500).type('text/plain').send(payload)
+            : response.status(500).send(payload);
     }
 });
 
@@ -1866,10 +1982,14 @@ aimlapi.post('/generate-image', async (req, res) => {
         if (imgObj.b64_json || imgObj.base64) {
             base64 = imgObj.b64_json || imgObj.base64;
         } else if (imgObj.url) {
-            const blobRes = await fetch(imgObj.url);
-            if (!blobRes.ok) throw new Error('Failed to fetch image URL');
-            const buffer = await blobRes.arrayBuffer();
-            base64 = Buffer.from(buffer).toString('base64');
+            // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch().
+            try {
+                base64 = (await downloadProviderImage(imgObj.url)).toString('base64');
+            } catch (error) {
+                console.warn('AI/ML API image download failed.', error.message);
+                // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML.
+                return res.status(500).type('text/plain').send(`AI/ML API ${error.message}.`);
+            }
         } else {
             throw new Error('Unsupported image format');
         }
@@ -1881,7 +2001,182 @@ aimlapi.post('/generate-image', async (req, res) => {
     }
 });
 
+const customOpenai = express.Router();
+
+/**
+ * Checks that a value is a web address (http or https).
+ * @param {unknown} value Value to check
+ * @returns {boolean} True if the value is an http(s) URL
+ */
+function isWebUrl(value) {
+    if (typeof value !== 'string' || !isValidUrl(value)) {
+        return false;
+    }
+    return ['http:', 'https:'].includes(new URL(value).protocol);
+}
+
+/**
+ * Detects the format of an image from its first bytes.
+ * @param {Buffer} buffer Image data
+ * @returns {string} File extension of the image, 'png' if not recognized
+ */
+function detectImageFormat(buffer) {
+    if (buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) {
+        return 'jpg';
+    }
+    if (buffer.subarray(0, 4).toString('latin1') === 'RIFF' && buffer.subarray(8, 12).toString('latin1') === 'WEBP') {
+        return 'webp';
+    }
+    if (buffer.subarray(0, 3).toString('latin1') === 'GIF') {
+        return 'gif';
+    }
+    return 'png';
+}
+
+/**
+ * Downloads an image that the endpoint answered with as a link.
+ * Links to another host than the configured endpoint may not lead to private addresses.
+ * @param {string} imageUrl Address of the image
+ * @param {string} endpointUrl Configured endpoint URL
+ * @returns {Promise<Buffer>} Image data
+ */
+async function downloadCustomImage(imageUrl, endpointUrl) {
+    if (!isWebUrl(imageUrl)) {
+        throw new Error('The endpoint returned an image link that is not a web address.');
+    }
+
+    const isSameHost = new URL(imageUrl).host === new URL(endpointUrl).host;
+    if (!isSameHost) {
+        return await downloadCustomImageFromOtherHost(imageUrl);
+    }
+    const imageResponse = await fetch(imageUrl);
+
+    if (!imageResponse.ok) {
+        throw new Error('Failed to fetch generated image.');
+    }
+
+    return Buffer.from(await imageResponse.arrayBuffer());
+}
+
+// SillyBunny: the limits of the other provider images. Unlike downloadProviderImage(), plain HTTP stays allowed, as upstream allows it.
+const CUSTOM_IMAGE_MAX_BYTES = 25 * 1024 * 1024;
+const CUSTOM_IMAGE_TIMEOUT_MS = 30_000;
+
+/**
+ * Downloads a Custom image link to another host than the endpoint. fetchUntrustedUrl() refuses private addresses on
+ * Node.js and Bun and checks every redirect hop; the read stops at the size limit and when the time is up.
+ * @param {string} imageUrl Address of the image
+ * @returns {Promise<Buffer>} Image data
+ */
+async function downloadCustomImageFromOtherHost(imageUrl) {
+    const deadline = Date.now() + CUSTOM_IMAGE_TIMEOUT_MS;
+    const imageResponse = await fetchUntrustedUrl(imageUrl, { timeoutMs: CUSTOM_IMAGE_TIMEOUT_MS });
+    if (!imageResponse.ok) {
+        discardUntrustedResponseBody(imageResponse);
+        throw new Error('Failed to fetch generated image.');
+    }
+
+    const timer = setTimeout(() => discardUntrustedResponseBody(imageResponse), Math.max(0, deadline - Date.now()));
+    try {
+        return await readResponseBufferBounded(imageResponse, CUSTOM_IMAGE_MAX_BYTES);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+customOpenai.post('/models', async (request, response) => {
+    try {
+        const { url } = request.body;
+
+        if (!isWebUrl(url)) {
+            console.warn('Custom OpenAI-compatible endpoint: invalid URL.');
+            return response.sendStatus(400);
+        }
+
+        const key = readSecret(request.user.directories, SECRET_KEYS.CUSTOM_OPENAI_SD);
+
+        const modelsResponse = await fetch(urlJoin(url, '/models'), {
+            method: 'GET',
+            headers: key ? { Authorization: `Bearer ${key}` } : {},
+        });
+
+        if (!modelsResponse.ok) {
+            console.warn('Custom OpenAI-compatible endpoint returned an error while listing models.');
+            return response.sendStatus(500);
+        }
+
+        /** @type {any} */
+        const data = await modelsResponse.json();
+        const models = (data.data || [])
+            .filter(model => !model.type || model.type === 'image')
+            .map(model => ({ value: model.id, text: model.name || model.id }));
+
+        return response.send({ data: models });
+    } catch (error) {
+        console.error(error);
+        return response.sendStatus(500);
+    }
+});
+
+customOpenai.post('/generate', async (request, response) => {
+    try {
+        const { url, custom_params, ...body } = request.body;
+
+        if (!isWebUrl(url)) {
+            console.warn('Custom OpenAI-compatible endpoint: invalid URL.');
+            return response.sendStatus(400);
+        }
+
+        const key = readSecret(request.user.directories, SECRET_KEYS.CUSTOM_OPENAI_SD);
+        mergeObjectWithYaml(body, custom_params);
+
+        console.debug('Custom OpenAI-compatible image request:', body);
+
+        const generateResponse = await fetch(urlJoin(url, '/images/generations'), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(key ? { Authorization: `Bearer ${key}` } : {}),
+            },
+            body: JSON.stringify(body),
+        });
+
+        if (!generateResponse.ok) {
+            const text = await generateResponse.text();
+            console.warn('Custom OpenAI-compatible endpoint returned an error.', text);
+            return response.status(500).send(text);
+        }
+
+        /** @type {any} */
+        const data = await generateResponse.json();
+        const image = data?.data?.[0];
+
+        if (!image) {
+            console.warn('Custom OpenAI-compatible endpoint did not return an image.');
+            return response.sendStatus(500);
+        }
+
+        if (!image.b64_json && !image.url) {
+            console.warn('Custom OpenAI-compatible endpoint returned an unsupported image format.');
+            return response.sendStatus(500);
+        }
+
+        const buffer = image.b64_json
+            ? Buffer.from(image.b64_json, 'base64')
+            : await downloadCustomImage(image.url, url);
+
+        return response.send({ format: detectImageFormat(buffer), data: buffer.toString('base64') });
+    } catch (error) {
+        console.error(error);
+        return response.sendStatus(500);
+    }
+});
+
 const zai = express.Router();
+
+// SillyBunny: the video travels to the client as one base64 string, so the bound keeps that string below the V8 string limit.
+const ZAI_VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+const ZAI_VIDEO_TIMEOUT_MS = 120_000;
 
 zai.post('/generate', async (request, response) => {
     try {
@@ -1932,21 +2227,24 @@ zai.post('/generate', async (request, response) => {
         }
 
         for (let attempt = 0; attempt < 5; attempt++) {
-            const imageResponse = await fetch(url);
-            if (!imageResponse.ok) {
+            let buffer;
+            try {
+                // SillyBunny: a redirect from the allowed host is remote data, so downloadProviderImage() replaces upstream's bare fetch().
+                buffer = await downloadProviderImage(url.toString());
+            } catch (error) {
                 // Sometimes the URL is valid but the image isn't immediately available
-                if (imageResponse.status === 404) {
+                if (error.status === 404) {
                     console.info('Z.AI image not found yet, retrying...', { attempt: attempt + 1 });
                     await delay(1000);
                     continue;
                 }
 
-                console.warn('Z.AI image fetch returned an error. Status:', imageResponse.status, imageResponse.statusText);
-                return response.sendStatus(500);
+                console.warn('Z.AI image download failed.', error.message);
+                // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML.
+                return response.status(500).type('text/plain').send(`Z.AI ${error.message}.`);
             }
 
-            const buffer = await imageResponse.arrayBuffer();
-            const image = Buffer.from(buffer).toString('base64');
+            const image = buffer.toString('base64');
             const format = path.extname(url.pathname).substring(1).toLowerCase() || 'png';
 
             return response.send({ image, format });
@@ -2041,15 +2339,14 @@ zai.post('/generate-video', async (request, response) => {
                     return response.sendStatus(500);
                 }
 
-                const contentResponse = await fetch(url);
-                if (!contentResponse.ok) {
-                    const text = await contentResponse.text();
-                    console.warn('Z.AI video content fetch failed', contentResponse.statusText, text);
-                    return response.status(500).send(text);
+                // SillyBunny: the URL is remote data, so downloadProviderImage() replaces upstream's bare fetch(), with limits that fit a video.
+                try {
+                    const content = await downloadProviderImage(url, { maxBytes: ZAI_VIDEO_MAX_BYTES, timeoutMs: ZAI_VIDEO_TIMEOUT_MS });
+                    return response.send({ format: 'mp4', video: content.toString('base64') });
+                } catch (error) {
+                    console.warn('Z.AI video download failed.', error.message);
+                    return response.sendStatus(500);
                 }
-
-                const contentBuffer = await contentResponse.arrayBuffer();
-                return response.send({ format: 'mp4', video: Buffer.from(contentBuffer).toString('base64') });
             }
         }
         console.warn('Z.AI video was not available after multiple attempts.');
@@ -2071,13 +2368,15 @@ workersai.post('/models', async (request, response) => {
             return response.sendStatus(400);
         }
 
-        const accountId = String(request.body.account_id || '').trim();
-        if (!accountId) {
-            console.warn('Cloudflare Workers AI Account ID not found.');
+        const rawAccountId = typeof request.body.account_id === 'string' ? request.body.account_id.trim() : '';
+        // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+        const encodedAccountId = encodeSafePathSegment(rawAccountId);
+        if (!encodedAccountId) {
+            console.warn('Cloudflare Workers AI Account ID missing or invalid.');
             return response.sendStatus(400);
         }
 
-        const apiUrl = new URL(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search`);
+        const apiUrl = new URL(`https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/models/search`);
         apiUrl.searchParams.set('task', 'Text-to-Image');
         apiUrl.searchParams.set('per_page', '1000');
         const result = await fetch(apiUrl, {
@@ -2117,19 +2416,26 @@ workersai.post('/generate', async (request, response) => {
             return response.sendStatus(400);
         }
 
-        const accountId = String(request.body.account_id || '').trim();
-        if (!accountId) {
-            console.warn('Cloudflare Workers AI Account ID not found.');
+        const rawAccountId = typeof request.body.account_id === 'string' ? request.body.account_id.trim() : '';
+        // SillyBunny: validate the Workers AI account ID and model path so traversal or query delimiters cannot leave /ai/run/.
+        const encodedAccountId = encodeSafePathSegment(rawAccountId);
+        if (!encodedAccountId) {
+            console.warn('Cloudflare Workers AI Account ID missing or invalid.');
             return response.sendStatus(400);
         }
 
-        const model = String(request.body.model || '').trim();
-        if (!model) {
-            console.warn('Cloudflare Workers AI model not specified.');
+        const rawModel = typeof request.body.model === 'string' ? request.body.model.trim() : '';
+        const modelPath = normalizeSafeMultiSegmentPath(rawModel, {
+            minSegments: 1,
+            maxSegments: 4,
+            allowAtPrefix: true,
+        });
+        if (!modelPath) {
+            console.warn('Cloudflare Workers AI model missing or invalid.');
             return response.sendStatus(400);
         }
 
-        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`;
+        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/run/${modelPath}`;
 
         const body = {
             prompt: request.body.prompt,
@@ -2148,7 +2454,7 @@ workersai.post('/generate', async (request, response) => {
             }
         }
 
-        console.debug('Cloudflare Workers AI request:', model, body);
+        console.debug('Cloudflare Workers AI request:', modelPath, body);
 
         /** @type {import('node-fetch').RequestInit} */
         const apiRequest = {
@@ -2158,7 +2464,7 @@ workersai.post('/generate', async (request, response) => {
             },
         };
 
-        if (/flux-2/.test(model)) {
+        if (/flux-2/.test(modelPath)) {
             const formData = new FormData();
             for (const [key, value] of Object.entries(body)) {
                 formData.append(key, String(value));
@@ -2199,6 +2505,75 @@ workersai.post('/generate', async (request, response) => {
     }
 });
 
+const minimax = express.Router();
+
+minimax.post('/generate', async (request, response) => {
+    try {
+        const key = readSecret(request.user.directories, SECRET_KEYS.MINIMAX);
+
+        if (!key) {
+            console.warn('MiniMax key not found.');
+            return response.sendStatus(400);
+        }
+
+        /** @type {Record<string, any>} */
+        const body = {
+            model: request.body.model,
+            prompt: request.body.prompt,
+            aspect_ratio: request.body.aspect_ratio,
+            response_format: 'base64',
+            n: 1,
+            prompt_optimizer: !!request.body.prompt_optimizer,
+        };
+
+        if (Number.isInteger(request.body.seed) && request.body.seed >= 0) {
+            body.seed = request.body.seed;
+        }
+
+        if (request.body.model === 'image-01-live' && request.body.style_type) {
+            body.style = {
+                style_type: request.body.style_type,
+                style_weight: 0.8,
+            };
+        }
+
+        console.debug('MiniMax request:', body);
+
+        const apiHost = request.body.minimax_endpoint === MINIMAX_ENDPOINT.CN
+            ? 'https://api.minimaxi.com' : 'https://api.minimax.io';
+
+        const result = await fetch(`${apiHost}/v1/image_generation`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${key}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body),
+        });
+
+        /** @type {any} */
+        const data = await result.json().catch(() => ({}));
+
+        if (!result.ok || (data?.base_resp && data.base_resp.status_code !== 0)) {
+            const message = data?.base_resp?.status_msg
+                || data?.message
+                || await result.text().catch(() => `HTTP ${result.status}`);
+            console.error('MiniMax error:', message);
+            return response.status(500).json({ error: message });
+        }
+
+        const image = data?.data?.image_base64?.[0];
+        if (!image) {
+            return response.status(500).json({ error: 'MiniMax did not return image data.' });
+        }
+
+        return response.send({ image, format: 'jpeg' });
+    } catch (error) {
+        console.error('MiniMax error:', error);
+        return response.sendStatus(500);
+    }
+});
+
 router.use('/comfy', comfy);
 router.use('/comfyrunpod', comfyRunPod);
 router.use('/together', together);
@@ -2214,5 +2589,7 @@ router.use('/bfl', bfl);
 router.use('/falai', falai);
 router.use('/xai', xai);
 router.use('/aimlapi', aimlapi);
+router.use('/custom-openai', customOpenai);
 router.use('/zai', zai);
 router.use('/workersai', workersai);
+router.use('/minimax', minimax);

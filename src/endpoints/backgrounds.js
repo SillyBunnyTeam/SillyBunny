@@ -6,12 +6,16 @@ import mime from 'mime-types';
 import sanitize from 'sanitize-filename';
 
 import { invalidateThumbnail } from './thumbnails.js';
-import { thumbnailDimensions, readMetadataIndex, renameMetadata, removeMetadata, getOrGenerateMetadataBatch } from './image-metadata.js';
+import { thumbnailDimensions, readMetadataIndexCached, renameMetadata, removeMetadata, getOrGenerateMetadataBatch, getAnimationFlagsBatch, queueMetadataGeneration, ensureAddedTimestamps } from './image-metadata.js';
 import { getImages } from '../util.js';
 import { MEDIA_REQUEST_TYPE } from '../constants.js';
 import { getFileNameValidationFunction } from '../middleware/validateFileName.js';
 
 export const router = express.Router();
+
+// SillyBunny: user data roots whose last added-time write failed, so a failing index logs one warning and does not repeat decode work that cannot be saved.
+/** @type {Set<string>} */
+const failedIndexWriteRoots = new Set();
 
 router.post('/all', async function (request, response) {
     try {
@@ -21,17 +25,34 @@ router.post('/all', async function (request, response) {
         // Only generate metadata for actual image files; video files are handled client-side.
         const imageFiles = files.filter(file => String(mime.lookup(file) || '').startsWith('image/'));
         const relativePaths = imageFiles.map(file => path.join('backgrounds', file));
-        const { results: metadataMap } = await getOrGenerateMetadataBatch(request.user.directories.root, relativePaths, 'bg');
+        // SillyBunny: the list only needs isAnimated, which a header sniff answers without decoding.
+        // Missing or stale metadata (hash, dominant color) is generated after the response is sent.
+        // The added time comes from one stat and is written first so the client can sort immediately.
+        // An index write error stays non-fatal so the backgrounds list still loads. The generation queue would decode the
+        // images and fail to save the result, so it waits until a write works again. That write is also the retry.
+        const { animated: animatedMap, stalePaths } = await getAnimationFlagsBatch(request.user.directories.root, relativePaths, 'bg');
+        if (stalePaths.length > 0) {
+            const root = request.user.directories.root;
+            try {
+                await ensureAddedTimestamps(root, stalePaths);
+                failedIndexWriteRoots.delete(root);
+                queueMetadataGeneration(root, stalePaths, 'bg');
+            } catch (error) {
+                if (!failedIndexWriteRoots.has(root)) {
+                    failedIndexWriteRoots.add(root);
+                    console.warn('[Backgrounds] Failed to persist background added timestamps:', error?.message ?? error);
+                }
+            }
+        }
 
         // Build response with metadata for each background file.
         const filesWithMetadata = files.map(file => {
             const relativePath = path.join('backgrounds', file);
-            const metadata = metadataMap[relativePath];
             const mimeType = String(mime.lookup(file) || '');
             const mediaType = mimeType.startsWith('video/') ? 'video' : 'image';
             return {
                 filename: file,
-                isAnimated: metadata?.isAnimated ?? mediaType === 'video',
+                isAnimated: animatedMap[relativePath] ?? mediaType === 'video',
                 mediaType,
             };
         });
@@ -50,7 +71,8 @@ router.post('/all', async function (request, response) {
  */
 router.post('/folders', async function (request, response) {
     try {
-        const index = await readMetadataIndex(request.user.directories.root);
+        // SillyBunny: read-only use, so the shared cached index is enough.
+        const index = await readMetadataIndexCached(request.user.directories.root);
         const folders = index.folders || [];
 
         // Build a slim map of image → folderIds for the frontend

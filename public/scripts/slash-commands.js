@@ -1,4 +1,4 @@
-import { Fuse, DOMPurify } from '../lib.js';
+import { Fuse, DOMPurify, sha256 } from '../lib.js';
 import { canUseNegativeLookbehind, copyText, findPersona, flashHighlight, resolveAvatarData } from './utils.js';
 
 import {
@@ -38,6 +38,8 @@ import {
     name2,
     neutralCharacterName,
     newAssistantChat,
+    // SillyBunny: /go and /char leave a temporary chat through the same seam as every other way into a chat.
+    flushPendingChatSavesForNavigation,
     online_status,
     reloadCurrentChat,
     refreshSwipeButtons,
@@ -45,6 +47,7 @@ import {
     renameCharacter,
     renameChat,
     saveChatConditional,
+    setChatSavesPaused,
     saveSettings,
     saveSettingsDebounced,
     selectCharacterById,
@@ -73,16 +76,21 @@ import { getMessageTimeStamp, isMobile } from './RossAscends-mods.js';
 import { hideChatMessageRange } from './chats.js';
 import { getContext, saveMetadataDebounced } from './extensions.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
-import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers } from './group-chats.js';
-import { chat_completion_sources, MINIMAX_ENDPOINT, oai_settings, POLLINATIONS_ENDPOINT, promptManager, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from './openai.js';
+// SillyBunny: member commands mutate the selected group directly; view uses pagination-independent action transport
+import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers, runGroupMemberActionByChid, runGroupMemberCommand } from './group-chats.js';
+import { chat_completion_sources, isCustomConnectionTransition, MINIMAX_ENDPOINT, oai_settings, POLLINATIONS_ENDPOINT, promptManager, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT, getAdditionalParameters, setAdditionalParameters } from './openai.js';
+import { LINKAPI_ENDPOINT } from './linkapi-utils.js'; // SillyBunny: validate LinkAPI region values in /api-url.
+import { getInputOptionsFromSelect } from './sillybunny-model-options.js'; // SillyBunny: /model suggestions for inputs that list their models in a select.
+import { isStatusCheckDue } from './sillybunny-connection-state.js'; // SillyBunny: a connection profile connects after its own commands.
 import { user_avatar } from './personas.js';
 import { addEphemeralStoppingString, chat_styles, context_presets, flushEphemeralStoppingStrings, playMessageSound, power_user } from './power-user.js';
 import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from './textgen-settings.js';
 import { decodeTextTokens, getAvailableTokenizers, getFriendlyTokenizerName, getTextTokens, getTokenCountAsync, selectTokenizer } from './tokenizers.js';
-import { debounce, delay, equalsIgnoreCaseAndAccents, findChar, getCharIndex, isFalseBoolean, isTrueBoolean, onlyUnique, regexFromString, showFontAwesomePicker, stringToRange, trimToEndSentence, trimToStartSentence, waitUntilCondition } from './utils.js';
+import { debounce, delay, equalsIgnoreCaseAndAccents, escapeHtml, findChar, getCharIndex, isFalseBoolean, isTrueBoolean, onlyUnique, regexFromString, showFontAwesomePicker, stringToRange, trimToEndSentence, trimToStartSentence, waitUntilCondition } from './utils.js';
 import { registerVariableCommands, resolveVariable } from './variables.js';
 import { registerActionLoaderSlashCommands } from './action-loader-slashcommands.js';
-import { background_settings } from './backgrounds.js';
+// SillyBunny: commands pick from every background, built or not
+import { background_settings, getBackgroundTargets } from './backgrounds.js';
 import { SlashCommandClosure } from './slash-commands/SlashCommandClosure.js';
 import { SlashCommandClosureResult } from './slash-commands/SlashCommandClosureResult.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from './slash-commands/SlashCommandArgument.js';
@@ -92,6 +100,9 @@ import { SlashCommandAbortController } from './slash-commands/SlashCommandAbortC
 import { SlashCommandNamedArgumentAssignment } from './slash-commands/SlashCommandNamedArgumentAssignment.js';
 import { SlashCommandEnumValue, enumTypes } from './slash-commands/SlashCommandEnumValue.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup, callGenericPopup } from './popup.js';
+import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
+// SillyBunny: slash-command button lists use the shared trailing-action rows.
+import { createButtonRow } from './sillybunny-editor/rows.js';
 import { commonEnumProviders, enumIcons, commonEnumMatchProviders } from './slash-commands/SlashCommandCommonEnumsProvider.js';
 import { SlashCommandBreakController } from './slash-commands/SlashCommandBreakController.js';
 import { SlashCommandExecutionError } from './slash-commands/SlashCommandExecutionError.js';
@@ -201,6 +212,17 @@ function setupConnectAPIMap() {
             button: '#api_button_textgenerationwebui',
             type: textgen_types.OPENROUTER,
         },
+        // SillyBunny: "koboldcpp" names the KoboldCpp Text Completion API, so its Chat Completion source needs its own names.
+        'koboldcpp-chat': {
+            selected: 'openai',
+            button: '#api_button_openai',
+            source: chat_completion_sources.KOBOLDCPP,
+        },
+        'kcpp-chat': {
+            selected: 'openai',
+            button: '#api_button_openai',
+            source: chat_completion_sources.KOBOLDCPP,
+        },
     };
 
     // Fill connections map from textgen_types and chat_completion_sources
@@ -296,6 +318,7 @@ export function initDefaultSlashCommands() {
                 connectionRequired = true;
             }
 
+            if (isCustomConnectionTransition()) return text?.toString()?.trim() ?? '';
             if (connectionRequired && apiConfig.button) {
                 $(apiConfig.button).trigger('click');
             }
@@ -304,7 +327,8 @@ export function initDefaultSlashCommands() {
             const toast = quiet ? jQuery() : toastr.info(t`API set to ${text}, trying to connect..`);
 
             try {
-                if (connectionRequired) {
+                // SillyBunny: a held check starts after this command returns, so there is no connection to wait for.
+                if (connectionRequired && !isStatusCheckDue()) {
                     await waitUntilCondition(() => online_status !== 'no_connection', 5000, 100);
                 }
                 console.log('Connection successful');
@@ -3187,6 +3211,10 @@ export function initDefaultSlashCommands() {
                     new SlashCommandEnumValue('siliconflow', 'SiliconFlow', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'siliconflow')), 'S'),
                     new SlashCommandEnumValue('minimax', 'MiniMax', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'minimax')), 'M'),
                     new SlashCommandEnumValue('pollinations', 'Pollinations', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'pollinations')), 'P'),
+                    // SillyBunny: LinkAPI region endpoint selection via /api-url.
+                    new SlashCommandEnumValue('linkapi', 'LinkAPI', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'openai')), 'L'),
+                    // SillyBunny: KoboldCpp's own Chat Completions API.
+                    new SlashCommandEnumValue('koboldcpp-chat', 'KoboldCpp Chat Completion', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'openai')), 'K'),
                     new SlashCommandEnumValue('kobold', 'KoboldAI Classic', enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'kobold')), 'K'),
                     ...Object.values(textgen_types).filter(api => Object.keys(SERVER_INPUTS).includes(api)).map(api => new SlashCommandEnumValue(api, null, enumTypes.getBasedOnIndex(UNIQUE_APIS.findIndex(x => x === 'textgenerationwebui')), 'T')),
                 ],
@@ -3601,6 +3629,67 @@ export function initDefaultSlashCommands() {
     }));
 
 
+    SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+        name: 'additional-parameters',
+        aliases: ['api-params'],
+        returns: t`the additional parameters of the selected Chat Completion source as JSON, or an empty string if it has none`,
+        helpString: `
+            <div>
+                ${t`Gets or sets the "Additional Parameters" of the selected Chat Completion source: request body fields to add or overwrite, body fields to remove, and request headers to add. Each one is YAML text. The values are sent as they are.`}
+            </div>
+            <div>
+                ${t`Without arguments, returns the current values as JSON. The unnamed argument takes such a JSON value and replaces all three, which is how Connection Profiles save and restore them.`}
+            </div>
+            <div>
+                <strong>${t`Examples:`}</strong>
+            </div>
+            <ul>
+                <li><pre><code class="language-stscript">/additional-parameters | /echo</code></pre></li>
+                <li><pre><code class="language-stscript">/additional-parameters include_body="reasoning_effort: xhigh"</code></pre></li>
+                <li><pre><code class="language-stscript">/additional-parameters exclude_body="- temperature"</code></pre></li>
+                <li><pre><code class="language-stscript">/additional-parameters force=true</code></pre> ${t`removes all of them`}</li>
+            </ul>
+        `,
+        namedArgumentList: [
+            SlashCommandNamedArgument.fromProps({ name: 'include_body', description: t`YAML mapping merged into the request body`, typeList: [ARGUMENT_TYPE.STRING] }),
+            SlashCommandNamedArgument.fromProps({ name: 'exclude_body', description: t`YAML list of body fields to remove; dotted paths reach nested fields`, typeList: [ARGUMENT_TYPE.STRING] }),
+            SlashCommandNamedArgument.fromProps({ name: 'include_headers', description: t`YAML mapping of request headers to add`, typeList: [ARGUMENT_TYPE.STRING] }),
+            SlashCommandNamedArgument.fromProps({ name: 'force', description: t`with no other argument, removes all additional parameters of the source`, typeList: [ARGUMENT_TYPE.BOOLEAN], defaultValue: 'false' }),
+        ],
+        unnamedArgumentList: [
+            SlashCommandArgument.fromProps({ description: t`JSON with include_body, exclude_body and include_headers`, typeList: [ARGUMENT_TYPE.STRING], acceptsMultiple: false, isRequired: false }),
+        ],
+        callback: (args, value) => {
+            if (main_api !== 'openai') {
+                return '';
+            }
+
+            const jsonValue = String(value ?? '').trim();
+            const named = { include_body: args.include_body, exclude_body: args.exclude_body, include_headers: args.include_headers };
+            const hasNamed = Object.values(named).some(item => item !== undefined);
+
+            if (jsonValue) {
+                let parsed;
+                try {
+                    parsed = JSON.parse(jsonValue);
+                } catch {
+                    throw new Error(t`The value must be JSON with include_body, exclude_body and include_headers.`);
+                }
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                    throw new Error(t`The value must be JSON with include_body, exclude_body and include_headers.`);
+                }
+                setAdditionalParameters({ include_body: parsed.include_body ?? '', exclude_body: parsed.exclude_body ?? '', include_headers: parsed.include_headers ?? '' });
+            } else if (hasNamed) {
+                setAdditionalParameters(Object.fromEntries(Object.entries(named).filter(([, item]) => item !== undefined).map(([field, item]) => [field, String(item)])));
+            } else if (isTrueBoolean(String(args.force))) {
+                setAdditionalParameters({ include_body: '', exclude_body: '', include_headers: '' });
+            }
+
+            const current = getAdditionalParameters();
+            return Object.values(current).some(Boolean) ? JSON.stringify(current) : '';
+        },
+    }));
+
     const promptPostProcessingEnumProvider = () => Array
         .from(document.getElementById('custom_prompt_post_processing').querySelectorAll('option'))
         .map(option => new SlashCommandEnumValue(option.value || 'none', option.textContent, enumTypes.enum));
@@ -3630,14 +3719,15 @@ export function initDefaultSlashCommands() {
                 enumProvider: promptPostProcessingEnumProvider,
             }),
         ],
-        callback: (_args, value) => {
+        callback: (args, value) => {
             const stringValue = String(value ?? '').trim().toLowerCase();
-            if (!stringValue) {
+            // An empty value only clears the setting when forced (e.g. by connection profiles); otherwise it is a getter.
+            if (!stringValue && !isTrueBoolean(args?.force?.toString())) {
                 return oai_settings.custom_prompt_post_processing || 'none';
             }
 
             const validValues = promptPostProcessingEnumProvider().map(option => option.value);
-            if (!validValues.includes(stringValue)) {
+            if (stringValue && !validValues.includes(stringValue)) {
                 throw new Error(t`Invalid value "${stringValue}". Valid values are: ${validValues.join(', ')}`);
             }
 
@@ -3830,6 +3920,13 @@ const NARRATOR_NAME_DEFAULT = 'System';
 export const COMMENT_NAME_DEFAULT = 'Note';
 const SCRIPT_PROMPT_KEY = 'script_inject_';
 
+// SillyBunny: no event says that the injects of the chat changed, and the Guided Generations flush button follows them.
+const SCRIPT_INJECTS_CHANGED_EVENT = 'sb:guided-generations-guides-changed';
+
+function notifyScriptInjectsChanged() {
+    document.dispatchEvent(new CustomEvent(SCRIPT_INJECTS_CHANGED_EVENT));
+}
+
 /**
  * Adds a new script injection to the chat.
  * @param {import('./slash-commands/SlashCommand.js').NamedArguments} args Named arguments
@@ -3876,12 +3973,17 @@ function injectCallback(args, value) {
     if (value) {
         const inject = { value, position, depth, scan, role, filter };
         chat_metadata.script_injects[id] = inject;
+        if (filter) {
+            // A filter set by running /inject here needs no further confirmation for this chat
+            approveInjectFilters(getCurrentChatId(), [filter]);
+        }
     } else {
         delete chat_metadata.script_injects[id];
     }
 
     setExtensionPrompt(prefixedId, String(value), position, depth, scan, role, filterFunction);
     saveMetadataDebounced();
+    notifyScriptInjectsChanged();
 
     if (ephemeral) {
         let deleted = false;
@@ -3893,6 +3995,7 @@ function injectCallback(args, value) {
             delete chat_metadata.script_injects[id];
             setExtensionPrompt(prefixedId, '', position, depth, scan, role, filterFunction);
             saveMetadataDebounced();
+            notifyScriptInjectsChanged();
             deleted = true;
         };
         eventSource.once(event_types.GENERATION_ENDED, unsetInject);
@@ -3945,7 +4048,114 @@ function flushInjectsCallback(_, value) {
     }
 
     saveMetadataDebounced();
+    notifyScriptInjectsChanged();
     return '';
+}
+
+const INJECT_FILTER_APPROVAL_KEY_PREFIX = 'InjectFilterApproval_';
+
+/**
+ * Filter confirmations that were declined in this session, as `chatId:hash` keys.
+ * Declined filters are not asked about again until the page is reloaded.
+ * @type {Set<string>}
+ */
+const declinedInjectFilters = new Set();
+
+/**
+ * Chats that currently have an open filter confirmation.
+ * @type {Set<string>}
+ */
+const pendingInjectFilterPrompts = new Set();
+
+/**
+ * Gets a stable hash of an inject filter text.
+ * @param {string} filter Filter closure text
+ * @returns {string} Hash of the filter text
+ */
+function getInjectFilterHash(filter) {
+    return sha256(String(filter));
+}
+
+/**
+ * Gets the hashes of the inject filters approved on this account for a chat.
+ * Approvals are kept in account storage, not in the chat file.
+ * @param {string} chatId Chat ID
+ * @returns {Set<string>} Approved filter hashes
+ */
+function getApprovedInjectFilters(chatId) {
+    if (!chatId) {
+        return new Set();
+    }
+
+    try {
+        const stored = JSON.parse(accountStorage.getItem(`${INJECT_FILTER_APPROVAL_KEY_PREFIX}${chatId}`) ?? '[]');
+        return new Set(Array.isArray(stored) ? stored.filter(x => typeof x === 'string') : []);
+    } catch {
+        return new Set();
+    }
+}
+
+/**
+ * Marks inject filters as approved for a chat.
+ * @param {string} chatId Chat ID
+ * @param {string[]} filters Filter closure texts
+ */
+function approveInjectFilters(chatId, filters) {
+    if (!chatId || !filters.length) {
+        return;
+    }
+
+    const approved = getApprovedInjectFilters(chatId);
+    const sizeBefore = approved.size;
+    filters.forEach(filter => approved.add(getInjectFilterHash(filter)));
+
+    if (approved.size !== sizeBefore) {
+        accountStorage.setItem(`${INJECT_FILTER_APPROVAL_KEY_PREFIX}${chatId}`, JSON.stringify([...approved]));
+    }
+}
+
+/**
+ * Asks once whether the stored inject filters of a chat may run.
+ * On approval, the chat's injections are applied again with their filters.
+ * @param {string} chatId Chat ID
+ * @param {string[]} filters Filter closure texts that are not approved yet
+ */
+async function confirmInjectFilters(chatId, filters) {
+    const unasked = filters.filter(filter => !declinedInjectFilters.has(`${chatId}:${getInjectFilterHash(filter)}`));
+    if (!unasked.length || pendingInjectFilterPrompts.has(chatId)) {
+        return;
+    }
+
+    pendingInjectFilterPrompts.add(chatId);
+    try {
+        const filterList = unasked.map(filter => `<pre><code>${escapeHtml(filter)}</code></pre>`).join('');
+        const content = `
+            <h3>${t`Run injection filters for this chat?`}</h3>
+            <div class="justifyLeft">
+                <p>${t`This chat has script injections with filters that run STscript before each generation. Only allow them if you trust where this chat came from.`}</p>
+                ${filterList}
+                <p>${t`Until they are allowed, these injections are not applied. Running /inject again replaces a filter.`}</p>
+            </div>`;
+        const result = await callGenericPopup(content, POPUP_TYPE.CONFIRM, '', {
+            okButton: t`Allow`,
+            cancelButton: t`Keep disabled`,
+            defaultResult: POPUP_RESULT.NEGATIVE,
+            allowVerticalScrolling: true,
+            wide: true,
+        });
+
+        if (result !== POPUP_RESULT.AFFIRMATIVE) {
+            unasked.forEach(filter => declinedInjectFilters.add(`${chatId}:${getInjectFilterHash(filter)}`));
+            return;
+        }
+
+        approveInjectFilters(chatId, unasked);
+        if (getCurrentChatId() === chatId) {
+            processChatSlashCommands();
+        }
+    } finally {
+        pendingInjectFilterPrompts.delete(chatId);
+    }
 }
 
 export function processChatSlashCommands() {
@@ -3954,6 +4164,11 @@ export function processChatSlashCommands() {
     if (!(context.chatMetadata.script_injects)) {
         return;
     }
+
+    const chatId = getCurrentChatId();
+    const approvedFilters = getApprovedInjectFilters(chatId);
+    /** @type {string[]} */
+    const unapprovedFilters = [];
 
     for (const id of Object.keys(context.extensionPrompts)) {
         if (!id.startsWith(SCRIPT_PROMPT_KEY)) {
@@ -3983,10 +4198,23 @@ export function processChatSlashCommands() {
         };
 
         const prefixedId = `${SCRIPT_PROMPT_KEY}${id}`;
+
+        if (inject.filter && !approvedFilters.has(getInjectFilterHash(inject.filter))) {
+            // Not applied until the filter is allowed on this account or set again with /inject
+            console.log('Holding script injection until its filter is allowed', id);
+            unapprovedFilters.push(String(inject.filter));
+            setExtensionPrompt(prefixedId, inject.value, inject.position, inject.depth, inject.scan, inject.role, async () => false);
+            continue;
+        }
+
         const filterClosure = reviveFilterClosure();
         const filter = filterClosure ? closureToFilter(filterClosure) : null;
         console.log('Adding script injection', id);
         setExtensionPrompt(prefixedId, inject.value, inject.position, inject.depth, inject.scan, inject.role, filter);
+    }
+
+    if (chatId && unapprovedFilters.length) {
+        confirmInjectFilters(chatId, unapprovedFilters.filter(onlyUnique));
     }
 }
 
@@ -4117,36 +4345,28 @@ async function buttonsCallback(args, text) {
             scrollableContainer.classList.add('scrollable-buttons-container');
 
             for (const [result, button] of resultToButtonMap) {
-                const buttonElement = document.createElement('div');
-                buttonElement.classList.add('menu_button', 'wide100p');
-
-                if (multiple) {
-                    buttonElement.classList.add('toggleable');
-                    buttonElement.dataset.toggleValue = String(result);
-                    buttonElement.addEventListener('click', async () => {
-                        buttonElement.classList.toggle('toggled');
-                        if (buttonElement.classList.contains('toggled')) {
+                const buttonRow = createButtonRow({
+                    label: button.text,
+                    icon: button.icon?.replace(/^fa-/, ''),
+                    field: `slash-button-${result}`,
+                    onActivate: multiple ? () => {
+                        buttonRow.row.classList.toggle('toggled');
+                        if (buttonRow.row.classList.contains('toggled')) {
                             multipleToggledState.add(result);
                         } else {
                             multipleToggledState.delete(result);
                         }
-                    });
+                    } : undefined,
+                });
+                const buttonElement = buttonRow.row;
+                buttonElement.classList.add('wide100p');
+
+                if (multiple) {
+                    buttonElement.classList.add('toggleable');
+                    buttonElement.dataset.toggleValue = String(result);
                 } else {
                     buttonElement.classList.add('result-control');
                     buttonElement.dataset.result = String(result);
-                }
-
-                // Add icon if provided
-                if (button.icon) {
-                    const icon = document.createElement('i');
-                    icon.className = `fa-solid ${button.icon}`;
-                    icon.style.marginRight = '0.5em';
-                    buttonElement.appendChild(icon);
-                    const textSpan = document.createElement('span');
-                    textSpan.textContent = button.text;
-                    buttonElement.appendChild(textSpan);
-                } else {
-                    buttonElement.innerText = button.text;
                 }
 
                 // Add tooltip if provided
@@ -4178,7 +4398,12 @@ async function buttonsCallback(args, text) {
                 return typeof result === 'number' ? resultToButtonMap.get(result)?.text ?? '' : '';
             };
 
-            popup = new Popup(popupContainer, POPUP_TYPE.TEXT, '', { okButton: multiple ? t`Ok` : t`Cancel`, allowVerticalScrolling: true });
+            popup = new Popup(popupContainer, POPUP_TYPE.TEXT, '', {
+                okButton: multiple ? t`Ok` : t`Cancel`,
+                allowVerticalScrolling: true,
+                // SillyBunny: /buttons content is an action Dialog, not an Alert full of loose controls.
+                tier: 'dialog',
+            });
             popup.show()
                 .then((result => resolve(getResult(result))))
                 .catch(() => resolve(''));
@@ -4683,7 +4908,7 @@ async function addSwipeCallback(args, value) {
         return '';
     }
 
-    if (!value) {
+    if (value == null) {
         console.warn('WARN: No argument provided for /addswipe command');
         return '';
     }
@@ -4743,7 +4968,15 @@ async function deleteSwipeCallback(_, arg) {
     return String(newSwipeId);
 }
 
+/** Set while an /ask runs. A second one would select its character while the first one's is still selected. */
+let isAskRunning = false;
+
 async function askCharacter(args, text) {
+    if (isAskRunning) {
+        toastr.warning(t`Wait for the running /ask command to finish.`);
+        return '';
+    }
+
     // Prevent generate recursion
     $('#send_textarea').val('')[0].dispatchEvent(new Event('input', { bubbles: true }));
 
@@ -4769,7 +5002,25 @@ async function askCharacter(args, text) {
     }
 
     const chId = getCharIndex(character);
+    isAskRunning = true;
 
+    try {
+        return await askSelectedCharacter(args, text, prevChId, character, chId);
+    } finally {
+        isAskRunning = false;
+    }
+}
+
+/**
+ * Selects the character for a moment, generates its reply in the current chat, then selects the previous character again.
+ * @param {object} args The /ask arguments
+ * @param {string} text The message to send first, if any
+ * @param {string|undefined} prevChId The character selected before
+ * @param {object} character The character to ask
+ * @param {number} chId Its index
+ * @returns {Promise<string>} The /ask result
+ */
+async function askSelectedCharacter(args, text, prevChId, character, chId) {
     if (text) {
         const mesText = getRegexedString(text.trim(), regex_placement.SLASH_COMMAND);
         // Sending a message implicitly saves the chat, so this needs to be done before changing the character
@@ -4777,7 +5028,9 @@ async function askCharacter(args, text) {
         await sendMessageAsUser(mesText, '');
     }
 
-    // Override character and send a user message
+    // Override character and send a user message. Until the previous character is selected again,
+    // a save would write this chat into the asked character's chat file.
+    setChatSavesPaused(true);
     setCharacterId(String(chId));
 
     const { name, force_avatar, original_avatar } = getNameAndAvatarForMessage(character, args?.name);
@@ -4786,6 +5039,7 @@ async function askCharacter(args, text) {
 
     const restoreCharacter = () => {
         if (String(this_chid) !== String(chId)) {
+            setChatSavesPaused(false);
             return;
         }
 
@@ -4796,6 +5050,7 @@ async function askCharacter(args, text) {
             setCharacterId(undefined);
             setCharacterName(neutralCharacterName);
         }
+        setChatSavesPaused(false);
 
         // Only force the new avatar if the character name is the same
         // This skips if an error was fired
@@ -4808,15 +5063,23 @@ async function askCharacter(args, text) {
 
     let askResult = '';
 
+    const onMessageReceived = () => {
+        eventSource.removeListener(event_types.MESSAGE_RECEIVED, onMessageReceived);
+        restoreCharacter();
+    };
+
     // Run generate and restore previous character
     try {
-        eventSource.once(event_types.MESSAGE_RECEIVED, restoreCharacter);
+        eventSource.on(event_types.MESSAGE_RECEIVED, onMessageReceived);
         toastr.info(t`Asking ${name} something...`);
         askResult = await Generate('normal');
     } catch (error) {
-        restoreCharacter();
         console.error('Error running /ask command', error);
     } finally {
+        // Generate can also return without a reply, for example with no API connected. The previous character
+        // must be selected again then too, and the listener must not fire on a later, unrelated message.
+        eventSource.removeListener(event_types.MESSAGE_RECEIVED, onMessageReceived);
+        restoreCharacter();
         if (String(this_chid) === String(prevChId)) {
             await saveChatConditional();
         } else {
@@ -4825,6 +5088,11 @@ async function askCharacter(args, text) {
     }
 
     const message = askResult ? chat[chat.length - 1] : null;
+
+    // No reply, for example when the generation was stopped: return nothing instead of failing on the missing message.
+    if (!message) {
+        return '';
+    }
 
     return await slashCommandReturnHelper.doReturn(args.return ?? 'pipe', message, { objectToStringFunc: x => x.mes });
 }
@@ -4857,34 +5125,18 @@ async function unhideMessageCallback(args, value) {
 
 /**
  * Copium for running group actions when the member is offscreen.
+ * `up`, `down`, `remove`, `enable` and `disable` change the selected group and save it; `view` opens the member's card.
  * @param {number} chid - character ID
  * @param {string} action - one of 'enable', 'disable', 'up', 'down', 'view', 'remove'
- * @returns {void}
+ * @returns {Promise<void>}
  */
 function performGroupMemberAction(chid, action) {
-    const memberSelector = `.group_member[data-chid="${chid}"]`;
-    // Do not optimize. Paginator gets recreated on every action
-    const paginationSelector = '#rm_group_members_pagination';
-    const pageSizeSelector = '#rm_group_members_pagination select';
-    let wasOffscreen = false;
-    let paginationValue = null;
-    let pageValue = null;
-
-    if ($(memberSelector).length === 0) {
-        wasOffscreen = true;
-        paginationValue = Number($(pageSizeSelector).val());
-        pageValue = $(paginationSelector).pagination('getCurrentPageNum');
-        $(pageSizeSelector).val($(pageSizeSelector).find('option').last().val()).trigger('change');
+    // SillyBunny: a member command changes the selected group and saves it, as upstream does, instead of the editor draft
+    if (['up', 'down', 'remove', 'enable', 'disable'].includes(action)) {
+        return runGroupMemberCommand(chid, action);
     }
-
-    $(memberSelector).find(`[data-action="${action}"]`).trigger('click');
-
-    if (wasOffscreen) {
-        $(pageSizeSelector).val(paginationValue).trigger('change');
-        if ($(paginationSelector).length) {
-            $(paginationSelector).pagination('go', pageValue);
-        }
-    }
+    // SillyBunny: off-page actions never reconfigure the visible list
+    return runGroupMemberActionByChid(chid, action);
 }
 
 async function disableGroupMemberCallback(_, arg) {
@@ -4900,7 +5152,8 @@ async function disableGroupMemberCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'disable');
+    // SillyBunny: finish the member mutation before resolving the command
+    await performGroupMemberAction(chid, 'disable');
     return '';
 }
 
@@ -4917,7 +5170,8 @@ async function enableGroupMemberCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'enable');
+    // SillyBunny: finish the member mutation before resolving the command
+    await performGroupMemberAction(chid, 'enable');
     return '';
 }
 
@@ -4934,7 +5188,8 @@ async function moveGroupMemberUpCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'up');
+    // SillyBunny: finish the member mutation before resolving the command
+    await performGroupMemberAction(chid, 'up');
     return '';
 }
 
@@ -4951,7 +5206,8 @@ async function moveGroupMemberDownCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'down');
+    // SillyBunny: finish the member mutation before resolving the command
+    await performGroupMemberAction(chid, 'down');
     return '';
 }
 
@@ -4973,7 +5229,8 @@ async function peekCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'view');
+    // SillyBunny: finish the member mutation before resolving the command
+    await performGroupMemberAction(chid, 'view');
     return '';
 }
 
@@ -4999,7 +5256,8 @@ async function removeGroupMemberCallback(_, arg) {
         return '';
     }
 
-    performGroupMemberAction(chid, 'remove');
+    // SillyBunny: finish the member mutation before resolving the command
+    await performGroupMemberAction(chid, 'remove');
     return '';
 }
 
@@ -5150,7 +5408,10 @@ async function goToCharacterCallback(_, name) {
     const character = findChar({ name: name });
     if (character) {
         const chid = getCharIndex(character);
-        await openChat(String(chid));
+        // SillyBunny: the user may decline to leave a temporary chat, and then nothing changes.
+        if (!await openChat(String(chid))) {
+            return '';
+        }
         setActiveCharacter(character.avatar);
         setActiveGroup(null);
         return character.name;
@@ -5167,10 +5428,15 @@ async function goToCharacterCallback(_, name) {
 }
 
 async function openChat(chid) {
+    // SillyBunny: leaving a temporary chat asks first; pending saves of a normal chat land before the switch.
+    if (!await flushPendingChatSavesForNavigation()) {
+        return false;
+    }
     resetSelectedGroup();
     setCharacterId(chid);
     await delay(1);
     await reloadCurrentChat();
+    return true;
 }
 
 /**
@@ -5632,10 +5898,11 @@ async function deleteCharacterCallback(args) {
     // Show confirmation popup unless silent mode
     if (!silent) {
         const confirmMessage = deleteChats
-            ? t`Are you sure you want to delete "${character.name}" and all associated chats? This action cannot be undone.`
-            : t`Are you sure you want to delete "${character.name}"? This action cannot be undone.`;
+            ? t`Are you sure you want to delete "${escapeHtml(character.name)}" and all associated chats? This action cannot be undone.`
+            : t`Are you sure you want to delete "${escapeHtml(character.name)}"? This action cannot be undone.`;
 
-        const result = await callGenericPopup(confirmMessage, POPUP_TYPE.CONFIRM);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const result = await callGenericPopup(confirmMessage, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Delete`, { destructive: true }));
         if (result !== POPUP_RESULT.AFFIRMATIVE) {
             return 'false';
         }
@@ -6256,7 +6523,8 @@ function helpCommandCallback(_, type) {
         case 'hotkeys':
         case 'hotkey':
         case '3':
-            sendSystemMessage(system_message_types.HOTKEYS);
+            // SillyBunny: the Keyboard Shortcuts window is the one shortcut overview, so no chat message is shown.
+            import('./sillybunny-shortcuts.js').then(({ openShortcutsWindow }) => openShortcutsWindow());
             break;
         case 'macros':
         case 'macro':
@@ -6286,7 +6554,8 @@ function setBackgroundCallback(_, bg) {
 
     console.log('Set background to ' + bg);
 
-    const bgElements = Array.from(document.querySelectorAll('.bg_example')).map((x) => ({ element: x, bgfile: x.getAttribute('bgfile') }));
+    // SillyBunny: a collapsed folder in the gallery builds no thumbnails, so the targets are not read from the DOM alone.
+    const bgElements = getBackgroundTargets();
 
     const fuse = new Fuse(bgElements, { keys: ['bgfile'] });
     const result = fuse.search(bg);
@@ -6296,11 +6565,7 @@ function setBackgroundCallback(_, bg) {
         return '';
     }
 
-    const bgElement = result[0].item.element;
-
-    if (bgElement instanceof HTMLElement) {
-        bgElement.click();
-    }
+    result[0].item.select();
 
     return '';
 }
@@ -6309,10 +6574,10 @@ function setBackgroundCallback(_, bg) {
  * Retrieves the available model options based on the currently selected main API and its subtype
  * @param {boolean} quiet - Whether to suppress toasts
  *
- * @returns {{control: HTMLSelectElement|HTMLInputElement, options: HTMLOptionElement[]}?} An array of objects representing the available model options, or null if not supported
+ * @returns {{control: HTMLSelectElement|HTMLInputElement, options: HTMLOptionElement[], exactOnly: boolean}?} An array of objects representing the available model options, or null if not supported
  */
 function getModelOptions(quiet) {
-    const nullResult = { control: null, options: null };
+    const nullResult = { control: null, options: null, exactOnly: false };
     const modelSelectMap = [
         { id: 'generic_model_textgenerationwebui', api: 'textgenerationwebui', type: textgen_types.GENERIC },
         { id: 'custom_model_textgenerationwebui', api: 'textgenerationwebui', type: textgen_types.OOBA },
@@ -6353,9 +6618,16 @@ function getModelOptions(quiet) {
         { id: 'model_cometapi_select', api: 'openai', type: chat_completion_sources.COMETAPI },
         { id: 'model_zai_select', api: 'openai', type: chat_completion_sources.ZAI },
         { id: 'model_workers_ai_select', api: 'openai', type: chat_completion_sources.WORKERS_AI },
-        { id: 'model_linkapi_select', api: 'openai', type: chat_completion_sources.LINKAPI },
+        // SillyBunny: LinkAPI models are group-scoped per key and allow custom bracket-tagged IDs via #linkapi_model_id, which has no datalist, so the suggestions come from optionsId.
+        { id: 'linkapi_model_id', optionsId: 'model_linkapi_select', api: 'openai', type: chat_completion_sources.LINKAPI },
         { id: 'model_novel_select', api: 'novel', type: null },
         { id: 'horde_model', api: 'koboldhorde', type: null },
+        // SillyBunny: Azure's control holds the model that the deployment reports, and Gemini Interactions shows the Google form.
+        { id: 'azure_openai_model', api: 'openai', type: chat_completion_sources.AZURE_OPENAI },
+        { id: 'makersuite_model_id', api: 'openai', type: chat_completion_sources.GEMINI_INTERACTIONS },
+        // SillyBunny: a change of a KoboldCpp select makes KoboldCpp reload, so only an exact name may set it.
+        { id: 'koboldcpp_chat_model', api: 'openai', type: chat_completion_sources.KOBOLDCPP, exactOnly: true },
+        { id: 'koboldcpp_model', api: 'textgenerationwebui', type: textgen_types.KOBOLDCPP, exactOnly: true },
     ];
 
     function getSubType() {
@@ -6370,7 +6642,8 @@ function getModelOptions(quiet) {
     }
 
     const apiSubType = getSubType();
-    const modelSelectItem = modelSelectMap.find(x => x.api == main_api && x.type == apiSubType)?.id;
+    const modelSelectEntry = modelSelectMap.find(x => x.api == main_api && x.type == apiSubType);
+    const modelSelectItem = modelSelectEntry?.id;
 
     if (!modelSelectItem) {
         !quiet && toastr.info(t`Setting a model for your API is not supported or not implemented yet.`);
@@ -6391,7 +6664,7 @@ function getModelOptions(quiet) {
      */
     const getOptions = (control) => {
         if (control instanceof HTMLSelectElement) {
-            return Array.from(control.options);
+            return Array.from(control.options).filter(option => option.matches(':enabled'));
         }
 
         const valueOption = new Option(control.value, control.value);
@@ -6403,19 +6676,24 @@ function getModelOptions(quiet) {
         return [valueOption];
     };
 
-    const options = getOptions(modelSelectControl).filter(x => x.value).filter(onlyUnique);
-    return { control: modelSelectControl, options };
+    // SillyBunny: an input without a datalist lists the options of the select named by optionsId.
+    const rawOptions = modelSelectEntry.optionsId && modelSelectControl instanceof HTMLInputElement
+        ? getInputOptionsFromSelect(modelSelectControl, document.getElementById(modelSelectEntry.optionsId))
+        : getOptions(modelSelectControl);
+    const options = rawOptions.filter(x => x.value).filter(onlyUnique);
+    return { control: modelSelectControl, options, exactOnly: modelSelectEntry.exactOnly === true };
 }
 
 /**
  * Sets a model for the current API.
  * @param {object} args Named arguments
  * @param {string} model New model name
- * @returns {string} New or existing model name
+ * @param {boolean} [listWaited] Whether the wait for the options of an exact-only control has run
+ * @returns {string|Promise<string>} New or existing model name, or a promise of it while the options of the control are awaited
  */
-function modelCallback(args, model) {
+function modelCallback(args, model, listWaited = false) {
     const quiet = isTrueBoolean(args?.quiet);
-    const { control: modelSelectControl, options } = getModelOptions(quiet);
+    const { control: modelSelectControl, options, exactOnly } = getModelOptions(quiet);
 
     // If no model was found, the reason was already logged, we just return here
     if (options === null) {
@@ -6426,6 +6704,12 @@ function modelCallback(args, model) {
 
     if (!model) {
         return modelSelectControl.value;
+    }
+
+    // SillyBunny: KoboldCpp fills its select after the status check, which a connection profile has just started, so the files get a moment to arrive.
+    if (exactOnly && !options.length && !listWaited) {
+        return waitUntilCondition(() => getModelOptions(true).options?.length > 0, 5000, 100, { rejectOnTimeout: false })
+            .then(() => modelCallback(args, model, true));
     }
 
     console.log('Set model to ' + model);
@@ -6444,11 +6728,14 @@ function modelCallback(args, model) {
 
     let newSelectedOption = null;
 
+    // SillyBunny: an exact-only control takes a name that matches an option value as it is, with no fuzzy or text match.
     const fuse = new Fuse(options, { keys: ['text', 'value'] });
-    const fuzzySearchResult = fuse.search(model);
+    const fuzzySearchResult = exactOnly ? [] : fuse.search(model);
 
-    const exactValueMatch = options.find(x => x.value.trim().toLowerCase() === model.trim().toLowerCase());
-    const exactTextMatch = options.find(x => x.text.trim().toLowerCase() === model.trim().toLowerCase());
+    const exactValueMatch = exactOnly
+        ? options.find(x => x.value === model)
+        : options.find(x => x.value.trim().toLowerCase() === model.trim().toLowerCase());
+    const exactTextMatch = exactOnly ? undefined : options.find(x => x.text.trim().toLowerCase() === model.trim().toLowerCase());
 
     if (exactValueMatch) {
         newSelectedOption = exactValueMatch;
@@ -6792,6 +7079,56 @@ async function setApiUrlCallback({ api = null, connect = 'true', quiet = 'false'
         return oai_settings.pollinations_endpoint || POLLINATIONS_ENDPOINT.AUTHENTICATED;
     }
 
+    // SillyBunny: allow /api-url to read and set LinkAPI regions so connection profiles keep them.
+    const isCurrentlyLinkApi = main_api === 'openai' && oai_settings.chat_completion_source === chat_completion_sources.LINKAPI;
+    if (api === chat_completion_sources.LINKAPI || (!api && isCurrentlyLinkApi)) {
+        if (!url) {
+            return oai_settings.linkapi_endpoint || LINKAPI_ENDPOINT.GLOBAL;
+        }
+
+        const permittedValues = Object.values(LINKAPI_ENDPOINT);
+        if (!permittedValues.includes(url)) {
+            !isQuiet && toastr.warning(t`Valid options are: ${permittedValues.join(', ')}`, t`LinkAPI endpoint '${url}' is not a valid option.`);
+            return '';
+        }
+
+        if (!isCurrentlyLinkApi && autoConnect) {
+            toastr.warning(t`LinkAPI is not the currently selected API, so we cannot do an auto-connect. Consider switching to it via /api beforehand.`);
+            return '';
+        }
+
+        $('#linkapi_endpoint').val(url).trigger('input');
+
+        if (autoConnect) {
+            $('#api_button_openai').trigger('click');
+        }
+
+        return oai_settings.linkapi_endpoint || LINKAPI_ENDPOINT.GLOBAL;
+    }
+
+    // SillyBunny: "koboldcpp" names the KoboldCpp Text Completion API, so its Chat Completion source goes by "koboldcpp-chat".
+    const isCurrentlyKoboldCppChat = main_api === 'openai' && oai_settings.chat_completion_source === chat_completion_sources.KOBOLDCPP;
+    if (['koboldcpp-chat', 'kcpp-chat'].includes(api) || (!api && isCurrentlyKoboldCppChat)) {
+        if (!url) {
+            return oai_settings.koboldcpp_url ?? '';
+        }
+
+        if (!isCurrentlyKoboldCppChat && autoConnect) {
+            toastr.warning(t`KoboldCpp Chat Completion is not the currently selected API, so we cannot do an auto-connect. Consider switching to it via /api beforehand.`);
+            return '';
+        }
+
+        $('#koboldcpp_chat_url_text').val(url).trigger('input');
+        // trigger blur debounced, so we hide the autocomplete menu
+        setTimeout(() => $('#koboldcpp_chat_url_text').trigger('blur'), 1);
+
+        if (autoConnect) {
+            $('#api_button_openai').trigger('click');
+        }
+
+        return oai_settings.koboldcpp_url ?? '';
+    }
+
     // Special handling for Kobold Classic API
     const isCurrentlyKoboldClassic = main_api === 'kobold';
     if (api === 'kobold' || (!api && isCurrentlyKoboldClassic)) {
@@ -7033,10 +7370,11 @@ export async function executeSlashCommandsOnChatInput(text, options = {}) {
             if (e instanceof SlashCommandExecutionError) {
                 /**@type {SlashCommandExecutionError}*/
                 const ex = e;
+                // SillyBunny: escape execution error fields because toastr and the popup render this string as HTML.
                 const toast = `
-                    <div>${ex.message}</div>
-                    <div>${t`Line`}: ${ex.line} ${t`Column`}: ${ex.column}</div>
-                    <pre style="text-align:left;">${ex.hint}</pre>
+                    <div>${escapeHtml(ex.message)}</div>
+                    <div>${t`Line`}: ${escapeHtml(ex.line)} ${t`Column`}: ${escapeHtml(ex.column)}</div>
+                    <pre style="text-align:left;">${escapeHtml(ex.hint)}</pre>
                     `;
                 const clickHint = `<p>${t`Click to see details`}</p>`;
                 toastr.error(
@@ -7090,10 +7428,11 @@ async function executeSlashCommandsWithOptions(text, options = {}) {
         if (options.handleParserErrors && e instanceof SlashCommandParserError) {
             /**@type {SlashCommandParserError}*/
             const ex = e;
+            // SillyBunny: escape parser error fields because toastr and the popup render this string as HTML.
             const toast = `
-                <div>${ex.message}</div>
-                <div>${t`Line`}: ${ex.line} ${t`Column`}: ${ex.column}</div>
-                <pre style="text-align:left;">${ex.hint}</pre>
+                <div>${escapeHtml(ex.message)}</div>
+                <div>${t`Line`}: ${escapeHtml(ex.line)} ${t`Column`}: ${escapeHtml(ex.column)}</div>
+                <pre style="text-align:left;">${escapeHtml(ex.hint)}</pre>
                 `;
             const clickHint = `<p>${t`Click to see details`}</p>`;
             toastr.error(
@@ -7120,10 +7459,11 @@ async function executeSlashCommandsWithOptions(text, options = {}) {
             if (e instanceof SlashCommandExecutionError) {
                 /**@type {SlashCommandExecutionError}*/
                 const ex = e;
+                // SillyBunny: escape execution error fields because toastr and the popup render this string as HTML.
                 const toast = `
-                    <div>${ex.message}</div>
-                    <div>Line: ${ex.line} Column: ${ex.column}</div>
-                    <pre style="text-align:left;">${ex.hint}</pre>
+                    <div>${escapeHtml(ex.message)}</div>
+                    <div>Line: ${escapeHtml(ex.line)} Column: ${escapeHtml(ex.column)}</div>
+                    <pre style="text-align:left;">${escapeHtml(ex.hint)}</pre>
                     `;
                 const clickHint = '<p>Click to see details</p>';
                 toastr.error(

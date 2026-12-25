@@ -1,11 +1,4 @@
-import {
-    DEFAULT_INACTIVITY_THRESHOLD,
-    DEFAULT_TALKATIVENESS,
-    MAX_INACTIVITY_THRESHOLD,
-    MIN_INACTIVITY_THRESHOLD,
-    SCHEDULE_STATUSES,
-    WEEKDAY_LABELS,
-} from './constants.js';
+import { SCHEDULE_STATUSES, WEEKDAY_LABELS } from './constants.js';
 
 const WEEKDAY_FULL_LABELS = Object.freeze(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']);
 
@@ -18,7 +11,7 @@ export function parsePositiveIntValue(value, fallback, min = 1) {
     return Number.isFinite(parsed) && parsed >= min ? parsed : fallback;
 }
 
-export function inferStatusFromActivity(activity) {
+function inferStatusFromActivity(activity) {
     const text = String(activity || '').toLowerCase();
     if (/sleep|asleep|nap|passed out|unconscious|bed|resting/.test(text)) {
         return 'offline';
@@ -32,7 +25,7 @@ export function inferStatusFromActivity(activity) {
     return 'online';
 }
 
-export function repairScheduleJson(raw) {
+function repairScheduleJson(raw) {
     let text = String(raw || '').trim();
     text = text.replace(/```(?:json)?/gi, '').trim();
     const firstBrace = text.indexOf('{');
@@ -139,7 +132,7 @@ function getScheduleBlockActivity(block) {
     return String(getFirstDefined([block], ['activity', 'description', 'label', 'name', 'title', 'task', 'event', 'doing']) || '').trim();
 }
 
-export function normalizeScheduleBlock(block) {
+function normalizeScheduleBlock(block) {
     if (!block || typeof block !== 'object') {
         return null;
     }
@@ -254,23 +247,10 @@ export function parseScheduleResponse(rawText) {
         return null;
     }
 
-    const metadataSources = [parsed, parsed?.schedule, parsed?.weeklySchedule, parsed?.weekly_schedule, parsed?.metadata].filter(Boolean);
-    const talkativeness = clamp(parsePositiveIntValue(getFirstDefined(metadataSources, ['talkativeness', 'talkativenessScore', 'talkativeness_score']), DEFAULT_TALKATIVENESS, 0), 0, 100);
-    const inactivityThresholdMinutes = clamp(
-        parsePositiveIntValue(getFirstDefined(metadataSources, ['inactivityThresholdMinutes', 'inactivity_threshold', 'inactivityThreshold', 'patienceMinutes', 'patience_minutes']), DEFAULT_INACTIVITY_THRESHOLD, MIN_INACTIVITY_THRESHOLD),
-        MIN_INACTIVITY_THRESHOLD,
-        MAX_INACTIVITY_THRESHOLD,
-    );
-
-    return {
-        days,
-        talkativeness,
-        inactivityThresholdMinutes,
-        generatedAt: Date.now(),
-    };
+    return { days, generatedAt: Date.now() };
 }
 
-export function parseScheduleTimeRange(range) {
+function parseScheduleTimeRange(range) {
     const match = String(range || '').match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
     if (!match) {
         return null;
@@ -317,11 +297,12 @@ export function getCurrentActivityFromSchedule(schedule, avatar = '', now = new 
 }
 
 export function parseDurationToMs(text) {
-    const match = String(text || '').match(/(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?/i);
+    const input = String(text || '');
+    const match = input.match(/\b(\d+)\s*(?:hours?|hrs?|h)(?:\s*(?:(?:and|,)\s*)?(\d+)\s*(?:minutes?|mins?|m)\b|\b)|\b(\d+)\s*(?:minutes?|mins?|m)\b/i);
     if (!match) {
         return 0;
     }
     const hours = parseInt(match[1] || '0', 10);
-    const minutes = parseInt(match[2] || '0', 10);
+    const minutes = parseInt(match[2] || match[3] || '0', 10);
     return (hours * 60 + minutes) * 60 * 1000;
 }

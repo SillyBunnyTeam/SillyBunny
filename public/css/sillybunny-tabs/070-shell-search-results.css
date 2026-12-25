@@ -1,0 +1,165 @@
+.sb-search-results {
+    position: relative;
+    isolation: isolate;
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    max-height: min(340px, calc(100dvh - var(--sb-topbar-layout-offset) - var(--sb-topbar-search-row-height) - 28px));
+    padding: 6px;
+    overflow-y: auto;
+    /* libadwaita popover: opaque popover layer and one popover shadow, whose ring draws the edge. */
+    border-radius: var(--sb-radius-overlay);
+    border: 0;
+    background: var(--sb-layer-popover);
+    box-shadow: var(--sb-shadow-popover);
+}
+
+.sb-search-results.is-visible {
+    display: flex;
+}
+
+.sb-search-result-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sb-search-result-group + .sb-search-result-group {
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+}
+
+/* libadwaita list heading: bold sentence-case caption in dim ink. */
+.sb-search-result-group-label {
+    padding: 4px 12px 2px;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-caption);
+    font-weight: var(--sb-weight-title);
+    letter-spacing: 0;
+    line-height: var(--sb-line-compact);
+    text-transform: none;
+}
+
+/* libadwaita popover rows: flat, rounded, filled only on hover or keyboard selection. */
+.sb-search-result,
+.sb-search-empty {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--sb-radius-control);
+    border: 0;
+    background: transparent;
+}
+
+.sb-search-result {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 12px;
+    justify-content: center;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    color: var(--SmartThemeBodyColor);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    .sb-search-result:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.sb-search-result:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-search-result.is-active {
+    background: var(--sb-flat-selected-bg);
+}
+
+.sb-search-result:focus-visible {
+    outline: none;
+    background: var(--sb-flat-selected-bg);
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-search-result span {
+    font-size: var(--sb-type-meta);
+    opacity: 0.76;
+}
+
+.sb-search-result strong,
+.sb-search-result span {
+    display: -webkit-box;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -webkit-box-orient: vertical;
+}
+
+.sb-search-result strong,
+.sb-search-result .sb-search-result-subtitle {
+    -webkit-line-clamp: 1;
+}
+
+.sb-search-result span {
+    -webkit-line-clamp: 2;
+}
+
+.sb-search-result small {
+    font-size: var(--sb-type-caption);
+    opacity: 0.62;
+}
+
+/* Reveals the rest of a broad query: a flat text row, not a result. */
+.sb-search-show-all {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    min-height: 32px;
+    margin-top: 2px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: transparent;
+    color: var(--sb-muted-fg);
+    font: inherit;
+    font-size: var(--sb-type-caption);
+    text-align: left;
+    cursor: pointer;
+}
+
+.sb-search-show-all strong {
+    font-weight: var(--sb-weight-title);
+}
+
+@media (hover: hover) {
+    .sb-search-show-all:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.sb-search-show-all:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-search-show-all:focus-visible {
+    outline: none;
+    background: var(--sb-flat-selected-bg);
+    box-shadow: var(--sb-focus-ring-inset);
+    color: var(--SmartThemeBodyColor);
+}
+
+
+@media (pointer: coarse) {
+    .sb-search-result {
+        min-height: 44px;
+    }
+}
+

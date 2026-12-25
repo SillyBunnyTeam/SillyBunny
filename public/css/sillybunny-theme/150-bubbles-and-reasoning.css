@@ -1,0 +1,284 @@
+body.bubblechat .mes {
+    position: relative;
+    isolation: isolate;
+    background-color: transparent;
+}
+
+body.bubblechat .mes::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    /* The theme message tints often equal the chat view colour, so a ring in the text colour keeps each card visible, and a
+       user turn takes a stronger ring. A fill mixed toward the text colour would lower the contrast of every text colour on it. */
+    background: var(--SmartThemeBotMesBlurTintColor);
+    box-shadow: var(--sb-bubble-ring-shadow);
+    opacity: var(--sb-page-card-opacity);
+    --sb-bubble-ring-shadow: inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+}
+
+body.bubblechat .mes[is_user='true']::before {
+    background: var(--SmartThemeUserMesBlurTintColor);
+    --sb-bubble-ring-shadow: inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeBodyColor) 18%, transparent);
+}
+
+/* libadwaita card: toggle-dependent.css outlines Bubbles cards; they separate by tone instead. */
+body.bubblechat #chat .mes {
+    border: 0;
+    border-radius: var(--sb-radius-card);
+    box-shadow: none;
+}
+
+/* Documents has no avatars or cards, so user turns sit on a tonal card. Scoped to Documents:
+   unscoped, it boxed user turns a second time inside the Moonlit Echoes cards. */
+body.documentstyle .mes[is_user='true'] .mes_block {
+    box-sizing: border-box;
+    border: 0;
+    border-radius: var(--sb-radius-card);
+    padding: 10px 12px;
+    background: var(--sb-raised-bg);
+}
+
+body.flatchat .mes[is_user='true'] .mes_block,
+body.bubblechat .mes[is_user='true'] .mes_block {
+    border: 0;
+    padding: 0 0 0 10px;
+    background: transparent;
+}
+
+/* libadwaita expander row: neutral raised fill, button radius, no border. */
+#chat .mes_reasoning_header {
+    box-sizing: border-box;
+    min-block-size: var(--sb-density-floor);
+    align-items: center;
+    border: 0;
+    border-radius: var(--sb-radius-button);
+    background: var(--sb-raised-bg);
+    transition: background-color var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    #chat .mes_reasoning_details[data-has-content='true'] .mes_reasoning_header:hover {
+        background: var(--sb-raised-hover-bg);
+    }
+}
+
+#chat .mes_reasoning_summary:focus-visible {
+    outline: none;
+}
+
+#chat .mes_reasoning_summary:focus-visible .mes_reasoning_header {
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+#chat .mes .mesAvatarWrapper > .sb-reasoning-token-count {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    inline-size: max-content;
+    max-inline-size: 100%;
+    min-block-size: calc(var(--mainFontSize) * var(--sb-message-meta-line-height));
+    padding: 0 3px;
+    box-sizing: border-box;
+    color: var(--sb-muted-fg);
+    font-size: calc(var(--mainFontSize) * 0.9);
+    font-weight: 600;
+    line-height: var(--sb-message-meta-line-height);
+    white-space: nowrap;
+}
+
+#chat .mes .mesAvatarWrapper > .sb-reasoning-token-count i {
+    color: var(--sb-muted-fg);
+    font-size: 0.85em;
+    line-height: 1;
+}
+
+#chat .mes .mes_reasoning_details .mes_reasoning_arrow {
+    color: var(--sb-muted-fg);
+    margin-inline-start: 3px;
+    transition: color var(--sb-transition-fast), transform var(--sb-transition-fast);
+}
+
+#chat .mes .mes_reasoning_details[open] .mes_reasoning_arrow {
+    color: var(--sb-accent);
+}
+
+#chat .mes .mesAvatarWrapper > .agent-transform-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 var(--sb-message-hit-size);
+    inline-size: var(--sb-message-hit-size);
+    block-size: var(--sb-message-hit-size);
+    margin: 0;
+    padding: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: transparent;
+    box-shadow: none;
+    color: var(--SmartThemeBodyColor);
+    font-size: var(--sb-message-glyph-size);
+    line-height: 1;
+    opacity: 1;
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    #chat .mes .mesAvatarWrapper > .agent-transform-badge:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+#chat .mes .mesAvatarWrapper > .agent-transform-badge:active {
+    background: var(--sb-flat-active-bg);
+}
+
+#chat .mes .mesAvatarWrapper > .agent-transform-badge:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (forced-colors: active) {
+    #chat .mes .mesAvatarWrapper > .agent-transform-badge:not(:focus-visible) {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #chat .mes .mes_reasoning_details .mes_reasoning_arrow,
+    #chat .mes .mesAvatarWrapper > .agent-transform-badge {
+        transition: none;
+    }
+}
+
+@media (pointer: coarse) {
+    #chat .mes .mesAvatarWrapper > .sb-reasoning-token-count {
+        min-block-size: calc(var(--mainFontSize) * 1.12);
+        font-size: calc(var(--mainFontSize) * 0.82);
+    }
+}
+
+@media (max-width: 768px) {
+    #chat .mes .mesAvatarWrapper > .sb-reasoning-token-count {
+        min-block-size: calc(var(--mainFontSize) * 1.04);
+        padding-inline: 0;
+        font-size: calc(var(--mainFontSize) * 0.74);
+        line-height: 1.08;
+    }
+}
+
+/* Six digits and the t are wider than the 50px avatar column at the metadata size. */
+#chat .mes .mesAvatarWrapper > .sb-reasoning-token-count--long {
+    padding-inline: 0;
+    font-size: calc(var(--mainFontSize) * 0.74);
+}
+
+/* The message sanitizer prefixes every class of message HTML with `custom-`, so a rendered block is `.custom-ooc_block`. The
+   streaming preview on a phone adds its blocks after its sanitizer pass, so they keep the bare class. */
+#chat .mes_text :is(.ooc_block, .custom-ooc_block) {
+    color: var(--SmartThemeBodyColor);
+    margin: 0.5em 0;
+    overflow: hidden;
+}
+
+#chat .mes_text :is(.ooc_block, .custom-ooc_block) > summary {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    cursor: pointer;
+    font-weight: 700;
+    line-height: var(--sb-line-body);
+    list-style: none;
+    min-height: var(--sb-density-floor);
+    padding: 0 12px;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+#chat .mes_text :is(.ooc_block, .custom-ooc_block) > summary::-webkit-details-marker {
+    display: none;
+}
+
+#chat .mes_text :is(.ooc_block, .custom-ooc_block) > summary:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+/* The expander arrow of the boxed-list rows (.ds-row-expander__arrow), after the label as the reasoning header has it. */
+#chat .mes_text :is(.ooc_block, .custom-ooc_block) > summary::after {
+    content: '';
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    margin-inline-start: 3px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    color: var(--sb-muted-fg);
+    transform: rotate(45deg);
+    transition: color var(--sb-transition-fast), transform var(--sb-transition-fast);
+}
+
+#chat .mes_text :is(.ooc_block, .custom-ooc_block)[open] > summary::after {
+    color: var(--sb-accent);
+    transform: rotate(225deg);
+}
+
+#chat .mes_text :is(.ooc_block, .custom-ooc_block) > :is(.ooc_content, .custom-ooc_content) {
+    padding: 0 12px 9px;
+    white-space: normal;
+}
+
+#chat .mes_text :is(.ooc_block, .custom-ooc_block)[open] > :is(.ooc_content, .custom-ooc_content) {
+    animation: sb-chat-disclosure-in var(--sb-duration-fast) var(--sb-ease-out-cubic) both;
+    transform-origin: top;
+}
+
+/* `anywhere` shrinks a table's min-content to one letter and breaks words; `break-word` keeps them whole. */
+#chat :is(.mes_text, .mes_reasoning) :is(th, td) {
+    overflow-wrap: break-word;
+}
+
+/* A bare <pre> keeps the UA `white-space: pre`, so a message wrapped in one
+   runs past the message block in every chat style. */
+.mes_text pre,
+.mes_reasoning pre {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    max-width: 100%;
+}
+
+@media screen and (max-width: 768px) {
+    .mes .mes_media_wrapper,
+    .mes .mes_img_container,
+    .mes .mes_video_container {
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    #chat .mes .mes_buttons,
+    #chat .mes .extraMesButtons {
+        align-items: center;
+        row-gap: 4px;
+    }
+}
+
+/* Message action sizes follow the pointer, not the width. */
+@media (pointer: coarse) {
+    :root {
+        --sb-message-icon-size: clamp(28px, calc(var(--bottomFormBlockSize, 44px) * 0.62), 34px);
+        --sb-message-glyph-size: 18px;
+    }
+
+    :root[data-sb-compact-mode='true'] {
+        --sb-message-icon-size: clamp(24px, calc(var(--bottomFormBlockSize, 36px) * 0.62), 30px);
+        --sb-message-glyph-size: 17px;
+    }
+}
+

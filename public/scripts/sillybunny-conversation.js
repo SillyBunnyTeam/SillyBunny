@@ -1,10 +1,13 @@
+import './sillybunny-conversation/init.js';
+
 export {
-    isConversationModeEnabled,
-    getConversationWelcomeChats,
-    deleteConversationWelcomeBranch,
-    renameConversationBranch,
-    openConversationWorkspaceForAvatar,
-    openConversationWorkspaceFromWelcome,
-    getRoleplayAvatarForWelcome,
+    loadConversationWelcomeChats,
+} from './sillybunny-conversation/settings-store.js';
+export {
+    deleteConversationWelcomeChat,
+    renameConversationChat,
+} from './sillybunny-conversation/context.js';
+export {
     disableConversationModeForCurrentCharacter,
-} from './sillybunny-conversation/index.js';
+    openConversationWorkspaceForAvatar,
+} from './sillybunny-conversation/lazy-parts.js';

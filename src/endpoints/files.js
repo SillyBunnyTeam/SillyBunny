@@ -7,16 +7,18 @@ import sanitize from 'sanitize-filename';
 import { sync as writeFileSyncAtomic } from 'write-file-atomic';
 
 import { validateAssetFileName } from './assets.js';
-import { clientRelativePath } from '../util.js';
+import { clientRelativePath, isPathUnderParent } from '../util.js';
 
 export const router = express.Router();
 
 router.post('/sanitize-filename', async (request, response) => {
     try {
-        const fileName = String(request.body.fileName);
-        if (!fileName) {
+        // SillyBunny: check the raw value first, because String(undefined) is the non-empty text `undefined`.
+        if (!request.body.fileName) {
             return response.status(400).send('No fileName specified');
         }
+
+        const fileName = String(request.body.fileName);
 
         const sanitizedFilename = sanitize(fileName);
         return response.send({ fileName: sanitizedFilename });
@@ -60,7 +62,8 @@ router.post('/delete', async (request, response) => {
         }
 
         const pathToDelete = path.join(request.user.directories.root, request.body.path);
-        if (!pathToDelete.startsWith(request.user.directories.files)) {
+        // SillyBunny: a prefix match also accepts sibling folders whose names start with the files folder name.
+        if (!isPathUnderParent(request.user.directories.files, pathToDelete)) {
             return response.status(400).send('Invalid path');
         }
 
@@ -87,7 +90,8 @@ router.post('/verify', async (request, response) => {
 
         for (const url of request.body.urls) {
             const pathToVerify = path.join(request.user.directories.root, url);
-            if (!pathToVerify.startsWith(request.user.directories.files)) {
+            // SillyBunny: a prefix match also accepts sibling folders whose names start with the files folder name.
+            if (!isPathUnderParent(request.user.directories.files, pathToVerify)) {
                 console.warn(`File verification: Invalid path: ${pathToVerify}`);
                 continue;
             }
@@ -98,6 +102,19 @@ router.post('/verify', async (request, response) => {
         return response.send(verified);
     } catch (error) {
         console.error(error);
+        return response.sendStatus(500);
+    }
+});
+
+router.post('/list', async (request, response) => {
+    try {
+        // Only names that start with the prefix are returned. Without a prefix, all files are
+        const prefix = String(request.body?.prefix ?? '');
+        const entries = await fs.promises.readdir(request.user.directories.files, { withFileTypes: true });
+        const fileNames = entries.filter(entry => entry.isFile() && entry.name.startsWith(prefix)).map(entry => entry.name);
+        return response.send(fileNames);
+    } catch (error) {
+        console.error('Failed to list user files:', error);
         return response.sendStatus(500);
     }
 });

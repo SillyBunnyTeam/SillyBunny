@@ -7,9 +7,11 @@ import { DOMPurify } from '../../../lib.js';
 import { getRequestHeaders, processDroppedFiles, eventSource, event_types } from '../../../script.js';
 import { deleteExtension, EMPTY_AUTHOR, extensionNames, getAuthorFromUrl, getContext, installExtension, renderExtensionTemplateAsync, isOfficialExtension } from '../../extensions.js';
 import { POPUP_TYPE, Popup, callGenericPopup } from '../../popup.js';
+import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { accountStorage } from '../../util/AccountStorage.js';
 import { escapeHtml, flashHighlight, getStringHash, isValidUrl } from '../../utils.js';
 import { t, translate } from '../../i18n.js';
+import { setIconBusy } from '../../sillybunny-editor/status-page.js'; // SillyBunny: the shared spinner in place of a spinning glyph
 import { SlashCommandParser } from '/scripts/slash-commands/SlashCommandParser.js';
 export { MODULE_NAME };
 
@@ -78,13 +80,13 @@ function createAssetButton(asset, assetType, index) {
     const assetInstall = async function () {
         element.off('click');
         label.removeClass('fa-download');
+        setIconBusy(label[0], true); // SillyBunny: the shared spinner in place of a spinning glyph
         this.classList.add('asset-download-button-loading');
         const result = await installAsset(asset.url, assetType, asset.id);
+        setIconBusy(label[0], false);
         if (!result) {
             this.classList.remove('asset-download-button-loading');
             label.addClass('fa-download');
-            label.removeClass('fa-spinner');
-            label.removeClass('fa-spin');
             element.on('click', assetInstall);
             return;
         }
@@ -104,7 +106,7 @@ function createAssetButton(asset, assetType, index) {
 
     const assetDelete = async function () {
         if (assetType === 'character') {
-            toastr.error('Go to the characters menu to delete a character.', 'Character deletion not supported');
+            toastr.error(t`Go to the characters menu to delete a character.`, 'Character deletion not supported');
             await SlashCommandParser.commands.go.callback(null, asset.id);
             return;
         }
@@ -302,11 +304,11 @@ async function downloadAssetsList(url) {
         // Info hint if the user maybe... likely accidentally was trying to install an extension and we wanna help guide them? uwu :3
         const installButton = $('#third_party_extension_button');
         flashHighlight(installButton, 10_000);
-        toastr.info('Click the flashing button at the top right corner of the menu.', 'Trying to install a custom extension?', { timeOut: 10_000 });
+        toastr.info(t`Click the flashing button at the top right corner of the menu.`, 'Trying to install a custom extension?', { timeOut: 10_000 });
 
         // Error logged after, to appear on top
         console.error(error);
-        toastr.error('Problem with assets URL', 'Cannot get assets list');
+        toastr.error(t`Problem with assets URL`, 'Cannot get assets list');
         $('#assets-connect-button').addClass('fa-plug-circle-exclamation');
         $('#assets-connect-button').addClass('redOverlayGlow');
     }
@@ -455,22 +457,22 @@ async function deleteAsset(assetType, filename) {
 async function openCharacterBrowser(forceDefault) {
     const url = forceDefault ? ASSETS_JSON_URL : String($('#assets-json-url-field').val());
     if (!isValidUrl(url)) {
-        toastr.error('Please enter a valid URL');
+        toastr.error(t`Please enter a valid URL`);
         return;
     }
     const fetchResult = await fetch(url, { cache: 'no-cache' });
     if (!fetchResult.ok) {
-        toastr.error('Cannot download the assets list.');
+        toastr.error(t`Cannot download the assets list.`);
         return;
     }
     const json = await fetchResult.json();
     if (!Array.isArray(json)) {
-        toastr.error('Assets list is not an array');
+        toastr.error(t`Assets list is not an array`);
         return;
     }
     const characters = json.filter(x => x && x.type === 'character');
     if (!characters.length) {
-        toastr.error('No characters found in the assets list', 'Character browser');
+        toastr.error(t`No characters found in the assets list`, 'Character browser');
         return;
     }
 
@@ -484,25 +486,25 @@ async function openCharacterBrowser(forceDefault) {
         const isInstalled = isAssetInstalled('character', character.id);
 
         downloadButton.toggle(!isInstalled).on('click', async () => {
-            downloadButton.toggleClass('fa-download fa-spinner fa-spin');
+            setIconBusy(downloadButton[0], true); // SillyBunny: the shared spinner in place of a spinning glyph
             const result = await installAsset(character.url, 'character', character.id);
+            setIconBusy(downloadButton[0], false);
             if (result) {
                 downloadButton.hide();
                 checkMark.show();
-            } else {
-                downloadButton.toggleClass('fa-download fa-spinner fa-spin');
             }
         });
 
         checkMark.toggle(isInstalled).on('click', async () => {
-            toastr.error('Go to the characters menu to delete a character.', 'Character deletion not supported');
+            toastr.error(t`Go to the characters menu to delete a character.`, 'Character deletion not supported');
             await SlashCommandParser.commands.go.callback(null, character.id);
         });
 
         listElement.append(characterElement);
     }
 
-    callGenericPopup(template, POPUP_TYPE.TEXT, '', { okButton: 'Close', wide: true, large: true, allowVerticalScrolling: true, allowHorizontalScrolling: false });
+    // SillyBunny: keep the long catalogue in the shared Window frame.
+    callGenericPopup(template, POPUP_TYPE.TEXT, '', { okButton: 'Close', wide: true, large: true, tier: 'window', title: t`Characters`, allowVerticalScrolling: true, allowHorizontalScrolling: false });
 }
 
 //#############################//
@@ -553,7 +555,7 @@ export async function init() {
     connectButton.on('click', async function () {
         const urlString = String(assetsJsonUrl.val()).trim();
         if (!isValidUrl(urlString)) {
-            toastr.error('Please enter a valid URL');
+            toastr.error(t`Please enter a valid URL`);
             return;
         }
         const url = new URL(urlString);
@@ -561,6 +563,8 @@ export async function init() {
         const skipConfirm = accountStorage.getItem(rememberKey) === 'true';
 
         const confirmation = skipConfirm || await Popup.show.confirm(t`Loading Asset List`, '<span>' + t`Are you sure you want to connect to the following url?` + `</span><var>${escapeHtml(url.href)}</var>`, {
+            // SillyBunny: names the response with a verb (confirmVerb).
+            ...confirmVerb(t`Connect`),
             customInputs: [{ id: 'assets-remember', label: 'Don\'t ask again for this URL' }],
             onClose: popup => {
                 if (popup.result) {

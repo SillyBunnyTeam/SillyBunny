@@ -1,28 +1,18 @@
-<!---
-Thank you for contributing to SillyBunny!
+<!--
+Thank you for contributing to SillyBunny! Before you open this PR:
 
-Please [read the Contributor's Guide](https://github.com/SillyBunnyTeam/SillyBunny/blob/release/CONTRIBUTING.md) before submitting a pull request. **All PR descriptions must be human-written.**
-
-In this project we follow [Conventional Commits][2] as title prefixes to describe features and fixes.
-
-- `fix` - a direct bug fix.
-- `chore` - a simple maintenance change.
-- `feat` - a new feature implementation.
-- `sync` - synchronizing with upstream.
-- `docs` - new documentation or modifications to documentation.
-
-More information here:
-
-[1]: https://www.conventionalcommits.org/en/v1.0.0/#summary
-[2]: https://www.conventionalcommits.org/en/v1.0.0/#examples
-
-When submitting a PR, follow this text body template:
-- Write a paragraph denoting what the PR wants to achieve.
-- Write a paragraph denoting how the PR achieves its goal.
-- Include steps that designate how to use the feature, so it's easier for us to test.
-
-Project maintainers will test and can change your code before merging. To keep our workflow smooth, please ensure the following:
-- The "Allow edits from maintainers" option is checked.
-- Avoid force-pushing your branch once the PR is out of draft state.
-- Do not self push any PR to origin. It must be reviewed by at least one other contributor. Direct end user debugging to the correct PR branch for testing, before merging.
+- Read the contributing guide: https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/CONTRIBUTING.md
+- Write the PR title and the description yourself, without AI help.
+- We categorise all our PRs using Conventional Commits, and all PR titles are required to start with a type, for example "fix(ui): keep the menu open". For more information, consult docs/CONTRIBUTING.md.
+- You are required to target the staging branch, and open the PR as a draft until it is ready to merge.
+- Follow the template below as a guideline:
 -->
+
+## What is this PR's goal?
+<!-- One paragraph. If the PR closes an issue, name it: "Closes #123". -->
+
+## How is this PR implemented?
+<!-- One paragraph, and the steps to test it. -->
+
+## Screenshots
+<!-- UI changes only: before and after, on desktop and on mobile. -->

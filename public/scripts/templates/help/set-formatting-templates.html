@@ -1,0 +1,17 @@
+<p>The Text Completions backend expects its prompt in a model-specific format, with special markers around each turn. The <em>Instruct Template</em> adds those markers, and the <em>Context Template</em> arranges your character, your persona, and your World Info inside the prompt. Get these right, and a local model should behave. Get them wrong, and even a good model can behave strangely, or write absolute nonsense! Please note that <strong>Chat Completions</strong> doesn't use these templates at all, because the service formats the prompt for you. This is why we recommend Chat Completions by default.</p>
+<h4>Before You Start</h4>
+<p>You'll need to find out which format your model uses. The model's page typically names it. For example: ChatML, Llama 3, or Mistral.</p>
+<h4>Steps</h4>
+<ol class="sbHelpSteps">
+<li>Open <strong>Backend ▸ Presets</strong>.</li>
+<li>Under <strong>Instruct Template</strong>, turn on <strong>Enable Instruct Mode</strong>.</li>
+<li>Pick the template that matches your model.</li>
+<li>Under <strong>Context Template</strong>, pick the template with the same name.</li>
+<li>Under <strong>System Prompt</strong>, pick a system prompt of your choice. This holds the main instructions for your model.</li>
+</ol>
+<p>For more detail about templates, read the <a href="https://docs.sillytavern.app/usage/core-concepts/instructmode/">SillyTavern Instruct Mode page</a>.</p>
+<h4>Troubleshooting</h4>
+<ul>
+<li>If you notice that your model writes your lines, repeats role names, or ignores instructions, the template likely doesn't match. Try a different one.</li>
+<li>If you can't see these groups, your <strong>Backend Type</strong> isn't <strong>Text Completions</strong>.</li>
+</ul>

@@ -1,12 +1,15 @@
 import { localforage } from '../lib.js';
 import { characters, event_types, eventSource, main_api, nai_settings, online_status, this_chid } from '../script.js';
 import { power_user, registerDebugFunction } from './power-user.js';
-import { chat_completion_sources, model_list, oai_settings } from './openai.js';
+import { chat_completion_sources, getChatCompletionModel, model_list, oai_settings } from './openai.js';
+// SillyBunny: KoboldCpp counts Chat Completion tokens with its own tokenizer, which lives in the KoboldCpp module.
+import { countKoboldCppChatTokens, isKoboldCppChatCompletion } from './sillybunny-koboldcpp-models.js';
 import { groups, selected_group } from './group-chats.js';
 import { getStringHash } from './utils.js';
 import { kai_flags, kai_settings } from './kai-settings.js';
 import { textgen_types, textgenerationwebui_settings as textgen_settings, getTextGenServer, getTextGenModel } from './textgen-settings.js';
 import { getCurrentDreamGenModelTokenizer, getCurrentOpenRouterModelTokenizer, openRouterModels } from './textgen-models.js';
+import { t } from './i18n.js';
 export { BYTES_PER_TOKEN as CHARACTERS_PER_TOKEN_RATIO };
 
 export const BYTES_PER_TOKEN = 3.35;
@@ -156,7 +159,277 @@ const TOKENIZER_URLS = {
 const textEncoder = new TextEncoder();
 const objectStore = localforage.createInstance({ name: 'SillyTavern_ChatCompletions' });
 
-let tokenCache = {};
+// SillyBunny: O(1) Map-based two-level LRU token cache (chatId -> (cacheKey -> tokenCount))
+// with dirty-flag tracking so saveTokenCache() is a 0ms no-op when no counts changed.
+export const MAX_CACHED_CHATS = 20;
+// The prompt builder reads the same entries in the same order on every generation. An LRU smaller than that set misses on
+// every read, so the in-memory bound only stops unbounded growth and sits far above any prompt. An entry is a short key and a number.
+export const MAX_CACHE_ENTRIES_PER_CHAT = 20_000;
+// The IndexedDB copy is serialized and structured-cloned whole on each save, so it keeps only the most recently used entries.
+export const MAX_PERSISTED_ENTRIES_PER_CHAT = 500;
+// SillyBunny: an estimate is returned but never cached, so a tokenizer that stays unavailable would receive one request per text
+// on every call. One prompt build, the token counter and the itemised prompt view count the same texts again within a short time.
+// Reusing an estimate in memory for longer than that burst bounds the requests, and for less than the pause between two turns,
+// so that a tokenizer which works again is asked for exact counts on a following turn. It is never written to IndexedDB.
+export const ESTIMATED_TOKEN_COUNT_TTL_MS = 30_000;
+const COUNT_BATCH_MAX_TEXTS = 500;
+const COUNT_BATCH_MAX_TEXT_LENGTH = 500_000;
+const COUNT_BATCH_MAX_TOTAL_CHARS = 2_000_000;
+const LARGE_MEDIA_STRING_THRESHOLD = 1024;
+const ESTIMATED_IMAGE_PART_TOKENS = 256;
+
+const LOCAL_TOKENIZER_BATCH_MODELS = Object.freeze({
+    [tokenizers.GPT2]: 'gpt2',
+    [tokenizers.OPENAI]: '',
+    [tokenizers.LLAMA]: 'llama',
+    [tokenizers.NERD]: 'nerdstash',
+    [tokenizers.NERD2]: 'nerdstash_v2',
+    [tokenizers.MISTRAL]: 'mistral',
+    [tokenizers.YI]: 'yi',
+    [tokenizers.CLAUDE]: 'claude',
+    [tokenizers.LLAMA3]: 'llama3',
+    [tokenizers.GEMMA]: 'gemma',
+    [tokenizers.JAMBA]: 'jamba',
+    [tokenizers.QWEN2]: 'qwen2',
+    [tokenizers.COMMAND_R]: 'command-r',
+    [tokenizers.COMMAND_A]: 'command-a',
+    [tokenizers.NEMO]: 'nemo',
+    [tokenizers.DEEPSEEK]: 'deepseek',
+});
+
+/** @type {Map<string, Map<string, number>>} */
+const tokenCache = new Map();
+let tokenCacheDirty = false;
+let tokenCacheMutationVersion = 0;
+
+// SillyBunny: server-flagged estimates by chat and cache key, in memory only, so they are not asked for again within their lifetime.
+/** @type {Map<string, { count: number, expiresAt: number }>} */
+const estimatedTokenCounts = new Map();
+
+/** @type {boolean | null} */
+let countBatchEndpointAvailable = null;
+
+/** @type {Map<string, Promise<number | null | TokenCountResult>>} */
+const inFlightTokenCounts = new Map();
+
+/** @type {Map<string, { model: string, tokenizerType: number, items: Array<{ text: string, cacheKey: string, chatKey: string, resolve: (value: TokenCountResult) => void }> }>} */
+const pendingPlainTextBatches = new Map();
+let plainTextBatchScheduled = false;
+
+/** @type {Map<string, Array<{ message: object, cacheKey: string, chatKey: string, cacheable: boolean, resolve: (value: number | null) => void }>>} */
+const pendingOpenAIMessageBatches = new Map();
+let openAIMessageBatchScheduled = false;
+
+function markTokenCacheDirty() {
+    tokenCacheDirty = true;
+    tokenCacheMutationVersion += 1;
+}
+
+function getCurrentTokenCacheChatKey() {
+    let chatId = 'undefined';
+
+    try {
+        if (selected_group) {
+            chatId = groups.find(x => x.id == selected_group)?.chat_id;
+        } else if (this_chid !== undefined) {
+            chatId = characters[this_chid].chat;
+        }
+    } catch {
+        console.log('No character / group selected. Using default cache item');
+    }
+
+    return String(chatId);
+}
+
+/**
+ * Gets (and optionally creates) the per-chat LRU Map, promoting it in O(1).
+ * Eviction happens strictly on insert when size exceeds MAX_CACHED_CHATS.
+ * @param {string} chatKey
+ * @param {{ create?: boolean }} [options]
+ * @returns {Map<string, number> | null}
+ */
+function getChatTokenCacheMap(chatKey = getCurrentTokenCacheChatKey(), { create = false } = {}) {
+    const existing = tokenCache.get(chatKey);
+    if (existing) {
+        tokenCache.delete(chatKey);
+        tokenCache.set(chatKey, existing);
+        return existing;
+    }
+
+    if (!create) {
+        return null;
+    }
+
+    const created = new Map();
+    tokenCache.set(chatKey, created);
+    while (tokenCache.size > MAX_CACHED_CHATS) {
+        const oldestChatKey = tokenCache.keys().next().value;
+        if (oldestChatKey === undefined) {
+            break;
+        }
+        tokenCache.delete(oldestChatKey);
+        markTokenCacheDirty();
+    }
+    return created;
+}
+
+/**
+ * Looks up a cached token count and promotes the entry in O(1) without scanning keys.
+ * @param {string} cacheKey
+ * @param {string} [chatKey]
+ * @returns {number | undefined}
+ */
+function getCachedTokenCount(cacheKey, chatKey = getCurrentTokenCacheChatKey()) {
+    const chatMap = getChatTokenCacheMap(chatKey, { create: false });
+    if (!chatMap || !chatMap.has(cacheKey)) {
+        return undefined;
+    }
+
+    const value = chatMap.get(cacheKey);
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        chatMap.delete(cacheKey);
+        return undefined;
+    }
+
+    chatMap.delete(cacheKey);
+    chatMap.set(cacheKey, value);
+    return value;
+}
+
+/**
+ * Inserts or updates a cached token count in O(1), evicting oldest entries only on insert overflow.
+ * @param {string} cacheKey
+ * @param {number} value
+ * @param {string} [chatKey]
+ */
+function setCachedTokenCount(cacheKey, value, chatKey = getCurrentTokenCacheChatKey()) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        return;
+    }
+
+    const chatMap = getChatTokenCacheMap(chatKey, { create: true });
+    const hadKey = chatMap.has(cacheKey);
+    const previous = hadKey ? chatMap.get(cacheKey) : undefined;
+    if (hadKey) {
+        chatMap.delete(cacheKey);
+    }
+    chatMap.set(cacheKey, value);
+
+    if (!hadKey || previous !== value) {
+        markTokenCacheDirty();
+    }
+
+    while (chatMap.size > MAX_CACHE_ENTRIES_PER_CHAT) {
+        const oldestEntryKey = chatMap.keys().next().value;
+        if (oldestEntryKey === undefined) {
+            break;
+        }
+        chatMap.delete(oldestEntryKey);
+        markTokenCacheDirty();
+    }
+}
+
+// SillyBunny: helpers for the estimate memo. `storeTokenCount()` is the one place that decides between the cache and the memo.
+/**
+ * Looks up an estimate that was returned recently and is still inside its lifetime. Keyed like the cached counts.
+ * @param {string} cacheKey
+ * @param {string} [chatKey]
+ * @returns {number | undefined}
+ */
+function getEstimatedTokenCount(cacheKey, chatKey = getCurrentTokenCacheChatKey()) {
+    const memoKey = `${chatKey}::${cacheKey}`;
+    const entry = estimatedTokenCounts.get(memoKey);
+    if (!entry) {
+        return undefined;
+    }
+    if (performance.now() >= entry.expiresAt) {
+        estimatedTokenCounts.delete(memoKey);
+        return undefined;
+    }
+    return entry.count;
+}
+
+/**
+ * Remembers an estimate in memory for `ESTIMATED_TOKEN_COUNT_TTL_MS`. The map is in insertion order, so expired entries sit at the front.
+ * @param {string} cacheKey
+ * @param {number} value
+ * @param {string} [chatKey]
+ */
+function rememberEstimatedTokenCount(cacheKey, value, chatKey = getCurrentTokenCacheChatKey()) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        return;
+    }
+
+    const now = performance.now();
+    const memoKey = `${chatKey}::${cacheKey}`;
+    estimatedTokenCounts.delete(memoKey);
+    for (const [oldestKey, oldest] of estimatedTokenCounts) {
+        if (oldest.expiresAt > now && estimatedTokenCounts.size < MAX_CACHE_ENTRIES_PER_CHAT) {
+            break;
+        }
+        estimatedTokenCounts.delete(oldestKey);
+    }
+    estimatedTokenCounts.set(memoKey, { count: value, expiresAt: now + ESTIMATED_TOKEN_COUNT_TTL_MS });
+}
+
+/**
+ * Caches an exact count, or remembers an estimate for a short time.
+ * @param {string} cacheKey
+ * @param {number} value
+ * @param {string} chatKey
+ * @param {boolean} estimated True when `value` is an estimate that must not be cached as exact.
+ */
+function storeTokenCount(cacheKey, value, chatKey, estimated) {
+    if (estimated) {
+        rememberEstimatedTokenCount(cacheKey, value, chatKey);
+    } else {
+        setCachedTokenCount(cacheKey, value, chatKey);
+    }
+}
+
+function serializeTokenCache() {
+    /** @type {Record<string, Record<string, number>>} */
+    const plain = {};
+    for (const [chatKey, chatMap] of tokenCache.entries()) {
+        if (!(chatMap instanceof Map) || chatMap.size === 0) {
+            continue;
+        }
+        plain[chatKey] = chatMap.size <= MAX_PERSISTED_ENTRIES_PER_CHAT
+            ? Object.fromEntries(chatMap)
+            : Object.fromEntries(Array.from(chatMap).slice(-MAX_PERSISTED_ENTRIES_PER_CHAT));
+    }
+    return plain;
+}
+
+function hydrateTokenCache(rawCache) {
+    tokenCache.clear();
+    if (!rawCache || typeof rawCache !== 'object') {
+        return;
+    }
+
+    const chatEntries = rawCache instanceof Map
+        ? Array.from(rawCache.entries())
+        : Object.entries(rawCache);
+    const boundedChats = chatEntries.slice(-MAX_CACHED_CHATS);
+
+    for (const [chatKey, rawChatEntries] of boundedChats) {
+        if (!rawChatEntries || typeof rawChatEntries !== 'object') {
+            continue;
+        }
+        const innerEntries = rawChatEntries instanceof Map
+            ? Array.from(rawChatEntries.entries())
+            : Object.entries(rawChatEntries);
+        const chatMap = new Map();
+        const startIdx = Math.max(0, innerEntries.length - MAX_PERSISTED_ENTRIES_PER_CHAT);
+        for (let i = startIdx; i < innerEntries.length; i++) {
+            const [entryKey, count] = innerEntries[i];
+            if (typeof count === 'number' && Number.isFinite(count)) {
+                chatMap.set(String(entryKey), count);
+            }
+        }
+        tokenCache.set(String(chatKey), chatMap);
+    }
+}
 
 /**
  * Guesstimates the token count for a string.
@@ -168,21 +441,37 @@ export function guesstimate(str) {
     return Math.ceil(byteLength / BYTES_PER_TOKEN);
 }
 
-async function loadTokenCache() {
+export async function loadTokenCache() {
     try {
         console.debug('Chat Completions: loading token cache');
-        tokenCache = await objectStore.getItem('tokenCache') || {};
+        const stored = await objectStore.getItem('tokenCache');
+        hydrateTokenCache(stored);
+        tokenCacheDirty = false;
     } catch (e) {
         console.log('Chat Completions: unable to load token cache, using default value', e);
-        tokenCache = {};
+        tokenCache.clear();
+        tokenCacheDirty = false;
     }
 }
 
 export async function saveTokenCache() {
+    // SillyBunny: skip IDB serialization and write entirely when no token counts changed.
+    if (!tokenCacheDirty) {
+        return;
+    }
+
+    const snapshotVersion = tokenCacheMutationVersion;
+    const serialized = serializeTokenCache();
+    tokenCacheDirty = false;
+
     try {
         console.debug('Chat Completions: saving token cache');
-        await objectStore.setItem('tokenCache', tokenCache);
+        await objectStore.setItem('tokenCache', serialized);
+        if (tokenCacheMutationVersion !== snapshotVersion) {
+            tokenCacheDirty = true;
+        }
     } catch (e) {
+        tokenCacheDirty = true;
         console.log('Chat Completions: unable to save token cache', e);
     }
 }
@@ -190,14 +479,64 @@ export async function saveTokenCache() {
 export async function resetTokenCache({ toast = true } = {}) {
     try {
         console.debug('Chat Completions: resetting token cache');
-        Object.keys(tokenCache).forEach(key => delete tokenCache[key]);
+        tokenCache.clear();
+        estimatedTokenCounts.clear(); // SillyBunny: a reset also forgets the remembered estimates.
+        tokenCacheDirty = false;
+        tokenCacheMutationVersion = 0;
         await objectStore.removeItem('tokenCache');
         if (toast) {
-            toastr.success('Token cache cleared.');
+            toastr.success(t`Token cache cleared. Please reload the chat to re-tokenize it.`);
         }
     } catch (e) {
         console.log('Chat Completions: unable to reset token cache', e);
     }
+}
+
+/**
+ * Drops the cached token counts of one chat.
+ * @param {string} chatId Chat file name, as the cache keys it.
+ * @returns {boolean} True when the chat had cached counts.
+ */
+export function evictTokenCacheForChat(chatId) {
+    if (!chatId) {
+        return false;
+    }
+    if (!tokenCache.delete(String(chatId))) {
+        return false;
+    }
+    markTokenCacheDirty();
+    return true;
+}
+
+export function isTokenCacheDirty() {
+    return tokenCacheDirty;
+}
+
+export function getTokenCacheStatsForTests() {
+    const currentChatKey = getCurrentTokenCacheChatKey();
+    const currentChatMap = tokenCache.get(currentChatKey);
+    return {
+        chatCount: tokenCache.size,
+        chatKeys: Array.from(tokenCache.keys()),
+        currentChatKey,
+        currentChatSize: currentChatMap ? currentChatMap.size : 0,
+        currentChatKeys: currentChatMap ? Array.from(currentChatMap.keys()) : [],
+        dirty: tokenCacheDirty,
+        countBatchEndpointAvailable,
+    };
+}
+
+export function resetTokenizerPerfStateForTests() {
+    tokenCache.clear();
+    estimatedTokenCounts.clear();
+    tokenCacheDirty = false;
+    tokenCacheMutationVersion = 0;
+    countBatchEndpointAvailable = null;
+    inFlightTokenCounts.clear();
+    pendingPlainTextBatches.clear();
+    plainTextBatchScheduled = false;
+    pendingOpenAIMessageBatches.clear();
+    openAIMessageBatchScheduled = false;
 }
 
 /**
@@ -378,62 +717,325 @@ function currentRemoteTokenizerAPI() {
     }
 }
 
+// SillyBunny: return whether a synchronous count fell back or came back estimated so getTokenCount does not cache it.
 /**
- * Calls the underlying tokenizer model to the token count for a string.
+ * Calls the underlying tokenizer model to get the token count for a string synchronously.
  * @param {number} type Tokenizer type.
  * @param {string} str String to tokenize.
- * @returns {number} Token count.
+ * @returns {TokenCountResult} Token count and whether it fell back or came back estimated.
  */
-function callTokenizer(type, str) {
-    if (type === tokenizers.NONE) return guesstimate(str);
+function callTokenizerWithMeta(type, str) {
+    if (type === tokenizers.NONE) {
+        return { count: guesstimate(str), fallback: false };
+    }
 
+    const syncMeta = { fallback: true };
     switch (type) {
         case tokenizers.API_CURRENT:
-            return callTokenizer(currentRemoteTokenizerAPI(), str);
+            return callTokenizerWithMeta(currentRemoteTokenizerAPI(), str);
         case tokenizers.API_KOBOLD:
-            return countTokensFromKoboldAPI(str);
+            return { count: countTokensFromKoboldAPI(str, undefined, syncMeta), fallback: syncMeta.fallback };
         case tokenizers.API_TEXTGENERATIONWEBUI:
-            return countTokensFromTextgenAPI(str);
+            return { count: countTokensFromTextgenAPI(str, undefined, syncMeta), fallback: syncMeta.fallback };
         default: {
             const endpointUrl = TOKENIZER_URLS[type]?.count;
             if (!endpointUrl) {
                 console.warn('Unknown tokenizer type', type);
-                return apiFailureTokenCount(str);
+                return { count: apiFailureTokenCount(str), fallback: true };
             }
-            return countTokensFromServer(endpointUrl, str);
+            return { count: countTokensFromServer(endpointUrl, str, undefined, syncMeta), fallback: syncMeta.fallback };
         }
     }
 }
 
 /**
+ * @typedef {object} TokenCountResult
+ * @property {number} count Token count.
+ * @property {boolean} fallback True when `count` is an estimate from a failed request or server fallback and must not be cached as exact.
+ * @property {boolean} [estimated] True when the server answered and flagged `count` as an estimate. A failed request leaves it false.
+ */
+
+/**
  * Calls the underlying tokenizer model to the token count for a string.
  * @param {number} type Tokenizer type.
  * @param {string} str String to tokenize.
- * @returns {Promise<number>} Token count.
+ * @returns {Promise<TokenCountResult>} Token count.
  */
 function callTokenizerAsync(type, str) {
     return new Promise(resolve => {
+        // SillyBunny: `estimated` tells a server-flagged estimate from a failed request, so only the first is remembered.
+        const resolveCount = (count, fallback = false, estimated = false) => resolve({ count, fallback, estimated });
+
         if (type === tokenizers.NONE) {
-            return resolve(guesstimate(str));
+            return resolveCount(guesstimate(str));
         }
 
         switch (type) {
             case tokenizers.API_CURRENT:
                 return callTokenizerAsync(currentRemoteTokenizerAPI(), str).then(resolve);
             case tokenizers.API_KOBOLD:
-                return countTokensFromKoboldAPI(str, resolve);
+                return countTokensFromKoboldAPI(str, resolveCount);
             case tokenizers.API_TEXTGENERATIONWEBUI:
-                return countTokensFromTextgenAPI(str, resolve);
+                return countTokensFromTextgenAPI(str, resolveCount);
             default: {
                 const endpointUrl = TOKENIZER_URLS[type]?.count;
                 if (!endpointUrl) {
                     console.warn('Unknown tokenizer type', type);
-                    return resolve(apiFailureTokenCount(str));
+                    return resolveCount(apiFailureTokenCount(str), true);
                 }
-                return countTokensFromServer(endpointUrl, str, resolve);
+                return countTokensFromServer(endpointUrl, str, resolveCount);
             }
         }
     });
+}
+
+function isNotFoundAjaxError(error) {
+    const status = Number(error?.status ?? error?.jqXHR?.status ?? error?.response?.status);
+    return status === 404;
+}
+
+// SillyBunny: parse server token counts strictly and fail closed on estimated flags so fallback counts stay out of the cache.
+function parseServerTokenCount(value) {
+    if (typeof value === 'number') {
+        return Number.isFinite(value) && value >= 0 ? value : null;
+    }
+    if (typeof value === 'string' && value.trim() !== '') {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+    }
+    return null;
+}
+
+function isSingleCountEstimated(estimatedField) {
+    if (estimatedField === undefined || estimatedField === null || estimatedField === false) {
+        return false;
+    }
+    if (Array.isArray(estimatedField)) {
+        return estimatedField.length === 0 || estimatedField.some(entry => entry !== false);
+    }
+    return true;
+}
+
+function isBatchEntryEstimated(estimatedField, index, expectedLength) {
+    if (estimatedField === undefined || estimatedField === null || estimatedField === false) {
+        return false;
+    }
+    if (estimatedField === true) {
+        return true;
+    }
+    if (Array.isArray(estimatedField)) {
+        if (estimatedField.length !== expectedLength) {
+            return true;
+        }
+        return estimatedField[index] !== false;
+    }
+    return true;
+}
+
+function resolveServerCountResponse(data, str) {
+    const parsedCount = parseServerTokenCount(data?.count);
+    const isEstimated = isSingleCountEstimated(data?.estimated);
+    const isExact = parsedCount !== null && !isEstimated;
+    const count = parsedCount !== null
+        ? (isEstimated && parsedCount === 0 && str.length > 0 ? guesstimate(str) : parsedCount)
+        : apiFailureTokenCount(str);
+    return { count, fallback: !isExact, estimated: parsedCount !== null && isEstimated };
+}
+
+function splitPlainTextBatchChunks(items) {
+    const chunks = [];
+    let current = [];
+    let currentChars = 0;
+
+    for (const item of items) {
+        const len = item.text.length;
+        if (current.length > 0 && (current.length >= COUNT_BATCH_MAX_TEXTS || currentChars + len > COUNT_BATCH_MAX_TOTAL_CHARS)) {
+            chunks.push(current);
+            current = [];
+            currentChars = 0;
+        }
+        current.push(item);
+        currentChars += len;
+    }
+
+    if (current.length > 0) {
+        chunks.push(current);
+    }
+
+    return chunks;
+}
+
+// SillyBunny: preserve per-entry server `estimated` flags so batch callers skip caching fallback estimates.
+async function requestOpenAIPerMessageCounts(model, messages) {
+    try {
+        const data = await jQuery.ajax({
+            async: true,
+            type: 'POST',
+            url: `/api/tokenizers/openai/count?model=${model}&per_message=1`,
+            data: JSON.stringify(messages),
+            dataType: 'json',
+            contentType: 'application/json',
+        });
+
+        const counts = data?.token_counts;
+        if (!Array.isArray(counts) || counts.length !== messages.length) {
+            return null;
+        }
+
+        return counts.map((value, index) => {
+            const parsed = parseServerTokenCount(value);
+            if (parsed === null) {
+                return null;
+            }
+            return {
+                count: parsed,
+                estimated: isBatchEntryEstimated(data?.estimated, index, messages.length),
+            };
+        });
+    } catch (error) {
+        console.error('Failed to count token batch with OpenAI per_message fallback.', error);
+        return null;
+    }
+}
+
+async function flushPlainTextBucket(bucket) {
+    const settled = new Set();
+    const resolveItem = (item, value) => {
+        if (!settled.has(item)) {
+            settled.add(item);
+            item.resolve(value);
+        }
+    };
+
+    try {
+        const chunks = splitPlainTextBatchChunks(bucket.items);
+
+        for (const chunk of chunks) {
+            if (chunk.length === 1) {
+                const [single] = chunk;
+                const result = await callTokenizerAsync(bucket.tokenizerType, single.text);
+                if (Number.isFinite(result.count) && !result.fallback) {
+                    setCachedTokenCount(single.cacheKey, result.count, single.chatKey);
+                }
+                resolveItem(single, result);
+                continue;
+            }
+
+            const texts = chunk.map(item => item.text);
+            let resolvedCounts = null;
+
+            if (countBatchEndpointAvailable !== false) {
+                try {
+                    const data = await jQuery.ajax({
+                        async: true,
+                        type: 'POST',
+                        url: '/api/tokenizers/count-batch',
+                        data: JSON.stringify({ model: bucket.model, texts }),
+                        dataType: 'json',
+                        contentType: 'application/json',
+                    });
+
+                    if (Array.isArray(data?.counts) && data.counts.length === chunk.length) {
+                        countBatchEndpointAvailable = true;
+                        // SillyBunny: carry per-entry server `estimated` flags through the batch result so estimates stay out of the cache.
+                        resolvedCounts = data.counts.map((value, index) => {
+                            const parsed = parseServerTokenCount(value);
+                            if (parsed === null) {
+                                return null;
+                            }
+                            return {
+                                count: parsed,
+                                estimated: isBatchEntryEstimated(data?.estimated, index, chunk.length),
+                            };
+                        });
+                    }
+                } catch (error) {
+                    if (isNotFoundAjaxError(error)) {
+                        // SillyBunny: graceful cross-PR fallback when /api/tokenizers/count-batch is not present yet.
+                        countBatchEndpointAvailable = false;
+                    } else {
+                        console.error('Failed to count tokens via /api/tokenizers/count-batch.', error);
+                    }
+                }
+            }
+
+            if (!resolvedCounts) {
+                const results = await Promise.all(chunk.map(item => callTokenizerAsync(bucket.tokenizerType, item.text)));
+                for (let i = 0; i < chunk.length; i++) {
+                    const result = results[i];
+                    if (Number.isFinite(result.count) && !result.fallback) {
+                        setCachedTokenCount(chunk[i].cacheKey, result.count, chunk[i].chatKey);
+                    }
+                    resolveItem(chunk[i], result);
+                }
+                continue;
+            }
+
+            // SillyBunny: cache only exact entries and mark estimated entries as fallback so padded keys stay uncached too.
+            for (let i = 0; i < chunk.length; i++) {
+                const entry = resolvedCounts[i];
+                if (entry === null) {
+                    resolveItem(chunk[i], { count: guesstimate(chunk[i].text), fallback: true });
+                    continue;
+                }
+                if (!entry.estimated) {
+                    setCachedTokenCount(chunk[i].cacheKey, entry.count, chunk[i].chatKey);
+                }
+                resolveItem(chunk[i], { count: entry.count, fallback: entry.estimated, estimated: entry.estimated });
+            }
+        }
+    } catch (error) {
+        console.error('Unexpected error while flushing plain-text token batch.', error);
+    } finally {
+        for (const item of bucket.items) {
+            if (!settled.has(item)) {
+                resolveItem(item, { count: guesstimate(item.text), fallback: true });
+            }
+        }
+    }
+}
+
+function flushPlainTextBatches() {
+    plainTextBatchScheduled = false;
+    if (pendingPlainTextBatches.size === 0) {
+        return;
+    }
+
+    const buckets = Array.from(pendingPlainTextBatches.values());
+    pendingPlainTextBatches.clear();
+    for (const bucket of buckets) {
+        void flushPlainTextBucket(bucket);
+    }
+}
+
+/**
+ * @param {{ bucketKey: string, model: string, tokenizerType?: number, text: string, cacheKey: string, chatKey: string }} item
+ * @returns {Promise<TokenCountResult>}
+ */
+function enqueuePlainTextBatchCount({ bucketKey, model, tokenizerType = tokenizers.NONE, text, cacheKey, chatKey }) {
+    const inFlightKey = `${chatKey}::${bucketKey}::${cacheKey}`;
+    const existingPromise = inFlightTokenCounts.get(inFlightKey);
+    if (existingPromise) {
+        return existingPromise;
+    }
+
+    const promise = new Promise((resolve) => {
+        let bucket = pendingPlainTextBatches.get(bucketKey);
+        if (!bucket) {
+            bucket = { model, tokenizerType, items: [] };
+            pendingPlainTextBatches.set(bucketKey, bucket);
+        }
+        bucket.items.push({ text, cacheKey, chatKey, resolve });
+        if (!plainTextBatchScheduled) {
+            plainTextBatchScheduled = true;
+            queueMicrotask(flushPlainTextBatches);
+        }
+    }).finally(() => {
+        inFlightTokenCounts.delete(inFlightKey);
+    });
+
+    inFlightTokenCounts.set(inFlightKey, promise);
+    return promise;
 }
 
 /**
@@ -464,6 +1066,10 @@ export async function getTokenCountAsync(str, padding = undefined) {
         tokenizerType = getTokenizerBestMatch(main_api);
     }
 
+    if (tokenizerType === tokenizers.API_CURRENT) {
+        tokenizerType = currentRemoteTokenizerAPI();
+    }
+
     if (tokenizerType === tokenizers.API_TEXTGENERATIONWEBUI) {
         modelHash = getStringHash(getTextGenModel() || online_status).toString();
     }
@@ -472,22 +1078,65 @@ export async function getTokenCountAsync(str, padding = undefined) {
         padding = 0;
     }
 
-    const cacheObject = getTokenCacheObject();
+    const chatKey = getCurrentTokenCacheChatKey();
     const hash = getStringHash(str);
     const cacheKey = `${tokenizerType}-${hash}${modelHash}+${padding}`;
+    const cached = getCachedTokenCount(cacheKey, chatKey);
 
-    if (typeof cacheObject[cacheKey] === 'number') {
-        return cacheObject[cacheKey];
+    if (typeof cached === 'number') {
+        return cached;
     }
 
-    const result = (await callTokenizerAsync(tokenizerType, str)) + padding;
+    // SillyBunny: answer from a recent server-flagged estimate instead of asking the tokenizer again.
+    const estimated = getEstimatedTokenCount(cacheKey, chatKey);
+    if (typeof estimated === 'number') {
+        return estimated;
+    }
+
+    /** @type {TokenCountResult} */
+    let base;
+    if (
+        tokenizerType !== tokenizers.NONE &&
+        Object.hasOwn(LOCAL_TOKENIZER_BATCH_MODELS, tokenizerType) &&
+        str.length <= COUNT_BATCH_MAX_TEXT_LENGTH
+    ) {
+        const rawCacheKey = `${tokenizerType}-${hash}${modelHash}+0`;
+        const cachedRaw = padding === 0 ? undefined : getCachedTokenCount(rawCacheKey, chatKey);
+        if (typeof cachedRaw === 'number') {
+            base = { count: cachedRaw, fallback: false };
+        } else {
+            base = await enqueuePlainTextBatchCount({
+                bucketKey: `local:${tokenizerType}:${modelHash}`,
+                model: LOCAL_TOKENIZER_BATCH_MODELS[tokenizerType],
+                tokenizerType,
+                text: str,
+                cacheKey: rawCacheKey,
+                chatKey,
+            });
+        }
+    } else {
+        const inFlightKey = `${chatKey}::direct::${cacheKey}`;
+        let pending = inFlightTokenCounts.get(inFlightKey);
+        if (!pending) {
+            pending = callTokenizerAsync(tokenizerType, str).finally(() => {
+                inFlightTokenCounts.delete(inFlightKey);
+            });
+            inFlightTokenCounts.set(inFlightKey, pending);
+        }
+        base = /** @type {TokenCountResult} */ (await pending);
+    }
+
+    const result = base.count + padding;
 
     if (isNaN(result)) {
         console.warn('Token count calculation returned NaN');
         return 0;
     }
 
-    cacheObject[cacheKey] = result;
+    // SillyBunny: an estimate from a failed request or server fallback is returned but not cached. A server-flagged estimate is remembered for a short time, a failed request is asked again by the next call.
+    if (!base.fallback || base.estimated) {
+        storeTokenCount(cacheKey, result, chatKey, Boolean(base.estimated));
+    }
     return result;
 }
 
@@ -528,22 +1177,27 @@ export function getTokenCount(str, padding = undefined) {
         padding = 0;
     }
 
-    const cacheObject = getTokenCacheObject();
+    const chatKey = getCurrentTokenCacheChatKey();
     const hash = getStringHash(str);
     const cacheKey = `${tokenizerType}-${hash}${modelHash}+${padding}`;
+    const cached = getCachedTokenCount(cacheKey, chatKey);
 
-    if (typeof cacheObject[cacheKey] === 'number') {
-        return cacheObject[cacheKey];
+    if (typeof cached === 'number') {
+        return cached;
     }
 
-    const result = callTokenizer(tokenizerType, str) + padding;
+    // SillyBunny: do not cache estimated or failed counts from the synchronous tokenizer path so a later call asks the tokenizer again.
+    const base = callTokenizerWithMeta(tokenizerType, str);
+    const result = base.count + padding;
 
     if (isNaN(result)) {
         console.warn('Token count calculation returned NaN');
         return 0;
     }
 
-    cacheObject[cacheKey] = result;
+    if (!base.fallback) {
+        setCachedTokenCount(cacheKey, result, chatKey);
+    }
     return result;
 }
 
@@ -572,6 +1226,11 @@ export function getTokenizerModel() {
     // SillyBunny: both native OpenAI API modes use the selected model for token counting.
     if ([chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES].includes(oai_settings.chat_completion_source)) {
         return oai_settings.openai_model;
+    }
+
+    // SillyBunny: KoboldCpp counts with the model it has loaded, so its counts are cached per model.
+    if (isKoboldCppChatCompletion()) {
+        return getChatCompletionModel() || chat_completion_sources.KOBOLDCPP;
     }
 
     const turboTokenizer = 'gpt-3.5-turbo';
@@ -641,7 +1300,7 @@ export function getTokenizerModel() {
     }
 
     if (oai_settings.chat_completion_source == chat_completion_sources.ELECTRONHUB && oai_settings.electronhub_model) {
-        if (oai_settings.electronhub_model.includes('gpt-4o') || oai_settings.electronhub_model.includes('gpt-5') || oai_settings.electronhub_model.includes('gpt-6-astra')) {
+        if (oai_settings.electronhub_model.includes('gpt-4o') || oai_settings.electronhub_model.includes('gpt-5') || /gpt-6(?:\.\d+)?-/.test(oai_settings.electronhub_model)) {
             return gpt4oTokenizer;
         } else if (oai_settings.electronhub_model.includes('gpt-4.1') || oai_settings.electronhub_model.includes('gpt-4.5')) {
             return gpt4oTokenizer;
@@ -730,7 +1389,7 @@ export function getTokenizerModel() {
         return commandRTokenizer;
     }
 
-    if (oai_settings.chat_completion_source == chat_completion_sources.MAKERSUITE) {
+    if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMINI_INTERACTIONS].includes(oai_settings.chat_completion_source)) {
         return gemmaTokenizer;
     }
 
@@ -796,13 +1455,222 @@ export function getTokenizerModel() {
     return turboTokenizer;
 }
 
+function isLargeBase64OrMediaString(value, parentKey = '') {
+    if (typeof value !== 'string' || value.length <= LARGE_MEDIA_STRING_THRESHOLD) {
+        return false;
+    }
+    // A data URI has no whitespace in its header. Text that merely contains ";base64," or starts with "data:" is not media:
+    // the compact form samples a few characters, so it would give two different long texts the same cache key and a 256-token estimate.
+    if (value.startsWith('data:') && !/\s/.test(value.slice(0, 128))) {
+        return true;
+    }
+    if (
+        parentKey === 'images'
+        || parentKey === 'image_url'
+        || parentKey === 'inlineData'
+        || parentKey === 'audio'
+        || parentKey === 'video'
+        || (parentKey === 'data' && !/\s/.test(value.slice(0, 128)))
+    ) {
+        return true;
+    }
+    return false;
+}
+
+function isMultimodalOrLargeDataMessage(message) {
+    if (!message || typeof message !== 'object' || Array.isArray(message)) {
+        return false;
+    }
+    if (Array.isArray(message.content) || (message.content && typeof message.content === 'object')) {
+        return true;
+    }
+    if ('image_url' in message || 'images' in message || 'inlineData' in message || 'audio' in message || 'video' in message) {
+        return true;
+    }
+    if (isLargeBase64OrMediaString(message.content, 'content')) {
+        return true;
+    }
+    return false;
+}
+
+function buildCompactMessageFingerprint(value, depth = 0, parentKey = '') {
+    if (value === null || value === undefined || typeof value === 'boolean' || typeof value === 'number') {
+        return String(value);
+    }
+    if (typeof value === 'string') {
+        if (!isLargeBase64OrMediaString(value, parentKey)) {
+            return `s:${value.length}:${value}`;
+        }
+        const mid = value.length >> 1;
+        return `L:${value.length}:${value.slice(0, 64)}:${value.slice(mid, mid + 32)}:${value.slice(-64)}`;
+    }
+    if (Array.isArray(value)) {
+        if (depth > 6) {
+            return `[arr:${value.length}]`;
+        }
+        return `[${value.map(item => buildCompactMessageFingerprint(item, depth + 1, parentKey)).join(',')}]`;
+    }
+    if (typeof value === 'object') {
+        if (depth > 6) {
+            return '{obj}';
+        }
+        const keys = Object.keys(value);
+        return `{${keys.map(key => `${key}:${buildCompactMessageFingerprint(value[key], depth + 1, key)}`).join(',')}}`;
+    }
+    return String(value);
+}
+
+function estimateMultimodalValueTokens(value, depth = 0, parentKey = '') {
+    if (value === null || value === undefined) {
+        return 0;
+    }
+    if (typeof value === 'string') {
+        if (isLargeBase64OrMediaString(value, parentKey)) {
+            return ESTIMATED_IMAGE_PART_TOKENS;
+        }
+        return value.length > 0 ? guesstimate(value) : 0;
+    }
+    if (typeof value === 'boolean' || typeof value === 'number') {
+        return 1;
+    }
+    if (Array.isArray(value)) {
+        if (depth > 6) {
+            return value.length;
+        }
+        let total = 0;
+        for (const item of value) {
+            total += estimateMultimodalValueTokens(item, depth + 1, parentKey);
+        }
+        return total;
+    }
+    if (typeof value === 'object') {
+        if (depth > 6) {
+            return 1;
+        }
+        let total = 0;
+        for (const key of Object.keys(value)) {
+            total += estimateMultimodalValueTokens(value[key], depth + 1, key);
+        }
+        return total;
+    }
+    return 0;
+}
+
+/**
+ * Computes a stable cache hash for an OpenAI message without JSON.stringifying multi-MB base64 media payloads.
+ * Plain-text messages keep exact `getStringHash(JSON.stringify(message))` parity; text parts inside multimodal
+ * messages are hashed in full so edits never collide.
+ * @param {object} message
+ * @returns {number}
+ */
+export function getOpenAIMessageHash(message) {
+    if (isMultimodalOrLargeDataMessage(message)) {
+        return getStringHash(buildCompactMessageFingerprint(message));
+    }
+    return getStringHash(JSON.stringify(message));
+}
+
+export function guesstimateOpenAIMessage(message) {
+    if (isMultimodalOrLargeDataMessage(message)) {
+        return estimateMultimodalValueTokens(message);
+    }
+    return guesstimate(JSON.stringify(message));
+}
+
+async function flushOpenAIMessageBucket(model, items) {
+    const settled = new Set();
+    const resolveItem = (item, value) => {
+        if (!settled.has(item)) {
+            settled.add(item);
+            item.resolve(value);
+        }
+    };
+
+    try {
+        if (items.length === 1) {
+            const [single] = items;
+            // SillyBunny: keep server-estimated single-message counts out of the cache so a call after their short lifetime asks the tokenizer again.
+            const result = await requestOpenAITokenCount(`/api/tokenizers/openai/count?model=${model}`, [single.message]);
+            if (result !== null && single.cacheable) {
+                storeTokenCount(single.cacheKey, result.count, single.chatKey, result.estimated);
+            }
+            resolveItem(single, result === null ? null : result.count);
+            return;
+        }
+
+        // SillyBunny: keep server-estimated per-message counts out of the cache so transient fallback counts do not stick in memory or IndexedDB.
+        const results = await requestOpenAIPerMessageCounts(model, items.map(item => item.message));
+        if (!results) {
+            for (const item of items) {
+                resolveItem(item, null);
+            }
+            return;
+        }
+
+        for (let i = 0; i < items.length; i++) {
+            const entry = results[i];
+            if (entry !== null && items[i].cacheable) {
+                storeTokenCount(items[i].cacheKey, entry.count, items[i].chatKey, entry.estimated);
+            }
+            resolveItem(items[i], entry === null ? null : entry.count);
+        }
+    } catch (error) {
+        console.error('Unexpected error while flushing OpenAI message token batch.', error);
+    } finally {
+        for (const item of items) {
+            if (!settled.has(item)) {
+                resolveItem(item, null);
+            }
+        }
+    }
+}
+
+function flushOpenAIMessageBatches() {
+    openAIMessageBatchScheduled = false;
+    if (pendingOpenAIMessageBatches.size === 0) {
+        return;
+    }
+
+    const entries = Array.from(pendingOpenAIMessageBatches.entries());
+    pendingOpenAIMessageBatches.clear();
+    for (const [model, items] of entries) {
+        void flushOpenAIMessageBucket(model, items);
+    }
+}
+
+function enqueueOpenAIMessageCount({ model, message, cacheKey, chatKey, cacheable }) {
+    const inFlightKey = `${chatKey}::oai-msg::${cacheKey}`;
+    const existing = inFlightTokenCounts.get(inFlightKey);
+    if (existing) {
+        return existing;
+    }
+
+    const promise = new Promise((resolve) => {
+        let items = pendingOpenAIMessageBatches.get(model);
+        if (!items) {
+            items = [];
+            pendingOpenAIMessageBatches.set(model, items);
+        }
+        items.push({ message, cacheKey, chatKey, cacheable, resolve });
+        if (!openAIMessageBatchScheduled) {
+            openAIMessageBatchScheduled = true;
+            queueMicrotask(flushOpenAIMessageBatches);
+        }
+    }).finally(() => {
+        inFlightTokenCounts.delete(inFlightKey);
+    });
+
+    inFlightTokenCounts.set(inFlightKey, promise);
+    return promise;
+}
+
 /**
  * @param {any[] | Object} messages
  * @deprecated Use countTokensOpenAIAsync instead.
  */
 export function countTokensOpenAI(messages, full = false) {
     const tokenizerEndpoint = `/api/tokenizers/openai/count?model=${getTokenizerModel()}`;
-    const cacheObject = getTokenCacheObject();
+    const chatKey = getCurrentTokenCacheChatKey();
 
     if (!Array.isArray(messages)) {
         messages = [messages];
@@ -817,12 +1685,15 @@ export function countTokensOpenAI(messages, full = false) {
             full = true;
         }
 
-        const hash = getStringHash(JSON.stringify(message));
+        const hash = getOpenAIMessageHash(message);
         const cacheKey = `${model}-${hash}`;
-        const cachedCount = cacheObject[cacheKey];
+        const cachedCount = getCachedTokenCount(cacheKey, chatKey);
 
         if (typeof cachedCount === 'number') {
             token_count += cachedCount;
+        } else if (isKoboldCppChatCompletion()) {
+            // SillyBunny: The server picks a tokenizer by model name, and that tokenizer can differ from KoboldCpp's. Counts under this model name come only from KoboldCpp, so an estimate stands in and stays out of the cache.
+            token_count += guesstimateOpenAIMessage(message);
         } else {
             jQuery.ajax({
                 async: false,
@@ -832,8 +1703,16 @@ export function countTokensOpenAI(messages, full = false) {
                 dataType: 'json',
                 contentType: 'application/json',
                 success: function (data) {
-                    token_count += Number(data.token_count);
-                    cacheObject[cacheKey] = Number(data.token_count);
+                    // SillyBunny: fall back to a guesstimate on malformed replies and keep server estimates out of the cache so a later call asks the tokenizer again.
+                    const parsed = parseServerTokenCount(data?.token_count);
+                    if (parsed === null) {
+                        token_count += guesstimateOpenAIMessage(message);
+                        return;
+                    }
+                    token_count += parsed;
+                    if (!isSingleCountEstimated(data?.estimated)) {
+                        setCachedTokenCount(cacheKey, parsed, chatKey);
+                    }
                 },
             });
         }
@@ -852,9 +1731,16 @@ export function countTokensOpenAI(messages, full = false) {
  * downgraded to the guesstimate fallback used everywhere else in this module.
  * @param {string} endpoint Tokenizer endpoint URL.
  * @param {object[]} messages Messages to count.
- * @returns {Promise<number|null>} Token count, or null when the request failed.
+ * @returns {Promise<{ count: number, estimated: boolean } | null>} Token count and estimate flag, or null when the request failed.
  */
 async function requestOpenAITokenCount(endpoint, messages) {
+    // SillyBunny: KoboldCpp counts with the tokenizer of the model it has loaded.
+    if (isKoboldCppChatCompletion()) {
+        const count = await countKoboldCppChatTokens(messages);
+        const parsed = parseServerTokenCount(count);
+        return parsed === null ? null : { count: parsed, estimated: false };
+    }
+
     try {
         const data = await jQuery.ajax({
             async: true,
@@ -865,8 +1751,15 @@ async function requestOpenAITokenCount(endpoint, messages) {
             contentType: 'application/json',
         });
 
-        const tokenCount = Number(data?.token_count);
-        return Number.isFinite(tokenCount) ? tokenCount : null;
+        // SillyBunny: return the server estimate flag alongside the count so single-message callers do not cache fallback estimates.
+        const tokenCount = parseServerTokenCount(data?.token_count);
+        if (tokenCount === null) {
+            return null;
+        }
+        return {
+            count: tokenCount,
+            estimated: isSingleCountEstimated(data?.estimated),
+        };
     } catch (error) {
         console.error('Failed to count tokens with the OpenAI tokenizer.', error);
         return null;
@@ -880,14 +1773,16 @@ async function requestOpenAITokenCount(endpoint, messages) {
  * @returns {Promise<number>} Token count.
  */
 export async function countTokensOpenAIAsync(messages, full = false) {
-    const tokenizerEndpoint = `/api/tokenizers/openai/count?model=${getTokenizerModel()}`;
-    const cacheObject = getTokenCacheObject();
+    const chatKey = getCurrentTokenCacheChatKey();
+    const usingKoboldCpp = isKoboldCppChatCompletion();
 
     if (!Array.isArray(messages)) {
         messages = [messages];
     }
 
     let token_count = 0;
+    /** @type {Array<Promise<number>>} */
+    const pendingPromises = [];
 
     for (const message of messages) {
         const model = getTokenizerModel();
@@ -896,22 +1791,52 @@ export async function countTokensOpenAIAsync(messages, full = false) {
             full = true;
         }
 
-        const hash = getStringHash(JSON.stringify(message));
+        const hash = getOpenAIMessageHash(message);
         const cacheKey = `${model}-${hash}`;
-        const cachedCount = cacheObject[cacheKey];
+        const cachedCount = getCachedTokenCount(cacheKey, chatKey);
 
         if (typeof cachedCount === 'number') {
             token_count += cachedCount;
-        } else {
-            const tokenCount = await requestOpenAITokenCount(tokenizerEndpoint, [message]);
+            continue;
+        }
 
-            if (tokenCount === null) {
-                token_count += guesstimate(JSON.stringify(message));
+        // SillyBunny: answer from a recent server-flagged estimate instead of asking the tokenizer again.
+        const estimatedCount = getEstimatedTokenCount(cacheKey, chatKey);
+        if (typeof estimatedCount === 'number') {
+            token_count += estimatedCount;
+            continue;
+        }
+
+        const cacheable = model !== chat_completion_sources.KOBOLDCPP;
+
+        if (usingKoboldCpp) {
+            const tokenizerEndpoint = `/api/tokenizers/openai/count?model=${model}`;
+            // SillyBunny: KoboldCpp counts with its own tokenizer, and its route never flags an estimate.
+            const result = await requestOpenAITokenCount(tokenizerEndpoint, [message]);
+            if (result === null) {
+                token_count += guesstimateOpenAIMessage(message);
                 continue;
             }
+            token_count += result.count;
+            if (cacheable) {
+                setCachedTokenCount(cacheKey, result.count, chatKey);
+            }
+            continue;
+        }
 
-            token_count += tokenCount;
-            cacheObject[cacheKey] = tokenCount;
+        // SillyBunny: route all OpenAI messages (including bare { content } wrappers) through
+        // /api/tokenizers/openai/count(?per_message=1) so framed message counts never mix with raw /count-batch counts.
+        pendingPromises.push(
+            enqueueOpenAIMessageCount({ model, message, cacheKey, chatKey, cacheable }).then(count => (
+                count === null ? guesstimateOpenAIMessage(message) : count
+            )),
+        );
+    }
+
+    if (pendingPromises.length > 0) {
+        const resolved = await Promise.all(pendingPromises);
+        for (const value of resolved) {
+            token_count += value;
         }
     }
 
@@ -930,18 +1855,19 @@ export async function countTokensOpenAIAsync(messages, full = false) {
  * @returns {Promise<void>}
  */
 export async function primeOpenAITokenCache(messages) {
-    if (!Array.isArray(messages) || messages.length === 0) {
+    // SillyBunny: KoboldCpp counts one text per request, so its messages are counted when they are first needed.
+    if (!Array.isArray(messages) || messages.length === 0 || isKoboldCppChatCompletion()) {
         return;
     }
 
     const model = getTokenizerModel();
-    const cacheObject = getTokenCacheObject();
+    const chatKey = getCurrentTokenCacheChatKey();
     const pending = new Map();
 
     for (const message of messages) {
-        const cacheKey = `${model}-${getStringHash(JSON.stringify(message))}`;
+        const cacheKey = `${model}-${getOpenAIMessageHash(message)}`;
 
-        if (typeof cacheObject[cacheKey] === 'number' || pending.has(cacheKey)) {
+        if (typeof getCachedTokenCount(cacheKey, chatKey) === 'number' || pending.has(cacheKey)) {
             continue;
         }
 
@@ -971,11 +1897,12 @@ export async function primeOpenAITokenCache(messages) {
             return;
         }
 
+        // SillyBunny: prime only exact per-message counts so server estimates are requested again later.
         counts.forEach((count, index) => {
-            const tokenCount = Number(count);
+            const tokenCount = parseServerTokenCount(count);
 
-            if (Number.isFinite(tokenCount)) {
-                cacheObject[cacheKeys[index]] = tokenCount;
+            if (tokenCount !== null && !isBatchEntryEstimated(data?.estimated, index, cacheKeys.length)) {
+                setCachedTokenCount(cacheKeys[index], tokenCount, chatKey);
             }
         });
     } catch (error) {
@@ -993,43 +1920,21 @@ export async function countChatCompletionPayloadTokensOpenAIAsync(messages) {
 
     // SillyBunny: count post-intercept payloads in one request so backend-specific
     // per-payload padding is applied once instead of once per message.
-    const tokenCount = await requestOpenAITokenCount(tokenizerEndpoint, messages);
+    const result = await requestOpenAITokenCount(tokenizerEndpoint, messages);
 
-    return tokenCount === null ? guesstimate(JSON.stringify(messages)) : tokenCount;
+    return result === null ? guesstimate(JSON.stringify(messages)) : result.count;
 }
 
-/**
- * Gets the token cache object for the current chat.
- * @returns {Object} Token cache object for the current chat.
- */
-function getTokenCacheObject() {
-    let chatId = 'undefined';
-
-    try {
-        if (selected_group) {
-            chatId = groups.find(x => x.id == selected_group)?.chat_id;
-        } else if (this_chid !== undefined) {
-            chatId = characters[this_chid].chat;
-        }
-    } catch {
-        console.log('No character / group selected. Using default cache item');
-    }
-
-    if (typeof tokenCache[chatId] !== 'object') {
-        tokenCache[chatId] = {};
-    }
-
-    return tokenCache[String(chatId)];
-}
-
+// SillyBunny: accept syncMeta so synchronous callers know when a reply fell back or came back estimated.
 /**
  * Count tokens using the server API.
  * @param {string} endpoint API endpoint.
  * @param {string} str String to tokenize.
- * @param {function} [resolve] Promise resolve function.s
+ * @param {(count: number, fallback?: boolean, estimated?: boolean) => void} [resolve] Promise resolve function.
+ * @param {{ fallback: boolean }} [syncMeta] Fallback state updated on completion when provided.
  * @returns {number} Token count.
  */
-function countTokensFromServer(endpoint, str, resolve) {
+function countTokensFromServer(endpoint, str, resolve, syncMeta = undefined) {
     const isAsync = typeof resolve === 'function';
     let tokenCount = 0;
 
@@ -1041,26 +1946,35 @@ function countTokensFromServer(endpoint, str, resolve) {
         dataType: 'json',
         contentType: 'application/json',
         success: function (data) {
-            if (typeof data.count === 'number') {
-                tokenCount = data.count;
-            } else {
-                tokenCount = apiFailureTokenCount(str);
+            // SillyBunny: treat server-flagged estimates as fallback counts so they are returned but never cached.
+            const resolved = resolveServerCountResponse(data, str);
+            tokenCount = resolved.count;
+            if (syncMeta) {
+                syncMeta.fallback = resolved.fallback;
             }
 
-            isAsync && resolve(tokenCount);
+            isAsync && resolve(tokenCount, resolved.fallback, resolved.estimated);
+        },
+        error: function () {
+            if (syncMeta) {
+                syncMeta.fallback = true;
+            }
+            isAsync && resolve(apiFailureTokenCount(str), true);
         },
     });
 
     return tokenCount;
 }
 
+// SillyBunny: accept syncMeta so synchronous callers know when a reply fell back or came back estimated.
 /**
  * Count tokens using the AI provider's API.
  * @param {string} str String to tokenize.
- * @param {function} [resolve] Promise resolve function.
+ * @param {(count: number, fallback?: boolean, estimated?: boolean) => void} [resolve] Promise resolve function.
+ * @param {{ fallback: boolean }} [syncMeta] Fallback state updated on completion when provided.
  * @returns {number} Token count.
  */
-function countTokensFromKoboldAPI(str, resolve) {
+function countTokensFromKoboldAPI(str, resolve, syncMeta = undefined) {
     const isAsync = typeof resolve === 'function';
     let tokenCount = 0;
 
@@ -1075,13 +1989,20 @@ function countTokensFromKoboldAPI(str, resolve) {
         dataType: 'json',
         contentType: 'application/json',
         success: function (data) {
-            if (typeof data.count === 'number') {
-                tokenCount = data.count;
-            } else {
-                tokenCount = apiFailureTokenCount(str);
+            // SillyBunny: treat server-flagged estimates as fallback counts so they are returned but never cached.
+            const resolved = resolveServerCountResponse(data, str);
+            tokenCount = resolved.count;
+            if (syncMeta) {
+                syncMeta.fallback = resolved.fallback;
             }
 
-            isAsync && resolve(tokenCount);
+            isAsync && resolve(tokenCount, resolved.fallback, resolved.estimated);
+        },
+        error: function () {
+            if (syncMeta) {
+                syncMeta.fallback = true;
+            }
+            isAsync && resolve(apiFailureTokenCount(str), true);
         },
     });
 
@@ -1097,13 +2018,15 @@ function getTextgenAPITokenizationParams(str) {
     };
 }
 
+// SillyBunny: accept syncMeta so synchronous callers know when a reply fell back or came back estimated.
 /**
  * Count tokens using the AI provider's API.
  * @param {string} str String to tokenize.
- * @param {function} [resolve] Promise resolve function.
+ * @param {(count: number, fallback?: boolean, estimated?: boolean) => void} [resolve] Promise resolve function.
+ * @param {{ fallback: boolean }} [syncMeta] Fallback state updated on completion when provided.
  * @returns {number} Token count.
  */
-function countTokensFromTextgenAPI(str, resolve) {
+function countTokensFromTextgenAPI(str, resolve, syncMeta = undefined) {
     const isAsync = typeof resolve === 'function';
     let tokenCount = 0;
 
@@ -1115,13 +2038,20 @@ function countTokensFromTextgenAPI(str, resolve) {
         dataType: 'json',
         contentType: 'application/json',
         success: function (data) {
-            if (typeof data.count === 'number') {
-                tokenCount = data.count;
-            } else {
-                tokenCount = apiFailureTokenCount(str);
+            // SillyBunny: treat server-flagged estimates as fallback counts so they are returned but never cached.
+            const resolved = resolveServerCountResponse(data, str);
+            tokenCount = resolved.count;
+            if (syncMeta) {
+                syncMeta.fallback = resolved.fallback;
             }
 
-            isAsync && resolve(tokenCount);
+            isAsync && resolve(tokenCount, resolved.fallback, resolved.estimated);
+        },
+        error: function () {
+            if (syncMeta) {
+                syncMeta.fallback = true;
+            }
+            isAsync && resolve(apiFailureTokenCount(str), true);
         },
     });
 
@@ -1176,6 +2106,9 @@ function getTextTokensFromServer(endpoint, str, resolve) {
 
             isAsync && resolve(ids);
         },
+        error: function () {
+            isAsync && resolve([]);
+        },
     });
     return ids;
 }
@@ -1199,6 +2132,9 @@ function getTextTokensFromTextgenAPI(str, resolve) {
         success: function (data) {
             ids = data.ids;
             isAsync && resolve(ids);
+        },
+        error: function () {
+            isAsync && resolve([]);
         },
     });
     return ids;
@@ -1228,6 +2164,9 @@ function getTextTokensFromKoboldAPI(str, resolve) {
             ids = data.ids;
             isAsync && resolve(ids);
         },
+        error: function () {
+            isAsync && resolve([]);
+        },
     });
 
     return ids;
@@ -1256,8 +2195,54 @@ function decodeTextTokensFromServer(endpoint, ids, resolve) {
             chunks = data.chunks;
             isAsync && resolve({ text, chunks });
         },
+        error: function () {
+            isAsync && resolve({ text: '', chunks: [] });
+        },
     });
     return { text, chunks };
+}
+
+/**
+ * Asynchronously encodes a string to tokens using the server API without blocking the main thread.
+ * @param {number} tokenizerType Tokenizer type.
+ * @param {string} str String to tokenize.
+ * @returns {Promise<number[]>} Array of token ids.
+ */
+export function getTextTokensAsync(tokenizerType, str) {
+    // SillyBunny: non-blocking counterpart to getTextTokens for live UI token counters.
+    return new Promise((resolve) => {
+        switch (tokenizerType) {
+            case tokenizers.API_CURRENT:
+                getTextTokensAsync(currentRemoteTokenizerAPI(), str).then(resolve);
+                return;
+            case tokenizers.API_TEXTGENERATIONWEBUI:
+                getTextTokensFromTextgenAPI(str, resolve);
+                return;
+            case tokenizers.API_KOBOLD:
+                getTextTokensFromKoboldAPI(str, resolve);
+                return;
+            default: {
+                const tokenizerEndpoints = TOKENIZER_URLS[tokenizerType];
+                if (!tokenizerEndpoints) {
+                    apiFailureTokenCount(str);
+                    console.warn('Unknown tokenizer type', tokenizerType);
+                    resolve([]);
+                    return;
+                }
+                let endpointUrl = tokenizerEndpoints.encode;
+                if (!endpointUrl) {
+                    apiFailureTokenCount(str);
+                    console.warn('This tokenizer type does not support encoding', tokenizerType);
+                    resolve([]);
+                    return;
+                }
+                if (tokenizerType === tokenizers.OPENAI) {
+                    endpointUrl += `?model=${getTokenizerModel()}`;
+                }
+                getTextTokensFromServer(endpointUrl, str, resolve);
+            }
+        }
+    });
 }
 
 /**
@@ -1335,6 +2320,12 @@ export async function initTokenizers() {
         // Clear tokenizer warning when (re)connecting to an LLM backend that supports tokenization
         if (main_api === 'textgenerationwebui' && TEXTGEN_TOKENIZERS.includes(textgen_settings.type)) {
             sessionStorage.removeItem(TOKENIZER_WARNING_KEY);
+        }
+    });
+    // SillyBunny: drop deleted chat token buckets immediately instead of leaving orphan cache entries in IndexedDB.
+    eventSource.on(event_types.CHAT_DELETED, (chatName) => {
+        if (evictTokenCacheForChat(chatName)) {
+            void saveTokenCache();
         }
     });
     await loadTokenCache();

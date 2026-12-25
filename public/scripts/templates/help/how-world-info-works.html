@@ -1,0 +1,21 @@
+<p>In basic terms, a <em>lorebook</em> is a set of entries. Each entry holds a body of text of your choice, and keyword triggers that activate it in chat. World Info keeps that information out of your prompt until the chat actually needs it. To explain why this matters: your model can only read a limited amount of text. A lorebook lets you describe a whole world without paying for all of it in every message! Selective text is a very powerful feature, and you can use it for all sorts of things. For example, you can have a world detail that only enters your prompt when the conversation heads in that direction.</p>
+<h4>How It Works</h4>
+<p>SillyBunny reads your most recent messages before each reply. When it finds an entry's keyword, it adds that entry's content to the prompt. For example, if you mention a city, your model will learn about the city from the keyword match. Stop mentioning it, and the entry gradually drops out of context again. An entry with the status <strong>Constant</strong> stays in the prompt all the time.</p>
+<p>Please note that your model only gets an entry's content. It doesn't see the title or the keywords, so we suggest writing the content as a complete thought.</p>
+<p>You can attach a lorebook in one of four places:</p>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>Where</th><th>How to set it</th></tr></thead>
+<tbody>
+<tr><td>Every chat</td><td><strong>Active World(s) for All Chats</strong> in <strong>Global Settings</strong></td></tr>
+<tr><td>One character</td><td><strong>Link to World Info</strong> in the character editor</td></tr>
+<tr><td>One persona</td><td><strong>Link to Persona Lorebook</strong> on the persona page</td></tr>
+<tr><td>One chat</td><td><strong>Chat Lore</strong> in the character editor</td></tr>
+</tbody>
+</table></div>
+<p>Keep in mind that each active entry uses a part of your context. <strong>Context %</strong> and <strong>Budget Cap</strong> in <strong>Global Settings</strong> limit how much World Info can take, so that it shouldn't crowd out your chat history.</p>
+<p>Conversation mode is able to use lorebooks too. <strong>Use Lorebooks</strong> in <strong>Preferences</strong> turns them on or off.</p>
+<p>Remember that a lorebook only informs your model of its entry contents. It can't guarantee what your model writes.</p>
+<h4>Where to Find It</h4>
+<p>Open <strong>Characters ▸ World Info</strong>. For <strong>Global Settings</strong>, open the <strong>World Info</strong> menu on that tab.</p>
+<p>Note that we have plans on expanding lorebooks in future updates, so stay tuned!</p>
+<p>For more information on lorebooks, we strongly recommend looking at this <a href="https://rentry.co/world-info-encyclopedia">old-but-gold guide from kingbri</a>. Just be aware that the screenshots show SillyTavern's UI, not SillyBunny's.</p>

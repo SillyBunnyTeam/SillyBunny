@@ -7,7 +7,10 @@ import mime from 'mime-types';
 import sanitize from 'sanitize-filename';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 
-import { getImageBuffers } from '../util.js';
+import { clientRelativeUrl, getImageBuffers } from '../util.js';
+import { getImageExtension, isImageFile, readImageSignature } from '../image-file-type.js';
+// SillyBunny: validate cached sprite listings against settled file stamps so same-tick directory updates miss the cache.
+import { isFileStampCurrent, statFileStamp } from '../file-stamp.js';
 
 /**
  * Gets the path to the sprites folder for the provided character name
@@ -110,12 +113,64 @@ export function importRisuSprites(directories, data) {
         // Remove additionalAssets and emotions from data (they are now in the sprites folder)
         delete data.data.extensions.risuai.additionalAssets;
         delete data.data.extensions.risuai.emotions;
+        // SillyBunny: invalidate cached sprite listing after importing RisuAI sprites.
+        invalidateSpritesCache(spritesPath);
     } catch (error) {
         console.error(error);
     }
 }
 
 export const router = express.Router();
+
+// SillyBunny: bounded file-stamp directory cache for GET /api/sprites/get with write/delete invalidation.
+const MAX_SPRITES_CACHE_ENTRIES = 256;
+/** @type {Map<string, { stamp: import('../file-stamp.js').FileStamp, sprites: Array<{ label: string, path: string }> }>} */
+const spritesDirCache = new Map();
+
+function invalidateSpritesCache(spritesPath) {
+    if (!spritesPath) {
+        return;
+    }
+    const resolvedPrefix = `${path.resolve(spritesPath)}\0`;
+    for (const key of [...spritesDirCache.keys()]) {
+        if (key.startsWith(resolvedPrefix)) {
+            spritesDirCache.delete(key);
+        }
+    }
+}
+
+export function clearSpritesCache() {
+    spritesDirCache.clear();
+}
+
+export function getSpritesCacheStats() {
+    return { size: spritesDirCache.size, maxEntries: MAX_SPRITES_CACHE_ENTRIES };
+}
+
+function getCachedSprites(spritesPath, name, dirStamp) {
+    const cacheKey = `${path.resolve(spritesPath)}\0${name}`;
+    const cached = spritesDirCache.get(cacheKey);
+    if (cached && isFileStampCurrent(cached.stamp, dirStamp)) {
+        spritesDirCache.delete(cacheKey);
+        spritesDirCache.set(cacheKey, cached);
+        return cached.sprites.map(entry => ({ ...entry }));
+    }
+    return null;
+}
+
+function setCachedSprites(spritesPath, name, dirStamp, sprites) {
+    const cacheKey = `${path.resolve(spritesPath)}\0${name}`;
+    if (spritesDirCache.has(cacheKey)) {
+        spritesDirCache.delete(cacheKey);
+    } else if (spritesDirCache.size >= MAX_SPRITES_CACHE_ENTRIES) {
+        const oldestKey = spritesDirCache.keys().next().value;
+        spritesDirCache.delete(oldestKey);
+    }
+    spritesDirCache.set(cacheKey, {
+        stamp: dirStamp,
+        sprites: sprites.map(entry => ({ ...entry })),
+    });
+}
 
 router.get('/get', function (request, response) {
     const name = String(request.query.name);
@@ -124,26 +179,37 @@ router.get('/get', function (request, response) {
     let sprites = [];
 
     try {
-        if (spritesPath && fs.existsSync(spritesPath) && fs.statSync(spritesPath).isDirectory()) {
-            sprites = fs.readdirSync(spritesPath)
-                .filter(file => {
-                    const mimeType = mime.lookup(file);
-                    return mimeType && mimeType.startsWith('image/');
-                })
-                .map((file) => {
-                    const pathToSprite = path.join(spritesPath, file);
-                    const mtime = fs.statSync(pathToSprite).mtime?.toISOString().replace(/[^0-9]/g, '').slice(0, 14);
+        if (spritesPath && fs.existsSync(spritesPath)) {
+            const { stats: dirStat, stamp: dirStamp } = statFileStamp(spritesPath);
+            if (dirStat.isDirectory()) {
+                // SillyBunny: serve cached sprite listing when the directory's settled file stamp is unchanged.
+                const cached = getCachedSprites(spritesPath, name, dirStamp);
+                if (cached) {
+                    return response.send(cached);
+                }
 
-                    const fileName = path.parse(pathToSprite).name.toLowerCase();
-                    // Extract the label from the filename via regex, which can be suffixed with a sub-name, either connected with a dash or a dot.
-                    // Examples: joy.png, joy-1.png, joy.expressive.png
-                    const label = fileName.match(/^(.+?)(?:[-\\.].*?)?$/)?.[1] ?? fileName;
+                sprites = fs.readdirSync(spritesPath)
+                    .filter(file => {
+                        const mimeType = mime.lookup(file);
+                        return mimeType && mimeType.startsWith('image/');
+                    })
+                    .map((file) => {
+                        const pathToSprite = path.join(spritesPath, file);
+                        const mtime = fs.statSync(pathToSprite).mtime?.toISOString().replace(/[^0-9]/g, '').slice(0, 14);
 
-                    return {
-                        label: label,
-                        path: `/characters/${name}/${file}` + (mtime ? `?t=${mtime}` : ''),
-                    };
-                });
+                        const fileName = path.parse(pathToSprite).name.toLowerCase();
+                        // Extract the label from the filename via regex, which can be suffixed with a sub-name, either connected with a dash or a dot.
+                        // Examples: joy.png, joy-1.png, joy.expressive.png
+                        const label = fileName.match(/^(.+?)(?:[-\\.].*?)?$/)?.[1] ?? fileName;
+
+                        return {
+                            label: label,
+                            path: clientRelativeUrl(request.user.directories.root, pathToSprite) + (mtime ? `?t=${mtime}` : ''),
+                        };
+                    });
+
+                setCachedSprites(spritesPath, name, dirStamp, sprites);
+            }
         }
     } catch (err) {
         console.error(err);
@@ -178,6 +244,8 @@ router.post('/delete', async (request, response) => {
             }
         }
 
+        // SillyBunny: invalidate cached sprite listing after delete.
+        invalidateSpritesCache(spritesPath);
         return response.sendStatus(200);
     } catch (error) {
         console.error(error);
@@ -213,7 +281,8 @@ router.post('/upload-zip', async (request, response) => {
         }
 
         const spritePackPath = path.join(file.destination, file.filename);
-        const sprites = await getImageBuffers(spritePackPath);
+        // SillyBunny: a sprite keeps the extension of its name in the pack, which decides how the server serves it, so store only images of that type. The check reads the sanitized name, because sanitizing can cut the end of a long name.
+        const sprites = (await getImageBuffers(spritePackPath)).filter(([filename, buffer]) => isImageFile(path.extname(sanitize(filename)), buffer));
         const files = fs.readdirSync(spritesPath);
 
         for (const [filename, buffer] of sprites) {
@@ -231,6 +300,8 @@ router.post('/upload-zip', async (request, response) => {
 
         // Remove uploaded ZIP file
         fs.unlinkSync(spritePackPath);
+        // SillyBunny: invalidate cached sprite listing after zip upload.
+        invalidateSpritesCache(spritesPath);
         return response.send({ ok: true, count: sprites.length });
     } catch (error) {
         console.error(error);
@@ -250,6 +321,17 @@ router.post('/upload', async (request, response) => {
     }
 
     try {
+        const spritePath = path.join(file.destination, file.filename);
+        // SillyBunny: the stored extension decides how the server serves the sprite, so it must name the image type of the bytes. A sprite uploaded from a URL arrives as image.png whatever its type, so a wrong image extension is replaced and any other file is refused.
+        const signature = readImageSignature(spritePath);
+        const uploadedExtension = path.parse(file.originalname).ext;
+        const extension = isImageFile(uploadedExtension, signature) ? uploadedExtension : getImageExtension(signature);
+        const filename = sanitize(spriteName + (extension ?? ''));
+        if (!isImageFile(path.extname(filename), signature)) {
+            fs.unlinkSync(spritePath);
+            return response.sendStatus(400);
+        }
+
         const spritesPath = getSpritesPath(request.user.directories, name, isSubfolder);
 
         // Invalid sprites path
@@ -276,13 +358,13 @@ router.post('/upload', async (request, response) => {
             }
         }
 
-        const filename = spriteName + path.parse(file.originalname).ext;
-        const spritePath = path.join(file.destination, file.filename);
-        const pathToFile = path.join(spritesPath, sanitize(filename));
+        const pathToFile = path.join(spritesPath, filename);
         // Copy uploaded file to sprites folder
         fs.cpSync(spritePath, pathToFile);
         // Remove uploaded file
         fs.unlinkSync(spritePath);
+        // SillyBunny: invalidate cached sprite listing after upload.
+        invalidateSpritesCache(spritesPath);
         return response.send({ ok: true });
     } catch (error) {
         console.error(error);

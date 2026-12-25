@@ -1,9 +1,13 @@
 import { CONNECT_API_MAP, createModelIcon, getRequestHeaders, substituteParams } from '../../script.js';
 import { extension_settings, openThirdPartyExtensionMenu } from '../extensions.js';
 import { t } from '../i18n.js';
-import { oai_settings, proxies, ZAI_ENDPOINT, POLLINATIONS_ENDPOINT } from '../openai.js';
-import { getPresetManager } from '../preset-manager.js';
+// SillyBunny: profile requests read the Additional Parameters that a Custom endpoint profile stores.
+import { chat_completion_sources, custom_endpoint_presets, oai_settings, proxies, isCustomConnectionTransition, ZAI_ENDPOINT, POLLINATIONS_ENDPOINT } from '../openai.js';
+import { getCustomEndpointProfileRequestOverrides, resolveNamedCustomEndpointProfile } from '../openai-preset-utils.js';
 import { SECRET_KEYS, secret_state } from '../secrets.js';
+import { waitForServerKey } from '../sillybunny-connection-state.js'; // SillyBunny: a request for the server in use names the active key.
+import { getCustomAuth, getProfileCustomConnection, resolveLegacyCustomConnection } from '../custom-providers.js';
+import { getPresetManager } from '../preset-manager.js';
 import { textgen_types, textgenerationwebui_settings } from '../textgen-settings.js';
 import { getTokenCountAsync } from '../tokenizers.js';
 import { createThumbnail, isTrueBoolean, isValidUrl } from '../utils.js';
@@ -98,6 +102,16 @@ export function getChatCompletionProfileRequestOverrides(profile, overridePayloa
         overrides[requestKey] = coerceValue(value);
         profileFieldNames.push(requestKey);
     }
+
+    // SillyBunny: a profile that records no Additional Parameters of its own uses the ones its Custom endpoint profile stores.
+    const endpointOverrides = getCustomEndpointProfileRequestOverrides({
+        profile,
+        endpointProfiles: custom_endpoint_presets,
+        overridePayload,
+        isCustomSource: CONNECT_API_MAP[profile.api]?.source === chat_completion_sources.CUSTOM,
+    });
+    Object.assign(overrides, endpointOverrides);
+    profileFieldNames.push(...Object.keys(endpointOverrides));
 
     return { overrides, profileFieldNames };
 }
@@ -223,6 +237,10 @@ export async function getMultimodalCaption(base64Img, prompt) {
     }
 
     if (isLlamaCpp) {
+        if (extension_settings.caption.multimodal_model === 'llamacpp_current') {
+            requestBody.model = textgenerationwebui_settings.llamacpp_model;
+        }
+
         requestBody.server_url = extension_settings.caption.alt_endpoint_enabled
             ? extension_settings.caption.alt_endpoint_url
             : textgenerationwebui_settings.server_urls[textgen_types.LLAMACPP];
@@ -241,6 +259,7 @@ export async function getMultimodalCaption(base64Img, prompt) {
     }
 
     if (isCustom) {
+        if (isCustomConnectionTransition()) throw new Error('A connection profile is still being applied.');
         if (extension_settings.caption.multimodal_model === 'custom_current') {
             requestBody.model = oai_settings.custom_model || '';
         }
@@ -253,6 +272,7 @@ export async function getMultimodalCaption(base64Img, prompt) {
         requestBody.custom_include_headers = substituteParams(oai_settings.custom_include_headers);
         requestBody.custom_include_body = substituteParams(oai_settings.custom_include_body);
         requestBody.custom_exclude_body = substituteParams(oai_settings.custom_exclude_body);
+        requestBody.custom_auth = getCustomAuth(oai_settings);
     }
 
     if (extension_settings.caption.multimodal_api === 'zai') {
@@ -438,7 +458,7 @@ export function isWebLlmSupported() {
     if (!('gpu' in navigator)) {
         const warningKey = 'webllm_browser_warning_shown';
         if (!sessionStorage.getItem(warningKey)) {
-            toastr.error('Your browser does not support the WebGPU API. Please use a different browser.', 'WebLLM', {
+            toastr.error(t`Your browser does not support the WebGPU API. Please use a different browser.`, 'WebLLM', {
                 preventDuplicates: true,
                 timeOut: 0,
                 extendedTimeOut: 0,
@@ -451,7 +471,7 @@ export function isWebLlmSupported() {
     if (!('llm' in SillyTavern)) {
         const warningKey = 'webllm_extension_warning_shown';
         if (!sessionStorage.getItem(warningKey)) {
-            toastr.error('WebLLM extension is not installed. Click here to install it.', 'WebLLM', {
+            toastr.error(t`WebLLM extension is not installed. Click here to install it.`, 'WebLLM', {
                 timeOut: 0,
                 extendedTimeOut: 0,
                 preventDuplicates: true,
@@ -522,6 +542,24 @@ export async function getWebLlmContextSize() {
 /**
  * It uses the profiles to send a generate request to the API.
  */
+/**
+ * Gets the additional parameters a Connection Profile saved, as a request field.
+ * A profile saved before the feature existed has none; the request then uses the ones of its source.
+ * @param {object} profile Connection profile
+ * @returns {{additional_parameters?: object}} Field to spread into the request data
+ */
+function getProfileAdditionalParameters(profile) {
+    const saved = profile?.['additional-parameters'];
+    if (typeof saved !== 'string') return {};
+    if (!saved.trim()) return { additional_parameters: {} };
+    try {
+        const parsed = JSON.parse(saved);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? { additional_parameters: parsed } : {};
+    } catch {
+        return {};
+    }
+}
+
 export class ConnectionManagerRequestService {
     static defaultSendRequestParams = {
         stream: false,
@@ -551,6 +589,7 @@ export class ConnectionManagerRequestService {
      * @param {boolean?} [custom.includePreset=true]
      * @param {boolean?} [custom.includeInstruct=true]
      * @param {Partial<InstructSettings>?} [custom.instructSettings] Override instruct settings
+     * SillyBunny: An isolated request can target a different model without changing the saved profile.
      * @param {string?} [custom.modelOverride] Override model name
      * @param {Record<string, any>} [overridePayload] - Override payload for the request
      * @returns {Promise<import('../custom-request.js').ExtractedData | (() => AsyncGenerator<import('../custom-request.js').StreamResponse>)>} If not streaming, returns extracted data; if streaming, returns a function that creates an AsyncGenerator
@@ -566,6 +605,9 @@ export class ConnectionManagerRequestService {
         const profile = this.getProfile(profileId);
         const selectedApiMap = this.validateProfile(profile);
         const profileRequestOverrides = getChatCompletionProfileRequestOverrides(profile, overridePayload);
+        // SillyBunny: the server gives a request without a key ID the active key, which can belong to another server than the one of the profile.
+        const { getRequestConnection, replaceResolvedParameters } = await import('./connection-manager/profile-server-credentials.js');
+        await waitForServerKey(); // SillyBunny: the active key can still be the one of the server that was used before.
 
         try {
             switch (selectedApiMap.selected) {
@@ -580,13 +622,51 @@ export class ConnectionManagerRequestService {
                         ? modelOverride.trim()
                         : profile.model;
                     const messages = Array.isArray(prompt) ? prompt : [{ role: 'user', content: prompt }];
+                    let customConnection = getProfileCustomConnection(profile);
+                    if (customConnection === null) {
+                        if (!overridePayload.custom_connection) throw new Error('This profile excludes its Custom connection. Supply a complete custom_connection override.');
+                        customConnection = overridePayload.custom_connection;
+                    } else if (customConnection === undefined && selectedApiMap.source === 'custom') {
+                        const preset = includePreset ? getPresetManager('openai')?.getCompletionPresetByName(profile.preset) : {};
+                        // SillyBunny: a profile from before Custom providers can name its endpoint profile instead of recording a URL.
+                        const { profile: legacyProfile, unbound } = resolveNamedCustomEndpointProfile(profile, custom_endpoint_presets);
+                        customConnection = resolveLegacyCustomConnection(oai_settings, legacyProfile, preset ?? {}, secret_state[SECRET_KEYS.CUSTOM]?.find(item => item.active)?.id ?? null);
+                        if (customConnection && unbound) customConnection.credential = { mode: 'unbound' };
+                        if (customConnection) replaceResolvedParameters(customConnection, legacyProfile, preset); // SillyBunny: the live headers can hold the token of another server.
+                    }
+                    if (customConnection) {
+                        // SillyBunny: retain profile behaviour, but compatibility projections cannot replace the tuple.
+                        for (const field of ['custom_include_headers', 'custom_include_body', 'custom_exclude_body']) {
+                            if (!Object.hasOwn(profile, 'custom-connection') && profileRequestOverrides.overrides[field] !== undefined) {
+                                customConnection.settings[field] = profileRequestOverrides.overrides[field];
+                            }
+                            delete profileRequestOverrides.overrides[field];
+                        }
+                        const overrides = { ...overridePayload };
+                        delete overrides.custom_connection;
+                        return await context.ChatCompletionService.processRequest({
+                            stream, messages, max_tokens: maxTokens, ...reverseProxyFields,
+                            ...profileRequestOverrides.overrides,
+                            ...(modelOverride?.trim() ? { model: modelOverride.trim() } : {}),
+                            ...overrides, __connectionProfileRequestFields: profileRequestOverrides.profileFieldNames,
+                        }, { presetName: includePreset ? profile.preset : undefined, customConnection }, extractData, signal);
+                    }
+                    // SillyBunny: the server, its key and its headers, which can be missing in the profile.
+                    const connection = getRequestConnection(profile, selectedApiMap, {
+                        url: overridePayload[`${selectedApiMap.source}_url`] || undefined,
+                        preset: includePreset ? getProfileCompletionPreset(profile) : null,
+                    });
                     const ccRequestData = {
                         stream,
                         messages,
                         max_tokens: maxTokens,
-                        model,
+                        model: model ?? connection.model,
                         chat_completion_source: selectedApiMap.source,
-                        secret_id: profile['secret-id'],
+                        ...getProfileAdditionalParameters(profile),
+                        ...(selectedApiMap.source === 'openrouter' && profile['openrouter-providers']
+                            ? { provider: JSON.parse(profile['openrouter-providers']) } : {}),
+                        secret_id: connection.secretId,
+                        ...connection.parameters,
                         // SillyBunny: direct profile requests do not run the profile's slash commands,
                         // so recover reverse proxy fields from the profile preset or current proxy state.
                         ...reverseProxyFields,
@@ -605,7 +685,7 @@ export class ConnectionManagerRequestService {
                     // unrelated source URL fields that may be read from global settings
                     switch (selectedApiMap.source) {
                         case 'custom':
-                            ccRequestData.custom_url = overridePayload.custom_url || profile['api-url'];
+                            ccRequestData.custom_url = connection.url;
                             break;
                         case 'vertexai':
                             ccRequestData.vertexai_region = overridePayload.vertexai_region || profile['api-url'];
@@ -622,6 +702,14 @@ export class ConnectionManagerRequestService {
                         case 'pollinations':
                             ccRequestData.pollinations_endpoint = overridePayload.pollinations_endpoint || profile['api-url'];
                             break;
+                        // SillyBunny: honor LinkAPI region saved on the connection profile.
+                        case 'linkapi':
+                            ccRequestData.linkapi_endpoint = overridePayload.linkapi_endpoint || profile['api-url'];
+                            break;
+                        // SillyBunny: KoboldCpp's own Chat Completions API.
+                        case 'koboldcpp':
+                            ccRequestData.koboldcpp_url = connection.url;
+                            break;
                     }
 
                     return await context.ChatCompletionService.processRequest(
@@ -635,6 +723,7 @@ export class ConnectionManagerRequestService {
                         throw new Error(`API type ${selectedApiMap.selected} does not support text completions`);
                     }
 
+                    const connection = getRequestConnection(profile, selectedApiMap, { url: overridePayload.api_server }); // SillyBunny: the server and its key, which can be missing in the profile.
                     return await context.TextCompletionService.processRequest({
                         stream,
                         prompt,
@@ -642,8 +731,8 @@ export class ConnectionManagerRequestService {
                         model: profile.model,
                         api_type: selectedApiMap.type,
                         service_tier: getProfileServiceTier(profile),
-                        api_server: profile['api-url'],
-                        secret_id: profile['secret-id'],
+                        api_server: connection.url,
+                        secret_id: connection.secretId,
                         ...overridePayload,
                     }, {
                         instructName: includeInstruct ? profile.instruct : undefined,
@@ -656,7 +745,7 @@ export class ConnectionManagerRequestService {
                 }
             }
         } catch (error) {
-            throw new Error('API request failed', { cause: error });
+            throw new Error(Object.hasOwn(profile, 'custom-connection') ? `API request failed: ${error.message}` : 'API request failed', { cause: error });
         }
     }
 
@@ -735,7 +824,9 @@ export class ConnectionManagerRequestService {
         try {
             const profile = this.getProfile(id);
             if (!profile?.api) return null;
-            return createModelIcon(profile.api, profile.model);
+            // SillyBunny: a profile can name its API by an alias, such as koboldcpp-chat, that has no icon of its own.
+            const api = CONNECT_API_MAP[profile.api];
+            return createModelIcon(api?.source || api?.type || api?.selected || profile.api, profile.model);
         } catch {
             return null;
         }
@@ -751,7 +842,7 @@ export class ConnectionManagerRequestService {
         }
 
         const apiMap = CONNECT_API_MAP[profile.api];
-        if (!Object.hasOwn(this.getAllowedTypes(), apiMap.selected)) {
+        if (!apiMap || !Object.hasOwn(this.getAllowedTypes(), apiMap.selected)) {
             return false;
         }
 

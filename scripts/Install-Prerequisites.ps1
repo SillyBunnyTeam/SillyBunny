@@ -51,13 +51,28 @@ function Refresh-KnownCommandPaths {
     }
 }
 
+function Get-RequiredBunVersion {
+    $packageJsonPath = Join-Path $PSScriptRoot '..\package.json'
+    $match = Select-String -LiteralPath $packageJsonPath -CaseSensitive -Pattern '"packageManager"\s*:\s*"bun@([0-9]+\.[0-9]+\.[0-9]+)(?=["+-])' | Select-Object -First 1
+
+    if (-not $match) {
+        throw "Could not read the Bun version that `"packageManager`" names in $packageJsonPath."
+    }
+
+    return $match.Matches[0].Groups[1].Value
+}
+
 function Install-Bun {
     if (Test-Command 'bun') {
         return
     }
 
+    $requiredVersion = Get-RequiredBunVersion
+
     Write-Host 'Bun was not found. Installing it automatically...'
-    Invoke-Expression (Invoke-RestMethod -Uri 'https://bun.sh/install.ps1')
+    # Parse the downloaded script into a script block so -Version passes as a real parameter without string concatenation.
+    $installScript = [scriptblock]::Create((Invoke-RestMethod -Uri 'https://bun.sh/install.ps1'))
+    & $installScript -Version $requiredVersion
     Refresh-KnownCommandPaths
 
     if (-not (Test-Command 'bun')) {

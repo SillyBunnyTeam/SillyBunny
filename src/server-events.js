@@ -18,4 +18,8 @@ export const EVENT_NAMES = Object.freeze({
      * Emitted when the server has started.
      */
     SERVER_STARTED: 'server-started',
+    /**
+     * Emitted when the Android host signals memory pressure via `/__sillybunny/trim`.
+     */
+    MEMORY_TRIM: 'memory_trim',
 });

@@ -1,5 +1,9 @@
 import {
     showdown,
+    // SillyBunny: libraries for the markdown-it engine, the default for chat Markdown.
+    markdownit,
+    markdownItEmoji,
+    markdownItCjkFriendly,
     moment,
     DOMPurify,
     hljs,
@@ -12,7 +16,7 @@ import {
     lodash,
 } from './lib.js';
 
-import { humanizedDateTime, favsToHotswap, getMessageTimeStamp, dragElement, isMobile, initRossMods } from './scripts/RossAscends-mods.js';
+import { humanizedDateTime, favsToHotswap, getMessageTimeStamp, isMobile, initRossMods } from './scripts/RossAscends-mods.js';
 import { userStatsHandler, statMesProcess, initStats } from './scripts/stats.js';
 import {
     generateKoboldWithStreaming,
@@ -39,7 +43,12 @@ import {
 } from './scripts/textgen-settings.js';
 import { shouldRestoreTextGenStatusOnStartup } from './scripts/textgen-startup-status.js';
 import { normalizeCharacterChatName, resolveCharacterChatNameForLoad } from './scripts/character-chat-resolver.js';
-import { getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
+// SillyBunny: avoid programmatic text-field focus on touch devices so navigation does not open the soft keyboard.
+import { avoidsAutoTextFocus, createFieldFocusWatch, focusForTyping, isCoarseTouchDevice } from './scripts/sillybunny-editor/touch-focus.js';
+// SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
+import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
+// SillyBunny: enqueueChatSave bounds each queued chat save by upstream's hard timeout.
+import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
 import {
     commitChatStaging,
     fetchChatRaw,
@@ -66,6 +75,8 @@ import {
     initWorldInfo,
     charUpdatePrimaryWorld,
     charSetAuxWorlds,
+    // SillyBunny: reuse the upstream lorebook import/conversion path.
+    importWorldInfo,
 } from './scripts/world-info.js';
 import { buildWorldInfoScanChat, substituteWorldInfoGreeting } from './scripts/world-info-scan-chat.js';
 
@@ -89,9 +100,13 @@ import {
     getGroupBlock,
     getGroupCharacterCardsLazy,
     getGroupDepthPrompts,
-    deleteGroupChatByName,
     waitForQueuedGroupChatSaves,
 } from './scripts/group-chats.js';
+// SillyBunny: chat-history and chat-file confirmations use the shared frame so legacy controls keep their identities without owning modal geometry.
+import { openAlert } from './scripts/sillybunny-editor/dialog.js';
+import { openChatHistoryDialog } from './scripts/sillybunny-chat-dialogs.js';
+import { notifyNotConnected } from './scripts/sillybunny-connection-notices.js'; // SillyBunny: Send with no API connection says so and points to Connections.
+import { setConnectionStatus, setStatusCheckPending } from './scripts/sillybunny-connection-state.js'; // SillyBunny: the connection state is an attribute of the document, so Home can tell offline from still connecting.
 
 import {
     collapseNewlines,
@@ -100,7 +115,6 @@ import {
     fixMarkdown,
     power_user,
     persona_description_positions,
-    loadMovingUIState,
     getCustomStoppingStrings,
     MAX_CONTEXT_DEFAULT,
     MAX_RESPONSE_DEFAULT,
@@ -136,6 +150,8 @@ import {
     selected_custom_endpoint_preset,
     initOpenAI,
     reconnectOpenAi,
+    isCustomConnectionTransition,
+    deferSettingsSaveForCustomConnection,
 } from './scripts/openai.js';
 import {
     extractOocBlocksForDisplay,
@@ -256,18 +272,36 @@ import {
     tag_import_setting,
     applyCharacterTagsToMessageDivs,
 } from './scripts/tags.js';
+// SillyBunny: migrate the opt-in legacy tag folders after both settings stores load.
+import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
+import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
+import { extractProviderMessage, getThrownResponseFailure, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
 import { markdownExclusionExt } from './scripts/showdown-exclusion.js';
 import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
-import { NOTE_MODULE_NAME, getAuthorsNoteDepth, getAuthorsNotePosition, getAuthorsNoteRole, initAuthorsNote, setFloatingPrompt, shouldWIAddPrompt } from './scripts/authors-note.js';
+// SillyBunny: markdown-it renders chat Markdown unless the user picks Showdown.
+import { MARKDOWN_ENGINES, createMarkdownItConverter, normalizeMarkdownEngine } from './scripts/markdown-engine.js';
+import { initAuthorsNote, setFloatingPrompt, setNotePersonaDescription, shouldWIAddPrompt } from './scripts/authors-note.js';
 import { registerPromptManagerMigration } from './scripts/PromptManager.js';
-import { getRegexedString, regex_placement } from './scripts/extensions/regex/engine.js';
+import { getRegexedString, hasApplicableRegexScripts, regex_placement } from './scripts/extensions/regex/engine.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from './scripts/extensions/in-chat-agents/regex-scripts.js';
 import { resolveRegexScriptsForSnapshot } from './scripts/extensions/in-chat-agents/regex-snapshot-store.js';
 import { consolidateCompanionChatHistory, hasCompanionChatHistoryForHiddenHost, selectCompanionChatHistory } from './scripts/extensions/in-chat-agents/companion/companion-shared.js';
+import { collectHiddenGenerationMessages } from './scripts/generation-hidden-messages.js';
 import { IN_CHAT_AGENT_PROMPT_KEY_PREFIX, instrumentInChatAgentPromptValue, trimOldestRetainedContribution } from './scripts/in-chat-agent-inspection.js';
 import { initLogprobs, saveLogprobsForActiveMessage } from './scripts/logprobs.js';
 import { FILTER_STATES, FILTER_TYPES, FilterHelper, isFilterState } from './scripts/filters.js';
+// SillyBunny: the Characters and Groups lists share view-scoped state while
+// retaining the upstream fallback renderer
+import {
+    getCharacterListView,
+    getListSort,
+    recordListPage,
+    registerCharacterListSortAccessors,
+    registerCharacterListStateRenderer,
+    resetListPage,
+    resolveGroupRowData,
+} from './scripts/sillybunny-character-list-state.js';
 import { getCfgPrompt, getGuidanceScale, initCfg } from './scripts/cfg-scale.js';
 import {
     force_output_sequence,
@@ -278,6 +312,8 @@ import {
     getInstructStoppingSequences,
 } from './scripts/instruct-mode.js';
 import { initLocales, t } from './scripts/i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open. The Roleplay drafts module loads on demand.
+import { createDeferredModule, importOrReport } from './scripts/deferred-module.js';
 import { getFriendlyTokenizerName, getTokenCount, getTokenCountAsync, initTokenizers, saveTokenCache } from './scripts/tokenizers.js';
 import {
     user_avatar,
@@ -290,11 +326,11 @@ import {
     updatePersonaConnectionsAvatarList,
     isPersonaPanelOpen,
 } from './scripts/personas.js';
-import { getBackgrounds, initBackgrounds, loadBackgroundSettings, background_settings } from './scripts/backgrounds.js';
-import { cleanupActionLoaderArtifacts, loader } from './scripts/action-loader.js';
+import { ensureBackgroundsLoaded, initBackgrounds, loadBackgroundSettings, background_settings } from './scripts/backgrounds.js';
+import { dismissPreloader, loader } from './scripts/action-loader.js';
 import { BulkEditOverlay } from './scripts/BulkEditOverlay.js';
 import { initTextGenModels } from './scripts/textgen-models.js';
-import { appendFileContent, hasPendingFileAttachment, populateFileAttachment, decodeStyleTags, encodeStyleTags, isExternalMediaAllowed, preserveNeutralChat, restoreNeutralChat, formatCreatorNotes, initChatUtilities, addDOMPurifyHooks } from './scripts/chats.js';
+import { appendFileContent, attachFiles, clearPendingFileAttachments, getPendingFileAttachments, hasPendingFileAttachment, populateFileAttachment, decodeStyleTags, encodeStyleTags, isExternalMediaAllowed, preserveNeutralChat, restoreNeutralChat, formatCreatorNotes, initChatUtilities, addDOMPurifyHooks } from './scripts/chats.js';
 import { getPresetManager, initPresetManager } from './scripts/preset-manager.js';
 import { evaluateMacros, getLastMessageId, initMacros } from './scripts/macros.js';
 import { currentUser, setUserControls } from './scripts/user.js';
@@ -304,7 +340,7 @@ import { initScrapers } from './scripts/scrapers.js';
 import { initCustomSelectedSamplers, validateDisabledSamplers } from './scripts/samplerSelect.js';
 import { DragAndDropHandler } from './scripts/dragdrop.js';
 import { INTERACTABLE_CONTROL_CLASS, initKeyboard } from './scripts/keyboard.js';
-import { loadStylesheetAsync, initDynamicStyles } from './scripts/dynamic-styles.js';
+import { loadStylesheetAsync, initDynamicStyles } from './scripts/dynamic-styles.js'; // SillyBunny: loadStylesheetAsync loads the stylesheet of a panel that is built on first use
 import { initInputMarkdown } from './scripts/input-md-formatting.js';
 import { AbortReason } from './scripts/util/AbortReason.js';
 import { initSystemPrompts } from './scripts/sysprompt.js';
@@ -312,6 +348,9 @@ import { registerExtensionSlashCommands as initExtensionSlashCommands } from './
 import { ToolManager } from './scripts/tool-calling.js';
 import { addShowdownPatch } from './scripts/util/showdown-patch.js';
 import { applyBrowserFixes } from './scripts/browser-fixes.js';
+import { batchSortableHandleClasses } from './scripts/sortable-handle-classes.js';
+import { adoptUpstreamSortables } from './scripts/sillybunny-editor/reorder-menu.js'; // SillyBunny: keyboard moves for upstream sortable lists
+import { initKeyboardHints } from './scripts/sillybunny-keyboard-hints.js'; // SillyBunny: plain phone keyboard for key, URL and code fields that upstream markup leaves to autocorrect
 import { initServerHistory } from './scripts/server-history.js';
 import { initSettingsSearch } from './scripts/setting-search.js';
 import { initBulkEdit } from './scripts/bulk-edit.js';
@@ -320,13 +359,15 @@ import { extractReasoningFromData, extractReasoningSignatureFromData, initReason
 import { accountStorage } from './scripts/util/AccountStorage.js';
 import { initWelcomeScreen, openPermanentAssistantChat, openPermanentAssistantCard, getPermanentAssistantAvatar } from './scripts/welcome-screen.js';
 import { initDataMaid } from './scripts/data-maid.js';
-import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPrompts, findItemizedPromptSet, initItemizedPrompts, itemizedParams, itemizedPrompts, loadItemizedPrompts, promptItemize, replaceItemizedPromptText, saveItemizedPrompts, swapItemizedPrompts } from './scripts/itemized-prompts.js';
+// SillyBunny: import trimItemizedPrompts so Generate() shares the itemized-prompts cap.
+import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPrompts, findItemizedPromptSet, initItemizedPrompts, itemizedParams, itemizedPrompts, loadItemizedPrompts, markItemizedPromptsDirty, promptItemize, replaceItemizedPromptText, saveItemizedPrompts, swapItemizedPrompts, trimItemizedPrompts } from './scripts/itemized-prompts.js';
 import { getSystemMessageByType, initSystemMessages, SAFETY_CHAT, sendSystemMessage, system_message_types, system_messages } from './scripts/system-messages.js';
 import { event_types, eventSource } from './scripts/events.js';
 import { initAccessibility } from './scripts/a11y.js';
 import { initQuickContextSizeEnhancer } from './scripts/quick-context-size-enhancer.js';
-import { applyStreamDomPatch, applyStreamFadeIn } from './scripts/util/stream-fadein.js';
-import { formatTokenCounterText, getPositiveTokenCount, updateReasoningTokenAccounting } from './scripts/reasoning-token-accounting.js';
+// SillyBunny: wire incremental block formatter alongside stream DOM patching and tail-only fade-in.
+import { applyStreamDomPatch, applyStreamFadeIn, createIncrementalBlockFormatter } from './scripts/util/stream-fadein.js';
+import { formatTokenCounterText, getPositiveTokenCount, updateReasoningTokenAccounting, updateReasoningTokenDisplay } from './scripts/reasoning-token-accounting.js';
 import { initDomHandlers } from './scripts/dom-handlers.js';
 import { SimpleMutex } from './scripts/util/SimpleMutex.js';
 import { AudioPlayer } from './scripts/audio-player.js';
@@ -337,19 +378,46 @@ import { addChatBackupsBrowser } from './scripts/chat-backups.js';
 import { onboardingExperimentalMacroEngine } from './scripts/macros/engine/MacroDiagnostics.js';
 import { compressRequest, setRequestCompressionConfig } from './scripts/request-compression.js';
 import { canJumpToSwipeForMessage, canOpenSwipePickerForMessage, initSwipePicker } from './scripts/swipe-picker.js';
-import { bindIOSFastTapSendButton, isIOSWebKitPlatform } from './scripts/mobile-send-button.js';
-import { formatMobileStreamingPreview, getMobileStreamingBottomPinBehavior, getStreamingUpdateInterval, isAndroidStreamingPlatform, shouldReduceStreamingDomWork, shouldUsePlainTextStreamingPreview } from './scripts/mobile-streaming.js';
-import { fetchResumable } from './scripts/resumable-generation.js';
-import { applyGenerationRequestControls, isGenerationLengthFinish, limitGenerationProse } from './scripts/generation-request-controls.js';
+import { bindIOSFastTapSendButton, isIOSWebKitPlatform, keepTextareaFocusOnPress } from './scripts/mobile-send-button.js';
+import { DELETE_CHOICE, confirmMessageDeletion, confirmVerb } from './scripts/sillybunny-delete-confirm.js';
+// SillyBunny: a temporary chat is never written; the narrow write seams in this file ask this flag. The module has no imports, so it adds no cycle.
+import { getStoredChatName, isTemporaryChat, isTemporaryChatWith, reassertReservedChatName } from './scripts/sillybunny-temporary-chat-state.js';
+// SillyBunny: starting, saving and leaving a temporary chat; its functions run only after script.js has loaded.
+import { beginTemporaryChat, endTemporaryChat, leaveTemporaryChat, showTemporaryChatError } from './scripts/sillybunny-temporary-chat.js';
+// SillyBunny: the scroll sink asks this whether a greeting-only chat that is opening stays at its top. The module has no imports, so it adds no cycle.
+import { shouldHoldChatAtTop } from './scripts/sillybunny-home/greeting-art-opening.js';
+// SillyBunny: character editor controller
 import {
-    CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,
+    beginCharacterEditorLoad,
+    loadCharacterEditorGreetings,
+    openCharacterEditorSession,
+    openCharacterEditorCreateSession,
+    // SillyBunny: scope every form save to its submitted editor values
+    captureCharacterEditorSave,
+    markCharacterEditorSaved,
+    getCharacterEditorAlternateGreetings,
+    getCharacterEditorGroupGreetings,
+    // SillyBunny: list actions synchronize or close matching hidden drafts
+    syncCharacterEditorFavorite,
+    discardCharacterEditorForEntity,
+} from './scripts/sillybunny-character-editor.js';
+import { formatMobileStreamingPreview, getStreamingUpdateInterval, isAndroidStreamingPlatform, shouldReduceStreamingDomWork, shouldUsePlainTextStreamingPreview } from './scripts/mobile-streaming.js';
+import { fetchResumable, registerGenerationCommitPlan, settleGenerationCommit } from './scripts/resumable-generation.js';
+import { GENERATION_PLACEHOLDER_KEY, getMessageIdentity } from './scripts/generation-commit-plan.js';
+import { createGenerationCommitPlan, initServerGenerations, reloadServerCommittedReply } from './scripts/server-generations.js';
+import { applyGenerationRequestControls, isGenerationLengthFinish, limitGenerationProse, warnsOnGenerationLengthFinish } from './scripts/generation-request-controls.js';
+// SillyBunny: generations with a temporary response length can overlap, so each one keeps its own override.
+import { createResponseLengthOverrides } from './scripts/generation-response-length-overrides.js';
+import {
     CHAT_RENDER_LIFECYCLE_ROUTE,
     CHAT_SCROLL_ACTION,
     CHAT_SCROLL_INTENT,
     captureVisibleMessageAnchor,
+    createChatRenderLifecycleRolloutCache,
+    createChatScrollGuard,
     createDelegatedResizeObserver,
     createMessageUpdateQueue,
-    createMobileViewportObserver,
+    createOffscreenMessageTracker,
     createStreamWriteBuffer,
     getChatHistoryPageSize,
     getChatRenderWindowStartIndex,
@@ -357,13 +425,14 @@ import {
     normalizeChatRenderWindowSize,
     renderMessagesInBatches,
     resolveChatBottomScrollAction,
-    resolveChatRenderLifecycleRollout,
     resolveChatScrollAction,
     restoreVisibleMessageAnchor,
     settleVisibleMessageAnchor,
     shouldApplyChatBottomScrollAction,
+    waitForNextFrame,
 } from './scripts/chat-render-lifecycle/index.js';
 import {
+    createHeldSend,
     resolveGenerationUiLockState,
     resolveGenerationOutputBufferState,
     resolveGenerationUnblockState,
@@ -372,6 +441,7 @@ import {
 import {
     CARD_SCRIPT_MARKER_TAG,
     buildCardScriptToastKey,
+    containsEmbeddedCardScript,
     forgetAllCardScripts,
     getCardScriptSnapshot,
     hasCardScriptToastBeenShown,
@@ -379,13 +449,18 @@ import {
     markCardScriptToastShown,
 } from './scripts/card-script-detection.js';
 import { configureCardScriptRuntime, initCardScriptRuntime } from './scripts/card-script-runtime.js';
+// SillyBunny: a page sends no settings save when nothing changed since its last load or save.
+import { createSettingsSync } from './scripts/sillybunny-settings-sync.js';
+// SillyBunny: a KoboldCpp model switch must not end the loading state of a status check that started after it.
+import { countStatusLoadingStart } from './scripts/sillybunny-koboldcpp-models.js';
 
+// SillyBunny: the ?v= keys of these stylesheets come from `npm run stamp:css`; never edit one by hand.
 const DEFERRED_STARTUP_STYLESHEETS = Object.freeze([
-    { href: 'css/bright.min.css', id: 'deferred-highlight-theme-css' },
-    { href: 'css/cropper.min.css', id: 'deferred-cropper-css' },
-    { href: 'css/rm-groups.css', id: 'deferred-rm-groups-css' },
-    { href: 'css/group-avatars.css', id: 'deferred-group-avatars-css' },
-    { href: 'css/macros.css', id: 'deferred-macros-css' },
+    { href: 'css/bright.min.css?v=cee7b1dcc8', id: 'deferred-highlight-theme-css' },
+    { href: 'css/cropper.min.css?v=055b9c1ce5', id: 'deferred-cropper-css' },
+    { href: 'css/rm-groups.css?v=3658c10dd7', id: 'deferred-rm-groups-css' },
+    { href: 'css/group-avatars.css?v=bcc86d5323', id: 'deferred-group-avatars-css' },
+    { href: 'css/macros.css?v=3f024fdb1e', id: 'deferred-macros-css' },
 ]);
 
 // API OBJECT FOR EXTERNAL WIRING
@@ -395,6 +470,9 @@ globalThis.SillyTavern = {
 };
 
 export {
+    attachFiles,
+    clearPendingFileAttachments,
+    getPendingFileAttachments,
     user_avatar,
     setUserAvatar,
     getUserAvatars,
@@ -432,26 +510,40 @@ export {
     getMaxPromptTokens as getMaxContextSize,
 };
 
+// SillyBunny: start boot on DOMContentLoaded instead of stalling on window.load (fonts, stylesheets, and splash frames).
 /**
- * Wait for page to load before continuing the app initialization.
+ * Resolves once DOMContentLoaded has fired, which is after the document is parsed and every deferred classic and module script has run.
+ * A module script already sees `readyState === 'interactive'` while that event is still pending, so `readyState` alone cannot tell.
+ * @returns {Promise<void>}
  */
-await new Promise((resolve) => {
-    if (document.readyState === 'complete') {
-        resolve();
-    } else {
-        window.addEventListener('load', resolve);
-    }
-});
+function waitForDomContentLoaded() {
+    return new Promise((resolve) => {
+        if (document.readyState === 'complete') {
+            resolve();
+            return;
+        }
+        if (document.readyState === 'interactive') {
+            // The event has started once its start time is set. Waiting for it then would never end.
+            const navigation = performance.getEntriesByType?.('navigation')?.[0];
+            if (!navigation || navigation.domContentLoadedEventStart > 0) {
+                resolve();
+                return;
+            }
+        }
+        document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
+    });
+}
 
 // Configure toast library:
 toastr.options = {
     positionClass: 'toast-top-center',
     closeButton: false,
     progressBar: false,
-    showDuration: 250,
-    hideDuration: 250,
-    timeOut: 4000,
-    extendedTimeOut: 10000,
+    showDuration: 300,
+    hideDuration: 300,
+    // SillyBunny: a toast stays for 5 seconds and shows and hides over 300ms (DESIGN: Toasts, Timing); `holdToast` and `releaseToast` hold it.
+    timeOut: 5000,
+    extendedTimeOut: 5000,
     showEasing: 'linear',
     hideEasing: 'linear',
     showMethod: 'fadeIn',
@@ -483,6 +575,20 @@ toastr.subscribe(function (args) {
     // Meaning of "clickable":
     // Interactable unless tapToDismiss was explicitly false
     const isInteractable = args.options.tapToDismiss !== false;
+    // SillyBunny: toastr keeps a hovered toast and skips hiding one that has focus inside, but it never starts the timer
+    // again when the focus leaves, and it does not know a touch press. Both call the hover handlers toastr bound (they
+    // exist only when the toast has a timeout).
+    const holdToast = () => $toast.triggerHandler('mouseenter');
+    const releaseToast = () => {
+        if (!$toast.is(':hover') && !$toast.find(':focus').length) $toast.triggerHandler('mouseleave');
+    };
+    $toast.on('focusout', () => setTimeout(releaseToast));
+    $toast.on('pointerdown', event => {
+        if (event.originalEvent?.pointerType === 'touch') holdToast();
+    });
+    $toast.on('pointerup pointercancel', event => {
+        if (event.originalEvent?.pointerType === 'touch') releaseToast();
+    });
     $toast.toggleClass('interactable', isInteractable);
     if (isInteractable) {
         $toast.attr('title', t`Tap to close`);
@@ -530,13 +636,21 @@ let chatSavePromise = null;
 let chatSaveQueue = Promise.resolve();
 const queuedChatIntegrityByFile = new Map();
 let chatGeneration = 0;
+// SillyBunny: tells whether the user focused a field since the current chat load began; the end of the load leaves it there.
+const userFocusedFieldDuringLoad = createFieldFocusWatch(document, () => chatGeneration);
 let chatSaveActivityCount = 0;
 let importFlashTimeout;
 export let isChatSaving = false;
 export let firstRun = false;
+export let chatLoadFailed = false;
+export let isChatLoading = false;
+let chatLoadCount = 0;
+let areChatSavesPaused = false;
+let chatOpenCount = 0;
 export let settingsReady = false;
 let currentVersion = '0.0.0';
-const SILLYBUNNY_UI_VERSION = 'SillyBunny v1.8.5';
+// SillyBunny: version literals here and in CLIENT_VERSION are rewritten by scripts/bump-version.js.
+const SILLYBUNNY_UI_VERSION = 'SillyBunny v2.0.0';
 
 export let displayVersion = SILLYBUNNY_UI_VERSION;
 
@@ -550,100 +664,48 @@ export let characters = [];
 export let this_chid;
 let saveCharactersPage = 0;
 let characterMenuEntityView = 'characters';
+// SillyBunny: the optional renderer receives the upstream list model without
+// replacing any extension-facing activation hooks
+/**
+ * @typedef {object} CharacterListModel
+ * @property {'characters'|'groups'} view
+ * @property {Entity[]} entities
+ * @property {number} sourceCount
+ * @property {boolean} hasAnyFilter
+ * @property {boolean} folderOpen
+ * @property {boolean} fullRefresh
+ * @property {() => void} pageLoaded
+ */
+/** @type {{ render: (model: CharacterListModel) => void|Promise<void> }|null} */
+let characterListRenderer = null;
 export const default_avatar = 'img/ai4.png';
-const SILLYBUNNY_FRONTEND_ICON_STORAGE_KEY = 'sb-frontend-icon';
-const SILLYBUNNY_FRONTEND_ICON_DEFAULT = 'pixel';
-const SILLYBUNNY_FRONTEND_ICONS = Object.freeze({
-    pixel: 'img/sillybunny-pixel-logo-og.png',
-    badge: 'img/sillybunny-badge.png',
-});
-let appliedSillyBunnyFrontendIconId = '';
 
-function normalizeSillyBunnyFrontendIcon(iconId) {
-    return Object.hasOwn(SILLYBUNNY_FRONTEND_ICONS, String(iconId)) ? String(iconId) : SILLYBUNNY_FRONTEND_ICON_DEFAULT;
-}
-
-function getStoredSillyBunnyFrontendIcon() {
-    try {
-        return normalizeSillyBunnyFrontendIcon(localStorage.getItem(SILLYBUNNY_FRONTEND_ICON_STORAGE_KEY));
-    } catch {
-        return SILLYBUNNY_FRONTEND_ICON_DEFAULT;
-    }
-}
-
-export function getSillyBunnyFrontendIconSrc({ absolute = false } = {}) {
-    const src = SILLYBUNNY_FRONTEND_ICONS[getStoredSillyBunnyFrontendIcon()];
-    return absolute ? `/${src}` : src;
-}
-
-export let system_avatar = getSillyBunnyFrontendIconSrc();
+// SillyBunny: narrator and tool messages show the SillyBunny logo.
+export const system_avatar = 'img/sillybunny/logo-64.png';
 export const comment_avatar = 'img/quill.png';
 export const default_user_avatar = 'img/user-default.png';
-export let CLIENT_VERSION = 'SillyBunny:v1.8.5'; // For Horde header
+export let CLIENT_VERSION = 'SillyBunny:v2.0.0'; // For Horde header
 
-function applySillyBunnyFrontendIcon(iconId = getStoredSillyBunnyFrontendIcon()) {
-    const normalizedIconId = normalizeSillyBunnyFrontendIcon(iconId);
-    const src = SILLYBUNNY_FRONTEND_ICONS[normalizedIconId];
-    const absoluteSrc = `/${src}`;
-    const iconAlreadyApplied = appliedSillyBunnyFrontendIconId === normalizedIconId;
-    system_avatar = src;
-
-    document.documentElement.dataset.sbFrontendIcon = normalizedIconId;
-
-    for (const image of document.querySelectorAll('img[data-sb-frontend-icon]')) {
-        if (image.getAttribute('src') !== absoluteSrc) {
-            image.setAttribute('src', absoluteSrc);
-        }
-    }
-
-    if (!iconAlreadyApplied) {
-        for (const link of document.querySelectorAll('link[rel~="icon"]')) {
-            link.setAttribute('href', absoluteSrc);
-            link.setAttribute('type', 'image/png');
-        }
-    }
-
-    appliedSillyBunnyFrontendIconId = normalizedIconId;
-}
-
-window.SillyBunnyFrontendIcon = Object.assign(window.SillyBunnyFrontendIcon || {}, {
-    getId: getStoredSillyBunnyFrontendIcon,
-    getSrc: ({ absolute = true } = {}) => getSillyBunnyFrontendIconSrc({ absolute }),
-    apply: applySillyBunnyFrontendIcon,
-});
-
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => applySillyBunnyFrontendIcon(), { once: true });
-} else {
-    applySillyBunnyFrontendIcon();
-}
-let optionsPopper = Popper.createPopper(document.getElementById('options_button'), document.getElementById('options'), {
-    placement: 'top-start',
-});
-let exportPopper = Popper.createPopper(document.getElementById('export_button'), document.getElementById('export_format_popup'), {
-    placement: 'left',
-});
+let optionsPopper;
+let exportPopper;
 let isExportPopupOpen = false;
 
 // Saved here for performance reasons
 const messageTemplate = $('#message_template .mes');
 export const chatElement = $('#chat');
-const MOBILE_CHAT_RENDER_MEDIA_QUERY = '(max-width: 1000px)';
-const MOBILE_CHAT_RENDER_BATCH_SIZE = 8;
+// SillyBunny: one scroll guard owns upstream's scrollLock, the mobile scroll flags (chat-load lock, manual-scroll and pin windows), the #chat and shell wheel listeners, and the viewport observer so every scroll rule shares one state. It reads the viewport, the device and `#chat` at each call, not at creation.
+const chatScroll = createChatScrollGuard({
+    getChatElement: () => chatElement[0],
+    isMobile: () => isMobile(),
+    getSettings: () => power_user,
+    scrollToBottom: (...args) => scrollChatElementToBottom(...args),
+    scrollChatToBottom: (...args) => scrollChatToBottom(...args),
+    isViewportLifecycleEnabled: () => isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.MOBILE_VIEWPORT),
+    onChatScroll: () => refreshObservedChatMessageResizeViewportStates(),
+});
 const MOBILE_MESSAGE_UPDATE_DELAY_MS = 24;
 const MOBILE_MESSAGE_UPDATE_FLUSH_TIMEOUT_MS = 3000;
 const MOBILE_MEDIA_SCROLL_MAX_DELAY_MS = 300;
-const MOBILE_SEND_SCROLL_IMMUNITY_MS = 1500;
-const MOBILE_SEND_SCROLL_SETTLE_MS = 200;
-const MOBILE_CHAT_LOAD_SCROLL_SETTLE_MS = 400;
-const MOBILE_CHAT_MANUAL_SCROLL_SUPPRESS_MS = 1400;
-const MOBILE_CHAT_VIEWPORT_SCROLL_SUPPRESS_MS = 500;
-const MOBILE_CHAT_BOTTOM_PIN_MS = 1500;
-const MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS = 750;
-const CHAT_SCROLL_BOTTOM_THRESHOLD_PX = 24;
-const CHAT_TAP_RESIZE_GRACE_MS = 400;
-const CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS = 250;
-const CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS = Object.freeze([80, 250, MOBILE_CHAT_LOAD_SCROLL_SETTLE_MS, 900, 1600, 2400]);
 const SHOW_MORE_DUPLICATE_EVENT_GUARD_MS = 750;
 const SHOW_MORE_TOUCH_MOVE_CANCEL_PX = 12;
 const ENTITY_SELECTION_PULSE_CLEANUP_MS = 900;
@@ -662,10 +724,16 @@ let mobileMessageUpdateQueue = null;
 let mobileMessageUpdateFlushResolvers = [];
 let streamingVisibleWriteBuffer = null;
 let chatMessageResizeObserver = null;
-let mobileChatViewportObserver = null;
+let offscreenChatMessageTracker = null;
 const chatMessageResizeStates = new Map();
+const pendingChatMessageResizeBlocks = new Set();
+let pendingChatMessageResizeFrame = 0;
+let pendingChatMessageResizeViewportRefreshFrame = 0;
+let chatMessageResizeDeliveryViewportState = null;
 
 let dialogueResolve = null;
+// SillyBunny: the control that had the focus when the legacy popup opened, which gets it back when the popup closes.
+let dialogueOpener = null;
 let dialogueCloseStop = false;
 /** @type {ChatMetadata} */
 export let chat_metadata = {};
@@ -674,25 +742,7 @@ export let streamingProcessor = null;
 let crop_data = undefined;
 let is_delete_mode = false;
 let fav_ch_checked = false;
-let scrollLock = false;
-let scrollLockImmunityUntil = 0;
-let mobileChatTouchScrolling = false;
-let mobileChatManualScrollSuppressedUntil = 0;
-let mobileChatBottomPinUntil = 0;
-let mobileStreamingBottomPinFrame = 0;
-let mobileStreamingBottomPinTimer = 0;
-let mobileStreamingBottomPinSettle = false;
-let mobileStreamingBottomPinSmooth = false;
-let lastMobileStreamingBottomPinAt = 0;
-let chatLoadBottomLockUntil = 0;
-let chatLoadBottomPinFrame = 0;
-let chatLastBottomPinScrollTop = 0;
-let lastChatPointerUpAt = 0;
 
-// ponytail: pointerup only — a touch scroll ends in pointercancel, so scrolling never arms the window.
-function isRecentChatTap() {
-    return Date.now() - lastChatPointerUpAt < CHAT_TAP_RESIZE_GRACE_MS;
-}
 export let abortStatusCheck = new AbortController();
 export let charDragDropHandler = null;
 export let chatDragDropHandler = null;
@@ -756,7 +806,7 @@ export function cancelCharacterSaveDebounced() {
  * Prints the character list in a debounced fashion without blocking, with a delay of 100 milliseconds.
  * Use this function instead of a direct `printCharacters()` whenever the reprinting of the character list is not the primary focus.
  *
- * The printing will also always reprint all filter options of the global list, to keep them up to date.
+ * SillyBunny: synchronizes changed filter presentations without rebuilding unchanged contexts.
  */
 export const printCharactersDebounced = debounce(() => { printCharacters(false); }, DEFAULT_PRINT_TIMEOUT);
 
@@ -837,9 +887,24 @@ export const extension_prompt_roles = {
 
 export const MAX_INJECTION_DEPTH = 10000;
 
+// SillyBunny: consume one-shot early <head> boot prefetches once so runtime retries always hit the server.
+function consumeBootPrefetchResponse(key) {
+    const prefetch = globalThis.__sbBootPrefetch;
+    if (!prefetch || typeof prefetch !== 'object' || !(key in prefetch)) {
+        return null;
+    }
+    const pending = prefetch[key];
+    delete prefetch[key];
+    return pending && typeof pending.then === 'function' ? pending : null;
+}
+
 async function getClientVersion() {
     try {
-        const response = await fetch('/version');
+        const prefetched = consumeBootPrefetchResponse('version');
+        const prefetchedResponse = prefetched ? await prefetched.catch(() => null) : null;
+        const response = (prefetchedResponse?.ok && !prefetchedResponse.bodyUsed)
+            ? prefetchedResponse
+            : await fetch('/version');
         const data = await response.json();
         CLIENT_VERSION = data.agent;
         currentVersion = data.pkgVersion;
@@ -853,6 +918,14 @@ async function getClientVersion() {
 }
 
 export function reloadMarkdownProcessor() {
+    // SillyBunny: markdown-it replaces Showdown unless the user picked Showdown; a missing or unknown engine means markdown-it.
+    if (normalizeMarkdownEngine(power_user.markdown_engine) === MARKDOWN_ENGINES.MARKDOWN_IT) {
+        converter = createMarkdownItConverter({ markdownit, markdownItEmoji, markdownItCjkFriendly }, {
+            getNonMarkdownStrings: () => power_user.markdown_escape_strings ? substituteParams(power_user.markdown_escape_strings) : '',
+        });
+        return converter;
+    }
+
     converter = new showdown.Converter({
         emoji: true,
         literalMidWordUnderscores: true,
@@ -917,6 +990,8 @@ export let create_save = {
     world: '',
     talkativeness: talkativeness_default,
     alternate_greetings: [],
+    group_only_greetings: [],
+    nickname: '',
     depth_prompt_prompt: '',
     depth_prompt_depth: depth_prompt_depth_default,
     depth_prompt_role: depth_prompt_role_default,
@@ -951,6 +1026,7 @@ let settingsSaveQueue = Promise.resolve();
 let settingsConflictReloadRequired = false;
 let settingsConflictPromptOpen = false;
 let settingsConflictPromptDismissed = false;
+const settingsSync = createSettingsSync();
 export let amount_gen = 80; //default max length of AI generated responses
 export let max_context = 2048;
 
@@ -966,6 +1042,7 @@ export let extension_prompts = {};
 
 export let main_api;// = "kobold";
 let abortController = new AbortController();
+let isRunningTools = false;
 
 function clearStreamingProcessorIfCurrent(processor) {
     if (streamingProcessor === processor) {
@@ -1008,8 +1085,21 @@ export function getRequestHeaders({ omitContentType = false } = {}) {
  */
 export async function refreshCsrfToken() {
     if (!csrfTokenRefreshPromise) {
-        // SillyBunny: recover from server restarts that rotate the CSRF secret without a full page reload.
+        // SillyBunny: recover from server restarts that rotate the CSRF secret without a full page reload,
+        // while consuming the one-shot <head> CSRF prefetch on initial startup when available.
         csrfTokenRefreshPromise = (async () => {
+            const prefetched = consumeBootPrefetchResponse('csrf');
+            if (prefetched) {
+                const prefetchedResponse = await prefetched.catch(() => null);
+                if (prefetchedResponse?.ok && !prefetchedResponse.bodyUsed) {
+                    const prefetchedData = await prefetchedResponse.json().catch(() => null);
+                    if (prefetchedData?.token) {
+                        token = prefetchedData.token;
+                        return token;
+                    }
+                }
+            }
+
             const tokenResponse = await fetch('/csrf-token', {
                 cache: 'no-store',
                 credentials: 'same-origin',
@@ -1045,11 +1135,28 @@ $.ajaxPrefilter((options, originalOptions, xhr) => {
     xhr.setRequestHeader('X-CSRF-Token', token);
 });
 
+// SillyBunny: track recent successful server contact so pre-generation skips redundant /api/ping round trips within 5 seconds.
+const SERVER_CONTACT_FRESHNESS_MS = 5000;
+let lastSuccessfulServerContactAt = 0;
+
+/**
+ * Records the timestamp of a successful server response.
+ * @param {number} [now=Date.now()] Timestamp in milliseconds.
+ */
+function recordSuccessfulServerContact(now = Date.now()) {
+    lastSuccessfulServerContactAt = now;
+}
+
 /**
  * Pings the STserver to check if it is reachable.
+ * @param {{ allowRecentContact?: boolean, now?: number }} [options] Optional freshness bypass for pre-send checks.
  * @returns {Promise<boolean>} True if the server is reachable, false otherwise.
  */
-export async function pingServer() {
+export async function pingServer({ allowRecentContact = false, now = Date.now() } = {}) {
+    if (allowRecentContact && lastSuccessfulServerContactAt > 0 && (now - lastSuccessfulServerContactAt) < SERVER_CONTACT_FRESHNESS_MS) {
+        return true;
+    }
+
     try {
         const result = await fetch('api/ping', {
             method: 'POST',
@@ -1060,10 +1167,98 @@ export async function pingServer() {
             return false;
         }
 
+        recordSuccessfulServerContact();
         return true;
     } catch (error) {
         console.error('Error pinging server', error);
         return false;
+    }
+}
+
+function isLoopbackOrAndroidWebView(hostname = window.location?.hostname, userAgent = navigator.userAgent) {
+    const host = String(hostname || '').trim().toLowerCase();
+    if (
+        host === '127.0.0.1'
+        || host === 'localhost'
+        || host === '::1'
+        || host === '[::1]'
+        || host.endsWith('.localhost')
+    ) {
+        return true;
+    }
+
+    // The wv token marks an Android WebView. Other Android browsers can send Version/4.0 and Chrome/ and are not WebViews.
+    const ua = String(userAgent || '');
+    return /Android/i.test(ua) && /\bwv\b|SillyBunnyAndroid/i.test(ua);
+}
+
+/**
+ * True for a registration of this app's own worker (`/sw.js`), in any state. The origin can hold registrations of other scripts, such as an extension's worker.
+ * @param {ServiceWorkerRegistration} registration
+ * @returns {boolean}
+ */
+function isSillyBunnyServiceWorkerRegistration(registration) {
+    const worker = registration?.active ?? registration?.waiting ?? registration?.installing;
+    try {
+        return new URL(worker?.scriptURL ?? '').pathname === '/sw.js';
+    } catch {
+        return false;
+    }
+}
+
+async function retireLoopbackServiceWorkerAndCaches() {
+    try {
+        const controller = navigator.serviceWorker?.controller;
+        if (controller && typeof controller.postMessage === 'function') {
+            if (typeof MessageChannel === 'function') {
+                await new Promise((resolve) => {
+                    let settled = false;
+                    const finish = () => {
+                        if (!settled) {
+                            settled = true;
+                            resolve();
+                        }
+                    };
+                    const timer = globalThis.setTimeout(finish, 1000);
+                    try {
+                        const channel = new MessageChannel();
+                        channel.port1.onmessage = () => {
+                            globalThis.clearTimeout(timer);
+                            finish();
+                        };
+                        controller.postMessage({ type: 'SB_CLEAR_CACHES' }, [channel.port2]);
+                    } catch {
+                        globalThis.clearTimeout(timer);
+                        finish();
+                    }
+                });
+            } else {
+                controller.postMessage({ type: 'SB_CLEAR_CACHES' });
+            }
+        }
+    } catch (error) {
+        console.debug('Could not request active service worker cache clear.', error);
+    }
+
+    try {
+        if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(registrations
+                .filter(isSillyBunnyServiceWorkerRegistration)
+                .map(registration => registration.unregister().catch(() => false)));
+        }
+    } catch (error) {
+        console.debug('Could not unregister loopback service worker.', error);
+    }
+
+    if ('caches' in globalThis) {
+        try {
+            const cacheNames = await caches.keys();
+            const sillyBunnyCaches = cacheNames.filter(name => String(name).startsWith('sillybunny-cache-'));
+            await Promise.all(sillyBunnyCaches.map(name => caches.delete(name).catch(() => false)));
+        } catch (error) {
+            console.debug('Could not purge loopback SillyBunny Cache Storage.', error);
+        }
     }
 }
 
@@ -1072,8 +1267,22 @@ function registerSillyBunnyServiceWorker() {
         return;
     }
 
+    // SillyBunny: skip SW registration on loopback and Android WebView to avoid Cache Storage disk thrash
+    // and renderer memory overhead; silently retire any legacy SW and sillybunny-cache-* entries during idle.
+    if (isLoopbackOrAndroidWebView()) {
+        const cleanup = () => {
+            void retireLoopbackServiceWorkerAndCaches();
+        };
+        if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(cleanup, { timeout: 5000 });
+        } else {
+            window.setTimeout(cleanup, 1500);
+        }
+        return;
+    }
+
     const register = () => {
-        navigator.serviceWorker.register('/sw.js?v=20260622g', { updateViaCache: 'none' }).then((registration) => {
+        navigator.serviceWorker.register('/sw.js?v=20261124a', { updateViaCache: 'none' }).then((registration) => {
             return registration.update().catch((error) => {
                 console.warn('Failed to update SillyBunny service worker.', error);
             });
@@ -1107,58 +1316,139 @@ function scheduleDeferredStartupStylesheets() {
     window.setTimeout(loadStylesheets, 800);
 }
 
+const BOOT_SURFACE_STORAGE_KEY = 'sb-boot-surface';
+
+/**
+ * Stores the resolved page surface so index.html can paint the next startup splash in the same colors.
+ */
+function rememberBootSurface() {
+    try {
+        const style = getComputedStyle(document.body);
+        localStorage.setItem(BOOT_SURFACE_STORAGE_KEY, JSON.stringify({ bg: style.backgroundColor, fg: style.color }));
+    } catch (error) {
+        console.debug('Could not store the startup splash colors.', error);
+    }
+}
+
+let clearActiveBootApiPrefetch = null;
+
+function beginBootApiPrefetch() {
+    if (typeof globalThis.fetch !== 'function') {
+        return () => {};
+    }
+
+    const baseFetch = globalThis.fetch.bind(globalThis);
+    const pendingByRoute = new Map();
+    const registerPrefetch = (key, promise) => {
+        pendingByRoute.set(key, Promise.resolve(promise).catch(() => null));
+    };
+
+    // SillyBunny: kick off independent startup reads in parallel once CSRF resolves,
+    // while keeping exact application and event order when each subsystem awaits them.
+    const prefetchedLang = consumeBootPrefetchResponse('lang');
+    registerPrefetch('GET:/locales/lang.json', prefetchedLang ?? baseFetch('/locales/lang.json'));
+    registerPrefetch('POST:/api/secrets/read', baseFetch('/api/secrets/read', {
+        method: 'POST',
+        headers: getRequestHeaders({ omitContentType: true }),
+    }));
+    registerPrefetch('POST:/api/settings/get', baseFetch('/api/settings/get', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({}),
+        cache: 'no-cache',
+    }));
+    registerPrefetch('POST:/api/avatars/get', baseFetch('/api/avatars/get', {
+        method: 'POST',
+        headers: getRequestHeaders({ omitContentType: true }),
+    }));
+    registerPrefetch('POST:/api/characters/all', baseFetch('/api/characters/all', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({}),
+    }));
+    registerPrefetch('POST:/api/groups/all', baseFetch('/api/groups/all', {
+        method: 'POST',
+        headers: getRequestHeaders({ omitContentType: true }),
+    }));
+
+    const domainInvalidators = [
+        ['/api/secrets/', '/api/secrets/read', 'POST:/api/secrets/read'],
+        ['/api/settings/', '/api/settings/get', 'POST:/api/settings/get'],
+        ['/api/avatars/', '/api/avatars/get', 'POST:/api/avatars/get'],
+        ['/api/characters/', '/api/characters/all', 'POST:/api/characters/all'],
+        ['/api/groups/', '/api/groups/all', 'POST:/api/groups/all'],
+    ];
+
+    const wrappedFetch = async (input, init) => {
+        if (pendingByRoute.size > 0 && (typeof input === 'string' || input instanceof URL)) {
+            let pathname = '';
+            try {
+                pathname = new URL(String(input), window.location?.origin || 'http://localhost').pathname;
+            } catch {
+                pathname = '';
+            }
+            const method = String(init?.method || 'GET').toUpperCase();
+            const key = `${method}:${pathname}`;
+
+            if (pendingByRoute.has(key)) {
+                const pending = pendingByRoute.get(key);
+                pendingByRoute.delete(key);
+                const prefetchedResponse = await pending;
+                if (prefetchedResponse?.ok && !prefetchedResponse.bodyUsed) {
+                    return prefetchedResponse;
+                }
+            } else if (method !== 'GET' && pathname) {
+                for (const [prefix, readPath, cacheKey] of domainInvalidators) {
+                    if (pathname.startsWith(prefix) && pathname !== readPath) {
+                        pendingByRoute.delete(cacheKey);
+                    }
+                }
+            }
+        }
+
+        return baseFetch(input, init);
+    };
+
+    globalThis.fetch = wrappedFetch;
+    clearActiveBootApiPrefetch = () => {
+        pendingByRoute.clear();
+    };
+
+    return () => {
+        pendingByRoute.clear();
+        if (clearActiveBootApiPrefetch) {
+            clearActiveBootApiPrefetch = null;
+        }
+        if (globalThis.fetch === wrappedFetch) {
+            globalThis.fetch = baseFetch;
+        }
+    };
+}
+
 //MARK: firstLoadInit
 async function firstLoadInit() {
-    const scheduleStartupLoaderCleanup = (reason) => {
-        cleanupActionLoaderArtifacts({ removePreloader: true, reason });
-        requestAnimationFrame(() => cleanupActionLoaderArtifacts({ removePreloader: true, reason: `${reason} (raf)` }));
-        window.setTimeout(() => cleanupActionLoaderArtifacts({ removePreloader: true, reason: `${reason} (timeout)` }), 250);
-    };
-
-    const initLoaderOverlay = loader.createOverlay();
-    initLoaderOverlay.classList.add('splash-screen');
-
-    const splashLogo = document.createElement('img');
-    splashLogo.src = getSillyBunnyFrontendIconSrc({ absolute: true });
-    splashLogo.alt = 'SillyBunny';
-    splashLogo.className = 'splash-logo';
-    splashLogo.ariaLabel = t`SillyBunny Badge`;
-    splashLogo.dataset.sbFrontendIcon = 'true';
-
-    const splashMessage = document.createElement('h2');
-    splashMessage.className = 'splash-message';
-    splashMessage.textContent = t`Initializing…`;
-    splashMessage.dataset.i18n = 'Initializing…';
-
-    initLoaderOverlay.prepend(splashLogo);
-    initLoaderOverlay.appendChild(splashMessage);
-
-    const initLoaderHandle = loader.show({
-        slug: 'app-init',
-        toastMode: loader.ToastMode.NONE,
-        overlayContent: initLoaderOverlay,
-    });
-    let startupLoaderReleased = false;
-
-
-    const releaseStartupLoader = async (reason) => {
-        if (startupLoaderReleased) return;
-        startupLoaderReleased = true;
-        if (initLoaderHandle.isActive) {
-            await initLoaderHandle.hide().catch((error) => {
-                console.error('Failed to hide startup loader.', error);
-            });
-        }
-        scheduleStartupLoaderCleanup(reason);
-    };
-
+    // SillyBunny: boot timing mark; the other three live in sillybunny-boot-marks.js, sillybunny-splash.js and sillybunny-boot-guard.js.
+    globalThis.performance?.mark?.('sb-boot-init-start');
+    // SillyBunny: `.splash-screen` is the boot guard's "the app is booting" marker. It is added here
+    // rather than in index.html so a bundle that never runs still surfaces the 25s boot failure.
+    document.querySelector('#preloader .sb-boot-splash')?.classList.add('splash-screen');
+    let restoreBootFetch = null;
     try {
+        // SillyBunny: kick off /version alongside /csrf-token before authenticated startup fetches begin.
+        const clientVersionPromise = getClientVersion();
         await refreshCsrfToken();
+        restoreBootFetch = beginBootApiPrefetch();
 
         registerPromptManagerMigration();
         initDomHandlers();
         initStandaloneMode();
         initLibraryShims();
+        // SillyBunny: must run before any list becomes sortable; see sortable-handle-classes.js.
+        batchSortableHandleClasses();
+        // SillyBunny: lists that upstream code makes sortable get Alt+Arrow moves; a list is reached only if this runs before its sortable is created.
+        adoptUpstreamSortables();
+        // SillyBunny: key, URL and code fields get no autocapitalize, autocorrect or spellcheck when they take the focus.
+        initKeyboardHints();
         addShowdownPatch(showdown);
         addDOMPurifyHooks();
         // SillyBunny: card script detection - see #94.
@@ -1172,7 +1462,7 @@ async function firstLoadInit() {
         applyBrowserFixes();
         // SillyBunny: version data and localized secret controls are independent startup reads.
         await Promise.all([
-            getClientVersion(),
+            clientVersionPromise,
             (async () => {
                 await initSecrets();
                 await readSecretState();
@@ -1192,17 +1482,32 @@ async function firstLoadInit() {
         ToolManager.initToolSlashCommands();
         await initPresetManager();
         await initSystemMessages();
-        await getSettings(initLoaderHandle);
+        await getSettings();
         await checkOpenRouterAuth();
         initKeyboard();
         initDynamicStyles();
         initTags();
         initBookmarks();
         scheduleDeferredStartupStylesheets();
-        await releaseStartupLoader('startup loader release');
+        // SillyBunny: start the splash fade-out without stalling getCharacters() or APP_READY on CSS transitionend.
+        void dismissPreloader();
+        // SillyBunny: /bg, the background gallery and APP_READY handlers read this list, so boot awaits it before APP_INITIALIZED; the request runs beside the avatar and character reads.
+        const backgroundsLoad = ensureBackgroundsLoaded();
         await getUserAvatars(true, user_avatar);
         await getCharacters();
-        await getBackgrounds();
+        // SillyBunny: convert opt-in legacy tag folders once, after characters and groups exist to classify tag_map keys.
+        convertLegacyTagFolders({
+            enabled: power_user.bogus_folders === true,
+            tags,
+            tagMap: tag_map,
+            characters,
+            groups,
+            accountStorage,
+            entitiesFilter,
+            tagFilterType: FILTER_TYPES.TAG,
+            notify: () => globalThis.toastr?.info?.(t`Your tag folders are now folders. Manage them from Manage Folders in the Characters menu.`),
+        });
+        await backgroundsLoad;
         await initTokenizers();
         initBackgrounds();
         initAuthorsNote();
@@ -1220,6 +1525,7 @@ async function firstLoadInit() {
         initSettingsSearch();
         initBulkEdit();
         initReasoning();
+        initServerGenerations();
         initWelcomeScreen();
         initQuickContextSizeEnhancer();
         await initScrapers();
@@ -1230,16 +1536,20 @@ async function firstLoadInit() {
         initSwipePicker();
         addDebugFunctions();
         doDailyExtensionUpdatesCheck();
+        restoreBootFetch?.();
+        restoreBootFetch = null;
         await eventSource.emit(event_types.APP_INITIALIZED);
         await fixViewport();
         await eventSource.emit(event_types.APP_READY);
-        scheduleStartupLoaderCleanup('app ready');
+        rememberBootSurface();
+        window.addEventListener('pagehide', rememberBootSurface);
     } catch (error) {
         console.error('Application initialization failed.', error);
-        toastr.error(t`SillyBunny couldn't finish starting. Please refresh the page.`, t`Startup Error`, { timeOut: 0, extendedTimeOut: 0, preventDuplicates: true });
+        toastr.error(t`SillyBunny couldn't finish starting. Please refresh the page.`, t`Startup error`, { timeOut: 0, extendedTimeOut: 0, preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md
         throw error;
     } finally {
-        await releaseStartupLoader('startup finally');
+        restoreBootFetch?.();
+        void dismissPreloader();
     }
 }
 
@@ -1257,6 +1567,7 @@ function initStandaloneMode() {
 }
 
 export function cancelStatusCheck(reason = 'Manually cancelled status check') {
+    if (isCustomConnectionTransition()) return;
     abortStatusCheck?.abort(new AbortReason(reason));
     abortStatusCheck = new AbortController();
     setOnlineStatus('no_connection');
@@ -1303,11 +1614,15 @@ export function setActiveGroup(entityOrKey) {
 export function startStatusLoading() {
     $('.api_loading').show();
     $('.api_button').addClass('disabled');
+    // SillyBunny: a KoboldCpp model switch must not end the loading state of a status check that started after it.
+    countStatusLoadingStart();
+    setStatusCheckPending(true); // SillyBunny: `online_status` is `no_connection` until a check ends, so a check in flight must not read as offline.
 }
 
 export function stopStatusLoading() {
     $('.api_loading').hide();
     $('.api_button').removeClass('disabled');
+    setStatusCheckPending(false); // SillyBunny: ends the pending state. A superseded check leaves that to its replacement, or to `changeMainAPI`.
 }
 
 export function resultCheckStatus() {
@@ -1324,9 +1639,12 @@ export function resultCheckStatus() {
  * @param {number} id The ID of the character to switch to.
  * @param {object} [options] Options for the switch.
  * @param {boolean} [options.switchMenu=true] Whether to switch the right menu to the character edit menu.
+ * @param {() => void} [options.onAccepted] SillyBunny navigation acceptance after pending saves are flushed.
+ * @param {boolean} [options.temporary=false] Open a temporary chat with the character, which is never written to disk.
  * @returns {Promise<boolean>} A promise that resolves to true when the character was selected.
  */
-export async function selectCharacterById(id, { switchMenu = true } = {}) {
+// SillyBunny: the temporary option opens a chat with the character that is never written to disk.
+export async function selectCharacterById(id, { switchMenu = true, onAccepted, temporary = false } = {}) {
     if (characters[id] === undefined) {
         return false;
     }
@@ -1335,7 +1653,8 @@ export async function selectCharacterById(id, { switchMenu = true } = {}) {
         return false;
     }
 
-    if (selected_group || String(this_chid) !== String(id)) {
+    // SillyBunny: a temporary chat always starts fresh, even with the character that is already selected.
+    if (selected_group || String(this_chid) !== String(id) || temporary) {
         //if clicked on a different character from what was currently selected
         if (is_send_press) {
             return false;
@@ -1345,6 +1664,8 @@ export async function selectCharacterById(id, { switchMenu = true } = {}) {
             return false;
         }
 
+        // SillyBunny: dismiss navigation after saves, before loading the next chat.
+        onAccepted?.();
         cancelCharacterSaveDebounced();
         setCharacterId(undefined);
         setCharacterName('');
@@ -1357,7 +1678,9 @@ export async function selectCharacterById(id, { switchMenu = true } = {}) {
         }
         setCharacterId(id);
         chat_metadata = {};
-        await getChat({ switchMenu });
+        // SillyBunny: selection must report a failed load before the list dismisses its shell.
+        // SillyBunny: a temporary chat takes the greeting from the card and resolves, creates and saves no chat file.
+        if (!await (temporary ? getTemporaryChat({ switchMenu }) : getChat({ switchMenu }))) return false;
         window.dispatchEvent(new CustomEvent('sb:roleplay-character-selected', {
             detail: { avatar: characters[this_chid]?.avatar || '' },
         }));
@@ -1365,6 +1688,12 @@ export async function selectCharacterById(id, { switchMenu = true } = {}) {
         return true;
     } else {
         //if clicked on character that was already selected
+        // SillyBunny: opt-in acceptance also flushes saves for the current chat.
+        if (onAccepted) {
+            // SillyBunny: selecting the character that is already open leaves nothing, so it never asks about a temporary chat.
+            if (!await flushPendingChatSavesForNavigation({ staying: true })) return false;
+            onAccepted();
+        }
         switchMenu && (selected_button = 'character_edit');
         await unshallowCharacter(this_chid);
         select_selected_character(this_chid, { switchMenu });
@@ -1373,12 +1702,23 @@ export async function selectCharacterById(id, { switchMenu = true } = {}) {
     }
 }
 
-function getBackBlock() {
+// SillyBunny: retain the legacy list block factories for the upstream fallback
+// and expose template copy to the shared list renderer
+/**
+ * Builds the legacy folder back block used by the fallback renderer.
+ * @returns {JQuery<HTMLElement>}
+ */
+export function getBackBlock() {
     const template = $('#bogus_folder_back_template .bogus_folder_select').clone();
     return template;
 }
 
-async function getEmptyBlock() {
+/**
+ * Builds the legacy empty block used by the fallback renderer.
+ * @returns {Promise<JQuery<HTMLElement>>}
+ */
+// SillyBunny: expose the existing template copy to the shared renderer
+export async function getEmptyBlock() {
     const icons = ['fa-dragon', 'fa-otter', 'fa-kiwi-bird', 'fa-crow', 'fa-frog'];
     const texts = [t`Here be dragons`, t`Otterly empty`, t`Kiwibunga`, t`Pump-a-Rum`, t`Croak it`];
     const roll = new Date().getMinutes() % icons.length;
@@ -1392,8 +1732,10 @@ async function getEmptyBlock() {
 
 /**
  * @param {number} hidden Number of hidden characters
+ * @returns {Promise<JQuery<HTMLElement>>}
  */
-async function getHiddenBlock(hidden) {
+// SillyBunny: expose the existing template copy to the shared renderer
+export async function getHiddenBlock(hidden) {
     const params = {
         text: (hidden > 1 ? t`${hidden} characters hidden.` : t`${hidden} character hidden.`),
     };
@@ -1401,7 +1743,18 @@ async function getHiddenBlock(hidden) {
     return $(hiddenBlock);
 }
 
-function getCharacterBlock(item, id) {
+// SillyBunny: preserve reusable upstream list builders
+export { getTagBlock };
+export { getGroupBlock };
+
+/**
+ * Builds the legacy character block used by the fallback renderer.
+ * @param {Character} item
+ * @param {number|string} id
+ * @returns {JQuery<HTMLElement>}
+ */
+// SillyBunny: keep the upstream builder available to fallback consumers
+export function getCharacterBlock(item, id) {
     let this_avatar = default_avatar;
     if (item.avatar != 'none') {
         this_avatar = getThumbnailUrlForViewport('avatar', item.avatar);
@@ -1453,6 +1806,67 @@ function getCharacterBlock(item, id) {
     return template;
 }
 
+// SillyBunny: expose row data separately from fallback DOM templates
+/**
+ * Returns the data needed to render a character row without creating DOM.
+ * @param {Character} item
+ * @param {number|string} id
+ * @returns {object}
+ */
+export function getCharacterRowData(item, id) {
+    const avatar = item?.avatar ?? '';
+    const auxFieldName = power_user.aux_field || 'character_version';
+    const auxFieldValue = item?.data?.[auxFieldName] || '';
+    const creatorNotes = item?.data?.creator_notes || '';
+    const favorite = Boolean(item?.fav || item?.fav === 'true');
+    const isAssistant = avatar === getPermanentAssistantAvatar();
+    return {
+        id,
+        chid: id,
+        name: item?.name ?? '',
+        nameTitle: `[Character] ${item?.name ?? ''}`,
+        avatar,
+        avatarUrl: avatar === 'none' ? default_avatar : getThumbnailUrlForViewport('avatar', avatar),
+        avatarTitle: `[Character] ${item?.name ?? ''}\nFile: ${avatar}`,
+        favorite,
+        fav: item?.fav,
+        favIconDisplay: 'none',
+        active: !selected_group && String(this_chid) === String(id),
+        isActive: !selected_group && String(this_chid) === String(id),
+        assistant: isAssistant,
+        isAssistant,
+        creatorNotes,
+        auxFieldName,
+        auxFieldValue,
+        characterVersion: auxFieldValue,
+        showCardAvatarUrls: Boolean(power_user.show_card_avatar_urls),
+        avatarFileName: avatar,
+    };
+}
+
+/**
+ * Returns the data needed to render a group row without creating DOM.
+ * @param {Group} group
+ * @returns {object}
+ */
+// SillyBunny: share group row projection with the virtualized character list so both stay in sync.
+export function getGroupRowData(group) {
+    return resolveGroupRowData(group, characters, selected_group, { translate: t, isDataUrl: isDataURL });
+}
+
+// SillyBunny: renderer registration lets the list controller replace pagination
+// without changing upstream row activation
+/**
+ * Registers the main list renderer. Passing null restores the upstream pagination renderer.
+ * @param {{ render(model: CharacterListModel): void|Promise<void> }|null} renderer
+ */
+export function setCharacterListRenderer(renderer) {
+    if (renderer !== null && typeof renderer?.render !== 'function') {
+        throw new TypeError('Character list renderer must expose render(model)');
+    }
+    characterListRenderer = renderer;
+}
+
 /**
  * Prints the global character list, optionally doing a full refresh of the list
  * Use this function whenever the reprinting of the character list is the primary focus, otherwise using `printCharactersDebounced` is preferred for a cleaner, non-blocking experience.
@@ -1461,14 +1875,20 @@ function getCharacterBlock(item, id) {
  *
  * @param {boolean} fullRefresh - If true, the list is fully refreshed and the navigation is being reset
  */
+// SillyBunny: hand the already-filtered/sorted/view-adjusted entities to the
+// shared renderer while preserving the legacy pagination fallback
 export async function printCharacters(fullRefresh = false) {
     const storageKey = 'Characters_PerPage';
     const listId = '#rm_print_characters_block';
 
-    let currentScrollTop = $(listId).scrollTop();
+    // SillyBunny: the shared renderer owns its scroll box; avoid a hidden legacy layout read.
+    let currentScrollTop = characterListRenderer ? 0 : $(listId).scrollTop();
 
     if (fullRefresh) {
         saveCharactersPage = 0;
+        if (characterListRenderer) {
+            resetListPage(characterMenuEntityView);
+        }
         currentScrollTop = 0;
         await delay(1);
     }
@@ -1476,16 +1896,19 @@ export async function printCharacters(fullRefresh = false) {
     // Before printing the personas, we check if we should enable/disable search sorting
     verifyCharactersSearchSortRule();
 
-    // We are actually always reprinting filters, as it "doesn't hurt", and this way they are always up to date
+    // SillyBunny: changed filter presentations are cached per root.
     printTagFilters(tag_filter_type.character);
-    printTagFilters(tag_filter_type.group_members_list);
-    printTagFilters(tag_filter_type.group_candidates_list);
+    // SillyBunny: applyTagsOnGroupSelect owns its two filter contexts.
 
     // We are also always reprinting the lists on character/group edit window, as these ones doesn't get updated otherwise
     applyTagsOnCharacterSelect();
     applyTagsOnGroupSelect();
 
-    const entities = getEntitiesList({ doFilter: true })
+    const entities = getEntitiesList({
+        doFilter: true,
+        mainList: Boolean(characterListRenderer),
+        sortOptions: characterListRenderer ? getListSort(characterMenuEntityView) : undefined,
+    })
         .filter(entity => entityMatchesCharacterMenuView(entity))
         .map(entity => {
             if (entity.type !== 'tag') {
@@ -1499,6 +1922,24 @@ export async function printCharacters(fullRefresh = false) {
                 hidden: Math.max(0, (entity.entities?.length ?? 0) - visibleEntities.length),
             };
         });
+
+    if (characterListRenderer) {
+        const sourceCount = characterMenuEntityView === 'groups' ? groups.length : characters.length;
+        await characterListRenderer.render({
+            view: characterMenuEntityView,
+            entities,
+            sourceCount,
+            // SillyBunny: the shared list neutralises the groups-only and folders-only toggles.
+            hasAnyFilter: entitiesFilter.hasAnyFilter({ ignore: [FILTER_TYPES.GROUP, FILTER_TYPES.FOLDER] }),
+            // SillyBunny: tag folders remain available only to the upstream fallback.
+            folderOpen: false,
+            fullRefresh,
+            pageLoaded: () => eventSource.emit(event_types.CHARACTER_PAGE_LOADED),
+        });
+        favsToHotswap({ onlyIfVisible: true });
+        updatePersonaConnectionsAvatarList();
+        return;
+    }
 
     const pageSize = Number(accountStorage.getItem(storageKey)) || per_page_default;
     const sizeChangerOptions = [10, 25, 50, 100, 250, 500, 1000];
@@ -1557,13 +1998,15 @@ export async function printCharacters(fullRefresh = false) {
         },
         afterPaging: function (e) {
             saveCharactersPage = e;
+            // SillyBunny: remember fallback paging for a later renderer mount
+            recordListPage(characterMenuEntityView, e);
         },
         afterRender: function () {
             $(listId).scrollTop(currentScrollTop);
         },
     });
 
-    favsToHotswap();
+    favsToHotswap({ onlyIfVisible: true });
     updatePersonaConnectionsAvatarList();
 }
 
@@ -1579,12 +2022,18 @@ export function setCharacterMenuEntityView(value) {
     characterMenuEntityView = value === 'groups' ? 'groups' : 'characters';
 }
 
+// SillyBunny: keep the upstream search-sort option aligned with the active
+// Characters or Groups sort state
 /** Checks the state of the current search, and adds/removes the search sorting option accordingly */
 function verifyCharactersSearchSortRule() {
     const searchTerm = entitiesFilter.getFilterData(FILTER_TYPES.SEARCH);
     const searchOption = $('#character_sort_order option[data-field="search"]');
     const selector = $('#character_sort_order');
     const isHidden = searchOption.attr('hidden') !== undefined;
+    const sort = characterListRenderer ? getListSort(characterMenuEntityView) : {
+        field: power_user.sort_field,
+        order: power_user.sort_order,
+    };
 
     // If we have a search term, we are displaying the sorting option for it
     if (searchTerm && isHidden) {
@@ -1595,7 +2044,7 @@ function verifyCharactersSearchSortRule() {
     // If search got cleared, we make sure to hide the option and go back to the one before
     if (!searchTerm && !isHidden) {
         searchOption.attr('hidden', '');
-        $(`#character_sort_order option[data-order="${power_user.sort_order}"][data-field="${power_user.sort_field}"]`).prop('selected', true);
+        $(`#character_sort_order option[data-order="${sort.order}"][data-field="${sort.field}"]`).prop('selected', true);
     }
 }
 
@@ -1648,13 +2097,18 @@ export function tagToEntity(tag) {
  * @param {object} param0 - Optional parameters
  * @param {boolean} [param0.doFilter] - Whether this entity list should already be filtered based on the global filters
  * @param {boolean} [param0.doSort] - Whether the entity list should be sorted when returned
+ * @param {boolean} [param0.mainList] - Whether legacy Groups-only filtering is neutralized for the shared main list
+ * @param {{ field: string, order: string, rule?: string|null }} [param0.sortOptions] - Optional view-specific sort settings
  * @returns {Entity[]} All entities
  */
-export function getEntitiesList({ doFilter = false, doSort = true } = {}) {
+// SillyBunny: isolate shared-list filtering/sorting without changing other
+// callers or their persisted filters
+export function getEntitiesList({ doFilter = false, doSort = true, mainList = false, sortOptions = undefined } = {}) {
     let entities = [
         ...characters.map((item, index) => characterToEntity(item, index)),
         ...groups.map(item => groupToEntity(item)),
-        ...(power_user.bogus_folders ? tags.filter(isBogusFolder).sort(compareTagsForSort).map(item => tagToEntity(item)) : []),
+        // SillyBunny: the shared list has its own folder sections; preserve tag folders for fallback callers.
+        ...(power_user.bogus_folders && !mainList ? tags.filter(isBogusFolder).sort(compareTagsForSort).map(item => tagToEntity(item)) : []),
     ];
 
     // We need to do multiple filter runs in a specific order, otherwise different settings might override each other
@@ -1667,7 +2121,7 @@ export function getEntitiesList({ doFilter = false, doSort = true } = {}) {
 
     // First run filters, that will hide what should never be displayed
     if (doFilter) {
-        entities = filterByTagState(entities);
+        entities = filterByTagState(entities, { mainList });
     }
 
     // Run over all entities between first and second filter to save some states
@@ -1675,15 +2129,24 @@ export function getEntitiesList({ doFilter = false, doSort = true } = {}) {
         // For folders, we remember the sub entities so they can be displayed later, even if they might be filtered
         // Those sub entities should be filtered and have the search filters applied too
         if (entity.type === 'tag') {
-            let subEntities = filterByTagState(entities, { subForEntity: entity, filterHidden: false });
+            let subEntities = filterByTagState(entities, { subForEntity: entity, filterHidden: false, mainList });
             const subCount = subEntities.length;
-            subEntities = filterByTagState(entities, { subForEntity: entity });
+            subEntities = filterByTagState(entities, { subForEntity: entity, mainList });
             if (doFilter) {
                 // sub entities filter "hacked" because folder filter should not be applied there, so even in "only folders" mode characters show up
-                subEntities = entitiesFilter.applyFilters(subEntities, { clearScoreCache: false, tempOverrides: { [FILTER_TYPES.FOLDER]: FILTER_STATES.UNDEFINED }, clearFuzzySearchCaches: false });
+                subEntities = entitiesFilter.applyFilters(subEntities, {
+                    clearScoreCache: false,
+                    // SillyBunny: the Groups-only filter is neutral only for
+                    // the shared main list
+                    tempOverrides: {
+                        [FILTER_TYPES.FOLDER]: FILTER_STATES.UNDEFINED,
+                        ...(mainList ? { [FILTER_TYPES.GROUP]: false, [FILTER_TYPES.FOLDER]: false } : {}),
+                    },
+                    clearFuzzySearchCaches: false,
+                });
             }
             if (doSort) {
-                sortEntitiesList(subEntities, false);
+                sortEntitiesList(subEntities, false, null, sortOptions);
             }
             entity.entities = subEntities;
             entity.hidden = subCount - subEntities.length;
@@ -1692,12 +2155,23 @@ export function getEntitiesList({ doFilter = false, doSort = true } = {}) {
 
     // Second run filters, hiding whatever should be filtered later
     if (doFilter) {
-        const beforeFinalEntities = filterByTagState(entities, { globalDisplayFilters: true });
-        entities = entitiesFilter.applyFilters(beforeFinalEntities, { clearFuzzySearchCaches: false });
+        const beforeFinalEntities = filterByTagState(entities, { globalDisplayFilters: true, mainList });
+        entities = entitiesFilter.applyFilters(beforeFinalEntities, {
+            // SillyBunny: keep the persisted GROUP state for the fallback and
+            // filter UI, but neutralize it for the shared main list
+            tempOverrides: mainList ? { [FILTER_TYPES.GROUP]: false, [FILTER_TYPES.FOLDER]: false } : {},
+            clearFuzzySearchCaches: false,
+        });
 
         // Magic for folder filter. If that one is enabled, and no folders are display anymore, we remove that filter to actually show the characters.
         if (isFilterState(entitiesFilter.getFilterData(FILTER_TYPES.FOLDER), FILTER_STATES.SELECTED) && entities.filter(x => x.type == 'tag').length == 0) {
-            entities = entitiesFilter.applyFilters(beforeFinalEntities, { tempOverrides: { [FILTER_TYPES.FOLDER]: FILTER_STATES.UNDEFINED }, clearFuzzySearchCaches: false });
+            entities = entitiesFilter.applyFilters(beforeFinalEntities, {
+                tempOverrides: {
+                    [FILTER_TYPES.FOLDER]: FILTER_STATES.UNDEFINED,
+                    ...(mainList ? { [FILTER_TYPES.GROUP]: false, [FILTER_TYPES.FOLDER]: false } : {}),
+                },
+                clearFuzzySearchCaches: false,
+            });
         }
     }
 
@@ -1711,7 +2185,7 @@ export function getEntitiesList({ doFilter = false, doSort = true } = {}) {
 
     // Sort before returning if requested
     if (doSort) {
-        sortEntitiesList(entities, false);
+        sortEntitiesList(entities, false, null, sortOptions);
     }
     entitiesFilter.clearFuzzySearchCaches();
     return entities;
@@ -1734,7 +2208,14 @@ export async function getOneCharacter(avatarUrl) {
         const indexOf = characters.findIndex(x => x.avatar === avatarUrl);
 
         if (indexOf !== -1) {
+            // The open chat is the client's to change. A refresh asked for before another chat was opened
+            // would bring back the chat that was open before, and the next save would write into it.
+            if (!selected_group && String(this_chid) === String(indexOf) && characters[indexOf].chat) {
+                getData.chat = characters[indexOf].chat;
+            }
             characters[indexOf] = getData;
+            // SillyBunny: the server still names the real chat; a temporary chat keeps its stand-in.
+            reassertReservedChatName(characters);
         } else {
             toastr.error(t`Character ${avatarUrl} not found in the list`, t`Error`, { timeOut: 5000, preventDuplicates: true });
         }
@@ -1788,7 +2269,8 @@ export function getCharacterSource(chId = this_chid) {
     return '';
 }
 
-export async function getCharacters() {
+// SillyBunny: receipt-owned creation refreshes the library without replacing live editor values
+export async function getCharacters({ preserveEditor = false } = {}) {
     const response = await fetch('/api/characters/all', {
         method: 'POST',
         headers: getRequestHeaders(),
@@ -1796,6 +2278,7 @@ export async function getCharacters() {
     });
     if (response.ok) {
         const previousAvatar = this_chid !== undefined ? characters[this_chid]?.avatar : null;
+        const previousChat = this_chid !== undefined ? characters[this_chid]?.chat : null;
         characters.splice(0, characters.length);
         const getData = await response.json();
         for (let i = 0; i < getData.length; i++) {
@@ -1803,12 +2286,19 @@ export async function getCharacters() {
             characters[i].name = DOMPurify.sanitize(characters[i].name);
             characters[i].chat = characters[i].chat ? String(characters[i].chat) : '';
         }
+        // SillyBunny: the server still names the real chat; a temporary chat keeps its stand-in.
+        reassertReservedChatName(characters);
 
         if (previousAvatar) {
             const newCharacterId = characters.findIndex(x => x.avatar === previousAvatar);
             if (newCharacterId >= 0) {
+                // The open chat is the client's to change, as in getOneCharacter.
+                if (previousChat) {
+                    characters[newCharacterId].chat = previousChat;
+                }
                 setCharacterId(newCharacterId);
-                await selectCharacterById(newCharacterId, { switchMenu: false });
+                // SillyBunny: a refresh after a receipt-owned creation must not reopen the card over the editor's live values.
+                if (!preserveEditor) await selectCharacterById(newCharacterId, { switchMenu: false });
             } else {
                 await Popup.show.text(t`ERROR: The active character is no longer available.`, t`The page will be refreshed to prevent data loss. Press "OK" to continue.`);
                 return location.reload();
@@ -1832,10 +2322,11 @@ async function getExistingCharacterChats(characterId, fileName = '') {
         return [];
     }
 
+    // SillyBunny: request simple metadata so chat selection does not read and parse every chat file on the server.
     const response = await fetch('/api/characters/chats', {
         method: 'POST',
         headers: getRequestHeaders(),
-        body: JSON.stringify({ avatar_url: character.avatar, file_name: fileName }),
+        body: JSON.stringify({ avatar_url: character.avatar, file_name: fileName, simple: true }),
     });
 
     if (!response.ok) {
@@ -1941,10 +2432,11 @@ export async function deleteCharacterChatByName(characterId, fileName) {
     }
 
     if (fileName === character.chat) {
+        // SillyBunny: use simple listing so deleting one chat does not trigger parallel full-file reads of all remaining chats.
         const chatsResponse = await fetch('/api/characters/chats', {
             method: 'POST',
             headers: getRequestHeaders(),
-            body: JSON.stringify({ avatar_url: character.avatar }),
+            body: JSON.stringify({ avatar_url: character.avatar, simple: true }),
         });
         const chats = Object.values(await chatsResponse.json());
         chats.sort((a, b) => sortMoments(timestampToMoment(a.last_mes), timestampToMoment(b.last_mes)));
@@ -1958,22 +2450,35 @@ export async function deleteCharacterChatByName(characterId, fileName) {
 }
 
 export async function replaceCurrentChat() {
+    const isOpenOutdated = startChatOpen();
+    const characterId = this_chid;
+    const isOutdated = () => isOpenOutdated() || selected_group || this_chid !== characterId;
     if (!await flushPendingChatSavesForNavigation()) {
         return;
     }
+    if (isOutdated()) return;
 
     await clearChat({ clearData: true });
+    if (isOutdated()) {
+        return;
+    }
 
     const chatsResponse = await fetch('/api/characters/chats', {
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({ avatar_url: characters[this_chid].avatar }),
-    });
+    }).catch(() => null);
+    const chatsData = chatsResponse?.ok ? await chatsResponse.json().catch(() => null) : null;
 
-    if (chatsResponse.ok) {
-        const chats = Object.values(await chatsResponse.json());
+    if (chatsData) {
+        const chats = Object.values(chatsData);
+        if (isOutdated()) {
+            return;
+        }
         chats.sort((a, b) => sortMoments(timestampToMoment(a.last_mes), timestampToMoment(b.last_mes)));
 
+        // SillyBunny: write the chosen chat name to the card now, not through a debounced card save, so that the card names
+        // this chat before getChat() opens it.
         if (chats.length && typeof chats[0] === 'object') {
             // pick existing chat
             characters[this_chid].chat = chats[0].file_name.replace('.jsonl', '');
@@ -1987,459 +2492,16 @@ export async function replaceCurrentChat() {
             await updateRemoteChatName(this_chid, characters[this_chid].chat);
             await getChat();
         }
+    } else if (!isOutdated()) {
+        // Without the list of chats there is no chat to open, and a save would recreate the deleted one.
+        await reloadAfterChatLoadError(new Error('The chat list could not be loaded'));
     }
 }
 
-function shouldBatchMobileChatRendering() {
-    const isNarrowViewport = window.matchMedia?.(MOBILE_CHAT_RENDER_MEDIA_QUERY)?.matches;
-    return Boolean(isNarrowViewport || isMobile());
-}
-
-function shouldGuardMobileChatScroll() {
-    return shouldBatchMobileChatRendering();
-}
-
-function isChatScrolledNearBottom(threshold = CHAT_SCROLL_BOTTOM_THRESHOLD_PX) {
-    const element = chatElement[0];
-
-    if (!element) {
-        return true;
-    }
-
-    return Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop) <= threshold;
-}
-
-function isChatLoadBottomLockActive() {
-    return Date.now() < chatLoadBottomLockUntil;
-}
-
-function clearChatLoadBottomLock() {
-    chatLoadBottomLockUntil = 0;
-    // SillyBunny: leaving the load lock means user intent took over; do not let the scroll handler immediately re-arm autoscroll.
-    scrollLockImmunityUntil = 0;
-
-    if (chatLoadBottomPinFrame) {
-        cancelAnimationFrame(chatLoadBottomPinFrame);
-        chatLoadBottomPinFrame = 0;
-    }
-}
-
-function pinChatLoadToBottom({ waitForFrame = false } = {}) {
-    if (!isChatLoadBottomLockActive()) {
-        return false;
-    }
-
-    const pin = () => {
-        if (!isChatLoadBottomLockActive()) {
-            return;
-        }
-
-        scrollLock = false;
-        scrollChatElementToBottom();
-    };
-
-    if (waitForFrame) {
-        if (!chatLoadBottomPinFrame) {
-            chatLoadBottomPinFrame = requestAnimationFrame(() => {
-                chatLoadBottomPinFrame = 0;
-                pin();
-            });
-        }
-
-        return true;
-    }
-
-    pin();
-    return true;
-}
-
-function beginChatLoadBottomLock({ durationMs = Math.max(...CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS) + CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS } = {}) {
-    chatLoadBottomLockUntil = Math.max(chatLoadBottomLockUntil, Date.now() + durationMs);
-    scrollLock = false;
-    scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, chatLoadBottomLockUntil);
-    pinChatLoadToBottom();
-}
-
-function markMobileChatManualScroll({ touchActive = false, suppressMs = MOBILE_CHAT_MANUAL_SCROLL_SUPPRESS_MS } = {}) {
-    if (!shouldGuardMobileChatScroll()) {
-        return;
-    }
-
-    mobileChatBottomPinUntil = 0;
-    clearMobileStreamingBottomPin();
-
-    if (touchActive) {
-        mobileChatTouchScrolling = true;
-    }
-
-    mobileChatManualScrollSuppressedUntil = Math.max(mobileChatManualScrollSuppressedUntil, Date.now() + suppressMs);
-    scrollLockImmunityUntil = 0;
-}
-
-function releaseMobileChatTouchScroll() {
-    if (!shouldGuardMobileChatScroll()) {
-        mobileChatTouchScrolling = false;
-        return;
-    }
-
-    mobileChatTouchScrolling = false;
-    markMobileChatManualScroll();
-}
-
-function isMobileChatManualScrollSuppressionActive() {
-    return shouldGuardMobileChatScroll() && (mobileChatTouchScrolling || Date.now() < mobileChatManualScrollSuppressedUntil);
-}
-
-function shouldSuppressMobileChatAutoScroll() {
-    if (!shouldGuardMobileChatScroll()) {
-        return false;
-    }
-
-    if (Date.now() < mobileChatBottomPinUntil) {
-        return false;
-    }
-
-    if (mobileChatTouchScrolling) {
-        return true;
-    }
-
-    return Date.now() < mobileChatManualScrollSuppressedUntil && !isChatScrolledNearBottom();
-}
-
-function requestMobileChatBottomPin({ requireNearBottom = true, durationMs = MOBILE_CHAT_BOTTOM_PIN_MS } = {}) {
-    if (!shouldGuardMobileChatScroll() || mobileChatTouchScrolling) {
-        return false;
-    }
-
-    if (requireNearBottom && !isChatScrolledNearBottom()) {
-        return false;
-    }
-
-    mobileChatBottomPinUntil = Math.max(mobileChatBottomPinUntil, Date.now() + durationMs);
-    return true;
-}
-
-function shouldPinMobileChatToBottom() {
-    if (!power_user.auto_scroll_chat_to_bottom || !shouldGuardMobileChatScroll() || isMobileChatManualScrollSuppressionActive()) {
-        return false;
-    }
-
-    return Date.now() < mobileChatBottomPinUntil || isChatScrolledNearBottom();
-}
-
-function pinMobileChatToBottom({ waitForFrame = true, settle = false, immediate = true, behavior = 'auto' } = {}) {
-    if (!shouldGuardMobileChatScroll()) {
-        return;
-    }
-
-    mobileChatManualScrollSuppressedUntil = 0;
-    requestMobileChatBottomPin({ requireNearBottom: false });
-    scrollLock = false;
-    scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
-
-    const pin = () => {
-        scrollChatElementToBottom({ behavior });
-    };
-
-    if (immediate) {
-        pin();
-    }
-
-    if (waitForFrame) {
-        requestAnimationFrame(pin);
-    }
-
-    if (settle) {
-        setTimeout(() => {
-            if (Date.now() < mobileChatBottomPinUntil) {
-                pin();
-            }
-        }, MOBILE_SEND_SCROLL_SETTLE_MS);
-    }
-}
-
-function clearMobileStreamingBottomPinTimer() {
-    if (mobileStreamingBottomPinTimer) {
-        clearTimeout(mobileStreamingBottomPinTimer);
-        mobileStreamingBottomPinTimer = 0;
-    }
-}
-
-function clearMobileStreamingBottomPin() {
-    clearMobileStreamingBottomPinTimer();
-
-    if (mobileStreamingBottomPinFrame) {
-        cancelAnimationFrame(mobileStreamingBottomPinFrame);
-        mobileStreamingBottomPinFrame = 0;
-    }
-
-    mobileStreamingBottomPinSettle = false;
-    mobileStreamingBottomPinSmooth = false;
-}
-
-function requestMobileStreamingBottomPinFrame({ isFinal = false } = {}) {
-    mobileStreamingBottomPinSettle = mobileStreamingBottomPinSettle || isFinal;
-    mobileStreamingBottomPinSmooth = mobileStreamingBottomPinSmooth || !isFinal;
-
-    if (mobileStreamingBottomPinFrame) {
-        return;
-    }
-
-    mobileStreamingBottomPinFrame = requestAnimationFrame(() => {
-        mobileStreamingBottomPinFrame = 0;
-        const shouldSettle = mobileStreamingBottomPinSettle;
-        const behavior = getMobileStreamingBottomPinBehavior({
-            isFinal: shouldSettle,
-            allowSmooth: mobileStreamingBottomPinSmooth,
-        });
-        mobileStreamingBottomPinSettle = false;
-        mobileStreamingBottomPinSmooth = false;
-
-        if (!shouldPinMobileChatToBottom()) {
-            return;
-        }
-
-        lastMobileStreamingBottomPinAt = Date.now();
-        pinMobileChatToBottom({
-            waitForFrame: false,
-            settle: shouldSettle,
-            behavior,
-        });
-    });
-}
-
-function scheduleMobileStreamingBottomPin({ isFinal = false } = {}) {
-    if (!shouldGuardMobileChatScroll()) {
-        return false;
-    }
-
-    if (isFinal) {
-        clearMobileStreamingBottomPinTimer();
-        requestMobileStreamingBottomPinFrame({ isFinal: true });
-        return true;
-    }
-
-    const now = Date.now();
-    const elapsed = now - lastMobileStreamingBottomPinAt;
-
-    if (elapsed >= MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS) {
-        requestMobileStreamingBottomPinFrame();
-        return true;
-    }
-
-    if (!mobileStreamingBottomPinTimer) {
-        mobileStreamingBottomPinTimer = setTimeout(() => {
-            mobileStreamingBottomPinTimer = 0;
-            requestMobileStreamingBottomPinFrame();
-        }, MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS - elapsed);
-    }
-
-    return false;
-}
-
-function resetMobileViewportScrollState() {
-    mobileChatTouchScrolling = false;
-    mobileChatManualScrollSuppressedUntil = 0;
-    mobileChatBottomPinUntil = 0;
-    clearMobileStreamingBottomPin();
-}
-
-function getMobileViewportScrollHandler() {
-    return () => {
-        if (mobileChatTouchScrolling || Date.now() < mobileChatManualScrollSuppressedUntil) {
-            markMobileChatManualScroll({ suppressMs: MOBILE_CHAT_VIEWPORT_SCROLL_SUPPRESS_MS });
-        }
-    };
-}
-
-function isVerticallyScrollableElement(element) {
-    if (!(element instanceof HTMLElement)) {
-        return false;
-    }
-
-    const style = getComputedStyle(element);
-    const canScrollY = style.overflowY === 'auto' || style.overflowY === 'scroll' || style.overflowY === 'overlay';
-
-    return canScrollY && element.scrollHeight - element.clientHeight > 1;
-}
-
-function hasScrollableWheelTarget(target, boundaryElement) {
-    if (!(target instanceof Element)) {
-        return false;
-    }
-
-    const chatNode = chatElement[0];
-
-    for (let element = target; element && element !== boundaryElement; element = element.parentElement) {
-        if (element === chatNode || isVerticallyScrollableElement(element)) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-const CHAT_SHELL_WHEEL_SURFACE_SELECTOR = '#sheld, #chat_wrapper, #form_sheld, #top-bar, #send_form';
-
-function getChatShellWheelBoundary(target) {
-    if (!(target instanceof Element)) {
-        return null;
-    }
-
-    return target.closest(CHAT_SHELL_WHEEL_SURFACE_SELECTOR);
-}
-
-function isInteractiveShellWheelTarget(target) {
-    if (!(target instanceof Element)) {
-        return false;
-    }
-
-    return Boolean(target.closest([
-        '#left-nav-panel',
-        '#right-nav-panel',
-        '.popup',
-        'dialog',
-        '.scrollableInner',
-        '.inline-drawer-content',
-        '.select2-container',
-        'input',
-        'textarea',
-        'select',
-        'button',
-        'a',
-        '[contenteditable="true"]',
-    ].join(',')));
-}
-
-function getWheelDeltaYPixels(event, scrollElement) {
-    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
-        return event.deltaY * scrollElement.clientHeight;
-    }
-
-    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
-        return event.deltaY * 16;
-    }
-
-    return event.deltaY;
-}
-
-function routeShellWheelToChat(event) {
-    const chatNode = chatElement[0];
-
-    if (!(chatNode instanceof HTMLElement) || event.defaultPrevented || event.ctrlKey || event.metaKey) {
-        return;
-    }
-
-    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
-        return;
-    }
-
-    if (event.target instanceof Node && chatNode.contains(event.target)) {
-        return;
-    }
-
-    const shellBoundary = getChatShellWheelBoundary(event.target);
-    if (!shellBoundary) {
-        return;
-    }
-
-    if (isInteractiveShellWheelTarget(event.target)) {
-        return;
-    }
-
-    if (hasScrollableWheelTarget(event.target, shellBoundary)) {
-        return;
-    }
-
-    const maxScrollTop = Math.max(0, chatNode.scrollHeight - chatNode.clientHeight);
-    if (maxScrollTop <= 0) {
-        return;
-    }
-
-    const currentScrollTop = chatNode.scrollTop;
-    const nextScrollTop = clamp(currentScrollTop + getWheelDeltaYPixels(event, chatNode), 0, maxScrollTop);
-
-    if (Math.abs(nextScrollTop - currentScrollTop) < 1) {
-        return;
-    }
-
-    clearChatLoadBottomLock();
-    chatNode.scrollTop = nextScrollTop;
-    event.preventDefault();
-}
-
-function disposeMobileChatViewportObserver() {
-    mobileChatViewportObserver?.dispose();
-    mobileChatViewportObserver = null;
-}
-
-function resetMobileChatViewportLifecycle() {
-    if (!isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.MOBILE_VIEWPORT)) {
-        return;
-    }
-
-    resetMobileViewportScrollState();
-
-    if (mobileChatViewportObserver) {
-        setupMobileChatViewportObserver(getMobileViewportScrollHandler());
-    }
-}
-
-function setupMobileChatViewportObserver(onViewportChange) {
-    if (!isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.MOBILE_VIEWPORT)) {
-        window.visualViewport?.addEventListener('scroll', onViewportChange, { passive: true });
-        window.visualViewport?.addEventListener('resize', onViewportChange, { passive: true });
-        return;
-    }
-
-    disposeMobileChatViewportObserver();
-    mobileChatViewportObserver = createMobileViewportObserver({
-        onViewportChange,
-        onViewportSettle: onViewportChange,
-    });
-    mobileChatViewportObserver.start();
-}
-
-function shouldDeferMobileMessageUpdates() {
-    return Boolean(shouldBatchMobileChatRendering() && !is_send_press);
-}
-
-function getMobileChatRenderBatchSize(messageCount) {
-    if (!shouldBatchMobileChatRendering()) {
-        return messageCount;
-    }
-
-    return Math.min(MOBILE_CHAT_RENDER_BATCH_SIZE, messageCount);
-}
-
-function waitForNextFrame() {
-    return new Promise(resolve => requestAnimationFrame(() => resolve()));
-}
-
-function getChatRenderLifecycleRolloutQueryValue() {
-    try {
-        return new URLSearchParams(globalThis.location?.search ?? '').get(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY);
-    } catch {
-        return null;
-    }
-}
-
-function getChatRenderLifecycleRolloutStorage() {
-    try {
-        return globalThis.localStorage ?? null;
-    } catch {
-        return null;
-    }
-}
-
-function isChatRenderLifecycleRolloutEnabled(route = null) {
-    // SillyBunny: explicit overrides remain global; defaults are per-route for one-route-at-a-time rollout.
-    return resolveChatRenderLifecycleRollout({
-        queryValue: getChatRenderLifecycleRolloutQueryValue(),
-        route,
-        storage: getChatRenderLifecycleRolloutStorage(),
-    }).enabled;
-}
+// SillyBunny: the rollout cache lives in the lifecycle module. The global lets a console session drop the cached storage value without a reload, because a localStorage change in the same tab raises no storage event.
+const chatRenderLifecycleRolloutCache = createChatRenderLifecycleRolloutCache();
+globalThis.__sbResetChatRenderLifecycleRolloutCache = chatRenderLifecycleRolloutCache.reset;
+const isChatRenderLifecycleRolloutEnabled = chatRenderLifecycleRolloutCache.isEnabled;
 
 function captureVisibleChatMessageAnchor() {
     return captureVisibleMessageAnchor(chatElement[0]);
@@ -2492,8 +2554,8 @@ function applyStreamingVisibleWrite(messageId, {
     shouldUseStreamFadeIn,
     bypassFadeIn,
 }, { isFinal = false } = {}) {
-    if (isCurrent && !isCurrent()) return false;
-    if (messageDom instanceof HTMLElement && (!messageDom.isConnected || messageDom.getAttribute('mesid') !== String(messageId))) return false;
+    if (isCurrent && !isCurrent()) return;
+    if (messageDom instanceof HTMLElement && (!messageDom.isConnected || messageDom.getAttribute('mesid') !== String(messageId))) return;
     const renderStartedAt = performance.now();
     if (shouldRefreshTokenCount && messageTokenCounterDom instanceof HTMLElement) {
         messageTokenCounterDom.textContent = `${currentTokenCount}t`;
@@ -2507,7 +2569,8 @@ function applyStreamingVisibleWrite(messageId, {
         // SillyBunny: only format the surviving frame write, after checking its message/run ownership.
         const formattedText = formatText();
         if (shouldUseStreamFadeIn) {
-            applyStreamFadeIn(messageTextDom, formattedText, { bypassFadeIn });
+            // SillyBunny: forward isFinal so final render collapses temporary .text_segment spans for full DOM parity.
+            applyStreamFadeIn(messageTextDom, formattedText, { bypassFadeIn, isFinal });
         } else if (!isFinal) {
             applyStreamDomPatch(messageTextDom, formattedText);
         } else {
@@ -2517,12 +2580,12 @@ function applyStreamingVisibleWrite(messageId, {
 
     if (messageTimerDom instanceof HTMLElement) {
         messageTimerDom.textContent = timePassed.timerValue;
-        messageTimerDom.title = timePassed.timerTitle;
+        if (isFinal || timePassed.timerTitle) {
+            messageTimerDom.title = timePassed.timerTitle;
+        }
     }
 
     onRendered?.(performance.now() - renderStartedAt);
-
-    return isFinal;
 }
 
 function getStreamingVisibleWriteBuffer() {
@@ -2540,25 +2603,45 @@ function getObservedElementHeight(element, entry = null) {
 }
 
 function captureChatMessageResizeViewportState() {
+    const isNearBottom = chatScroll.isNearBottom();
+    // SillyBunny: skip visible anchor scanning while pinned near the bottom during active streaming.
+    const anchor = isNearBottom && streamingProcessor && !streamingProcessor.isFinished
+        ? null
+        : captureVisibleChatMessageAnchor();
     return {
-        anchor: captureVisibleChatMessageAnchor(),
-        isNearBottom: isChatScrolledNearBottom(),
+        anchor,
+        isNearBottom,
     };
 }
 
-function captureChatMessageResizeState(element, entry = null) {
+/**
+ * Captures the viewport once per resize-observer delivery. One delivery can carry every message block
+ * in the chat, and scanning for the visible anchor once per block made long chat loads quadratic (#911).
+ */
+function captureChatMessageResizeDeliveryViewportState() {
+    if (!chatMessageResizeDeliveryViewportState) {
+        chatMessageResizeDeliveryViewportState = captureChatMessageResizeViewportState();
+        queueMicrotask(() => {
+            chatMessageResizeDeliveryViewportState = null;
+        });
+    }
+
+    return chatMessageResizeDeliveryViewportState;
+}
+
+function captureChatMessageResizeState(element, entry = null, viewportState = captureChatMessageResizeViewportState()) {
     return {
-        ...captureChatMessageResizeViewportState(),
+        ...viewportState,
         blockHeight: getObservedElementHeight(element, entry),
     };
 }
 
-function refreshChatMessageResizeState(element, metadata, entry = null) {
+function refreshChatMessageResizeState(element, metadata, entry = null, viewportState = captureChatMessageResizeDeliveryViewportState()) {
     if (!metadata) {
         return;
     }
 
-    Object.assign(metadata, captureChatMessageResizeState(element, entry));
+    Object.assign(metadata, captureChatMessageResizeState(element, entry, viewportState));
 }
 
 function refreshObservedChatMessageResizeViewportStates() {
@@ -2566,16 +2649,28 @@ function refreshObservedChatMessageResizeViewportStates() {
         return;
     }
 
-    const viewportState = captureChatMessageResizeViewportState();
+    // SillyBunny: coalesce high-frequency scroll events to one viewport capture per animation frame.
+    if (pendingChatMessageResizeViewportRefreshFrame) {
+        return;
+    }
 
-    for (const [element, metadata] of chatMessageResizeStates) {
-        if (!element.isConnected) {
-            unobserveChatMessageResizeBlock(element);
-            continue;
+    pendingChatMessageResizeViewportRefreshFrame = requestAnimationFrame(() => {
+        pendingChatMessageResizeViewportRefreshFrame = 0;
+        if (chatMessageResizeStates.size === 0) {
+            return;
         }
 
-        Object.assign(metadata, viewportState);
-    }
+        const viewportState = captureChatMessageResizeViewportState();
+
+        for (const [element, metadata] of chatMessageResizeStates) {
+            if (!element.isConnected) {
+                unobserveChatMessageResizeBlock(element);
+                continue;
+            }
+
+            Object.assign(metadata, viewportState);
+        }
+    });
 }
 
 function isActiveStreamingMessageResizeBlock(element) {
@@ -2600,13 +2695,19 @@ async function applyChatMessageResizeAction(element, entry, metadata) {
     const previousHeight = Number(resizeState.blockHeight ?? nextHeight);
 
     if (Math.abs(nextHeight - previousHeight) < 1) {
-        refreshChatMessageResizeState(element, metadata, entry);
+        refreshChatMessageResizeState(element, metadata, entry, captureChatMessageResizeDeliveryViewportState());
         return;
     }
 
     // SillyBunny: streaming progress owns the live message's scroll lane; skip resize scrolls for that block.
     if (isActiveStreamingMessageResizeBlock(element)) {
-        refreshChatMessageResizeState(element, metadata, entry);
+        refreshChatMessageResizeState(element, metadata, entry, captureChatMessageResizeDeliveryViewportState());
+        return;
+    }
+
+    // SillyBunny: mobile inline message editing owns the edited block's scroll lane; skip anchor restores that undo keyboard framing.
+    if (shouldFrameInlineMessageEditor() && element.querySelector('.edit_textarea, .reasoning_edit_textarea')) {
+        refreshChatMessageResizeState(element, metadata, entry, captureChatMessageResizeDeliveryViewportState());
         return;
     }
 
@@ -2615,13 +2716,13 @@ async function applyChatMessageResizeAction(element, entry, metadata) {
         autoScrollEnabled: power_user.auto_scroll_chat_to_bottom,
         isNearBottom: Boolean(resizeState.isNearBottom),
         hasAnchor: Boolean(resizeState.anchor),
-        isManualScrollSuppressed: shouldSuppressMobileChatAutoScroll(),
+        isManualScrollSuppressed: chatScroll.isAutoScrollSuppressed(),
     });
 
     if (shouldApplyChatBottomScrollAction(action)) {
         // SillyBunny: coalesce media resize pins with the shared bottom-scroll rAF lane.
         // ponytail: growth right after a completed tap is user-caused, not late media; pinning then drags the view. Keyboard-toggled details still pin, and late media landing inside the 400 ms window won't.
-        if (!isRecentChatTap()) {
+        if (!chatScroll.isRecentTap()) {
             scrollChatToBottom({ waitForFrame: true, isNearBottom: true });
         }
         requestAnimationFrame(() => refreshChatMessageResizeState(element, metadata, entry));
@@ -2670,6 +2771,7 @@ function getMessageBlockElement(messageElement) {
 
 function unobserveChatMessageResizeBlock(messageBlock) {
     if (messageBlock instanceof HTMLElement) {
+        pendingChatMessageResizeBlocks.delete(messageBlock);
         chatMessageResizeObserver?.unobserve(messageBlock);
         chatMessageResizeStates.delete(messageBlock);
     }
@@ -2686,19 +2788,34 @@ function observeChatMessageResize(messageElement) {
         return;
     }
 
-    requestAnimationFrame(() => {
-        if (!isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.MEDIA_RESIZE) || !messageBlock.isConnected) {
-            return;
-        }
+    // SillyBunny: blocks rendered in the same frame share one frame callback and one viewport capture (#911).
+    pendingChatMessageResizeBlocks.add(messageBlock);
 
-        const observer = getChatMessageResizeObserver();
+    if (!pendingChatMessageResizeFrame) {
+        pendingChatMessageResizeFrame = requestAnimationFrame(observePendingChatMessageResizeBlocks);
+    }
+}
+
+function observePendingChatMessageResizeBlocks() {
+    pendingChatMessageResizeFrame = 0;
+    const messageBlocks = [...pendingChatMessageResizeBlocks].filter(messageBlock => messageBlock.isConnected);
+    pendingChatMessageResizeBlocks.clear();
+
+    if (messageBlocks.length === 0 || !isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.MEDIA_RESIZE)) {
+        return;
+    }
+
+    const observer = getChatMessageResizeObserver();
+    const viewportState = captureChatMessageResizeViewportState();
+
+    for (const messageBlock of messageBlocks) {
         unobserveChatMessageResizeBlock(messageBlock);
 
-        const metadata = captureChatMessageResizeState(messageBlock);
+        const metadata = captureChatMessageResizeState(messageBlock, null, viewportState);
         if (observer.observe(messageBlock, metadata)) {
             chatMessageResizeStates.set(messageBlock, metadata);
         }
-    });
+    }
 }
 
 function unobserveChatMessageResize(messageElement) {
@@ -2710,12 +2827,53 @@ function unobserveChatMessageResize(messageElement) {
     const messageBlock = getMessageBlockElement(messageElement);
 
     unobserveChatMessageResizeBlock(messageBlock);
+
+    if (messageElement instanceof HTMLElement) {
+        offscreenChatMessageTracker?.untrack(messageElement.closest('.mes') ?? messageElement);
+    }
 }
 
 function disposeChatMessageResizeObserver() {
+    if (pendingChatMessageResizeFrame) {
+        cancelAnimationFrame(pendingChatMessageResizeFrame);
+        pendingChatMessageResizeFrame = 0;
+    }
+    if (pendingChatMessageResizeViewportRefreshFrame) {
+        cancelAnimationFrame(pendingChatMessageResizeViewportRefreshFrame);
+        pendingChatMessageResizeViewportRefreshFrame = 0;
+    }
+
+    pendingChatMessageResizeBlocks.clear();
     chatMessageResizeObserver?.dispose();
     chatMessageResizeObserver = null;
     chatMessageResizeStates.clear();
+    offscreenChatMessageTracker?.dispose();
+    offscreenChatMessageTracker = null;
+}
+
+function getOffscreenChatMessageTracker() {
+    if (!offscreenChatMessageTracker && chatElement[0]) {
+        offscreenChatMessageTracker = createOffscreenMessageTracker({ container: chatElement[0] });
+    }
+
+    return offscreenChatMessageTracker;
+}
+
+/**
+ * Lets a chat message skip rendering while it is far off screen, once it has been laid out (#911).
+ * The CSS rule for `.sb-mes-sized` keeps the newest messages fully rendered.
+ * @param {JQuery<HTMLElement>|HTMLElement} messageElement Message element.
+ */
+function trackOffscreenChatMessage(messageElement) {
+    if (!isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.OFFSCREEN_MESSAGES) || !canObserveChatMessageResize()) {
+        return;
+    }
+
+    const element = messageElement?.jquery ? messageElement[0] : messageElement;
+
+    if (element instanceof HTMLElement) {
+        getOffscreenChatMessageTracker()?.track(element);
+    }
 }
 
 function updateMessageBlockThroughLifecycle(messageId, message, { rerenderMessage }) {
@@ -2733,8 +2891,8 @@ function scrollStartedStreamingMessageThroughLifecycle() {
     const action = resolveChatScrollAction({
         intent: CHAT_SCROLL_INTENT.STREAM_PROGRESS,
         autoScrollEnabled: power_user.auto_scroll_chat_to_bottom,
-        isNearBottom: isChatScrolledNearBottom(),
-        isManualScrollSuppressed: shouldSuppressMobileChatAutoScroll(),
+        isNearBottom: chatScroll.isNearBottom(),
+        isManualScrollSuppressed: chatScroll.isAutoScrollSuppressed(),
     });
 
     if (shouldApplyChatBottomScrollAction(action)) {
@@ -2746,7 +2904,7 @@ function scrollStartedStreamingMessageThroughLifecycle() {
 
 function getSwipeReplacementViewportUpdate({ isLastMessageSwipe, useLifecycleRoute }) {
     if (!useLifecycleRoute || !isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.REPLACE_MESSAGE)) {
-        const anchor = isLastMessageSwipe && !isChatScrolledNearBottom()
+        const anchor = isLastMessageSwipe && !chatScroll.isNearBottom()
             ? captureVisibleChatMessageAnchor()
             : null;
 
@@ -2757,14 +2915,14 @@ function getSwipeReplacementViewportUpdate({ isLastMessageSwipe, useLifecycleRou
         };
     }
 
-    const isNearBottom = isChatScrolledNearBottom();
+    const isNearBottom = chatScroll.isNearBottom();
     const anchor = !isNearBottom ? captureVisibleChatMessageAnchor() : null;
     const action = resolveChatScrollAction({
         intent: CHAT_SCROLL_INTENT.REPLACE_MESSAGE,
         autoScrollEnabled: power_user.auto_scroll_chat_to_bottom,
         isNearBottom,
         hasAnchor: Boolean(anchor),
-        isManualScrollSuppressed: shouldSuppressMobileChatAutoScroll(),
+        isManualScrollSuppressed: chatScroll.isAutoScrollSuppressed(),
     });
 
     return {
@@ -2900,8 +3058,21 @@ function getRenderedChatMessageWindow() {
     };
 }
 
+// SillyBunny: the transcript is a feed, which owns articles only, so each history window control stands in an article of its own.
+// `display: contents` leaves the control the flex item of #chat that the stylesheet sizes and orders.
+const CHAT_HISTORY_WINDOW_CONTROL_HOST_CLASS = 'sb-history-window-control';
+
+function chatHistoryWindowControlHost(control) {
+    return control?.closest(`.${CHAT_HISTORY_WINDOW_CONTROL_HOST_CLASS}`) ?? control ?? null;
+}
+
+function removeChatHistoryWindowControl(id) {
+    chatHistoryWindowControlHost(document.getElementById(id))?.remove();
+}
+
 function removeChatHistoryWindowControls() {
-    $(CHAT_HISTORY_WINDOW_CONTROL_SELECTOR).remove();
+    removeChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID);
+    removeChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID);
 }
 
 function ensureChatHistoryWindowControl(id, label, appendMethod) {
@@ -2909,11 +3080,15 @@ function ensureChatHistoryWindowControl(id, label, appendMethod) {
         return;
     }
 
-    if (appendMethod === 'prepend') {
-        chatElement.prepend(`<div id="${id}">${label}</div>`);
-    } else {
-        chatElement.append(`<div id="${id}">${label}</div>`);
-    }
+    const host = document.createElement('div');
+    host.className = CHAT_HISTORY_WINDOW_CONTROL_HOST_CLASS;
+    host.setAttribute('role', 'article');
+    host.style.display = 'contents';
+    const control = document.createElement('div');
+    control.id = id;
+    control.textContent = label;
+    host.append(control);
+    chatElement[appendMethod](host);
 }
 
 function syncRenderedChatLastMessageClass() {
@@ -2935,13 +3110,13 @@ function syncChatHistoryWindowControls() {
     if (Number.isInteger(firstMessageId) && firstMessageId > 0) {
         ensureChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID, 'Show more messages', 'prepend');
     } else {
-        $(`#${CHAT_HISTORY_OLDER_BUTTON_ID}`).remove();
+        removeChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID);
     }
 
     if (Number.isInteger(lastMessageId) && lastMessageId < getLastMessageId()) {
         ensureChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID, 'Show newer messages', 'append');
     } else {
-        $(`#${CHAT_HISTORY_NEWER_BUTTON_ID}`).remove();
+        removeChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID);
     }
 }
 
@@ -3067,7 +3242,7 @@ async function renderShowMoreMessages({
     shouldPreserveScroll,
     isCurrent,
 }) {
-    const batchSize = getMobileChatRenderBatchSize(messages.length);
+    const batchSize = chatScroll.renderBatchSize(messages.length);
     const renderOptions = {
         messages,
         firstId,
@@ -3119,7 +3294,7 @@ export async function showMoreMessages(messagesToLoad = null) {
         const messages = chat.slice(firstId, messageId);
         const transaction = createChatRenderTransaction(messages, firstId);
         const insertionReference = showMoreButtonElement instanceof HTMLElement
-            ? showMoreButtonElement.nextSibling
+            ? chatHistoryWindowControlHost(showMoreButtonElement).nextSibling
             : chatElement[0]?.firstChild ?? null;
         const anchor = captureVisibleChatMessageAnchor();
         const shouldPreserveScroll = Boolean(anchor);
@@ -3150,7 +3325,7 @@ export async function showMoreMessages(messagesToLoad = null) {
         refreshSwipeButtons();
 
         if (firstId === 0) {
-            showMoreButton.remove();
+            removeChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID);
         } else if (showMoreButtonElement instanceof HTMLElement) {
             showMoreButtonElement.removeAttribute('aria-busy');
         }
@@ -3205,7 +3380,7 @@ export async function showNewerMessages(messagesToLoad = null) {
             showNewerButtonElement.setAttribute('aria-busy', 'true');
         }
 
-        showNewerButton.remove();
+        removeChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID);
 
         const renderedMessageIds = await renderRedisplayChatMessages({ messages, startIndex: firstId, isCurrent: transaction.canRender });
         if (!transaction.isCurrent()) return;
@@ -3240,7 +3415,8 @@ export async function printMessages() {
     const startIndex = getChatRenderWindowStartIndex(chat.length, count);
 
     removeRenderedChatMessages();
-    beginChatLoadBottomLock();
+    // SillyBunny: the load lock pins the bottom while the batches render.
+    chatScroll.chatLoadStarted();
     const rendering = redisplayChat({ startIndex, fade: false, pinBottomDuringRender: true });
     const renderVersion = chatRenderVersion;
     await rendering;
@@ -3256,7 +3432,7 @@ export async function printMessages() {
 
 function scrollLoadedChatToBottomThroughLifecycle() {
     if (!isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.INITIAL_LOAD)) {
-        scrollLoadedChatToBottom();
+        chatScroll.chatLoaded();
         return;
     }
 
@@ -3265,34 +3441,7 @@ function scrollLoadedChatToBottomThroughLifecycle() {
     });
 
     if (shouldApplyChatBottomScrollAction(action)) {
-        scrollLoadedChatToBottom();
-    }
-}
-
-function scrollLoadedChatToBottom() {
-    // SillyBunny: previous-chat taps can leave the mobile manual-scroll guard active.
-    const latestSettleDelay = Math.max(...CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS);
-    const bottomLockDurationMs = latestSettleDelay + CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS;
-    beginChatLoadBottomLock({ durationMs: bottomLockDurationMs });
-    scrollLock = false;
-    scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, chatLoadBottomLockUntil);
-
-    if (shouldGuardMobileChatScroll()) {
-        mobileChatManualScrollSuppressedUntil = 0;
-        requestMobileChatBottomPin({ requireNearBottom: false, durationMs: bottomLockDurationMs + MOBILE_SEND_SCROLL_SETTLE_MS });
-    }
-
-    scrollChatToBottom({ force: true });
-    scrollChatToBottom({ waitForFrame: true, force: true });
-
-    for (const delayMs of CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS) {
-        setTimeout(() => {
-            if (!isChatLoadBottomLockActive()) {
-                return;
-            }
-
-            scrollChatToBottom({ waitForFrame: true, force: true });
-        }, delayMs);
+        chatScroll.chatLoaded();
     }
 }
 
@@ -3323,7 +3472,7 @@ async function renderRedisplayChatMessagesLegacy({ messages, startIndex, batchSi
         chatElement[0].appendChild(fragment);
 
         if (pinBottomDuringRender) {
-            beginChatLoadBottomLock();
+            chatScroll.chatLoadStarted();
         }
 
         if (shouldYieldBetweenBatches && offset + batchSize < messages.length) {
@@ -3345,14 +3494,14 @@ async function renderRedisplayChatMessagesThroughLifecycle({ messages, startInde
         insertFragment: fragment => chatElement[0].appendChild(fragment),
         waitForNextFrame,
         markLastMessage: true,
-        afterBatch: pinBottomDuringRender ? () => beginChatLoadBottomLock() : undefined,
+        afterBatch: pinBottomDuringRender ? () => chatScroll.chatLoadStarted() : undefined,
     });
 
     return renderedMessageIds;
 }
 
 async function renderRedisplayChatMessages({ messages, startIndex, pinBottomDuringRender = false, isCurrent }) {
-    const batchSize = getMobileChatRenderBatchSize(messages.length);
+    const batchSize = chatScroll.renderBatchSize(messages.length);
 
     if (isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.REDISPLAY_BATCH)) {
         return renderRedisplayChatMessagesThroughLifecycle({ messages, startIndex, batchSize, pinBottomDuringRender, isCurrent });
@@ -3514,30 +3663,45 @@ function rememberQueuedChatIntegrity(integrityKey, integrity) {
  */
 export async function clearChat({ clearData = false } = {}) {
     chatRenderVersion++;
+    if (clearData) {
+        chat.length = 0;
+        incrementChatGeneration();
+        chatLoadCount++;
+        isChatLoading = true;
+    }
     cancelDebouncedChatSave();
     cancelDebouncedMetadataSave();
     closeMessageEditor();
-    clearChatLoadBottomLock();
+    // SillyBunny: a cleared chat ends the load lock, so the old load's settle pins stop until the next load starts its own lock.
+    chatScroll.clearLoadLock();
     disposeChatMessageResizeObserver();
-    resetMobileChatViewportLifecycle();
+    // SillyBunny: the reader state of the old chat ends with it.
+    chatScroll.chatCleared();
     extension_prompts = {};
     if (is_delete_mode) {
         $('#dialogue_del_mes_cancel').trigger('click');
+        // SillyBunny: clear the flag even when selection mode had not mounted its cancel button yet.
+        is_delete_mode = false;
     }
     //This will also remove non '.mes' elements, e.g. chat history window controls.
     chatElement.children().remove();
+    chatElement.removeClass('chat_opened');
+    // SillyBunny: release offscreen code-block highlight entries from the cleared chat so detached messages do not accumulate across switches.
+    pruneDisconnectedCodeBlockHighlights();
     if ($('.zoomed_avatar[forChar]').length) {
         console.debug('saw avatars to remove');
         $('.zoomed_avatar[forChar]').remove();
     } else { console.debug('saw no avatars'); }
 
-    await saveItemizedPrompts(getCurrentChatId());
-    itemizedPrompts.length = 0;
-
-    if (clearData) {
-        chat.length = 0;
-        incrementChatGeneration();
+    // SillyBunny: a temporary chat has no stored prompts, and clearing its messages for another chat ends it.
+    if (isTemporaryChat()) {
+        if (clearData) {
+            endTemporaryChat();
+        }
+    } else {
+        await saveItemizedPrompts(getCurrentChatId());
     }
+    itemizedPrompts.length = 0;
 }
 
 export async function deleteLastMessage() {
@@ -3554,6 +3718,17 @@ export async function deleteLastMessage() {
     syncRenderedChatLastMessageClass();
     syncChatHistoryWindowControls();
     await eventSource.emit(event_types.MESSAGE_DELETED, deletedMessageId);
+}
+
+// SillyBunny: the one-step cut of sillybunny-message-selection.js removes rows without the per-message work of deleteMessage.
+/**
+ * Removes the rendered messages from an id on, and stops watching their sizes.
+ * @param {number} startId The id of the first message to remove.
+ */
+export function removeRenderedMessagesFrom(startId) {
+    const messageElements = chatElement.find('.mes').filter((_, element) => Number(element.getAttribute('mesid')) >= startId);
+    unobserveChatMessageResize(messageElements);
+    messageElements.remove();
 }
 
 function getMessageDeletionStartId(id, deleteToolCalls = true) {
@@ -3603,15 +3778,12 @@ export async function deleteMessage(id, swipeDeletionIndex = undefined, askConfi
 
     let deleteOnlySwipe = canDeleteSwipe;
     if (askConfirmation) {
-        const result = await callGenericPopup(t`Are you sure you want to delete this message?`, POPUP_TYPE.CONFIRM, null, {
-            okButton: canDeleteSwipe ? t`Delete Swipe` : t`Delete Message`,
-            cancelButton: 'Cancel',
-            customButtons: canDeleteSwipe ? [t`Delete Message`] : null,
-        });
-        if (!result) {
+        // SillyBunny: destructive alert with Cancel focused (sillybunny-delete-confirm.js).
+        const choice = await confirmMessageDeletion({ canDeleteSwipe });
+        if (!choice) {
             return;
         }
-        deleteOnlySwipe = canDeleteSwipe && result === POPUP_RESULT.AFFIRMATIVE; // Default button, not the custom one
+        deleteOnlySwipe = canDeleteSwipe && choice === DELETE_CHOICE.SWIPE;
     }
 
     if (deleteOnlySwipe) {
@@ -3656,9 +3828,19 @@ export const reloadCurrentChat = reloadChatMutex.update.bind(reloadChatMutex);
  * @returns {Promise<void>} A promise that resolves when the chat is reloaded.
  */
 export async function reloadCurrentChatUnsafe() {
+    // SillyBunny: a temporary chat is only ever reloaded for its own character. Anything else means the selection moved without leaving it.
+    if (isTemporaryChat() && !isTemporaryChatWith(characters[this_chid]?.avatar)) {
+        console.warn('A temporary chat was open for another character. Ending it before the reload.');
+        endTemporaryChat();
+        // The prompts belong to the chat that ended; clearChat would store them under the selected character.
+        itemizedPrompts.length = 0;
+    }
+
     const targetChatId = getCurrentChatId();
     const targetChid = this_chid;
     const targetGroup = selected_group;
+    // SillyBunny: a group names its target by the group id; this_chid follows the member that speaks, and a stopped group turn clears it.
+    const isReloadCharacterChanged = () => !targetGroup && this_chid !== targetChid;
     // SillyBunny: cooperative bounded abort barrier if generation/streaming is active
     const hadActiveGeneration = shouldAbortReloadForActiveGeneration({
         isSendPressed: is_send_press,
@@ -3688,6 +3870,7 @@ export async function reloadCurrentChatUnsafe() {
             ) {
                 toastr.warning(
                     t`Generation still active. Reload cancelled to protect chat data.`,
+                    // SillyBunny: capitalisation by DESIGN.md
                     t`Reload cancelled`,
                 );
                 return;
@@ -3696,22 +3879,23 @@ export async function reloadCurrentChatUnsafe() {
             // SillyBunny: abort can yield to navigation; never save another chat under this target.
             if (
                 shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-                this_chid !== targetChid ||
+                isReloadCharacterChanged() ||
                 selected_group !== targetGroup
             ) {
                 console.warn('Chat target changed during generation abort. Discarding reload.');
                 return;
             }
 
-            // SillyBunny: persist any partial assistant message from the aborted generation.
+            // SillyBunny: persist any partial assistant message from the aborted generation. A temporary chat keeps it in memory only.
             const saved = targetGroup
                 ? await saveGroupChat(targetGroup, true)
-                : targetChid !== undefined
+                : targetChid !== undefined && !isTemporaryChat()
                     ? await saveChatConditional()
                     : true;
             if (saved !== true) {
                 toastr.error(
                     t`Could not save pending edits before reload. Reload cancelled.`,
+                    // SillyBunny: capitalisation by DESIGN.md
                     t`Reload cancelled`,
                 );
                 return;
@@ -3720,10 +3904,21 @@ export async function reloadCurrentChatUnsafe() {
             console.error('Error aborting generation or saving partial chat:', error);
             toastr.error(
                 t`Could not safely abort generation. Reload cancelled to protect chat data.`,
+                // SillyBunny: capitalisation by DESIGN.md
                 t`Reload cancelled`,
             );
             return;
         }
+    }
+
+    // SillyBunny: a temporary chat has no file to read again, so a reload only redraws the messages in memory.
+    if (isTemporaryChat()) {
+        await clearChat({ clearData: false });
+        chat.forEach(ensureMessageMediaIsArray);
+        await printMessages();
+        await eventSource.emit(event_types.CHAT_CHANGED, targetChatId);
+        refreshSwipeButtons();
+        return;
     }
 
     // SillyBunny: flush pending user edits before re-reading from disk (fail-closed)
@@ -3734,6 +3929,7 @@ export async function reloadCurrentChatUnsafe() {
         console.error('Error flushing pending chat saves:', error);
         toastr.error(
             t`Could not save pending edits before reload. Reload cancelled.`,
+            // SillyBunny: capitalisation by DESIGN.md
             t`Reload cancelled`,
         );
         return;
@@ -3742,6 +3938,7 @@ export async function reloadCurrentChatUnsafe() {
     if (!flushed) {
         toastr.error(
             t`Could not save pending edits before reload. Reload cancelled.`,
+            // SillyBunny: capitalisation by DESIGN.md
             t`Reload cancelled`,
         );
         return;
@@ -3750,7 +3947,7 @@ export async function reloadCurrentChatUnsafe() {
     // SillyBunny: validate full target identity after flush and before any fetch or mutation
     if (
         shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-        this_chid !== targetChid ||
+        isReloadCharacterChanged() ||
         selected_group !== targetGroup
     ) {
         console.warn('Chat target changed during flush. Discarding reload.');
@@ -3770,6 +3967,7 @@ export async function reloadCurrentChatUnsafe() {
             if (!character) {
                 toastr.error(
                     t`Character not found. Reload cancelled.`,
+                    // SillyBunny: capitalisation by DESIGN.md
                     t`Reload failed`,
                 );
                 return;
@@ -3805,6 +4003,7 @@ export async function reloadCurrentChatUnsafe() {
         console.error('Error fetching chat data for reload:', error);
         toastr.error(
             t`Could not reload chat data from server. Existing chat preserved.`,
+            // SillyBunny: capitalisation by DESIGN.md
             t`Reload failed`,
         );
         return;
@@ -3813,7 +4012,7 @@ export async function reloadCurrentChatUnsafe() {
     // SillyBunny: validate that user is still on the same chat BEFORE mutating globals or clearing DOM
     if (
         shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-        this_chid !== targetChid ||
+        isReloadCharacterChanged() ||
         selected_group !== targetGroup
     ) {
         console.warn('Chat target changed during reload fetch. Discarding reload.');
@@ -3823,6 +4022,7 @@ export async function reloadCurrentChatUnsafe() {
     if (!staging || !Array.isArray(staging.messages)) {
         toastr.error(
             t`Invalid chat data received from server. Existing chat preserved.`,
+            // SillyBunny: capitalisation by DESIGN.md
             t`Reload failed`,
         );
         return;
@@ -3836,6 +4036,7 @@ export async function reloadCurrentChatUnsafe() {
     ) {
         toastr.error(
             t`Live chat state is invalid. Reload cancelled to protect data.`,
+            // SillyBunny: capitalisation by DESIGN.md
             t`Reload failed`,
         );
         return;
@@ -3853,6 +4054,7 @@ export async function reloadCurrentChatUnsafe() {
     if (!committed) {
         toastr.error(
             t`Failed to commit reloaded chat data. Existing chat preserved.`,
+            // SillyBunny: capitalisation by DESIGN.md
             t`Reload failed`,
         );
         return;
@@ -3870,16 +4072,26 @@ export async function reloadCurrentChatUnsafe() {
 
 /**
  * Send the message currently typed into the chat box.
+ * @param {object} [options] Send options
+ * @param {number} [options.forceChId] In a group chat, the character ID of the member who replies, instead of the group's reply order. Ignored if that character is not a member
  */
-export async function sendTextareaMessage() {
+export async function sendTextareaMessage({ forceChId } = {}) {
     // don't proceed during swipeGenerate()
     if (swipeState == SWIPE_STATE.EDITING) {
         toastr.warning(t`Confirm the edit to start a generation.`, t`You cannot send a message during a swipe-edit.`);
         return;
     }
-    if (swipeState !== SWIPE_STATE.NONE) return; // don't proceed if mid-swipe.
+    // SillyBunny: Send shows again before a swipe or a group round has ended, so a press in between waits for the end. Upstream ignores it without a word.
+    const isLastReplyOver = () => swipeState === SWIPE_STATE.NONE && !is_group_generating;
+    if (!isLastReplyOver() && !await heldSend.waitUntil(isLastReplyOver)) return;
     if (is_send_press) return;
     if (isExecutingCommandsFromChatInput) return;
+
+    // SillyBunny: with no API, Send says why instead of posting a message that gets no reply. Slash commands still run offline.
+    if ((online_status === 'no_connection' || online_status === undefined) && !String($('#send_textarea').val()).trimStart().startsWith('/')) {
+        notifyNotConnected();
+        return;
+    }
 
     hideSwipeButtons(); //Swipe buttons must be hidden now, otherwise concurrent generations are possible.
 
@@ -3903,9 +4115,38 @@ export async function sendTextareaMessage() {
         await newAssistantChat({ temporary: false });
     }
 
-    let generation = await Generate(generateType);
+    // Generation trusts this ID, so only a member of the open group may get through.
+    let force_chid = undefined;
+    if (selected_group && forceChId !== undefined) {
+        const group = groups.find(x => x.id === selected_group);
+        if (Number.isInteger(forceChId) && group?.members?.includes(characters[forceChId]?.avatar)) {
+            force_chid = forceChId;
+        } else {
+            console.warn(`WARN: Character ${forceChId} is not a member of this group. Using the group's reply order.`);
+        }
+    }
+
+    let generation = await Generate(generateType, { force_chid });
     showSwipeButtons();
     return generation;
+}
+
+// SillyBunny: shared by prepareMessageDisplayText and the streaming block-format check, so both pick the same regex placement.
+function getDisplayRegexPlacement(messageId, isUser, isReasoning) {
+    try {
+        if (isReasoning) {
+            return regex_placement.REASONING;
+        }
+        if (isUser) {
+            return regex_placement.USER_INPUT;
+        } else if (chat[messageId]?.extra?.type === 'narrator') {
+            return regex_placement.SLASH_COMMAND;
+        } else {
+            return regex_placement.AI_OUTPUT;
+        }
+    } catch {
+        return regex_placement.AI_OUTPUT;
+    }
 }
 
 // SillyBunny: Extracted message text preparation from messageFormatting for mobile streaming performance.
@@ -3945,24 +4186,7 @@ function prepareMessageDisplayText(mes, ch_name, isSystem, isUser, messageId, is
     }
 
     if (!isSystem) {
-        const getRegexPlacement = () => {
-            try {
-                if (isReasoning) {
-                    return regex_placement.REASONING;
-                }
-                if (isUser) {
-                    return regex_placement.USER_INPUT;
-                } else if (chat[messageId]?.extra?.type === 'narrator') {
-                    return regex_placement.SLASH_COMMAND;
-                } else {
-                    return regex_placement.AI_OUTPUT;
-                }
-            } catch {
-                return regex_placement.AI_OUTPUT;
-            }
-        };
-
-        const regexPlacement = getRegexPlacement();
+        const regexPlacement = getDisplayRegexPlacement(messageId, isUser, isReasoning);
         const depth = getNonSystemMessageDepth(chat, resolvedMessageId);
         const agentRegexScripts = resolveRegexScriptsForSnapshot(chatMessage?.extra?.inChatAgents);
 
@@ -4025,6 +4249,41 @@ function sanitizeMessageHtml(mes, sanitizerOverrides = {}) {
     return decodeStyleTags(mes, { prefix: '.mes_text ' });
 }
 
+const userInputGenerateMutex = new SimpleMutex(sendTextareaMessage);
+// SillyBunny: a press on Send that waits is given up when the text, the files or the chat are no longer those of the press.
+const heldSend = createHeldSend({
+    isReplying: () => is_send_press,
+    getDraft: () => JSON.stringify([$('#send_textarea').val(), hasPendingFileAttachment()]),
+    watchChat: () => {
+        const chatId = getCurrentChatId();
+        const isChatOutdated = watchChatLoads();
+        return () => isChatOutdated() || getCurrentChatId() !== chatId;
+    },
+});
+
+/**
+ * Sends from the chat box exactly like the send button: slash commands run, attachments go along,
+ * and a generation starts. A send that is already running wins, so concurrent calls are ignored.
+ * SillyBunny: once the reply of the running send is complete and Send shows again, a call goes out as Enter does.
+ * @param {string} [text] Text to put into the chat box first. Leave it out to send what is already typed.
+ * @param {object} [options] Send options
+ * @param {number} [options.forceChId] In a group chat, the character ID of the member who replies, instead of the group's reply order. Ignored if that character is not a member
+ * @returns {Promise<void>}
+ */
+export async function sendChatInput(text, { forceChId } = {}) {
+    if (typeof text === 'string') {
+        const textarea = /** @type {HTMLTextAreaElement} */ (document.getElementById('send_textarea'));
+        textarea.value = text;
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    // SillyBunny: a new send ends the rest of the old run. So a call is still ignored while an agent works on the complete reply, when Stop shows in place of Send.
+    if (userInputGenerateMutex.isBusy && activeGenerationRun?.terminal && !$('#send_form').hasClass('sb-generating-controls')) {
+        await sendTextareaMessage({ forceChId });
+        return;
+    }
+    await userInputGenerateMutex.update({ forceChId });
+}
+
 /**
  * Formats raw message text into an HTML string ready for DOM insertion.
  *
@@ -4054,9 +4313,11 @@ function sanitizeMessageHtml(mes, sanitizerOverrides = {}) {
  *   overrides. Merged on top of the default config.
  * @param {boolean} [isReasoning=false] - Whether the message is reasoning/thinking
  *   output (affects regex placement and some display rules).
+ * @param {((html: string) => void) | null} [onConvertedHtml=null] - SillyBunny: receives the HTML string that
+ *   goes into the sanitizer, before it runs. The streaming renderer uses it to check that a block stands alone.
  * @returns {string} Sanitized HTML string ready to assign to `innerHTML`.
  */
-export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, sanitizerOverrides = {}, isReasoning = false) {
+export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, sanitizerOverrides = {}, isReasoning = false, onConvertedHtml = null) {
     if (!mes) {
         return '';
     }
@@ -4137,12 +4398,7 @@ export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, san
         mes = mes.replaceAll('\\begin{align*}', '$$');
         mes = mes.replaceAll('\\end{align*}', '$$');
         mes = converter.makeHtml(mes);
-
-        mes = mes.replace(/<code(.*)>[\s\S]*?<\/code>/g, function (match) {
-            // Firefox creates extra newlines from <br>s in code blocks, so we replace them before converting newlines to <br>s.
-            return match.replace(/\n/gm, '\u0000');
-        });
-        mes = mes.replace(/\u0000/g, '\n'); // Restore converted newlines
+        // SillyBunny: removed redundant \n -> \0 -> \n code-block round-trip regex.
         mes = mes.trim();
 
         mes = mes.replace(/<code(.*)>[\s\S]*?<\/code>/g, function (match) {
@@ -4161,7 +4417,81 @@ export function messageFormatting(mes, ch_name, isSystem, isUser, messageId, san
     mes = restoreOocBlocksForDisplay(mes, oocBlocks);
     // SillyBunny: card script detection - see #94.
     mes = markCardScriptHtml(mes, messageId, originalMessageHtml);
+    onConvertedHtml?.(mes);
     return sanitizeMessageHtml(mes, sanitizerOverrides);
+}
+
+// SillyBunny: DOMPurify parses each formatted block as a document of its own. A block that starts with one of
+// these elements gets the head insertion modes: `noscript` loses its wrapper and shows its content, `frameset`
+// replaces the body while the parser still allows it, and a `style` element is dropped as head content. Inside the
+// body of the whole message the same markup is parsed as body content. `encodeStyleTags` turns `<style>` with
+// content into `custom-style`, so only a `style` that it leaves alone (attributes, or no content) is listed.
+const STREAMING_PARSE_START_TAG_RE = /<\s*(?:noscript\b|frameset\b|style(?:[\s/]|><\/style))/i;
+
+// SillyBunny: with `encode_tags` on, `messageFormatting` keeps a `>` that follows `^` or `\n\s*`. A block that
+// starts with indentation and `>` has its `\n` in the block before it, so alone its `>` is encoded and the
+// quote is lost.
+const STREAMING_INDENTED_QUOTE_RE = /\n[^\S\n]+>/;
+
+/**
+ * SillyBunny: decides whether the streaming renderer may format the settled blocks of a message on their own.
+ * Every step of {@link messageFormatting} that reads text outside one block makes the answer `null`: regex
+ * scripts, extension hooks, prompt-bias stripping, the one-time replacement of a reasoning marker, and card
+ * script capture. So does text whose parse or encoding depends on where its block starts: `noscript`,
+ * `frameset` and unencoded `style` elements, and an indented `>` while `encode_tags` is on. The result is
+ * re-read on every tick, so a change in these settings during the stream switches that stream to whole-message
+ * formatting for as long as it holds.
+ * @param {string} source Message text that the next render formats
+ * @param {number} messageId Index of the message in the chat array
+ * @param {string} name Character name of the message
+ * @param {boolean} isSystem Whether the message is a system message
+ * @param {boolean} isUser Whether the message was sent by the user
+ * @returns {string | null} A key for everything else that shapes the formatted output (a different key means
+ *   that formatted blocks must be formatted again), or `null` when the whole message has to be formatted at once
+ */
+function getStreamingBlockFormatSignature(source, messageId, name, isSystem, isUser) {
+    if (isSystem || isUser || messageId === 0 || MessageFormatter.hasHooks() || containsEmbeddedCardScript(source)) {
+        return null;
+    }
+    if (STREAMING_PARSE_START_TAG_RE.test(source) || (power_user.encode_tags && STREAMING_INDENTED_QUOTE_RE.test(source))) {
+        return null;
+    }
+    // Showdown joins lists, tables and loose text across blank lines in ways that the block scan does not follow.
+    if (normalizeMarkdownEngine(power_user.markdown_engine) !== MARKDOWN_ENGINES.MARKDOWN_IT) {
+        return null;
+    }
+
+    const placement = getDisplayRegexPlacement(messageId, isUser, false);
+    const depth = getNonSystemMessageDepth(chat, Number(messageId));
+    if (hasApplicableRegexScripts(placement, { isMarkdown: true, depth })) {
+        return null;
+    }
+    if (resolveRegexScriptsForSnapshot(chat[messageId]?.extra?.inChatAgents).length > 0) {
+        return null;
+    }
+    if (!power_user.show_user_prompt_bias && getEffectivePromptBias()) {
+        return null;
+    }
+    for (const marker of [power_user.reasoning?.prefix, power_user.reasoning?.suffix]) {
+        if (marker && marker.trim().length > 0 && source.includes(marker)) {
+            return null;
+        }
+    }
+
+    // SillyBunny: macros in markdown_escape_strings can resolve dynamically per render, so force whole-message formatting.
+    const nonMarkdownRaw = power_user.markdown_escape_strings ?? '';
+    if (nonMarkdownRaw && (nonMarkdownRaw.includes('{{') || /<(?:user|bot|char|group|charifnotgroup)>/i.test(nonMarkdownRaw))) {
+        return null;
+    }
+
+    return [
+        messageId, name,
+        power_user.auto_fix_generated_markdown ? 1 : 0,
+        power_user.encode_tags ? 1 : 0,
+        power_user.allow_name2_display ? 1 : 0,
+        isExternalMediaAllowed() ? 1 : 0,
+        nonMarkdownRaw,
+    ].join('\0');
 }
 
 function notifyCardScriptStripped(messageElement, messageId) {
@@ -4198,7 +4528,7 @@ function notifyCardScriptStripped(messageElement, messageId) {
     }
 
     markCardScriptToastShown(toastKey);
-    toastr.warning(t`This message contains card scripts. SillyBunny does not run them by default.`, t`Card scripts blocked`, { timeOut: 6000, preventDuplicates: true });
+    toastr.warning(t`This message contains card scripts. SillyBunny does not run them by default.`, t`Card scripts blocked`, { timeOut: 6000, preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md
 }
 
 /**
@@ -4217,7 +4547,10 @@ export function createModelIcon(apiName, modelName = '') {
         : apiName;
     const image = new Image();
     image.classList.add('icon-svg');
-    image.src = `/img/${iconName}.svg`;
+    // SillyBunny: LinkAPI icons use inferred names, so validate the resolved path component.
+    if (/^[\w-]+$/.test(iconName)) {
+        image.src = `/img/${iconName}.svg`;
+    }
     image.title = modelName ? `${apiName} - ${modelName}` : apiName;
     return image;
 }
@@ -4271,21 +4604,22 @@ const CUSTOM_MODEL_ICON_PATTERNS = Object.freeze([
     { icon: 'perplexity', pattern: /\bsonar\b|perplexity[/:_-]|r1-1776/i },
     { icon: 'moonshot', pattern: /\b(?:kimi|moonshot)\b/i },
     { icon: 'zai', pattern: /\b(?:glm|autoglm)\b|zai-org[/:_-]/i },
-    { icon: 'minimax', pattern: /\bminimax(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'poolside', pattern: /poolside[/:_-]|\blaguna-(?:xs|s)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'meta', pattern: /meta[/:]|meta-llama[/:_-]|\b(?:llama|codellama)(?:[-_.][\w.-]+)*\b/i },
+    // SillyBunny: use optional suffix groups instead of nested quantifiers to avoid exponential backtracking.
+    { icon: 'minimax', pattern: /\bminimax(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'poolside', pattern: /poolside[/:_-]|\blaguna-(?:xs|s)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'meta', pattern: /meta[/:]|meta-llama[/:_-]|\b(?:llama|codellama)(?:[-_.][\w.-]+)?\b/i },
     { icon: 'microsoft', pattern: /microsoft[/:_-]|\bphi-[\w.-]+\b/i },
-    { icon: 'nova', pattern: /(?:amazon[/:_-]|amazon\.)nova(?:[-_.][\w.-]+)*\b|\bnova-(?:micro|lite|pro|premier)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'ai2', pattern: /allenai[/:_-]|\b(?:olmoe?|tulu)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'nousresearch', pattern: /nousresearch[/:_-]|\b(?:nous|hermes)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'ibm', pattern: /ibm-granite[/:_-]|\bgranite(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'arcee', pattern: /arcee-ai[/:_-]|\barcee(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'inception', pattern: /inception[/:_-]|\bmercury(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'baidu', pattern: /baidu[/:_-]|\b(?:ernie|wenxin)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'upstage', pattern: /upstage[/:_-]|\bsolar(?:[-_.][\w.-]+)*\b/i },
+    { icon: 'nova', pattern: /(?:amazon[/:_-]|amazon\.)nova(?:[-_.][\w.-]+)?\b|\bnova-(?:micro|lite|pro|premier)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'ai2', pattern: /allenai[/:_-]|\b(?:olmoe?|tulu)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'nousresearch', pattern: /nousresearch[/:_-]|\b(?:nous|hermes)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'ibm', pattern: /ibm-granite[/:_-]|\bgranite(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'arcee', pattern: /arcee-ai[/:_-]|\barcee(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'inception', pattern: /inception[/:_-]|\bmercury(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'baidu', pattern: /baidu[/:_-]|\b(?:ernie|wenxin)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'upstage', pattern: /upstage[/:_-]|\bsolar(?:[-_.][\w.-]+)?\b/i },
     { icon: 'qwen', pattern: /\bqwen[\w.-]*\b|\b(?:qwq|qvq)(?:[\w.-]*)?\b/i },
-    { icon: 'xiaomi', pattern: /\bmimo(?:[-_.][\w.-]+)*\b|\bxiaomi\b|xiaomi[/:_-]/i },
-    { icon: 'longcat', pattern: /\blong[-_ ]?cat(?:[-_.][\w.-]+)*\b/i },
+    { icon: 'xiaomi', pattern: /\bmimo(?:[-_.][\w.-]+)?\b|\bxiaomi\b|xiaomi[/:_-]/i },
+    { icon: 'longcat', pattern: /\blong[-_ ]?cat(?:[-_.][\w.-]+)?\b/i },
     { icon: 'doubao', pattern: /\bdoubao[\w.-]*\b|\bbyte[-_ ]?dance\b|bytedance[/:_-]/i },
     { icon: 'crofai', pattern: /\bcrofai\b|crofai[/:_-]|\bgreg(?:[-_.][\w.-]+)?\b/i },
     { icon: 'nvidia', pattern: /\bnemotron[\w.-]*\b|\bnvidia\b|nvidia[/:_-]/i },
@@ -4395,7 +4729,8 @@ function applyMessageBlockUpdate(messageId, message, { rerenderMessage = true } 
         return;
     }
 
-    const shouldPinMobileBottom = shouldPinMobileChatToBottom();
+    // SillyBunny: on mobile, decide before the repaint whether the view follows the bottom, then pin after it.
+    const shouldPinMobileBottom = chatScroll.shouldFollowOnMobile();
 
     if (rerenderMessage) {
         const text = message?.extra?.display_text ?? message.mes;
@@ -4409,8 +4744,9 @@ function applyMessageBlockUpdate(messageId, message, { rerenderMessage = true } 
     addCopyToCodeBlocks(messageElement);
     appendMediaToMessage(message, messageElement);
 
+    // SillyBunny: the repaint can change the height, so the pin runs after it.
     if (shouldPinMobileBottom) {
-        pinMobileChatToBottom({ waitForFrame: true, settle: true });
+        chatScroll.followBottom({ waitForFrame: true, settle: true });
     }
 }
 
@@ -4423,7 +4759,8 @@ function applyMessageBlockUpdate(messageId, message, { rerenderMessage = true } 
  * @returns {Promise<void>} Resolves once the message block DOM has been repainted (including the deferred mobile flush).
  */
 export async function updateMessageBlock(messageId, message, { rerenderMessage = true } = {}) {
-    if (shouldDeferMobileMessageUpdates()) {
+    // SillyBunny: a mobile layout batches block updates to save repaints, unless a send is in progress.
+    if (chatScroll.isMobileLayout() && !is_send_press) {
         await queueMobileMessageBlockUpdate(messageId, message, { rerenderMessage });
         return;
     }
@@ -4880,26 +5217,192 @@ export function appendMediaToMessage(mes, messageElement, scrollBehavior = SCROL
     });
 }
 
+const HLJS_AUTO_LANGUAGE_CANDIDATES = Object.freeze([
+    'javascript', 'typescript', 'python', 'json', 'bash', 'xml', 'html',
+    'css', 'markdown', 'yaml', 'sql', 'c', 'cpp', 'csharp', 'java', 'go', 'rust',
+]);
+const HLJS_LARGE_UNLABELED_BLOCK_CHARS = 2048;
+let cachedHljsAutoSubset = null;
+// SillyBunny: observe #chat code blocks against #chat and popup/dialog code blocks against the viewport because nodes outside #chat never intersect a #chat-rooted IntersectionObserver.
+let chatCodeBlockHighlightObserver = null;
+let chatCodeBlockHighlightRoot = null;
+let viewportCodeBlockHighlightObserver = null;
+const pendingCodeBlockHighlights = new Map();
+let codeBlockPrintListenerAttached = false;
+
+function getHljsAutoLanguageSubset() {
+    if (!cachedHljsAutoSubset) {
+        cachedHljsAutoSubset = typeof hljs?.getLanguage === 'function'
+            ? HLJS_AUTO_LANGUAGE_CANDIDATES.filter(lang => Boolean(hljs.getLanguage(lang)))
+            : [...HLJS_AUTO_LANGUAGE_CANDIDATES];
+    }
+    return cachedHljsAutoSubset;
+}
+
+function highlightCodeElementNow(codeEl) {
+    if (!(codeEl instanceof HTMLElement) || codeEl.dataset.sbHighlighted === 'true') {
+        return;
+    }
+    pendingCodeBlockHighlights.get(codeEl)?.unobserve(codeEl);
+    pendingCodeBlockHighlights.delete(codeEl);
+    codeEl.dataset.sbHighlighted = 'true';
+    const existingCopy = codeEl.querySelector(':scope > .code-copy');
+    existingCopy?.remove();
+    try {
+        const isNoHighlight = codeEl.classList.contains('nohighlight') || /\blang(?:uage)?-nohighlight\b/i.test(codeEl.className);
+        const hasExplicitLang = /\blang(?:uage)?-[\w-]+/i.test(codeEl.className);
+        const rawCode = codeEl.textContent ?? '';
+        if (!isNoHighlight && !hasExplicitLang && rawCode.length > HLJS_LARGE_UNLABELED_BLOCK_CHARS && typeof hljs?.highlightAuto === 'function') {
+            // SillyBunny: cap auto-detection on >2 KB unlabeled blocks to common languages instead of scanning 192 grammars.
+            const result = hljs.highlightAuto(rawCode, getHljsAutoLanguageSubset());
+            codeEl.innerHTML = result.value;
+            codeEl.classList.add('hljs');
+            if (result.language) {
+                codeEl.classList.add(`language-${result.language}`);
+            }
+        } else {
+            hljs.highlightElement(codeEl);
+        }
+    } finally {
+        if (existingCopy) {
+            codeEl.appendChild(existingCopy);
+        }
+    }
+}
+
+function pruneDisconnectedCodeBlockHighlights() {
+    for (const [el, observer] of pendingCodeBlockHighlights) {
+        if (observer !== null && !el.isConnected) {
+            observer.unobserve(el);
+            pendingCodeBlockHighlights.delete(el);
+        }
+    }
+}
+
+function flushPendingCodeBlockHighlights() {
+    for (const [codeEl, observer] of Array.from(pendingCodeBlockHighlights.entries())) {
+        if (observer === null && !codeEl.isConnected) {
+            continue;
+        }
+        pendingCodeBlockHighlights.delete(codeEl);
+        observer?.unobserve(codeEl);
+        if (codeEl.isConnected) {
+            highlightCodeElementNow(codeEl);
+        }
+    }
+}
+
+function createCodeBlockHighlightObserver(root) {
+    return new IntersectionObserver((entries, observer) => {
+        for (const entry of entries) {
+            if (entry.isIntersecting && entry.target instanceof HTMLElement) {
+                observer.unobserve(entry.target);
+                pendingCodeBlockHighlights.delete(entry.target);
+                highlightCodeElementNow(entry.target);
+            }
+        }
+    }, root ? { root, rootMargin: '300px 0px' } : { rootMargin: '300px 0px' });
+}
+
+function getCodeBlockHighlightObserver(codeEl) {
+    const chatRoot = document.getElementById('chat');
+    if (chatRoot && chatRoot.contains(codeEl)) {
+        if (!chatCodeBlockHighlightObserver || chatCodeBlockHighlightRoot !== chatRoot) {
+            const previousChatObserver = chatCodeBlockHighlightObserver;
+            previousChatObserver?.disconnect();
+            if (previousChatObserver) {
+                for (const [el, obs] of pendingCodeBlockHighlights) {
+                    if (obs === previousChatObserver) {
+                        pendingCodeBlockHighlights.delete(el);
+                    }
+                }
+            }
+            chatCodeBlockHighlightRoot = chatRoot;
+            chatCodeBlockHighlightObserver = createCodeBlockHighlightObserver(chatRoot);
+        }
+        return chatCodeBlockHighlightObserver;
+    }
+    if (!viewportCodeBlockHighlightObserver) {
+        viewportCodeBlockHighlightObserver = createCodeBlockHighlightObserver(null);
+    }
+    return viewportCodeBlockHighlightObserver;
+}
+
+function observeConnectedCodeBlock(codeEl) {
+    pruneDisconnectedCodeBlockHighlights();
+    if (codeEl.dataset.sbHighlighted === 'true') {
+        pendingCodeBlockHighlights.delete(codeEl);
+        return;
+    }
+    const previousObserver = pendingCodeBlockHighlights.get(codeEl);
+    const observer = getCodeBlockHighlightObserver(codeEl);
+    if (previousObserver && previousObserver !== observer) {
+        previousObserver.unobserve(codeEl);
+    }
+    pendingCodeBlockHighlights.set(codeEl, observer);
+    observer.observe(codeEl);
+}
+
+function scheduleCodeElementHighlight(codeEl) {
+    if (!(codeEl instanceof HTMLElement) || codeEl.dataset.sbHighlighted === 'true') {
+        return;
+    }
+    if (typeof IntersectionObserver === 'undefined') {
+        highlightCodeElementNow(codeEl);
+        return;
+    }
+    if (!codeBlockPrintListenerAttached && typeof window.addEventListener === 'function') {
+        codeBlockPrintListenerAttached = true;
+        window.addEventListener('beforeprint', flushPendingCodeBlockHighlights);
+    }
+    if (codeEl.isConnected) {
+        observeConnectedCodeBlock(codeEl);
+        return;
+    }
+    // SillyBunny: addOneMessage runs addCopyToCodeBlocks while detached, so wait one frame to classify #chat vs viewport nodes.
+    if (pendingCodeBlockHighlights.has(codeEl)) {
+        const existingObserver = pendingCodeBlockHighlights.get(codeEl);
+        if (existingObserver === null) {
+            return;
+        }
+        existingObserver.unobserve(codeEl);
+    }
+    pendingCodeBlockHighlights.set(codeEl, null);
+    requestAnimationFrame(() => {
+        if (!pendingCodeBlockHighlights.has(codeEl) || codeEl.dataset.sbHighlighted === 'true') {
+            return;
+        }
+        if (codeEl.isConnected) {
+            observeConnectedCodeBlock(codeEl);
+        } else {
+            pendingCodeBlockHighlights.delete(codeEl);
+            highlightCodeElementNow(codeEl);
+        }
+    });
+}
+
 export function addCopyToCodeBlocks(messageElement) {
     const codeBlocks = $(messageElement).find('pre code');
     for (let i = 0; i < codeBlocks.length; i++) {
+        const codeEl = codeBlocks.get(i);
         // SillyBunny: metadata-only refreshes keep the code node and its existing copy handler.
-        if (codeBlocks.get(i).querySelector(':scope > .code-copy')) {
+        if (codeEl.querySelector(':scope > .code-copy')) {
             continue;
         }
-        hljs.highlightElement(codeBlocks.get(i));
         const copyButton = document.createElement('i');
         copyButton.classList.add('fa-solid', 'fa-copy', 'code-copy', 'interactable');
         copyButton.title = 'Copy code';
-        codeBlocks.get(i).appendChild(copyButton);
+        codeEl.appendChild(copyButton);
         copyButton.addEventListener('click', function (e) {
             e.stopPropagation();
         });
         copyButton.addEventListener('pointerup', async function () {
-            const text = codeBlocks.get(i).textContent;
+            const text = codeEl.textContent;
             await copyText(text);
             toastr.info(t`Copied!`, '', { timeOut: 2000 });
         });
+        // SillyBunny: defer syntax highlighting for offscreen code blocks via IntersectionObserver.
+        scheduleCodeElementHighlight(codeEl);
     }
 }
 
@@ -4945,6 +5448,38 @@ function getMessageTextHTML(message, { messageId = chat.indexOf(message) }) {
 }
 
 /**
+ * Gets the tool calls that belong to the active swipe of a message.
+ * @param {ChatMessage} message Assistant message
+ * @returns {SwipeToolCall[]} Tool calls in the order they were made
+ */
+function getSwipeToolCalls(message) {
+    const calls = message?.extra?.swipe_tool_calls;
+    return Array.isArray(calls) ? calls.filter(call => Array.isArray(call?.tool_invocations)) : [];
+}
+
+/**
+ * Builds the prompt messages for the tool calls of the active swipe: the text written before each call, then the call itself.
+ * @param {ChatMessage} message Assistant message
+ * @returns {ChatMessage[]} Messages that go before the swipe in the prompt
+ */
+function expandSwipeToolCalls(message) {
+    return getSwipeToolCalls(message).flatMap(({ text, tool_invocations, api, model }) => {
+        const toolMessage = { name: systemUserName, is_system: true, is_user: false, mes: '', extra: { tool_invocations, api, model } };
+        return text ? [{ ...message, mes: text, extra: { api, model } }, toolMessage] : [toolMessage];
+    });
+}
+
+function renderSwipeToolCalls(message, messageElement) {
+    const container = messageElement.find('.mes_swipe_tool_calls').empty();
+    for (const call of getSwipeToolCalls(message)) {
+        if (call.text) {
+            container.append(messageFormatting(call.text, message.name, false, false, -1));
+        }
+        container.append(ToolManager.formatToolInvocationMessage(call.tool_invocations));
+    }
+}
+
+/**
  * Adds a single message to the chat.
  * @param {ChatMessage} mes Message object
  * @param {object} [options] Options
@@ -4975,8 +5510,9 @@ export function addOneMessage(mes, { type = undefined, insertAfter = null, scrol
         return chat.length - 1;
     })();
     const isTailAppend = !insertAfter && !insertBefore;
-    const tailAppendIsNearBottom = isTailAppend && scroll ? isChatScrolledNearBottom() : true;
-    const shouldPinMobileBottom = isTailAppend && scroll && shouldPinMobileChatToBottom();
+    // SillyBunny: the near-bottom state before the append decides whether the new message pins the view.
+    const tailAppendIsNearBottom = isTailAppend && scroll ? chatScroll.isNearBottom() : true;
+    const shouldPinMobileBottom = isTailAppend && scroll && chatScroll.shouldFollowOnMobile();
     const renderedWindowBeforeAdd = getRenderedChatMessageWindow();
     const shouldResetForTailGap = isTailAppend
         && type !== 'swipe'
@@ -5032,8 +5568,9 @@ export function addOneMessage(mes, { type = undefined, insertAfter = null, scrol
     if (showSwipes) refreshSwipeButtons();
     // Don't scroll if not inserting last
     if (isTailAppend && scroll) {
+        // SillyBunny: a mobile tail append that follows the bottom pins through the scroll guard, which keeps the pin window and the immunity.
         if (shouldPinMobileBottom) {
-            pinMobileChatToBottom({ waitForFrame: true, settle: true });
+            chatScroll.followBottom({ waitForFrame: true, settle: true });
         } else {
             scrollChatToBottom({ waitForFrame: true, isNearBottom: tailAppendIsNearBottom });
         }
@@ -5107,17 +5644,16 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
         'type': mes.extra?.type ?? '',
     });
 
-    const viewportAvatarImg = isMobile() ? mobileAvatarImg : originalAvatarImg;
+    // SillyBunny: render viewport-sized thumbnails on both mobile and desktop chat rows while preserving originalAvatarImg for click-to-zoom.
+    const viewportAvatarImg = isMobile() ? mobileAvatarImg : avatarImg;
     const viewportThumbnailSrc = isMobile() ? mobileAvatarImg : avatarImg;
 
     if (messageElement[0] instanceof HTMLElement) {
         const avatarCssUrl = `url("${String(viewportAvatarImg).replace(/(["\\])/g, '\\$1')}")`;
         const thumbnailAvatarCssUrl = `url("${String(viewportThumbnailSrc).replace(/(["\\])/g, '\\$1')}")`;
-        const originalAvatarCssUrl = `url("${String(originalAvatarImg).replace(/(["\\])/g, '\\$1')}")`;
         messageElement[0].style.setProperty('--sb-message-avatar', avatarCssUrl);
         messageElement[0].style.setProperty('--mes-avatar-url', avatarCssUrl);
         messageElement[0].style.setProperty('--mes-avatar-thumb-url', thumbnailAvatarCssUrl);
-        messageElement[0].style.setProperty('--mes-avatar-original-url', originalAvatarCssUrl);
     }
 
     messageElement.find('.avatar img').attr({
@@ -5125,7 +5661,7 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
         'data-thumbnail-src': viewportThumbnailSrc,
         'data-original-src': originalAvatarImg,
         decoding: 'async',
-        loading: messageId > 8 ? 'lazy' : 'eager',
+        loading: (chat.length - 1 - messageId) > 8 ? 'lazy' : 'eager',
     });
     messageElement.find('.ch_name .name_text').text(mes.name);
     messageElement.find('.timestamp').text(timestamp).attr('title', `${mes.extra?.api ? mes.extra.api + ' - ' : ''}${mes.extra?.model ?? ''}`);
@@ -5170,6 +5706,7 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
     appendMediaToMessage(mes, messageElement, adjustMediaScroll);
     messageElement.find('.mes_text').html(messageHTML);
     notifyCardScriptStripped(messageElement, messageId);
+    renderSwipeToolCalls(mes, messageElement);
     addCopyToCodeBlocks(messageElement);
 
     // Set the swipes counter for all non-user messages.
@@ -5178,6 +5715,7 @@ export function updateMessageElement(mes, { messageId = chat.length - 1, message
     }
 
     observeChatMessageResize(messageElement);
+    trackOffscreenChatMessage(messageElement);
     return messageElement;
 }
 
@@ -5198,25 +5736,16 @@ export function updateMessageMetaBadges(messageElement, message) {
     const liveStreamingProcessor = Number.isInteger(messageId) && streamingProcessor && Number(streamingProcessor.messageId) === messageId
         ? streamingProcessor
         : null;
-    const persistedReasoningTokens = Number(message?.extra?.reasoning_tokens ?? 0);
     const liveReasoningTokens = Number(liveStreamingProcessor?.reasoningTokens ?? 0);
-    const reasoningTokens = Math.max(persistedReasoningTokens, liveReasoningTokens);
-    if (reasoningTokens > 0) {
-        let badge = $messageElement.find('.reasoning-tokens-badge');
-        if (!badge.length) {
-            badge = $('<span class="reasoning-tokens-badge" title="Thought tokens"></span>');
-            $tokenCounter.after(badge);
-        }
-        badge.html(`<i class="fa-solid fa-brain" aria-hidden="true"></i><span class="reasoning-tokens-count">${reasoningTokens}</span>`);
-    } else {
-        $messageElement.find('.reasoning-tokens-badge').remove();
-    }
+    // SillyBunny: updateReasoningTokenDisplay() in reasoning-token-accounting.js draws the thought-token count in the metadata column.
+    updateReasoningTokenDisplay($messageElement[0], message, liveReasoningTokens);
 
     const hasTransformHistory = hasPromptTransformHistoryForActiveSwipe(message);
     if (hasTransformHistory) {
         let transformBadge = $messageElement.find('.agent-transform-badge');
         if (!transformBadge.length) {
-            transformBadge = $('<button type="button" class="agent-transform-badge" title="View agent changes" aria-label="View agent changes"></button>');
+            // SillyBunny: capitalisation by DESIGN.md
+            transformBadge = $('<button type="button" class="agent-transform-badge" title="View Agent Changes" aria-label="View Agent Changes"></button>');
             transformBadge.html('<i class="fa-solid fa-file-lines" aria-hidden="true"></i>');
             $tokenCounter.after(transformBadge);
         }
@@ -5264,6 +5793,7 @@ function getActiveSwipeExtraValue(message, key) {
  * @param {number} [options.reasoningTokens] Provider-reported reasoning token count, if available.
  * @param {boolean} [options.countOutput] Whether to refresh the visible output token count.
  * @param {boolean} [options.countReasoning] Whether to estimate reasoning tokens when the provider did not report them.
+ * @param {(text: string) => Promise<number>} [options.countTokens] Token counter; the default asks the tokenizer.
  * @returns {Promise<{outputTokens: number, reasoningTokens: number}>}
  */
 export async function updateMessageTokenAccounting(
@@ -5273,10 +5803,11 @@ export async function updateMessageTokenAccounting(
         reasoningTokens = message?.extra?.reasoning_tokens ?? 0,
         countOutput = power_user.message_token_count_enabled,
         countReasoning = countOutput,
+        countTokens = text => getTokenCountAsync(text, 0),
     } = {},
 ) {
     return updateReasoningTokenAccounting(message, {
-        countTokens: text => getTokenCountAsync(text, 0),
+        countTokens,
         reasoning,
         reasoningTokens,
         countOutput,
@@ -5318,17 +5849,39 @@ export function formatCharacterAvatar(characterAvatar) {
  * console.log(timerValue); // 1.2s
  * console.log(timerTitle); // Generation queued: 12:34:56 7 Jan 2021\nReply received: 12:34:57 7 Jan 2021\nTime to generate: 1.2 seconds\nToken rate: 5 t/s
  */
-function formatGenerationTimer(gen_started, gen_finished, tokenCount, reasoningDuration = null, timeToFirstToken = null, reasoningTokens = null) {
+function parseTimerEpochMs(value) {
+    if (value instanceof Date) {
+        return value.getTime();
+    }
+    if (typeof value === 'number') {
+        return value;
+    }
+    const parsed = Date.parse(String(value));
+    return Number.isNaN(parsed) ? moment(value).valueOf() : parsed;
+}
+
+function formatGenerationTimer(gen_started, gen_finished, tokenCount, reasoningDuration = null, timeToFirstToken = null, reasoningTokens = null, { includeTitle = true } = {}) {
     if (!gen_started || !gen_finished) {
         return {};
     }
 
-    const dateFormat = 'HH:mm:ss D MMM YYYY';
-    const start = moment(gen_started);
-    const finish = moment(gen_finished);
-    const seconds = finish.diff(start, 'seconds', true);
-    const totalCompletionTokens = getPositiveTokenCount(tokenCount) + getPositiveTokenCount(reasoningTokens);
+    // SillyBunny: use lightweight numeric diff during live streaming and defer moment() tooltip formatting until finalization.
+    const startMs = parseTimerEpochMs(gen_started);
+    const finishMs = parseTimerEpochMs(gen_finished);
+    const seconds = (finishMs - startMs) / 1000;
+    if (isNaN(seconds) || seconds < 0) {
+        return { timerValue: '', timerTitle: '' };
+    }
+
     const timerValue = `${seconds.toFixed(1)}s`;
+    if (!includeTitle) {
+        return { timerValue, timerTitle: '' };
+    }
+
+    const dateFormat = 'HH:mm:ss D MMM YYYY';
+    const start = moment(startMs);
+    const finish = moment(finishMs);
+    const totalCompletionTokens = getPositiveTokenCount(tokenCount) + getPositiveTokenCount(reasoningTokens);
     const timerTitle = [
         `Generation queued: ${start.format(dateFormat)}`,
         `Reply received: ${finish.format(dateFormat)}`,
@@ -5338,16 +5891,17 @@ function formatGenerationTimer(gen_started, gen_finished, tokenCount, reasoningD
         totalCompletionTokens > 0 ? `Token rate: ${Number(totalCompletionTokens / seconds).toFixed(3)} t/s` : '',
     ].filter(x => x).join('\n').trim();
 
-    if (isNaN(seconds) || seconds < 0) {
-        return { timerValue: '', timerTitle };
-    }
-
     return { timerValue, timerTitle };
 }
 
 let requestId = null;
 
 function scrollChatElementToBottom({ behavior = 'auto' } = {}) {
+    // SillyBunny: a greeting-only chat that is opening stays at its top. It is not skipped for `force`, because the pins of a chat load are forced too.
+    if (shouldHoldChatAtTop()) {
+        return;
+    }
+
     let position = chatElement[0].scrollHeight;
 
     if (power_user.waifuMode) {
@@ -5359,14 +5913,15 @@ function scrollChatElementToBottom({ behavior = 'auto' } = {}) {
     }
 
     const element = chatElement[0];
+    // SillyBunny: record the landed bottom pin position so the chat-load lock can tell reader scroll-up from layout growth.
     if (behavior === 'smooth' && typeof element?.scrollTo === 'function') {
         element.scrollTo({ top: position, behavior });
-        chatLastBottomPinScrollTop = position;
+        chatScroll.recordBottomPin(position);
         return;
     }
 
     chatElement.scrollTop(position);
-    chatLastBottomPinScrollTop = element.scrollTop;
+    chatScroll.recordBottomPin(element.scrollTop);
 }
 
 /**
@@ -5388,7 +5943,7 @@ export function scrollChatToBottom({ waitForFrame, force = false, isNearBottom =
                 force,
                 autoScrollEnabled: power_user.auto_scroll_chat_to_bottom,
                 isNearBottom,
-                isManualScrollSuppressed: shouldSuppressMobileChatAutoScroll(),
+                isManualScrollSuppressed: chatScroll.isAutoScrollSuppressed(),
             });
 
             if (shouldApplyChatBottomScrollAction(action)) {
@@ -5400,7 +5955,7 @@ export function scrollChatToBottom({ waitForFrame, force = false, isNearBottom =
         }
 
         // SillyBunny: mobile browsers can fight streaming autoscroll during touch and momentum scrolling.
-        if (!force && shouldSuppressMobileChatAutoScroll()) {
+        if (!force && chatScroll.isAutoScrollSuppressed()) {
             requestId = null;
             return;
         }
@@ -5425,33 +5980,6 @@ export function scrollChatToBottom({ waitForFrame, force = false, isNearBottom =
     requestId = requestAnimationFrame(() => doScroll());
 }
 
-function keepSendScrollAnchored({ settle = false } = {}) {
-    const shouldApplyMobileScrollGuards = shouldBatchMobileChatRendering();
-
-    if (shouldApplyMobileScrollGuards) {
-        scrollLock = false;
-        scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
-    }
-
-    scrollChatToBottom({ waitForFrame: true });
-
-    if (!settle) {
-        return;
-    }
-
-    setTimeout(() => {
-        if (shouldApplyMobileScrollGuards && Date.now() >= scrollLockImmunityUntil) {
-            return;
-        }
-
-        if (shouldApplyMobileScrollGuards) {
-            scrollLock = false;
-        }
-
-        scrollChatToBottom({ waitForFrame: true });
-    }, MOBILE_SEND_SCROLL_SETTLE_MS);
-}
-
 /**
  * @deprecated Function is not needed anymore, as the new signature of substituteParams is more flexible.
  *
@@ -5474,6 +6002,9 @@ export function substituteParamsExtended(content, additionalMacro = {}, postProc
  * @param {(x: string) => string} [postProcessFn] - Post-processing function for each substituted macro.
  * @returns {string} The string with substituted parameters.
  */
+// SillyBunny: fast check for legacy angle-bracket macros so plain strings skip environment construction and regex loops.
+const LEGACY_ANGLE_MACRO_PATTERN = /<(?:USER|BOT|CHAR|GROUP|CHARIFNOTGROUP)>/i;
+
 export function substituteParamsLegacy(content, _name1, _name2, _original, _group, _replaceCharacterCard = true, additionalMacro = {}, postProcessFn = (x) => x) {
     if (!content) {
         return '';
@@ -5490,6 +6021,11 @@ export function substituteParamsLegacy(content, _name1, _name2, _original, _grou
             dynamicMacros: additionalMacro ?? {},
             postProcessFn: postProcessFn ?? ((x) => x),
         });
+    }
+
+    // SillyBunny: plain strings with no curly or legacy angle-bracket macros cannot change during evaluation.
+    if (typeof content === 'string' && !content.includes('{{') && !(content.includes('<') && LEGACY_ANGLE_MACRO_PATTERN.test(content))) {
+        return content;
     }
 
     // Try to roughly detect experimental macro features to show the onboarding if needed.
@@ -5644,6 +6180,11 @@ export function substituteParams(content, options = {}) {
         return substituteParamsLegacy(content, options.name1Override, options.name2Override, options.original, options.groupOverride, options.replaceCharacterCard, options.dynamicMacros, options.postProcessFn);
     }
 
+    // SillyBunny: skip building the macro environment and lexing plain text when no macro syntax or custom processor applies.
+    if (MacroEngine.canFastReturnPlainText(content)) {
+        return content;
+    }
+
     const ctx = /** @type {import('./scripts/macros/engine/MacroEnvBuilder.js').MacroEnvRawContext} */ ({
         content,
         name1Override: options.name1Override,
@@ -5742,7 +6283,8 @@ export async function generateQuietPrompt({ quietPrompt = '', quietToLoud = fals
     const abortFromExternalSignal = quietAbortController
         ? () => quietAbortController.abort(externalSignal.reason ?? new Error('Cancelled by external signal'))
         : null;
-    let eventHook = () => { };
+    // SillyBunny: this generation restores only its own override, because another generation can hold one too.
+    let responseLengthOverride = null;
 
     if (externalSignal) {
         if (externalSignal.aborted) {
@@ -5769,8 +6311,8 @@ export async function generateQuietPrompt({ quietPrompt = '', quietToLoud = fals
             preserveReasoningBudget,
         };
         if (responseLengthCustomized) {
-            TempResponseLength.save(main_api, responseLength);
-            eventHook = TempResponseLength.setupEventHook(main_api);
+            responseLengthOverride = TempResponseLength.save(main_api, responseLength);
+            TempResponseLength.setupEventHook(responseLengthOverride);
         }
         if (quietAbortController) {
             abortController = quietAbortController;
@@ -5783,9 +6325,8 @@ export async function generateQuietPrompt({ quietPrompt = '', quietToLoud = fals
         if (externalSignal && abortFromExternalSignal) {
             externalSignal.removeEventListener('abort', abortFromExternalSignal);
         }
-        if (responseLengthCustomized && TempResponseLength.isCustomized()) {
-            TempResponseLength.restore(main_api);
-            TempResponseLength.removeEventHook(main_api, eventHook);
+        if (responseLengthOverride) {
+            TempResponseLength.restore(responseLengthOverride);
         }
         // SillyBunny: guarantee the send buttons are reactivated after quiet
         // generation, regardless of whether Generate succeeded, failed, threw,
@@ -5890,12 +6431,8 @@ function addPersonaDescriptionExtensionPrompt() {
     const promptPositions = [persona_description_positions.BOTTOM_AN, persona_description_positions.TOP_AN];
 
     if (promptPositions.includes(power_user.persona_description_position) && shouldWIAddPrompt) {
-        const originalAN = extension_prompts[NOTE_MODULE_NAME].value;
-        const ANWithDesc = power_user.persona_description_position === persona_description_positions.TOP_AN
-            ? `${power_user.persona_description}\n${originalAN}`
-            : `${originalAN}\n${power_user.persona_description}`;
-
-        setExtensionPrompt(NOTE_MODULE_NAME, ANWithDesc, getAuthorsNotePosition(), getAuthorsNoteDepth(), extension_settings.note.allowWIScan, getAuthorsNoteRole());
+        // SillyBunny: the note is composed from its parts, so a build that overlaps this one does not add the description to it twice.
+        setNotePersonaDescription(power_user.persona_description, power_user.persona_description_position === persona_description_positions.TOP_AN);
     }
 
     if (power_user.persona_description_position === persona_description_positions.AT_DEPTH) {
@@ -5986,14 +6523,15 @@ export async function getExtensionPrompt(position = extension_prompt_types.IN_PR
         }
         return true;
     };
-    const promptPromises = Object.keys(extension_prompts)
+    const candidates = Object.keys(extension_prompts)
         .sort()
         .map((x) => extension_prompts[x])
         .filter(x => x.position == position && x.value)
         .filter(x => depth === undefined || x.depth === undefined || x.depth === depth)
-        .filter(x => role === undefined || x.role === undefined || x.role === role)
-        .filter(filterByFunction);
-    const prompts = await Promise.all(promptPromises);
+        .filter(x => role === undefined || x.role === undefined || x.role === role);
+    // The filter function may be async, so it cannot be passed to Array.filter directly
+    const passes = await Promise.all(candidates.map(filterByFunction));
+    const prompts = candidates.filter((_, index) => passes[index]);
 
     const promptKeyByValue = new Map(Object.keys(extension_prompts).map(key => [extension_prompts[key], key]));
     const promptSegments = prompts.map((prompt, index) => ({
@@ -6041,11 +6579,15 @@ export async function getExtensionPrompt(position = extension_prompt_types.IN_PR
  * @param {string} value Input string
  * @param {string?} name1Override Override for name1
  * @param {string?} name2Override Override for name2
+ * @param {Object} [options] Macro substitution options
+ * @param {boolean} [options.deferOriginal=false] Preserve {{original}} for the prompt override pass
  * @returns {string} Processed string
  */
-export function baseChatReplace(value, name1Override = null, name2Override = null) {
+export function baseChatReplace(value, name1Override = null, name2Override = null, { deferOriginal = false } = {}) {
     if (typeof value === 'string' && value.length > 0) {
-        value = substituteParams(value, { name1Override, name2Override, replaceCharacterCard: false });
+        // The experimental engine needs an explicit placeholder until the base prompt is available.
+        const dynamicMacros = deferOriginal && power_user.experimental_macro_engine ? { original: '{{original}}' } : undefined;
+        value = substituteParams(value, { name1Override, name2Override, replaceCharacterCard: false, dynamicMacros });
 
         if (power_user.collapse_newlines) {
             value = collapseNewlines(value);
@@ -6118,11 +6660,11 @@ export function getCharacterCardFieldsLazy({ chid = undefined } = {}) {
         system: () => {
             if (!character) return '';
             const systemPrompt = chat_metadata.system_prompt || character.data?.system_prompt || '';
-            return power_user.prefer_character_prompt ? baseChatReplace(systemPrompt.trim()) : '';
+            return power_user.prefer_character_prompt ? baseChatReplace(systemPrompt.trim(), null, null, { deferOriginal: true }) : '';
         },
         jailbreak: () => {
             if (!character) return '';
-            return power_user.prefer_character_jailbreak ? baseChatReplace(character.data?.post_history_instructions?.trim()) : '';
+            return power_user.prefer_character_jailbreak ? baseChatReplace(character.data?.post_history_instructions?.trim(), null, null, { deferOriginal: true }) : '';
         },
         version: () => character?.data?.character_version ?? '',
         charDepthPrompt: () => {
@@ -6333,6 +6875,8 @@ class StreamingProcessor {
         this.requestControls = requestControls;
         this.maxOutputTokens = Number.isFinite(requestControls.maxOutputTokens) && requestControls.maxOutputTokens > 0 ? requestControls.maxOutputTokens : 0;
         this.finishReason = null;
+        // SillyBunny: finishReason also covers the local prose cap, but only the provider's own length finish gets a warning.
+        this.providerLengthFinish = false;
         this.lastRawText = null;
         this.lastReasoningPrefix = null;
         this.limitedOutput = null;
@@ -6364,13 +6908,23 @@ class StreamingProcessor {
         /** @type {string?} Latest reasoning received from the stream, applied on UI ticks */
         this.pendingReasoning = null;
         this.streamingRenderDurationMs = 0;
+        // SillyBunny: latch plain-text preview per messageId once iOS WebKit exceeds frame budget so decaying render durations do not flicker back to markdown.
+        this.plainTextStreamingPreviewLatched = false;
+        this.plainTextStreamingPreviewMessageId = -1;
+        // SillyBunny: per-stream incremental block formatting cache (cleared on finish/stop/error/context change).
+        this.incrementalBlockFormatter = null;
+        this.incrementalBlockFormatterKey = null;
     }
 
     #isCurrent(messageId = this.messageId, allowStopped = false) {
         return (allowStopped || (!this.isStopped && !this.abortController.signal.aborted))
             && (allowStopped || (this.isCurrentGeneration?.() ?? true))
             && streamingProcessor === this && activeGenerationRun === this.originRun
-            && chatGeneration === this.originChatGeneration && getCurrentChatId() === this.originChatId
+            && this.#isOriginMessage(messageId);
+    }
+
+    #isOriginMessage(messageId) {
+        return chatGeneration === this.originChatGeneration && getCurrentChatId() === this.originChatId
             && (this.type === 'impersonate' || messageId < 0 || (this.message !== null
                 && chat[messageId] === this.message && (this.swipeId === undefined || this.message.swipe_id === this.swipeId)));
     }
@@ -6382,6 +6936,8 @@ class StreamingProcessor {
     }
 
     #applyProseLimit(state, isFinal = false) {
+        // SillyBunny: this comes before the early return because a provider can cut a reply off with no prose cap set.
+        this.providerLengthFinish ||= state?.finishReason === 'length';
         if (!this.maxOutputTokens || (isFinal && this.lastRawText === null)) {
             return false;
         }
@@ -6440,7 +6996,7 @@ class StreamingProcessor {
     }
 
     #updateMessageBlockVisibility() {
-        if (this.messageDom instanceof HTMLElement && Array.isArray(this.toolCalls) && this.toolCalls.length > 0) {
+        if (this.type !== 'swipe' && this.messageDom instanceof HTMLElement && Array.isArray(this.toolCalls) && this.toolCalls.length > 0) {
             const shouldHide = ['', '...'].includes(this.result) && !this.reasoningHandler.reasoning;
             this.messageDom.classList.toggle('displayNone', shouldHide);
         }
@@ -6493,6 +7049,10 @@ class StreamingProcessor {
             this.messageId = messageId;
             this.message = chat[messageId];
             this.swipeId = this.message?.swipe_id;
+            // SillyBunny: marks the unfinished reply, which the server may replace if this page goes away.
+            if (this.message?.extra) {
+                this.message.extra[GENERATION_PLACEHOLDER_KEY] = new Date(this.timeStarted).toISOString();
+            }
             await saving;
             if (!this.#isCurrent(messageId)) return -1;
             this.swipeId = this.message.swipe_id;
@@ -6501,8 +7061,8 @@ class StreamingProcessor {
             this.markUIGenStarted();
         }
         hideSwipeButtons({ hideCounters: true });
-        scrollLock = false;
-        scrollLockImmunityUntil = Date.now() + 500;
+        // SillyBunny: a new stream resumes autoscroll and opens its scroll-lock immunity window while the new message grows.
+        chatScroll.streamStarted();
         scrollStartedStreamingMessageThroughLifecycle();
         return messageId;
     }
@@ -6520,8 +7080,8 @@ class StreamingProcessor {
             iosEnabled: power_user.ios_webkit_disable_stream_fade_in,
             androidEnabled: power_user.android_disable_stream_fade_in,
         });
-        const shouldUseMobileStreamingPin = !isImpersonate && shouldGuardMobileChatScroll();
-        const shouldPinMobileBottom = shouldUseMobileStreamingPin && shouldPinMobileChatToBottom();
+        // SillyBunny: the follow decision needs the scroll state from before the awaits below, because the render can push the view away from the bottom, and it acts only after the chunk is rendered.
+        const followChunk = chatScroll.streamProgress({ isImpersonate, isFinal, reducesWork: shouldReduceStreamingWork });
 
         if (!isImpersonate && !isContinue && Array.isArray(this.swipes) && this.swipes.length > 0) {
             for (let i = 0; i < this.swipes.length; i++) {
@@ -6580,6 +7140,8 @@ class StreamingProcessor {
                     reasoningTokens: currentReasoningTokens,
                     countOutput: shouldRefreshTokenCount,
                     countReasoning: shouldRefreshTokenCount,
+                    // SillyBunny: a count that is still pending when Stop ends the reply gives 0, so that the stream can finish.
+                    countTokens: text => this.#getTokenCount(text),
                 });
                 if (!this.#isCurrent(messageId)) return;
                 currentTokenCount = outputTokens;
@@ -6592,26 +7154,49 @@ class StreamingProcessor {
                         'send_date': chat[messageId].send_date,
                         'gen_started': chat[messageId].gen_started,
                         'gen_finished': chat[messageId].gen_finished,
-                        'extra': structuredClone(chat[messageId].extra),
+                        // SillyBunny: shallow-copy extra on intermediate streaming ticks; deep-clone once on isFinal.
+                        'extra': isFinal ? structuredClone(chat[messageId].extra) : { ...chat[messageId].extra },
                     };
                 }
             }
 
             const isAndroidStreamingPreview = isAndroidStreamingPlatform(globalThis.navigator);
+            // SillyBunny: with iOS WebKit reduced streaming work on, a frame that costs more than the budget latches into plain-text preview until isFinal.
+            const isIOSWebKitPreview = typeof isIOSWebKitPlatform === 'function' && isIOSWebKitPlatform(globalThis.navigator);
             const shouldUseAndroidBasicMarkdown = power_user.android_streaming_basic_markdown && isAndroidStreamingPreview;
+            if (this.plainTextStreamingPreviewMessageId !== messageId) {
+                this.plainTextStreamingPreviewLatched = false;
+                this.plainTextStreamingPreviewMessageId = messageId;
+            }
             const shouldUsePlainTextPreview = shouldUsePlainTextStreamingPreview({
                 isFinal,
                 isReducedDomWork: shouldReduceIntermediateStreamingWork,
                 isAndroidPlatform: isAndroidStreamingPreview,
+                isIOSWebKit: isIOSWebKitPreview,
+                renderDurationMs: this.streamingRenderDurationMs,
                 isImpersonate,
                 useBasicMarkdown: shouldUseAndroidBasicMarkdown,
+                alreadyUsingPlainText: this.plainTextStreamingPreviewLatched,
             });
+            this.plainTextStreamingPreviewLatched = shouldUsePlainTextPreview;
             const shouldUseBasicMarkdown = shouldReduceIntermediateStreamingWork
                 && !isFinal
                 && !isImpersonate
                 && shouldUseAndroidBasicMarkdown;
 
             const { name, is_system, is_user } = chat[messageId];
+            // SillyBunny: reuse sanitized HTML of settled prefix blocks during live streaming; run full-document pass on isFinal.
+            const formatKey = `${messageId}\0${name}\0${is_system ? 1 : 0}\0${is_user ? 1 : 0}`;
+            if (this.incrementalBlockFormatterKey !== formatKey) {
+                this.incrementalBlockFormatter?.reset?.();
+                this.incrementalBlockFormatter = typeof createIncrementalBlockFormatter === 'function'
+                    ? createIncrementalBlockFormatter(
+                        (block, hooks) => messageFormatting(block, name, is_system, is_user, messageId, {}, false, hooks?.onConvertedHtml),
+                        { getSignature: source => getStreamingBlockFormatSignature(source, messageId, name, is_system, is_user) },
+                    )
+                    : null;
+                this.incrementalBlockFormatterKey = formatKey;
+            }
             const formatText = () => {
                 const preparedPreview = shouldUsePlainTextPreview || shouldUseBasicMarkdown
                     ? prepareMessageDisplayText(processedText, name, is_system, is_user, messageId, false)
@@ -6619,8 +7204,8 @@ class StreamingProcessor {
                 const previewText = preparedPreview?.mes ?? processedText;
                 const markdownText = isFinal ? processedText : balanceStreamingMarkdown(processedText);
 
-                return shouldUsePlainTextPreview || shouldUseBasicMarkdown
-                    ? formatMobileStreamingPreview(
+                if (shouldUsePlainTextPreview || shouldUseBasicMarkdown) {
+                    return formatMobileStreamingPreview(
                         shouldUseBasicMarkdown ? balanceStreamingMarkdown(previewText) : previewText,
                         {
                             useBasicMarkdown: shouldUseBasicMarkdown,
@@ -6628,10 +7213,16 @@ class StreamingProcessor {
                             converter,
                             sanitizeHtml: sanitizeMessageHtml,
                         },
-                    )
-                    : messageFormatting(markdownText, name, is_system, is_user, messageId, {}, false);
+                    );
+                }
+
+                if (this.incrementalBlockFormatter) {
+                    return this.incrementalBlockFormatter.format(markdownText, { isFinal });
+                }
+
+                return messageFormatting(markdownText, name, is_system, is_user, messageId, {}, false);
             };
-            const timePassed = formatGenerationTimer(this.timeStarted, currentTime, currentTokenCount, this.reasoningHandler.getDuration(), this.timeToFirstToken, currentReasoningTokens);
+            const timePassed = formatGenerationTimer(this.timeStarted, currentTime, currentTokenCount, this.reasoningHandler.getDuration(), this.timeToFirstToken, currentReasoningTokens, { includeTitle: isFinal });
             this.#queueStreamingVisibleWrite({
                 messageId,
                 write: {
@@ -6656,22 +7247,34 @@ class StreamingProcessor {
             });
 
             if (!shouldReduceIntermediateStreamingWork) {
-                this.setFirstSwipe(messageId);
+                this.setFirstSwipe(messageId, { isFinal });
             }
         }
 
-        // SillyBunny: instant intermediate pins visibly jump on reduced-work mobile platforms; settle once when streaming finishes.
-        if (shouldReduceIntermediateStreamingWork && shouldUseMobileStreamingPin) {
-            return;
-        }
+        // SillyBunny: the follow runs only after the chunk is rendered, with the scroll state that the guard recorded before the awaits.
+        followChunk();
+    }
 
-        if (shouldPinMobileBottom && shouldPinMobileChatToBottom()) {
-            scheduleMobileStreamingBottomPin({ isFinal });
-        } else if (!scrollLock && (!shouldUseMobileStreamingPin || !isMobileChatManualScrollSuppressionActive())) {
-            scrollChatToBottom({
-                waitForFrame: true,
-                isNearBottom: shouldUseMobileStreamingPin ? shouldPinMobileBottom || (isFinal && shouldReduceStreamingWork) : true,
-            });
+    /**
+     * Gets the final message token count, returning promptly if generation is stopped while the count is pending.
+     * A generation that was stopped before this point still gets counted: Stop aborts first and finalizes after,
+     * so bailing out on an already aborted signal would drop the count of every stopped message.
+     * @param {string} text Message text to count
+     * @returns {Promise<number>} Token count, or 0 if generation was aborted while counting
+     */
+    async #getTokenCount(text) {
+        const signal = this.abortController.signal;
+
+        let onAbort;
+        const aborted = new Promise(resolve => {
+            onAbort = () => resolve(0);
+            signal.addEventListener('abort', onAbort, { once: true });
+        });
+
+        try {
+            return await Promise.race([getTokenCountAsync(text, 0), aborted]);
+        } finally {
+            signal.removeEventListener('abort', onAbort);
         }
     }
 
@@ -6686,7 +7289,14 @@ class StreamingProcessor {
      */
     async finalizeIntermediaryMessage(messageId, text, { unlockUI = true }) {
         if (!this.#isCurrent(messageId)) return;
+        // SillyBunny: the reply is finished, so the server must no longer replace this message.
+        delete this.message?.extra?.[GENERATION_PLACEHOLDER_KEY];
         await this.onProgressStreaming(messageId, text, true);
+        // SillyBunny: reset render duration and plain-text latch after finalization so subsequent messages start unlatched.
+        this.streamingRenderDurationMs = 0;
+        this.plainTextStreamingPreviewLatched = false;
+        this.plainTextStreamingPreviewMessageId = -1;
+        this.incrementalBlockFormatter?.reset?.();
         if (!this.#isCurrent(messageId)) return;
         const messageElement = chatElement.find(`.mes[mesid="${messageId}"]`);
         const message = chat[messageId];
@@ -6703,6 +7313,7 @@ class StreamingProcessor {
             delete swipeInfoExtra.reasoning_tokens;
             delete swipeInfoExtra[IN_CHAT_AGENT_TRANSFORM_HISTORY_KEY];
             delete swipeInfoExtra[IN_CHAT_AGENT_PRE_GENERATION_INTERCEPT_HISTORY_KEY];
+            delete swipeInfoExtra.swipe_tool_calls;
             const swipeInfo = {
                 send_date: message.send_date,
                 gen_started: message.gen_started,
@@ -6751,7 +7362,8 @@ class StreamingProcessor {
         if (!this.#isCurrent(messageId)) return;
 
         const isAborted = this.abortController.signal.aborted;
-        if (!isAborted && power_user.auto_swipe && generatedTextFiltered(text)) {
+        // SillyBunny: requests may keep their reply, as routed group replies do.
+        if (!isAborted && power_user.auto_swipe && !this.requestControls.suppressAutoSwipe && generatedTextFiltered(text)) {
             return await swipe(null, SWIPE_DIRECTION.RIGHT, { source: SWIPE_SOURCE.AUTO_SWIPE, repeated: true, forceMesId: chat.length - 1, generationOptions: this.requestControls });
         }
         await saveChatConditional();
@@ -6768,6 +7380,7 @@ class StreamingProcessor {
         this.abortController.abort();
         this.isStopped = true;
         this.isFinished = true;
+        this.incrementalBlockFormatter?.reset?.();
 
         this.markUIGenStopped({ emitGenerationEnded: false, emitGenerationStopped: true });
 
@@ -6778,16 +7391,21 @@ class StreamingProcessor {
         }
     }
 
-    setFirstSwipe(messageId) {
+    setFirstSwipe(messageId, { isFinal = true } = {}) {
         if (!this.#isCurrent(messageId, true)) return;
         if (this.type !== 'swipe' && this.type !== 'impersonate') {
             if (Array.isArray(chat[messageId].swipes) && chat[messageId].swipes.length === 1 && chat[messageId].swipe_id === 0) {
                 chat[messageId].swipes[0] = chat[messageId].mes;
+                // SillyBunny: avoid deep-cloning message.extra on every intermediate stream tick; finalize syncs the full clone.
+                const existingSwipeInfo = chat[messageId].swipe_info[0];
+                const shouldDeepClone = !existingSwipeInfo || this.isFinished || this.isStopped || this.isCancelled;
                 chat[messageId].swipe_info[0] = {
                     'send_date': chat[messageId].send_date,
                     'gen_started': chat[messageId].gen_started,
                     'gen_finished': chat[messageId].gen_finished,
-                    'extra': structuredClone(chat[messageId].extra),
+                    'extra': (shouldDeepClone || isFinal)
+                        ? structuredClone(chat[messageId].extra)
+                        : { ...(chat[messageId].extra ?? {}) },
                 };
             }
         }
@@ -6800,7 +7418,30 @@ class StreamingProcessor {
 
         this.isStopped = true;
         this.isCancelled = true;
+        this.incrementalBlockFormatter?.reset?.();
         this.abortController.abort();
+    }
+
+    /**
+     * Keeps the reply that a Stop interrupted: ends its reasoning with all reasoning that arrived,
+     * records the reasoning duration, renders the message again and saves the chat.
+     * Emits STREAM_REASONING_DONE if the reasoning was in progress, but not MESSAGE_RECEIVED.
+     * Stops without more changes if the chat or the message changes while it runs.
+     * @returns {Promise<void>}
+     */
+    async finalizeStoppedMessage() {
+        this.incrementalBlockFormatter?.reset?.();
+        const messageId = this.messageId;
+        if (this.type === 'impersonate' || messageId < 0 || !this.#isOriginMessage(messageId)) return;
+        // SillyBunny: the user stopped the reply, so the server must no longer replace this message.
+        delete this.message.extra?.[GENERATION_PLACEHOLDER_KEY];
+        this.#applyPendingReasoning();
+        await this.reasoningHandler.finish(messageId);
+        if (!this.#isOriginMessage(messageId)) return;
+        syncMesToSwipe(messageId);
+        await updateMessageBlock(messageId, this.message);
+        if (!this.#isOriginMessage(messageId)) return;
+        await saveChatConditional();
     }
 
     /**
@@ -6902,6 +7543,7 @@ class StreamingProcessor {
                 if (!this.timeToFirstToken) {
                     this.timeToFirstToken = now - this.createdAt.getTime();
                 }
+                // SillyBunny: end the stream when #isCurrent() fails, not only when it is stopped or aborted: a stream whose run, chat, message or swipe has been replaced must not keep writing into the chat.
                 if (!this.#isCurrent()) {
                     this.setFirstSwipe(this.messageId);
                     this.isStopped = true;
@@ -7068,6 +7710,7 @@ export function createRawPrompt(prompt, api, instructOverride, quietToLoud, syst
  * @prop {JsonSchema} [jsonSchema] JSON schema to use for the structured generation. Usually requires a special instruction.
  * @prop {AbortSignal} [signal] Optional signal to abort the request.
  * @prop {'main'|'auxiliary'|'none'} [cacheScope] Prompt cache lane for local backends.
+ * @prop {{ plan: object|null, state: string|null }|null} [commit] SillyBunny: the commit plan of a conversation reply, and where the server's answer to the claim is put.
  */
 
 /**
@@ -7076,7 +7719,7 @@ export function createRawPrompt(prompt, api, instructOverride, quietToLoud, syst
  * @param {GenerateRawParams} params Parameters for generating a message
  * @returns {Promise<object | string>} Raw API response data, or a JSON string extracted from the response when `jsonSchema` is provided.
  */
-export async function generateRawData({ prompt = '', api = null, instructOverride = false, quietToLoud = false, systemPrompt = '', responseLength = null, prefill = '', jsonSchema = null, signal = null, cacheScope = 'auxiliary', preserveReasoningBudget = false } = {}) {
+export async function generateRawData({ prompt = '', api = null, instructOverride = false, quietToLoud = false, systemPrompt = '', responseLength = null, prefill = '', jsonSchema = null, signal = null, cacheScope = 'auxiliary', preserveReasoningBudget = false, commit = null } = {}) {
     if (!api) {
         api = main_api;
     }
@@ -7094,7 +7737,8 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
     // SillyBunny: route preserved budgets before TempResponseLength can overwrite the preset.
     const responseLengthCustomized = !preserveReasoningBudget && typeof responseLength === 'number' && responseLength > 0;
     const requestControls = preserveReasoningBudget ? { responseLength, preserveReasoningBudget } : {};
-    let eventHook = () => { };
+    // SillyBunny: this generation restores only its own override, because another generation can hold one too.
+    let responseLengthOverride = null;
 
     // construct final prompt from the input. Can either be a string or an array of chat-style messages.
     prompt = createRawPrompt(prompt, api, instructOverride, quietToLoud, systemPrompt, prefill);
@@ -7108,8 +7752,31 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
     eventSource.on(event_types.GENERATION_STOPPED, abortHook);
 
     try {
+        // SillyBunny: a Horde worker takes only requests whose context and response length fit its limits, so a raw
+        // request asks for the selected workers' caps as a chat generation does. This runs before TempResponseLength.save()
+        // because adjustHordeGenerationParams() reflects its response length argument in the Horde settings.
+        let rawMaxContext = max_context;
+        let adjustedHordeMaxLength = null;
+        const shouldAdjustHordeContext = api === 'koboldhorde' && horde_settings.auto_adjust_context_length;
+        const shouldAdjustHordeResponse = api === 'koboldhorde' && horde_settings.auto_adjust_response_length;
+        if (shouldAdjustHordeContext || shouldAdjustHordeResponse) {
+            // SillyBunny: an explicit length is lowered to the workers' cap as an omitted one is, because Horde refuses a request above it.
+            const hordeResponseLength = shouldAdjustHordeResponse && responseLengthCustomized ? responseLength : amount_gen;
+            try {
+                const adjustedParams = await adjustHordeGenerationParams(max_context, hordeResponseLength);
+                if (shouldAdjustHordeContext && Number.isFinite(adjustedParams?.maxContextLength)) {
+                    rawMaxContext = adjustedParams.maxContextLength;
+                }
+                if (shouldAdjustHordeResponse && Number.isFinite(adjustedParams?.maxLength)) {
+                    adjustedHordeMaxLength = Math.max(Math.min(Number(hordeResponseLength), adjustedParams.maxLength), MIN_LENGTH);
+                }
+            } catch (error) {
+                console.warn('[Horde] Could not read the workers, so the raw request keeps the configured lengths.', error);
+            }
+        }
         if (responseLengthCustomized) {
-            TempResponseLength.save(api, responseLength);
+            // SillyBunny: save the response length that the Horde workers accept, so the request does not exceed their cap.
+            responseLengthOverride = TempResponseLength.save(api, adjustedHordeMaxLength ?? responseLength);
         }
         /** @type {object|any[]} */
         let generateData = {};
@@ -7133,32 +7800,35 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
 
         switch (api) {
             case 'kobold':
-            case 'koboldhorde':
+            case 'koboldhorde': {
+                const isHorde = api === 'koboldhorde';
+                // SillyBunny: pass rawMaxLength and rawMaxContext so AI Horde raw requests use the worker-adjusted caps in both request shapes.
+                const rawMaxLength = adjustedHordeMaxLength ?? amount_gen;
                 if (kai_settings.preset_settings === 'gui') {
-                    generateData = { prompt: prompt, gui_settings: true, max_length: amount_gen, max_context_length: max_context, api_server: kai_settings.api_server };
+                    generateData = { prompt: prompt, gui_settings: true, max_length: rawMaxLength, max_context_length: rawMaxContext, api_server: kai_settings.api_server };
                 } else {
-                    const isHorde = api === 'koboldhorde';
                     const koboldSettings = koboldai_settings[koboldai_setting_names[kai_settings.preset_settings]];
-                    generateData = getKoboldGenerationData(prompt.toString(), koboldSettings, amount_gen, max_context, isHorde, 'quiet');
+                    generateData = getKoboldGenerationData(prompt.toString(), koboldSettings, rawMaxLength, rawMaxContext, isHorde, 'quiet');
                 }
-                responseLengthCustomized && TempResponseLength.restore(api);
+                responseLengthOverride && TempResponseLength.restore(responseLengthOverride);
                 break;
+            }
             case 'novel': {
                 const novelSettings = novelai_settings[novelai_setting_names[nai_settings.preset_settings_novel]];
                 const maxLength = applyGenerationRequestControls({ max_length: amount_gen, model: nai_settings.model_novel }, requestControls).max_length;
                 generateData = getNovelGenerationData(prompt, novelSettings, maxLength, false, false, null, 'quiet');
                 requestControls.responseLength = null;
-                responseLengthCustomized && TempResponseLength.restore(api);
+                responseLengthOverride && TempResponseLength.restore(responseLengthOverride);
                 break;
             }
             case 'textgenerationwebui':
                 generateData = await getTextGenGenerationData(prompt, amount_gen, false, false, null, 'quiet', { cacheScope });
-                responseLengthCustomized && TempResponseLength.restore(api);
+                responseLengthOverride && TempResponseLength.restore(responseLengthOverride);
                 break;
             case 'openai': {
                 generateData = prompt;  // generateData is just the chat message object
-                if (responseLengthCustomized) {
-                    eventHook = TempResponseLength.setupEventHook(api);
+                if (responseLengthOverride) {
+                    TempResponseLength.setupEventHook(responseLengthOverride);
                 }
             } break;
         }
@@ -7168,6 +7838,8 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
         }
         let data = {};
 
+        // SillyBunny: a conversation reply registers its commit plan on the signal that reaches fetchResumable()
+        registerGenerationCommitPlan(abortController.signal, commit?.plan ?? null);
         if (api === 'koboldhorde') {
             data = await generateHorde(prompt.toString(), generateData, abortController.signal, false);
         } else if (api === 'openai') {
@@ -7189,6 +7861,11 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
             data = await response.json();
         }
 
+        // SillyBunny: the server's answer to the claim of the reply, for the caller that gave the plan
+        if (commit?.plan) {
+            commit.state = await settleGenerationCommit(abortController.signal);
+        }
+
         // should only happen for text completions
         // other frontend paths do not return data if calling the backend fails,
         // they throw things instead
@@ -7206,9 +7883,8 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
         if (externalSignal) {
             externalSignal.removeEventListener('abort', abortFromExternalSignal);
         }
-        if (responseLengthCustomized && TempResponseLength.isCustomized()) {
-            TempResponseLength.restore(api);
-            TempResponseLength.removeEventHook(api, eventHook);
+        if (responseLengthOverride) {
+            TempResponseLength.restore(responseLengthOverride);
         }
     }
 }
@@ -7219,13 +7895,13 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
  * @param {GenerateRawParams} params Parameters for generating a message
  * @returns {Promise<string>} Generated output: a cleaned-up message string when `jsonSchema` is not provided, or an extracted JSON string conforming to `jsonSchema` when it is.
  */
-export async function generateRaw({ prompt = '', api = null, instructOverride = false, quietToLoud = false, systemPrompt = '', responseLength = null, trimNames = true, prefill = '', jsonSchema = null, signal = null, cacheScope = 'auxiliary', preserveReasoningBudget = false } = {}) {
+export async function generateRaw({ prompt = '', api = null, instructOverride = false, quietToLoud = false, systemPrompt = '', responseLength = null, trimNames = true, prefill = '', jsonSchema = null, signal = null, cacheScope = 'auxiliary', preserveReasoningBudget = false, commit = null } = {}) {
     if (arguments.length > 0 && typeof arguments[0] !== 'object') {
         console.trace('generateRaw called with positional arguments. Please use an object instead.');
         [prompt, api, instructOverride, quietToLoud, systemPrompt, responseLength, trimNames, prefill, jsonSchema] = arguments;
     }
 
-    const data = await generateRawData({ prompt, api, instructOverride, quietToLoud, systemPrompt, responseLength, prefill, jsonSchema, signal, cacheScope, preserveReasoningBudget });
+    const data = await generateRawData({ prompt, api, instructOverride, quietToLoud, systemPrompt, responseLength, prefill, jsonSchema, signal, cacheScope, preserveReasoningBudget, commit });
 
     // JSON string (matching the provided schema) will already be extracted.
     if (jsonSchema) {
@@ -7251,92 +7927,69 @@ export async function generateRaw({ prompt = '', api = null, instructOverride = 
 }
 
 class TempResponseLength {
-    static #originalResponseLength = -1;
-    static #lastApi = null;
+    // SillyBunny: SillyTavern keeps one saved value here. When generations overlap, that value is the temporary
+    // length of an earlier generation, and the preset keeps it after both generations end.
+    static #overrides = createResponseLengthOverrides({
+        read: setting => setting === 'openai_max_tokens' ? oai_settings.openai_max_tokens : amount_gen,
+        write: (setting, responseLength) => {
+            if (setting === 'openai_max_tokens') {
+                oai_settings.openai_max_tokens = responseLength;
+            } else {
+                amount_gen = responseLength;
+            }
+        },
+    });
+    static #hookedEvents = new Set();
 
     static isCustomized() {
-        return this.#originalResponseLength > -1;
+        return this.#overrides.isActive();
     }
 
     /**
      * Save the current response length for the specified API.
      * @param {string} api API identifier
      * @param {number} responseLength New response length
+     * @returns {import('./scripts/generation-response-length-overrides.js').ResponseLengthOverride} Override of the caller
      */
     static save(api, responseLength) {
-        if (api === 'openai') {
-            this.#originalResponseLength = oai_settings.openai_max_tokens;
-            oai_settings.openai_max_tokens = responseLength;
-        } else {
-            this.#originalResponseLength = amount_gen;
-            amount_gen = responseLength;
-        }
-
-        this.#lastApi = api;
-        console.log('[TempResponseLength] Saved original response length:', TempResponseLength.#originalResponseLength);
+        const override = this.#overrides.add(api === 'openai' ? 'openai_max_tokens' : 'amount_gen', responseLength);
+        console.log('[TempResponseLength] Saved response length:', override.replacedLength);
+        return override;
     }
 
     /**
-     * Restore the original response length for the specified API.
-     * @param {string|null} api API identifier
+     * Remove an override. Its setting gets back the saved response length, unless a newer override of that setting
+     * is in force.
+     * @param {import('./scripts/generation-response-length-overrides.js').ResponseLengthOverride|null} override Override of the caller. Null removes every override.
      * @returns {void}
      */
-    static restore(api) {
-        if (this.#originalResponseLength === -1) {
+    static restore(override) {
+        if (!override) {
+            this.#overrides.removeAll();
             return;
         }
-        if (!api && this.#lastApi) {
-            api = this.#lastApi;
+        if (this.#overrides.remove(override)) {
+            console.log('[TempResponseLength] Removed temporary response length:', override.setting);
         }
-        if (api === 'openai') {
-            oai_settings.openai_max_tokens = this.#originalResponseLength;
-        } else {
-            amount_gen = this.#originalResponseLength;
-        }
-
-        console.log('[TempResponseLength] Restored original response length:', this.#originalResponseLength);
-        this.#originalResponseLength = -1;
-        this.#lastApi = null;
     }
 
     /**
-     * Sets up an event hook to restore the original response length when the event is emitted.
-     * @param {string} api API identifier
-     * @returns {function(): void} Event hook function
+     * Makes the override wait for the event that follows the request data. That event removes the override that
+     * started to wait last.
+     * @param {import('./scripts/generation-response-length-overrides.js').ResponseLengthOverride} override Override of the caller
      */
-    static setupEventHook(api) {
-        const eventHook = () => {
-            if (this.isCustomized()) {
-                this.restore(api);
-            }
-        };
-
-        switch (api) {
-            case 'openai':
-                eventSource.once(event_types.CHAT_COMPLETION_SETTINGS_READY, eventHook);
-                break;
-            default:
-                eventSource.once(event_types.GENERATE_AFTER_DATA, eventHook);
-                break;
+    static setupEventHook(override) {
+        const { setting } = override;
+        const eventType = setting === 'openai_max_tokens' ? event_types.CHAT_COMPLETION_SETTINGS_READY : event_types.GENERATE_AFTER_DATA;
+        this.#overrides.hook(override);
+        if (this.#hookedEvents.has(eventType)) {
+            return;
         }
-
-        return eventHook;
-    }
-
-    /**
-     * Removes the event hook for the specified API.
-     * @param {string} api API identifier
-     * @param {function(): void} eventHook Previously set up event hook
-     */
-    static removeEventHook(api, eventHook) {
-        switch (api) {
-            case 'openai':
-                eventSource.removeListener(event_types.CHAT_COMPLETION_SETTINGS_READY, eventHook);
-                break;
-            default:
-                eventSource.removeListener(event_types.GENERATE_AFTER_DATA, eventHook);
-                break;
-        }
+        // One listener for each event type, so that one event removes one override.
+        this.#hookedEvents.add(eventType);
+        eventSource.on(eventType, () => {
+            this.#overrides.removeNewestHooked(setting);
+        });
     }
 }
 
@@ -7385,6 +8038,7 @@ function removeLastMessage(messageId = null) {
  * @property {JsonSchema} [jsonSchema] JSON schema to use for the structured generation. Usually requires a special instruction.
  * @property {boolean} [suppressUserMessage] Ignore composer input, including commands and pending attachments.
  * @property {boolean} [suppressAutoContinue=false] Skip automatic continuation for this request
+ * @property {boolean} [suppressAutoSwipe=false] Keep a reply that auto-swipe would redo
  * @property {number} [maxOutputTokens] Limit generated prose without reducing the reasoning allowance
  * @property {number} [responseLength] Request-local response length override
  * @property {boolean} [preserveReasoningBudget=false] Ignore responseLength for reasoning requests
@@ -7392,6 +8046,14 @@ function removeLastMessage(messageId = null) {
  * @property {boolean} [preserveLastMessage] Whether regeneration should retain the last assistant message as context.
  * @property {ChatMessage} [companionHistoryTarget] Rewrite target whose Companion output must stay excluded during recursive tool calls.
  */
+
+function canContinueMessage() {
+    if (chat.length && chat.length - 1 === this_edit_mes_id) {
+        toastr.warning(t`Finish the edit before starting a generation.`, t`You cannot continue the message you are editing.`);
+        return false;
+    }
+    return true;
+}
 
 /**
  * MARK:Generate()
@@ -7442,7 +8104,7 @@ function consumePendingUserMessageExtra(message) {
     pendingUserMessageExtra = null;
 }
 
-export async function Generate(type, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, jsonSchema = null, depth = 0, suppressUserMessage = false, cacheScope = null, preserveLastMessage = false, companionHistoryTarget = null, suppressAutoContinue = false, maxOutputTokens = 0, responseLength = null, preserveReasoningBudget = false } = {}, dryRun = false) {
+export async function Generate(type, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, jsonSchema = null, depth = 0, suppressUserMessage = false, cacheScope = null, preserveLastMessage = false, companionHistoryTarget = null, suppressAutoContinue = false, suppressAutoSwipe = false, maxOutputTokens = 0, responseLength = null, preserveReasoningBudget = false } = {}, dryRun = false) {
     if (!dryRun && signal?.aborted) return;
 
     // SillyBunny: keep cancellation and terminal cleanup attached to this invocation,
@@ -7492,6 +8154,46 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
     };
     const onAbort = () => requestController?.abort(externalSignal.reason);
     const stopStream = () => activeStream?.onStopStreaming();
+    async function runTools(data, reasoningText) {
+        const toolAbortController = new AbortController();
+        const stopTools = () => toolAbortController.abort();
+        eventSource.on(event_types.GENERATION_STOPPED, stopTools);
+        isRunningTools = true;
+        try {
+            const result = await ToolManager.invokeFunctionTools(data, {
+                reasoningText,
+                // SillyBunny: Stop aborts the request, but the same run still needs a result for each call.
+                isCurrent: () => toolAbortController.signal.aborted
+                    ? activeGenerationRun === (run ?? parentRun) && getCurrentChatId() === originChatId && chatGeneration === originChatGeneration
+                    : isCurrent(),
+                signal: toolAbortController.signal,
+            });
+            return { ...result, isStopped: toolAbortController.signal.aborted };
+        } finally {
+            isRunningTools = false;
+            eventSource.removeListener(event_types.GENERATION_STOPPED, stopTools);
+        }
+    }
+    async function followUpToolCalls(result, nextOptions) {
+        // SillyBunny: a stopped run reaches this point after the chat changed, and its tool results must not go into the new chat.
+        if (getCurrentChatId() !== originChatId || chatGeneration !== originChatGeneration) return;
+        const swipeMessage = type === 'swipe' ? chat.at(-1) : null;
+        await ToolManager.saveFunctionToolInvocations(result.invocations, swipeMessage);
+        if (swipeMessage && result.invocations.length) {
+            syncMesToSwipe();
+            renderSwipeToolCalls(swipeMessage, chatElement.children('.mes').last());
+            await eventSource.emit(event_types.TOOL_CALLS_RENDERED, result.invocations);
+        }
+        if (result.isStopped) {
+            if (getCurrentChatId() === originChatId && chatGeneration === originChatGeneration) {
+                await saveChatConditional();
+                unblockGeneration(type);
+            }
+            return;
+        }
+        if (!isCurrent()) return;
+        return Generate(swipeMessage ? 'swipe' : 'normal', { ...nextOptions, depth: depth + 1 }, dryRun);
+    }
     if (!dryRun) {
         signal = requestController.signal;
         externalSignal?.addEventListener('abort', onAbort, { once: true });
@@ -7511,11 +8213,16 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             setGenerationProgress(0);
             generation_started = new Date();
         }
-        const requestControls = { suppressUserMessage, suppressAutoContinue, maxOutputTokens, responseLength, preserveReasoningBudget };
+        const requestControls = { suppressUserMessage, suppressAutoContinue, suppressAutoSwipe, maxOutputTokens, responseLength, preserveReasoningBudget };
 
         // Prevent generation from shallow characters
         await unshallowCharacter(this_chid);
         if (!isCurrent()) return;
+
+        if (!dryRun && type === 'continue' && !canContinueMessage()) {
+            unblockGeneration(type);
+            return;
+        }
 
         // Occurs every time, even if the generation is aborted due to slash commands execution
         await eventSource.emit(event_types.GENERATION_STARTED, type, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, cacheScope, preserveLastMessage, isAuxiliaryGeneration, ...requestControls }, dryRun);
@@ -7530,6 +8237,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         const shouldConsumeUserInput = type !== 'regenerate' && type !== 'swipe' && type !== 'quiet' && !isImpersonate && !dryRun && !depth && !suppressUserMessage;
         let textareaText = '';
         let renderedUserMessage = false;
+        // SillyBunny: a regenerated reply may still be on disk when the server writes its replacement.
+        let replacedMessageIdentity = null;
 
         if (!(dryRun || depth || suppressUserMessage || type == 'regenerate' || type == 'swipe' || type == 'quiet')) {
             const interruptedByCommand = await processCommands(String($('#send_textarea').val()));
@@ -7556,9 +8265,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                     // SillyBunny: retain continuation targets and Guided Correction regeneration context.
                 } else if (type !== 'quiet' && type !== 'swipe' && type !== 'continue' && !isImpersonate && !dryRun && !depth && chat.length && !(type === 'regenerate' && preserveLastMessage) && (!suppressUserMessage || type === 'regenerate')) {
                     if (type === 'regenerate') {
-                        requestMobileChatBottomPin();
+                        // SillyBunny: on a mobile layout, a regenerate keeps the view pinned when the removed reply was at the bottom.
+                        chatScroll.regenerateStarted();
                     }
                     const deletedMessageId = chat.length - 1;
+                    replacedMessageIdentity = getMessageIdentity(chat[deletedMessageId]);
                     deleteItemizedPromptForMessage(deletedMessageId);
                     chat.length = deletedMessageId;
                     await removeLastMessage(deletedMessageId);
@@ -7597,7 +8308,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             renderedUserMessage = true;
         }
 
-        if (renderedUserMessage && shouldBatchMobileChatRendering()) {
+        // SillyBunny: on a mobile layout, wait one frame so the browser lays out the new user message before generation continues.
+        if (renderedUserMessage && chatScroll.isMobileLayout()) {
             await waitForNextFrame();
         }
         if (!isCurrent()) return;
@@ -7676,25 +8388,14 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
 
         const isContinue = type == 'continue';
 
-        // Rewrite the generation timer to account for the time passed for all the continuations.
-        if (!dryRun && isContinue && chat.length) {
-            const prevFinished = lastMessage.gen_finished;
-            const prevStarted = lastMessage.gen_started;
-
-            if (prevFinished && prevStarted) {
-                const timePassed = Number(prevFinished) - Number(prevStarted);
-                generation_started = new Date(Date.now() - timePassed);
-                lastMessage.gen_started = generation_started;
-            }
-        }
-
         //*********************************
         //PRE FORMATING STRING
         //*********************************
 
         if (!dryRun) {
         // Ping after rendering the local user message so slow WebKit networking cannot delay the visible send.
-            const pingResult = await pingServer();
+        // SillyBunny: skip redundant /api/ping when a server request just succeeded within 5 seconds (e.g. saveChat).
+            const pingResult = await pingServer({ allowRecentContact: true });
             if (!isCurrent()) return;
 
             if (!pingResult) {
@@ -7704,6 +8405,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             }
         }
 
+        // SillyBunny: resolve card fields lazily so unused firstMessage and alternate_greetings[] are not macro-substituted every turn.
         let {
             description,
             personality,
@@ -7714,7 +8416,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             jailbreak,
             charDepthPrompt,
             creatorNotes,
-        } = getCharacterCardFields();
+        } = getCharacterCardFieldsLazy(); // SillyBunny: the lazy reader takes the place of upstream's getCharacterCardFields(), so a field that this turn does not read is not macro-substituted.
 
         // Depth prompt (character-specific A/N)
         removeDepthPrompts();
@@ -7744,18 +8446,58 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         // Collect messages with usable content
         const canUseTools = ToolManager.isToolCallingSupported();
         const canPerformToolCalls = !dryRun && ToolManager.canPerformToolCalls(type) && depth < ToolManager.RECURSE_LIMIT;
-        let coreChat = chat.filter(x => !x.is_system
-        || (canUseTools && Array.isArray(x.extra?.tool_invocations))
-        || hasCompanionChatHistoryForHiddenHost(x));
+        const coreMessages = [];
+        for (let index = chat.length - 1; index >= 0; index--) {
+            const message = chat[index];
+            const isToolMessage = message.is_system && Array.isArray(message.extra?.tool_invocations);
+            const isSwipeTarget = type === 'swipe' && index === chat.length - 1;
+            const swipeToolCalls = canUseTools && (!isSwipeTarget || depth) ? expandSwipeToolCalls(message) : [];
+            if (isSwipeTarget) {
+                coreMessages.push(...swipeToolCalls.reverse());
+            } else if (!message.is_system || (canUseTools && isToolMessage) || hasCompanionChatHistoryForHiddenHost(message)) {
+                coreMessages.push(message, ...swipeToolCalls.reverse());
+            }
+        }
+        let coreChat = coreMessages.reverse();
         if (generationChatFilter) {
             coreChat = coreChat.filter((message, index) => generationChatFilter(message, index, coreChat));
         }
-        if (type === 'swipe') {
-            coreChat.pop();
+        // SillyBunny: coreChat also keeps a hidden message that hosts a kept Companion note, so a hidden last message that is no tool
+        // message is refused as well.
+        const lastChatMessage = chat.at(-1);
+        const isHiddenLastMessage = Boolean(lastChatMessage?.is_system) && !Array.isArray(lastChatMessage?.extra?.tool_invocations);
+        if (isContinue && !dryRun && (coreChat.at(-1) !== lastChatMessage || isHiddenLastMessage)) {
+            toastr.warning(t`Cannot continue a hidden message. Unhide it first.`, undefined, { preventDuplicates: true });
+            unblockGeneration(type);
+            return;
         }
+
+        // Rewrite the generation timer to account for the time passed for all the continuations.
+        // SillyBunny: a dry run only builds the prompt, so it must not change the stored timer.
+        if (!dryRun && isContinue && lastMessage) {
+            const prevFinished = lastMessage.gen_finished;
+            const prevStarted = lastMessage.gen_started;
+
+            if (prevFinished && prevStarted) {
+                const timePassed = Number(prevFinished) - Number(prevStarted);
+                generation_started = new Date(Date.now() - timePassed);
+                lastMessage.gen_started = generation_started;
+            }
+        }
+
+        // SillyBunny: an extension may hide lines from this speaker (GENERATION_HIDE_MESSAGES) before retained
+        // Companion notes are merged below, so a hidden line's notes are never merged and a hidden line never
+        // hosts the merge. Dry runs skip the request, as they skip the generate interceptors.
+        const hiddenGenerationMessages = dryRun
+            ? new Set()
+            : await collectHiddenGenerationMessages(coreChat, type, request => eventSource.emit(event_types.GENERATION_HIDE_MESSAGES, request));
+        if (!isCurrent()) return;
+        const companionVisibleMessages = hiddenGenerationMessages.size > 0
+            ? coreChat.filter(message => !hiddenGenerationMessages.has(message))
+            : coreChat;
         const companionRewriteTarget = companionHistoryTarget
         ?? (isContinue || type === 'swipe' || type === 'regenerate' ? lastMessage : null);
-        const companionCandidateMessages = coreChat.filter(message =>
+        const companionCandidateMessages = companionVisibleMessages.filter(message =>
             message !== companionRewriteTarget
         && !message.extra?.[IGNORE_SYMBOL],
         );
@@ -7902,6 +8644,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             return {
                 ...chatItem,
                 mes: consolidatedContextMessage,
+                // SillyBunny: use the stored text. `message` is the prompt source (substituted first message, in-chat agent regex output).
+                original_mes: chatItem.mes,
                 extra: hiddenCompanionHistory ? {} : chatItem.extra,
                 is_system: hiddenCompanionHistory ? false : chatItem.is_system,
                 ...(agentContributions.length > 0 && { agentContributions }),
@@ -8189,7 +8933,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 chat2[i] = coreChat[j].mes;
                 if (i === 0 && isContinue) {
                     chat2[i] = chat2[i].slice(0, chat2[i].lastIndexOf(coreChat[j].mes) + coreChat[j].mes.length);
-                    continue_mag = coreChat[j].mes;
+                    continue_mag = coreChat[j].original_mes ?? coreChat[j].mes;
                 }
                 continue;
             }
@@ -8225,7 +8969,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 chat2[i] = chat2[i].includes(FORMAT_TOKEN)
                     ? chat2[i].slice(0, chat2[i].lastIndexOf(FORMAT_TOKEN))
                     : chat2[i].slice(0, chat2[i].lastIndexOf(coreChat[j].mes) + coreChat[j].mes.length);
-                continue_mag = coreChat[j].mes;
+                continue_mag = coreChat[j].original_mes ?? coreChat[j].mes;
             }
 
             if (coreChat[j].is_user) {
@@ -8291,7 +9035,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
 
         // Collect enough messages to fill the context
         let arrMes = new Array(chat2.length);
-        let tokenCount = await getMessagesTokenCount();
+        // SillyBunny: OpenAI builds its own prompt in prepareOpenAIMessages, so skip shadow-prompt token counting.
+        let tokenCount = main_api === 'openai' ? 0 : await getMessagesTokenCount();
         let lastAddedIndex = 0;
 
         // Pre-allocate all injections first.
@@ -8356,7 +9101,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
 
         // Add user alignment message if last message is not a user message
         const stoppedAtUser = userMessageIndices.includes(lastAddedIndex);
-        if (addUserAlignment && !stoppedAtUser) {
+        if (main_api !== 'openai' && addUserAlignment && !stoppedAtUser) {
             tokenCount += await getTokenCountAsync(userAlignmentMessage.replace(/\r/gm, ''));
             chatString = userAlignmentMessage + chatString;
             arrMes.push(userAlignmentMessage);
@@ -8378,21 +9123,22 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         arrMes = newArrMes;
         injectedIndices = newInjectedIndices;
 
+        let count_exm_add = 0;
         if (main_api !== 'openai') {
             setInContextMessages(arrMes.length - injectedIndices.length, type, preserveLastMessage);
-        }
 
-        // Estimate how many unpinned example messages fit in the context
-        tokenCount = await getMessagesTokenCount();
-        let count_exm_add = 0;
-        if (!power_user.pin_examples) {
-            for (let example of mesExamplesArray) {
-                tokenCount += await getTokenCountAsync(example.replace(/\r/gm, ''));
-                examplesString += example;
-                if (tokenCount < this_max_context) {
-                    count_exm_add++;
-                } else {
-                    break;
+            // SillyBunny: guard shadow dialogue-example counting behind main_api !== 'openai' so OpenAI never fires unused serial counts.
+            // Estimate how many unpinned example messages fit in the context
+            tokenCount = await getMessagesTokenCount();
+            if (!power_user.pin_examples) {
+                for (let example of mesExamplesArray) {
+                    tokenCount += await getTokenCountAsync(example.replace(/\r/gm, ''));
+                    examplesString += example;
+                    if (tokenCount < this_max_context) {
+                        count_exm_add++;
+                    } else {
+                        break;
+                    }
                 }
             }
         }
@@ -8815,14 +9561,17 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 itemizedPrompts[itemizedIndex] = additionalPromptStuff;
             } else {
                 itemizedPrompts.push(additionalPromptStuff);
+                // SillyBunny: bound retained prompt snapshots with the shared itemized-prompts cap.
+                trimItemizedPrompts(itemizedPrompts);
             }
+            // SillyBunny: mark itemizedPrompts dirty only when a prompt snapshot is written.
+            markItemizedPromptsDirty();
 
             console.debug(`pushed prompt bits to itemizedPrompts array. Length is now: ${itemizedPrompts.length}`);
 
             if (isStreamingEnabled() && type !== 'quiet') {
                 let startedSuccessorGeneration = false;
                 try {
-                    continue_mag = promptReasoning.removePrefix(continue_mag);
                     const activeStreamingProcessor = streamingProcessor = new StreamingProcessor(type, force_name2, generation_started, continue_mag, promptReasoning, requestControls);
                     activeStreamingProcessor.isCurrentGeneration = isCurrent;
                     activeStreamingProcessor.agentGenerationContext = agentGenerationContext;
@@ -8834,6 +9583,10 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
 
                     const shouldBufferOutput = await shouldBufferMainGenerationOutput({ type, isStreaming: true });
                     if (!isCurrent()) return;
+                    // SillyBunny: lets the server write this reply into the chat if the page goes away.
+                    if (!isImpersonate) {
+                        registerGenerationCommitPlan(activeStreamingProcessor.requestAbortController.signal, createGenerationCommitPlan({ type, started: generation_started, replaces: replacedMessageIdentity }));
+                    }
                     activeStreamingProcessor.generator = await sendStreamingRequest(type, generate_data, { jsonSchema, cacheScope: generate_data.cacheScope, signal, ...requestControls });
                     if (!isCurrent()) return;
 
@@ -8841,6 +9594,15 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                     let getMessage = shouldBufferOutput
                         ? await activeStreamingProcessor.generateBuffered()
                         : await activeStreamingProcessor.generate();
+                    if (!isCurrent()) return;
+                    // SillyBunny: the server kept its own copy of this reply, so saving this one would overwrite a newer chat file.
+                    if (await settleGenerationCommit(activeStreamingProcessor.requestAbortController.signal) === 'committed') {
+                        if (!isCurrent()) return;
+                        clearStreamingProcessorIfCurrent(activeStreamingProcessor);
+                        unblockGeneration(type);
+                        reloadServerCommittedReply();
+                        return;
+                    }
                     if (!isCurrent()) return;
                     let messageChunk = cleanUpMessage({
                         getMessage: getMessage,
@@ -8861,8 +9623,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                     const isStreamFinished = !isStreamCancelled && activeStreamingProcessor.isFinished;
                     const isStreamWithToolCalls = Array.isArray(activeStreamingProcessor.toolCalls) && activeStreamingProcessor.toolCalls.length;
 
-                    if (isStreamFinished && !isStreamWithToolCalls && isReasoningOnlyStream) {
-                        toastr.warning(t`The model finished reasoning but returned no reply text.`);
+                    // SillyBunny: a cut-off reply can look finished or blank, so its warning replaces the reasoning-only one.
+                    if (isStreamFinished && !isStreamWithToolCalls && activeStreamingProcessor.providerLengthFinish && warnsOnGenerationLengthFinish(main_api, oai_settings.chat_completion_source)) {
+                        toastr.warning(t`Gemini stopped before finishing this reply. Try a lower Reasoning Effort or a higher Max Response Length.`);
+                    } else if (isStreamFinished && !isStreamWithToolCalls && isReasoningOnlyStream) {
+                        toastr.warning(t`The model finished reasoning but returned no reply text`); // SillyBunny: no trailing period, by DESIGN.md
                     }
                     if (canPerformToolCalls && isStreamFinished && isStreamWithToolCalls) {
                         const hasToolCalls = ToolManager.hasToolCalls(activeStreamingProcessor.toolCalls);
@@ -8872,12 +9637,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                         if (!shouldBufferOutput && hasToolCalls && !shouldDeleteMessage) {
                             await activeStreamingProcessor.finalizeIntermediaryMessage(activeStreamingProcessor.messageId, getMessage, { unlockUI: false });
                         }
-                        const invocationResult = await ToolManager.invokeFunctionTools(activeStreamingProcessor.toolCalls, {
-                            reasoningText: activeStreamingProcessor.reasoningHandler.reasoning,
-                            isCurrent,
-                            signal,
-                        });
-                        if (!isCurrent()) return;
+                        const invocationResult = await runTools(activeStreamingProcessor.toolCalls, activeStreamingProcessor.reasoningHandler.reasoning);
+                        if (!isCurrent() && !invocationResult.isStopped) return;
                         const shouldStopGeneration = (!invocationResult.invocations.length && shouldDeleteMessage) || invocationResult.stealthCalls.length;
                         if (hasToolCalls) {
                             if (shouldStopGeneration) {
@@ -8890,12 +9651,9 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                             }
 
                             clearStreamingProcessorIfCurrent(activeStreamingProcessor);
-                            depth = depth + 1;
-                            await ToolManager.saveFunctionToolInvocations(invocationResult.invocations);
-                            if (!isCurrent()) return;
                             startedSuccessorGeneration = true;
                             delegatedGeneration = true;
-                            return Generate('normal', { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, depth, suppressUserMessage, cacheScope: resolvedCacheScope, companionHistoryTarget: companionRewriteTarget, ...requestControls }, dryRun);
+                            return followUpToolCalls(invocationResult, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, suppressUserMessage, cacheScope: resolvedCacheScope, companionHistoryTarget: companionRewriteTarget, ...requestControls });
                         }
                     }
 
@@ -8914,12 +9672,15 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                             }
 
                             getMessage = interceptResult.text;
-                            messageChunk = cleanUpMessage({
-                                getMessage: getMessage,
-                                isImpersonate: isImpersonate,
-                                isContinue: isContinue,
-                                displayIncompleteSentences: activeStreamingProcessor.finishReason === 'length',
-                            });
+                            // SillyBunny: the intercepted text of a continuation also holds the earlier text, so auto-continue would not see an empty continuation.
+                            if (!isContinue) {
+                                messageChunk = cleanUpMessage({
+                                    getMessage: getMessage,
+                                    isImpersonate: isImpersonate,
+                                    isContinue: isContinue,
+                                    displayIncompleteSentences: activeStreamingProcessor.finishReason === 'length',
+                                });
+                            }
 
                             const saveReplyType = originalType !== 'continue' ? type : 'appendFinal';
                             ({ type, getMessage } = await saveReply({
@@ -8940,14 +9701,16 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                             clearStreamingProcessorIfCurrent(activeStreamingProcessor);
 
                             const isAborted = activeStreamingProcessor.abortController.signal.aborted;
-                            if (!isAborted && power_user.auto_swipe && generatedTextFiltered(getMessage)) {
+                            if (!isAborted && power_user.auto_swipe && !suppressAutoSwipe && generatedTextFiltered(getMessage)) {
                                 return await swipe(null, SWIPE_DIRECTION.RIGHT, { source: SWIPE_SOURCE.AUTO_SWIPE, repeated: true, forceMesId: chat.length - 1, generationOptions: requestControls });
                             }
 
                             await saveChatConditional();
                             if (!isCurrent()) return;
                             playMessageSound();
-                            triggerAutoContinue(messageChunk, isImpersonate, requestControls);
+                            // SillyBunny: precompute auto-continue token count asynchronously instead of synchronous XHR getTokenCount().
+                            const bufferedAutoContinueTokens = await countLastMessageForAutoContinue(messageChunk, isImpersonate, requestControls);
+                            triggerAutoContinue(messageChunk, isImpersonate, requestControls, bufferedAutoContinueTokens);
                             return Object.defineProperties(new String(getMessage), {
                                 'messageChunk': { value: messageChunk },
                                 'fromStream': { value: true },
@@ -8958,7 +9721,9 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                         await activeStreamingProcessor.onFinishStreaming(activeStreamingProcessor.messageId, getMessage);
                         if (!isCurrent()) return;
                         clearStreamingProcessorIfCurrent(activeStreamingProcessor);
-                        triggerAutoContinue(messageChunk, isImpersonate, requestControls);
+                        // SillyBunny: precompute auto-continue token count asynchronously instead of synchronous XHR getTokenCount().
+                        const streamedAutoContinueTokens = await countLastMessageForAutoContinue(messageChunk, isImpersonate, requestControls);
+                        triggerAutoContinue(messageChunk, isImpersonate, requestControls, streamedAutoContinueTokens);
                         return Object.defineProperties(new String(getMessage), {
                             'messageChunk': { value: messageChunk },
                             'fromStream': { value: true },
@@ -8976,7 +9741,17 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                     }
                 }
             } else {
-                return await sendGenerationRequest(type, generate_data, { jsonSchema, cacheScope: generate_data.cacheScope, signal, ...requestControls });
+                // SillyBunny: lets the server write this reply into the chat if the page goes away.
+                if (!isImpersonate && type !== 'quiet' && signal) {
+                    registerGenerationCommitPlan(signal, createGenerationCommitPlan({ type, started: generation_started, replaces: replacedMessageIdentity }));
+                }
+                const result = await sendGenerationRequest(type, generate_data, { jsonSchema, cacheScope: generate_data.cacheScope, signal, ...requestControls });
+                // SillyBunny: the server kept its own copy of this reply; onSuccess() unblocks on no data instead of saving.
+                if (await settleGenerationCommit(signal) === 'committed') {
+                    reloadServerCommittedReply();
+                    return null;
+                }
+                return result;
             }
         }
 
@@ -9008,10 +9783,12 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             if (data.error) {
                 unblockGeneration(type);
 
-                if (data?.response) {
-                    toastr.error(data.response, t`API Error`, { preventDuplicates: true });
+                // SillyBunny: a 200 body shaped { error: { message } } carries a provider error, which upstream misses because it reads only data.response.
+                const errorMessage = extractProviderMessage(data);
+                if (errorMessage) {
+                    toastr.error(errorMessage, t`API Error`, { preventDuplicates: true });
                 }
-                throw new Error(data?.response);
+                throw new Error(errorMessage || data?.response);
             }
 
             if (jsonSchema) {
@@ -9053,12 +9830,14 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 reasoning = reasoning.trim();
             }
 
-            if (!getMessage.trim() && reasoning && type !== 'quiet') {
-                toastr.warning(t`The model finished reasoning but returned no reply text.`);
+            // SillyBunny: a cut-off reply can look finished or blank, so its warning replaces the reasoning-only one.
+            if (type !== 'quiet' && isGenerationLengthFinish(data) && warnsOnGenerationLengthFinish(main_api, oai_settings.chat_completion_source)) {
+                toastr.warning(t`Gemini stopped before finishing this reply. Try a lower Reasoning Effort or a higher Max Response Length.`);
+            } else if (!getMessage.trim() && reasoning && type !== 'quiet') {
+                toastr.warning(t`The model finished reasoning but returned no reply text`); // SillyBunny: no trailing period, by DESIGN.md
             }
 
             if (isContinue) {
-                continue_mag = promptReasoning.removePrefix(continue_mag);
                 getMessage = continue_mag + getMessage;
             }
 
@@ -9086,12 +9865,15 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             }
 
             getMessage = interceptResult.text;
-            messageChunk = cleanUpMessage({
-                getMessage: getMessage,
-                isImpersonate: isImpersonate,
-                isContinue: isContinue,
-                displayIncompleteSentences: limitedOutput.limited,
-            });
+            // SillyBunny: the intercepted text of a continuation also holds the earlier text, so auto-continue would not see an empty continuation.
+            if (!isContinue) {
+                messageChunk = cleanUpMessage({
+                    getMessage: getMessage,
+                    isImpersonate: isImpersonate,
+                    isContinue: isContinue,
+                    displayIncompleteSentences: limitedOutput.limited,
+                });
+            }
 
             if (isImpersonate) {
                 $('#send_textarea').val(getMessage)[0].dispatchEvent(new Event('input', { bubbles: true }));
@@ -9116,8 +9898,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 const hasToolCalls = ToolManager.hasToolCalls(data);
                 const shouldDeleteMessage = type !== 'swipe' && ['', '...'].includes(getMessage) && !reasoning;
                 hasToolCalls && shouldDeleteMessage && await deleteLastMessage();
-                const invocationResult = await ToolManager.invokeFunctionTools(data, { reasoningText: reasoning, isCurrent, signal });
-                if (!isCurrent()) return;
+                const invocationResult = await runTools(data, reasoning);
+                if (!isCurrent() && !invocationResult.isStopped) return;
                 const shouldStopGeneration = (!invocationResult.invocations.length && shouldDeleteMessage) || invocationResult.stealthCalls.length;
                 if (hasToolCalls) {
                     if (shouldStopGeneration) {
@@ -9128,10 +9910,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                         return;
                     }
 
-                    depth = depth + 1;
-                    await ToolManager.saveFunctionToolInvocations(invocationResult.invocations);
-                    if (!isCurrent()) return;
-                    return Generate('normal', { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, depth, suppressUserMessage, cacheScope: resolvedCacheScope, companionHistoryTarget: companionRewriteTarget, ...requestControls }, dryRun);
+                    return followUpToolCalls(invocationResult, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, suppressUserMessage, cacheScope: resolvedCacheScope, companionHistoryTarget: companionRewriteTarget, ...requestControls });
                 }
             }
 
@@ -9140,7 +9919,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             }
 
             const isAborted = abortController && abortController.signal.aborted;
-            if (!isAborted && power_user.auto_swipe && generatedTextFiltered(getMessage)) {
+            if (!isAborted && power_user.auto_swipe && !suppressAutoSwipe && generatedTextFiltered(getMessage)) {
                 is_send_press = false;
                 return await swipe(null, SWIPE_DIRECTION.RIGHT, { source: SWIPE_SOURCE.AUTO_SWIPE, repeated: true, forceMesId: chat.length - 1, generationOptions: requestControls });
             }
@@ -9152,7 +9931,9 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             streamingProcessor = null;
 
             if (type !== 'quiet') {
-                triggerAutoContinue(messageChunk, isImpersonate, requestControls);
+                // SillyBunny: precompute auto-continue token count asynchronously instead of synchronous XHR getTokenCount().
+                const nonStreamAutoContinueTokens = await countLastMessageForAutoContinue(messageChunk, isImpersonate, requestControls);
+                triggerAutoContinue(messageChunk, isImpersonate, requestControls, nonStreamAutoContinueTokens);
             }
 
             // Don't break the API chain that expects a single string in return
@@ -9170,8 +9951,10 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         function onError(exception) {
             if (!isCurrent()) throw exception;
             // if the response JSON was thrown (novel|textgenerationwebui|kobold), show the error message
-            if (typeof exception?.error?.message === 'string') {
-                toastr.error(exception.error.message, t`Text generation error`, { timeOut: 10000, extendedTimeOut: 20000 });
+            // SillyBunny: the text completion route throws { error: true, status, response } with no error.message, which stayed silent.
+            const thrownFailure = getThrownResponseFailure(exception);
+            if (thrownFailure) {
+                showRequestError({ title: t`Text generation error`, ...thrownFailure, toastOptions: { timeOut: 10000, extendedTimeOut: 20000 } });
             }
 
             if (!isAuxiliaryGeneration) {
@@ -9193,6 +9976,9 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             if (!run.terminal && getCurrentChatId() === originChatId && chatGeneration === originChatGeneration) {
                 unblockGeneration(type, { emitGenerationEnded: false, force: true });
                 await eventSource.emit(event_types.GENERATION_ENDED, chat.length, agentGenerationContext);
+            } else if (!run.terminal) {
+                // SillyBunny: the send lock belongs to the run, but its cleanup must not affect the new chat.
+                activateSendButtons({ emitGenerationEnded: false });
             }
         }
         if (isAuxiliaryGeneration && abortController === requestController) {
@@ -9206,6 +9992,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
  * Stops the generation and any streaming if it is currently running.
  */
 export function stopGeneration() {
+    heldSend.drop(); // SillyBunny: a press on Send that waits must not go out after Stop.
     const activeStreamingProcessor = streamingProcessor;
     const stopState = resolveStopGenerationState({
         isSendPressed: is_send_press || Boolean(activeGenerationRun),
@@ -9216,6 +10003,8 @@ export function stopGeneration() {
 
     if (stopState.shouldStopStreaming) {
         activeStreamingProcessor.onStopStreaming();
+        // SillyBunny: a cancelled run never finishes its reply, so Stop finishes and saves what arrived.
+        activeStreamingProcessor.finalizeStoppedMessage();
     }
 
     if (stopState.shouldAbortRequest && abortController) {
@@ -9317,6 +10106,7 @@ function unblockGeneration(type, { emitGenerationEnded = true, force = false } =
     // SillyBunny: a nested quiet helper must not end its owning main generation.
     if (type === 'quiet' && activeGenerationRun && !force
         && (activeGenerationRun.type !== 'quiet' || abortController !== activeGenerationRun.controller)) return;
+    if (type === 'quiet' && isRunningTools) return;
     const unblockState = resolveGenerationUnblockState({
         type,
         hasStreamingProcessor: Boolean(streamingProcessor),
@@ -9346,49 +10136,52 @@ export function getNextMessageId(type, preserveLastMessage = false) {
     return type == 'swipe' || (type === 'regenerate' && preserveLastMessage) ? chat.length - 1 : chat.length;
 }
 
+// SillyBunny: the checks of shouldAutoContinue() that need no token count, so that Generate() asks before it counts.
 /**
- * Determines if the message should be auto-continued.
+ * Tells whether auto-continue may run for a finished message. It holds every check that needs no token count,
+ * so that a caller can ask before it pays for one.
  * @param {string} messageChunk Current message chunk
  * @param {boolean} isImpersonate Is the user impersonation
  * @param {GenerateOptions} [options] Request-local auto-continue controls
- * @returns {boolean} Whether the message should be auto-continued
+ * @param {{ silent?: boolean }} [logOptions] Pass silent to avoid duplicate logs from pre-count checks
+ * @returns {boolean} Whether the length of the last message decides the answer
  */
-export function shouldAutoContinue(messageChunk, isImpersonate, { suppressAutoContinue = false } = {}) {
+function isAutoContinueAllowed(messageChunk, isImpersonate, { suppressAutoContinue = false } = {}, { silent = false } = {}) {
     if (suppressAutoContinue) {
         return false;
     }
     if (!power_user.auto_continue.enabled) {
-        console.debug('Auto-continue is disabled by user.');
+        if (!silent) console.debug('Auto-continue is disabled by user.');
         return false;
     }
 
     if (typeof messageChunk !== 'string') {
-        console.debug('Not triggering auto-continue because message chunk is not a string');
+        if (!silent) console.debug('Not triggering auto-continue because message chunk is not a string');
         return false;
     }
 
     if (isImpersonate) {
-        console.log('Continue for impersonation is not implemented yet');
+        if (!silent) console.log('Continue for impersonation is not implemented yet');
         return false;
     }
 
     if (is_send_press) {
-        console.debug('Auto-continue is disabled because a message is currently being sent.');
+        if (!silent) console.debug('Auto-continue is disabled because a message is currently being sent.');
         return false;
     }
 
     if (abortController && abortController.signal.aborted) {
-        console.debug('Auto-continue is not triggered because the generation was stopped.');
+        if (!silent) console.debug('Auto-continue is not triggered because the generation was stopped.');
         return false;
     }
 
     if (power_user.auto_continue.target_length <= 0) {
-        console.log('Auto-continue target length is 0, not triggering auto-continue');
+        if (!silent) console.log('Auto-continue target length is 0, not triggering auto-continue');
         return false;
     }
 
     if (main_api === 'openai' && !power_user.auto_continue.allow_chat_completions) {
-        console.log('Auto-continue for OpenAI is disabled by user.');
+        if (!silent) console.log('Auto-continue for OpenAI is disabled by user.');
         return false;
     }
 
@@ -9396,24 +10189,61 @@ export function shouldAutoContinue(messageChunk, isImpersonate, { suppressAutoCo
     const USABLE_LENGTH = 5;
 
     if (textareaText.length > 0) {
-        console.log('Not triggering auto-continue because user input is not empty');
+        if (!silent) console.log('Not triggering auto-continue because user input is not empty');
         return false;
     }
 
     if (messageChunk.trim().length > USABLE_LENGTH && chat.length) {
-        const lastMessage = chat[chat.length - 1];
-        const messageLength = getTokenCount(lastMessage.mes);
-        const shouldAutoContinue = messageLength < power_user.auto_continue.target_length;
+        return true;
+    }
 
-        if (shouldAutoContinue) {
-            console.log(`Triggering auto-continue. Message tokens: ${messageLength}. Target tokens: ${power_user.auto_continue.target_length}. Message chunk: ${messageChunk}`);
-            return true;
-        } else {
-            console.log(`Not triggering auto-continue. Message tokens: ${messageLength}. Target tokens: ${power_user.auto_continue.target_length}`);
-            return false;
-        }
+    if (!silent) console.log('Last generated chunk was empty, not triggering auto-continue');
+    return false;
+}
+
+// SillyBunny: an async count for shouldAutoContinue(), in place of a synchronous request.
+/**
+ * Counts the last message for `shouldAutoContinue` without a synchronous request. It asks for the count only when
+ * auto-continue can run, because a count is a server request on some APIs.
+ * @param {string} messageChunk Current message chunk
+ * @param {boolean} isImpersonate Is the user impersonation
+ * @param {GenerateOptions} [options] Request-local auto-continue controls
+ * @returns {Promise<number|null>} The token count, or null when auto-continue cannot run
+ */
+async function countLastMessageForAutoContinue(messageChunk, isImpersonate, options = {}) {
+    // SillyBunny: pass silent so the pre-count check does not duplicate the console log from shouldAutoContinue().
+    if (selected_group || !isAutoContinueAllowed(messageChunk, isImpersonate, options, { silent: true })) {
+        return null;
+    }
+
+    return await getTokenCountAsync(chat[chat.length - 1].mes);
+}
+
+/**
+ * Determines if the message should be auto-continued.
+ * @param {string} messageChunk Current message chunk
+ * @param {boolean} isImpersonate Is the user impersonation
+ * @param {GenerateOptions} [options] Request-local auto-continue controls
+ * @param {number|null} [precomputedTokenCount] Token count of the last message, when the caller counted it already
+ * @returns {boolean} Whether the message should be auto-continued
+ */
+export function shouldAutoContinue(messageChunk, isImpersonate, options = {}, precomputedTokenCount = null) {
+    if (!isAutoContinueAllowed(messageChunk, isImpersonate, options)) {
+        return false;
+    }
+
+    const lastMessage = chat[chat.length - 1];
+    // SillyBunny: use precomputed async token count from Generate() to avoid blocking sync XHR.
+    const messageLength = (typeof precomputedTokenCount === 'number' && Number.isFinite(precomputedTokenCount))
+        ? precomputedTokenCount
+        : getTokenCount(lastMessage.mes);
+    const shouldAutoContinue = messageLength < power_user.auto_continue.target_length;
+
+    if (shouldAutoContinue) {
+        console.log(`Triggering auto-continue. Message tokens: ${messageLength}. Target tokens: ${power_user.auto_continue.target_length}. Message chunk: ${messageChunk}`);
+        return true;
     } else {
-        console.log('Last generated chunk was empty, not triggering auto-continue');
+        console.log(`Not triggering auto-continue. Message tokens: ${messageLength}. Target tokens: ${power_user.auto_continue.target_length}`);
         return false;
     }
 }
@@ -9423,8 +10253,9 @@ export function shouldAutoContinue(messageChunk, isImpersonate, { suppressAutoCo
  * @param {string} messageChunk Current message chunk
  * @param {boolean} isImpersonate Is the user impersonation
  * @param {GenerateOptions} [options] Controls forwarded to automatic continuations
+ * @param {number|null} [precomputedTokenCount] Async-counted token length of the latest message
  */
-export function triggerAutoContinue(messageChunk, isImpersonate, options = {}) {
+export function triggerAutoContinue(messageChunk, isImpersonate, options = {}, precomputedTokenCount = null) {
     if (selected_group) {
         console.debug('Auto-continue is disabled for group chat');
         return;
@@ -9436,7 +10267,7 @@ export function triggerAutoContinue(messageChunk, isImpersonate, options = {}) {
         return;
     }
 
-    if (shouldAutoContinue(messageChunk, isImpersonate, options)) {
+    if (shouldAutoContinue(messageChunk, isImpersonate, options, precomputedTokenCount)) {
         $('#option_continue').trigger('click', { generationOptions: options });
     }
 }
@@ -9569,7 +10400,8 @@ export async function sendMessageAsUser(messageText, messageBias, insertAt = nul
         chat.push(message);
         const chat_id = (chat.length - 1);
         addOneMessage(message, { scroll: false });
-        keepSendScrollAnchored({ settle: true });
+        // SillyBunny: after a send, the scroll guard keeps the new message in view.
+        chatScroll.userSentMessage({ settle: true });
         await saveChatConditional();
         await eventSource.emit(event_types.MESSAGE_SENT, chat_id);
         await eventSource.emit(event_types.USER_MESSAGE_RENDERED, chat_id);
@@ -9708,7 +10540,8 @@ export async function duplicateCharacter({ avatar = null, silent = false } = {})
     // Show confirmation unless silent
     if (!silent) {
         const confirmMessage = $(await renderTemplateAsync('duplicateConfirm'));
-        const confirm = await callGenericPopup(confirmMessage, POPUP_TYPE.CONFIRM);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const confirm = await callGenericPopup(confirmMessage, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Duplicate`));
 
         if (!confirm) {
             console.log('User cancelled duplication');
@@ -9734,6 +10567,87 @@ export async function duplicateCharacter({ avatar = null, silent = false } = {})
     await getCharacters();
 
     return data.path;
+}
+
+// SillyBunny: expose the single-character merge-attributes favourite path for
+// list row actions without coupling the list to the bulk overlay
+function getCharacterForListAction(chid) {
+    return typeof chid === 'number' || (/^\d+$/.test(String(chid)) && characters[Number(chid)])
+        ? characters[Number(chid)]
+        : characters.find(item => item.avatar === String(chid));
+}
+
+/**
+ * Toggles a character's favourite flag by character index or avatar id.
+ * @param {number|string} chid Character index or avatar filename
+ * @returns {Promise<boolean>} Whether the favourite was persisted
+ */
+export async function toggleCharacterFavoriteById(chid) {
+    const character = getCharacterForListAction(chid);
+    if (!character) {
+        return false;
+    }
+
+    const newFavorite = !character.data?.extensions?.fav;
+    const data = {
+        name: character.name,
+        avatar: character.avatar,
+        data: {
+            extensions: {
+                fav: newFavorite,
+            },
+        },
+        fav: newFavorite,
+    };
+    const response = await fetch('/api/characters/merge-attributes', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+        response.json().then(json => toastr.error(`Character not saved. Error: ${json.message}. Field: ${json.error}`));
+        return false;
+    }
+
+    character.fav = newFavorite;
+    character.data ??= {};
+    character.data.extensions ??= {};
+    character.data.extensions.fav = newFavorite;
+    // SillyBunny: an immediate list action must not be undone by a hidden
+    // editor's later Save or draft recovery
+    if (syncCharacterEditorFavorite(character.avatar, newFavorite)) {
+        updateFavButtonState(newFavorite);
+    }
+    printCharactersDebounced();
+    return true;
+}
+
+// SillyBunny: list deletion reuses the editor's confirmation and chat checkbox,
+// capturing the target before any asynchronous popup
+/**
+ * Confirms and deletes a single character by index or avatar filename.
+ * @param {number|string} chid
+ * @returns {Promise<boolean>} Whether the character was deleted
+ */
+export async function deleteCharacterById(chid) {
+    const character = getCharacterForListAction(chid);
+    if (!character) {
+        return false;
+    }
+    const avatar = character.avatar;
+    let deleteChats = false;
+    // SillyBunny: destructive character confirmation names the delete action.
+    const confirmed = await Popup.show.confirm(t`Delete the character?`, await renderTemplateAsync('deleteConfirm'), {
+        okButton: t`Delete`,
+        // SillyBunny: destructive confirmations focus Cancel and style Delete in the shared frame.
+        defaultResult: 0,
+        onOpening: popup => popup.okButton.classList.add('is-destructive'),
+        onClose: () => { deleteChats = !!$('#del_char_checkbox').prop('checked'); },
+    });
+    if (!confirmed || !characters.some(item => item.avatar === avatar)) {
+        return false;
+    }
+    return await deleteCharacter(avatar, { deleteChats });
 }
 
 function setInContextMessages(msgInContextCount, type, preserveLastMessage = false) {
@@ -9922,6 +10836,7 @@ function parseAndSaveLogprobs(data, continueFrom) {
                 case textgen_types.INFERMATICAI:
                 case textgen_types.APHRODITE:
                 case textgen_types.MANCER:
+                case textgen_types.GENERIC:
                 case textgen_types.TABBY: {
                     logprobs = parseTabbyLogprobs(data) || null;
                 } break;
@@ -10464,8 +11379,7 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
     const generationFinished = new Date();
     if (type === 'swipe') {
         oldMessage = lastMessage.mes;
-        lastMessage.swipes.length++;
-        if (lastMessage.swipe_id === lastMessage.swipes.length - 1) {
+        if (lastMessage.swipe_id >= lastMessage.swipes.length - 1) {
             lastMessage.title = title;
             lastMessage.mes = getMessage;
             lastMessage.gen_started = generation_started;
@@ -10622,6 +11536,7 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
         delete swipeInfoExtra.reasoning_tokens;
         delete swipeInfoExtra[IN_CHAT_AGENT_TRANSFORM_HISTORY_KEY];
         delete swipeInfoExtra[IN_CHAT_AGENT_PRE_GENERATION_INTERCEPT_HISTORY_KEY];
+        delete swipeInfoExtra.swipe_tool_calls;
         const swipeInfo = {
             send_date: item.send_date,
             gen_started: item.gen_started,
@@ -10887,6 +11802,10 @@ export function activateSendButtons({ emitGenerationEnded = true } = {}) {
     if (!lockState.shouldShowStopButton) {
         hideStopButton({ emitGenerationEnded });
     }
+    // SillyBunny: restore the disabled offline affordance after generation without waiting for a status change.
+    if (online_status === 'no_connection' && !lockState.shouldShowStopButton && !(selected_group && is_group_generating)) {
+        document.getElementById?.('send_but')?.classList?.remove('displayNone');
+    }
     if (!lockState.shouldHideSwipeButtons) {
         showSwipeButtons();
     }
@@ -10935,11 +11854,6 @@ export function resetChatState() {
 export function setMenuType(value) {
     const rightNavPanel = document.getElementById('right-nav-panel');
 
-    if (rightNavPanel instanceof HTMLElement && value !== 'character_edit' && value !== 'create') {
-        rightNavPanel.classList.remove('sb-character-editor-fullscreen');
-        rightNavPanel.dataset.sbCharacterEditorFullscreen = 'false';
-    }
-
     menu_type = value;
     // Allow custom CSS to see which menu type is active
     if (rightNavPanel instanceof HTMLElement) {
@@ -10985,8 +11899,10 @@ export function setCharacterName(value) {
  * @param {string|'no_connection'} value Connection status value
  */
 export function setOnlineStatus(value) {
+    if (isCustomConnectionTransition()) return;
     const previousStatus = online_status;
     online_status = value;
+    setConnectionStatus(online_status); // SillyBunny: runs on every set, so a failed check that leaves `no_connection` unchanged still settles to offline.
     displayOnlineStatus();
     if (previousStatus !== online_status) {
         eventSource.emitAndWait(event_types.ONLINE_STATUS_CHANGED, online_status);
@@ -11037,6 +11953,11 @@ export async function renameCharacter(name = null, { silent = false, renameChats
     }
     if (newValue === characters[this_chid].name) {
         toastr.info(t`Same character name provided, so name did not change.`, t`Rename Character`);
+        return false;
+    }
+
+    // SillyBunny: renaming reloads the character's real chat, so leaving a temporary chat is asked before anything is renamed.
+    if (isTemporaryChat() && !await leaveTemporaryChat()) {
         return false;
     }
 
@@ -11106,10 +12027,12 @@ export async function renameCharacter(name = null, { silent = false, renameChats
                     ? renameChats
                     : silent
                         ? false
+                        // SillyBunny: past-chat rename confirmation names the update action.
                         : await Popup.show.confirm(
                             t`Character renamed!`,
                             `<p>${t`Past chats will still contain the old character name. Would you like to update the character name in previous chats as well?`}</p>
                             <i><b>${t`Sprites folder (if any) should be renamed manually.`}</b></i>`,
+                            { okButton: t`Update` },
                         ) == POPUP_RESULT.AFFIRMATIVE;
 
                 if (renamePastChatsConfirm) {
@@ -11195,6 +12118,11 @@ async function renamePastChats(oldAvatar, newAvatar, newName) {
 }
 
 export function saveChatDebounced(options = {}) {
+    // SillyBunny: a temporary chat saves nothing, so there is nothing to wait for or to flush later.
+    if (isTemporaryChat()) {
+        return;
+    }
+
     const chid = this_chid;
     const selectedGroup = selected_group;
     const chatId = getCurrentChatId();
@@ -11252,12 +12180,26 @@ async function waitForQueuedChatSaves() {
     }
 }
 
-export async function flushPendingChatSavesForNavigation() {
+export async function flushPendingChatSavesForNavigation({ staying = false } = {}) {
+    // SillyBunny: nothing is flushed for a temporary chat, because nothing is saved. Leaving it asks first when the user wrote in it.
+    if (isTemporaryChat()) {
+        if (staying) {
+            return true;
+        }
+        if (!await leaveTemporaryChat()) {
+            return false;
+        }
+        // Save as New Chat ended the temporary state, so the chat it saved is flushed like any other.
+        if (isTemporaryChat()) {
+            return true;
+        }
+    }
+
     if (hasPendingChatSave()) {
         // SillyBunny: preserve swipe/message edits before navigation clears the active chat.
         const didFlush = await flushPendingChatSaves({ silent: true });
         if (!didFlush) {
-            toastr.error(t`Could not save the current chat before switching chats. Try again in a moment.`, t`Chat save failed`);
+            toastr.error(t`Could not save the current chat before switching chats. Try again in a moment.`, t`Chat save failed`); // SillyBunny: capitalisation by DESIGN.md
             return false;
         }
     }
@@ -11275,6 +12217,11 @@ export async function flushPendingChatSavesForNavigation() {
  * @returns {Promise<boolean>} Whether the chat save completed successfully.
  */
 export async function flushPendingChatSaves({ silent = false } = {}) {
+    // SillyBunny: a temporary chat has nothing to save, so callers such as Clear cache are not told that saving failed.
+    if (isTemporaryChat()) {
+        return true;
+    }
+
     const chatId = getCurrentChatId();
 
     if (!chatId) {
@@ -11292,7 +12239,8 @@ export async function flushPendingChatSaves({ silent = false } = {}) {
     }
 
     if (!silent) {
-        toastr.info(t`Saving chat...`, t`Saving chat`);
+        // SillyBunny: capitalisation by DESIGN.md
+        toastr.info(t`Saving chat…`, t`Saving chat`);
     }
 
     try {
@@ -11309,7 +12257,7 @@ export async function flushPendingChatSaves({ silent = false } = {}) {
         saveTokenCache();
         await saveItemizedPrompts(chatId);
         if (!silent) {
-            toastr.success(t`Chat saved successfully.`, t`Chat saved`);
+            toastr.success(t`Chat saved successfully`, t`Chat saved`); // SillyBunny: no trailing period, by DESIGN.md
         }
         return true;
     } catch (error) {
@@ -11328,6 +12276,7 @@ export async function flushPendingChatSaves({ silent = false } = {}) {
  * @param {number} [options.mesId] The message ID to save the chat up to
  * @param {boolean} [options.force] Force the saving despite the integrity check result
  * @param {ChatMessage[]} [options.chatData] Chat snapshot to save instead of the current in-memory chat
+ * @param {boolean} [options.newChat] Refuse to replace a chat file that already has messages
  * @param {boolean} [options.throwOnError] Rethrow save errors after notifying the user
  * @param {boolean} [options.deferBackup] Save chat data without creating a regular chat backup yet
  *
@@ -11343,6 +12292,10 @@ export function saveChat(...saveChatArguments) {
         options = { chatName, withMetadata, mesId, force, throwOnError };
     }
     let queuedSaveArguments = saveChatArguments;
+
+    if (chatLoadFailed || areChatSavesPaused || (isChatLoading && !Array.isArray(options?.chatData))) {
+        return Promise.resolve(false);
+    }
 
     if (options) {
         options = getChatBackupSaveOptions(options, JSON.stringify([characters[this_chid]?.avatar, getCurrentChatId(), chatGeneration]), uuidv4);
@@ -11368,17 +12321,23 @@ export function saveChat(...saveChatArguments) {
             scheduledCharacterId: this_chid,
             scheduledGroupId: selected_group,
             scheduledChatId: getCurrentChatId(),
+            newChat: Boolean(options.newChat),
+            isLoadOutdated: watchChatLoads(),
         }];
     }
 
     setChatSaveActive(true);
-    const saveTask = chatSaveQueue
-        .catch(error => console.warn('Previous chat save failed before queued save.', error))
-        .then(() => saveChatImmediately(...queuedSaveArguments))
-        .finally(() => setChatSaveActive(false));
+    // SillyBunny: a save that never settles must not block later saves, as upstream's hard timeout intends (#5983).
+    const { task, next } = enqueueChatSave(
+        chatSaveQueue,
+        signal => saveChatImmediately({ ...queuedSaveArguments[0], signal }),
+        { label: 'Chat save' },
+    );
+    // The slot is released when the save settles or is abandoned, so an abandoned save does not keep isChatSaving set.
+    next.then(() => setChatSaveActive(false));
 
-    chatSaveQueue = saveTask.catch(() => {});
-    return saveTask;
+    chatSaveQueue = next;
+    return task.finally(() => next);
 }
 
 async function saveChatImmediately(...args) {
@@ -11410,7 +12369,14 @@ async function saveChatImmediately(...args) {
         scheduledCharacterId,
         scheduledGroupId,
         scheduledChatId,
+        newChat = false,
+        isLoadOutdated,
+        signal,
     } = options;
+
+    if (chatLoadFailed || areChatSavesPaused || (isChatLoading && !Array.isArray(chatData)) || isLoadOutdated?.() || signal?.aborted) {
+        return false;
+    }
 
     if (wasGroupChat || (selected_group && !activeChatName)) {
         toastr.error(t`Operation was aborted to prevent data corruption.`, t`saveChat called for a group chat`);
@@ -11442,6 +12408,11 @@ async function saveChatImmediately(...args) {
     const resolvedCharacterName = characterName || fallbackCharacter.name;
     const resolvedAvatarUrl = avatarUrl || fallbackCharacter.avatar;
     const integrityKey = getQueuedChatIntegrityKey(resolvedAvatarUrl, fileName);
+
+    // SillyBunny: a temporary chat with a character is never written. Save as New Chat leaves the temporary state before it saves.
+    if (isTemporaryChat()) {
+        return false;
+    }
 
     if (!fileName && name2 === neutralCharacterName) {
         // TODO: Do something for a temporary chat with no character.
@@ -11483,18 +12454,29 @@ async function saveChatImmediately(...args) {
                 chat: [chatHeader, ...trimmedChat],
                 avatar_url: resolvedAvatarUrl,
                 force: force,
+                new_chat: newChat,
                 deferBackup: Boolean(deferBackup),
                 deferSequenceId,
                 allowShrink: Boolean(allowShrink),
             }),
+            signal,
         });
         const result = await fetch('/api/chats/save', saveChatRequest);
+        // SillyBunny: once the queue abandons this save, a newer save may already hold a newer integrity slug.
+        if (signal?.aborted) throw signal.reason;
 
         if (result.ok) {
+            // SillyBunny: record recent server contact so the immediately following Generate() skips redundant /api/ping.
+            recordSuccessfulServerContact();
             const responseData = await result.json().catch(() => ({}));
+            if (signal?.aborted) throw signal.reason;
             rememberQueuedChatIntegrity(integrityKey, responseData?.integrity);
             if (isActiveChatSave && typeof responseData?.integrity === 'string' && responseData.integrity) {
                 chat_metadata.integrity = responseData.integrity;
+            }
+            // SillyBunny: notify Recent Chats only after disk persistence completes so previews do not lag one save behind.
+            if (isActiveChatSave && typeof globalThis.window?.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+                globalThis.window.dispatchEvent(new globalThis.CustomEvent('sb:chat-saved'));
             }
             return true;
         }
@@ -11503,6 +12485,7 @@ async function saveChatImmediately(...args) {
 
         if (errorData?.error === 'destructive') {
             console.error(`Chat save refused as destructive (${errorData?.reason}). The file on disk was left unchanged.`);
+            // SillyBunny: capitalisation by DESIGN.md
             toastr.error(t`This save would have wiped messages, so the chat file was left unchanged. Reload the page to resync.`, t`Chat not saved`);
             if (throwOnError) {
                 throw new Error('destructive');
@@ -11514,6 +12497,11 @@ async function saveChatImmediately(...args) {
         if (!isIntegrityError) {
             const errorMessage = typeof errorData?.error === 'string' ? errorData.error : result.statusText;
             throw new Error(errorMessage || 'Chat save failed');
+        }
+
+        // A new chat is refused when the chat file has messages that were not loaded.
+        if (newChat) {
+            return await reloadAfterChatLoadError(new Error('A new chat would replace an existing chat file'));
         }
 
         const popupResult = await Popup.show.input(
@@ -11532,7 +12520,13 @@ async function saveChatImmediately(...args) {
             return false;
         }
 
-        return await saveChatImmediately({ chatName, withMetadata, metadataSnapshot: metadata, mesId, force: true, chatData, throwOnError, deferBackup, deferSequenceId, allowShrink, activeChatName, characterName, avatarUrl, wasGroupChat, scheduledGeneration, scheduledCharacterId, scheduledGroupId, scheduledChatId });
+        // SillyBunny: a popup that outlasted the queue's hard timeout must not force this older snapshot over a newer save.
+        if (signal?.aborted || isLoadOutdated?.() || chatLoadFailed || getCurrentChatId() !== scheduledChatId || this_chid !== scheduledCharacterId || selected_group !== scheduledGroupId) {
+            window.location.reload();
+            return false;
+        }
+
+        return await saveChatImmediately({ chatName, withMetadata, metadataSnapshot: metadata, mesId, force: true, chatData, throwOnError, deferBackup, deferSequenceId, allowShrink, activeChatName, characterName, avatarUrl, wasGroupChat, scheduledGeneration, scheduledCharacterId, scheduledGroupId, scheduledChatId, newChat, isLoadOutdated, signal });
     } catch (error) {
         console.error(error);
         toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Chat could not be saved`);
@@ -11765,8 +12759,7 @@ export async function refreshCharacterAvatar(avatarKey) {
         refreshedImages++;
     }
 
-    const viewportAvatarCssUrl = `url("${String(isMobile() ? cacheBustedMobileThumbnailUrl : cacheBustedFullAvatarUrl).replace(/(["\\])/g, '\\$1')}")`;
-    const originalAvatarCssUrl = `url("${String(cacheBustedFullAvatarUrl).replace(/(["\\])/g, '\\$1')}")`;
+    const viewportAvatarCssUrl = `url("${String(isMobile() ? cacheBustedMobileThumbnailUrl : cacheBustedThumbnailUrl).replace(/(["\\])/g, '\\$1')}")`;
 
     for (const messageElement of document.querySelectorAll('.mes')) {
         if (!(messageElement instanceof HTMLElement)) {
@@ -11784,7 +12777,6 @@ export async function refreshCharacterAvatar(avatarKey) {
 
         messageElement.style.setProperty('--sb-message-avatar', viewportAvatarCssUrl);
         messageElement.style.setProperty('--mes-avatar-url', viewportAvatarCssUrl);
-        messageElement.style.setProperty('--mes-avatar-original-url', originalAvatarCssUrl);
     }
 
     console.debug(`Refreshed ${refreshedImages} avatar images for ${avatarKey}`);
@@ -11881,20 +12873,40 @@ export async function unshallowCharacter(characterId) {
     await getOneCharacter(avatar);
 }
 
+// SillyBunny: callers put the earlier chat name back only after a failed open, so a load that a newer one overtook must not
+// look like one.
+/**
+ * Opens the chat that the selected character's card names.
+ * @param {object} [options]
+ * @param {boolean} [options.allowMissingPersisted=false] Opens the named chat as a new chat when its file is missing.
+ * @param {boolean} [options.switchMenu=true] Whether to switch the right menu to the character edit menu.
+ * @returns {Promise<boolean|undefined>} `true` when the chat opened; `false` when the open failed, after
+ * closeChatAfterLoadError() closed the chat; `undefined` when a newer load or selection overtook this one.
+ */
 export async function getChat({ allowMissingPersisted = false, switchMenu = true } = {}) {
+    // An open that was overtaken before its load started must not make the newer load look out of date.
+    if (selected_group || this_chid === undefined) return;
+    const isOutdated = startChatLoad();
+    const characterId = this_chid;
+    const isStale = () => isOutdated() || selected_group || this_chid !== characterId;
+    let data;
+    let resolvedChat;
+    setChatLoading(true);
     try {
         incrementChatGeneration();
-        await unshallowCharacter(this_chid);
-        const resolvedChat = await resolveCharacterChatForLoad(this_chid, { allowCreate: true, allowMissingPersisted });
+        await unshallowCharacter(characterId);
+        if (isStale()) return;
+        resolvedChat = await resolveCharacterChatForLoad(characterId, { allowCreate: true, allowMissingPersisted });
+        if (isStale()) return;
 
         const response = await fetch('/api/chats/get', {
             method: 'POST',
             headers: getRequestHeaders(),
             cache: 'no-cache',
             body: JSON.stringify({
-                ch_name: characters[this_chid].name,
+                ch_name: characters[characterId].name,
                 file_name: resolvedChat.chatName,
-                avatar_url: characters[this_chid].avatar,
+                avatar_url: characters[characterId].avatar,
                 allow_create: resolvedChat.created,
             }),
         });
@@ -11903,7 +12915,22 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
             throw new Error('Chat could not be loaded');
         }
 
-        const data = await response.json();
+        data = await response.json();
+    } catch (error) {
+        if (isStale()) {
+            console.warn('Ignored an error from a chat load that is out of date:', error);
+            return;
+        }
+        // SillyBunny: a failed open closes the chat and returns false instead of reloading the page, so the caller can reopen its list.
+        return await closeChatAfterLoadError(error);
+    }
+
+    if (isStale()) {
+        console.warn('Ignored a chat load that is out of date');
+        return;
+    }
+
+    try {
         if (Array.isArray(data) && data.length > 0) {
             /** @type {ChatHeader} */
             const chatHeader = data.shift();
@@ -11911,32 +12938,190 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
             chat.splice(0, chat.length, ...data);
             chat.forEach(ensureMessageMediaIsArray);
         } else {
-            // An empty/corrupted chat file
+            // An empty chat file
             chat.splice(0, chat.length);
             chat_metadata = {};
         }
         // SillyBunny: a chat with no integrity slug is treated as intact by the server, which mints
         // one on the first real save. Stamping one in here only dirtied legacy chats on load, and a
         // dirty chat is one that gets rewritten to disk for no reason.
+        setChatLoading(false);
         await getChatResult({ emitCreated: resolvedChat.created, switchMenu });
+        if (isStale()) return;
         eventSource.emit(event_types.CHAT_LOADED, { detail: { id: this_chid, character: characters[this_chid] } });
 
         // Focus on the textarea if not already focused on a visible text input
+        // SillyBunny: a physical key that the user presses while the timer runs unlocks the touch policy. The timer must not then take the focus from what that key opened, so the policy counts as locked when it was locked at load or is locked now.
+        const touchLockedAtLoad = typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus();
         delay(debounce_timeout.short).then(() => {
+            // SillyBunny: delayed chat autofocus must not steal shell navigation, restored list focus, or open the touch keyboard.
+            if (touchLockedAtLoad || (typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || document.documentElement.dataset.sbSettingsOpen === 'true') return;
             if ($(document.activeElement).is('input:visible, textarea:visible')) {
                 return;
             }
+            // SillyBunny: a menu keeps the focus it was opened with; moved to the message box, it would stop answering Escape and the arrow keys. The greeting picture button keeps it too: the viewer gives the focus back to it when it closes, and a load that ends later must not take it away. So does an open dialog: the textarea behind a modal cannot take the focus, and WebKit still drops the focus from the dialog to the document.
+            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt, dialog[open]')) return;
             $('#send_textarea').trigger('click').trigger('focus');
         });
         return true;
     } catch (error) {
-        // SillyBunny: a failed strict load must not be replaced with a newly saved greeting.
-        console.log(error);
-        toastr.error(t`Could not load chat data. Try reloading the page.`);
+        if (isStale()) return;
+        // SillyBunny: a failed strict load must not be replaced with a newly saved greeting, so the chat closes and stays marked as loading.
+        return await closeChatAfterLoadError(error);
+    }
+}
+
+// SillyBunny: opens a temporary chat, the way getChat() opens a saved one, without any chat file.
+/**
+ * Opens a temporary chat with the selected character: no chat file is resolved, created, read or saved, and the chat
+ * starts with the card's greeting. Announces itself in the order getChat() does.
+ * @param {object} [options] Options
+ * @param {boolean} [options.switchMenu=true] Whether to switch the right menu to the character edit menu.
+ * @returns {Promise<boolean>} Whether the temporary chat opened.
+ */
+async function getTemporaryChat({ switchMenu = true } = {}) {
+    const isOutdated = startChatLoad();
+    const characterId = this_chid;
+    try {
+        incrementChatGeneration();
+        await unshallowCharacter(characterId);
+        if (isOutdated() || selected_group || this_chid !== characterId) return false;
+        beginTemporaryChat(characters[this_chid]);
+
+        name2 = characters[this_chid].name;
+        chat.splice(0, chat.length);
+        const greeting = getFirstMessage();
+        if (greeting.mes) {
+            chat.push(greeting);
+        }
+        setChatLoading(false);
+        await printMessages();
+        // SillyBunny: the end of the load keeps a field that the user focused during it.
+        select_selected_character(this_chid, { switchMenu, endOfLoad: true });
+        await eventSource.emit(event_types.CHAT_CHANGED, (getCurrentChatId()));
+
+        if (chat.length === 1) {
+            await eventSource.emit(event_types.MESSAGE_RECEIVED, 0, 'first_message');
+            await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, 0, 'first_message');
+        }
+        eventSource.emit(event_types.CHAT_LOADED, { detail: { id: this_chid, character: characters[this_chid] } });
+
+        // SillyBunny: a lock at load holds for the timer, as in getChat().
+        const touchLockedAtLoad = typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus();
+        delay(debounce_timeout.short).then(() => {
+            // SillyBunny: delayed temporary-chat autofocus must not steal shell navigation or open the touch keyboard.
+            if (touchLockedAtLoad || (typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || !isTemporaryChat() || document.documentElement.dataset.sbSettingsOpen === 'true') return;
+            if ($(document.activeElement).is('input:visible, textarea:visible')) {
+                return;
+            }
+            // SillyBunny: a menu keeps the focus it was opened with (see getChat()).
+            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt, dialog[open]')) return;
+            $('#send_textarea').trigger('click').trigger('focus');
+        });
+        return true;
+    } catch (error) {
+        console.error('Error while opening the temporary chat.', error);
+        endTemporaryChat();
+        showTemporaryChatError();
         return false;
     }
 }
 
+/**
+ * Starts a character or group chat load.
+ * @returns {() => boolean} Tells whether another chat load has started, or the chat has been cleared, since.
+ */
+export function startChatLoad() {
+    chatLoadCount++;
+    return watchChatLoads();
+}
+
+/**
+ * @returns {() => boolean} Tells whether a character or group chat load has started, or the chat has been cleared, since.
+ */
+export function watchChatLoads() {
+    const loadNumber = chatLoadCount;
+    return () => loadNumber !== chatLoadCount;
+}
+
+/**
+ * Starts opening a chat. Code that opens a chat calls this first, and after each wait it stops if another chat has been opened since.
+ * @returns {() => boolean} Tells whether another chat has been opened since.
+ */
+export function startChatOpen() {
+    const openNumber = ++chatOpenCount;
+    return () => openNumber !== chatOpenCount;
+}
+
+/**
+ * Pauses or resumes chat saves while another character is selected for a moment. See {@link areChatSavesPaused}.
+ * @param {boolean} value
+ */
+export function setChatSavesPaused(value) {
+    areChatSavesPaused = value;
+}
+
+/**
+ * Sets whether a chat load is in progress. See {@link isChatLoading}.
+ * @param {boolean} value
+ */
+export function setChatLoading(value) {
+    isChatLoading = value;
+}
+
+/**
+ * Tells the user that a chat could not be loaded, then reloads the page.
+ * Showing a fresh chat instead would save it over the real chat file.
+ * @param {Error} error The load error
+ * @returns {Promise<never>} Never settles, so that the caller doesn't go on with the chat that was not loaded.
+ */
+export async function reloadAfterChatLoadError(error) {
+    console.error('Chat could not be loaded:', error);
+    // The popup for an earlier load error is already open.
+    if (chatLoadFailed) {
+        return new Promise(() => { });
+    }
+    chatLoadFailed = true;
+    try {
+        await Popup.show.text(t`ERROR: Chat could not be loaded.`, t`<p>After you click OK, the page will be reloaded to prevent data corruption.</p>`);
+        // Block input until the reload. Don't auto-load the same chat after it, or a chat that can't be read would show this on every page load.
+        document.body.inert = true;
+        setActiveCharacter(null);
+        setActiveGroup(null);
+        await Promise.race([saveSettings(), delay(debounce_timeout.relaxed)]);
+    } catch (reloadError) {
+        console.error('Error before reloading the page:', reloadError);
+    }
+    window.location.reload();
+    return new Promise(() => { });
+}
+
+// SillyBunny: a failed chat open closes the chat in place of reloadAfterChatLoadError(), whose promise never settles, so the code that opened it can reopen its list.
+/**
+ * Tells the user that a chat could not be loaded, and closes the chat. No character stays selected, and the visible
+ * panel and the focus do not move. The chat stays marked as loading until the next load succeeds, so that no save
+ * can replace the chat file with the empty chat. A group caller deselects the group first.
+ * @param {unknown} error The load error
+ * @returns {Promise<false>}
+ */
+export async function closeChatAfterLoadError(error) {
+    console.error('Chat could not be loaded:', error);
+    toastr.error(t`Could not load chat data. Try reloading the page.`);
+    // clearChat() saves the itemized prompts under the current chat ID. With the failed chat still selected, it would write an empty list over the stored prompts of that chat.
+    setCharacterId(undefined);
+    setCharacterName('');
+    setActiveCharacter(null);
+    setActiveGroup(null);
+    this_edit_mes_id = undefined;
+    await clearChat({ clearData: true });
+    chat_metadata = {};
+    $('#rm_button_selected_ch').children('h2').text('');
+    await eventSource.emit(event_types.CHAT_CHANGED, getCurrentChatId());
+    return false;
+}
+
+// SillyBunny: emitCreated says that this load created the chat file, so only then may a message-less chat be saved and
+// CHAT_CREATED be emitted. switchMenu passes the caller's menu choice on to select_selected_character().
 async function getChatResult({ emitCreated = false, switchMenu = true } = {}) {
     name2 = characters[this_chid].name;
     let freshChat = false;
@@ -11949,12 +13134,13 @@ async function getChatResult({ emitCreated = false, switchMenu = true } = {}) {
         // Make sure the chat appears on the server
         // SillyBunny: never persist a message-less chat over a file this load did not create.
         if (emitCreated || freshChat) {
-            await saveChatConditional();
+            await saveChatConditional({ newChat: true });
         }
     }
     await loadItemizedPrompts(getCurrentChatId());
     await printMessages();
-    select_selected_character(this_chid, { switchMenu });
+    // SillyBunny: the end of the load keeps a field that the user focused during it.
+    select_selected_character(this_chid, { switchMenu, endOfLoad: true });
 
     await eventSource.emit(event_types.CHAT_CHANGED, (getCurrentChatId()));
     if (freshChat && emitCreated) await eventSource.emit(event_types.CHAT_CREATED);
@@ -12000,33 +13186,71 @@ function getFirstMessage() {
     return message;
 }
 
+// SillyBunny: the chat name that an open in progress has put on a card, and the name before it. A second open of the same chat, as in
+// a double click, finds the new name on the card already, so without this it would take that name as opened and recorded.
+/** @type {{ avatar: string, name: string, previousName: string } | null} */
+let pendingChatName = null;
+
+function beginChatName(characterId, chatName) {
+    const character = characters[characterId];
+    const isPending = pendingChatName?.avatar === character.avatar && pendingChatName.name === character.chat;
+    pendingChatName = { avatar: character.avatar, name: chatName, previousName: isPending ? pendingChatName.previousName : character.chat };
+    character.chat = chatName;
+    return pendingChatName;
+}
+
+function endChatName(pending) {
+    if (pendingChatName === pending) pendingChatName = null;
+}
+
+// SillyBunny: callers run this only when getChat() is false, which means a failed open. As a second guard, the earlier name comes
+// back only while the card still names the chat that did not open, and the chat field changes only while no other character is
+// selected.
+function restoreChatNameAfterFailedOpen(characterId, openedChatName, previousChatName) {
+    if (characters[characterId]?.chat !== openedChatName) return;
+    characters[characterId].chat = previousChatName;
+    if (this_chid === undefined || this_chid === characterId) {
+        $('#selected_chat_pole').val(previousChatName);
+    }
+}
+
 export async function openCharacterChat(file_name) {
+    if (selected_group || this_chid === undefined) return;
+    const isOpenOutdated = startChatOpen();
+    const characterId = this_chid;
+    const isOutdated = () => isOpenOutdated() || selected_group || this_chid !== characterId;
     if (!await flushPendingChatSavesForNavigation()) {
         return;
     }
+    if (isOutdated()) return;
 
     await clearChat({ clearData: true });
-    const previousChatName = characters[this_chid].chat;
-    characters[this_chid].chat = file_name;
+    if (isOutdated()) return;
+    const pending = beginChatName(characterId, file_name);
     chat_metadata = {};
     $('#selected_chat_pole').val(file_name);
-    if (!await getChat()) {
-        characters[this_chid].chat = previousChatName;
-        $('#selected_chat_pole').val(previousChatName);
+    const opened = await getChat();
+    if (opened === false) {
+        endChatName(pending);
+        restoreChatNameAfterFailedOpen(characterId, file_name, pending.previousName);
         return;
     }
+    if (!opened || isOutdated()) return;
+    endChatName(pending);
     // SillyBunny: reopening the chat that is already recorded has nothing to persist.
-    if (file_name !== previousChatName) {
-        await updateRemoteChatName(this_chid, file_name);
+    if (file_name !== pending.previousName) {
+        await updateRemoteChatName(characterId, file_name);
     }
 }
 
 ////////// OPTIMZED MAIN API CHANGE FUNCTION ////////////
 
-export function changeMainAPI(api = null) {
-    const selectedVal = api ?? $('#main_api').val();
-    //console.log(selectedVal);
-    const apiElements = {
+// SillyBunny: the element map below is shared by the two halves of the
+// main-API change. It is built once per call rather than hoisted, because several of the ids are
+// authored by extensions after this module is evaluated and a hoisted map would capture nulls. The
+// element set is deliberately unchanged from upstream.
+function collectMainApiElements() {
+    return {
         'koboldhorde': {
             apiStreaming: $('#NULL_SELECTOR'),
             apiSettings: $('#kobold_api-settings'),
@@ -12073,8 +13297,25 @@ export function changeMainAPI(api = null) {
             amountGenElem: $('#amount_gen_block'),
         },
     };
-    //console.log('--- apiElements--- ');
-    //console.log(apiElements);
+}
+
+/**
+ * Reshows the settings groups and backend block the chosen API owns, and hides the rest.
+ *
+ * This is the visibility half of the main-API change, split out so a control that only needs the
+ * right groups on screen can run it without the side effects of the rest of the change. It is pure presentation: the
+ * only writes are `display` on the connector, settings, range, preset, and streaming groups.
+ *
+ * The `apiConnector` ids are the five provider blocks in `#rm_api_block`, which the Connections
+ * panel moves into slots of its own. Those are skipped: the panel hides them with the `hidden`
+ * attribute, and a `display` written here would fight it. Every other group (settings, range,
+ * preset, and streaming; the panel owns none of them) is switched here.
+ *
+ * @param {string} selectedVal the `#main_api` value to show
+ */
+// SillyBunny: split out of changeMainAPI so the Connections panel can show the right groups for a provider without the status check and the other side effects of the rest of the API change.
+export function changePanelApiVisibility(selectedVal) {
+    const apiElements = collectMainApiElements();
 
     //first, disable everything so the old elements stop showing
     for (const apiName in apiElements) {
@@ -12084,7 +13325,9 @@ export function changeMainAPI(api = null) {
             continue;
         }
         apiObj.apiSettings.css('display', 'none');
-        apiObj.apiConnector.css('display', 'none');
+        if (!apiObj.apiConnector.closest('.sb-connections-provider').length) {
+            apiObj.apiConnector.css('display', 'none');
+        }
         apiObj.apiRanges.css('display', 'none');
         apiObj.apiPresets.css('display', 'none');
         apiObj.apiStreaming.css('display', 'none');
@@ -12092,11 +13335,16 @@ export function changeMainAPI(api = null) {
 
     //then, find and enable the active item.
     //This is split out of the loop so that different apis can share settings divs
-    let activeItem = apiElements[selectedVal];
+    const activeItem = apiElements[selectedVal];
+    if (!activeItem) {
+        return;
+    }
 
     activeItem.apiStreaming.css('display', 'block');
     activeItem.apiSettings.css('display', 'block');
-    activeItem.apiConnector.css('display', 'block');
+    if (!activeItem.apiConnector.closest('.sb-connections-provider').length) {
+        activeItem.apiConnector.css('display', 'block');
+    }
     activeItem.apiRanges.css('display', 'block');
     activeItem.apiPresets.css('display', 'block');
 
@@ -12127,11 +13375,19 @@ export function changeMainAPI(api = null) {
     } else {
         $('#common-gen-settings-block').css('display', 'block');
     }
+}
+
+export function changeMainAPI(api = null) {
+    const selectedVal = api ?? $('#main_api').val();
+
+    changePanelApiVisibility(selectedVal);
 
     main_api = selectedVal;
     setOnlineStatus('no_connection');
+    stopStatusLoading(); // SillyBunny: the change handler has cancelled any check in flight, and a Chat Completion check that was superseded returns without ending its loading state. The new API starts its own check.
 
     if (main_api == 'koboldhorde') {
+        setStatusCheckPending(true); // SillyBunny: the Horde check never calls `startStatusLoading`, but it ends in `resultCheckStatus`.
         getStatusHorde();
         getHordeModels(true);
     }
@@ -12157,11 +13413,13 @@ export function setUserName(value, { toastPersonaNameChange = true } = {}) {
 }
 
 async function doOnboarding(avatarId) {
+    if (await showFirstRunWelcome(avatarId)) return; // SillyBunny: the Welcome dialog replaces the onboarding popup that follows, which stays as the fallback.
     const template = $('#onboarding_template .onboarding');
     let userName = await callGenericPopup(template, POPUP_TYPE.INPUT, currentUser?.name || name1, { wider: true, cancelButton: false });
 
     if (userName) {
-        userName = String(userName).replace('\n', ' ');
+        // SillyBunny: replace every newline so multi-line onboarding names become a single line.
+        userName = String(userName).replace(/\r?\n/g, ' ');
         setUserName(userName);
         console.log(`Binding persona ${avatarId} to name ${userName}`);
         power_user.personas[avatarId] = userName;
@@ -12193,7 +13451,7 @@ async function promptSettingsConflictReload() {
     }
 
     if (settingsConflictPromptDismissed) {
-        toastr.warning(t`Settings saves are blocked until you reload SillyBunny.`, t`Settings save blocked`, { preventDuplicates: true });
+        toastr.warning(t`Settings saves are blocked until you reload SillyBunny`, t`Settings save blocked`, { preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return;
     }
 
@@ -12204,8 +13462,8 @@ async function promptSettingsConflictReload() {
             t`Settings changed on another device`,
             t`Another device or browser tab saved newer settings. Reload SillyBunny before saving again to prevent overwriting those changes.`,
             {
-                okButton: t`Reload now`,
-                cancelButton: t`Keep editing`,
+                okButton: t`Reload Now`,
+                cancelButton: t`Keep Editing`,
             },
         );
 
@@ -12215,7 +13473,7 @@ async function promptSettingsConflictReload() {
         }
 
         settingsConflictPromptDismissed = true;
-        toastr.warning(t`Settings saves are blocked until you reload SillyBunny.`, t`Settings save blocked`, { preventDuplicates: true });
+        toastr.warning(t`Settings saves are blocked until you reload SillyBunny`, t`Settings save blocked`, { preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
     } finally {
         settingsConflictPromptOpen = false;
     }
@@ -12223,7 +13481,7 @@ async function promptSettingsConflictReload() {
 
 //MARK: getSettings()
 ///////////////////////////////////////////
-export async function getSettings(initLoaderHandle = null) {
+export async function getSettings() {
     const response = await fetch('/api/settings/get', {
         method: 'POST',
         headers: getRequestHeaders(),
@@ -12240,6 +13498,8 @@ export async function getSettings(initLoaderHandle = null) {
     const data = await response.json();
     if (data.result != 'file not find' && data.settings) {
         settings = JSON.parse(data.settings);
+        // SillyBunny: the loaded text, before the page changes the objects that it parses into.
+        settingsSync.remember(await settingsSync.getFingerprint(data.settings));
         lastServerSettingsVersion = normalizeSettingsVersion(settings._version);
         settingsConflictReloadRequired = false;
         settingsConflictPromptDismissed = false;
@@ -12347,7 +13607,8 @@ export async function getSettings(initLoaderHandle = null) {
             if (await maybeAutoClearCacheOnVersionChange(isVersionChanged)) {
                 return;
             }
-            await loadExtensionSettings(settings, isVersionChanged, enableAutoUpdate);
+            settings.extension_settings = seedQuickImageGenFirstRun(settings.extension_settings); // SillyBunny: keep the Quick Image Gen setup wizard from stacking under the first-run dialog.
+            await loadExtensionSettings(settings, isVersionChanged, enableAutoUpdate, data);
             await eventSource.emit(event_types.EXTENSION_SETTINGS_LOADED);
             applyPowerUserSettings();
         } else {
@@ -12364,7 +13625,8 @@ export async function getSettings(initLoaderHandle = null) {
         firstRun = !!settings.firstRun;
 
         if (firstRun) {
-            await initLoaderHandle?.hide();
+            clearActiveBootApiPrefetch?.();
+            await dismissPreloader();
             await doOnboarding(user_avatar);
             firstRun = false;
         }
@@ -12384,8 +13646,9 @@ export async function saveSettings(loopCounter = 0, { returnResult = false } = {
 }
 
 async function saveSettingsInner(loopCounter = 0) {
+    if (deferSettingsSaveForCustomConnection()) return false;
     if (!settingsReady) {
-        console.warn('Settings not ready, scheduling another save');
+        console.debug('Settings not ready, scheduling another save');
         saveSettingsDebounced();
         return false;
     }
@@ -12412,7 +13675,8 @@ async function saveSettingsInner(loopCounter = 0) {
         accountStorage: accountStorage.getState(),
         currentVersion: currentVersion,
         username: name1,
-        active_character: active_character,
+        // SillyBunny: a reload must not open the character a temporary chat is with, which would create its real chat.
+        active_character: isTemporaryChat() ? null : active_character,
         active_group: active_group,
         user_avatar: user_avatar,
         amount_gen: amount_gen,
@@ -12444,10 +13708,21 @@ async function saveSettingsInner(loopCounter = 0) {
     };
 
     try {
+        const body = JSON.stringify(payload);
+        // SillyBunny: a page that changed nothing sends no request. Every boot saves, and the server refuses that save
+        // from a page whose settings another tab or device changed since this page loaded them.
+        // The digest is of `body`, not of the live objects, so that it matches what the server receives even when the digest is awaited.
+        const fingerprint = await settingsSync.getFingerprint(body);
+        if (settingsSync.isSynced(fingerprint)) {
+            settings = payload;
+            await eventSource.emit(event_types.SETTINGS_UPDATED);
+            return true;
+        }
+
         const saveSettingsRequest = await compressRequest({
             method: 'POST',
             headers: getRequestHeaders(),
-            body: JSON.stringify(payload),
+            body,
             cache: 'no-cache',
         });
         const result = await fetch('/api/settings/save', saveSettingsRequest);
@@ -12464,12 +13739,20 @@ async function saveSettingsInner(loopCounter = 0) {
         if (!result.ok) {
             throw new Error(`Failed to save settings: ${result.statusText}`);
         }
+        // SillyBunny: record recent server contact after a successful settings save.
+        recordSuccessfulServerContact();
 
         const saveResult = await result.json().catch(() => ({}));
         const savedSettingsVersion = normalizeSettingsVersion(saveResult?.version);
-        if (savedSettingsVersion <= payload._version) {
+        // SillyBunny: a save without a change keeps the stored version, which can equal the one this page sent.
+        const isValidVersion = saveResult?.unchanged === true
+            ? savedSettingsVersion >= payload._version
+            : savedSettingsVersion > payload._version;
+        if (!isValidVersion) {
             throw new Error('Settings save returned an invalid version token');
         }
+        // SillyBunny: the server holds the sent settings now.
+        settingsSync.remember(fingerprint);
 
         lastServerSettingsVersion = savedSettingsVersion;
         payload._version = lastServerSettingsVersion;
@@ -12503,7 +13786,7 @@ export async function clearFrontendCache({ skipConfirmation = false, saveBeforeC
             t`Clear all cache?`,
             t`This removes browser cache, service worker data, temporary session data, and IndexedDB cache stores for SillyBunny, then reloads the page. Saved settings and account data stay intact.`,
             {
-                okButton: t`Clear cache`,
+                okButton: t`Clear Cache`,
                 cancelButton: t`Cancel`,
             },
         );
@@ -12602,7 +13885,7 @@ export async function clearFrontendCache({ skipConfirmation = false, saveBeforeC
     }
 
     if (cacheErrors.length > 0) {
-        toastr.error(t`Some cache data could not be cleared. Check the browser console for details.`, t`Cache clear incomplete`);
+        toastr.error(t`Some cache data could not be cleared. Check the browser console for details.`, t`Cache clear incomplete`); // SillyBunny: capitalisation by DESIGN.md
         return false;
     }
 
@@ -12621,7 +13904,7 @@ async function clearAllCacheAndReload() {
         return false;
     }
 
-    toastr.success(t`Cache cleared. Reloading SillyBunny...`, t`Cache cleared`);
+    toastr.success(t`Cache cleared. Reloading SillyBunny…`, t`Cache cleared`); // SillyBunny: capitalisation by DESIGN.md
     window.setTimeout(() => window.location.reload(), 1000);
     return true;
 }
@@ -12647,7 +13930,7 @@ async function maybeAutoClearCacheOnVersionChange(isVersionChanged) {
         return false;
     }
 
-    toastr.info(t`SillyBunny updated. Clearing cached UI data and reloading...`, t`Update detected`);
+    toastr.info(t`SillyBunny updated. Clearing cached UI data and reloading…`, t`Update detected`); // SillyBunny: capitalisation by DESIGN.md
     window.setTimeout(() => window.location.reload(true), 1000);
     return true;
 }
@@ -12671,6 +13954,7 @@ async function handleClearAllCacheButtonClick(event) {
         }
     } catch (error) {
         console.error('Failed to clear cache', error);
+        // SillyBunny: capitalisation by DESIGN.md
         toastr.error(t`Cache could not be cleared. Check the browser console for details.`, t`Cache clear failed`);
         button.disabled = false;
         button.classList.remove('disabled');
@@ -13205,14 +14489,33 @@ async function downloadMessageScreenshot(startId, endId) {
         const successText = startId === endId
             ? t`Message screenshot downloaded.`
             : t`Message range screenshot downloaded.`;
+        // SillyBunny: capitalisation by DESIGN.md
         toastr.success(copied ? `${successText} ${t`Copied!`}` : successText, t`Screenshot ready`);
     } catch (error) {
         console.error('Failed to create message screenshot', error);
-        toastr.error(t`Couldn't create the screenshot. Check the browser console for details.`, t`Screenshot failed`);
+        toastr.error(t`Couldn't create the screenshot. Check the browser console for details.`, t`Screenshot failed`); // SillyBunny: capitalisation by DESIGN.md
     }
 }
 
+// SillyBunny: a closing popup stays in the document until its exit animation ends, and the form's fixed IDs would then exist twice.
+let messageScreenshotDialogSettled = Promise.resolve();
+
 async function promptForMessageScreenshotRange(messageId) {
+    const previousDialogSettled = messageScreenshotDialogSettled;
+    let settleDialog = () => {};
+    messageScreenshotDialogSettled = new Promise(resolve => {
+        settleDialog = resolve;
+    });
+    await previousDialogSettled;
+
+    try {
+        await showMessageScreenshotRangePopup(messageId);
+    } finally {
+        settleDialog();
+    }
+}
+
+async function showMessageScreenshotRangePopup(messageId) {
     const maximumMessageId = Math.max(chat.length - 1, 0);
     let captureStarted = false;
 
@@ -13223,7 +14526,15 @@ async function promptForMessageScreenshotRange(messageId) {
         <small>${t`Single message: use the same message ID for both fields.`}</small>
     `;
 
+    // SillyBunny: load the screenshot dialog adapter on demand so startup skips dialog-only code.
+    const adapter = await importOrReport(import('./scripts/sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { messageScreenshotOptions } = adapter;
+    // SillyBunny: retain one adapter lifecycle for the Popup-owned screenshot fields.
+    const dialogOptions = messageScreenshotOptions({ startId: MESSAGE_SCREENSHOT_INPUT_IDS.start, endId: MESSAGE_SCREENSHOT_INPUT_IDS.end });
     const popup = new Popup(content, POPUP_TYPE.CONFIRM, '', {
+        // SillyBunny: adopt custom inputs into unnormalized spin rows inside the scrolling body.
+        ...dialogOptions,
         okButton: t`Download PNG`,
         cancelButton: t`Cancel`,
         customInputs: [
@@ -13243,7 +14554,9 @@ async function promptForMessageScreenshotRange(messageId) {
             },
         ],
         wider: true,
-        onOpen: function () {
+        onOpening: function (activePopup) {
+            // SillyBunny: compose the adapter's rows with the initial selection, so the field is selected in the first frame.
+            dialogOptions.onOpening(activePopup);
             const startInput = popup.dlg.querySelector(`#${MESSAGE_SCREENSHOT_INPUT_IDS.start}`);
             if (startInput instanceof HTMLInputElement) {
                 startInput.focus({ preventScroll: true });
@@ -13262,7 +14575,8 @@ async function promptForMessageScreenshotRange(messageId) {
             const range = normalizeMessageScreenshotRange(startId, endId);
 
             if (!range) {
-                toastr.warning(t`Enter message IDs between 0 and ${maximumMessageId}.`, t`Screenshot messages`);
+                // SillyBunny: capitalisation by DESIGN.md
+                toastr.warning(t`Enter message IDs between 0 and ${maximumMessageId}`, t`Screenshot messages`);
                 if (startInput instanceof HTMLInputElement) {
                     startInput.focus({ preventScroll: true });
                     startInput.select();
@@ -13283,7 +14597,8 @@ async function promptForMessageScreenshotRange(messageId) {
 
 async function openMessageScreenshotDialog(messageId) {
     if (!Number.isInteger(messageId) || chat.length === 0) {
-        toastr.warning(t`No messages are available to capture yet.`, t`Screenshot messages`);
+        // SillyBunny: capitalisation by DESIGN.md
+        toastr.warning(t`No messages are available to capture yet`, t`Screenshot messages`);
         return;
     }
 
@@ -13316,8 +14631,10 @@ export function setGenerationParamsFromPreset(preset) {
 // Common code for message editor done and auto-save
 function updateMessage(div) {
     const mesBlock = div.closest('.mes_block');
-    let text = mesBlock.find('.edit_textarea').val()
-        ?? mesBlock.find('.mes_text').text();
+    let text = mesBlock.find('.edit_textarea').val();
+    if (typeof text !== 'string') {
+        return;
+    }
     const mesElement = div.closest('.mes');
     const mes = chat[mesElement.attr('mesid')];
 
@@ -13374,16 +14691,47 @@ function updateMessage(div) {
     return { mesBlock, text, mes, bias };
 }
 
+// SillyBunny: invalidates in-flight openMessageDelete loads across clearChat() or a newer request.
+let messageDeleteRequestId = 0;
+
 function openMessageDelete(fromSlashCommand, deleteToolCalls = true) {
-    closeMessageEditor();
-    hideSwipeButtons();
     if (fromSlashCommand || (!is_send_press) || (selected_group && !is_group_generating)) {
-        $('#dialogue_del_mes').css('display', 'block');
-        $('#send_form').css('display', 'none');
-        $('.del_checkbox').each(function () {
-            $(this).css('display', 'grid');
-            $(this).parent().children('.for_checkbox').css('display', 'none');
-        });
+        closeMessageEditor();
+        hideSwipeButtons();
+        // SillyBunny: the selection mode of sillybunny-message-selection.js (any messages, Shift ranges, Select All) replaces the
+        // "this message and everything after it" bar. A refusal below changes nothing, where upstream still set the delete-mode flag.
+        const requestId = ++messageDeleteRequestId;
+        const renderVersion = chatRenderVersion;
+        const isStillWanted = () => is_delete_mode && requestId === messageDeleteRequestId && renderVersion === chatRenderVersion;
+        is_delete_mode = true;
+        import('./scripts/sillybunny-message-selection.js')
+            .then(({ openMessageSelection }) => {
+                if (!isStillWanted()) {
+                    return;
+                }
+                return openMessageSelection({
+                    deleteToolCalls,
+                    isStillWanted,
+                    syncWindowControls: () => {
+                        if (chat.length > 0 && getRenderedChatMessageWindow().renderedMessageCount === 0) {
+                            return printMessages();
+                        }
+                        syncChatHistoryWindowControls();
+                    },
+                    onExit: () => {
+                        if (requestId === messageDeleteRequestId) {
+                            is_delete_mode = false;
+                        }
+                    },
+                });
+            })
+            .catch((error) => {
+                console.error('Could not enter message selection', error);
+                if (requestId === messageDeleteRequestId) {
+                    is_delete_mode = false;
+                    showSwipeButtons();
+                }
+            });
     } else {
         console.debug(`
             ERR -- could not enter del mode
@@ -13392,13 +14740,14 @@ function openMessageDelete(fromSlashCommand, deleteToolCalls = true) {
             selected_group: ${selected_group}
             is_group_generating: ${is_group_generating}`);
     }
-    this_del_mes = -1;
-    deleteToolCallsInDeleteMode = deleteToolCalls;
-    is_delete_mode = true;
 }
 
 function messageEditAuto(div) {
-    const { mesBlock, text, mes, bias } = updateMessage(div);
+    const updatedMessage = updateMessage(div);
+    if (!updatedMessage) {
+        return;
+    }
+    const { mesBlock, text, mes, bias } = updatedMessage;
 
     mesBlock.find('.mes_text').val('');
     mesBlock.find('.mes_text').val(messageFormatting(
@@ -13418,9 +14767,12 @@ function messageEditAuto(div) {
 
 /**
  * Create the message edit UI.
+ * SillyBunny: with `draftText`, the editor opens on unsaved text and takes no focus.
  * @param {number} editMessageId The ID of the message to edit
+ * @param {object} [options] Options
+ * @param {string|null} [options.draftText] Unsaved text to put in the editor, in place of the message text.
  */
-export async function messageEdit(editMessageId) {
+export async function messageEdit(editMessageId, { draftText = null } = {}) {
     const editMessage = chat[editMessageId];
     if (!editMessage) {
         console.warn(`Message with id ${editMessageId} not found in chat array.`);
@@ -13442,6 +14794,7 @@ export async function messageEdit(editMessageId) {
     const messageBlock = messageElement.find('.mes_block');
     const messageText = messageBlock.find('.mes_text');
 
+    messageElement.addClass('sb-message-editing');
     messageText.empty();
     messageBlock.find('.mes_buttons').css('display', 'none');
     messageBlock.find('.mes_edit_buttons').css('display', 'inline-flex');
@@ -13460,7 +14813,8 @@ export async function messageEdit(editMessageId) {
 
     const text = trimSpaces(editMessage.mes || '');
     const $editTextArea = $(editTextArea);
-    $editTextArea.val(text);
+    // SillyBunny: a restored unsaved edit shows its own text; the dismiss check below still compares with the message text.
+    $editTextArea.val(draftText ?? text);
 
     const cssAutofit = CSS.supports('field-sizing', 'content');
     if (!cssAutofit) {
@@ -13468,28 +14822,68 @@ export async function messageEdit(editMessageId) {
         $editTextArea.height(editTextArea.scrollHeight);
     }
 
-    if (shouldGuardMobileChatScroll()) {
-        markMobileChatManualScroll();
+    // SillyBunny: on a mobile layout, opening the editor counts as the reader taking over the scroll.
+    chatScroll.inlineEditOpened();
+
+    // SillyBunny: empty() briefly collapses the message, and near the chat bottom the browser clamps
+    // scrollTop to the shorter scrollHeight; the refilled editor never scrolls back. Undo only that clamp.
+    const chatScrollElement = chatElement[0];
+    if (!chatScroll.isMobileLayout() && chatScrollElement && chatScrollElement.scrollTop < chatScrollPosition) {
+        chatScrollElement.scrollTop = chatScrollPosition;
     }
 
-    // SillyBunny: on desktop the message resize observer owns the edit-open layout change and focus already has preventScroll; restoring here reverts it.
-    const shouldRestoreChatScroll = shouldGuardMobileChatScroll();
-    const restoreChatScroll = () => {
-        if (shouldRestoreChatScroll) {
-            chatElement.scrollTop(chatScrollPosition);
-        }
-    };
+    // SillyBunny: a restored unsaved edit opens without the focus, so the on-screen keyboard of a phone stays closed.
+    if (draftText === null) {
+        editTextArea.focus({ preventScroll: true });
 
-    editTextArea.focus({ preventScroll: true });
-
-    // Sets the cursor at the end of the text
-    editTextArea.setSelectionRange(text.length, text.length);
-    restoreChatScroll();
-
-    if (shouldRestoreChatScroll) {
-        requestAnimationFrame(restoreChatScroll);
-        setTimeout(restoreChatScroll, MOBILE_SEND_SCROLL_SETTLE_MS);
+        // Sets the cursor at the end of the text
+        editTextArea.setSelectionRange(text.length, text.length);
     }
+
+    // SillyBunny: frame inline message edits above mobile keyboards instead of pinning pre-keyboard scrollTop, and wire Android Back dismissal.
+    beginInlineMessageEdit({
+        mode: 'roleplay',
+        scroller: chatScrollElement,
+        messageElement: messageElement[0] ?? null,
+        headerElement: messageBlock[0]?.querySelector('.ch_name') ?? null,
+        textarea: editTextArea,
+        controlsPosition: 'above',
+        onDismiss: async () => {
+            if (!editTextArea.isConnected) {
+                return;
+            }
+            const currentMesId = Number(messageElement.attr('mesid'));
+            if (power_user.auto_save_msg_edits === true) {
+                const doneButton = messageBlock.find('.mes_edit_done');
+                if (doneButton.length > 0) {
+                    await messageEditDone(doneButton);
+                }
+                return;
+            }
+            const reasoningTextarea = messageElement[0]?.querySelector('.reasoning_edit_textarea');
+            const originalReasoning = String(chat[currentMesId]?.extra?.reasoning ?? '');
+            const isDirty = editTextArea.value !== text
+                || (reasoningTextarea instanceof HTMLTextAreaElement && reasoningTextarea.value !== originalReasoning);
+            if (isDirty) {
+                const confirmed = await Popup.show.confirm(
+                    t`Discard Unsaved Changes?`,
+                    t`The message being edited has changes that have not been saved`,
+                    {
+                        okButton: t`Discard`,
+                        cancelButton: t`Cancel`,
+                        defaultResult: POPUP_RESULT.NEGATIVE,
+                        onOpening: popup => popup.okButton.classList.add('is-destructive'),
+                    },
+                );
+                if (!confirmed) {
+                    return;
+                }
+            }
+            if (editTextArea.isConnected) {
+                await messageEditCancel(Number.isFinite(currentMesId) ? currentMesId : this_edit_mes_id);
+            }
+        },
+    });
 
     updateEditArrowClasses();
 }
@@ -13510,6 +14904,7 @@ async function messageEditCancel(messageId = this_edit_mes_id) {
     }
 
     const thisMesBlock = thisMesDiv.find('.mes_block');
+    thisMesDiv.addClass('sb-message-edit-restored');
     thisMesBlock.find('.mes_text').empty();
     thisMesDiv.find('.mes_edit_buttons').css('display', 'none');
     thisMesBlock.find('.mes_buttons').css('display', '');
@@ -13531,6 +14926,9 @@ async function messageEditCancel(messageId = this_edit_mes_id) {
     if (reasoningEditDone.length > 0) {
         reasoningEditDone.trigger('click');
     }
+
+    // SillyBunny: restore mobile composer and Android Back state once the inline editor closes.
+    endInlineMessageEdit('roleplay');
 
     await eventSource.emit(event_types.MESSAGE_UPDATED, messageId);
     if (messageId == this_edit_mes_id) {
@@ -13598,14 +14996,22 @@ async function messageEditDone(div) {
         return;
     }
 
-    let { mesBlock, text, mes, bias } = updateMessage(div);
+    const updatedMessage = updateMessage(div);
+    if (!updatedMessage) {
+        // The editor textarea is gone, so there is nothing to save. Close the editor instead of leaving it half open.
+        await messageEditCancel(this_edit_mes_id);
+        return;
+    }
+    let { mesBlock, text, mes, bias } = updatedMessage;
+    const editedMessage = div.closest('.mes');
 
     await eventSource.emit(event_types.MESSAGE_EDITED, this_edit_mes_id);
     text = chat[this_edit_mes_id]?.mes ?? text;
     if (chat[this_edit_mes_id] && !chat[this_edit_mes_id].is_system) {
         await updateMessageTokenAccounting(chat[this_edit_mes_id]);
     }
-    updateMessageMetaBadges(div.closest('.mes'), chat[this_edit_mes_id]);
+    updateMessageMetaBadges(editedMessage, chat[this_edit_mes_id]);
+    editedMessage.addClass('sb-message-edit-restored');
     mesBlock.find('.mes_text').empty();
     mesBlock.find('.mes_edit_buttons').css('display', 'none');
     mesBlock.find('.mes_buttons').css('display', '');
@@ -13620,16 +15026,19 @@ async function messageEditDone(div) {
             false,
         ),
     );
-    notifyCardScriptStripped(div.closest('.mes'), this_edit_mes_id);
+    notifyCardScriptStripped(editedMessage, this_edit_mes_id);
     mesBlock.find('.mes_bias').empty();
     mesBlock.find('.mes_bias').append(messageFormatting(bias, '', false, false, -1, {}, false));
-    appendMediaToMessage(mes, div.closest('.mes'));
-    addCopyToCodeBlocks(div.closest('.mes'));
+    appendMediaToMessage(mes, editedMessage);
+    addCopyToCodeBlocks(editedMessage);
 
     const reasoningEditDone = mesBlock.find('.mes_reasoning_edit_done:visible');
     if (reasoningEditDone.length > 0) {
         reasoningEditDone.trigger('click');
     }
+
+    // SillyBunny: restore mobile composer and Android Back state once the inline editor closes.
+    endInlineMessageEdit('roleplay');
 
     await eventSource.emit(event_types.MESSAGE_UPDATED, this_edit_mes_id);
     this_edit_mes_id = undefined;
@@ -14110,7 +15519,7 @@ export async function autoLabelCurrentChat() {
     const currentChat = getChatBaseName(chatDetails.sessionName);
 
     if (!currentChat) {
-        toastr.warning(t`No current chat is open.`);
+        toastr.warning(t`No current chat is open`); // SillyBunny: no trailing period, by DESIGN.md
         return;
     }
 
@@ -14129,7 +15538,8 @@ export async function autoLabelCurrentChat() {
         });
 
         if (result.status === 'renamed') {
-            toastr.success(t`Chat renamed to ${result.newFileName}.`, t`Auto-label Chat`);
+            // SillyBunny: capitalisation by DESIGN.md
+            toastr.success(t`Chat renamed to ${result.newFileName}`, t`Auto-label chat`);
             await displayPastChats([result.newFileName]);
             endChatHistoryTool(t`Renamed current chat to ${result.newFileName}.`);
             return;
@@ -14143,7 +15553,8 @@ export async function autoLabelCurrentChat() {
         }
 
         console.error('Could not auto-label current chat:', error);
-        toastr.error(String(error?.message || error), t`Auto-label Chat`);
+        // SillyBunny: capitalisation by DESIGN.md
+        toastr.error(String(error?.message || error), t`Auto-label chat`);
         endChatHistoryTool(t`Could not auto-label the current chat.`);
     }
 }
@@ -14154,7 +15565,8 @@ async function autoLabelDatedChats() {
         allChats = await searchPastChats('');
     } catch (error) {
         console.error('Could not load chats for auto-labeling:', error);
-        toastr.error(String(error?.message || error), t`Auto-label Chat`);
+        // SillyBunny: capitalisation by DESIGN.md
+        toastr.error(String(error?.message || error), t`Auto-label chat`);
         return;
     }
 
@@ -14166,7 +15578,7 @@ async function autoLabelDatedChats() {
         .filter(chat => isDatedChatFileName(chat.file_name, chatDetails.characterName, isGroupChat));
 
     if (!dirtyChats.length) {
-        toastr.info(t`No timestamp-named chats were found.`);
+        toastr.info(t`No timestamp-named chats were found`); // SillyBunny: no trailing period, by DESIGN.md
         setChatHistoryStatus(t`No timestamp-named chats found.`);
         return;
     }
@@ -14177,7 +15589,7 @@ async function autoLabelDatedChats() {
         <p>${t`Current chats are safe to rename, and existing chat contents are not changed.`}</p>`,
         POPUP_TYPE.CONFIRM,
         null,
-        { wider: true },
+        { wider: true, /* SillyBunny: names the response with a verb (confirmVerb). */ ...confirmVerb(t`Rename`) },
     );
     if (confirm !== POPUP_RESULT.AFFIRMATIVE) {
         return;
@@ -14221,7 +15633,8 @@ async function autoLabelDatedChats() {
 
         await displayPastChats(renamed.slice(-1));
         const message = `${t`Auto-labeled`} ${renamed.length}/${dirtyChats.length} ${t`chat(s).`}${skipped ? ` ${skipped} ${t`skipped.`}` : ''}`;
-        toastr.success(message, t`Auto-label Chat`);
+        // SillyBunny: capitalisation by DESIGN.md
+        toastr.success(message, t`Auto-label chat`);
         endChatHistoryTool(message);
     } catch (error) {
         if (isChatHistoryToolAbort(error)) {
@@ -14231,154 +15644,9 @@ async function autoLabelDatedChats() {
         }
 
         console.error('Could not auto-label dated chats:', error);
-        toastr.error(String(error?.message || error), t`Auto-label Chat`);
+        // SillyBunny: capitalisation by DESIGN.md
+        toastr.error(String(error?.message || error), t`Auto-label chat`);
         endChatHistoryTool(t`Could not finish auto-labeling chats.`);
-    }
-}
-
-function getCleanupUnit() {
-    const unit = String($('#chat_cleanup_unit').val() || 'days');
-    return ['days', 'weeks', 'months'].includes(unit) ? unit : 'days';
-}
-
-function getClampedChatToolInteger(selector, fallback = 0) {
-    const parsed = parseInt(String($(selector).val() || ''), 10);
-    return Number.isFinite(parsed) ? clamp(parsed, 0, 9999) : fallback;
-}
-
-async function getChatCleanupCandidates() {
-    const allChats = await searchPastChats('');
-    const chatDetails = getCurrentChatDetails();
-    const currentChat = getChatBaseName(chatDetails.sessionName);
-    const isGroupChat = Boolean(selected_group);
-    const age = getClampedChatToolInteger('#chat_cleanup_age', 0);
-    const keepNewest = getClampedChatToolInteger('#chat_cleanup_keep', 0);
-    const cleanupUnit = getCleanupUnit();
-    const onlyDated = Boolean($('#chat_cleanup_only_dated').prop('checked'));
-    const cutoff = age > 0 ? moment().subtract(age, cleanupUnit) : null;
-    const sortedChats = allChats.map(chat => ({ ...chat, file_name: getChatBaseName(chat.file_name) }));
-    const keptNames = new Set(sortedChats.slice(0, keepNewest).map(chat => chat.file_name));
-
-    return sortedChats.filter((chatItem) => {
-        const fileName = getChatBaseName(chatItem.file_name);
-        if (!fileName || fileName === currentChat || keptNames.has(fileName)) {
-            return false;
-        }
-
-        if (onlyDated && !isDatedChatFileName(fileName, chatDetails.characterName, isGroupChat)) {
-            return false;
-        }
-
-        if (cutoff) {
-            const lastMessageMoment = timestampToMoment(chatItem.last_mes);
-            if (!lastMessageMoment.isValid() || !lastMessageMoment.isBefore(cutoff)) {
-                return false;
-            }
-        }
-
-        return true;
-    });
-}
-
-function renderChatCleanupList(candidates) {
-    const listItems = candidates.slice(0, 16).map((chatItem) => {
-        const lastMessageDate = timestampToMoment(chatItem.last_mes).format('lll');
-        return `<li><code>${escapeHtml(chatItem.file_name)}</code> <small>${escapeHtml(lastMessageDate)}</small></li>`;
-    }).join('');
-    const moreCount = Math.max(0, candidates.length - 16);
-    const moreText = moreCount ? `<p>${escapeHtml(String(moreCount))} ${t`more chat(s) not shown.`}</p>` : '';
-    return `<ol class="chat_cleanup_preview_list">${listItems}</ol>${moreText}`;
-}
-
-async function previewChatCleanup() {
-    try {
-        const candidates = await getChatCleanupCandidates();
-        if (!candidates.length) {
-            toastr.info(t`No chats match those cleanup settings.`);
-            setChatHistoryStatus(t`No chats match those cleanup settings.`);
-            return;
-        }
-
-        await callGenericPopup(
-            `<h3>${t`Cleanup preview`}</h3>
-            <p>${escapeHtml(String(candidates.length))} ${t`chat(s) match. The current chat and newest kept chats are protected.`}</p>
-            ${renderChatCleanupList(candidates)}`,
-            POPUP_TYPE.TEXT,
-            '',
-            { wider: true, allowVerticalScrolling: true },
-        );
-        setChatHistoryStatus(`${candidates.length} ${t`chat(s) match the cleanup settings.`}`);
-    } catch (error) {
-        console.error('Could not preview chat cleanup:', error);
-        toastr.error(String(error?.message || error), t`Chat Cleanup`);
-    }
-}
-
-async function runChatCleanup() {
-    let candidates;
-    try {
-        candidates = await getChatCleanupCandidates();
-    } catch (error) {
-        console.error('Could not prepare chat cleanup:', error);
-        toastr.error(String(error?.message || error), t`Chat Cleanup`);
-        return;
-    }
-
-    if (!candidates.length) {
-        toastr.info(t`No chats match those cleanup settings.`);
-        setChatHistoryStatus(t`No chats match those cleanup settings.`);
-        return;
-    }
-
-    const confirm = await callGenericPopup(
-        `<h3>${t`Clean old chats?`}</h3>
-        <p>${escapeHtml(String(candidates.length))} ${t`chat(s) will be deleted. This cannot be undone from this screen.`}</p>
-        ${renderChatCleanupList(candidates)}`,
-        POPUP_TYPE.CONFIRM,
-        null,
-        { wider: true, allowVerticalScrolling: true },
-    );
-    if (confirm !== POPUP_RESULT.AFFIRMATIVE) {
-        return;
-    }
-
-    const signal = beginChatHistoryTool(t`Cleaning chats…`);
-    const deletedNames = [];
-
-    try {
-        for (const [index, chatItem] of candidates.entries()) {
-            throwIfChatHistoryToolAborted(signal);
-            setChatHistoryStatus(`${t`Deleting`} ${index + 1}/${candidates.length}: ${chatItem.file_name}`);
-
-            if (selected_group) {
-                const deleted = await deleteGroupChatByName(selected_group, chatItem.file_name);
-                if (!deleted) {
-                    throw new Error(`Could not delete ${chatItem.file_name}`);
-                }
-            } else {
-                const deleted = await delChat(`${chatItem.file_name}.jsonl`);
-                if (!deleted) {
-                    throw new Error(`Could not delete ${chatItem.file_name}`);
-                }
-            }
-
-            deletedNames.push(chatItem.file_name);
-        }
-
-        await displayPastChats();
-        const message = `${t`Deleted`} ${deletedNames.length} ${t`old chat(s).`}`;
-        toastr.success(message, t`Chat Cleanup`);
-        endChatHistoryTool(message);
-    } catch (error) {
-        if (isChatHistoryToolAbort(error)) {
-            await displayPastChats();
-            endChatHistoryTool(t`Chat cleanup cancelled.`);
-            return;
-        }
-
-        console.error('Could not clean old chats:', error);
-        toastr.error(String(error?.message || error), t`Chat Cleanup`);
-        endChatHistoryTool(t`Could not finish chat cleanup.`);
     }
 }
 
@@ -14413,6 +15681,8 @@ export async function displayPastChats(hightlightNames = []) {
 
     // UX convenience: Focus the search field when the Manage Chat Files view opens.
     setTimeout(function () {
+        // SillyBunny: keep mobile keyboard closed until the user taps the search field.
+        if (avoidsAutoTextFocus()) return;
         const textSearchElement = $('#select_chat_search');
         textSearchElement.trigger('click').trigger('focus').trigger('select');
     }, 200);
@@ -14433,7 +15703,9 @@ async function displayChats(searchQuery, currentChat, displayName, avatarImg, se
             template.find('.select_chat_block_filename').text(chat.file_name);
             template.find('.chat_file_size').text(`(${chat.file_size},`);
             template.find('.chat_messages_num').text(`${chat.message_count} 💬)`);
-            template.find('.select_chat_block_mes').text(chat.preview_message);
+            template.find('.select_chat_block_mes')
+                .text(chat.is_empty ? t`No messages, only chat details` : chat.preview_message)
+                .toggleClass('empty_chat_preview', !!chat.is_empty);
             template.find('.PastChat_cross').attr('file_name', chat.file_name);
             template.find('.chat_messages_date').text(timestampToMoment(chat.last_mes).format('lll'));
 
@@ -14451,7 +15723,7 @@ async function displayChats(searchQuery, currentChat, displayName, avatarImg, se
         }
     } catch (error) {
         console.error('Error loading chats:', error);
-        toastr.error('Could not load chat data. Try reloading the page.');
+        toastr.error(t`Could not load chat data. Try reloading the page.`);
     }
 }
 
@@ -14462,7 +15734,9 @@ export function selectRightMenuWithAnimation(selectedMenuId) {
         'rm_characters_block': 'flex',
     };
     const normalizedSelectedMenuId = selectedMenuId?.replace('#', '') || '';
-    const shouldAnimate = !isMobile() && animation_duration > 0;
+    // SillyBunny: page-hosted tabs switch atomically; retain legacy drawer motion
+    const shellHosted = document.getElementById('right-nav-panel')?.classList.contains('sb-settings-mounted-shell');
+    const shouldAnimate = !shellHosted && !isMobile() && animation_duration > 0;
 
     $('#result_info').toggle(normalizedSelectedMenuId === 'rm_ch_create_block');
     document.querySelectorAll('#right-nav-panel .right_menu').forEach((menu) => {
@@ -14517,8 +15791,13 @@ export function selectRightMenuWithAnimation(selectedMenuId) {
     });
 }
 
-function focusUiSurface(target) {
+// SillyBunny: `endOfLoad` marks the focus move that ends a chat load, which leaves a field alone that the user focused during the load.
+function focusUiSurface(target, { endOfLoad = false } = {}) {
     if (!(target instanceof HTMLElement)) {
+        return;
+    }
+
+    if (endOfLoad && userFocusedFieldDuringLoad()) {
         return;
     }
 
@@ -14528,10 +15807,45 @@ function focusUiSurface(target) {
     }
 
     window.requestAnimationFrame(() => {
+        if (endOfLoad && userFocusedFieldDuringLoad()) {
+            return;
+        }
         if (document.body.contains(target)) {
+            const origin = document.activeElement;
+            target.focus({ preventScroll: true });
+            focusWhenNotInert(target, origin);
+        }
+    });
+}
+
+// SillyBunny: an inert ancestor refuses a focus() (the settings body is inert while its stylesheet loads), so the surface stays
+// unfocused. Ask again when that ancestor is released, unless the focus has gone to a place of the user's choice since.
+function focusWhenNotInert(target, origin) {
+    const held = target.closest('[inert]');
+    if (!held || target.contains(document.activeElement)) {
+        return;
+    }
+
+    const watch = new MutationObserver(() => {
+        if (!target.isConnected) {
+            watch.disconnect();
+            return;
+        }
+
+        const stillHeld = target.closest('[inert]');
+        if (stillHeld) {
+            watch.disconnect();
+            watch.observe(stillHeld, { attributes: true, attributeFilter: ['inert'] });
+            return;
+        }
+
+        watch.disconnect();
+        const active = document.activeElement;
+        if (active === origin || active === document.body || active === null) {
             target.focus({ preventScroll: true });
         }
     });
+    watch.observe(held, { attributes: true, attributeFilter: ['inert'] });
 }
 
 function scheduleUiSurfaceFocus(target, delay = 0) {
@@ -14575,25 +15889,11 @@ function getEditableAlternateGreetings() {
     return characters[chid].data.alternate_greetings;
 }
 
-function getSubmittedAlternateGreetings() {
-    const greetings = getEditableAlternateGreetings();
-    if (!Array.isArray(greetings)) {
-        return [];
-    }
-
-    const editor = $('#character_greetings_editor');
-    if (!editor.length) {
-        return greetings;
-    }
-
-    const fields = editor.find('.alternate_greeting_text');
-    if (!fields.length) {
-        return greetings;
-    }
-
-    const currentValues = fields.toArray().map(field => String($(field).val()));
-    greetings.splice(0, greetings.length, ...currentValues);
-    return greetings;
+// SillyBunny: greetings are edited as session drafts in sillybunny-character-editor.js
+// and only reach the entity through a save. Reading the DOM here returned the stale
+// entity list whenever every row had been deleted (no fields to read).
+function getSubmittedAlternateGreetings(targetAvatar) {
+    return getCharacterEditorAlternateGreetings(targetAvatar);
 }
 
 function syncAlternateGreetingsEditor() {
@@ -14627,7 +15927,8 @@ function syncAlternateGreetingsEditor() {
             event.preventDefault();
             event.stopImmediatePropagation();
 
-            const confirm = await callGenericPopup(t`Are you sure you want to delete this alternate greeting?`, POPUP_TYPE.CONFIRM);
+            // SillyBunny: names the response with a verb (confirmVerb).
+            const confirm = await callGenericPopup(t`Are you sure you want to delete this alternate greeting?`, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Delete`, { destructive: true }));
             if (!confirm) {
                 return;
             }
@@ -14689,6 +15990,10 @@ export function select_rm_info(type, charId, previousCharId = null) {
     }
     const rightNavPanel = document.getElementById('right-nav-panel');
     const keepSillyBunnyImportTab = rightNavPanel?.dataset.menuType === 'import' && ['char_import', 'char_import_no_toast'].includes(type);
+    // SillyBunny: the shared list renderer reveals new entities by key; the legacy paginator is retired once it mounts.
+    const usesListNavigation = !keepSillyBunnyImportTab && Boolean(characterListRenderer)
+        && ['char_create', 'group_create', 'char_import', 'char_import_no_toast'].includes(type)
+        && typeof globalThis.SillyBunnyCharactersNavigation?.returnToCreatedEntity === 'function';
 
     if (type !== 'group_create') {
         var displayName = String(charId).replace('.png', '');
@@ -14711,7 +16016,11 @@ export function select_rm_info(type, charId, previousCharId = null) {
         toastr.success(t`Character Imported: ${displayName}`);
     }
 
-    if (!keepSillyBunnyImportTab) {
+    if (usesListNavigation) {
+        const key = type === 'group_create' ? `group:${charId}` : `character:${charId}`;
+        Promise.resolve(globalThis.SillyBunnyCharactersNavigation.returnToCreatedEntity(type, key))
+            .catch(error => console.error(error));
+    } else if (!keepSillyBunnyImportTab) {
         selectRightMenuWithAnimation('rm_characters_block');
     } else {
         document.dispatchEvent(new CustomEvent('sillybunny:character-import-tab-preserve'));
@@ -14720,7 +16029,7 @@ export function select_rm_info(type, charId, previousCharId = null) {
     // Set a timeout so multiple flashes don't overlap
     clearTimeout(importFlashTimeout);
     importFlashTimeout = setTimeout(function () {
-        if (keepSillyBunnyImportTab) {
+        if (keepSillyBunnyImportTab || usesListNavigation) {
             return;
         }
 
@@ -14801,14 +16110,16 @@ export function select_rm_info(type, charId, previousCharId = null) {
 
 /**
  * Selects the right menu for displaying the character editor.
+ * SillyBunny: the editor of a selected character opens without the create defaults (`resetForm: false`), and `endOfLoad` reaches the focus step, so a field that the user focused during a chat load keeps the focus.
  * @param {string} chid Character array index
  * @param {object} [param1] Options for the switch
  * @param {boolean} [param1.switchMenu=true] Whether to switch the menu
+ * @param {boolean} [param1.endOfLoad=false] Whether the call ends a chat load
  */
-export function select_selected_character(chid, { switchMenu = true } = {}) {
+export function select_selected_character(chid, { switchMenu = true, endOfLoad = false } = {}) {
     //character select
     //console.log('select_selected_character() -- starting with input of -- ' + chid + ' (name:' + characters[chid].name + ')');
-    select_rm_create({ switchMenu, resetForm: false });
+    select_rm_create({ switchMenu, resetForm: false, endOfLoad });
     switchMenu && setMenuType('character_edit');
     $('#delete_button').css('display', 'flex');
     $('#export_button').css('display', 'flex');
@@ -14832,16 +16143,20 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
     $('#add_avatar_button').val('');
     $('#avatar_div').css('display', 'flex');
 
+    // SillyBunny: flush pending draft before overwriting fields
+    beginCharacterEditorLoad();
     $('#character_name_pole').val(characters[chid].name);
+    // SillyBunny: reset nicknames per character so a previous draft is never applied to another card.
+    $('#character_nickname_pole').val(characters[chid].data?.nickname ?? '');
     $('#description_textarea').val(characters[chid].description);
     $('#character_world').val(characters[chid].data?.extensions?.world || '');
     $('#creator_notes_textarea').val(characters[chid].data?.creator_notes || characters[chid].creatorcomment);
     $('#creator_notes_spoiler').html(formatCreatorNotes(characters[chid].data?.creator_notes || characters[chid].creatorcomment, characters[chid].avatar));
-    $('#character_version_textarea').val(characters[chid].data?.character_version || '');
     $('#system_prompt_textarea').val(characters[chid].data?.system_prompt || '');
     $('#post_history_instructions_textarea').val(characters[chid].data?.post_history_instructions || '');
     $('#tags_textarea').val(Array.isArray(characters[chid].data?.tags) ? characters[chid].data.tags.join(', ') : '');
     $('#creator_textarea').val(characters[chid].data?.creator);
+    // SillyBunny: populate the version once with the other metadata.
     $('#character_version_textarea').val(characters[chid].data?.character_version || '');
     $('#personality_textarea').val(characters[chid].personality);
     $('#firstmessage_textarea').val(characters[chid].first_mes);
@@ -14851,7 +16166,8 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
     $('#depth_prompt_role').val(characters[chid].data?.extensions?.depth_prompt?.role ?? depth_prompt_role_default);
     $('#talkativeness_slider').val(characters[chid].talkativeness || talkativeness_default);
     $('#mes_example_textarea').val(characters[chid].mes_example);
-    $('#selected_chat_pole').val(characters[chid].chat);
+    // SillyBunny: this field is saved with the card, so it holds the real chat name while the chat is temporary.
+    $('#selected_chat_pole').val(getStoredChatName(characters[chid]));
     $('#create_date_pole').val(timestampToMoment(characters[chid].create_date).toISOString());
     $('#avatar_url_pole').val(characters[chid].avatar);
     $('#chat_import_avatar_url').val(characters[chid].avatar);
@@ -14867,8 +16183,10 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
     $('#set_character_world').data('chid', chid);
     setWorldInfoButtonClass(chid);
     checkEmbeddedWorld(chid);
-    syncAlternateGreetingsEditor();
-    focusUiSurface(document.getElementById('right-nav-panel'));
+    // SillyBunny: controller renders greetings and opens edit session
+    loadCharacterEditorGreetings(chid, 'edit');
+    openCharacterEditorSession(chid);
+    // SillyBunny: select_rm_create already schedules this surface's focus.
 
     $('#name_div').removeClass('displayNone');
     $('#name_div').addClass('displayBlock');
@@ -14892,11 +16210,13 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
 
 /**
  * Selects the right menu for creating a new character.
+ * SillyBunny: `resetForm: false` keeps the fields of a selected character instead of the create defaults, and `endOfLoad` reaches the focus step, so a field that the user focused during a chat load keeps the focus.
  * @param {object} [options] Options for the switch
  * @param {boolean} [options.switchMenu=true] Whether to switch the menu
  * @param {boolean} [options.resetForm=true] Whether to reset the editor form to create defaults
+ * @param {boolean} [options.endOfLoad=false] Whether the call ends a chat load
  */
-function select_rm_create({ switchMenu = true, resetForm = true } = {}) {
+function select_rm_create({ switchMenu = true, resetForm = true, endOfLoad = false } = {}) {
     resetForm && switchMenu && setMenuType('create');
 
     //console.log('select_rm_Create() -- selected button: '+selected_button);
@@ -14918,14 +16238,17 @@ function select_rm_create({ switchMenu = true, resetForm = true } = {}) {
     $('#char_connections_button').hide();
 
     if (!resetForm) {
-        focusUiSurface(document.getElementById('right-nav-panel'));
+        focusUiSurface(document.getElementById('right-nav-panel'), { endOfLoad });
         return;
     }
 
     //create text poles
     $('#rm_button_back').css('display', '');
     $('#character_import_button').css('display', '');
+    // SillyBunny: flush pending draft before overwriting fields
+    beginCharacterEditorLoad();
     $('#character_name_pole').val(create_save.name);
+    $('#character_nickname_pole').val(create_save.nickname || '');
     $('#description_textarea').val(create_save.description);
     $('#character_world').val(create_save.world);
     $('#creator_notes_textarea').val(create_save.creator_notes);
@@ -14955,7 +16278,9 @@ function select_rm_create({ switchMenu = true, resetForm = true } = {}) {
     setWorldInfoButtonClass(undefined, !!create_save.world);
     updateFavButtonState(false);
     checkEmbeddedWorld();
-    syncAlternateGreetingsEditor();
+    // SillyBunny: controller renders greetings and opens create session
+    loadCharacterEditorGreetings(null, 'create');
+    openCharacterEditorCreateSession();
     focusUiSurface(document.getElementById('right-nav-panel'));
 
     $('#form_create').attr('actiontype', 'createcharacter');
@@ -15066,7 +16391,14 @@ export async function setCharacterSettingsOverrides() {
     const systemPromptValue = chat_metadata.system_prompt || '';
     const isGroup = !!selected_group;
 
-    const $template = $(await renderTemplateAsync('scenarioOverride'));
+    // SillyBunny: load the override Window adapter alongside the template so startup skips dialog-only code.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('scenarioOverride'),
+        importOrReport(import('./scripts/sillybunny-editor/adapters/window-content-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { scenarioOverrideOptions } = adapter;
+    const $template = $(templateMarkup);
     $template.find('[data-group="true"]').toggle(isGroup);
     $template.find('[data-character="true"]').toggle(!isGroup);
     const pendingChanges = {
@@ -15090,7 +16422,8 @@ export async function setCharacterSettingsOverrides() {
     });
 
     $template.find('.remove_scenario_override').on('click', async function () {
-        const confirm = await Popup.show.confirm(t`Are you sure you want to remove all overrides?`, t`This action cannot be undone.`);
+        // SillyBunny: override removal is destructive and names the remove action.
+        const confirm = await Popup.show.confirm(t`Are you sure you want to remove all overrides?`, t`This action cannot be undone.`, { okButton: t`Remove`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') });
         if (!confirm) {
             return;
         }
@@ -15105,6 +16438,8 @@ export async function setCharacterSettingsOverrides() {
 
     // Wait for popup close/confirm.
     await callGenericPopup($template, POPUP_TYPE.TEXT, '', {
+        // SillyBunny: the override editor uses the Window tier with full-width textarea rows.
+        ...scenarioOverrideOptions($template),
         wide: true,
         large: true,
         allowVerticalScrolling: true,
@@ -15114,6 +16449,14 @@ export async function setCharacterSettingsOverrides() {
     chat_metadata.mes_example = pendingChanges.examples;
     chat_metadata.system_prompt = pendingChanges.system_prompt;
     await saveMetadata();
+}
+
+// SillyBunny: the popup's buttons are hidden when it closes, which drops the focus to the page, so the opener gets it back unless the caller moved it.
+function restoreDialogueFocus() {
+    const opener = dialogueOpener;
+    dialogueOpener = null;
+    const active = document.activeElement;
+    if (opener?.isConnected && (!active || active === document.body || document.getElementById('dialogue_popup')?.contains(active))) opener.focus({ preventScroll: true });
 }
 
 /**
@@ -15159,14 +16502,25 @@ export function callPopup(text, type, inputValue = '', { okButton, rows, wide, w
         .toggleClass('horizontal_scrolling_dialogue_popup', !!allowHorizontalScrolling)
         .toggleClass('vertical_scrolling_dialogue_popup', !!allowVerticalScrolling);
 
-    $dialoguePopupCancel.css('display', 'inline-block');
+    // SillyBunny: clear the inline display instead of forcing inline-block, which made Cancel a block box whose label sat at the top while OK (a flex box) centred its label.
+    $dialoguePopupCancel.css('display', '');
     $dialoguePopupOk.text(getOkButtonText());
+    // SillyBunny: the legacy OK is the suggested action, and red only for the types that delete (the label falls back to Delete).
+    const deletes = !['text', 'char_not_selected', 'new_chat', 'confirm', 'input'].includes(popup_type);
+    $dialoguePopupOk.toggleClass('is-destructive', deletes);
     $dialoguePopupInput.toggle(popup_type === 'input').val(inputValue).attr('rows', rows ?? 1);
     $dialoguePopupText.empty().append(text);
     $shadowPopup.css('display', 'block');
 
-    if (popup_type == 'input') {
+    // SillyBunny: a popup that replaces another one keeps the first opener.
+    if (!$dialoguePopup[0].contains(document.activeElement)) dialogueOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    // SillyBunny: avoid auto-opening the touch keyboard when legacy popups appear.
+    if (popup_type == 'input' && !avoidsAutoTextFocus()) {
         $dialoguePopupInput.trigger('focus');
+    } else {
+        // SillyBunny: the focus goes into the popup, to Cancel when OK deletes (as in a destructive Alert), else to OK.
+        $(deletes ? '#dialogue_popup_cancel' : '#dialogue_popup_ok').get(0)?.focus({ preventScroll: true });
     }
 
     $shadowPopup.transition({
@@ -15322,6 +16676,23 @@ export function getOverswipeBehavior(messageId, message = undefined) {
 }
 
 /**
+ * Toggles a swipe control only when its inline display has to change.
+ * SillyBunny: jQuery's show() reads computed style, so refreshing every message forced one restyle
+ * per message, including history that content-visibility had skipped (#911).
+ * @param {JQuery<HTMLElement>} controls Swipe controls of one message.
+ * @param {boolean} visible Whether the controls should be shown.
+ */
+function toggleSwipeControl(controls, visible) {
+    for (const control of controls) {
+        if ((control.style.display === 'none') !== visible) {
+            continue;
+        }
+
+        $(control).toggle(visible);
+    }
+}
+
+/**
  * Refreshes all swipe buttons and updates their swipe counters.
  * This has been optimized for bulk updates by minimizing DOM queries.
  * @param {boolean} updateCounters When true, the swipe counters will also be updated. Typically redundant because addOneMessage updates the counters.
@@ -15379,15 +16750,15 @@ export function refreshSwipeButtons(updateCounters = false, fade = true) {
 
             //If there's only one swipe, the left arrow should not be shown.
             div.classList.toggle('swipes_visible', hasSwipes || pristineGreeting);
-            swipePickerButton.toggle(canOpenSwipePicker);
-            deleteAddSwipeButton.toggle(canDeleteAddSwipe(messageId, message));
+            toggleSwipeControl(swipePickerButton, canOpenSwipePicker);
+            toggleSwipeControl(deleteAddSwipeButton, canDeleteAddSwipe(messageId, message));
 
             //updateSwipeCounter does not need to be awaited, It can run a bit later.
             if (updateCounters) updateSwipeCounter(messageId, { message, messageElement: $(div) });
         } else {
             //Hide all messages that are not swipeable.
             div.classList.remove('swipes_visible', 'last_swipe');
-            $(div).find('.mes_swipe_picker').toggle(canOpenSwipePickerForMessage(messageId));
+            toggleSwipeControl($(div).find('.mes_swipe_picker'), canOpenSwipePickerForMessage(messageId));
             $(div).find('.mes_delete_add_swipe').hide();
         }
     });
@@ -15494,15 +16865,36 @@ export async function saveMetadata(options = {}) {
     return await saveChatConditional(options);
 }
 
+const SAVE_CHAT_HARD_TIMEOUT = 60000;
+
 export async function saveChatConditional(options = {}) {
+    const chatId = getCurrentChatId();
+    const characterId = this_chid;
+    const groupId = selected_group;
+    const isSameChat = () => getCurrentChatId() === chatId && this_chid === characterId && selected_group === groupId;
+    if (chatLoadFailed) return new Promise(() => {});
     try {
+        // SillyBunny: no wait for !isChatSaving, unlike upstream. The serial save queue already orders saves, and the
+        // queued save must take its snapshot and generation now: a save started after a poll interval would
+        // capture a chat that changed in the meantime, and a hung save would drop this one after the wait's timeout.
+        if (!isSameChat()) return false;
         cancelDebouncedChatSave();
 
         setChatSaveActive(true);
 
-        const saved = selected_group
-            ? await saveGroupChat(selected_group, true, false, options.throwOnError ?? false, options)
-            : await saveChat(options);
+        const savePromise = selected_group
+            ? saveGroupChat(selected_group, true, false, options.throwOnError ?? false, options)
+            : saveChat(options);
+        let saveTimer;
+        const saveTimeout = new Promise((_, reject) => {
+            saveTimer = setTimeout(() => reject(new Error('saveChat did not settle within the timeout; releasing the save lock')), SAVE_CHAT_HARD_TIMEOUT);
+        });
+        let saved;
+        try {
+            saved = await Promise.race([savePromise, saveTimeout]);
+        } finally {
+            clearTimeout(saveTimer);
+        }
 
         // SillyBunny: strict callers must also see saves declined without an exception.
         if (saved !== true) {
@@ -15513,8 +16905,12 @@ export async function saveChatConditional(options = {}) {
         }
 
         // Save token and prompts cache to IndexedDB storage
-        await saveTokenCache();
-        await saveItemizedPrompts(getCurrentChatId());
+        // SillyBunny: record recent server contact after solo or group chat save succeeds.
+        recordSuccessfulServerContact();
+        if (isSameChat() && !isChatLoading) {
+            await saveTokenCache();
+            await saveItemizedPrompts(chatId);
+        }
         return true;
     } catch (error) {
         console.error('Error saving chat', error);
@@ -15544,6 +16940,12 @@ export async function importCharacterChat(formData, { refresh = true } = {}) {
 
     if (fetchResult.ok) {
         const data = await fetchResult.json();
+        // SillyBunny: invalidate the shared chat-list cache when character chats are imported without emitting CHAT_CREATED.
+        if ((data.res || (Array.isArray(data?.fileNames) && data.fileNames.length > 0))
+            && typeof globalThis.window?.dispatchEvent === 'function'
+            && typeof globalThis.CustomEvent === 'function') {
+            globalThis.window.dispatchEvent(new globalThis.CustomEvent('sb:chat-list-mutated', { detail: { reason: 'import' } }));
+        }
         if (data.res && refresh) {
             await displayPastChats();
         }
@@ -15584,8 +16986,9 @@ export function updateEditArrowClasses() {
     const upButton = message.find('.mes_edit_up');
     const copyButton = message.find('.mes_edit_copy');
     const deleteButton = message.find('.mes_edit_delete');
-    const lastId = Number(chatElement.find('.mes').last().attr('mesid'));
-    const firstId = Number(chatElement.find('.mes').first().attr('mesid'));
+    // SillyBunny: the ends of the chat, not of the rendered messages; a chat longer than the render window shows only its tail.
+    const lastId = chat.length - 1;
+    const firstId = 0;
 
     copyButton.removeClass('disabled');
     deleteButton.removeClass('disabled');
@@ -15641,7 +17044,7 @@ function updateAlternateGreetingsHintVisibility(root) {
 async function openCharacterWorldPopup() {
     const chid = $('#set_character_world').data('chid');
     if (menu_type != 'create' && chid === undefined) {
-        toastr.error('Does not have an Id for this character in world select menu.');
+        toastr.error(t`Does not have an Id for this character in world select menu.`);
         return;
     }
 
@@ -15685,12 +17088,21 @@ async function openCharacterWorldPopup() {
         extrasSelect.append(new Option(item, String(i), isSelected, isSelected));
     });
 
+    // SillyBunny: load the lorebook dialog adapter on demand so startup skips dialog-only code.
+    const adapter = await importOrReport(import('./scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { lorebookSelectOptions } = adapter;
     const popup = new Popup(template, POPUP_TYPE.TEXT, '', {
-        onOpen: function (popup) {
-            const popupDialog = $(popup.dlg);
-
+        // SillyBunny: adopt both selects before the existing desktop Select2 initialization.
+        ...lorebookSelectOptions(template[0], { character: true }),
+        // SillyBunny: the handlers bind in onOpening, so a pick made during the opening animation is saved.
+        onOpening: function () {
             primarySelect.on('change', handlePrimaryWorldSelect);
             extrasSelect.on('change', handleExtrasWorldSelect);
+        },
+        // SillyBunny: Select2 stays in onOpen. The shared select row hides its container, so starting it late paints nothing.
+        onOpen: function (popup) {
+            const popupDialog = $(popup.dlg);
 
             // Not needed on mobile.
             if (!isMobile()) {
@@ -15742,8 +17154,9 @@ function openAlternateGreetings() {
 /**
  * Creates or edits a character based on the form data.
  * @param {Event} [e] Event that triggered the function call.
+ * @param {import('./scripts/sillybunny-editor/session.js').EditorSaveReceipt} [saveReceipt]
  */
-export async function createOrEditCharacter(e) {
+export async function createOrEditCharacter(e, saveReceipt) {
     if (!settingsReady) {
         console.warn('Settings not ready, aborting character creation/editing.');
         return;
@@ -15751,7 +17164,24 @@ export async function createOrEditCharacter(e) {
 
     $('#rm_info_avatar').html('');
     const formData = new FormData(/** @type {HTMLFormElement} */($('#form_create').get(0)));
-    formData.set('fav', String(fav_ch_checked));
+    // SillyBunny: capture external callers too, before any conversion/confirmation awaits
+    const creating = $('#form_create').attr('actiontype') === 'createcharacter';
+    const submittedAvatar = creating ? null : String(formData.get('avatar_url') ?? '');
+    saveReceipt ??= captureCharacterEditorSave(submittedAvatar);
+    if (saveReceipt && !saveReceipt.isCurrent()) return;
+    if (saveReceipt) {
+        for (const [id, value] of Object.entries(saveReceipt.snapshot)) {
+            const field = document.getElementById(id);
+            if (field?.name) formData.set(field.name, value);
+        }
+    }
+    formData.set('fav', String(saveReceipt?.snapshot._fav ?? fav_ch_checked));
+    formData.delete('alternate_greetings');
+    for (const value of saveReceipt?.snapshot._alt ?? getSubmittedAlternateGreetings(submittedAvatar)) {
+        formData.append('alternate_greetings', value);
+    }
+    formData.set('group_only_greetings', JSON.stringify(saveReceipt?.snapshot._grp ?? getCharacterEditorGroupGreetings(submittedAvatar)));
+    if (creating) formData.set('extensions', JSON.stringify(create_save.extensions));
     const isNewChat = e instanceof CustomEvent && e.type === 'newChat';
 
     const rawFile = formData.get('avatar');
@@ -15762,8 +17192,8 @@ export async function createOrEditCharacter(e) {
 
     const headers = getRequestHeaders({ omitContentType: true });
 
-    if ($('#form_create').attr('actiontype') == 'createcharacter') {
-        if (String($('#character_name_pole').val()).length === 0) {
+    if (creating) {
+        if (String(formData.get('ch_name') ?? '').length === 0) {
             toastr.error(t`Name is required`);
             return;
         }
@@ -15772,19 +17202,12 @@ export async function createOrEditCharacter(e) {
             return;
         }
         try {
-            //if the character name text area isn't empty (only posible when creating a new character)
+            //if the character name text area isn't empty (only possible when creating a new character)
             let url = '/api/characters/create';
 
             if (crop_data != undefined) {
                 url += `?crop=${encodeURIComponent(JSON.stringify(crop_data))}`;
             }
-
-            formData.delete('alternate_greetings');
-            for (const value of getSubmittedAlternateGreetings()) {
-                formData.append('alternate_greetings', value);
-            }
-
-            formData.append('extensions', JSON.stringify(create_save.extensions));
 
             const fetchResult = await fetch(url, {
                 method: 'POST',
@@ -15798,9 +17221,17 @@ export async function createOrEditCharacter(e) {
             }
 
             const avatarId = await fetchResult.text();
+            // SillyBunny: refresh without reopening the old card or clearing a successor's form/draft
+            if (!saveReceipt || saveReceipt.isCurrent()) createTagMapFromList('#tagList', avatarId);
+            await getCharacters({ preserveEditor: Boolean(saveReceipt) });
+            if (saveReceipt) {
+                await getOneCharacter(avatarId);
+                if (!saveReceipt.isCurrent()) return;
+            }
 
             const fields = [
                 { id: '#character_name_pole', callback: value => create_save.name = value },
+                { id: '#character_nickname_pole', callback: value => create_save.nickname = value },
                 { id: '#description_textarea', callback: value => create_save.description = value },
                 { id: '#creator_notes_textarea', callback: value => create_save.creator_notes = value },
                 { id: '#character_version_textarea', callback: value => create_save.character_version = value },
@@ -15824,7 +17255,8 @@ export async function createOrEditCharacter(e) {
 
             fields.forEach(field => {
                 const fieldValue = field.defaultValue !== undefined ? field.defaultValue : '';
-                $(field.id).val(fieldValue);
+                // SillyBunny: preserve live post-submit edits while clearing the create scratchpad
+                if (!saveReceipt) $(field.id).val(fieldValue);
                 field.callback && field.callback(fieldValue);
             });
 
@@ -15849,9 +17281,9 @@ export async function createOrEditCharacter(e) {
             }
 
             console.log(`new avatar id: ${avatarId}`);
-            createTagMapFromList('#tagList', avatarId);
-            await getCharacters();
 
+            // SillyBunny: re-key the submitted baseline before any list navigation
+            markCharacterEditorSaved(saveReceipt, avatarId);
             select_rm_info('char_create', avatarId, oldSelectedChar);
 
             crop_data = undefined;
@@ -15867,11 +17299,6 @@ export async function createOrEditCharacter(e) {
                 url += `?crop=${encodeURIComponent(JSON.stringify(crop_data))}`;
             }
 
-            formData.delete('alternate_greetings');
-            for (const value of getSubmittedAlternateGreetings()) {
-                formData.append('alternate_greetings', value);
-            }
-
             const editedAvatar = String(formData.get('avatar_url') ?? '');
             const editedCharacter = characters.find(character => character?.avatar === editedAvatar) ?? characters[this_chid];
             const suspiciousEmptyDefinitionSave = getSuspiciousEmptyCharacterDefinitionSave(editedCharacter, getCharacterDefinitionFormValues(formData));
@@ -15881,10 +17308,13 @@ export async function createOrEditCharacter(e) {
                 const confirmation = await callGenericPopup(
                     t`SillyBunny is about to save this character with previously populated definition fields empty: ${fieldList}. This can happen after a stale frontend load. Reload the page unless you intentionally cleared these fields. Continue saving?`,
                     POPUP_TYPE.CONFIRM,
+                    '',
+                    // SillyBunny: names the response with a verb (confirmVerb).
+                    confirmVerb(t`Save`, { destructive: true }),
                 );
 
                 if (confirmation !== POPUP_RESULT.AFFIRMATIVE) {
-                    toastr.warning(t`Character save cancelled to protect existing definitions. Reload the page before editing this character again.`, t`Character save blocked`);
+                    toastr.warning(t`Character save cancelled to protect existing definitions. Reload the page before editing this character again.`, t`Character save blocked`); // SillyBunny: capitalisation by DESIGN.md
                     return;
                 }
 
@@ -15905,12 +17335,17 @@ export async function createOrEditCharacter(e) {
             await getOneCharacter(formData.get('avatar_url'));
             favsToHotswap(); // Update fav state
 
-            $('#add_avatar_button').replaceWith(
-                $('#add_avatar_button').val('').clone(true),
-            );
-            $('#create_button').attr('value', 'Save');
-            crop_data = undefined;
-            await eventSource.emit(event_types.CHARACTER_EDITED, { detail: { id: this_chid, character: characters[this_chid] } });
+            // SillyBunny: late acknowledgements cannot reset a successor's editor controls
+            if (!saveReceipt || saveReceipt.isCurrent()) {
+                $('#add_avatar_button').replaceWith(
+                    $('#add_avatar_button').val('').clone(true),
+                );
+                $('#create_button').attr('value', 'Save');
+                crop_data = undefined;
+            }
+            markCharacterEditorSaved(saveReceipt);
+            const editedChid = characters.findIndex(character => character.avatar === submittedAvatar);
+            await eventSource.emit(event_types.CHARACTER_EDITED, { detail: { id: editedChid, character: characters[editedChid] } }, saveReceipt);
 
             // Recreate the chat if it hasn't been used at least once (i.e. with continue).
             const message = getFirstMessage();
@@ -16007,7 +17442,6 @@ export async function swipe(event, direction, { source, repeated, message = chat
     // Cancel pending save to prevent accidental swipe_id overwrites.
     cancelDebouncedChatSave();
 
-    swipeState = SWIPE_STATE.SWIPING;
     let generation;
     let isOverswipeReplacement = false;
 
@@ -16019,6 +17453,11 @@ export async function swipe(event, direction, { source, repeated, message = chat
         console.error(`Message #${mesId}'s DOM element is not valid.`);
         return;
     }
+
+    swipeState = SWIPE_STATE.SWIPING;
+    // After each wait, check this before using the chat. Message #mesId may be another message by then, or not exist.
+    const isChatOutdated = watchChatLoads();
+
     const originalSwipeId = Number(chat[mesId]?.swipe_id ?? 0);
     let newSwipeId = Number(forceSwipeId ?? originalSwipeId);
 
@@ -16048,6 +17487,13 @@ export async function swipe(event, direction, { source, repeated, message = chat
     const thisMesDivWidth = thisMesDiv.width() + 30;
     let swipeRange = (direction === SWIPE_DIRECTION.RIGHT) ? -thisMesDivWidth : thisMesDivWidth;
 
+    /** Allows for another swipe, and for sending messages. */
+    function releaseSwipe() {
+        swipeState = SWIPE_STATE.NONE;
+        delete document.body.dataset.swiping;
+        showSwipeButtons();
+    }
+
     /**
      * Waits for the generation to end, reverts the swipe if swipe_id has not changed.
      * @param {boolean} revert Attept to revert the swipe without saving.
@@ -16062,6 +17508,11 @@ export async function swipe(event, direction, { source, repeated, message = chat
             }
         } catch (error) {
             console.warn(`Swipe failed, Swiping back. ${error}`);
+        }
+
+        if (isChatOutdated()) {
+            releaseSwipe();
+            return;
         }
 
         //Clamp Id between swipes.
@@ -16083,6 +17534,11 @@ export async function swipe(event, direction, { source, repeated, message = chat
                 await Promise.race([thisMesDiv.find('.swipes-counter').animate({ color: 'red' }, flashTime).animate({ color: '' }).promise(), createTimeout(flashTime * 4, `The shake animation did not end within ${flashTime * 4}ms`)].filter(Boolean));
             } catch (error) {
                 console.warn(error);
+            }
+
+            if (isChatOutdated()) {
+                releaseSwipe();
+                return;
             }
         }
 
@@ -16111,10 +17567,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
             saveChatDebounced();
         }
 
-        //Allow for another swipe.
-        swipeState = SWIPE_STATE.NONE;
-        delete document.body.dataset.swiping;
-        showSwipeButtons();
+        releaseSwipe();
     }
 
     async function standardSwipe(newSwipeId) {
@@ -16150,6 +17603,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
             delete message.extra.append_title;
             delete message.extra[IN_CHAT_AGENT_TRANSFORM_HISTORY_KEY];
             delete message.extra[IN_CHAT_AGENT_PRE_GENERATION_INTERCEPT_HISTORY_KEY];
+            delete message.extra.swipe_tool_calls;
         }
         delete message.gen_started;
         delete message.gen_finished;
@@ -16259,9 +17713,9 @@ export async function swipe(event, direction, { source, repeated, message = chat
     function expandNewMessage(thisMesDiv) {
         //Only scroll if the view is not near the bottom.
         const is_animation_scroll = (chatElement.scrollTop() >= (chatElement.prop('scrollHeight') - chatElement.outerHeight()) - 10);
-        if (is_animation_scroll && shouldBatchMobileChatRendering()) {
-            scrollLock = false;
-            scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
+        // SillyBunny: on a mobile layout, a swipe at the bottom must not let the scroll handler lock the view during the animation.
+        if (is_animation_scroll) {
+            chatScroll.messageGrowing();
         }
 
         let new_height = thisMesDivHeight - (thisMesTextHeight - thisMesText[0].scrollHeight);
@@ -16296,8 +17750,8 @@ export async function swipe(event, direction, { source, repeated, message = chat
         if (!skipSwipeOut) {
             //Swipe out.
             await animateSwipeTransition(mesId, { xEnd: `${swipeRange}px`, duration: swipeDuration });
+            if (isChatOutdated()) return;
         }
-
 
         if (run_generate) {
             await updateSwipeCounter(mesId);
@@ -16343,6 +17797,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
         }
 
         await eventSource.emit(event_types.MESSAGE_SWIPED, (mesId));
+        if (isChatOutdated()) return;
 
         if (run_generate && !is_send_press) {
             is_send_press = true;
@@ -16363,6 +17818,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
     }
 
     if (isHordeGenerationNotAllowed()) {
+        releaseSwipe();
         return unblockGeneration();
     }
 
@@ -16491,41 +17947,95 @@ export async function swipe_right(event = null, { source, repeated, message } = 
  * Imports supported files dropped into the app window.
  * @param {File[]} files Array of files to process
  * @param {Map<File, string>} [data] Extra data to pass to the import function
- * @returns {Promise<void>}
+ * @returns {Promise<string[]>} Avatar file names of the imported characters. Files that could not be imported are left out.
  */
 export async function processDroppedFiles(files, data = new Map()) {
-    const allowedMimeTypes = [
-        'application/json',
-        'image/png',
-        'application/yaml',
-        'application/x-yaml',
-        'text/yaml',
-        'text/x-yaml',
-    ];
+    // SillyBunny: drops select the last card, but extensions need the avatar of each successful import.
+    const results = await runCharacterImport({ files, data, source: 'drop', policy: 'select-last' });
+    return results.filter(result => result.ok).map(result => result.id);
+}
 
-    const allowedExtensions = [
-        'charx',
-        'byaf',
-    ];
+// SillyBunny: one result-bearing operation for the Import tab and upstream transports.
+/**
+ * @typedef {{ kind: string, id: string|null, name: string, ok: boolean, error: string|null }} CharacterImportResult
+ */
+/**
+ * Imports immediately; only callers explicitly choosing stay suppress character selection.
+ * @param {object} input
+ * @param {Iterable<File>} [input.files=[]]
+ * @param {string[]} [input.urls=[]]
+ * @param {Map<File, string>} [input.data]
+ * @param {'picker'|'drop'} [input.source='picker'] Preserve the stricter upstream drop MIME gate.
+ * @param {'select-last'|'stay'} [input.policy='select-last']
+ * @returns {Promise<CharacterImportResult[]>}
+ */
+export async function runCharacterImport({ files = [], urls = [], data = new Map(), source = 'picker', policy = 'select-last' } = {}) {
+    if (!['stay', 'select-last'].includes(policy)) throw new TypeError(`Unknown import policy: ${policy}`);
+    if (!['picker', 'drop'].includes(source)) throw new TypeError(`Unknown import source: ${source}`);
+    const results = [];
+    const avatars = [];
+    const mimeTypes = ['application/json', 'image/png', 'application/yaml', 'application/x-yaml', 'text/yaml', 'text/x-yaml'];
+    const failed = (name, error, kind = 'character') => ({ kind, id: null, name, ok: false, error: String(error?.message ?? error) });
 
-    const avatarFileNames = [];
-    for (const file of files) {
+    async function importFile(file, preservedName, gate) {
         const extension = file.name.split('.').pop().toLowerCase();
-        if (allowedMimeTypes.some(x => file.type.startsWith(x)) || allowedExtensions.includes(extension)) {
-            const preservedName = data instanceof Map && data.get(file);
-            const avatarFileName = await importCharacter(file, { preserveFileName: preservedName });
-            if (avatarFileName !== undefined) {
-                avatarFileNames.push(avatarFileName);
-            }
-        } else {
-            toastr.warning(t`Unsupported file type: ` + file.name);
+        if (gate === 'drop' && !mimeTypes.some(type => file.type.startsWith(type)) && !['charx', 'byaf'].includes(extension)) {
+            const error = t`Unsupported file type: ` + file.name;
+            toastr.warning(error);
+            results.push(failed(file.name, error));
+            return;
+        }
+        try {
+            const avatar = await importCharacter(file, { preserveFileName: preservedName, throwOnError: true });
+            if (!avatar) throw new Error(t`Could not import character`);
+            avatars.push(avatar);
+            results.push({ kind: 'character', id: avatar, name: avatar.replace(/\.png$/i, ''), ok: true, error: null });
+        } catch (error) {
+            // SillyBunny: legacy callers must observe aborted imports, not report success.
+            if (policy === 'select-last' && error.name === 'CharacterImportPreconditionError') throw error;
+            results.push(failed(file.name, error));
         }
     }
 
-    if (avatarFileNames.length > 0) {
-        await importCharactersTags(avatarFileNames);
-        await selectImportedChar(avatarFileNames[avatarFileNames.length - 1]);
+    for (const file of files) await importFile(file, data instanceof Map ? data.get(file) : '', source);
+    for (const url of urls) {
+        let kind = 'character';
+        try {
+            const response = await fetch(isValidUrl(url) ? '/api/content/importURL' : '/api/content/importUUID', {
+                method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ url }),
+            });
+            if (!response.ok) throw new Error(await response.text() || response.statusText || `HTTP ${response.status}`);
+            kind = response.headers.get('X-Custom-Content-Type');
+            const disposition = response.headers.get('Content-Disposition') || '';
+            const match = disposition.match(/filename\*=(?:UTF-8'')?([^;]+)|filename="?([^";]+)"?/i);
+            let name = (match?.[1] || match?.[2] || url.split('/').filter(Boolean).pop() || 'file').replace(/^"|"$/g, '');
+            try { name = decodeURIComponent(name); } catch { /* Upstream accepts literal non-URI filenames. */ }
+            const blob = await response.blob();
+            const file = new File([blob], name, { type: blob.type });
+            if (kind === 'character') {
+                await importFile(file, '', 'drop');
+                continue;
+            }
+            if (kind !== 'lorebook') throw new Error(t`Unknown content type`);
+            // SillyBunny: the transport owns its result; unrelated WI updates cannot satisfy this import.
+            const imported = await importWorldInfo(file, { returnResult: true });
+            if (!imported.ok) throw new Error(imported.error);
+            results.push({ kind, id: imported.name, name: imported.name, ok: true, error: null });
+        } catch (error) {
+            if (policy === 'select-last' && error.name === 'CharacterImportPreconditionError') throw error;
+            results.push(failed(url, error, kind || 'unknown'));
+        }
     }
+    if (avatars.length) {
+        await importCharactersTags(avatars);
+        for (const result of results) {
+            if (result.ok && result.kind === 'character') {
+                result.name = characters.find(character => character.avatar === result.id)?.name ?? result.name;
+            }
+        }
+        if (policy === 'select-last') await selectImportedChar(avatars[avatars.length - 1]);
+    }
+    return results;
 }
 
 /**
@@ -16565,12 +18075,16 @@ async function selectImportedChar(charId) {
  * @param {object} [options] - Options
  * @param {string} [options.preserveFileName] Whether to preserve original file name
  * @param {Boolean} [options.importTags=false] Whether to import tags
+ * @param {boolean} [options.throwOnError=false] SillyBunny result-bearing imports retain the server error.
  * @returns {Promise<string>}
  */
-async function importCharacter(file, { preserveFileName = '', importTags = false } = {}) {
+async function importCharacter(file, { preserveFileName = '', importTags = false, throwOnError = false } = {}) {
     if (is_group_generating || is_send_press) {
         toastr.error(t`Cannot import characters while generating. Stop the request and try again.`, t`Import aborted`);
-        throw new Error('Cannot import character while generating');
+        // SillyBunny: identify precondition failures independently of transport errors.
+        const error = new Error('Cannot import character while generating');
+        error.name = 'CharacterImportPreconditionError';
+        throw error;
     }
 
     const ext = file.name.match(/\.(\w+)$/);
@@ -16587,6 +18101,8 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
     formData.append('file_type', format);
     formData.append('user_name', name1);
     if (preserveFileName) formData.append('preserved_name', preserveFileName);
+    // SillyBunny: pass the user's external media import setting explicitly to avoid stale persisted settings races.
+    formData.append('import_external_media', power_user.import_external_media ? 'true' : 'false');
 
     try {
         const result = await fetch('/api/characters/import', {
@@ -16597,13 +18113,18 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
         });
 
         if (!result.ok) {
-            throw new Error(`Failed to import character: ${result.statusText}`);
+            // SillyBunny: keep the server's useful error in result rows.
+            const message = await result.text();
+            let detail;
+            try { detail = JSON.parse(message).error; } catch { /* Error responses may be plain text. */ }
+            throw new Error(String(detail || message || result.statusText));
         }
 
         const data = await result.json();
 
         if (data.error) {
-            throw new Error(`Server returned an error: ${data.error}`);
+            // SillyBunny: expose the original server message, not a presentation prefix.
+            throw new Error(String(data.error));
         }
 
         if (data.file_name !== undefined) {
@@ -16630,6 +18151,8 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
     } catch (error) {
         console.error('Error importing character', error);
         toastr.error(t`The file is likely invalid or corrupted.`, t`Could not import character`);
+        // SillyBunny: legacy callers still swallow failures; the operation returns a failed item.
+        if (throwOnError) throw error;
     }
 }
 
@@ -16661,30 +18184,40 @@ export async function doNewChat({ deleteCurrentChat = false } = {}) {
         return;
     }
 
+    // SillyBunny: a temporary chat has no file, and once it is cleared the card names its real chat again, which must not be deleted.
+    deleteCurrentChat = deleteCurrentChat && !isTemporaryChat();
+    const isOpenOutdated = startChatOpen();
+
     if (!await flushPendingChatSavesForNavigation()) {
         return;
     }
+    if (isOpenOutdated()) return;
 
     await clearChat({ clearData: true });
+    if (isOpenOutdated()) return;
 
     chat_file_for_del = getCurrentChatDetails()?.sessionName;
 
     if (selected_group) {
         await createNewGroupChat(selected_group, { chatAlreadyPrepared: true });
+        if (isOpenOutdated()) return;
         if (deleteCurrentChat) await deleteGroupChat(selected_group, chat_file_for_del, { jumpToNewChat: false }); // don't jump, new chat was already created and jumped to above
     } else {
         //RossAscends: added character name to new chat filenames and replaced Date.now() with humanizedDateTime;
         chat_metadata = {};
+        const characterId = this_chid;
         const newChatName = `${name2} - ${humanizedDateTime()}`;
-        const previousChatName = characters[this_chid].chat;
-        characters[this_chid].chat = newChatName;
+        const pending = beginChatName(characterId, newChatName);
         $('#selected_chat_pole').val(newChatName);
-        if (!await getChat({ allowMissingPersisted: true })) {
-            characters[this_chid].chat = previousChatName;
-            $('#selected_chat_pole').val(previousChatName);
+        const opened = await getChat({ allowMissingPersisted: true });
+        if (opened === false) {
+            endChatName(pending);
+            restoreChatNameAfterFailedOpen(characterId, newChatName, pending.previousName);
             return;
         }
-        await updateRemoteChatName(this_chid, newChatName);
+        if (!opened || isOpenOutdated()) return;
+        endChatName(pending);
+        await updateRemoteChatName(characterId, newChatName);
         if (deleteCurrentChat) await delChat(chat_file_for_del + '.jsonl');
     }
 }
@@ -16879,6 +18412,10 @@ export async function updateRemoteChatName(characterId, newName) {
     if (!character) {
         throw new Error(`Character not found for ID: ${characterId}`);
     }
+    // SillyBunny: the chat name of a temporary chat is a stand-in that is never recorded for the character.
+    if (isTemporaryChat()) {
+        return;
+    }
     // SillyBunny: the last opened chat lives in a sidecar, not the card, so
     // switching chats no longer rewrites the character file.
     const response = await fetch('/api/characters/last-chat', {
@@ -16935,9 +18472,11 @@ export async function deleteCharacter(characterKey, { deleteChats = true } = {})
 
     const inTempChat = this_chid === undefined && name2 === neutralCharacterName;
     if (inTempChat) {
+        // SillyBunny: losing temporary-chat messages makes character deletion destructive.
         const confirmClose = await Popup.show.confirm(
             t`You are currently in a temporary chat.`,
             t`Deleting this character will close the chat and you will lose any unsaved messages. Do you want to proceed?`,
+            { okButton: t`Delete`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') },
         );
         if (!confirmClose) {
             return false;
@@ -16978,6 +18517,9 @@ export async function deleteCharacter(characterKey, { deleteChats = true } = {})
         accountStorage.removeItem(`AlertWI_${character.avatar}`);
         accountStorage.removeItem(`AlertRegex_${character.avatar}`);
         accountStorage.removeItem(`mediaWarningShown:${character.avatar}`);
+        // SillyBunny: successful deletion retires hidden sessions and their
+        // backups before list reload can resurrect the draft
+        discardCharacterEditorForEntity(character.avatar);
         delete tag_map[character.avatar];
         select_rm_info('char_delete', character.name);
 
@@ -17138,7 +18680,7 @@ function addDebugFunctions() {
             localStorage.setItem('eventTracing', nextEventTracing);
             toastr.info('Event tracing is now ' + (nextEventTracing === 'true' ? 'enabled' : 'disabled'));
         } catch {
-            toastr.warning('Event tracing could not be persisted in this browser session.');
+            toastr.warning('Event tracing could not be persisted in this browser session'); // SillyBunny: no trailing period, by DESIGN.md
         }
     });
 
@@ -17176,7 +18718,10 @@ API Settings: ${JSON.stringify(getSettingsContents[getSettingsContents.main_api 
 }
 
 function initCharacterSearch() {
-    const debouncedCharacterSearch = debounce((searchQuery) => {
+    // SillyBunny: a debounced input from the outgoing view cannot overwrite
+    // the incoming view's restored search
+    const debouncedCharacterSearch = debounce((searchQuery, view) => {
+        if (view !== getCharacterListView() || String(searchInput.val()) !== searchQuery) return;
         entitiesFilter.setFilterData(FILTER_TYPES.SEARCH, searchQuery);
     });
 
@@ -17188,7 +18733,7 @@ function initCharacterSearch() {
 
     searchInput.on('input', function () {
         const searchQuery = String($(this).val());
-        debouncedCharacterSearch(searchQuery);
+        debouncedCharacterSearch(searchQuery, getCharacterListView());
     });
 
     searchButton.on('click', function () {
@@ -17196,9 +18741,8 @@ function initCharacterSearch() {
         searchForm.toggle(newVisibility);
         searchButton.toggleClass('active', newVisibility);
         accountStorage.setItem(storageKey, String(newVisibility));
-        if (newVisibility) {
-            searchInput.trigger('focus');
-        }
+        // SillyBunny: a tap on Search asks to type, so the field takes the focus on touch too; this call must stay synchronous for iOS.
+        if (newVisibility) focusForTyping(searchInput[0]);
     });
 
     eventSource.on(event_types.APP_READY, () => {
@@ -17210,10 +18754,30 @@ function initCharacterSearch() {
 
 // MARK: DOM Handlers Start
 jQuery(async function () {
-    setTimeout(function () {
-        $('#groupControlsToggle').trigger('click');
-        $('#groupCurrentMemberListToggle .inline-drawer-icon').trigger('click');
-    }, 200);
+    // SillyBunny: the group editor's sections are always open in the scrolling
+    // sheet, so the upstream "expand the drawers on open" pre-clicks have no
+    // place here: the drawer markup they click does not exist.
+    eventSource.on(event_types.CHAT_CHANGED, chatId => chatElement.toggleClass('chat_opened', !!chatId));
+    // SillyBunny: jQuery ready runs at DOMContentLoaded, so boot does not wait for window.load.
+    await waitForDomContentLoaded();
+
+    // SillyBunny: register callbacks after the import cycle initializes power_user and the DOM.
+    registerCharacterListSortAccessors({
+        read: () => ({ field: power_user.sort_field, order: power_user.sort_order, rule: power_user.sort_rule }),
+        write: sort => {
+            power_user.sort_field = sort.field;
+            power_user.sort_order = sort.order;
+            power_user.sort_rule = sort.rule;
+            saveSettingsDebounced();
+        },
+    });
+    registerCharacterListStateRenderer(() => printCharacters(false));
+    optionsPopper = Popper.createPopper(document.getElementById('options_button'), document.getElementById('options'), {
+        placement: 'top-start',
+    });
+    exportPopper = Popper.createPopper(document.getElementById('export_button'), document.getElementById('export_format_popup'), {
+        placement: 'left',
+    });
 
     $(document).on('click', '.api_loading', () => {
         cancelStatusCheck('Canceled because connecting was manually canceled');
@@ -17228,7 +18792,8 @@ jQuery(async function () {
         S_TAPreviouslyFocused = true;
     });
     $('#send_but, #option_regenerate, #option_continue, #mes_continue, #mes_impersonate').on('click', () => {
-        if (S_TAPreviouslyFocused && !isIOSFocusSensitiveBrowser) {
+        // SillyBunny: do not reopen the on-screen keyboard on touch devices after action taps.
+        if (S_TAPreviouslyFocused && !isIOSFocusSensitiveBrowser && !avoidsAutoTextFocus()) {
             $('#send_textarea').trigger('focus');
         }
     });
@@ -17306,11 +18871,19 @@ jQuery(async function () {
         $('#option_continue').trigger('click');
     });
 
-    const userInputGenerateMutex = new SimpleMutex(sendTextareaMessage);
     const sendButtonElement = document.getElementById('send_but');
+    // SillyBunny: Send has this one binding. Upstream's sendChatInput() runs behind the offline check and the iOS click
+    // suppression; a second click listener would send twice and send offline.
     bindIOSFastTapSendButton(sendButtonElement, async () => {
-        await userInputGenerateMutex.update();
+        // SillyBunny: the offline Send control stays visible; reject activation before draft or chat mutation.
+        if (online_status === 'no_connection' || online_status === undefined) {
+            notifyNotConnected();
+            return;
+        }
+        await sendChatInput();
     }, { isIOS: isIOSFocusSensitiveBrowser });
+    // SillyBunny: on Android a tap moves the focus to the Send control and closes the keyboard; the tap keeps it in the textarea instead.
+    sendButtonElement?.addEventListener('mousedown', event => keepTextareaFocusOnPress(event, document.getElementById('send_textarea'), { isTouchDevice: isCoarseTouchDevice }));
 
     //menu buttons setup
 
@@ -17412,69 +18985,33 @@ jQuery(async function () {
         });
     }
 
-    const chatElementScroll = document.getElementById('chat');
-    const markMobileChatTouchScrollStart = () => {
-        clearChatLoadBottomLock();
-        markMobileChatManualScroll({ touchActive: true });
-    };
-    const markMobileChatTouchScrollMove = () => {
-        clearChatLoadBottomLock();
-        markMobileChatManualScroll();
-    };
-    const markMobileChatWheelScroll = () => {
-        clearChatLoadBottomLock();
-        markMobileChatManualScroll();
-    };
-    const markMobileViewportScroll = getMobileViewportScrollHandler();
-
-    chatElementScroll.addEventListener('touchstart', markMobileChatTouchScrollStart, { passive: true });
-    chatElementScroll.addEventListener('touchmove', markMobileChatTouchScrollMove, { passive: true });
-    chatElementScroll.addEventListener('touchend', releaseMobileChatTouchScroll, { passive: true });
-    chatElementScroll.addEventListener('touchcancel', releaseMobileChatTouchScroll, { passive: true });
-    chatElementScroll.addEventListener('wheel', markMobileChatWheelScroll, { passive: true });
-    chatElementScroll.addEventListener('pointerup', () => { lastChatPointerUpAt = Date.now(); }, { passive: true, capture: true });
-    document.addEventListener('wheel', routeShellWheelToChat, { passive: false, capture: true });
-    setupMobileChatViewportObserver(markMobileViewportScroll);
-
-    const chatScrollHandler = function () {
-        refreshObservedChatMessageResizeViewportStates();
-
-        if (isChatLoadBottomLockActive() && !isChatScrolledNearBottom()) {
-            // SillyBunny: load pins only ever land at the bottom; sitting above the last pin means the user (or a jump) took over.
-            if (chatElementScroll.scrollTop < chatLastBottomPinScrollTop) {
-                clearChatLoadBottomLock();
-            } else {
-                pinChatLoadToBottom();
-                return;
-            }
-        }
-
-        if (power_user.waifuMode) {
-            scrollLock = true;
-            return;
-        }
-
-        if (mobileChatTouchScrolling || Date.now() < mobileChatManualScrollSuppressedUntil) {
-            markMobileChatManualScroll();
-        }
-
-        if (Date.now() < scrollLockImmunityUntil) {
-            return;
-        }
-
-        const scrollIsAtBottom = isChatScrolledNearBottom();
-
-        // Resume autoscroll if the user scrolls to the bottom
-        if (scrollLock && scrollIsAtBottom) {
-            scrollLock = false;
-        }
-
-        // Cancel autoscroll if the user scrolls up
-        if (!scrollLock && !scrollIsAtBottom) {
-            scrollLock = true;
+    // SillyBunny: unsent composer text and an unsaved message edit survive a reload of the tab. The module loads when a draft is stored, or on the first input in either box while a chat is open. Upstream fills the composer at start before a chat is open, so that does not fetch it.
+    const loadRoleplayDrafts = createDeferredModule(new URL('./scripts/sillybunny-roleplay-drafts.js', import.meta.url));
+    const wakeRoleplayDrafts = (input) => loadRoleplayDrafts()
+        .then((drafts) => {
+            drafts.startRoleplayDrafts(input);
+            document.removeEventListener('input', onDraftInput);
+            eventSource.removeListener(event_types.CHAT_CHANGED, onDraftChat);
+        })
+        .catch(error => console.error('Could not load the Roleplay drafts.', error));
+    const onDraftInput = (e) => {
+        if (getCurrentChatId() && e.target instanceof HTMLTextAreaElement && (e.target.id === 'send_textarea' || e.target.classList.contains('edit_textarea'))) {
+            wakeRoleplayDrafts(e);
         }
     };
-    chatElementScroll.addEventListener('scroll', chatScrollHandler, { passive: true });
+    const onDraftChat = () => {
+        try {
+            if (sessionStorage.getItem('sb_roleplay_drafts')) wakeRoleplayDrafts();
+        } catch {
+            // The storage is blocked: there is nothing stored to restore.
+        }
+    };
+    document.addEventListener('input', onDraftInput);
+    eventSource.on(event_types.CHAT_CHANGED, onDraftChat);
+    onDraftChat();
+
+    // SillyBunny: upstream's scroll handler and the mobile scroll listeners share the scroll flags, so one owner binds them in a fixed order.
+    chatScroll.attach();
 
     $(document).on('click', '.mes', function () {
         //when a 'delete message' parent div is clicked
@@ -17552,8 +19089,15 @@ jQuery(async function () {
             return;
         }
 
-        const result = await callGenericPopup('<h3>' + t`Delete the Chat File?` + '</h3>', POPUP_TYPE.CONFIRM);
-        if (result === POPUP_RESULT.AFFIRMATIVE) {
+        // SillyBunny: Return must not activate a committed chat-file deletion, so the shared alert focuses Cancel and has no destructive default.
+        const result = await openAlert({
+            heading: t`Delete the chat file?`,
+            responses: [
+                { id: 'cancel', label: t`Cancel` },
+                { id: 'delete', label: t`Delete`, appearance: 'destructive' },
+            ],
+        });
+        if (result === 'delete') {
             await handleDeleteChat(deleteFileName, selected_group, false);
         }
     });
@@ -17570,6 +19114,8 @@ jQuery(async function () {
             $('#shadow_popup').css('display', 'none');
             $('#dialogue_popup').removeClass('large_dialogue_popup');
             $('#dialogue_popup').removeClass('wide_dialogue_popup');
+            // SillyBunny: give the focus back to the opener after the close animation hides the popup.
+            restoreDialogueFocus();
         }, animation_duration);
 
         if (dialogueResolve) {
@@ -17595,6 +19141,8 @@ jQuery(async function () {
             if (dialogueCloseStop) return;
             $('#shadow_popup').css('display', 'none');
             $('#dialogue_popup').removeClass('large_dialogue_popup');
+            // SillyBunny: give the focus back to the opener after the close animation hides the popup.
+            restoreDialogueFocus();
         }, animation_duration);
 
         popup_type = '';
@@ -17614,20 +19162,13 @@ jQuery(async function () {
 
     $('#delete_button').on('click', async function () {
         if (this_chid === undefined || !characters[this_chid]) {
-            toastr.warning('No character selected.');
+            toastr.warning(t`No character selected.`);
             return;
         }
 
-        let deleteChats = false;
-
-        const confirm = await Popup.show.confirm(t`Delete the character?`, await renderTemplateAsync('deleteConfirm'), {
-            onClose: () => { deleteChats = !!$('#del_char_checkbox').prop('checked'); },
-        });
-        if (!confirm) {
-            return;
-        }
-
-        await deleteCharacter(characters[this_chid].avatar, { deleteChats: deleteChats });
+        // SillyBunny: share the confirmed single-character delete flow with
+        // list actions without changing the upstream delete API
+        await deleteCharacterById(this_chid);
     });
 
     //////// OPTIMIZED ALL CHAR CREATION/EDITING TEXTAREA LISTENERS ///////////////
@@ -17635,6 +19176,12 @@ jQuery(async function () {
     $('#character_name_pole').on('input', function () {
         if (menu_type == 'create') {
             create_save.name = String($('#character_name_pole').val());
+        }
+    });
+
+    $('#character_nickname_pole').on('input', function () {
+        if (menu_type == 'create') {
+            create_save.nickname = String($('#character_nickname_pole').val());
         }
     });
 
@@ -17660,9 +19207,8 @@ jQuery(async function () {
         $(id).on('input', function () {
             if (menu_type == 'create') {
                 elementsToUpdate[id]();
-            } else {
-                saveCharacterDebounced();
             }
+            // SillyBunny: edit mode uses explicit save; controller dirty listener handles state
         });
     });
 
@@ -17673,10 +19219,14 @@ jQuery(async function () {
     });
 
     $('#favorite_button').on('click', function () {
-        updateFavButtonState(!fav_ch_checked);
-        if (menu_type != 'create') {
-            saveCharacterDebounced();
+        // SillyBunny: a saved card's favourite is a live flag, as in the character list, so leaving
+        // the explicit-save editor without Save cannot drop it. A new card keeps it until creation.
+        if ($('#form_create').attr('actiontype') === 'editcharacter') {
+            void toggleCharacterFavoriteById(String($('#avatar_url_pole').val()));
+            return;
         }
+        updateFavButtonState(!fav_ch_checked);
+        // SillyBunny: explicit-save model; controller marks dirty via requestAnimationFrame
     });
 
     /* $("#renameCharButton").on('click', renameCharacter); */
@@ -17755,14 +19305,25 @@ jQuery(async function () {
 
     function showMenu() {
         showBookmarksButtons();
-        menu.fadeIn(animation_duration);
-        optionsPopper.update();
+        // SillyBunny: mobile sheet presentation animates `#options` on the compositor via sheet-gestures.js;
+        // avoid jQuery fadeIn's 13ms opacity timer, jQuery `.show()`'s getComputedStyle flush, and Popper's forced layout pass on mobile sheets.
+        if (window.matchMedia('(max-width: 768px), (max-height: 360px)').matches) {
+            menu.stop(true, true).css({ display: 'flex', opacity: '' });
+        } else {
+            menu.fadeIn(animation_duration);
+            optionsPopper.update();
+        }
         isOptionsMenuVisible = true;
     }
 
     function hideMenu() {
-        menu.fadeOut(animation_duration);
-        optionsPopper.update();
+        // SillyBunny: skip redundant Popper layout update when hidden as a mobile bottom sheet.
+        if (window.matchMedia('(max-width: 768px), (max-height: 360px)').matches) {
+            menu.stop(true, true).css('display', 'none');
+        } else {
+            menu.fadeOut(animation_duration);
+            optionsPopper.update();
+        }
         isOptionsMenuVisible = false;
     }
 
@@ -17804,23 +19365,29 @@ jQuery(async function () {
             }
             if ((selected_group && !is_group_generating) || (this_chid !== undefined && !is_send_press) || fromSlashCommand) {
                 await displayPastChats();
-                //this is just to avoid the shadow for past chat view when using /delchat
-                //however, the dialog popup still gets one..
                 if (!fromSlashCommand) {
-                    console.log('displaying shadow');
-                    $('#shadow_select_chat_popup').css('display', 'block');
-                    $('#shadow_select_chat_popup').css('opacity', 0.0);
-                    $('#shadow_select_chat_popup').transition({
-                        opacity: 1.0,
-                        duration: animation_duration,
-                        easing: animation_easing,
-                    });
+                    // SillyBunny: the adapter moves the existing controls into the Window and returns them to the hidden compatibility wrapper on close. The Select Chats button of the bottom bar opens it in Selection Mode.
+                    await openChatHistoryDialog({ select: customData?.selectChats === true });
                 }
             }
         } else if (id == 'option_start_new_chat') {
             if ((selected_group || this_chid !== undefined) && !is_send_press) {
                 let deleteCurrentChat = false;
+                // SillyBunny: deleting the current chat makes the new-chat action destructive.
                 const result = await Popup.show.confirm(t`Start new chat?`, await renderTemplateAsync('newChatConfirm'), {
+                    okButton: t`Start`,
+                    // SillyBunny: bound in onOpening, so a tick during the opening animation turns OK red at once.
+                    onOpening: popup => {
+                        const checkbox = popup.dlg.querySelector('#del_chat_checkbox');
+                        if (!(checkbox instanceof HTMLInputElement)) return;
+                        const syncDestructiveState = () => {
+                            const destructive = checkbox.checked;
+                            popup.defaultResult = destructive ? POPUP_RESULT.NEGATIVE : POPUP_RESULT.AFFIRMATIVE;
+                            popup.okButton.classList.toggle('is-destructive', destructive);
+                        };
+                        checkbox.addEventListener('change', syncDestructiveState);
+                        syncDestructiveState();
+                    },
                     onClose: () => { deleteCurrentChat = !!$('#del_chat_checkbox').prop('checked'); },
                 });
                 if (!result) {
@@ -17857,8 +19424,7 @@ jQuery(async function () {
                 toastr.warning(t`Confirm the edit to start a generation.`, t`You cannot send a message during a swipe-edit.`);
                 return;
             }
-            if (chat.length && chat.length - 1 === this_edit_mes_id) {
-                toastr.warning(t`Finish the edit before starting a generation.`, t`You cannot continue the message you are editing.`);
+            if (!canContinueMessage()) {
                 return;
             }
 
@@ -17900,6 +19466,7 @@ jQuery(async function () {
         $('#select_chat_cross').trigger('click');
     });
 
+    // SillyBunny: tools that ask the model to name saved chats; the menu of Chat History presses their hidden buttons.
     $('#chat_auto_label_current').on('click', async function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -17910,18 +19477,6 @@ jQuery(async function () {
         e.preventDefault();
         e.stopPropagation();
         await autoLabelDatedChats();
-    });
-
-    $('#chat_cleanup_preview').on('click', async function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        await previewChatCleanup();
-    });
-
-    $('#chat_cleanup_run').on('click', async function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        await runChatCleanup();
     });
 
     $('#chat_tools_cancel').on('click', function (e) {
@@ -17963,8 +19518,13 @@ jQuery(async function () {
             for (let i = (chat.length - 1); i >= this_del_mes; i--) {
                 deleteItemizedPromptForMessage(i);
             }
-            chatElement.find(`.mes[mesid="${this_del_mes}"]`).nextAll('div').remove();
-            chatElement.find(`.mes[mesid="${this_del_mes}"]`).remove();
+            const firstDeleted = chatElement.find(`.mes[mesid="${this_del_mes}"]`);
+            const followingDeleted = firstDeleted.nextAll('div');
+            // SillyBunny: detach resize observers before bulk message removal so detached DOM nodes are not retained.
+            unobserveChatMessageResize(firstDeleted);
+            unobserveChatMessageResize(followingDeleted);
+            followingDeleted.remove();
+            firstDeleted.remove();
             chat.length = this_del_mes;
             chat_metadata.tainted = true;
             // SillyBunny: this shrink is the user's own deletion, not an accidental overwrite.
@@ -17986,7 +19546,7 @@ jQuery(async function () {
         cancelStatusCheck('Canceled because main api changed');
         changeMainAPI();
         saveSettingsDebounced();
-        await eventSource.emit(event_types.MAIN_API_CHANGED, { apiId: main_api });
+        if (!isCustomConnectionTransition()) await eventSource.emit(event_types.MAIN_API_CHANGED, { apiId: main_api });
     });
 
     ////////////////// OPTIMIZED RANGE SLIDER LISTENERS////////////////
@@ -18057,7 +19617,7 @@ jQuery(async function () {
                 const messageId = $(this).closest('.mes').attr('mesid');
                 const text = chat[messageId].mes;
                 await copyText(text);
-                toastr.info('Copied!', '', { timeOut: 2000 });
+                toastr.info(t`Copied!`, '', { timeOut: 2000 });
             } catch (err) {
                 console.error('Failed to copy: ', err);
             }
@@ -18213,6 +19773,10 @@ jQuery(async function () {
             return;
         }
         const targetId = Number(this_edit_mes_id) - 1;
+        // SillyBunny: the message above can be older than the rendered window; render the older page before the swap.
+        if (!chatElement.find(`.mes[mesid="${targetId}"]`).length) {
+            await showMoreMessages();
+        }
         await messageEditMove(this_edit_mes_id, targetId);
     });
 
@@ -18226,7 +19790,8 @@ jQuery(async function () {
     });
 
     $(document).on('click', '.mes_edit_copy', async function () {
-        const confirmation = await callGenericPopup(t`Create a copy of this message?`, POPUP_TYPE.CONFIRM);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const confirmation = await callGenericPopup(t`Create a copy of this message?`, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Duplicate`));
         if (!confirmation) {
             return;
         }
@@ -18257,8 +19822,9 @@ jQuery(async function () {
         const message = chat[this_edit_mes_id];
         const selectedSwipe = message.swipe_id ?? undefined;
         const swipesArray = Array.isArray(message.swipes) ? message.swipes : [];
-        const canDeleteSwipe = power_user.confirm_message_delete && !fromSlashCommand && !message.is_user && swipesArray.length > 1 && this_edit_mes_id === chat.length - 1 && selectedSwipe !== undefined;
-        await deleteMessage(Number(this_edit_mes_id), canDeleteSwipe ? selectedSwipe : undefined, power_user.confirm_message_delete && fromSlashCommand !== true);
+        // SillyBunny: deleting from the edit row always confirms, like the row Delete; /del stays silent.
+        const canDeleteSwipe = !fromSlashCommand && !message.is_user && swipesArray.length > 1 && this_edit_mes_id === chat.length - 1 && selectedSwipe !== undefined;
+        await deleteMessage(Number(this_edit_mes_id), canDeleteSwipe ? selectedSwipe : undefined, fromSlashCommand !== true);
     });
 
     $(document).on('click', '.mes_edit_done', async function () {
@@ -18283,21 +19849,12 @@ jQuery(async function () {
             return;
         }
 
-        const avatarFileNames = [];
-        for (const file of e.target.files) {
-            const avatarFileName = await importCharacter(file);
-            if (avatarFileName !== undefined) {
-                avatarFileNames.push(avatarFileName);
-            }
+        // SillyBunny: the hidden upstream picker remains select-last, unlike the Import panel.
+        try {
+            await runCharacterImport({ files: e.target.files, policy: 'select-last' });
+        } finally {
+            e.target.value = '';
         }
-
-        if (avatarFileNames.length > 0) {
-            await importCharactersTags(avatarFileNames);
-            await selectImportedChar(avatarFileNames[avatarFileNames.length - 1]);
-        }
-
-        // Clear the file input value to allow re-uploading the same file
-        e.target.value = '';
     });
 
     $('#export_button').on('click', function () {
@@ -18444,6 +20001,7 @@ jQuery(async function () {
             '.ui-widget',
             '.text_pole',
             '#toast-container',
+            '#sb-toast-overlay', // SillyBunny: toasts are in their own container, and a tap on one is not a tap away from a drawer.
             '.select2-results',
         ];
 
@@ -18469,6 +20027,11 @@ jQuery(async function () {
         if ($(e.target).hasClass('text_pole')) {
             return;
         }
+        // SillyBunny: the Extensions page shows an opened drawer's body for good. A click on a control that an extension put in
+        // the header must not close it, because the page has no toggle left to open it again.
+        if ($(this).closest('.inline-drawer').attr('data-sb-detail-opened') === 'true') {
+            return;
+        }
         const drawer = $(this).closest('.inline-drawer');
         const icon = drawer.find('>.inline-drawer-header .inline-drawer-icon');
         const drawerContent = drawer.find('>.inline-drawer-content');
@@ -18478,11 +20041,27 @@ jQuery(async function () {
         if (drawerElement instanceof HTMLElement) {
             drawerElement.dispatchEvent(new CustomEvent('inline-drawer-toggle', { bubbles: true }));
         }
-        drawerContent.stop().slideToggle({
-            complete: () => {
-                $(this).css('height', '');
-            },
-        });
+        // SillyBunny: replace jQuery .slideToggle()'s 13ms inline-height timer (which forces full layout every frame
+        // and stalls mobile to <1 FPS) with an instant display switch + compositor-only reveal animation.
+        const drawerContentEl = drawerContent.get(0);
+        const isOpening = drawerContentEl instanceof HTMLElement
+            ? getComputedStyle(drawerContentEl).display === 'none'
+            : !drawerContent.is(':visible');
+        drawerContent.stop(true, true);
+        if (isOpening) {
+            drawerContent.show();
+            const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+                || document.body?.classList.contains('reduced-motion') === true;
+            if (!reduced && drawerContentEl instanceof HTMLElement && typeof drawerContentEl.animate === 'function') {
+                drawerContentEl.animate(
+                    [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }],
+                    { duration: 180, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' },
+                );
+            }
+        } else {
+            drawerContent.hide();
+        }
+        $(this).css('height', '');
 
         // Set the height of "autoSetHeight" textareas within the inline-drawer to their scroll height
         if (!CSS.supports('field-sizing', 'content')) {
@@ -18502,6 +20081,15 @@ jQuery(async function () {
         resetMovableStyles(drawerId);
     });
 
+    // SillyBunny: the Close controls of zoomed avatars, gallery windows and the summary, group member and Quick Reply popouts are divs with a button role, so Enter and Space click them as they would a button.
+    document.addEventListener('keydown', (event) => {
+        if ((event.key !== 'Enter' && event.key !== ' ') || event.altKey || event.ctrlKey || event.metaKey) return;
+        const control = event.target instanceof Element ? event.target.closest('[role="button"]:is(.dragClose, #groupMemberListPopoutClose, .qr--close)') : null;
+        if (!control) return;
+        event.preventDefault();
+        /** @type {HTMLElement} */ (control).click();
+    });
+
     $(document).on('click', '.mes .avatar', function () {
         const messageElement = $(this).closest('.mes');
         const avatarImage = $(this).children('img');
@@ -18510,75 +20098,22 @@ jQuery(async function () {
         const thumbURL = avatarImage.attr('data-thumbnail-src') || avatarImage.attr('src') || fullAvatarURL;
         const avatarSource = parseAvatarSource(thumbURL) || parseAvatarSource(fullAvatarURL);
         const targetAvatarImg = avatarSource?.file || '';
-        const charname = targetAvatarImg.replace('.png', '');
         const isValidCharacter = avatarSource?.type === 'avatar' && characters.some(x => x.avatar === targetAvatarImg);
 
-        // Remove existing zoomed avatars for characters that are not the clicked character when moving UI is not enabled
-        if (!power_user.movingUI) {
-            $('.zoomed_avatar').each(function () {
-                const currentForChar = $(this).attr('forChar');
-                if (currentForChar !== charname && typeof currentForChar !== 'undefined') {
-                    console.debug(`Removing zoomed avatar for character: ${currentForChar}`);
-                    $(this).remove();
-                }
-            });
+        let zoomedSrc = '';
+        if (messageElement.attr('is_user') == 'true' || (messageElement.attr('is_system') == 'true' && !isValidCharacter)) {
+            //handle user and system avatars
+            const isValidPersona = targetAvatarImg in power_user.personas;
+            zoomedSrc = isValidPersona ? originalAvatarURL || avatarSource?.original || getUserAvatar(targetAvatarImg) : thumbURL;
+        } else if (messageElement.attr('is_user') == 'false') { //handle char avatars
+            zoomedSrc = avatarSource?.original || fullAvatarURL || thumbURL;
         }
 
-        const avatarSrc = avatarSource?.original || fullAvatarURL || thumbURL;
-        if ($(`.zoomed_avatar[forChar="${charname}"]`).length) {
-            console.debug('removing container as it already existed');
-            $(`.zoomed_avatar[forChar="${charname}"]`).fadeOut(animation_duration, () => {
-                $(`.zoomed_avatar[forChar="${charname}"]`).remove();
-            });
-        } else {
-            console.debug('making new container from template');
-            const template = $('#zoomed_avatar_template').html();
-            const newElement = $(template);
-            newElement.attr('forChar', charname);
-            newElement.attr('id', `zoomFor_${charname}`);
-            newElement.addClass('draggable');
-            newElement.find('.drag-grabber').attr('id', `zoomFor_${charname}header`);
-
-            $('body').append(newElement);
-            newElement.fadeIn(animation_duration);
-            const zoomedAvatarImgElement = $(`.zoomed_avatar[forChar="${charname}"] img`);
-            if (messageElement.attr('is_user') == 'true' || (messageElement.attr('is_system') == 'true' && !isValidCharacter)) {
-                //handle user and system avatars
-                const isValidPersona = targetAvatarImg in power_user.personas;
-                if (isValidPersona) {
-                    const personaSrc = originalAvatarURL || avatarSource?.original || getUserAvatar(targetAvatarImg);
-                    zoomedAvatarImgElement.attr('src', personaSrc);
-                    zoomedAvatarImgElement.attr('data-izoomify-url', personaSrc);
-                } else {
-                    zoomedAvatarImgElement.attr('src', thumbURL);
-                    zoomedAvatarImgElement.attr('data-izoomify-url', thumbURL);
-                }
-            } else if (messageElement.attr('is_user') == 'false') { //handle char avatars
-                zoomedAvatarImgElement.attr('src', avatarSrc);
-                zoomedAvatarImgElement.attr('data-izoomify-url', avatarSrc);
-            }
-            loadMovingUIState();
-            $(`.zoomed_avatar[forChar="${charname}"]`).css('display', 'flex');
-            dragElement(newElement);
-
-            if (power_user.zoomed_avatar_magnification) {
-                $('.zoomed_avatar_container').izoomify();
-            }
-
-            $('.zoomed_avatar, .zoomed_avatar .dragClose').on('click touchend', (e) => {
-                if (e.target.closest('.dragClose')) {
-                    $(`.zoomed_avatar[forChar="${charname}"]`).fadeOut(animation_duration, () => {
-                        $(`.zoomed_avatar[forChar="${charname}"]`).remove();
-                    });
-                }
-            });
-
-            zoomedAvatarImgElement.on('dragstart', (e) => {
-                console.log('saw drag on avatar!');
-                e.preventDefault();
-                return false;
-            });
-        }
+        // SillyBunny: sillybunny-avatar-viewer.js opens, toggles and closes the zoomed avatar for roleplay and for conversation mode, so this handler only reads which picture the message shows.
+        if (!zoomedSrc) return;
+        import('./scripts/sillybunny-avatar-viewer.js')
+            .then(({ toggleZoomedAvatar }) => toggleZoomedAvatar({ file: targetAvatarImg, src: zoomedSrc }))
+            .catch(error => console.error('Could not open the zoomed avatar', error));
     });
 
     document.addEventListener('click', function (e) {
@@ -18611,13 +20146,19 @@ jQuery(async function () {
             const isEditVisible = $('#curEditTextarea').is(':visible') || $('.reasoning_edit_textarea').length > 0;
             if (isEditVisible && power_user.auto_save_msg_edits === false) {
                 closeMessageEditor('all');
-                $('#send_textarea').trigger('focus');
+                // SillyBunny: do not re-open the touch virtual keyboard on the composer after closing an edit.
+                if (!avoidsAutoTextFocus()) {
+                    $('#send_textarea').trigger('focus');
+                }
                 return;
             }
             if (isEditVisible && power_user.auto_save_msg_edits === true) {
                 chatElement.find(`.mes[mesid="${this_edit_mes_id}"] .mes_edit_done`).trigger('click');
                 closeMessageEditor('reasoning');
-                $('#send_textarea').trigger('focus');
+                // SillyBunny: do not re-open the touch virtual keyboard on the composer after closing an edit.
+                if (!avoidsAutoTextFocus()) {
+                    $('#send_textarea').trigger('focus');
+                }
                 return;
             }
             if (this_edit_mes_id === undefined && $('#mes_stop').is(':visible')) {
@@ -18654,7 +20195,7 @@ jQuery(async function () {
                 }
                 const avatarKey = characters[this_chid].avatar;
                 if (!avatarKey || avatarKey === 'none') {
-                    toastr.warning(t`This character has no avatar to regenerate a thumbnail from.`);
+                    toastr.warning(t`This character has no avatar to regenerate a thumbnail from`); // SillyBunny: no trailing period, by DESIGN.md
                     break;
                 }
                 try {
@@ -18669,31 +20210,68 @@ jQuery(async function () {
                         break;
                     }
                     await refreshCharacterAvatar(avatarKey);
-                    toastr.success(t`Thumbnail regenerated successfully.`, t`Thumbnail Refreshed`);
+                    toastr.success(t`Thumbnail regenerated successfully`, t`Thumbnail refreshed`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
                 } catch (error) {
                     console.error('Failed to regenerate thumbnail:', error);
-                    toastr.error(t`An error occurred while regenerating the thumbnail.`);
+                    toastr.error(t`An error occurred while regenerating the thumbnail`); // SillyBunny: no trailing period, by DESIGN.md
                 }
             } break;
             case 'character_source': {
                 const source = getCharacterSource(this_chid);
-                if (source && isValidUrl(source)) {
-                    const url = new URL(source);
-                    const confirm = await Popup.show.confirm('Open Source', `<span>Do you want to open the link to ${url.hostname} in a new tab?</span><var>${url}</var>`);
+                const url = source && isValidUrl(source) ? new URL(source) : null;
+                if (url && ['http:', 'https:'].includes(url.protocol)) {
+                    // SillyBunny: source confirmation names the open action.
+                    const confirm = await Popup.show.confirm('Open Source', `<span>Do you want to open the link to ${escapeHtml(url.hostname)} in a new tab?</span><var>${escapeHtml(url.href)}</var>`, { okButton: t`Open` });
                     if (confirm) {
-                        window.open(source, '_blank');
+                        window.open(url.href, '_blank');
                     }
                 } else {
-                    toastr.info('This character doesn\'t seem to have a source.');
+                    toastr.info(t`This character doesn\'t seem to have a source.`);
                 }
             } break;
             case 'replace_update': {
+                // The dropdown is reset at the end of this handler, but the file
+                // picker suspends the page on iOS, so reset before the first await.
+                $('#char-management-dropdown').prop('selectedIndex', 0);
+
                 let onlineUrl = getCharacterSource(this_chid);
 
                 const POPUP_RESULT_URL = POPUP_RESULT.CUSTOM1, POPUP_RESULT_FILE = POPUP_RESULT.CUSTOM2;
+
+                // Remember the chat currently selected, so we can reload it after the replacement
+                const currentChatFile = characters[this_chid].chat;
+                async function postReplace() {
+                    await openCharacterChat(currentChatFile);
+                }
+
+                async function uploadReplacementCard(e) {
+                    const file = e.target.files[0];
+                    if (!file) {
+                        return;
+                    }
+
+                    try {
+                        const data = new Map();
+                        data.set(file, characters[this_chid].avatar);
+                        await processDroppedFiles([file], data);
+                        await postReplace();
+                    } catch {
+                        toastr.error(t`Failed to replace the character card.`, 'Something went wrong');
+                    }
+                }
+
+                let pickerOpened = false;
+                function openReplacementPicker() {
+                    pickerOpened = true;
+                    $('#character_replace_file')
+                        .off('change')
+                        .on('change', uploadReplacementCard)
+                        .trigger('click');
+                }
+
                 const result = await Popup.show.confirm(t`Replace Character`,
                     `<p>${t`Choose a new character card to replace this character with.`}</p>` +
-                    `<p>${t`You can also replace this character with the one from the online source.`}${onlineUrl ? `<br />This character was downloaded from: <var>${onlineUrl}</var>` : ''}</p>` +
+                    `<p>${t`You can also replace this character with the one from the online source.`}${onlineUrl ? `<br />This character was downloaded from: <var>${escapeHtml(onlineUrl)}</var>` : ''}</p>` +
                     `<p>${t`All chats, assets and group memberships will be preserved, but local changes to the character data will be lost.`}<br />${t`Proceed?`}</p>`,
                     {
                         okButton: false,
@@ -18705,40 +20283,28 @@ jQuery(async function () {
                             text: t`Replace with File`,
                             result: POPUP_RESULT_FILE,
                             classes: ['popup-button-ok'],
+                            // Open the picker from the button's own click. Once
+                            // the popup promise resolves the browser no longer
+                            // treats it as a user gesture, and iOS silently
+                            // ignores a file input click without one.
+                            action: openReplacementPicker,
                         }],
                         defaultResult: onlineUrl ? POPUP_RESULT_URL : POPUP_RESULT_FILE,
                     });
 
-                // Remember the chat currently selected, so we can reload it after the replacement
-                const currentChatFile = characters[this_chid].chat;
-                const postReplace = async () => {
-                    await openCharacterChat(currentChatFile);
-                };
-
                 switch (result) {
                     case POPUP_RESULT_FILE: {
-                        const uploadReplacementCard = async (e) => {
-                            const file = e.target.files[0];
-                            if (!file) {
-                                return;
-                            }
-
-                            try {
-                                const data = new Map();
-                                data.set(file, characters[this_chid].avatar);
-                                await processDroppedFiles([file], data);
-                                await postReplace();
-                            } catch {
-                                toastr.error('Failed to replace the character card.', 'Something went wrong');
-                            }
-                        };
-                        $('#character_replace_file').off('change').on('change', uploadReplacementCard).trigger('click');
+                        // A click on the button has opened the picker already.
+                        // Confirming with the keyboard does not click it.
+                        if (!pickerOpened) {
+                            openReplacementPicker();
+                        }
                         break;
                     }
                     case POPUP_RESULT_URL: {
                         const inputUrl = await Popup.show.input(t`Replace Character from URL`,
                             `<p>${t`Enter the URL of the character card to replace this character with.`}</p>` +
-                            (onlineUrl ? `<p>${t`This character was downloaded from: <var>${onlineUrl}</var>`}</p>` : ''),
+                            (onlineUrl ? `<p>${t`This character was downloaded from: <var>${escapeHtml(onlineUrl)}</var>`}</p>` : ''),
                             onlineUrl);
                         if (!inputUrl) {
                             break;
@@ -18770,9 +20336,21 @@ jQuery(async function () {
 
     $(window).on('beforeunload', () => {
         disposeChatMessageResizeObserver();
-        disposeMobileChatViewportObserver();
         cancelTtsPlay();
-        if (streamingProcessor) {
+    });
+    // SillyBunny: the viewport observer holds a subscription on the shared viewport coordinator, and dispose() also removes the legacy listeners.
+    // A leave-site prompt can cancel beforeunload, and a page kept in the back/forward cache is shown again, so only a real unload releases them.
+    $(window).on('pagehide', (event) => {
+        if (!(/** @type {PageTransitionEvent | undefined} */ (event.originalEvent))?.persisted) {
+            chatScroll.dispose();
+        }
+    });
+
+    // SillyBunny: stop the stream on pagehide, after resumable-generation.js hands chat replies to the
+    // server. A leave-site prompt can cancel beforeunload, and a page kept in the back/forward cache
+    // keeps reading its reply when it is shown again.
+    $(window).on('pagehide', (event) => {
+        if (streamingProcessor && !event.originalEvent?.persisted) {
             console.log('Page reloaded. Aborting streaming...');
             streamingProcessor.onStopStreaming();
         }

@@ -5,6 +5,7 @@ updates:
     target-branch: staging
     schedule:
       interval: weekly
+    # SillyBunny: the commit messages follow SillyBunny's Conventional Commits, and the label is one that SillyBunny's repository has.
     # Matches the 7-day min-release-age in .npmrc.
     cooldown:
       default-days: 7

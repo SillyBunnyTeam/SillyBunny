@@ -1,6 +1,7 @@
 import { getRequestHeaders, saveSettingsDebounced } from '../../../script.js';
 import { extension_settings, getContext } from '../../extensions.js';
 import { uuidv4 } from '../../utils.js';
+import { isSelectedProfileDirtyLast, isSelectedProfileDirtyNow } from '../connection-manager/profile-dirty-read.js';
 import {
     AGENT_REGEX_PLACEMENT,
     AGENT_REGEX_SUBSTITUTE,
@@ -79,6 +80,7 @@ import {
  * @property {boolean} promptTransformShowNotifications
  * @property {'rewrite'|'append'} promptTransformMode
  * @property {number} promptTransformMaxTokens
+ * @property {number} promptTransformContextMessages - Recent chat messages sent with a rewrite; 0 sends none
  */
 
 /**
@@ -140,16 +142,13 @@ import {
 /** @type {InChatAgent[]} */
 let agents = [];
 
-/** @type {Map<string, (agent: InChatAgent) => boolean>} */
-const runtimeAgentFilters = new Map();
-
 /** @type {AgentGroup[]} */
 let builtinGroups = [];
 
 /** @type {AgentGroup[]} */
 let customGroups = [];
 
-export const AGENT_CHAT_SCOPES = Object.freeze({
+const AGENT_CHAT_SCOPES = Object.freeze({
     INDIVIDUAL: 'individual',
     GROUP: 'group',
 });
@@ -175,6 +174,7 @@ let globalSettings = {
     promptTransformShowNotifications: true,
     postMainInterceptShowMessageFirst: true,
     appendAgentsExecutionMode: 'parallel',
+    patchAgentsExecutionMode: 'sequential',
     companionExecutionMode: 'parallel',
     companionConcurrentWithPostGen: false,
     helperPrefillMessages: '',
@@ -183,7 +183,7 @@ let globalSettings = {
 
 /**
  * Returns the global settings.
- * @returns {{ enabled: boolean, pathfinderEnabled: boolean, separateRecentChats: boolean, enabledAgentIdsByChatType: Record<string, string[]>, scopedEnabledAgentIdsInitialized: boolean, connectionProfile: string, promptTransformShowNotifications: boolean, postMainInterceptShowMessageFirst: boolean, appendAgentsExecutionMode: 'parallel'|'sequential', helperPrefillMessages: string, hiddenCompanionAgentIds: string[] }}
+ * @returns {{ enabled: boolean, pathfinderEnabled: boolean, separateRecentChats: boolean, enabledAgentIdsByChatType: Record<string, string[]>, scopedEnabledAgentIdsInitialized: boolean, connectionProfile: string, promptTransformShowNotifications: boolean, postMainInterceptShowMessageFirst: boolean, appendAgentsExecutionMode: 'parallel'|'sequential', patchAgentsExecutionMode: 'parallel'|'sequential', helperPrefillMessages: string, hiddenCompanionAgentIds: string[] }}
  */
 export function getGlobalSettings() {
     return globalSettings;
@@ -201,6 +201,8 @@ export function setGlobalSettings(update) {
     Object.assign(globalSettings, update);
     globalSettings.pathfinderEnabled = globalSettings.pathfinderEnabled !== false;
     globalSettings.postMainInterceptShowMessageFirst = globalSettings.postMainInterceptShowMessageFirst !== false;
+    // Saved settings from before this key existed have none, and only an explicit 'parallel' turns it on.
+    globalSettings.patchAgentsExecutionMode = globalSettings.patchAgentsExecutionMode === 'parallel' ? 'parallel' : 'sequential';
     globalSettings.enabledAgentIdsByChatType = normalizeScopedEnabledAgentIds(globalSettings.enabledAgentIdsByChatType);
     globalSettings.helperPrefillMessages = typeof globalSettings.helperPrefillMessages === 'string'
         ? globalSettings.helperPrefillMessages
@@ -285,7 +287,7 @@ export function getAgentChatScopeLabel(scope = getActiveAgentChatScope()) {
     return normalizeAgentChatScope(scope) === AGENT_CHAT_SCOPES.GROUP ? 'Group chats' : 'Individual chats';
 }
 
-export function areAgentTogglesScopedByChatType() {
+function areAgentTogglesScopedByChatType() {
     return Boolean(globalSettings.separateRecentChats);
 }
 
@@ -303,7 +305,7 @@ function isAgentIdEnabledInAnyScope(agentId, scopedEnabledAgentIds = ensureScope
     return AGENT_CHAT_SCOPE_KEYS.some(scope => scopedEnabledAgentIds[scope].includes(normalizedAgentId));
 }
 
-export function isAgentEnabledForScope(agent, scope = getActiveAgentChatScope()) {
+function isAgentEnabledForScope(agent, scope = getActiveAgentChatScope()) {
     if (!areAgentTogglesScopedByChatType() || !globalSettings.scopedEnabledAgentIdsInitialized) {
         return Boolean(agent?.enabled);
     }
@@ -320,7 +322,7 @@ export function isAgentEnabledForCurrentScope(agent) {
     return isAgentEnabledForScope(agent, getActiveAgentChatScope());
 }
 
-export function isAgentEnabledForAnyScope(agent) {
+function isAgentEnabledForAnyScope(agent) {
     if (!areAgentTogglesScopedByChatType() || !globalSettings.scopedEnabledAgentIdsInitialized) {
         return Boolean(agent?.enabled);
     }
@@ -434,10 +436,70 @@ export function reconcileScopedEnabledAgentIdsFromLegacyFlags(scope = getActiveA
     return true;
 }
 
+/**
+ * Remembers the scoped enable state as it is now, so that a switch that seeds it can be switched back.
+ * @returns {{ enabledAgentIdsByChatType: Record<string, string[]>, scopedEnabledAgentIdsInitialized: boolean }}
+ */
+export function captureScopedEnableState() {
+    return {
+        enabledAgentIdsByChatType: structuredClone(ensureScopedEnabledAgentIds()),
+        scopedEnabledAgentIdsInitialized: globalSettings.scopedEnabledAgentIdsInitialized,
+    };
+}
+
+/**
+ * Puts back the scoped enable state that `before` captured, unless the scoped lists have been edited since `seeded` was
+ * captured: edits made while the lists were in use are the user's and stay.
+ * @param {ReturnType<typeof captureScopedEnableState>} before
+ * @param {ReturnType<typeof captureScopedEnableState>} seeded
+ * @returns {boolean} Whether the state was put back.
+ */
+export function restoreScopedEnableState(before, seeded) {
+    if (JSON.stringify(ensureScopedEnabledAgentIds()) !== JSON.stringify(seeded.enabledAgentIdsByChatType)) {
+        return false;
+    }
+
+    globalSettings.enabledAgentIdsByChatType = structuredClone(before.enabledAgentIdsByChatType);
+    globalSettings.scopedEnabledAgentIdsInitialized = before.scopedEnabledAgentIdsInitialized;
+    return true;
+}
+
+/** @type {Set<string>|null} */
+let autoSeededTemplateIds = null;
+
+function normalizeAutoSeededTemplateIds(savedState) {
+    const rawIds = Array.isArray(savedState?.autoSeededTemplateIds) ? savedState.autoSeededTemplateIds : [];
+    return new Set(
+        rawIds
+            .map(id => String(id ?? '').trim())
+            .filter(Boolean),
+    );
+}
+
+// Read the saved IDs on first use. A persist that runs before the boot restore would otherwise save an empty list,
+// and the next start would seed the default bundled agents that the user deleted again.
+function ensureAutoSeededTemplateIds() {
+    if (autoSeededTemplateIds === null) {
+        autoSeededTemplateIds = normalizeAutoSeededTemplateIds(extension_settings?.inChatAgents);
+    }
+    return autoSeededTemplateIds;
+}
+
+export function restoreAutoSeededTemplateIds(savedState) {
+    autoSeededTemplateIds = normalizeAutoSeededTemplateIds(savedState);
+    return autoSeededTemplateIds;
+}
+
+export function getAutoSeededTemplateIds() {
+    return ensureAutoSeededTemplateIds();
+}
+
 export function persistAgentGlobalSettings() {
+    const seededIds = ensureAutoSeededTemplateIds();
     extension_settings.inChatAgents = {
         ...(extension_settings.inChatAgents ?? {}),
         globalSettings: structuredClone(globalSettings),
+        autoSeededTemplateIds: [...seededIds],
     };
     delete extension_settings.inChatAgents.groups;
     saveSettingsDebounced();
@@ -477,80 +539,147 @@ function getLiveConnectionManagerProfile() {
     return normalizeConnectionProfileId(connectionProfilesSelect.value);
 }
 
-export function getActiveConnectionProfile() {
+/**
+ * The selected Connection Manager profile: the live select if present, else the saved selection.
+ * @returns {{ id: string, fromSelectedProfile: boolean }} The id, and whether it names the selected Connection Manager profile
+ */
+function getSelectedConnectionManagerProfile() {
+    const id = getLiveConnectionManagerProfile()
+        || normalizeConnectionProfileId(extension_settings?.connectionManager?.selectedProfile);
+    return { id, fromSelectedProfile: id !== '' };
+}
+
+/**
+ * The profile a helper without a profile of its own falls back to: the In-Chat Agents extension default if set, else the
+ * selected Connection Manager profile.
+ * @returns {{ id: string, fromSelectedProfile: boolean }} The id, and whether it came from the selected Connection Manager profile
+ */
+function getFallbackConnectionProfile() {
     const globalProfileId = normalizeConnectionProfileId(globalSettings.connectionProfile);
     if (globalProfileId) {
-        return globalProfileId;
+        return { id: globalProfileId, fromSelectedProfile: false };
     }
 
-    const liveConnectionManagerProfile = getLiveConnectionManagerProfile();
-    if (liveConnectionManagerProfile) {
-        return liveConnectionManagerProfile;
+    return getSelectedConnectionManagerProfile();
+}
+
+export function getActiveConnectionProfile() {
+    return getFallbackConnectionProfile().id;
+}
+
+// A selected profile with unsaved changes no longer describes the live connection. A helper that fell back to it would send
+// through the saved record, so it uses the live connection instead, as it does with no profile. The explicit choices (the
+// agent's own profile, the extension default, the companion default) are never changed.
+
+/**
+ * The fallback by the last state of the mark, for labels and keys that cannot wait for a read.
+ * @param {{ id: string, fromSelectedProfile: boolean }} fallback
+ * @returns {string}
+ */
+function applyLastKnownLiveConnection({ id, fromSelectedProfile }) {
+    return fromSelectedProfile && isSelectedProfileDirtyLast() ? '' : id;
+}
+
+/**
+ * The fallback by a read made now, for a request.
+ * @param {{ id: string, fromSelectedProfile: boolean }} fallback
+ * @returns {Promise<string>}
+ */
+async function applyLiveConnectionNow({ id, fromSelectedProfile }) {
+    if (!fromSelectedProfile) {
+        return id;
     }
-
-    const selectedConnectionManagerProfile = normalizeConnectionProfileId(
-        extension_settings?.connectionManager?.selectedProfile,
-    );
-    return selectedConnectionManagerProfile || '';
+    return (await isSelectedProfileDirtyNow()) ? '' : id;
 }
 
-export function getDefaultConnectionProfile() {
-    return getActiveConnectionProfile();
-}
-
-export function resolveConnectionProfile(profileId = '') {
+/**
+ * @param {string} profileId
+ * @param {boolean} [companion=false]
+ * @returns {{ id: string, fromSelectedProfile: boolean }}
+ */
+function chooseConnectionProfile(profileId, companion = false) {
     const explicitProfileId = normalizeConnectionProfileId(profileId);
     if (explicitProfileId) {
-        return explicitProfileId;
+        return { id: explicitProfileId, fromSelectedProfile: false };
     }
 
-    return getActiveConnectionProfile();
+    const companionProfileId = companion ? normalizeConnectionProfileId(globalSettings.companionConnectionProfile) : '';
+    if (companionProfileId) {
+        return { id: companionProfileId, fromSelectedProfile: false };
+    }
+
+    return getFallbackConnectionProfile();
+}
+
+/**
+ * For labels and keys: it follows the last state of the mark and reads nothing. A request needs the read.
+ * @param {string} [profileId] Agent-level profile override
+ * @returns {string}
+ */
+export function resolveConnectionProfile(profileId = '') {
+    return applyLastKnownLiveConnection(chooseConnectionProfile(profileId));
+}
+
+/**
+ * Resolves an explicit profile id, else the selected Connection Manager profile without consulting In-Chat Agents'
+ * default profile, giving way to the live connection while the selected profile has unsaved changes.
+ * @param {string} [profileId]
+ * @returns {Promise<string>}
+ */
+export function resolveSelectedConnectionProfileForRequest(profileId = '') {
+    const explicitProfileId = normalizeConnectionProfileId(profileId);
+    if (explicitProfileId) {
+        return Promise.resolve(explicitProfileId);
+    }
+    return applyLiveConnectionNow(getSelectedConnectionManagerProfile());
+}
+
+/**
+ * Resolves the connection profile for a request: the agent's own override, then the extension default, then the selected
+ * Connection Manager profile, which gives way to the live connection while it has unsaved changes (read now).
+ * @param {string} [profileId] Agent-level profile override
+ * @returns {Promise<string>} The profile id, or an empty string for the live connection
+ */
+export function resolveConnectionProfileForRequest(profileId = '') {
+    return applyLiveConnectionNow(chooseConnectionProfile(profileId));
 }
 
 /**
  * Resolves the connection profile for a Companion run: the agent's own override wins,
  * then the dedicated companion default, then the regular extension default chain.
  * Keeps cheap auxiliary models separate from the post-generation default.
+ * For labels and keys: it follows the last state of the mark and reads nothing. A request needs the read.
  * @param {string} profileId Agent-level profile override
  * @returns {string}
  */
 export function resolveCompanionConnectionProfile(profileId = '') {
-    const explicitProfileId = normalizeConnectionProfileId(profileId);
-    if (explicitProfileId) {
-        return explicitProfileId;
-    }
-
-    const companionProfileId = normalizeConnectionProfileId(globalSettings.companionConnectionProfile);
-    if (companionProfileId) {
-        return companionProfileId;
-    }
-
-    return getActiveConnectionProfile();
+    return applyLastKnownLiveConnection(chooseConnectionProfile(profileId, true));
 }
 
 /**
- * Checks whether an agent belongs on the given agent-list tab.
- * @param {InChatAgent} agent
- * @param {'all'|'pre'|'post'|'companion'|string} tab
- * @returns {boolean}
+ * What a Companion's batch key needs: the profile as `resolveCompanionConnectionProfile()` gives it, and whether it is a
+ * fallback to the selected Connection Manager profile. A fallback can turn into the live connection at the request, and an
+ * explicit profile cannot, so the two never share a request.
+ * @param {string} [profileId] Agent-level profile override
+ * @returns {{ id: string, fromSelectedProfile: boolean }}
  */
-export function agentMatchesListTab(agent, tab) {
-    switch (tab) {
-        case 'pre':
-            return !isCompanionAgent(agent) && ['pre', 'both'].includes(agent?.phase);
-        case 'post':
-            return !isCompanionAgent(agent) && ['post', 'both'].includes(agent?.phase);
-        case 'companion':
-            return isCompanionAgent(agent);
-        default:
-            return true;
-    }
+export function describeCompanionConnectionProfile(profileId = '') {
+    const choice = chooseConnectionProfile(profileId, true);
+    return { id: applyLastKnownLiveConnection(choice), fromSelectedProfile: choice.fromSelectedProfile };
+}
+
+/**
+ * @param {string} [profileId]
+ * @returns {Promise<string>}
+ */
+export function resolveCompanionConnectionProfileForRequest(profileId = '') {
+    return applyLiveConnectionNow(chooseConnectionProfile(profileId, true));
 }
 
 export const LEGACY_AGENT_MAX_TOKENS = 2000;
 export const DEFAULT_AGENT_MAX_TOKENS = 8192;
 export const MAX_AGENT_MAX_TOKENS = 64000;
-export const PATHFINDER_TEMPLATE_ID = 'tpl-pathfinder';
+const PATHFINDER_TEMPLATE_ID = 'tpl-pathfinder';
 
 export function areAgentsGloballyEnabled() {
     return globalSettings.enabled !== false;
@@ -614,7 +743,7 @@ function hasPathfinderToolMetadata(agent) {
     return Array.isArray(agent?.tools) && agent.tools.some(tool => String(tool?.name ?? '').startsWith('Pathfinder_'));
 }
 
-export function isBundledPathfinderAgentSnapshot(agent, templates = []) {
+function isBundledPathfinderAgentSnapshot(agent, templates = []) {
     const sourceTemplateId = String(agent?.sourceTemplateId ?? '').trim();
     if (sourceTemplateId === PATHFINDER_TEMPLATE_ID) {
         return true;
@@ -714,7 +843,7 @@ function cloneSettings(settings = {}) {
     return structuredClone(settings);
 }
 
-export function buildLatestBundledAgentSnapshot(agent, template) {
+function buildLatestBundledAgentSnapshot(agent, template) {
     const latest = normalizeAgent({
         ...createDefaultAgent(),
         ...structuredClone(template ?? {}),
@@ -907,6 +1036,11 @@ export function normalizePromptTransformMaxTokens(value) {
     }
 
     return Math.max(16, Math.min(MAX_AGENT_MAX_TOKENS, Number(value)));
+}
+
+export function normalizePromptTransformContextMessages(value) {
+    const count = Math.trunc(Number(value));
+    return Number.isFinite(count) && count > 0 ? count : 0;
 }
 
 export function normalizePreProcessMaxTokens(value) {
@@ -1123,7 +1257,7 @@ function escapeRegexLiteral(value) {
  * @param {Partial<InChatAgent>} rawAgent
  * @returns {AgentRegexScript|null}
  */
-export function getLegacyRegexScript(rawAgent = {}) {
+function getLegacyRegexScript(rawAgent = {}) {
     const postProcess = rawAgent.postProcess;
 
     if (!postProcess?.enabled || postProcess.type !== 'regex' || !postProcess.regexFind) {
@@ -1244,6 +1378,7 @@ export function createDefaultAgent() {
             promptTransformShowNotifications: true,
             promptTransformMode: 'rewrite',
             promptTransformMaxTokens: DEFAULT_AGENT_MAX_TOKENS,
+            promptTransformContextMessages: 0,
         },
         regexScripts: [],
         enabled: false,
@@ -1267,7 +1402,7 @@ export function createDefaultAgent() {
  * @param {Partial<AgentToolDef>} raw
  * @returns {AgentToolDef}
  */
-export function normalizeToolDef(raw = {}) {
+function normalizeToolDef(raw = {}) {
     return {
         name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '',
         displayName: typeof raw.displayName === 'string' ? raw.displayName : (raw.name ?? ''),
@@ -1371,6 +1506,7 @@ export function normalizeAgent(rawAgent = {}) {
             promptTransformMaxTokens: Number.isFinite(Number(rawPostProcess.promptTransformMaxTokens))
                 ? Math.max(16, Math.min(MAX_AGENT_MAX_TOKENS, Number(rawPostProcess.promptTransformMaxTokens)))
                 : defaults.postProcess.promptTransformMaxTokens,
+            promptTransformContextMessages: normalizePromptTransformContextMessages(rawPostProcess.promptTransformContextMessages),
         },
         regexScripts: Array.isArray(rawAgent.regexScripts)
             ? rawAgent.regexScripts.map(script => normalizeRegexScript(script ?? {}))
@@ -1417,44 +1553,6 @@ export function getAgents() {
     return [...agents];
 }
 
-export function setRuntimeAgentFilter(owner, predicateOrNull) {
-    if (typeof owner !== 'string' || !owner.trim()) {
-        throw new TypeError('Runtime agent filter owner must be a non-empty string.');
-    }
-    if (predicateOrNull !== null && typeof predicateOrNull !== 'function') {
-        throw new TypeError('Runtime agent filter must be a function or null.');
-    }
-
-    if (predicateOrNull === null) {
-        runtimeAgentFilters.delete(owner);
-    } else {
-        runtimeAgentFilters.set(owner, predicateOrNull);
-    }
-}
-
-export function isAgentRuntimeAllowed(agent) {
-    if (runtimeAgentFilters.size === 0) {
-        return true;
-    }
-
-    // Saves replace agent objects; queued runs must evaluate the current record.
-    const currentAgent = getAgentById(agent?.id);
-    if (!currentAgent) {
-        return false;
-    }
-    for (const predicate of runtimeAgentFilters.values()) {
-        try {
-            if (predicate(currentAgent) !== true) {
-                return false;
-            }
-        } catch {
-            // Fail closed without flooding the console from automatic retries.
-            return false;
-        }
-    }
-    return true;
-}
-
 /**
  * Returns enabled agents, sorted by injection order.
  * @returns {InChatAgent[]}
@@ -1467,7 +1565,7 @@ export function getEnabledAgents() {
     const activeScope = getActiveAgentChatScope();
 
     return agents
-        .filter(agent => isAgentEnabledForScope(agent, activeScope) && isAgentRuntimeAllowed(agent))
+        .filter(agent => isAgentEnabledForScope(agent, activeScope))
         .sort((a, b) => a.injection.order - b.injection.order);
 }
 
@@ -1481,14 +1579,6 @@ export function getAgentById(id) {
 }
 
 /**
- * Returns all tool-category agents.
- * @returns {InChatAgent[]}
- */
-export function getToolAgents() {
-    return agents.filter(agent => agent.category === 'tool');
-}
-
-/**
  * Returns enabled tool agents.
  * @returns {InChatAgent[]}
  */
@@ -1498,7 +1588,7 @@ export function getEnabledToolAgents() {
     }
 
     const activeScope = getActiveAgentChatScope();
-    return agents.filter(agent => isAgentEnabledForScope(agent, activeScope) && agent.category === 'tool' && isAgentRuntimeAllowed(agent));
+    return agents.filter(agent => isAgentEnabledForScope(agent, activeScope) && agent.category === 'tool');
 }
 
 /**
@@ -1763,10 +1853,6 @@ export async function reorderAgentsIntoOrderSlots(orderedSubsetIds) {
  */
 export async function deleteAgent(id) {
     const deletion = agentSaveChain.then(async () => {
-        agents = agents.filter(agent => agent.id !== id);
-        deleteCachedAgentRegexScripts(id);
-        const scopedStateChanged = removeAgentIdFromScopedEnabledAgentIds(id);
-
         const response = await fetch('/api/in-chat-agents/delete', {
             method: 'POST',
             headers: getRequestHeaders(),
@@ -1777,6 +1863,9 @@ export async function deleteAgent(id) {
             throw new Error('Failed to delete agent');
         }
 
+        agents = agents.filter(agent => agent.id !== id);
+        deleteCachedAgentRegexScripts(id);
+        const scopedStateChanged = removeAgentIdFromScopedEnabledAgentIds(id);
         if (scopedStateChanged) {
             persistAgentGlobalSettings();
         }

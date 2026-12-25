@@ -3,6 +3,12 @@ import crypto from 'node:crypto';
 // chat-completions backend can normalize incoming values against the same source of truth.
 import { REASONING_EFFORT, toWireReasoningEffort } from './reasoning-effort.js';
 import { getConfigValue, tryParse } from './util.js';
+// SillyBunny: hardened prompt cache marker placement lives in its own module.
+import {
+    applyDepthCacheBreakpoints,
+    applySystemPromptCacheForOpenRouter,
+    MAX_ANTHROPIC_CACHE_BREAKPOINTS,
+} from './prompt-caching.js';
 
 const PROMPT_PLACEHOLDER = getConfigValue('promptPlaceholder', 'Let\'s get started.');
 
@@ -144,6 +150,11 @@ export function postProcessPrompt(messages, type, names) {
  * @copyright Prompt Conversion script taken from RisuAI by kwaroran (GPLv3).
  */
 export function convertClaudePrompt(messages, addAssistantPostfix, addAssistantPrefill, withSysPromptSupport, useSystemPrompt, addSysHumanMsg, excludePrefixes) {
+    // SillyBunny: return an empty prompt for non-array inputs so malformed request payloads do not throw.
+    if (!Array.isArray(messages)) {
+        return '';
+    }
+
     //Prepare messages for claude.
     //When 'Exclude Human/Assistant prefixes' checked, setting messages role to the 'system'(last message is exception).
     if (messages.length > 0) {
@@ -416,7 +427,7 @@ export function convertCohereMessages(messages, names) {
     }
 
     messages.forEach((msg, index) => {
-        // Tool calls require an assistent primer
+        // Tool calls require an assistant primer
         if (Array.isArray(msg.tool_calls)) {
             if (index > 0 && messages[index - 1].role === 'assistant') {
                 msg.content = messages[index - 1].content;
@@ -487,7 +498,9 @@ export function convertGooglePrompt(messages, model, useSysPrompt, names) {
     const toolNameMap = {};
 
     // https://ai.google.dev/gemini-api/docs/latest-model#prefilled-model-turn-validation
-    const noPrefillModel = /gemini-3\.[67]-flash|gemini-3\.5-flash-lite/.test(model);
+    const isGemini4 = /^gemini-(?:4|helium)(?:-|$)/.test(model);
+    // SillyBunny: Nano Banana also rejects a trailing model turn.
+    const noPrefillModel = isGemini4 || /gemini-3\.[678]-flash|gemini-3\.5-flash-lite|gemini-nano-banana/.test(model);
 
     const contents = [];
     messages.forEach((message, index) => {
@@ -606,8 +619,22 @@ export function convertGooglePrompt(messages, model, useSysPrompt, names) {
         });
 
         // https://ai.google.dev/gemini-api/docs/gemini-3#migrating_from_other_models
-        // Inject stored thought signatures, or fall back to bypass magic for Gemini 3
-        if (/gemini-3/.test(model) || /gemini-2\.5/.test(model)) {
+        // Inject stored thought signatures, or fall back to bypass magic for Gemini 3 / Gemini 4
+        if (isGemini4) {
+            const skipSignatureMagic = 'skip_thought_signature_validator';
+            // SillyBunny: the signature setting is read at request time.
+            if (isThoughtSignaturesEnabled() && message.role === 'model' && message.signature) {
+                const signedPart = parts.findLast(part => typeof part.text === 'string');
+                if (signedPart) {
+                    signedPart.thoughtSignature = message.signature;
+                }
+            }
+            parts.forEach((part) => {
+                if (part.functionCall && !part.thoughtSignature) {
+                    part.thoughtSignature = skipSignatureMagic;
+                }
+            });
+        } else if (/gemini-(?:3|nano-banana)/.test(model) || /gemini-2\.5/.test(model)) {
             const skipSignatureMagic = 'skip_thought_signature_validator';
             // Signatures are only valid on model turns; stamping one on a user-role part
             // gets the request rejected with a 400 "Corrupted thought signature".
@@ -619,12 +646,12 @@ export function convertGooglePrompt(messages, model, useSysPrompt, names) {
             parts.forEach((part) => {
                 if (isThoughtSignaturesEnabled() && textSignature && part === lastTextPart) {
                     part.thoughtSignature = textSignature;
-                } else if (/gemini-3/.test(model)) {
+                } else if (/gemini-(?:3|nano-banana)/.test(model)) { // SillyBunny: Nano Banana needs the Gemini 3 bypass
                     // Gemini 3: Fall back to bypass magic for function calls (mandatory) and images
                     if (part.functionCall && !part.thoughtSignature) {
                         part.thoughtSignature = skipSignatureMagic;
                     }
-                    if (/-image/.test(model) && message.role === 'model') {
+                    if (/-image|nano-banana/.test(model) && message.role === 'model') { // SillyBunny: Nano Banana IDs have no -image suffix
                         if (typeof part.text === 'string' || part.inlineData) {
                             part.thoughtSignature = skipSignatureMagic;
                         }
@@ -636,22 +663,20 @@ export function convertGooglePrompt(messages, model, useSysPrompt, names) {
 
         // merge consecutive messages with the same role
         if (index > 0 && message.role === contents[contents.length - 1].role) {
-            const previousParts = contents[contents.length - 1].parts;
             parts.forEach((part) => {
-                const isPlainText = typeof part.text === 'string'
-                    && !part.inlineData && !part.functionCall && !part.functionResponse
-                    && !part.thoughtSignature && !part.mediaResolution;
-                if (isPlainText) {
-                    // Signed parts must stay byte-identical to what the model produced,
-                    // so plain text never folds into them and they never fold into text.
-                    const textPart = previousParts.find(p => typeof p.text === 'string' && !p.thoughtSignature);
-                    if (textPart) {
-                        textPart.text += '\n\n' + part.text;
+                const targetParts = contents[contents.length - 1].parts;
+                const isStructuredOrSigned = Boolean(part.inlineData || part.functionCall || part.functionResponse || part.thoughtSignature || part.mediaResolution);
+                if (isStructuredOrSigned) {
+                    targetParts.push(part);
+                } else if (part.text) {
+                    const lastPart = targetParts[targetParts.length - 1];
+                    const canMergeText = lastPart && typeof lastPart.text === 'string'
+                        && !(lastPart.inlineData || lastPart.functionCall || lastPart.functionResponse || lastPart.thoughtSignature || lastPart.mediaResolution);
+                    if (canMergeText) {
+                        lastPart.text += '\n\n' + part.text;
                     } else {
-                        previousParts.push(part);
+                        targetParts.push(part);
                     }
-                } else {
-                    previousParts.push(part);
                 }
             });
         } else {
@@ -1028,31 +1053,11 @@ export function convertTextCompletionPrompt(messages) {
  * @param {string} ttl TTL value
  */
 export function cachingAtDepthForClaude(messages, cachingAtDepth, ttl) {
-    let passedThePrefill = false;
-    let depth = 0;
-    let previousRoleName = '';
-
-    for (let i = messages.length - 1; i >= 0; i--) {
-        if (!passedThePrefill && messages[i].role === 'assistant') {
-            continue;
-        }
-
-        passedThePrefill = true;
-
-        if (messages[i].role !== previousRoleName) {
-            if (depth === cachingAtDepth || depth === cachingAtDepth + 2) {
-                const content = messages[i].content;
-                content[content.length - 1].cache_control = { type: 'ephemeral', ttl: ttl };
-            }
-
-            if (depth === cachingAtDepth + 2) {
-                break;
-            }
-
-            depth += 1;
-            previousRoleName = messages[i].role;
-        }
-    }
+    // SillyBunny: skip empty or thinking blocks and keep breakpoints within Anthropic's limit.
+    applyDepthCacheBreakpoints(messages, cachingAtDepth, ttl, {
+        openRouterStyle: false,
+        maxBreakpoints: MAX_ANTHROPIC_CACHE_BREAKPOINTS,
+    });
 }
 
 /**
@@ -1063,49 +1068,11 @@ export function cachingAtDepthForClaude(messages, cachingAtDepth, ttl) {
  * @param {string} ttl TTL value
  */
 export function cachingAtDepthForOpenRouterClaude(messages, cachingAtDepth, ttl) {
-    //caching the prefill is a terrible idea in general
-    let passedThePrefill = false;
-    //depth here is the number of message role switches
-    let depth = 0;
-    let previousRoleName = '';
-    for (let i = messages.length - 1; i >= 0; i--) {
-        if (!passedThePrefill && messages[i].role === 'assistant') {
-            continue;
-        }
-
-        passedThePrefill = true;
-
-        // Skip system messages so they don't affect depth counting or receive cache breakpoints
-        if (messages[i].role === 'system') {
-            continue;
-        }
-
-        if (messages[i].role !== previousRoleName) {
-            if (depth === cachingAtDepth || depth === cachingAtDepth + 2) {
-                const content = messages[i].content;
-                if (typeof content === 'string') {
-                    messages[i].content = [{
-                        type: 'text',
-                        text: content,
-                        cache_control: { type: 'ephemeral', ttl: ttl },
-                    }];
-                } else if (content?.length > 0) {
-                    const contentPartCount = content.length;
-                    content[contentPartCount - 1].cache_control = {
-                        type: 'ephemeral',
-                        ttl: ttl,
-                    };
-                }
-            }
-
-            if (depth === cachingAtDepth + 2) {
-                break;
-            }
-
-            depth += 1;
-            previousRoleName = messages[i].role;
-        }
-    }
+    // SillyBunny: skip empty, non-text, developer, and system blocks when placing OpenRouter depth markers.
+    applyDepthCacheBreakpoints(messages, cachingAtDepth, ttl, {
+        openRouterStyle: true,
+        maxBreakpoints: MAX_ANTHROPIC_CACHE_BREAKPOINTS,
+    });
 }
 
 /**
@@ -1115,46 +1082,8 @@ export function cachingAtDepthForOpenRouterClaude(messages, cachingAtDepth, ttl)
  * @param {string} [ttl] TTL value (optional)
  */
 export function cachingSystemPromptForOpenRouter(messages, ttl = undefined) {
-    if (!Array.isArray(messages) || messages.length === 0) {
-        return;
-    }
-
-    // Find the first system message
-    const systemMessage = messages.find(msg => msg.role === 'system');
-    if (!systemMessage) {
-        return;
-    }
-
-    // Check if it already has cache_control (at message level)
-    if (systemMessage.cache_control) {
-        return;
-    }
-
-    const cacheControl = ttl
-        ? { type: 'ephemeral', ttl }
-        : { type: 'ephemeral' };
-
-    if (Array.isArray(systemMessage.content)) {
-        const hasExistingCacheControl = systemMessage.content.some(part => part?.cache_control);
-        if (hasExistingCacheControl) {
-            return;
-        }
-
-        for (let i = systemMessage.content.length - 1; i >= 0; i--) {
-            if (systemMessage.content[i]?.type === 'text') {
-                systemMessage.content[i].cache_control = cacheControl;
-                return;
-            }
-        }
-    } else if (typeof systemMessage.content === 'string') {
-        systemMessage.content = [
-            {
-                type: 'text',
-                text: systemMessage.content,
-                cache_control: cacheControl,
-            },
-        ];
-    }
+    // SillyBunny: mark the last non-empty leading system/developer message instead of only messages[0].
+    applySystemPromptCacheForOpenRouter(messages, ttl);
 }
 
 /**
@@ -1167,6 +1096,10 @@ export function cachingSystemPromptForOpenRouter(messages, ttl = undefined) {
  * @returns {number|string|null} Budget tokens, effort string, or null
  */
 export function calculateClaudeBudgetTokens(maxTokens, reasoningEffort, stream, isAdaptiveModel) {
+    if (!reasoningEffort) {
+        return null;
+    }
+
     // Adaptive thinking for Opus 4.6+: return effort string (like Gemini 3)
     if (isAdaptiveModel) {
         // SillyBunny divergence: the picked effort is forwarded as-is rather than folded onto the
@@ -1295,6 +1228,7 @@ export function calculateGoogleBudgetTokens(maxTokens, reasoningEffort, model) {
             case REASONING_EFFORT.high:
                 budgetTokens = Math.floor(maxTokens * 0.5);
                 break;
+            // SillyBunny: xhigh is SillyBunny's rung above high, and takes the full budget as max does.
             case REASONING_EFFORT.max:
             case REASONING_EFFORT.xhigh:
                 budgetTokens = maxTokens;
@@ -1306,21 +1240,28 @@ export function calculateGoogleBudgetTokens(maxTokens, reasoningEffort, model) {
         return budgetTokens;
     }
 
-    // SillyBunny divergence: Gemini 3 takes a thinking level rather than a token budget, and the
-    // picked rung is forwarded as-is for both Pro and Flash instead of being folded onto the
-    // shorter list each one documents, so a refusal is reported rather than hidden.
-    function getGemini3ThinkingLevel() {
+    function getGeminiThinkingLevel() {
+        // SillyBunny: None and Min are distinct settings. Gemini 3 and Nano Banana keep the selected upper rungs.
         if (!reasoningEffort || [REASONING_EFFORT.auto, REASONING_EFFORT.none].includes(reasoningEffort)) {
             return null;
         }
-        if (reasoningEffort === REASONING_EFFORT.min && /gemini-3\.7-flash/.test(model)) {
+        // https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash
+        const isHelium = /^gemini-helium(?:-|$)/.test(model);
+        const isGemini4 = /^gemini-4(?:-|$)/.test(model);
+        const supportsXHigh = isHelium || /^gemini-4-(?:hydrogen|neon)(?:-|$)/.test(model);
+        const noMinimalThinking = isGemini4 || /gemini-3\.[78]-flash/.test(model);
+        if (noMinimalThinking && toWireReasoningEffort(reasoningEffort) === REASONING_EFFORT.minimal) {
             return REASONING_EFFORT.low;
+        }
+        if ((isGemini4 || isHelium) && [REASONING_EFFORT.xhigh, REASONING_EFFORT.max].includes(reasoningEffort)) {
+            return supportsXHigh ? REASONING_EFFORT.xhigh : REASONING_EFFORT.high;
         }
         return toWireReasoningEffort(reasoningEffort);
     }
 
-    if (/gemini-3[.\d]*-(?:pro|flash)/.test(model)) {
-        return getGemini3ThinkingLevel();
+    // SillyBunny: Gemini 3 Pro and Nano Banana use the same effort vocabulary as Flash.
+    if (/^gemini-(?:4|helium)(?:-|$)/.test(model) || /gemini-3[.\d]*-(?:pro|flash)|gemini-nano-banana/.test(model)) {
+        return getGeminiThinkingLevel();
     }
 
     if (/flash-lite/.test(model)) {

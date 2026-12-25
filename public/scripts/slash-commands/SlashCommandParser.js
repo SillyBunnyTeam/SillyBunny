@@ -34,6 +34,10 @@ export const PARSER_FLAG = {
 };
 
 let macroAutoCompleteHelpersPromise = null;
+// SillyBunny: precompiled sticky regexes avoid per-token slice and RegExp allocations.
+const TRAILING_WHITESPACE_RE = /\s\s+$/y;
+const NAMED_ARG_RE = /\w+=/y;
+const WHITESPACE_CHAR_RE = /\s/;
 
 function getBooleanEnumList(mode = 'trueFalse') {
     switch (mode) {
@@ -103,6 +107,25 @@ async function getMacroAutoCompleteHelpers() {
 
 export class SlashCommandParser {
     /** @type {Object.<string, SlashCommand>} */ static commands = {};
+    // SillyBunny: cached sticky regexes and the one-time language registration.
+    static #languageRegistered = false;
+    static #stickyRegexCache = new Map();
+
+    /**
+     * SillyBunny: compile and cache a sticky (y) RegExp for zero-slice symbol matching.
+     * @param {RegExp} sequence
+     * @returns {RegExp}
+     */
+    static #getStickyRegex(sequence) {
+        const key = `${sequence.source}\u0000${sequence.flags}`;
+        let sticky = this.#stickyRegexCache.get(key);
+        if (!sticky) {
+            const flags = `${sequence.flags.replace(/[gy]/g, '')}y`;
+            sticky = new RegExp(sequence.source, flags);
+            this.#stickyRegexCache.set(key, sticky);
+        }
+        return sticky;
+    }
 
     /**
      * @deprecated Use SlashCommandParser.addCommandObject() instead.
@@ -141,17 +164,57 @@ export class SlashCommandParser {
             console.trace('WARN: Duplicate slash command registered!', [command.name, ...command.aliases]);
         }
 
-        const stack = new Error().stack.split('\n').map(it => it.trim());
-        command.isExtension = stack.find(it => it.includes('/scripts/extensions/')) != null;
-        command.isThirdParty = stack.find(it => it.includes('/scripts/extensions/third-party/')) != null;
-        if (command.isThirdParty) {
-            command.source = stack.find(it => it.includes('/scripts/extensions/third-party/')).replace(/^.*?\/scripts\/extensions\/third-party\/([^/]+)\/.*$/, '$1');
-        } else if (command.isExtension) {
-            command.source = stack.find(it => it.includes('/scripts/extensions/')).replace(/^.*?\/scripts\/extensions\/([^/]+)\/.*$/, '$1');
-        } else {
-            const idx = stack.findLastIndex(it => it.includes('at SlashCommandParser.')) + 1;
-            command.source = stack[idx].replace(/^.*?\/((?:scripts\/)?(?:[^/]+)\.js).*$/, '$1');
-        }
+        // SillyBunny: defer Error.stack string formatting and regex parsing until help metadata is read.
+        const stackHolder = new Error();
+        let resolvedSourceMeta = null;
+        const resolveSourceMeta = () => {
+            if (resolvedSourceMeta) {
+                return resolvedSourceMeta;
+            }
+            const stack = (stackHolder.stack ?? '').split('\n').map(it => it.trim());
+            const thirdPartyLine = stack.find(it => it.includes('/scripts/extensions/third-party/'));
+            const extensionLine = thirdPartyLine ?? stack.find(it => it.includes('/scripts/extensions/'));
+            const isExtension = extensionLine != null;
+            const isThirdParty = thirdPartyLine != null;
+            let source;
+            if (isThirdParty) {
+                source = thirdPartyLine.replace(/^.*?\/scripts\/extensions\/third-party\/([^/]+)\/.*$/, '$1');
+            } else if (isExtension) {
+                source = extensionLine.replace(/^.*?\/scripts\/extensions\/([^/]+)\/.*$/, '$1');
+            } else {
+                const idx = stack.findLastIndex(it => it.includes('at SlashCommandParser.')) + 1;
+                source = stack[idx]?.replace(/^.*?\/((?:scripts\/)?(?:[^/]+)\.js).*$/, '$1') ?? '';
+            }
+            resolvedSourceMeta = { isExtension, isThirdParty, source };
+            return resolvedSourceMeta;
+        };
+        const defineLazySourceProp = (prop) => {
+            Object.defineProperty(command, prop, {
+                configurable: true,
+                enumerable: true,
+                get() {
+                    const meta = resolveSourceMeta();
+                    Object.defineProperty(this, prop, {
+                        configurable: true,
+                        enumerable: true,
+                        writable: true,
+                        value: meta[prop],
+                    });
+                    return meta[prop];
+                },
+                set(value) {
+                    Object.defineProperty(this, prop, {
+                        configurable: true,
+                        enumerable: true,
+                        writable: true,
+                        value,
+                    });
+                },
+            });
+        };
+        defineLazySourceProp('isExtension');
+        defineLazySourceProp('isThirdParty');
+        defineLazySourceProp('source');
 
         this.commands[command.name] = command;
 
@@ -178,6 +241,9 @@ export class SlashCommandParser {
     /** @type {Object.<PARSER_FLAG,boolean>} */ flags = {};
 
     /** @type {boolean} */ jumpedEscapeSequence = false;
+    // SillyBunny: incremental macro brace depth avoids O(pipes * N) behind-string rescans.
+    /** @type {number} */ macroBraceDepth = 0;
+    /** @type {number} */ macroBraceScannedIndex = 0;
 
     /** @type {{start:number, end:number}[]} */ closureIndex;
     /** @type {{start:number, end:number, name:string}[]} */ macroIndex;
@@ -198,7 +264,10 @@ export class SlashCommandParser {
         return this.text[this.index];
     }
     get endOfText() {
-        return this.index >= this.text.length || (/\s/.test(this.char) && /^\s+$/.test(this.ahead));
+        // SillyBunny: test trailing whitespace with a sticky regex instead of slicing this.ahead.
+        if (this.index >= this.text.length) return true;
+        TRAILING_WHITESPACE_RE.lastIndex = this.index;
+        return TRAILING_WHITESPACE_RE.test(this.text);
     }
 
 
@@ -255,8 +324,11 @@ export class SlashCommandParser {
             }));
         }
 
-        //TODO should not be re-registered from every instance
-        this.registerLanguage();
+        // SillyBunny: register the highlight.js stscript grammar once instead of on every parser instance.
+        if (!SlashCommandParser.#languageRegistered) {
+            this.registerLanguage();
+            SlashCommandParser.#languageRegistered = true;
+        }
     }
     registerLanguage() {
         // NUMBER mode is copied from highlightjs's own implementation for JavaScript
@@ -639,6 +711,21 @@ export class SlashCommandParser {
         }
     }
     /**
+     * SillyBunny: test a string or RegExp directly at a character offset without slicing this.text.
+     * @param {string|RegExp} sequence
+     * @param {number} pos
+     * @returns {boolean}
+     */
+    #matchAt(sequence, pos) {
+        if (sequence instanceof RegExp) {
+            const sticky = SlashCommandParser.#getStickyRegex(sequence);
+            sticky.lastIndex = pos;
+            return sticky.test(this.text);
+        }
+        return this.text.startsWith(sequence, pos);
+    }
+
+    /**
      * Tests if the next characters match a symbol.
      * Moves the index forward if the next characters are backslashes directly followed by the symbol.
      * Expects that the current char is taken after testing.
@@ -665,12 +752,15 @@ export class SlashCommandParser {
         // -> TOAST: *:}* {:
         // -> TOAST: *{:* :}
         const escapeOffset = this.jumpedEscapeSequence ? -1 : 0;
-        const escapes = this.text.slice(this.index + offset + escapeOffset).replace(/^(\\*).*$/s, '$1').length;
-        const test = (sequence instanceof RegExp) ?
-            (text) => new RegExp(`^${sequence.source}`).test(text) :
-            (text) => text.startsWith(sequence)
-        ;
-        if (test(this.text.slice(this.index + offset + escapeOffset + escapes))) {
+        // SillyBunny: count leading backslashes and match symbols in-place without slicing or compiling RegExps.
+        const start = this.index + offset + escapeOffset;
+        let escapes = 0;
+        const text = this.text;
+        const len = text.length;
+        while (start + escapes < len && text.charCodeAt(start + escapes) === 92) {
+            escapes++;
+        }
+        if (this.#matchAt(sequence, start + escapes)) {
             // no backslashes before sequence
             //   -> sequence found
             if (escapes == 0) return true;
@@ -691,12 +781,10 @@ export class SlashCommandParser {
 
     testSymbolLooseyGoosey(sequence, offset = 0) {
         const escapeOffset = this.jumpedEscapeSequence ? -1 : 0;
-        const escapes = this.text[this.index + offset + escapeOffset] == '\\' ? 1 : 0;
-        const test = (sequence instanceof RegExp) ?
-            (text) => new RegExp(`^${sequence.source}`).test(text) :
-            (text) => text.startsWith(sequence)
-        ;
-        if (test(this.text.slice(this.index + offset + escapeOffset + escapes))) {
+        // SillyBunny: test backslash and symbol directly at index without slicing or compiling RegExps.
+        const start = this.index + offset + escapeOffset;
+        const escapes = this.text.charCodeAt(start) === 92 ? 1 : 0;
+        if (this.#matchAt(sequence, start + escapes)) {
             // no backslashes before sequence
             //   -> sequence found
             if (escapes == 0) return true;
@@ -710,7 +798,7 @@ export class SlashCommandParser {
         }
     }
 
-    replaceGetvar(value) {
+    replaceGetvar(value, offset) {
         // Not needed with the new parser.
         if (getParserSettings().experimentalMacroEngine) {
             return value;
@@ -718,8 +806,9 @@ export class SlashCommandParser {
         return value.replace(/{{(get(?:global)?var)::([^}]+)}}/gi, (match, cmd, name, idx) => {
             name = name.trim();
             cmd = cmd.toLowerCase();
-            const startIdx = this.index - value.length + idx;
-            const endIdx = this.index - value.length + idx + match.length;
+            // SillyBunny: the caller passes where the value starts in the source, because the index is already past the value.
+            const startIdx = offset + idx;
+            const endIdx = offset + idx + match.length;
             // store pipe
             const pipeName = `_PARSER_PIPE_${uuidv4()}`;
             const storePipe = new SlashCommandExecutor(startIdx); {
@@ -787,6 +876,9 @@ export class SlashCommandParser {
         this.commandIndex = [];
         this.scopeIndex = [];
         this.macroIndex = [];
+        // SillyBunny: reset incremental macro brace tracking on every parse.
+        this.macroBraceDepth = 0;
+        this.macroBraceScannedIndex = 0;
         this.parserContext = uuidv4();
         const closure = this.parseClosure(true);
         return closure;
@@ -804,7 +896,8 @@ export class SlashCommandParser {
         if (!this.verifyCommandNames) {
             if (this.index >= this.text.length) return true;
         } else {
-            if (this.ahead.length < 1) throw new SlashCommandParserError(`Unclosed closure at position ${this.userIndex}`, this.text, this.index);
+            // SillyBunny: avoid allocating this.ahead slice just to check remaining length.
+            if (this.index + 1 >= this.text.length) throw new SlashCommandParserError(`Unclosed closure at position ${this.userIndex}`, this.text, this.index);
         }
         return this.testSymbol(':}');
     }
@@ -921,7 +1014,8 @@ export class SlashCommandParser {
         if (!this.verifyCommandNames) {
             if (this.index >= this.text.length) return true;
         } else {
-            if (this.ahead.length < 1) throw new SlashCommandParserError(`Unclosed block comment at position ${this.userIndex}`, this.text, this.index);
+            // SillyBunny: avoid allocating this.ahead slice just to check remaining length.
+            if (this.index + 1 >= this.text.length) throw new SlashCommandParserError(`Unclosed block comment at position ${this.userIndex}`, this.text, this.index);
         }
         return this.testSymbol('*|');
     }
@@ -935,9 +1029,11 @@ export class SlashCommandParser {
         cmd.name = this.take(); //set "*" as name
         while (!this.testBlockCommentEnd()) {
             if (this.testBlockComment()) {
+                // SillyBunny: the nested comment takes its own "*|", and the next character can start the outer "*|", so it is not taken here.
                 this.parseBlockComment();
+            } else {
+                this.take();
             }
-            this.take();
         }
         this.take(2); // take closing "*|"
         cmd.end = this.index - 1;
@@ -987,6 +1083,8 @@ export class SlashCommandParser {
         cmd.unnamedArgumentList = this.parseUnnamedArgument(true);
         const [flag, state] = cmd.unnamedArgumentList ?? [null, null];
         cmd.endUnnamedArgs = this.index;
+        // SillyBunny: without a flag name there is no flag to set, so the command is malformed.
+        if (!flag) throw new SlashCommandParserError(`Unexpected end of unnamed argument at index ${this.userIndex}.`, this.text, this.index);
         if (Object.keys(PARSER_FLAG).includes(flag.value.toString())) {
             this.flags[PARSER_FLAG[flag.value.toString()]] = isTrueBoolean(state?.value.toString() ?? 'on');
         }
@@ -1047,20 +1145,42 @@ export class SlashCommandParser {
      * @returns {boolean} True if inside unclosed macro braces.
      */
     isInsideMacroBraces() {
-        const textBehind = this.behind;
-        let depth = 0;
-
-        // Scan through the text to track macro brace depth
-        for (let i = 0; i < textBehind.length; i++) {
-            if (textBehind[i] === '{' && textBehind[i + 1] === '{') {
-                depth++;
-                i++; // Skip the second {
-            } else if (textBehind[i] === '}' && textBehind[i + 1] === '}') {
-                depth = Math.max(0, depth - 1);
-                i++; // Skip the second }
-            }
+        // SillyBunny: advance macro brace depth incrementally in O(N) total instead of rescanning text.slice(0, index) on every pipe.
+        const text = this.text;
+        const limit = Math.min(this.index, text.length);
+        if (limit < this.macroBraceScannedIndex) {
+            this.macroBraceDepth = 0;
+            this.macroBraceScannedIndex = 0;
         }
 
+        let depth = this.macroBraceDepth;
+        let i = this.macroBraceScannedIndex;
+        while (i < limit) {
+            const ch = text[i];
+            if (ch === '{') {
+                if (i + 1 >= limit) {
+                    break;
+                }
+                if (text[i + 1] === '{') {
+                    depth++;
+                    i += 2;
+                    continue;
+                }
+            } else if (ch === '}') {
+                if (i + 1 >= limit) {
+                    break;
+                }
+                if (text[i + 1] === '}') {
+                    depth = Math.max(0, depth - 1);
+                    i += 2;
+                    continue;
+                }
+            }
+            i++;
+        }
+
+        this.macroBraceDepth = depth;
+        this.macroBraceScannedIndex = i;
         return depth > 0;
     }
     parseCommand() {
@@ -1072,7 +1192,8 @@ export class SlashCommandParser {
         this.take(); // discard "/"
         while (!/\s/.test(this.char) && !this.testCommandEnd()) cmd.name += this.take(); // take chars until whitespace or end
         this.discardWhitespace();
-        if (this.verifyCommandNames && !this.commands[cmd.name]) throw new SlashCommandParserError(`Unknown command at position ${this.index - cmd.name.length}: "/${cmd.name}"`, this.text, this.index - cmd.name.length);
+        // SillyBunny: report where the command name starts, because the whitespace after the name has moved the index.
+        if (this.verifyCommandNames && !this.commands[cmd.name]) throw new SlashCommandParserError(`Unknown command at position ${start}: "/${cmd.name}"`, this.text, start);
         cmd.command = this.commands[cmd.name];
         cmd.startNamedArgs = this.index;
         cmd.endNamedArgs = this.index;
@@ -1083,7 +1204,13 @@ export class SlashCommandParser {
             this.discardWhitespace();
         }
         this.discardWhitespace();
-        cmd.startUnnamedArgs = this.index - (/\s(\s*)$/s.exec(this.behind)?.[1]?.length ?? 0);
+        // SillyBunny: scan trailing whitespace directly without allocating a slice; clamp to this.text.length because an unclosed closure in non-verify mode can leave index past the end.
+        let trailingWs = 0;
+        const behindEnd = Math.min(this.index, this.text.length);
+        while (behindEnd - 1 - trailingWs >= 0 && WHITESPACE_CHAR_RE.test(this.text[behindEnd - 1 - trailingWs])) {
+            trailingWs++;
+        }
+        cmd.startUnnamedArgs = this.index - (trailingWs > 1 ? trailingWs - 1 : 0);
         cmd.endUnnamedArgs = this.index;
         if (this.testUnnamedArgument()) {
             const rawQuotesArg = cmd?.namedArgumentList?.find(a => a.name === 'raw');
@@ -1093,7 +1220,8 @@ export class SlashCommandParser {
             if (cmd.name == 'let') {
                 const keyArg = cmd.namedArgumentList.find(it => it.name == 'key');
                 if (keyArg) {
-                    this.scope.variableNames.push(keyArg.value.toString());
+                    // SillyBunny: an empty "key=" has no value, so there is no variable name to list.
+                    if (keyArg.value !== undefined) this.scope.variableNames.push(keyArg.value.toString());
                 } else if (typeof cmd.unnamedArgumentList[0]?.value == 'string') {
                     this.scope.variableNames.push(cmd.unnamedArgumentList[0].value);
                 }
@@ -1120,7 +1248,10 @@ export class SlashCommandParser {
     }
 
     testNamedArgument() {
-        return /^(\w+)=/.test(`${this.char}${this.ahead}`);
+        // SillyBunny: test named argument prefix with a sticky regex instead of slicing this.ahead.
+        if (this.index >= this.text.length) return false;
+        NAMED_ARG_RE.lastIndex = this.index;
+        return NAMED_ARG_RE.test(this.text);
     }
     parseNamedArgument() {
         let assignment = new SlashCommandNamedArgumentAssignment();
@@ -1150,8 +1281,11 @@ export class SlashCommandParser {
     }
     parseUnnamedArgument(split, splitCount = null, rawQuotes = false) {
         const wasSplit = split;
+        // SillyBunny: when splitting, an escaped first character belongs to the first value, and the split branches take it.
         /**@type {SlashCommandClosure|String}*/
-        let value = this.jumpedEscapeSequence ? this.take() : ''; // take the first, already tested, char if it is an escaped one
+        // SillyBunny: macro positions come from the source span of the value, because escapes and REPLACE_GETVAR make the value a different length.
+        let valueStart = this.index;
+        let value = !split && this.jumpedEscapeSequence ? this.take() : ''; // take the first, already tested, char if it is an escaped one
         let isList = split;
         let listValues = [];
         let listQuoted = []; // keep track of which listValues were quoted
@@ -1180,12 +1314,14 @@ export class SlashCommandParser {
                     listQuoted.push(true);
                     assignment = new SlashCommandUnnamedArgumentAssignment();
                     assignment.start = this.index;
+                    // SillyBunny: test for the end of the argument again, because a pipe, a closure end or the end of the text can follow the closing quote.
+                    continue;
                 }
             }
             if (this.testClosure()) {
                 isList = true;
                 if (value.length > 0) {
-                    this.indexMacros(this.index - value.length, value);
+                    this.indexValueMacros(valueStart, value);
                     assignment.value = value;
                     listValues.push(assignment);
                     listQuoted.push(false);
@@ -1207,6 +1343,8 @@ export class SlashCommandParser {
                 assignment.value = this.parseClosure();
                 assignment.end = this.index;
                 listValues.push(assignment);
+                // SillyBunny: a closure needs a quote flag too, so that each flag stays at the index of its value.
+                listQuoted.push(false);
                 assignment = new SlashCommandUnnamedArgumentAssignment();
                 assignment.start = this.index;
                 if (split) this.discardWhitespace();
@@ -1233,15 +1371,18 @@ export class SlashCommandParser {
                     listQuoted.push(false);
                     assignment = new SlashCommandUnnamedArgumentAssignment();
                 } else {
-                    throw new SlashCommandParserError(`Unexpected end of unnamed argument at index ${this.userIndex}.`);
+                    // SillyBunny: a parser error needs the text and the index to show where it is.
+                    throw new SlashCommandParserError(`Unexpected end of unnamed argument at index ${this.userIndex}.`, this.text, this.index);
                 }
                 this.discardWhitespace();
             } else {
+                if (value.length == 0) valueStart = this.index;
                 value += this.take();
                 assignment.end = this.index;
             }
         }
         if (isList && value.length > 0) {
+            this.indexValueMacros(valueStart, value);
             assignment.value = value;
             listValues.push(assignment);
             listQuoted.push(false);
@@ -1279,6 +1420,8 @@ export class SlashCommandParser {
                 joined.value = '';
                 for (let i = splitCount; i < listValues.length; i++) {
                     if (listQuoted[i]) joined.value += `"${listValues[i].value}"`;
+                    // SillyBunny: the joined value is a string, so a closure keeps its source text instead of becoming "[Closure]".
+                    else if (listValues[i].value instanceof SlashCommandClosure) joined.value += this.text.slice(listValues[i].start, listValues[i].end);
                     else joined.value += listValues[i].value;
                 }
                 listValues = [
@@ -1288,12 +1431,12 @@ export class SlashCommandParser {
             }
             return listValues;
         }
-        this.indexMacros(this.index - value.length, value);
-        value = value.trim();
+        // SillyBunny: macros and getvar calls are located in the source span of the value, and the trim comes after both, so the positions match the text.
+        this.indexValueMacros(valueStart, value);
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
-            value = this.replaceGetvar(value);
+            value = this.replaceGetvar(value, valueStart);
         }
-        assignment.value = value;
+        assignment.value = value.trim();
         return [assignment];
     }
 
@@ -1313,13 +1456,18 @@ export class SlashCommandParser {
     }
     parseQuotedValue() {
         this.take(); // discard opening quote
+        // SillyBunny: the source span of the value ends before the closing quote, so macro positions are counted from valueStart to valueEnd.
+        const valueStart = this.index;
         let value = '';
         while (!this.testQuotedValueEnd()) value += this.take(); // take all chars until closing quote
-        this.take(); // discard closing quote
+        const valueEnd = this.index;
+        // SillyBunny: in lenient mode the value can end at a pipe or a closure end, and that symbol belongs to the command, so only a quote is discarded.
+        if (this.testSymbol('"')) this.take(); // discard closing quote
+        // SillyBunny: macros and getvar calls are located in the source span of the value, because escapes make the parsed value a different length.
+        this.indexValueMacros(valueStart, value, valueEnd);
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
-            value = this.replaceGetvar(value);
+            value = this.replaceGetvar(value, valueStart);
         }
-        this.indexMacros(this.index - value.length, value);
         return value;
     }
 
@@ -1331,13 +1479,15 @@ export class SlashCommandParser {
         return this.testSymbol(']');
     }
     parseListValue() {
+        // SillyBunny: macros and getvar calls are located in the source span of the value, from where it starts.
+        const valueStart = this.index;
         let value = this.take(); // take the already tested opening bracket
         while (!this.testListValueEnd()) value += this.take(); // take all chars until closing bracket
         value += this.take(); // take closing bracket
+        this.indexValueMacros(valueStart, value);
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
-            value = this.replaceGetvar(value);
+            value = this.replaceGetvar(value, valueStart);
         }
-        this.indexMacros(this.index - value.length, value);
         return value;
     }
 
@@ -1349,15 +1499,21 @@ export class SlashCommandParser {
         return this.testCommandEnd();
     }
     parseValue() {
+        // SillyBunny: macros and getvar calls are located in the source span of the value, from where it starts.
+        const valueStart = this.index;
         let value = this.jumpedEscapeSequence ? this.take() : ''; // take the first, already tested, char if it is an escaped one
         while (!this.testValueEnd()) value += this.take(); // take all chars until value end
+        this.indexValueMacros(valueStart, value);
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
-            value = this.replaceGetvar(value);
+            value = this.replaceGetvar(value, valueStart);
         }
-        this.indexMacros(this.index - value.length, value);
         return value;
     }
 
+    // SillyBunny: a value is indexed from its source span. A value as long as its span dropped no character, so it is the span and needs no slice, which keeps the parse free of a slice for each value.
+    indexValueMacros(valueStart, value, valueEnd = this.index) {
+        this.indexMacros(valueStart, valueEnd - valueStart === value.length ? value : this.text.slice(valueStart, valueEnd));
+    }
     indexMacros(offset, text) {
         // Index all macros including nested ones
         // We need to track brace depth to properly handle nested macros like {{reverse::Hey {{user}}}}

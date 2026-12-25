@@ -1,8 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
@@ -10,11 +8,17 @@ import sanitize from 'sanitize-filename';
 import { CheckRepoActions, simpleGit } from 'simple-git';
 
 import { PUBLIC_DIRECTORIES } from '../constants.js';
-import { color, getConfigValue, isValidUrl } from '../util.js';
+import { color, getConfigValue, isValidUrl, resolveFileInDirectory } from '../util.js';
 import { createGitClient } from '../git/client.js';
+// SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
+import { getAndroidAppGitOptions } from '../android-app-gate.js';
+import { createFileStamp, isFileStampCurrent } from '../file-stamp.js'; // SillyBunny: the manifest cache validates against a stamp, not (mtime, size)
+// SillyBunny: advance the content-mode cache-clear generation after in-process extension mutations.
+import { bumpRestartCacheGeneration } from '../server-boot-marker.js';
+import { getGitRemoteConfig, GitRemoteNotAllowedError, prepareGitRemoteUrl } from '../git/remote-access.js';
+import { isPrivateRequestFilterEnabled } from '../private-request-filter.js';
 
 const gitBackend = getConfigValue('git.backend', 'auto');
-const execFileAsync = promisify(execFile);
 const CORE_EXTENSIONS = new Set([
     'translate',
     'connection-manager',
@@ -35,17 +39,66 @@ const BUNDLED_THIRD_PARTY_EXTENSIONS = new Set([
     'bunnypresettools',
     'chatcompletiontabs',
 ]);
-const MANUAL_SYNC_EXTENSIONS = new Map([
-    ['quick-image-gen', {
-        script: path.resolve('scripts/sync-quick-image-gen.sh'),
-        repo: 'https://github.com/platberlitz/sillytavern-image-gen',
-    }],
-]);
 
+// SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
 /**
  * @type {Partial<import('simple-git').SimpleGitOptions>}
  */
-const OPTIONS = Object.freeze({ timeout: { block: 5 * 60 * 1000 } });
+const OPTIONS = Object.freeze({ timeout: { block: 5 * 60 * 1000 }, ...getAndroidAppGitOptions() });
+
+// SillyBunny: scope the cache-clear bump of an in-process extension change to the acting user unless the extension is global.
+/**
+ * Invalidates browser caches after an extension changed in-process. A user's own extension is
+ * served to that user only, so it must not make other users' browsers clear their caches; only a
+ * global extension, which an admin alone can change, is shared.
+ * @param {import('express').Request} request Express request of the acting user
+ * @param {boolean} isGlobal Whether the change was to a global extension
+ */
+function invalidateBrowserCaches(request, isGlobal) {
+    bumpRestartCacheGeneration(isGlobal ? undefined : request.user.profile.handle);
+}
+
+/**
+ * Opens the git repository of an extension with the system git binary.
+ * @param {string} extensionPath Path of the extension folder
+ * @returns {import('simple-git').SimpleGit} Git instance
+ */
+function openRepository(extensionPath) {
+    return simpleGit({ baseDir: extensionPath, ...OPTIONS, config: getGitRemoteConfig() });
+}
+
+/**
+ * Prepares the origin remote of an extension repository before it is fetched or pulled:
+ * refuses it if the private request filter does not allow it, and updates it to the URL it redirects to.
+ * @param {import('simple-git').SimpleGit} git Git instance of the extension repository
+ * @returns {Promise<void>}
+ */
+async function prepareOriginRemote(git) {
+    if (!isPrivateRequestFilterEnabled()) {
+        return;
+    }
+    const remoteUrl = String(await git.remote(['get-url', 'origin'])).trim();
+    const preparedUrl = await prepareGitRemoteUrl(remoteUrl);
+    if (preparedUrl !== remoteUrl) {
+        console.info(`Updating the remote of the extension to ${getDisplayRemoteUrl(preparedUrl)}, where ${getDisplayRemoteUrl(remoteUrl)} redirects to`);
+        await git.remote(['set-url', 'origin', preparedUrl]);
+    }
+}
+
+/**
+ * Sends the response for a failed extension git operation.
+ * @param {import('express').Response} response Response object
+ * @param {string} logMessage Message to log with the error
+ * @param {unknown} error The error
+ */
+function sendGitError(response, logMessage, error) {
+    if (error instanceof GitRemoteNotAllowedError) {
+        console.warn(logMessage, error.reason);
+        return response.status(403).send(error.message);
+    }
+    console.error(logMessage, error);
+    return response.status(500).send('Internal Server Error. Check the server logs for more details.');
+}
 
 /**
  * This function extracts the extension information from the manifest file.
@@ -55,15 +108,19 @@ const OPTIONS = Object.freeze({ timeout: { block: 5 * 60 * 1000 } });
 async function getManifest(extensionPath) {
     const manifestPath = path.join(extensionPath, 'manifest.json');
 
-    // Check if manifest.json exists
-    if (!fs.existsSync(manifestPath)) {
+    // Check if manifest.json exists as a file of the extension
+    const resolved = resolveFileInDirectory(extensionPath, 'manifest.json');
+    if (!resolved) {
         throw new Error(`Manifest file not found at ${manifestPath}`);
     }
 
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const manifest = JSON.parse(fs.readFileSync(path.join(resolved.root, resolved.file), 'utf8'));
     return manifest;
 }
 
+// SillyBunny: a global extension can ship without `.git`. ensureExtensionRepo() makes it a shallow checkout of its manifest
+// homepage and commits the shipped files on top, so that the git routes can read it. The routes refuse to update, switch,
+// move or delete a bundled third-party extension.
 function getManifestRepoUrl(manifest) {
     const candidate = manifest?.homepage || manifest?.homePage;
 
@@ -134,7 +191,7 @@ async function getRemoteDefaultBranch(git) {
 }
 
 async function ensureExtensionRepo(extensionPath, isGlobal = false) {
-    const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+    const git = openRepository(extensionPath);
     try {
         const isRepo = await git.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
         if (isRepo) {
@@ -162,6 +219,7 @@ async function ensureExtensionRepo(extensionPath, isGlobal = false) {
         await git.init();
         await git.addRemote('origin', repoUrl);
         clearDirectoryContents(extensionPath, new Set(['.git']));
+        await prepareOriginRemote(git);
         await git.raw(['fetch', '--depth', '1', 'origin']);
 
         const defaultBranch = await getRemoteDefaultBranch(git);
@@ -210,14 +268,39 @@ export function rejectBundledThirdPartyExtension(extensionName, response, action
 }
 
 /**
+ * Gets the remote URL of a repository in a form that can be shown: without a user name or access token in it.
+ * @param {string} remoteUrl Remote URL as configured in the repository
+ * @returns {string} Remote URL without credentials
+ */
+function getDisplayRemoteUrl(remoteUrl) {
+    try {
+        const url = new URL(remoteUrl);
+        if (!url.username && !url.password) {
+            return remoteUrl;
+        }
+        url.username = '';
+        url.password = '';
+        return url.toString();
+    } catch {
+        // Not a URL, like the "git@host:owner/repo.git" form
+        return remoteUrl;
+    }
+}
+
+/**
  * This function checks if the local repository is up-to-date with the remote repository.
  * @param {string} extensionPath - The path of the extension folder
- * @returns {Promise<Object>} - Returns the extension information as an object
+ * @param {object} [options] - Optional pre-created git client and branch summary to avoid duplicate git calls
+ * @param {import('simple-git').SimpleGit} [options.git] - Existing simple-git instance for extensionPath
+ * @param {import('simple-git').BranchSummary} [options.currentBranch] - Existing branch summary
+ * @returns {Promise<{isUpToDate: boolean, remoteUrl: string, currentBranch: import('simple-git').BranchSummary}>} - Returns the extension information as an object
  */
-async function checkIfRepoIsUpToDate(extensionPath) {
-    const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+// SillyBunny: accepts an existing git instance and branch summary so callers do not fetch or query branches twice.
+async function checkIfRepoIsUpToDate(extensionPath, { git: existingGit, currentBranch: existingBranch } = {}) {
+    const git = existingGit ?? openRepository(extensionPath);
+    await prepareOriginRemote(git);
     await git.fetch('origin');
-    const currentBranch = await git.branch();
+    const currentBranch = existingBranch ?? await git.branch();
 
     // Fetch remote repository information
     const remotes = await git.getRemotes(true);
@@ -225,6 +308,7 @@ async function checkIfRepoIsUpToDate(extensionPath) {
         return {
             isUpToDate: true,
             remoteUrl: '',
+            currentBranch,
         };
     }
 
@@ -232,7 +316,8 @@ async function checkIfRepoIsUpToDate(extensionPath) {
     if (!trackingBranch) {
         return {
             isUpToDate: true,
-            remoteUrl: remotes[0].refs.fetch,
+            remoteUrl: getDisplayRemoteUrl(remotes[0].refs.fetch),
+            currentBranch,
         };
     }
 
@@ -246,7 +331,8 @@ async function checkIfRepoIsUpToDate(extensionPath) {
 
     return {
         isUpToDate,
-        remoteUrl: remotes[0].refs.fetch, // URL of the remote repository
+        remoteUrl: getDisplayRemoteUrl(remotes[0].refs.fetch), // URL of the remote repository
+        currentBranch,
     };
 }
 
@@ -294,7 +380,7 @@ router.post('/install', async (request, response) => {
             return response.status(400).send('Bad Request: Only HTTP and HTTPS protocols are supported for the Extension URL.');
         }
 
-        const git = createGitClient({ backend: gitBackend });
+        const git = createGitClient({ backend: gitBackend, config: getGitRemoteConfig() });
 
         // make sure the third-party directory exists
         if (!fs.existsSync(path.join(request.user.directories.extensions))) {
@@ -322,8 +408,9 @@ router.post('/install', async (request, response) => {
         if (branch) {
             cloneOptions.branch = branch;
         }
-        await git.clone(parsedUrl.href, extensionPath, cloneOptions);
-        console.info(`Extension has been cloned to ${extensionPath} from ${parsedUrl.href} at ${branch || '(default)'} branch`);
+        const cloneUrl = await prepareGitRemoteUrl(parsedUrl.href);
+        await git.clone(cloneUrl, extensionPath, cloneOptions);
+        console.info(`Extension has been cloned to ${extensionPath} from ${getDisplayRemoteUrl(cloneUrl)} at ${branch || '(default)'} branch`);
 
         try {
             const manifest = await getManifest(extensionPath);
@@ -331,14 +418,15 @@ router.post('/install', async (request, response) => {
                 throw new Error('Manifest is not a valid JSON object.');
             }
             const { version, author, display_name } = manifest;
+            // SillyBunny: invalidate browser frontend caches after installing an extension in-process.
+            invalidateBrowserCaches(request, Boolean(global));
             return response.send({ version, author, display_name, extensionPath, folderName });
         } catch (manifestError) {
             await fs.promises.rm(extensionPath, { recursive: true, force: true });
             throw manifestError;
         }
     } catch (error) {
-        console.error('Importing extension failed', error);
-        return response.status(500).send('Internal Server Error. Check the server logs for more details.');
+        return sendGitError(response, 'Importing extension failed', error);
     }
 });
 
@@ -382,12 +470,13 @@ router.post('/update', async (request, response) => {
 
         await ensureExtensionRepo(extensionPath, global);
 
-        const { isUpToDate, remoteUrl } = await checkIfRepoIsUpToDate(extensionPath);
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+        // SillyBunny: reuse one git client and avoid a duplicate fetch after update.
+        const git = openRepository(extensionPath);
         const isRepo = await git.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
         if (!isRepo) {
             throw new Error(`Directory is not a Git repository at ${extensionPath}`);
         }
+        const { isUpToDate, remoteUrl, currentBranch } = await checkIfRepoIsUpToDate(extensionPath, { git });
 
         const autoStash = getConfigValue('autoStashBeforePull', false, 'boolean');
         const gitStatus = await git.status();
@@ -404,10 +493,11 @@ router.post('/update', async (request, response) => {
             }
         }
 
-        const currentBranch = await git.branch();
         if (!isUpToDate) {
             await git.pull('origin', currentBranch.current);
             console.info(`Extension has been updated at ${extensionPath}`);
+            // SillyBunny: invalidate browser frontend caches after pulling new extension code.
+            invalidateBrowserCaches(request, Boolean(global));
         } else {
             console.info(`Extension is up to date at ${extensionPath}`);
         }
@@ -422,14 +512,12 @@ router.post('/update', async (request, response) => {
             }
         }
 
-        await git.fetch('origin');
         const fullCommitHash = await git.revparse(['HEAD']);
         const shortCommitHash = fullCommitHash.slice(0, 7);
 
         return response.send({ shortCommitHash, extensionPath, isUpToDate, remoteUrl, stashed, stashPopWarning });
     } catch (error) {
-        console.error('Updating extension failed', error);
-        return response.status(500).send('Internal Server Error. Check the server logs for more details.');
+        return sendGitError(response, 'Updating extension failed', error);
     }
 });
 
@@ -462,16 +550,19 @@ router.post('/branches', async (request, response) => {
 
         await ensureExtensionRepo(extensionPath, global);
 
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+        const git = openRepository(extensionPath);
+        await prepareOriginRemote(git);
         // Unshallow the repository if it is shallow
         const isShallow = await git.revparse(['--is-shallow-repository']) === 'true';
         if (isShallow) {
             console.info(`Unshallowing the repository at ${extensionPath}`);
+            await prepareOriginRemote(git);
             await git.fetch('origin', ['--unshallow']);
         }
 
         // Fetch all branches
         await git.remote(['set-branches', 'origin', '*']);
+        await prepareOriginRemote(git);
         await git.fetch('origin');
         const localBranches = await git.branchLocal();
         const remoteBranches = await git.branch(['-r', '--list', 'origin/*']);
@@ -482,8 +573,7 @@ router.post('/branches', async (request, response) => {
 
         return response.send(result);
     } catch (error) {
-        console.error('Getting branches failed', error);
-        return response.status(500).send('Internal Server Error. Check the server logs for more details.');
+        return sendGitError(response, 'Getting branches failed', error);
     }
 });
 
@@ -495,7 +585,8 @@ router.post('/switch', async (request, response) => {
 
         const { extensionName, branch, global } = request.body;
         const extensionNameSanitized = sanitize(extensionName);
-        if (!extensionNameSanitized || !branch) {
+        // SillyBunny: require branch to be a non-empty string before git calls and error replies.
+        if (!extensionNameSanitized || typeof branch !== 'string' || !branch) {
             return response.status(400).send('Bad Request: A valid extensionName and branch are required in the request body.');
         }
         if (rejectBundledThirdPartyExtension(extensionNameSanitized, response, 'switched')) {
@@ -511,12 +602,14 @@ router.post('/switch', async (request, response) => {
         const extensionPath = path.join(basePath, extensionNameSanitized);
 
         if (!fs.existsSync(extensionPath)) {
-            return response.status(404).send(`Directory does not exist at ${extensionPath}`);
+            // SillyBunny: return plain text so reflected filesystem paths cannot render as HTML.
+            return response.status(404).type('text/plain').send(`Directory does not exist at ${extensionPath}`);
         }
 
         await ensureExtensionRepo(extensionPath, global);
 
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+        const git = openRepository(extensionPath);
+        await prepareOriginRemote(git);
         const branches = await git.branchLocal();
 
         if (String(branch).startsWith('origin/')) {
@@ -524,17 +617,22 @@ router.post('/switch', async (request, response) => {
             if (branches.all.includes(localBranch)) {
                 console.info(`Branch ${localBranch} already exists locally, checking it out`);
                 await git.checkout(localBranch);
+                // SillyBunny: invalidate browser frontend caches after switching extension branches.
+                invalidateBrowserCaches(request, Boolean(global));
                 return response.sendStatus(204);
             }
 
             console.info(`Branch ${localBranch} does not exist locally, creating it from ${branch}`);
             await git.checkoutBranch(localBranch, branch);
+            // SillyBunny: invalidate browser frontend caches after switching extension branches.
+            invalidateBrowserCaches(request, Boolean(global));
             return response.sendStatus(204);
         }
 
         if (!branches.all.includes(branch)) {
             console.error(`Branch ${branch} does not exist locally`);
-            return response.status(404).send(`Branch ${branch} does not exist locally`);
+            // SillyBunny: return plain text so reflected branch names cannot render as HTML.
+            return response.status(404).type('text/plain').send(`Branch ${branch} does not exist locally`);
         }
 
         // Check if the branch is already checked out
@@ -547,6 +645,8 @@ router.post('/switch', async (request, response) => {
         // Checkout the branch
         await git.checkout(branch);
         console.info(`Checked out branch ${branch} at ${extensionPath}`);
+        // SillyBunny: invalidate browser frontend caches after switching extension branches.
+        invalidateBrowserCaches(request, Boolean(global));
 
         return response.sendStatus(204);
     } catch (error) {
@@ -598,6 +698,8 @@ router.post('/move', async (request, response) => {
         fs.cpSync(sourcePath, destinationPath, { recursive: true, force: true });
         fs.rmSync(sourcePath, { recursive: true, force: true });
         console.info(`Extension has been moved from ${sourcePath} to ${destinationPath}`);
+        // SillyBunny: invalidate browser frontend caches after moving an extension between scopes.
+        bumpRestartCacheGeneration();
 
         return response.sendStatus(204);
     } catch (error) {
@@ -640,7 +742,7 @@ router.post('/version', async (request, response) => {
 
         await ensureExtensionRepo(extensionPath, global);
 
-        const git = simpleGit({ baseDir: extensionPath, ...OPTIONS });
+        const git = openRepository(extensionPath);
         let currentCommitHash;
         try {
             const isRepo = await git.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
@@ -657,67 +759,13 @@ router.post('/version', async (request, response) => {
         const currentBranch = await git.branch();
         // get only the working branch
         const currentBranchName = currentBranch.current;
-        await git.fetch('origin');
         console.debug(extensionNameSanitized, currentBranchName, currentCommitHash);
-        const { isUpToDate, remoteUrl } = await checkIfRepoIsUpToDate(extensionPath);
+        // SillyBunny: checkIfRepoIsUpToDate fetches origin once; drop the duplicate fetch and branch call here.
+        const { isUpToDate, remoteUrl } = await checkIfRepoIsUpToDate(extensionPath, { git, currentBranch });
 
         return response.send({ currentBranchName, currentCommitHash, isUpToDate, remoteUrl });
     } catch (error) {
-        console.error('Getting extension version failed', error);
-        return response.status(500).send('Internal Server Error. Check the server logs for more details.');
-    }
-});
-
-router.post('/sync', async (request, response) => {
-    try {
-        if (typeof request.body.extensionName !== 'string') {
-            return response.status(400).send('Bad Request: A valid extensionName is required in the request body.');
-        }
-
-        const extensionNameSanitized = sanitize(request.body.extensionName);
-        if (!extensionNameSanitized) {
-            return response.status(400).send('Bad Request: A valid extensionName is required in the request body.');
-        }
-
-        if (!request.user.profile.admin) {
-            console.error(`User ${request.user.profile.handle} does not have permission to sync bundled extensions.`);
-            return response.status(403).send('Forbidden: No permission to sync bundled extensions.');
-        }
-
-        const syncConfig = MANUAL_SYNC_EXTENSIONS.get(extensionNameSanitized);
-        if (!syncConfig) {
-            return response.status(400).send(`Bad Request: ${extensionNameSanitized} does not support manual sync.`);
-        }
-
-        const extensionPath = path.join(PUBLIC_DIRECTORIES.extensions, extensionNameSanitized);
-        const manifest = await getManifest(extensionPath);
-        if (manifest.auto_update !== true) {
-            return response.status(400).send(`Bad Request: ${extensionNameSanitized} is not configured for manual sync.`);
-        }
-
-        const repoUrl = getManifestRepoUrl(manifest).replace(/\/$/, '');
-        if (repoUrl !== syncConfig.repo) {
-            return response.status(400).send(`Bad Request: ${extensionNameSanitized} sync source must be ${syncConfig.repo}.`);
-        }
-
-        const metadataPath = path.join(os.tmpdir(), `sillybunny-${extensionNameSanitized}-${Date.now()}.env`);
-        try {
-            const { stdout, stderr } = await execFileAsync('bash', [syncConfig.script, '--metadata-file', metadataPath], {
-                cwd: process.cwd(),
-                timeout: 5 * 60 * 1000,
-                maxBuffer: 1024 * 1024,
-            });
-
-            const metadata = fs.existsSync(metadataPath) ? fs.readFileSync(metadataPath, 'utf8') : '';
-            const version = metadata.match(/^QIG_VERSION=(.*)$/m)?.[1] || '';
-            const shortCommitHash = metadata.match(/^QIG_SHORT_COMMIT=(.*)$/m)?.[1] || '';
-            return response.send({ stdout, stderr, version, shortCommitHash });
-        } finally {
-            fs.rmSync(metadataPath, { force: true });
-        }
-    } catch (error) {
-        console.error('Syncing extension failed', error);
-        return response.status(500).send(error.stderr || error.message || 'Internal Server Error. Check the server logs for more details.');
+        return sendGitError(response, 'Getting extension version failed', error);
     }
 });
 
@@ -758,6 +806,8 @@ router.post('/delete', async (request, response) => {
 
         await fs.promises.rm(extensionPath, { recursive: true });
         console.info(`Extension has been deleted at ${extensionPath}`);
+        // SillyBunny: invalidate browser frontend caches after deleting an extension in-process.
+        invalidateBrowserCaches(request, Boolean(global));
 
         return response.send(`Extension has been deleted at ${extensionPath}`);
     } catch (error) {
@@ -766,18 +816,90 @@ router.post('/delete', async (request, response) => {
     }
 });
 
+// SillyBunny: cache parsed manifests by file stamp so repeated discover?manifests=1 calls skip JSON.parse.
+/** @type {Map<string, {stamp: import('../file-stamp.js').FileStamp, manifest: Record<string, unknown>}>} */
+const extensionManifestCache = new Map();
+const EXTENSION_MANIFEST_CACHE_LIMIT = 512;
+
+export function clearExtensionManifestCache() {
+    extensionManifestCache.clear();
+}
+
+// SillyBunny: readdirSync({ withFileTypes: true }) avoids a per-entry statSync for regular folders/files.
+function isDirectoryEntry(parentDirectory, entry) {
+    if (entry.isDirectory()) {
+        return true;
+    }
+    if (!entry.isSymbolicLink()) {
+        return false;
+    }
+    try {
+        return fs.statSync(path.join(parentDirectory, entry.name)).isDirectory();
+    } catch {
+        return false;
+    }
+}
+
+function readCachedManifestSync(parentDirectory, folder) {
+    const manifestPath = path.join(parentDirectory, folder, 'manifest.json');
+    let stats;
+    try {
+        stats = fs.statSync(manifestPath, { bigint: true });
+    } catch {
+        extensionManifestCache.delete(manifestPath);
+        console.warn(color.yellow(`Extension folder "${path.join(parentDirectory, folder)}" has no manifest.json and was skipped. Remove the folder to get rid of this warning.`));
+        return null;
+    }
+
+    if (!stats.isFile()) {
+        extensionManifestCache.delete(manifestPath);
+        console.warn(color.yellow(`Extension folder "${path.join(parentDirectory, folder)}" has no manifest.json and was skipped. Remove the folder to get rid of this warning.`));
+        return null;
+    }
+
+    const stamp = createFileStamp(stats);
+    const cached = extensionManifestCache.get(manifestPath);
+    if (cached && isFileStampCurrent(cached.stamp, stamp)) {
+        return cached.manifest;
+    }
+
+    try {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+            extensionManifestCache.delete(manifestPath);
+            console.warn(color.yellow(`Extension folder "${path.join(parentDirectory, folder)}" has an invalid manifest.json and was skipped.`));
+            return null;
+        }
+        extensionManifestCache.delete(manifestPath);
+        extensionManifestCache.set(manifestPath, { stamp, manifest });
+        if (extensionManifestCache.size > EXTENSION_MANIFEST_CACHE_LIMIT) {
+            extensionManifestCache.delete(extensionManifestCache.keys().next().value);
+        }
+        return manifest;
+    } catch (error) {
+        extensionManifestCache.delete(manifestPath);
+        console.warn(color.yellow(`Extension folder "${path.join(parentDirectory, folder)}" has an unreadable manifest.json and was skipped:`), error.message);
+        return null;
+    }
+}
+
 /**
  * Discover the extension folders
  * If the folder is called third-party, search for subfolders instead
  */
 router.get('/discover', function (request, response) {
-    if (!fs.existsSync(path.join(request.user.directories.extensions))) {
-        fs.mkdirSync(path.join(request.user.directories.extensions));
+    const userExtensionsDir = path.join(request.user.directories.extensions);
+    if (!fs.existsSync(userExtensionsDir)) {
+        fs.mkdirSync(userExtensionsDir);
     }
 
     if (!fs.existsSync(PUBLIC_DIRECTORIES.globalExtensions)) {
         fs.mkdirSync(PUBLIC_DIRECTORIES.globalExtensions);
     }
+
+    // SillyBunny: optional ?manifests=1 (or =true) returns parsed manifests inline so clients avoid N manifest fetches.
+    const rawManifestsFlag = request.query?.manifests;
+    const includeManifests = rawManifestsFlag === '1' || rawManifestsFlag === 'true' || rawManifestsFlag === true;
 
     /**
      * A directory without a manifest.json is not a usable extension: typically a leftover
@@ -795,34 +917,56 @@ router.get('/discover', function (request, response) {
         return manifestExists;
     };
 
+    const listExtensions = (parentDirectory, { exclude, mapEntry }) => {
+        const entries = [];
+        for (const dirent of fs.readdirSync(parentDirectory, { withFileTypes: true })) {
+            if (!isDirectoryEntry(parentDirectory, dirent)) {
+                continue;
+            }
+            const folder = dirent.name;
+            if (exclude?.(folder)) {
+                continue;
+            }
+            if (includeManifests) {
+                const manifest = readCachedManifestSync(parentDirectory, folder);
+                if (!manifest) {
+                    continue;
+                }
+                entries.push({ ...mapEntry(folder), manifest });
+            } else if (hasManifest(parentDirectory, folder)) {
+                entries.push(mapEntry(folder));
+            }
+        }
+        return entries;
+    };
+
     // Get all folders in system extensions folder, excluding third-party
-    const builtInExtensions = fs
-        .readdirSync(PUBLIC_DIRECTORIES.extensions)
-        .filter(f => fs.statSync(path.join(PUBLIC_DIRECTORIES.extensions, f)).isDirectory())
-        .filter(f => f !== 'third-party')
-        .filter(f => hasManifest(PUBLIC_DIRECTORIES.extensions, f))
-        .map(f => ({ type: getBuiltInExtensionType(f), name: f }));
+    const builtInExtensions = listExtensions(PUBLIC_DIRECTORIES.extensions, {
+        exclude: f => f === 'third-party',
+        mapEntry: f => ({ type: getBuiltInExtensionType(f), name: f }),
+    });
 
     // Get all folders in local extensions folder
-    const userExtensions = fs
-        .readdirSync(path.join(request.user.directories.extensions))
-        .filter(f => fs.statSync(path.join(request.user.directories.extensions, f)).isDirectory())
-        .filter(f => !isBundledThirdPartyExtension(f))
-        .filter(f => hasManifest(request.user.directories.extensions, f))
-        .map(f => ({ type: 'local', name: `third-party/${f}` }));
+    const userExtensions = listExtensions(userExtensionsDir, {
+        exclude: f => isBundledThirdPartyExtension(f),
+        mapEntry: f => ({ type: 'local', name: `third-party/${f}` }),
+    });
 
     // Get all folders in global extensions folder
     // In case of a conflict, the extension will be loaded from the user folder
-    const globalExtensions = fs
-        .readdirSync(PUBLIC_DIRECTORIES.globalExtensions)
-        .filter(f => fs.statSync(path.join(PUBLIC_DIRECTORIES.globalExtensions, f)).isDirectory())
-        .filter(f => hasManifest(PUBLIC_DIRECTORIES.globalExtensions, f))
-        .map(f => ({ type: isBundledThirdPartyExtension(f) ? 'bundled' : 'global', name: `third-party/${f}` }))
-        .filter(f => !userExtensions.some(e => e.name === f.name));
+    const userExtensionNames = new Set(userExtensions.map(e => e.name));
+    const globalExtensions = listExtensions(PUBLIC_DIRECTORIES.globalExtensions, {
+        exclude: f => userExtensionNames.has(`third-party/${f}`),
+        mapEntry: f => ({ type: isBundledThirdPartyExtension(f) ? 'bundled' : 'global', name: `third-party/${f}` }),
+    });
 
     // Combine all extensions
     const allExtensions = [...builtInExtensions, ...userExtensions, ...globalExtensions];
-    console.debug('Extensions available for', request.user.profile.handle, allExtensions);
+    console.debug(
+        'Extensions available for',
+        request.user.profile.handle,
+        includeManifests ? allExtensions.map(({ type, name }) => ({ type, name })) : allExtensions,
+    );
 
     return response.send(allExtensions);
 });

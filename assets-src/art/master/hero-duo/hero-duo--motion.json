@@ -1,0 +1,108 @@
+{
+    "format": 1,
+    "kind": "motion-frames",
+    "recipe": "hero-duo-idle",
+    "frames": {
+        "reisen-half": {
+            "file": "hero-duo--reisen-half.png",
+            "layer": "reisen",
+            "eyes": "half"
+        },
+        "reisen-closed": {
+            "file": "hero-duo--reisen-closed.png",
+            "layer": "reisen",
+            "eyes": "closed"
+        },
+        "tewi-half": {
+            "file": "hero-duo--tewi-half.png",
+            "layer": "tewi",
+            "eyes": "half"
+        },
+        "tewi-closed": {
+            "file": "hero-duo--tewi-closed.png",
+            "layer": "tewi",
+            "eyes": "closed"
+        }
+    },
+    "blink": {
+        "steps": [
+            {
+                "eyes": "half",
+                "ms": 70
+            },
+            {
+                "eyes": "closed",
+                "ms": 110
+            },
+            {
+                "eyes": "half",
+                "ms": 70
+            }
+        ],
+        "gapMs": {
+            "min": 3600,
+            "max": 5400
+        }
+    },
+    "breath": {
+        "scene": "hero-duo",
+        "grid": {
+            "cell": 1,
+            "width": 1316,
+            "height": 688
+        },
+        "rhythm": {
+            "cycleSeconds": 3.5,
+            "breathsPerCycle": 2
+        },
+        "poses": [
+            "c",
+            "b"
+        ],
+        "backdrop": "hero-duo--backdrop.png",
+        "layers": [
+            {
+                "id": "reisen",
+                "z": 3,
+                "left": 345,
+                "top": 14,
+                "width": 337,
+                "height": 658,
+                "waist": 361,
+                "images": {
+                    "c": {
+                        "base": "hero-duo--reisen--breath-c.png",
+                        "half": "hero-duo--reisen--breath-c-half.png",
+                        "closed": "hero-duo--reisen--breath-c-closed.png"
+                    },
+                    "b": {
+                        "base": "hero-duo--reisen--breath-b.png",
+                        "half": "hero-duo--reisen--breath-b-half.png",
+                        "closed": "hero-duo--reisen--breath-b-closed.png"
+                    }
+                }
+            },
+            {
+                "id": "tewi",
+                "z": 3,
+                "left": 714,
+                "top": 169,
+                "width": 245,
+                "height": 504,
+                "waist": 277,
+                "images": {
+                    "c": {
+                        "base": "hero-duo--tewi--breath-c.png",
+                        "half": "hero-duo--tewi--breath-c-half.png",
+                        "closed": "hero-duo--tewi--breath-c-closed.png"
+                    },
+                    "b": {
+                        "base": "hero-duo--tewi--breath-b.png",
+                        "half": "hero-duo--tewi--breath-b-half.png",
+                        "closed": "hero-duo--tewi--breath-b-closed.png"
+                    }
+                }
+            }
+        ]
+    }
+}

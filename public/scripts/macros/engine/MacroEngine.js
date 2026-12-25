@@ -3,6 +3,14 @@ import { MacroCstWalker } from './MacroCstWalker.js';
 import { MacroRegistry, MacroValueType } from './MacroRegistry.js';
 import { logMacroGeneralError, logMacroInternalError, logMacroRuntimeWarning, logMacroSyntaxWarning } from './MacroDiagnostics.js';
 import { ELSE_MARKER } from '../definitions/core-macros.js';
+// SillyBunny: explicit whitespace macro output carries markers until the engine has done its trims.
+import { applyLegacyTrim, STOP_MARKER, stripWhitespaceMarkers, WHITESPACE_MARKER } from '../sillybunny-whitespace-markers.js';
+
+// SillyBunny: matches legacy angle-bracket macros rewritten by core:legacy-markers.
+const LEGACY_ANGLE_MARKER_RE = /<(?:USER|BOT|CHAR|GROUP|CHARIFNOTGROUP)>/i;
+
+// SillyBunny: a caller can pass any value as `source`, so the check must not throw on one that is not a string.
+const isCoreSource = source => String(source).startsWith('core:');
 
 /** @typedef {import('./MacroCstWalker.js').MacroCall} MacroCall */
 /** @typedef {import('./MacroEnv.types.js').MacroEnv} MacroEnv */
@@ -33,6 +41,42 @@ import { ELSE_MARKER } from '../definitions/core-macros.js';
 let instance;
 export { instance as MacroEngine };
 
+// SillyBunny: bound the CST parse LRU cache by entry count and estimated memory so dense macro templates cannot pin large CST trees.
+const MAX_CST_PARSE_CACHE_ENTRIES = 512;
+const MAX_CST_PARSE_CACHE_KEY_LENGTH = 65536;
+const MAX_CST_PARSE_CACHE_BYTES = 16 * 1024 * 1024;
+const MAX_CST_PARSE_CACHE_ENTRY_BYTES = 4 * 1024 * 1024;
+
+function estimateCstParseResultBytes(text, parsed) {
+    let bytes = 64 + text.length * 2;
+    const stack = parsed?.cst ? [parsed.cst] : [];
+    while (stack.length > 0) {
+        const item = stack.pop();
+        if (!item || typeof item !== 'object') {
+            continue;
+        }
+        if (typeof item.image === 'string') {
+            bytes += 192 + item.image.length * 2;
+            continue;
+        }
+        bytes += 320;
+        const children = item.children;
+        if (children && typeof children === 'object') {
+            for (const list of Object.values(children)) {
+                if (!Array.isArray(list)) {
+                    continue;
+                }
+                for (let i = 0; i < list.length; i++) {
+                    stack.push(list[i]);
+                }
+            }
+        }
+    }
+    const errorCount = (parsed?.lexingErrors?.length ?? 0) + (parsed?.parserErrors?.length ?? 0);
+    bytes += errorCount * 256;
+    return bytes;
+}
+
 class MacroEngine {
     /** @type {MacroEngine} */ static #instance;
     /** @type {MacroEngine} */ static get instance() { return MacroEngine.#instance ?? (MacroEngine.#instance = new MacroEngine()); }
@@ -41,10 +85,82 @@ class MacroEngine {
     #preProcessors = [];
     /** @type {RegisteredProcessor[]} */
     #postProcessors = [];
+    // SillyBunny: tracks non-core processors so plain strings can skip lexing when only core processors exist.
+    #customProcessorCount = 0;
+    // SillyBunny: entry- and byte-bounded LRU mapping preprocessed macro text to immutable Chevrotain parse results.
+    /** @type {Map<string, { parsed: ReturnType<typeof MacroParser.parseDocument>, bytes: number }>} */
+    #parseCache = new Map();
+    #parseCacheBytes = 0;
 
     constructor() {
         this.#registerCorePreProcessors();
         this.#registerCorePostProcessors();
+    }
+
+    /**
+     * SillyBunny: parses a preprocessed macro document using an entry- and byte-bounded LRU cache.
+     * Chevrotain CST nodes are read-only during MacroCstWalker evaluation.
+     * @param {string} text
+     * @returns {ReturnType<typeof MacroParser.parseDocument>}
+     */
+    parseDocumentCached(text) {
+        if (typeof text !== 'string' || text.length > MAX_CST_PARSE_CACHE_KEY_LENGTH) {
+            return MacroParser.parseDocument(text);
+        }
+
+        const cached = this.#parseCache.get(text);
+        if (cached !== undefined) {
+            this.#parseCache.delete(text);
+            this.#parseCache.set(text, cached);
+            return cached.parsed;
+        }
+
+        const parsed = MacroParser.parseDocument(text);
+        const entryBytes = estimateCstParseResultBytes(text, parsed);
+        if (entryBytes > MAX_CST_PARSE_CACHE_ENTRY_BYTES) {
+            return parsed;
+        }
+        while (
+            this.#parseCache.size > 0
+            && (
+                this.#parseCache.size >= MAX_CST_PARSE_CACHE_ENTRIES
+                || this.#parseCacheBytes + entryBytes > MAX_CST_PARSE_CACHE_BYTES
+            )
+        ) {
+            const oldestKey = this.#parseCache.keys().next().value;
+            const oldest = this.#parseCache.get(oldestKey);
+            this.#parseCache.delete(oldestKey);
+            if (oldest) {
+                this.#parseCacheBytes = Math.max(0, this.#parseCacheBytes - oldest.bytes);
+            }
+        }
+        this.#parseCache.set(text, { parsed, bytes: entryBytes });
+        this.#parseCacheBytes += entryBytes;
+        return parsed;
+    }
+
+    /**
+     * SillyBunny: clears the CST parse LRU cache.
+     */
+    clearParseCache() {
+        this.#parseCache.clear();
+        this.#parseCacheBytes = 0;
+    }
+
+    /**
+     * SillyBunny: returns the number of cached CST parse entries.
+     * @returns {number}
+     */
+    getParseCacheSize() {
+        return this.#parseCache.size;
+    }
+
+    /**
+     * SillyBunny: returns the estimated byte size of the CST parse LRU cache.
+     * @returns {number}
+     */
+    getParseCacheBytes() {
+        return this.#parseCacheBytes;
     }
 
     /**
@@ -53,11 +169,14 @@ class MacroEngine {
      * @param {MacroProcessor} handler - The processor function.
      * @param {Object} [options] - Configuration options.
      * @param {number} [options.priority=100] - Execution priority (lower = earlier).
-     * @param {string} [options.source='unknown'] - Identifier for debugging.
+     * @param {string} [options.source='unknown'] - Identifier for debugging/tracking.
      */
     addPreProcessor(handler, { priority = 100, source = 'unknown' } = {}) {
         this.#preProcessors.push({ handler, priority, source });
         this.#preProcessors.sort((a, b) => a.priority - b.priority);
+        if (!isCoreSource(source)) {
+            this.#customProcessorCount++;
+        }
     }
 
     /**
@@ -69,7 +188,10 @@ class MacroEngine {
     removePreProcessor(handler) {
         const index = this.#preProcessors.findIndex(p => p.handler === handler);
         if (index !== -1) {
-            this.#preProcessors.splice(index, 1);
+            const [removed] = this.#preProcessors.splice(index, 1);
+            if (!isCoreSource(removed.source)) {
+                this.#customProcessorCount = Math.max(0, this.#customProcessorCount - 1);
+            }
             return true;
         }
         return false;
@@ -81,11 +203,14 @@ class MacroEngine {
      * @param {MacroProcessor} handler - The processor function.
      * @param {Object} [options] - Configuration options.
      * @param {number} [options.priority=100] - Execution priority (lower = earlier).
-     * @param {string} [options.source='unknown'] - Identifier for debugging.
+     * @param {string} [options.source='unknown'] - Identifier for debugging/tracking.
      */
     addPostProcessor(handler, { priority = 100, source = 'unknown' } = {}) {
         this.#postProcessors.push({ handler, priority, source });
         this.#postProcessors.sort((a, b) => a.priority - b.priority);
+        if (!isCoreSource(source)) {
+            this.#customProcessorCount++;
+        }
     }
 
     /**
@@ -97,10 +222,37 @@ class MacroEngine {
     removePostProcessor(handler) {
         const index = this.#postProcessors.findIndex(p => p.handler === handler);
         if (index !== -1) {
-            this.#postProcessors.splice(index, 1);
+            const [removed] = this.#postProcessors.splice(index, 1);
+            if (!isCoreSource(removed.source)) {
+                this.#customProcessorCount = Math.max(0, this.#customProcessorCount - 1);
+            }
             return true;
         }
         return false;
+    }
+
+    /**
+     * SillyBunny: true when input contains no macro syntax, escape sequences, or engine markers and no custom processors exist.
+     * @param {string} input
+     * @returns {boolean}
+     */
+    canFastReturnPlainText(input) {
+        if (this.#customProcessorCount > 0 || typeof input !== 'string') {
+            return false;
+        }
+        if (input.length === 0) {
+            return true;
+        }
+        if (input.includes('{{') || input.includes('\\{') || input.includes('\\}')) {
+            return false;
+        }
+        if (input.includes(ELSE_MARKER) || input.includes(WHITESPACE_MARKER) || input.includes(STOP_MARKER)) {
+            return false;
+        }
+        if (input.includes('<') && LEGACY_ANGLE_MARKER_RE.test(input)) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -112,17 +264,24 @@ class MacroEngine {
      * @param {number} [options.contextOffset=0] - Base offset from the original top-level document.
      *        Used when evaluating nested content (via resolve() in handlers) to preserve global
      *        positioning for macros like {{pick}} that seed on position.
+     * @param {boolean} [options.keepWhitespaceMarkers=false] - SillyBunny: return the result with whitespace markers.
+     *        Use it only when the result goes back into a macro evaluation, because that evaluation removes them.
      * @returns {string} The resolved string.
      */
-    evaluate(input, env, { contextOffset = 0 } = {}) {
+    evaluate(input, env, { contextOffset = 0, keepWhitespaceMarkers = false } = {}) {
         if (!input) {
             return '';
+        }
+        // SillyBunny: skip lexing and CST walking for plain strings that cannot change.
+        if (this.canFastReturnPlainText(input)) {
+            return input;
         }
         const safeEnv = Object.freeze({ ...env });
 
         const preProcessed = this.#runPreProcessors(input, safeEnv);
 
-        const { cst, lexingErrors, parserErrors } = MacroParser.parseDocument(preProcessed);
+        // SillyBunny: reuse cached CST parse results for repeated macro templates.
+        const { cst, lexingErrors, parserErrors } = this.parseDocumentCached(preProcessed);
 
         // For now, we log and still try to process what we can.
         if (lexingErrors && lexingErrors.length > 0) {
@@ -153,7 +312,8 @@ class MacroEngine {
             return input;
         }
 
-        const result = this.#runPostProcessors(evaluated, safeEnv);
+        // SillyBunny: {{if}} keeps the markers so that its trim does not remove explicit whitespace macro output.
+        const result = this.#runPostProcessors(evaluated, safeEnv, { keepWhitespaceMarkers });
 
         return result;
     }
@@ -257,14 +417,28 @@ class MacroEngine {
      *
      * @param {string} text - The input text to process.
      * @param {MacroEnv} env - The environment to pass to the macro handler.
+     * @param {Object} [options={}]
+     * @param {boolean} [options.keepWhitespaceMarkers=false] - Return the text with whitespace markers.
      * @returns {string} The processed text.
      */
-    #runPostProcessors(text, env) {
-        let result = text;
-        for (const { handler } of this.#postProcessors) {
+    #runPostProcessors(text, env, { keepWhitespaceMarkers = false } = {}) {
+        // SillyBunny: only the core post-processors before the first other one get the whitespace markers, which the
+        // legacy {{trim}} needs. The other post-processors get the text without markers. The markers come back only
+        // if those post-processors do not change the text.
+        const firstOtherIndex = this.#postProcessors.findIndex(({ source }) => !String(source).startsWith('core:'));
+        const coreCount = firstOtherIndex === -1 ? this.#postProcessors.length : firstOtherIndex;
+
+        let marked = text;
+        for (const { handler } of this.#postProcessors.slice(0, coreCount)) {
+            marked = handler(marked, env);
+        }
+
+        const plain = stripWhitespaceMarkers(marked);
+        let result = plain;
+        for (const { handler } of this.#postProcessors.slice(coreCount)) {
             result = handler(result, env);
         }
-        return result;
+        return keepWhitespaceMarkers && result === plain ? marked : result;
     }
 
     /**
@@ -311,7 +485,8 @@ class MacroEngine {
         // To treat {{trim}} as it was before, we won't process it by the engine itself,
         // but doing a regex replace on {{trim}} and the surrounding area, after all other macros have been processed.
         this.addPostProcessor(
-            text => text.replace(/(?:\r?\n)*{{trim}}(?:\r?\n)*/gi, ''),
+            // SillyBunny: the pattern also reads the whitespace markers, so that {{noop}} stops it.
+            text => applyLegacyTrim(text),
             { priority: 20, source: 'core:legacy-trim' },
         );
 

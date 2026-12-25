@@ -1,6 +1,9 @@
 import { getPreviewString, saveTtsProviderSettings } from './index.js';
 import { getBase64Async } from '../../utils.js';
 import { getRequestHeaders } from '../../../script.js';
+// SillyBunny: Speaker deletion uses the shared alert to keep the destructive action explicit.
+import { openAlert } from '../../sillybunny-editor/dialog.js';
+import { t } from '../../i18n.js';
 
 export { SpeechT5TtsProvider };
 
@@ -95,7 +98,7 @@ class SpeechT5TtsProvider {
         $('#speecht5_tts_speaker_upload').on('change', async (event) => {
             const file = event.target.files[0];
             if (file.size != 2048) {
-                toastr.error('Invalid speaker file size, expected 2048 bytes');
+                toastr.error(t`Invalid speaker file size, expected 2048 bytes`);
                 return;
             }
 
@@ -115,16 +118,23 @@ class SpeechT5TtsProvider {
             $('#speecht5_tts_speaker').val(speaker.name);
             this.onSettingsChange();
         });
-        $('#speecht5_tts_delete_speaker_button').on('click', () => {
-            const confirmDelete = confirm('Are you sure you want to delete this speaker?');
+        $('#speecht5_tts_delete_speaker_button').on('click', async () => {
+            // SillyBunny: Speaker deletion is irreversible, so the alert has no Return default.
+            const response = await openAlert({
+                heading: t`Are you sure you want to delete this speaker?`,
+                responses: [
+                    { id: 'cancel', label: t`Cancel` },
+                    { id: 'delete', label: t`Delete`, appearance: 'destructive' },
+                ],
+            });
 
-            if (!confirmDelete) {
+            if (response !== 'delete') {
                 return;
             }
 
             const speaker = this.settings.speakers.find(s => s.voice_id === this.settings.speaker);
             if (!speaker) {
-                toastr.error('Speaker not found');
+                toastr.error(t`Speaker not found`);
                 return;
             }
 

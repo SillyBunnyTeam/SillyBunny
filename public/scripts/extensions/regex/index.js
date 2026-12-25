@@ -1,7 +1,8 @@
 import { characters, eventSource, event_types, getCurrentChatId, messageFormatting, reloadCurrentChat, saveSettingsDebounced, this_chid } from '../../../script.js';
 import { extension_settings, renderExtensionTemplateAsync } from '../../extensions.js';
 import { selected_group } from '../../group-chats.js';
-import { callGenericPopup, Popup, POPUP_TYPE } from '../../popup.js';
+import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from '../../popup.js';
+import { confirmDestructiveAction, confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb, and the bulk delete states a count.
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
 import { commonEnumProviders, enumIcons } from '../../slash-commands/SlashCommandCommonEnumsProvider.js';
@@ -12,6 +13,12 @@ import { allowPresetScripts, allowScopedScripts, disallowPresetScripts, disallow
 import { t } from '../../i18n.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 import { getPresetManager } from '../../preset-manager.js';
+// SillyBunny: adopt the import target radios into a shared segmented row, and the script rows into shared entity rows.
+import { adoptRegexScriptList, adoptRegexScriptRow, armRegexSelection, regexImportOptions } from '../../sillybunny-editor/adapters/utility-dialogs.js';
+// SillyBunny: present debugger controls with shared rows while retaining the live source elements.
+import { createToggleRow } from '../../sillybunny-editor/toggle-row.js';
+import { createSelectRow } from '../../sillybunny-editor/select-row.js';
+import { createEntryRow } from '../../sillybunny-editor/rows.js';
 
 // Re-exports for legacy extensions
 export { getRegexScripts };
@@ -134,7 +141,7 @@ class RegexPresetManager {
         const presetName = currentPreset ? currentPreset.name : t`Unknown Preset`;
 
         const choice = await Popup.show.confirm(
-            t`You have unsaved changes to the "${presetName}" preset.`,
+            t`You have unsaved changes to the "${escapeHtml(presetName)}" preset.`,
             t`Do you want to save them before switching?`,
             {
                 okButton: t`Save Changes`,
@@ -182,10 +189,7 @@ class RegexPresetManager {
                 }
             }
 
-            await this.applyPreset(selectedPresetId);
-            extension_settings.regex_presets.forEach(p => { p.isSelected = p.id === selectedPresetId; });
-            saveSettingsDebounced();
-            this.updateStoredState(selectedPresetId);
+            await this.selectPreset(selectedPresetId);
         });
 
         this.presetCreateButton = document.getElementById('regex_preset_create');
@@ -265,7 +269,7 @@ class RegexPresetManager {
         SlashCommandParser.addCommandObject(SlashCommand.fromProps({
             name: 'regex-preset',
             helpString: t`Selects a regex preset by name or ID. Gets the current regex preset ID if no argument is provided.`,
-            callback: (args, name) => {
+            callback: async (args, name) => {
                 if (!this.presetSelect) {
                     return '';
                 }
@@ -278,7 +282,12 @@ class RegexPresetManager {
 
                     if (foundId) {
                         this.presetSelect.value = foundId;
-                        this.presetSelect.dispatchEvent(new CustomEvent('change', { detail: { fromSlashCommand: true } }));
+                        const selection = this.selectPreset(foundId);
+                        if (isFalseBoolean(args?.await?.toString())) {
+                            void selection.catch(error => console.error('Could not apply the regex preset', error));
+                        } else {
+                            await selection;
+                        }
                         return foundId;
                     }
 
@@ -290,6 +299,13 @@ class RegexPresetManager {
             },
             returns: 'current preset ID',
             namedArgumentList: [
+                SlashCommandNamedArgument.fromProps({
+                    name: 'await',
+                    description: 'Wait for the preset to be applied and the chat to be reloaded before returning',
+                    typeList: [ARGUMENT_TYPE.BOOLEAN],
+                    defaultValue: 'true',
+                    enumList: commonEnumProviders.boolean('trueFalse')(),
+                }),
                 SlashCommandNamedArgument.fromProps({
                     name: 'quiet',
                     description: 'Suppress the toast message on preset change',
@@ -306,6 +322,18 @@ class RegexPresetManager {
                 }),
             ],
         }));
+    }
+
+    /**
+     * Applies the selected preset and records its state after the chat reload finishes.
+     * @param {string} presetId - The ID of the preset to select
+     * @returns {Promise<void>}
+     */
+    async selectPreset(presetId) {
+        await this.applyPreset(presetId);
+        extension_settings.regex_presets.forEach(p => { p.isSelected = p.id === presetId; });
+        saveSettingsDebounced();
+        this.updateStoredState(presetId);
     }
 
     /**
@@ -389,7 +417,9 @@ class RegexPresetManager {
         // Render the changes to the UI
         await loadRegexScripts();
         // Apply the changes to the current chat
-        await reloadCurrentChat();
+        if (getCurrentChatId()) {
+            await reloadCurrentChat();
+        }
     }
 
     /**
@@ -460,7 +490,8 @@ class RegexPresetManager {
         }
 
         const presetName = extension_settings.regex_presets[presetIndex].name;
-        const confirm = await Popup.show.confirm(t`Are you sure you want to delete this regex preset?`, presetName);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const confirm = await Popup.show.confirm(t`Are you sure you want to delete this regex preset?`, escapeHtml(presetName), confirmVerb(t`Delete`, { destructive: true }));
         if (!confirm) {
             return;
         }
@@ -628,6 +659,8 @@ async function loadRegexScripts() {
     $('#saved_regex_scripts').empty();
     $('#saved_scoped_scripts').empty();
     $('#saved_preset_scripts').empty();
+    // SillyBunny: the script lists hold shared entity rows.
+    $('#saved_regex_scripts, #saved_scoped_scripts, #saved_preset_scripts').each((_, list) => adoptRegexScriptList(list));
     setToggleAllIcon(false);
 
     const scriptTemplate = $(await renderExtensionTemplateAsync('regex', 'scriptTemplate'));
@@ -665,7 +698,8 @@ async function loadRegexScripts() {
             await onRegexEditorOpenClick(scriptHtml.attr('id'), scriptType);
         });
         scriptHtml.find('.move_to_global').on('click', async function () {
-            const confirm = await callGenericPopup(t`Are you sure you want to move this regex script to global?`, POPUP_TYPE.CONFIRM);
+            // SillyBunny: regex confirmations use explicit action labels.
+            const confirm = await callGenericPopup(t`Are you sure you want to move this regex script to global?`, POPUP_TYPE.CONFIRM, '', { okButton: t`Move` });
 
             if (!confirm) {
                 return;
@@ -681,16 +715,20 @@ async function loadRegexScripts() {
                 toastr.error(t`Cannot edit scoped scripts in group chats.`);
                 return;
             }
-            const confirm = await callGenericPopup(t`Are you sure you want to move this regex script to scoped?`, POPUP_TYPE.CONFIRM);
+            // SillyBunny: regex confirmation names the move action.
+            const confirm = await callGenericPopup(t`Are you sure you want to move this regex script to scoped?`, POPUP_TYPE.CONFIRM, '', { okButton: t`Move` });
             if (!confirm) {
                 return;
             }
             await moveRegexScript(script, SCRIPT_TYPES.SCOPED, scriptType);
         });
         scriptHtml.find('.move_to_preset').on('click', async function () {
+            // SillyBunny: regex confirmation names the move action.
             const confirm = await callGenericPopup(
                 t`Are you sure you want to move this regex script to preset?`,
                 POPUP_TYPE.CONFIRM,
+                '',
+                { okButton: t`Move` },
             );
             if (!confirm) {
                 return;
@@ -703,12 +741,13 @@ async function loadRegexScripts() {
             download(fileData, fileName, 'application/json');
         });
         scriptHtml.find('.delete_regex').on('click', async function () {
-            const confirm = await callGenericPopup(t`Are you sure you want to delete this regex script?`, POPUP_TYPE.CONFIRM);
+            // SillyBunny: deleting a regex script is destructive and names the delete action.
+            const confirm = await callGenericPopup(t`Are you sure you want to delete this regex script?`, POPUP_TYPE.CONFIRM, '', { okButton: t`Delete`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') });
             if (!confirm) {
                 return;
             }
             await deleteRegexScript(script.id, scriptType);
-            await reloadCurrentChat();
+            await reloadChatIfOpen();
         });
         scriptHtml.find('.regex_bulk_checkbox').on('change', function () {
             setMoveButtonsVisibility();
@@ -741,6 +780,8 @@ async function loadRegexScripts() {
             }, 0);
         });
 
+        // SillyBunny: the row is built from the template's nodes after every handler above is bound.
+        adoptRegexScriptRow(scriptHtml.filter('.regex-script-label').get(0));
         $(container).append(scriptHtml);
     }
 
@@ -752,6 +793,8 @@ async function loadRegexScripts() {
     $('#regex_preset_toggle').prop('checked', isPresetScriptsAllowed(getCurrentPresetAPI(), getCurrentPresetName()));
 
     setMoveButtonsVisibility();
+    // SillyBunny: Selection Mode learns that every row was replaced.
+    window.dispatchEvent(new CustomEvent('sb:regex-scripts-rendered'));
 }
 
 /**
@@ -773,7 +816,7 @@ async function onRegexEditorOpenClick(existingId, scriptType) {
             if (existingScript.scriptName) {
                 editorHtml.find('.regex_script_name').val(existingScript.scriptName);
             } else {
-                toastr.error('This script doesn\'t have a name! Please delete it.');
+                toastr.error(t`This script doesn\'t have a name! Please delete it.`);
                 return;
             }
 
@@ -843,7 +886,10 @@ async function onRegexEditorOpenClick(existingId, scriptType) {
     editorHtml.find('input, textarea, select').on('input', updateTestResult);
     updateInfoBlock(editorHtml);
 
-    const popupResult = await callGenericPopup(editorHtml, POPUP_TYPE.CONFIRM, '', { okButton: t`Save`, cancelButton: t`Cancel`, allowVerticalScrolling: true });
+    // SillyBunny: the editor is a Window-tier surface and becomes a page when opened from another Window. Its fields are shared rows, built after the values above are set; the adapter loads when an editor opens, so it is not a startup module.
+    const { adaptRegexEditor } = await import('./sillybunny-editor.js');
+    const editor = adaptRegexEditor(editorHtml[0]);
+    const popupResult = await callGenericPopup(editorHtml, POPUP_TYPE.CONFIRM, '', { tier: 'window', okButton: t`Save`, cancelButton: t`Cancel`, allowVerticalScrolling: true, ...editor.options });
     if (popupResult) {
         const newRegexScript = {
             id: existingId ? String(existingId) : uuidv4(),
@@ -948,7 +994,8 @@ function executeRegexScriptForDebugging(script, text) {
         if (!originalRegex) throw new Error('Invalid regex string');
     } catch (e) {
         err = `Compile error: ${e.message}`;
-        return { output: text, highlightedOutput: text, error: err, charsCaptured: 0, charsAdded: 0, charsRemoved: 0 };
+        // SillyBunny: escape raw text on compile errors because the debugger renders highlightedOutput as HTML.
+        return { output: text, highlightedOutput: escapeHtml(text), error: err, charsCaptured: 0, charsAdded: 0, charsRemoved: 0 };
     }
 
     const globalRegex = new RegExp(originalRegex.source, originalRegex.flags.includes('g') ? originalRegex.flags : originalRegex.flags + 'g');
@@ -1139,22 +1186,23 @@ function populateDebuggerRuleList(container) {
         return ruleElementContent;
     };
 
+    // SillyBunny: keep scope headings outside each boxed list so the shared group rhythm remains visible.
     if (globalScripts.length > 0) {
-        rulesContainer.append('<div class="list-header regex-debugger-list-header">' + t`Global Rules` + '</div>');
+        rulesContainer.append('<div class="list-header regex-debugger-list-header ds-pref-group-heading">' + t`Global Rules` + '</div>');
         const globalList = $('<ul id="regex_debugger_rules_global" class="sortable-list"></ul>');
         globalScripts.forEach(script => globalList.append(renderRule(script)));
         rulesContainer.append(globalList);
     }
 
     if (presetScripts.length > 0) {
-        rulesContainer.append('<div class="list-header regex-debugger-list-header">' + t`Preset Rules` + '</div>');
+        rulesContainer.append('<div class="list-header regex-debugger-list-header ds-pref-group-heading">' + t`Preset Rules` + '</div>');
         const presetList = $('<ul id="regex_debugger_rules_preset" class="sortable-list"></ul>');
         presetScripts.forEach(script => presetList.append(renderRule(script)));
         rulesContainer.append(presetList);
     }
 
     if (scopedScripts.length > 0) {
-        rulesContainer.append('<div class="list-header regex-debugger-list-header">' + t`Scoped Rules` + '</div>');
+        rulesContainer.append('<div class="list-header regex-debugger-list-header ds-pref-group-heading">' + t`Scoped Rules` + '</div>');
         const scopedList = $('<ul id="regex_debugger_rules_scoped" class="sortable-list"></ul>');
         scopedScripts.forEach(script => scopedList.append(renderRule(script)));
         rulesContainer.append(scopedList);
@@ -1172,6 +1220,38 @@ async function onRegexDebuggerOpenClick() {
     const stepTemplate = debuggerHtml.find('#regex_debugger_step_template');
 
     populateDebuggerRuleList(debuggerHtml);
+
+    // SillyBunny: adopt the live debugger controls into shared rows without replacing their source inputs.
+    const rawInput = debuggerHtml.find('#regex_debugger_raw_input').get(0);
+    const rawInputContainer = rawInput.parentElement;
+    const rawInputRow = createEntryRow({ label: t`Raw Input`, field: 'regex-debugger-raw-input', input: rawInput });
+    rawInputRow.row.classList.add('ds-row--stacked');
+    rawInputContainer.replaceWith(rawInputRow.row);
+
+    const displayModeInputs = [...debuggerHtml.find('input[name="display_mode"]').get()];
+    const displayModeRow = createToggleRow({
+        label: t`Display`,
+        field: 'regex-debugger-display-mode',
+        value: displayModeInputs.find(input => input.checked)?.value ?? 'replace',
+        choices: [['replace', t`Replace`], ['highlight', t`Highlight`]],
+        inputs: displayModeInputs,
+    });
+    const controlOptions = debuggerHtml.find('.regex-debugger-control-options').get(0);
+    const renderSelect = debuggerHtml.find('#regex_debugger_render_mode').get(0);
+    renderSelect.remove();
+    const renderRow = createSelectRow({
+        select: renderSelect,
+        label: t`Render`,
+        field: 'regex-debugger-render-mode',
+        title: t`Render`,
+        searchLabel: t`Search`,
+        emptyText: t`No Results`, // SillyBunny: the empty-state title of the picker is in header capitalisation by DESIGN.md
+    });
+    controlOptions.replaceWith(displayModeRow.row, renderRow.row);
+
+    const runButton = debuggerHtml.find('#regex_debugger_run_test').get(0);
+    runButton.classList.add('ds-row', 'ds-button-row');
+    debuggerHtml.find('#regex_debugger_run_test_header').replaceWith(runButton);
 
     // @ts-ignore
     debuggerHtml.find('#regex_debugger_rules_global').sortable({ delay: getSortableDelay() }).disableSelection();
@@ -1233,7 +1313,8 @@ async function onRegexDebuggerOpenClick() {
                 }
 
                 if (result.error) {
-                    stepHeader.append($(`<div class='warning_text text_rose-500'>${result.error}</div>`));
+                    // SillyBunny: insert the error message as text so invalid regex patterns cannot inject HTML.
+                    stepHeader.append($('<div class="warning_text text_rose-500"></div>').text(result.error));
                 }
 
                 stepsOutput.append(stepElement);
@@ -1311,8 +1392,15 @@ async function onRegexDebuggerOpenClick() {
                 const targetElement = contentPanel.find(`#${targetId}`);
 
                 if (targetElement.length) {
-                    const scrollTo = contentPanel.scrollTop() + targetElement.position().top;
-                    contentPanel.animate({ scrollTop: scrollTo }, 300);
+                    const frameBody = popupContainer.closest('.popup-content').get(0);
+                    const scrollTo = frameBody
+                        ? frameBody.scrollTop + targetElement[0].getBoundingClientRect().top - frameBody.getBoundingClientRect().top
+                        : 0;
+                    // SillyBunny: respect reduced motion when focusing a transformed rule.
+                    frameBody?.scrollTo({
+                        top: scrollTo,
+                        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                    });
 
                     targetElement.css('transition', 'background-color 0.5s').css('background-color', 'var(--highlight_color)');
                     setTimeout(() => targetElement.css('background-color', ''), 1000);
@@ -1323,16 +1411,26 @@ async function onRegexDebuggerOpenClick() {
         });
 
         popupContainer.append(navPanel).append(contentPanel);
-        callGenericPopup(popupContainer, POPUP_TYPE.TEXT, t`Step-by-step Transformation`, { wide: true, allowVerticalScrolling: false });
+        // SillyBunny: expanded debugger views are Window-tier pages; the shared frame owns scrolling.
+        callGenericPopup(popupContainer, POPUP_TYPE.TEXT, t`Step-By-Step Transformation`, { tier: 'window', title: t`Step-By-Step Transformation`, wide: true, allowVerticalScrolling: false });
     });
 
     debuggerHtml.find('#regex_debugger_expand_final').on('click', function () {
         const content = $('#regex_debugger_final_output').html();
         const popupContent = $('<div class="regex-popup-content"></div>').html(content);
-        callGenericPopup(popupContent, POPUP_TYPE.TEXT, t`Final Output`, { wide: true, large: true, allowVerticalScrolling: true });
+        // SillyBunny: expanded debugger views are Window-tier pages; the shared frame owns scrolling.
+        popupContent.addClass('sb-document');
+        callGenericPopup(popupContent, POPUP_TYPE.TEXT, t`Final Output`, { tier: 'window', title: t`Final Output`, wide: true, large: true, allowVerticalScrolling: true });
     });
 
-    await callGenericPopup(debuggerHtml.children(), POPUP_TYPE.TEXT, '', { wide: true, allowVerticalScrolling: true });
+    // SillyBunny: keep the debugger in the Window tier so expanded views can be pushed pages.
+    await callGenericPopup(debuggerHtml.children(), POPUP_TYPE.TEXT, '', {
+        tier: 'window',
+        title: t`Advanced Regex Debugger`,
+        wide: true,
+        allowVerticalScrolling: true,
+        onClose: () => renderRow.destroy(),
+    });
 }
 
 /**
@@ -1421,7 +1519,7 @@ function migrateSettings() {
  */
 function runRegexCallback(args, value) {
     if (!args.name) {
-        toastr.warning('No regex script name provided.');
+        toastr.warning(t`No regex script name provided.`);
         return value;
     }
 
@@ -1539,7 +1637,7 @@ async function onRegexImportObjectChange(regexScript, scriptType) {
  */
 async function onRegexImportFileChange(file, scriptType) {
     if (!file) {
-        toastr.error('No file provided.');
+        toastr.error(t`No file provided.`);
         return;
     }
 
@@ -1554,7 +1652,7 @@ async function onRegexImportFileChange(file, scriptType) {
         }
     } catch (error) {
         console.log(error);
-        toastr.error('Invalid JSON file.');
+        toastr.error(t`Invalid JSON file.`);
         return;
     }
 }
@@ -1616,11 +1714,12 @@ async function checkCharEmbeddedRegexScripts() {
                 if (!accountStorage.getItem(checkKey)) {
                     accountStorage.setItem(checkKey, 'true');
                     const template = await renderExtensionTemplateAsync('regex', 'embeddedScripts', {});
-                    const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '');
+                    // SillyBunny: "No" means "do not allow" and the prompt is not shown again, so the negative keeps its own label (confirmVerb).
+                    const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Allow`, { negative: t`No` }));
 
                     if (result) {
                         allowScopedScripts(character);
-                        await reloadCurrentChat();
+                        await reloadChatIfOpen();
                     }
                 }
             }
@@ -1630,6 +1729,13 @@ async function checkCharEmbeddedRegexScripts() {
     // Clear cache and reload scripts
     RegexProvider.instance.clear();
     await loadRegexScripts();
+}
+
+// SillyBunny: with no chat open a reload only refetches the character list and redraws the neutral screen.
+async function reloadChatIfOpen() {
+    if (getCurrentChatId()) {
+        await reloadCurrentChat();
+    }
 }
 
 /**
@@ -1659,7 +1765,8 @@ async function checkPresetEmbeddedRegexScripts() {
             if (!accountStorage.getItem(checkKey)) {
                 accountStorage.setItem(checkKey, 'true');
                 const template = await renderExtensionTemplateAsync('regex', 'presetEmbeddedScripts', {});
-                const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '');
+                // SillyBunny: "No" means "do not allow" and the prompt is not shown again, so the negative keeps its own label (confirmVerb).
+                const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Allow`, { negative: t`No` }));
 
                 if (result) {
                     allowPresetScripts(apiId, name);
@@ -1727,6 +1834,8 @@ export async function init() {
 
     const settingsHtml = $(await renderExtensionTemplateAsync('regex', 'dropdown'));
     $('#regex_container').append(settingsHtml);
+    // SillyBunny: Selection Mode on the script lists takes the place of Bulk Edit, which stays in the page, hidden.
+    armRegexSelection(document.querySelector('#regex_container .regex_settings'), loadRegexScripts);
     $('#open_regex_editor').on('click', function () {
         onRegexEditorOpenClick(false, SCRIPT_TYPES.GLOBAL);
     });
@@ -1754,7 +1863,8 @@ export async function init() {
         template.find('#regex_import_target_scoped').on('input', () => (target = SCRIPT_TYPES.SCOPED));
         template.find('#regex_import_target_preset').on('input', () => (target = SCRIPT_TYPES.PRESET));
 
-        await callGenericPopup(template, POPUP_TYPE.TEXT);
+        // SillyBunny: retain the native target input handlers and import-on-close behavior.
+        await callGenericPopup(template, POPUP_TYPE.TEXT, '', regexImportOptions(template));
 
         const inputElement = this instanceof HTMLInputElement && this;
         for (const file of inputElement.files) {
@@ -1848,7 +1958,8 @@ export async function init() {
     }
 
     $('#bulk_regex_move_to_global').on('click', async () => {
-        const confirm = await callGenericPopup(t`Are you sure you want to move the selected regex scripts to global?`, POPUP_TYPE.CONFIRM);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const confirm = await callGenericPopup(t`Are you sure you want to move the selected regex scripts to global?`, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Move`));
         if (!confirm) {
             return;
         }
@@ -1864,7 +1975,8 @@ export async function init() {
             toastr.error(t`Cannot edit scoped scripts in group chats.`);
             return;
         }
-        const confirm = await callGenericPopup(t`Are you sure you want to move the selected regex scripts to scoped?`, POPUP_TYPE.CONFIRM);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const confirm = await callGenericPopup(t`Are you sure you want to move the selected regex scripts to scoped?`, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Move`));
         if (!confirm) {
             return;
         }
@@ -1872,7 +1984,8 @@ export async function init() {
     });
 
     $('#bulk_regex_move_to_preset').on('click', async function () {
-        const confirm = await callGenericPopup(t`Are you sure you want to move the selected regex scripts to preset?`, POPUP_TYPE.CONFIRM);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const confirm = await callGenericPopup(t`Are you sure you want to move the selected regex scripts to preset?`, POPUP_TYPE.CONFIRM, '', confirmVerb(t`Move`));
         if (!confirm) {
             return;
         }
@@ -1885,7 +1998,9 @@ export async function init() {
             toastr.warning(t`No regex scripts selected for deletion.`);
             return;
         }
-        const confirm = await callGenericPopup(t`Are you sure you want to delete the selected regex scripts?`, POPUP_TYPE.CONFIRM);
+        // SillyBunny: the bulk delete asks once and states the count, never a name (Bulk Management).
+        const text = scripts.length === 1 ? t`Delete this regex script? This cannot be undone.` : t`Delete ${scripts.length} regex scripts? This cannot be undone.`;
+        const confirm = await confirmDestructiveAction({ text, confirmLabel: t`Delete` });
         if (!confirm) {
             return;
         }
@@ -1894,7 +2009,8 @@ export async function init() {
         }
         saveSettingsDebounced();
         await loadRegexScripts();
-        await reloadCurrentChat();
+        // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
+        await reloadChatIfOpen();
     });
 
     $('#bulk_export_regex').on('click', async function () {
@@ -1946,7 +2062,8 @@ export async function init() {
                 saveSettingsDebounced();
 
                 console.debug(`Regex scripts in ${selector} reordered`);
-                await reloadCurrentChat();
+                // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
+                await reloadChatIfOpen();
                 await loadRegexScripts();
             },
         });
@@ -1973,7 +2090,8 @@ export async function init() {
         }
 
         saveSettingsDebounced();
-        reloadCurrentChat();
+        // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
+        reloadChatIfOpen();
     });
 
     $('#regex_preset_toggle').on('input', function () {
@@ -1987,7 +2105,8 @@ export async function init() {
         }
 
         saveSettingsDebounced();
-        reloadCurrentChat();
+        // SillyBunny: reload only an open chat; with no chat open, a reload only refetches the character list and redraws the neutral screen.
+        reloadChatIfOpen();
     });
 
     await loadRegexScripts();
@@ -2073,7 +2192,7 @@ export async function init() {
         /** @param {object} _ @param {string} name */
         callback: (_, name) => {
             if (!name) {
-                toastr.warning('No regex script name provided.');
+                toastr.warning(t`No regex script name provided.`);
                 return '';
             }
 
@@ -2154,4 +2273,18 @@ export async function init() {
 
     presetManager.setupEventListeners();
     presetManager.registerSlashCommands();
+
+    // SillyBunny: the Manage Regex Presets window deletes presets from outside this file. The select is drawn again, and the preset that took the selection is applied as after the Delete button; a selected preset that survived keeps its unsaved changes.
+    window.addEventListener('sb:regex-presets-changed', async () => {
+        presetManager.renderPresetList();
+        const selectedPresetId = extension_settings.regex_presets.find(p => p.isSelected)?.id;
+        if (selectedPresetId && selectedPresetId !== presetManager.currentPresetId) {
+            await presetManager.applyPreset(selectedPresetId);
+            presetManager.presetSelect.value = selectedPresetId;
+            presetManager.updateStoredState(selectedPresetId);
+        } else if (!selectedPresetId) {
+            presetManager.currentPresetId = null;
+            presetManager.lastKnownState = null;
+        }
+    });
 }

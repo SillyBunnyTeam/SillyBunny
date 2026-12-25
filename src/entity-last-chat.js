@@ -1,13 +1,7 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import lockfile from 'proper-lockfile';
-import { tryWriteFileSync } from './util.js';
+import { createSidecarJsonStore } from './sidecar-json-store.js';
 
 export const ENTITY_LAST_CHAT_FILE = 'entity-last-chat.json';
 const STORE_VERSION = 1;
-const LOCK_FILENAME = `${ENTITY_LAST_CHAT_FILE}.lock`;
-const LOCK_RETRY_DELAY_MS = 25;
-const LOCK_RETRY_LIMIT = 200;
 const MAX_CHAT_NAME_LENGTH = 255;
 
 // SillyBunny: upstream keeps the last opened chat inside the character card, so
@@ -55,71 +49,19 @@ function normalizeStore(value) {
     return store;
 }
 
-function readStore(userRoot) {
-    if (typeof userRoot !== 'string' || !userRoot) {
-        throw new TypeError('A user root is required for entity last-chat metadata.');
-    }
+const sidecar = createSidecarJsonStore({
+    fileName: ENTITY_LAST_CHAT_FILE,
+    label: 'entity last-chat metadata',
+    createEmpty: createStore,
+    normalize: normalizeStore,
+});
 
-    const filePath = path.join(userRoot, ENTITY_LAST_CHAT_FILE);
-    if (!fs.existsSync(filePath)) {
-        return { filePath, store: createStore() };
-    }
-
-    try {
-        return { filePath, store: normalizeStore(JSON.parse(fs.readFileSync(filePath, 'utf8'))) };
-    } catch (error) {
-        const corruptPath = `${filePath}.corrupt-${Date.now()}-${process.pid}`;
-        try {
-            fs.renameSync(filePath, corruptPath);
-            console.error(`Could not read entity last-chat metadata at ${filePath}. The corrupt file was moved to ${corruptPath}.`, error);
-            return { filePath, store: createStore() };
-        } catch (backupError) {
-            throw new Error(`Could not preserve corrupt entity last-chat metadata at ${filePath}.`, { cause: backupError });
-        }
-    }
+export function clearEntityLastChatCache() {
+    sidecar.clearCache();
 }
 
-function withStoreLock(userRoot, callback) {
-    fs.mkdirSync(userRoot, { recursive: true });
-    const lockPath = path.join(userRoot, LOCK_FILENAME);
-    let release;
-
-    for (let attempt = 0; attempt <= LOCK_RETRY_LIMIT; attempt++) {
-        try {
-            release = lockfile.lockSync(userRoot, {
-                lockfilePath: lockPath,
-                realpath: false,
-                stale: 30_000,
-                update: 10_000,
-            });
-            break;
-        } catch (error) {
-            if (error?.code !== 'ELOCKED' || attempt === LOCK_RETRY_LIMIT) {
-                throw error;
-            }
-            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_RETRY_DELAY_MS);
-        }
-    }
-
-    try {
-        return callback();
-    } finally {
-        release?.();
-    }
-}
-
-function updateStore(userRoot, callback) {
-    return withStoreLock(userRoot, () => {
-        const state = readStore(userRoot);
-        const before = JSON.stringify(state.store);
-        const result = callback(state.store.characters);
-
-        if (before !== JSON.stringify(state.store)) {
-            tryWriteFileSync(state.filePath, `${JSON.stringify(state.store, null, 4)}\n`, 'utf8');
-        }
-
-        return result;
-    });
+function updateStoreAsync(userRoot, callback) {
+    return sidecar.updateAsync(userRoot, store => callback(store.characters));
 }
 
 /**
@@ -129,7 +71,7 @@ function updateStore(userRoot, callback) {
  * @returns {Map<string, string>} Chat names keyed by avatar filename.
  */
 export function readEntityLastChats(userRoot) {
-    const { store } = readStore(userRoot);
+    const { store } = sidecar.read(userRoot);
     return new Map(Object.entries(store.characters.entries));
 }
 
@@ -144,7 +86,26 @@ export function getEntityLastChat(userRoot, id) {
         throw new TypeError('Entity last-chat metadata requires a non-empty string ID.');
     }
 
-    return readStore(userRoot).store.characters.entries[id];
+    return readEntry(sidecar.read(userRoot).store.characters, id);
+}
+
+function isLastChatUnchanged(userRoot, id, normalizedChatName) {
+    const cachedStore = sidecar.readCachedIfExists(userRoot);
+    if (!cachedStore) {
+        return false;
+    }
+    const current = readEntry(cachedStore.characters, id);
+    return (Boolean(normalizedChatName) && current === normalizedChatName)
+        || (!normalizedChatName && current === undefined);
+}
+
+function applySetLastChat(scope, id, normalizedChatName) {
+    if (normalizedChatName) {
+        scope.entries[id] = normalizedChatName;
+    } else {
+        delete scope.entries[id];
+    }
+    return normalizedChatName;
 }
 
 /**
@@ -152,84 +113,131 @@ export function getEntityLastChat(userRoot, id) {
  * @param {string} userRoot User data root.
  * @param {string} id Avatar filename.
  * @param {string} chatName Chat filename without its extension.
- * @returns {string} Persisted chat name.
+ * @returns {Promise<string>} Persisted chat name.
  */
-export function setEntityLastChat(userRoot, id, chatName) {
+export async function setEntityLastChatAsync(userRoot, id, chatName) {
     if (typeof id !== 'string' || !id) {
         throw new TypeError('Entity last-chat metadata requires a non-empty string ID.');
     }
 
     const normalizedChatName = normalizeChatName(chatName);
-    return updateStore(userRoot, (scope) => {
-        if (normalizedChatName) {
-            scope.entries[id] = normalizedChatName;
-        } else {
-            delete scope.entries[id];
-        }
+    if (isLastChatUnchanged(userRoot, id, normalizedChatName)) {
         return normalizedChatName;
-    });
+    }
+
+    return updateStoreAsync(userRoot, scope => applySetLastChat(scope, id, normalizedChatName));
+}
+
+function readEntry(scope, id) {
+    return Object.hasOwn(scope.entries, id) ? scope.entries[id] : undefined;
+}
+
+function applyStageMove(scope, oldId, newId, fallback) {
+    const previousOldChat = readEntry(scope, oldId);
+    const previousNewChat = readEntry(scope, newId);
+    const chatName = normalizeChatName(previousOldChat) || normalizeChatName(fallback);
+    // Keep oldId intact until the file rename commits so a crash or rollback cannot lose the original entry.
+    if (chatName) {
+        scope.entries[newId] = chatName;
+    } else {
+        delete scope.entries[newId];
+    }
+    return {
+        chatName: chatName || undefined,
+        previousOldChat,
+        previousNewChat,
+    };
 }
 
 /**
- * Carries a character's last-opened chat across a rename.
+ * Stages a character's last-opened chat under the new ID while keeping the old ID intact until commit.
+ * Returns the prior values of both IDs so a failed rename can restore them with rollbackEntityLastChatMoveAsync().
  * @param {string} userRoot User data root.
  * @param {string} oldId Previous avatar filename.
  * @param {string} newId New avatar filename.
  * @param {string} [fallback] Chat name to adopt when the old ID was not indexed.
- * @returns {string|undefined} Chat name assigned to the new ID.
+ * @returns {Promise<{ chatName: string|undefined, previousOldChat: string|undefined, previousNewChat: string|undefined }>}
  */
-export function prepareEntityLastChatMove(userRoot, oldId, newId, fallback) {
+export async function stageEntityLastChatMoveAsync(userRoot, oldId, newId, fallback) {
     if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId) {
         throw new TypeError('Entity last-chat moves require non-empty string IDs.');
     }
 
-    return updateStore(userRoot, (scope) => {
-        const chatName = normalizeChatName(scope.entries[oldId]) || normalizeChatName(fallback);
+    return updateStoreAsync(userRoot, scope => applyStageMove(scope, oldId, newId, fallback));
+}
+
+function applyRollbackMove(scope, oldId, newId, previousOldChat, previousNewChat) {
+    const restoredOld = normalizeChatName(previousOldChat);
+    const restoredNew = normalizeChatName(previousNewChat);
+    if (restoredOld) {
+        scope.entries[oldId] = restoredOld;
+    } else {
         delete scope.entries[oldId];
-        if (chatName) {
-            scope.entries[newId] = chatName;
+    }
+    if (newId !== oldId) {
+        if (restoredNew) {
+            scope.entries[newId] = restoredNew;
+        } else {
+            delete scope.entries[newId];
         }
-        return chatName || undefined;
-    });
+    }
 }
 
 /**
- * Drops a character's persisted last-opened chat.
+ * Restores both IDs to their pre-rename last-opened chat entries after a failed rename, under the sidecar lock.
+ * @param {string} userRoot User data root.
+ * @param {string} oldId Previous avatar filename.
+ * @param {string} newId New avatar filename.
+ * @param {{ previousOldChat?: string|undefined, previousNewChat?: string|undefined }} [snapshot] Prior entries returned by stageEntityLastChatMoveAsync().
+ * @returns {Promise<void>}
+ */
+export async function rollbackEntityLastChatMoveAsync(userRoot, oldId, newId, { previousOldChat, previousNewChat } = {}) {
+    if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId) {
+        throw new TypeError('Entity last-chat rollback requires non-empty string IDs.');
+    }
+
+    await updateStoreAsync(userRoot, scope => applyRollbackMove(scope, oldId, newId, previousOldChat, previousNewChat));
+}
+
+function applyRemove(scope, id) {
+    const chatName = readEntry(scope, id);
+    delete scope.entries[id];
+    return chatName;
+}
+
+/**
+ * Drops a character's persisted last-opened chat, under the sidecar lock.
  * @param {string} userRoot User data root.
  * @param {string} id Avatar filename.
- * @returns {string|undefined} Removed chat name.
+ * @returns {Promise<string|undefined>} Removed chat name.
  */
-export function removeEntityLastChat(userRoot, id) {
+export async function removeEntityLastChatAsync(userRoot, id) {
     if (typeof id !== 'string' || !id) {
         throw new TypeError('Entity last-chat removal requires a non-empty string ID.');
     }
 
-    return updateStore(userRoot, (scope) => {
-        const chatName = scope.entries[id];
-        delete scope.entries[id];
-        return chatName;
-    });
+    return updateStoreAsync(userRoot, scope => applyRemove(scope, id));
 }
 
 /**
  * Merges metadata from an account import without dropping concurrent local writes.
  * @param {string} userRoot User data root.
  * @param {string|Buffer|object} value Imported metadata.
+ * @returns {Promise<void>}
  */
-export function importEntityLastChat(userRoot, value) {
+export async function importEntityLastChat(userRoot, value) {
     const parsed = typeof value === 'string' || Buffer.isBuffer(value)
         ? JSON.parse(value.toString())
         : value;
     const importedStore = normalizeStore(parsed);
 
-    withStoreLock(userRoot, () => {
-        const state = readStore(userRoot);
-        for (const [id, chatName] of Object.entries(state.store.characters.entries)) {
+    await sidecar.replaceAsync(userRoot, (current) => {
+        for (const [id, chatName] of Object.entries(current.characters.entries)) {
             if (!Object.hasOwn(importedStore.characters.entries, id)) {
                 importedStore.characters.entries[id] = chatName;
             }
         }
 
-        tryWriteFileSync(state.filePath, `${JSON.stringify(importedStore, null, 4)}\n`, 'utf8');
+        return importedStore;
     });
 }

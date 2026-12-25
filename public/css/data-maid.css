@@ -1,27 +1,27 @@
+/* SillyBunny: the shared Window body owns report scrolling, not a nested results scroller. */
 .dataMaidDialogContainer {
-    height: 100%;
-    overflow: hidden;
+    min-height: 100%;
+    overflow: visible;
 }
 
 .dataMaidDialog {
     display: flex;
     flex-direction: column;
     gap: 5px;
-    height: 100%;
-    overflow: hidden;
+    min-height: 100%;
+    overflow: visible;
 }
 
-.dataMaidDialogHeader {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    text-align: left;
+/* SillyBunny: the warning is a banner between the header bar and the scrolling body. Its title shows in full at every
+   width, because the shared three-line clamp would cut the warning on a phone. */
+.sb-banner.dataMaidHeaderInfo {
+    flex: 0 0 auto;
 }
 
-.dataMaidHeaderInfo {
-    flex: 1;
-    margin: 0;
-    padding: 5px 10px;
+.sb-banner.dataMaidHeaderInfo > .sb-banner__title {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
 }
 
 .dataMaidTextView {
@@ -46,66 +46,33 @@
 }
 
 .dataMaidPlaceholder {
+    /* SillyBunny: keep the empty-state message readable in the shared Window body. */
     display: flex;
-    justify-content: center;
+    justify-content: flex-start;
     align-items: center;
+    min-height: 52px;
+    padding: 6px 16px;
     font-size: 1.05em;
+    color: var(--sb-input-placeholder, var(--SmartThemeBodyColor));
+    text-align: start;
 }
 
 .dataMaidResultsList:empty {
     display: none;
 }
 
+/* SillyBunny: the results list is one boxed list of category expander rows; the shared Window body scrolls it. */
 .dataMaidResultsList {
-    text-align: left;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    overflow-y: auto;
-    height: 100%;
-    flex-grow: 1;
+    text-align: start;
 }
 
-.dataMaidCategory {
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 10px;
-    padding: 0 10px;
-}
-
-.dataMaidCategoryHeader {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-right: 5px;
-    padding: 0 5px;
-}
-
-.dataMaidCategoryDetails {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-}
-
-.dataMaidCategoryName {
-    flex: 3;
-    font-weight: bold;
-    font-size: 1.1em;
-}
-
+/* SillyBunny: count and size update as files are deleted, so they use tabular figures and separate each icon from its value. */
 .dataMaidCategoryInfo {
-    flex: 1;
-    display: flex;
-    align-items: baseline;
-    gap: 5px;
+    font-variant-numeric: tabular-nums;
 }
 
-.dataMaidCategoryContent {
-    border: 1px solid var(--SmartThemeBorderColor);
-    padding: 5px;
-    border-radius: 10px;
-    background-color: var(--black30a);
-    margin: 10px 0;
+.dataMaidCategoryInfo > i {
+    margin-inline-end: 3px;
 }
 
 .dataMaidCategoryContent>.info-block {
@@ -113,37 +80,70 @@
 }
 
 .dataMaidItem {
-    display: flex;
-    flex-direction: column;
-    padding: 5px;
+    /* SillyBunny: keep Data Maid items in compact shared rows. */
+    display: block;
+    padding: 0;
     width: 100%;
-    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    border-bottom: 1px solid var(--sb-shell-border, var(--SmartThemeBorderColor));
 }
 
 .dataMaidItem:last-child {
     border-bottom: none;
 }
 
-.dataMaidItemHeader {
-    display: flex;
-    align-items: center;
-    gap: 5px;
+/* SillyBunny: the item draws the separator, so its row does not draw a second one. */
+.dataMaidItem > .dataMaidItemHeader {
+    min-height: 52px;
+    border-bottom: 0;
 }
 
 .dataMaidItemName {
-    display: flex;
-    flex: 1;
-    align-items: baseline;
-    gap: 2px;
-    word-break: break-all;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.dataMaidItemName > .dataMaidItemParent,
+.dataMaidItemName > span:not(.ds-row-label) {
+    display: none;
+}
+
+.dataMaidItemName > .ds-row-label,
+.dataMaidItemInfo {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dataMaidItemInfo > i,
+.dataMaidItemInfo small > i {
+    display: none;
+}
+
+/* SillyBunny: inherit subtitle size, color, and full opacity so size and date match the parent name beside them on opaque grounds. */
+.dataMaidItemInfo small {
+    font-size: inherit;
+    color: inherit;
+    opacity: 1;
+}
+
+.dataMaidItemInfo > .dataMaidItemMetadataSeparator {
+    font-size: 0;
+}
+
+.dataMaidItemInfo > .dataMaidItemMetadataSeparator::before {
+    content: '·';
+    font-size: var(--sb-type-meta, 0.8em);
 }
 
 .dataMaidItemActions {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
+    flex: 0 0 auto;
 }
 
 .dataMaidItemActions>button {
-    font-size: 0.9em;
+    flex: 0 0 auto;
 }

@@ -1,0 +1,120 @@
+{
+    "format": 1,
+    "kind": "splash-loop",
+    "recipe": "splash-reisen",
+    "base": "idle",
+    "frames": {
+        "idle": {
+            "file": "splash-reisen--idle.png"
+        },
+        "rise": {
+            "file": "splash-reisen--rise.png"
+        },
+        "raised": {
+            "file": "splash-reisen--raised.png"
+        },
+        "inhale": {
+            "file": "splash-reisen--inhale.png"
+        },
+        "call": {
+            "file": "splash-reisen--call.png"
+        },
+        "hold": {
+            "file": "splash-reisen--hold.png"
+        },
+        "lower": {
+            "file": "splash-reisen--lower.png"
+        },
+        "idle-half": {
+            "file": "splash-reisen--idle-half.png",
+            "blinkOf": "idle",
+            "eyes": "half"
+        },
+        "idle-closed": {
+            "file": "splash-reisen--idle-closed.png",
+            "blinkOf": "idle",
+            "eyes": "closed"
+        },
+        "lower-half": {
+            "file": "splash-reisen--lower-half.png",
+            "blinkOf": "lower",
+            "eyes": "half"
+        },
+        "lower-closed": {
+            "file": "splash-reisen--lower-closed.png",
+            "blinkOf": "lower",
+            "eyes": "closed"
+        }
+    },
+    "timeline": {
+        "seconds": 2.8,
+        "keys": [
+            {
+                "at": 0,
+                "frame": "idle"
+            },
+            {
+                "at": 0.45,
+                "frame": "rise"
+            },
+            {
+                "at": 0.65,
+                "frame": "raised"
+            },
+            {
+                "at": 1.05,
+                "frame": "inhale"
+            },
+            {
+                "at": 1.45,
+                "frame": "call"
+            },
+            {
+                "at": 1.9,
+                "frame": "hold"
+            },
+            {
+                "at": 2.4,
+                "frame": "lower"
+            }
+        ],
+        "effects": [
+            {
+                "kind": "rings",
+                "frames": [
+                    "call",
+                    "hold"
+                ],
+                "x": 137,
+                "y": 154
+            }
+        ]
+    },
+    "blink": {
+        "steps": [
+            {
+                "eyes": "half",
+                "ms": 70
+            },
+            {
+                "eyes": "closed",
+                "ms": 110
+            },
+            {
+                "eyes": "half",
+                "ms": 70
+            }
+        ],
+        "gapMs": {
+            "min": 3000,
+            "max": 8000
+        },
+        "never": [
+            "call",
+            "rise",
+            "raised",
+            "inhale",
+            "hold"
+        ]
+    }
+}

@@ -1,0 +1,141 @@
+/* Baseline only: theme custom_css is injected last, so themes that declare their
+   own ::selection still win. This covers the themes that declare none, which
+   otherwise fall back to the OS highlight colour with the text colour untouched,
+   which leaves code/kbd chips unreadable because they set their own ink. */
+::selection {
+    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+    color: var(--sb-selection-fg);
+}
+
+/* The field that has focus takes the stronger accent selection. */
+:is(input, textarea):focus::selection,
+[contenteditable]:focus::selection,
+[contenteditable]:focus ::selection {
+    background-color: color-mix(in srgb, var(--sb-accent) 30%, transparent);
+}
+
+/* style.css paints the inline code chip with var(--black70a) over var(--white70a),
+   but themes treat both as free aliases and several repoint them at the same
+   accent, which collapses the chip and its text to one colour and hides the text.
+   Derive the chip from the page tint those aliases are supposed to track, so the
+   ink always keeps a surface. Themes that style code explicitly still win. */
+code {
+    background-color: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent);
+}
+
+a,
+button,
+[role="button"],
+.menu_button,
+input[type="button"],
+input[type="submit"] {
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* A link is Accent and underlined (a link never relies on colour alone). An anchor that carries a class or a role,
+   or that points at a fragment or a script, is a control or an icon and keeps the style of its own surface. */
+a[href]:not([class], [role], [href^='#'], [href^='javascript:']) {
+    color: var(--sb-accent);
+    text-decoration: underline;
+}
+
+a[href]:not([class], [role], [href^='#'], [href^='javascript:']):visited {
+    color: color-mix(in srgb, var(--sb-accent) 80%, var(--SmartThemeBodyColor));
+}
+
+/* Where the engine lacks relative colours, a small brightness step stands for the 1.1 step of saturation and lightness. */
+@media (hover: hover) {
+    a[href]:not([class], [role], [href^='#'], [href^='javascript:']):hover {
+        filter: brightness(1.1);
+    }
+}
+
+@supports (color: hsl(from red h s l)) {
+    @media (hover: hover) {
+        a[href]:not([class], [role], [href^='#'], [href^='javascript:']):hover {
+            color: hsl(from var(--sb-accent) h calc(s * 1.1) calc(l * 1.1));
+            filter: none;
+        }
+    }
+}
+
+a[href]:not([class], [role], [href^='#'], [href^='javascript:']):active {
+    color: var(--sb-accent);
+    filter: none;
+}
+
+a[href]:not([class], [role], [href^='#'], [href^='javascript:'])[aria-disabled='true'] {
+    opacity: var(--sb-disabled-opacity);
+}
+
+.zoomed_avatar_container,
+.zoomed_avatar {
+    z-index: var(--sb-z-zoomed-avatar) !important;
+}
+
+/* Centred under the top bar. */
+@media (max-width: 1024px) {
+    .zoomed_avatar {
+        inset: var(--sb-topbar-layout-offset, var(--topBarBlockSize)) 0 0;
+        width: fit-content;
+        height: fit-content;
+        margin: auto;
+    }
+}
+
+.zoomed_avatar > :is(.zoomed_avatar_container) {
+    position: relative;
+    z-index: 0 !important;
+}
+
+.zoomed_avatar > .panelControlBar {
+    z-index: calc(var(--sb-z-zoomed-avatar) + 1) !important;
+    pointer-events: auto;
+}
+
+.zoomed_avatar > .panelControlBar .dragClose {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--sb-density-floor);
+    min-width: var(--sb-density-floor);
+    height: var(--sb-density-floor);
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: var(--sb-osd-bg);
+    color: var(--sb-osd-ink);
+    box-shadow: none;
+    opacity: 0.88;
+}
+
+.zoomed_avatar > .panelControlBar .dragClose:focus-visible {
+    opacity: 1;
+    outline: none;
+    box-shadow: var(--sb-osd-focus-ring);
+}
+
+/* The Close of the gallery and of the summary, group member and Quick Reply popouts keeps the same target floor (the Quick Reply sheet sets its own height). */
+.draggable .panelControlBar :is(.dragClose, .qr--close, #groupMemberListPopoutClose) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--sb-density-floor);
+    height: var(--sb-density-floor);
+}
+
+.draggable .panelControlBar :is(.dragClose, .qr--close, #groupMemberListPopoutClose):focus-visible {
+    opacity: 1;
+}
+
+@media (hover: hover) {
+    .zoomed_avatar > .panelControlBar .dragClose:hover {
+        opacity: 1;
+    }
+}
+
+@media (pointer: coarse), (hover: none), (max-width: 1024px) {
+    .zoomed_avatar > .panelControlBar {
+        opacity: 1;
+    }
+}
+

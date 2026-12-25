@@ -6,6 +6,10 @@ import express from 'express';
 
 import { readSecret, SECRET_KEYS } from './secrets.js';
 import { abortOnRequestClose, readAllChunks, extractFileFromZipBuffer, forwardFetchResponse } from '../util.js';
+// Share model compatibility with the browser's direct NovelAI image client.
+import { isNovelAIV5Model, normalizeNovelAIImageParameters } from '../../public/scripts/novelai-image-models.js';
+// SillyBunny: check NovelAI Precise References with the same code as the browser clients.
+import { buildNovelAIPreciseReferenceParameters } from '../../public/scripts/novelai-precise-reference.js';
 
 const API_NOVELAI = 'https://api.novelai.net';
 const TEXT_NOVELAI = 'https://text.novelai.net';
@@ -261,8 +265,8 @@ router.post('/generate', async function (req, res) {
     };
 
     try {
-        const baseURL = (req.body.model.includes('kayra') || req.body.model.includes('erato')) ? TEXT_NOVELAI : API_NOVELAI;
-        const url = req.body.streaming ? `${baseURL}/ai/generate-stream` : `${baseURL}/ai/generate`;
+        // All text models are served by text.novelai.net; Clio left api.novelai.net on 2026-11-20
+        const url = req.body.streaming ? `${TEXT_NOVELAI}/ai/generate-stream` : `${TEXT_NOVELAI}/ai/generate`;
         const response = await fetch(url, { method: 'POST', ...args });
 
         if (req.body.streaming) {
@@ -299,6 +303,21 @@ router.post('/generate-image', async (request, response) => {
         return response.sendStatus(400);
     }
 
+    // V5 can charge Anlas after its free allowance runs out; the API has no atomic no-spend option.
+    if (request.body.novel_anlas_guard === true && isNovelAIV5Model(request.body.model)) {
+        return response.status(400).json({ error: 'NovelAI V5 cannot guarantee free generations. Disable "Avoid spending Anlas" to allow spending Anlas, or choose an earlier model.' });
+    }
+
+    // SillyBunny: validate before contacting the provider, because reference surcharges bypass free-generation limits.
+    let preciseReferenceParameters;
+    try {
+        preciseReferenceParameters = buildNovelAIPreciseReferenceParameters(request.body.model, request.body.precise_reference ?? [], {
+            anlasGuard: request.body.novel_anlas_guard === true,
+        });
+    } catch (error) {
+        return response.status(400).json({ error: error.message });
+    }
+
     const key = readSecret(request.user.directories, SECRET_KEYS.NOVEL);
 
     if (!key) {
@@ -307,7 +326,9 @@ router.post('/generate-image', async (request, response) => {
     }
 
     try {
-        console.debug('NAI Diffusion request:', request.body);
+        // SillyBunny: log only the number of reference images, because their data can be many megabytes.
+        const { precise_reference, ...loggedRequest } = request.body;
+        console.debug('NAI Diffusion request:', { ...loggedRequest, precise_reference_count: precise_reference?.length || 0 });
         const generateUrl = `${IMAGE_NOVELAI}/ai/generate-image`;
         const generateResult = await fetch(generateUrl, {
             method: 'POST',
@@ -319,7 +340,7 @@ router.post('/generate-image', async (request, response) => {
                 action: 'generate',
                 input: request.body.prompt ?? '',
                 model: request.body.model ?? 'nai-diffusion',
-                parameters: {
+                parameters: normalizeNovelAIImageParameters(request.body.model, {
                     params_version: 3,
                     prefer_brownian: true,
                     negative_prompt: request.body.negative_prompt ?? '',
@@ -355,6 +376,8 @@ router.post('/generate-image', async (request, response) => {
                     reference_image_multiple: [],
                     reference_information_extracted_multiple: [],
                     reference_strength_multiple: [],
+                    // SillyBunny: empty without Precise References, so other requests do not change.
+                    ...preciseReferenceParameters,
                     v4_negative_prompt: {
                         caption: {
                             base_caption: request.body.negative_prompt ?? '',
@@ -369,7 +392,7 @@ router.post('/generate-image', async (request, response) => {
                         use_coords: false,
                         use_order: true,
                     },
-                },
+                }),
             }),
         });
 
@@ -452,13 +475,21 @@ router.post('/generate-voice', async (request, response) => {
     }
 
     try {
-        const url = `${API_NOVELAI}/ai/generate-voice?text=${encodeURIComponent(text)}&voice=-1&seed=${encodeURIComponent(voice)}&opus=false&version=v2`;
-        const result = await fetch(url, {
-            method: 'GET',
+        // text.novelai.net only accepts POST here. The old GET request on api.novelai.net was turned off.
+        const result = await fetch(`${TEXT_NOVELAI}/ai/generate-voice`, {
+            method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
                 'Accept': 'audio/mpeg',
+                'Content-Type': 'application/json',
             },
+            body: JSON.stringify({
+                text: text,
+                voice: -1,
+                seed: voice,
+                opus: false,
+                version: 'v2',
+            }),
         });
 
         if (!result.ok) {

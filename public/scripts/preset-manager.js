@@ -20,11 +20,15 @@ import {
 } from '../script.js';
 import { groups, selected_group } from './group-chats.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { instruct_presets } from './instruct-mode.js';
 import { kai_settings } from './kai-settings.js';
 import { convertNovelPreset } from './nai-settings.js';
-import { getChatCompletionPreset, getPresetApplicationPromise, oai_settings, openai_setting_names, openai_settings } from './openai.js';
+import { getChatCompletionPreset, getPresetApplicationPromise, isCustomConnectionTransition, oai_settings, openai_setting_names, openai_settings } from './openai.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup } from './popup.js';
+import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
+import { isStatusCheckDue } from './sillybunny-connection-state.js'; // SillyBunny: a connection profile connects after its own commands.
 import { context_presets, getContextSettings, power_user } from './power-user.js';
 import {
     createPresetSelectTouchGuardState,
@@ -52,14 +56,15 @@ const presetManagers = {};
 const PRESET_CHANGE_EVENT_APIS = new Set(['kobold', 'novel', 'openai', 'textgenerationwebui']);
 const PRESET_CHANGE_TIMEOUT_MS = 10000;
 const PRESET_TEXT_FIELD_SELECTOR = 'textarea, input[type="text"]';
+// SillyBunny: track live text fields independently of their Presets/Editor placement, including relocated context bodies.
 const PRESET_TEXT_FIELD_PANEL_SELECTORS = Object.freeze({
-    kobold: '#kobold_api-settings',
+    kobold: '#kobold_api-settings, #grammar',
     novel: '#range_block_novel, #novel_api-settings',
-    openai: '#range_block_openai, #openai_settings',
+    openai: '#range_block_openai, #openai_settings, #completion_prompt_manager, #sb-editor-utility',
     textgenerationwebui: '#textgenerationwebui_api-settings',
-    context: '#ContextSettings',
-    instruct: '#InstructSettingsColumn',
-    sysprompt: '#SystemPromptBlock',
+    context: '#ContextSettings, #context_story_string, #context_example_separator, #context_chat_start',
+    instruct: '#InstructSettingsColumn, #InstructSequencesColumn',
+    sysprompt: '#SystemPromptBlock, #sysprompt_content, #sysprompt_post_history',
     reasoning: '#reasoning_prefix, #reasoning_suffix, #reasoning_separator',
 });
 
@@ -163,6 +168,13 @@ function snapshotAllPresetManagers() {
     Object.values(presetManagers).forEach(manager => manager.scheduleSnapshotTextFields());
 }
 
+/**
+ * SillyBunny: re-evaluates unload warnings after the preset autosave setting changes.
+ */
+export function refreshPresetDirtyGuards() {
+    Object.values(presetManagers).forEach(manager => manager._updateBeforeUnload());
+}
+
 function registerPresetDirtySnapshots() {
     // SillyBunny: keep preset dirty-state tracking aligned with the extra
     // text fields and template drawers added outside the upstream preset UI.
@@ -182,8 +194,9 @@ function injectRestoreDefaultPresetButtons() {
 
         const button = $('<div></div>', {
             class: 'menu_button menu_button_icon',
-            title: t`Restore default presets`,
-            'aria-label': t`Restore default presets`,
+            // SillyBunny: capitalisation by DESIGN.md
+            title: t`Restore Default Presets`,
+            'aria-label': t`Restore Default Presets`,
             'data-i18n': '[title]Restore default presets',
             'data-preset-manager-restore-defaults': apiId,
             html: '<i class="fa-solid fa-box-open" aria-hidden="true"></i>',
@@ -401,8 +414,17 @@ class PresetManager {
             return acc;
         }, {});
 
-        const html = $(await renderTemplateAsync('masterImport', { sections: sectionNames }));
+        // SillyBunny: load the preset dialog adapter alongside the template so startup skips dialog-only code.
+        const [templateMarkup, adapter] = await Promise.all([
+            renderTemplateAsync('masterImport', { sections: sectionNames }),
+            importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog'),
+        ]);
+        if (!adapter) return;
+        const { presetChoicesOptions } = adapter;
+        const html = $(templateMarkup);
         const popup = new Popup(html, POPUP_TYPE.CONFIRM, '', {
+            // SillyBunny: templates remain the source of translated captions and native controls.
+            ...presetChoicesOptions(html.filter('div')[0]),
             okButton: t`Import`,
             cancelButton: t`Cancel`,
         });
@@ -415,7 +437,8 @@ class PresetManager {
         }
 
         const importedSections = [];
-        const confirmedSections = html.find('input:checked').map((_, el) => el instanceof HTMLInputElement && el.value).get();
+        // SillyBunny: Select All is presentation, not an imported section.
+        const confirmedSections = html.find('input:checked:not([data-sb-select-all])').map((_, el) => el instanceof HTMLInputElement && el.value).get();
 
         if (confirmedSections.length === 0) {
             toastr.info(t`No sections selected for import`);
@@ -443,9 +466,18 @@ class PresetManager {
             acc[key] = { key: key, name: section.name, checked: !['preset', 'srw'].includes(key) };
             return acc;
         }, {});
-        const html = $(await renderTemplateAsync('masterExport', { sections: sectionNames }));
+        // SillyBunny: load the preset dialog adapter alongside the template so startup skips dialog-only code.
+        const [templateMarkup, adapter] = await Promise.all([
+            renderTemplateAsync('masterExport', { sections: sectionNames }),
+            importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog'),
+        ]);
+        if (!adapter) return;
+        const { presetChoicesOptions } = adapter;
+        const html = $(templateMarkup);
 
         const popup = new Popup(html, POPUP_TYPE.CONFIRM, '', {
+            // SillyBunny: preserve upstream export defaults and checked section values.
+            ...presetChoicesOptions(html.filter('div')[0]),
             okButton: t`Export`,
             cancelButton: t`Cancel`,
         });
@@ -457,7 +489,8 @@ class PresetManager {
             return;
         }
 
-        const confirmedSections = html.find('input:checked').map((_, el) => el instanceof HTMLInputElement && el.value).get();
+        // SillyBunny: Select All must never become an exported settings key.
+        const confirmedSections = html.find('input:checked:not([data-sb-select-all])').map((_, el) => el instanceof HTMLInputElement && el.value).get();
         const data = {};
 
         if (confirmedSections.length === 0) {
@@ -700,6 +733,15 @@ class PresetManager {
     }
 
     _updateBeforeUnload() {
+        // SillyBunny: with preset autosave on, edits are saved (and flushed on unload) instead of discarded.
+        if (power_user.sb_preset_autosave === true) {
+            if (this._beforeUnloadHandler) {
+                window.removeEventListener('beforeunload', this._beforeUnloadHandler);
+                this._beforeUnloadHandler = null;
+            }
+            return;
+        }
+
         if (this._dirty && !this._beforeUnloadHandler) {
             this._beforeUnloadHandler = (event) => {
                 event.preventDefault();
@@ -744,7 +786,8 @@ class PresetManager {
             this._checkDirty({ force: true });
         }
 
-        if (this._allowPresetSelectChange || !this._dirty) {
+        // SillyBunny: autosave flushes pending edits before the switch, so there is nothing to discard.
+        if (this._allowPresetSelectChange || !this._dirty || power_user.sb_preset_autosave === true) {
             this.scheduleSnapshotTextFields();
             return;
         }
@@ -776,7 +819,12 @@ class PresetManager {
         const bodyText = !this.isAdvancedFormatting()
             ? t`You have unsaved changes to this preset. Discard them?`
             : t`You have unsaved changes to this template. Discard them?`;
-        const confirm = await Popup.show.confirm(t`Unsaved changes`, bodyText);
+        // SillyBunny: unsaved-change confirmation names the discard action.
+        const confirm = await Popup.show.confirm(t`Unsaved Changes`, bodyText, {
+            okButton: t`Discard`,
+            defaultResult: POPUP_RESULT.NEGATIVE,
+            onOpening: popup => popup.okButton.classList.add('is-destructive'),
+        });
 
         if (confirm !== POPUP_RESULT.AFFIRMATIVE) {
             return;
@@ -829,7 +877,8 @@ class PresetManager {
         const bodyText = !this.isAdvancedFormatting()
             ? t`This will overwrite the selected preset.`
             : t`This will overwrite the selected template.`;
-        const confirm = await Popup.show.confirm(headerText, bodyText);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const confirm = await Popup.show.confirm(headerText, bodyText, confirmVerb(t`Save`));
         if (confirm !== POPUP_RESULT.AFFIRMATIVE) {
             console.debug(!this.isAdvancedFormatting() ? 'Preset update cancelled' : 'Template update cancelled');
             return;
@@ -1194,6 +1243,25 @@ class PresetManager {
             return;
         }
 
+        // SillyBunny: splice(-1) would drop the last preset for a name that the list does not hold. The list changes after the server
+        // has deleted the file, so a refused delete keeps the option, the entry and the choice.
+        const isListed = this.isKeyedApi() ? preset_names.includes(nameToDelete) : Object.hasOwn(preset_names, nameToDelete);
+        if (!isListed) {
+            return false;
+        }
+
+        const response = await fetch('/api/presets/delete', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ name: nameToDelete, apiId: this.apiId }),
+        });
+
+        if (!response.ok) {
+            return false;
+        }
+
+        const switchPresets = this.getSelectedPresetName() == nameToDelete;
+
         if (this.isKeyedApi()) {
             $(this.select).find(`option[value="${value}"]`).remove();
             const index = preset_names.indexOf(nameToDelete);
@@ -1206,92 +1274,15 @@ class PresetManager {
         }
 
         // switch in UI only when deleting currently selected preset
-        const switchPresets = !name || this.getSelectedPresetName() == name;
-
         if (Object.keys(preset_names).length && switchPresets) {
             const nextPresetName = Object.keys(preset_names)[0];
             const newValue = preset_names[nextPresetName];
             $(this.select).find(`option[value="${newValue}"]`).attr('selected', 'true');
+            // SillyBunny: the preset is gone, so this change asks no question about its unsaved edits.
             this._triggerPresetSelectChange(newValue);
         }
 
-        const response = await fetch('/api/presets/delete', {
-            method: 'POST',
-            headers: getRequestHeaders(),
-            body: JSON.stringify({ name: nameToDelete, apiId: this.apiId }),
-        });
-
-        return response.ok;
-    }
-
-    /**
-     * Deletes multiple presets by name.
-     * @param {string[]} names Names of presets to delete.
-     * @returns {Promise<{deleted: string[], failed: string[]}>}
-     */
-    async deletePresets(names) {
-        const deleted = [];
-        const failed = [];
-
-        for (const name of names) {
-            try {
-                const result = await this.deletePreset(name);
-                if (result) {
-                    deleted.push(name);
-                } else {
-                    failed.push(name);
-                }
-            } catch {
-                failed.push(name);
-            }
-        }
-
-        return { deleted, failed };
-    }
-
-    /**
-     * Opens a checkbox picker for deleting multiple presets.
-     * @returns {Promise<string[]>}
-     */
-    async selectPresetsForDeletion() {
-        const presetNames = this.getAllPresets().filter(name => name !== 'gui');
-
-        if (presetNames.length === 0) {
-            toastr.info(t`No deletable presets found.`);
-            return [];
-        }
-
-        const escapeAttr = value => String(value)
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;');
-
-        const html = $(
-            `<div class="flex-container flexFlowColumn flexGap10">
-                <div>${t`Select the presets you want to delete.`}</div>
-                <div class="flex-container flexFlowColumn flexGap5">
-                    ${presetNames.map(name => `
-                        <label class="checkbox_label justifyStart">
-                            <input type="checkbox" value="${escapeAttr(name)}" />
-                            <span>${escapeAttr(name)}</span>
-                        </label>
-                    `).join('')}
-                </div>
-            </div>`,
-        );
-
-        const result = await new Popup(html, POPUP_TYPE.CONFIRM, '', {
-            okButton: t`Delete selected`,
-            cancelButton: t`Cancel`,
-            wide: true,
-        }).show();
-
-        if (result !== POPUP_RESULT.AFFIRMATIVE) {
-            return [];
-        }
-
-        return html.find('input:checked').map((_, el) => String($(el).val())).get();
+        return true;
     }
 
     /**
@@ -1440,7 +1431,7 @@ class PresetManager {
  * @returns {Promise<string>} Selected or current preset name
  */
 async function presetCommandCallback(_, name) {
-    const shouldReconnect = online_status !== 'no_connection';
+    const shouldReconnect = !isCustomConnectionTransition() && online_status !== 'no_connection';
     const presetManager = getPresetManager();
     const allPresets = presetManager.getAllPresets();
     const currentPreset = presetManager.getSelectedPresetName();
@@ -1506,6 +1497,7 @@ async function presetCommandCallback(_, name) {
  * Waits for API connection to be established.
  */
 async function waitForConnection() {
+    if (isStatusCheckDue()) return; // SillyBunny: a held check starts after this command returns, so there is no connection to wait for.
     try {
         await waitUntilCondition(() => online_status !== 'no_connection', 10000, 100);
     } catch {
@@ -1667,7 +1659,8 @@ export async function initPresetManager() {
         }
 
         const headerText = !presetManager.isAdvancedFormatting() ? t`Delete this preset?` : t`Delete this template?`;
-        const confirm = await Popup.show.confirm(headerText, t`This action is irreversible and your current settings will be overwritten.`);
+        // SillyBunny: names the response with a verb (confirmVerb).
+        const confirm = await Popup.show.confirm(headerText, t`This action is irreversible and your current settings will be overwritten.`, confirmVerb(t`Delete`, { destructive: true }));
         if (!confirm) {
             return;
         }
@@ -1682,47 +1675,6 @@ export async function initPresetManager() {
         } else {
             const warningToast = !presetManager.isAdvancedFormatting() ? t`Preset was not deleted from server` : t`Template was not deleted from server`;
             toastr.warning(warningToast);
-        }
-
-        saveSettingsDebounced();
-    });
-
-    $(document).on('click', '[data-preset-manager-delete-all]', async function () {
-        const apiId = $(this).data('preset-manager-delete-all');
-        const presetManager = getPresetManager(apiId);
-
-        if (!presetManager) {
-            console.warn(`Preset Manager not found for API: ${apiId}`);
-            return;
-        }
-
-        const presetNames = await presetManager.selectPresetsForDeletion();
-        if (presetNames.length === 0) {
-            return;
-        }
-
-        const noun = presetManager.isAdvancedFormatting() ? t`template` : t`preset`;
-        const pluralNoun = presetManager.isAdvancedFormatting() ? t`templates` : t`presets`;
-        const confirm = await Popup.show.confirm(
-            t`Delete selected ${pluralNoun}?`,
-            t`This will permanently delete ${presetNames.length} selected ${pluralNoun} for this section. The built-in GUI preset is kept.`,
-        );
-
-        if (!confirm) {
-            return;
-        }
-
-        const { deleted, failed } = await presetManager.deletePresets(presetNames);
-
-        if (deleted.length) {
-            toastr.success(t`Deleted ${deleted.length} ${deleted.length === 1 ? noun : pluralNoun}.`);
-            for (const name of deleted) {
-                await eventSource.emit(event_types.PRESET_DELETED, { apiId, name });
-            }
-        }
-
-        if (failed.length) {
-            toastr.warning(t`Failed to delete ${failed.length} ${failed.length === 1 ? noun : pluralNoun} from the server.`);
         }
 
         saveSettingsDebounced();
@@ -1759,7 +1711,8 @@ export async function initPresetManager() {
             const confirmText = !presetManager.isAdvancedFormatting()
                 ? t`Resetting a <b>default preset</b> will restore the default settings.`
                 : t`Resetting a <b>default template</b> will restore the default settings.`;
-            const confirm = await Popup.show.confirm(t`Are you sure?`, confirmText);
+            // SillyBunny: names the response with a verb (confirmVerb).
+            const confirm = await Popup.show.confirm(t`Are you sure?`, confirmText, confirmVerb(t`Restore`, { destructive: true }));
             if (!confirm) {
                 return;
             }
@@ -1774,7 +1727,8 @@ export async function initPresetManager() {
             const confirmText = !presetManager.isAdvancedFormatting()
                 ? t`Resetting a <b>custom preset</b> will restore to the last saved state.`
                 : t`Resetting a <b>custom template</b> will restore to the last saved state.`;
-            const confirm = await Popup.show.confirm(t`Are you sure?`, confirmText);
+            // SillyBunny: names the response with a verb (confirmVerb).
+            const confirm = await Popup.show.confirm(t`Are you sure?`, confirmText, confirmVerb(t`Restore`, { destructive: true }));
             if (!confirm) {
                 return;
             }
@@ -1799,6 +1753,8 @@ export async function initPresetManager() {
         const confirm = await Popup.show.confirm(
             t`Restore default presets?`,
             t`Deleted bundled default ${noun} for this section will be restored. Custom ${noun} are kept.`,
+            // SillyBunny: names the response with a verb (confirmVerb).
+            confirmVerb(t`Restore`),
         );
 
         if (!confirm) {
@@ -1811,7 +1767,7 @@ export async function initPresetManager() {
         }
 
         await presetManager.refreshRestoredDefaultOptions(result.restored);
-        toastr.success(t`Restored ${result.restored.length} default ${noun}.`);
+        toastr.success(t`Restored ${result.restored.length} default ${noun}`); // SillyBunny: no trailing period, by DESIGN.md
         saveSettingsDebounced();
     });
 

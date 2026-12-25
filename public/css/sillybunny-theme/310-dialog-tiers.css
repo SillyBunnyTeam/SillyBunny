@@ -1,0 +1,472 @@
+dialog.popup.sb-dialog .popup-content {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    overflow-wrap: anywhere;
+}
+
+dialog.popup.sb-dialog .popup-input {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 12px 0 0;
+}
+
+dialog.popup.sb-dialog .popup-inputs {
+    margin: 12px 0 0;
+    font-size: inherit;
+}
+
+dialog.popup.sb-dialog .popup-inputs label span {
+    opacity: 1;
+}
+
+/* Alert: centred heading and body, one scrolling body, fixed responses (AdwAlertDialog). */
+dialog.popup.sb-dialog--alert {
+    width: max-content;
+    min-width: min(300px, calc(100dvw - 32px));
+    max-width: min(372px, calc(100dvw - 32px));
+    border-radius: var(--sb-radius-alert);
+    text-align: center;
+}
+
+dialog.popup.sb-dialog--alert,
+dialog.popup.sb-dialog--alert > .popup-body {
+    background: var(--sb-layer-alert);
+}
+
+dialog.popup.sb-dialog--dialog,
+dialog.popup.sb-dialog--window {
+    background: var(--sb-layer-window);
+}
+
+dialog.popup.sb-dialog--dialog > .sb-dialog__header {
+    border-bottom-color: transparent;
+    background: var(--sb-layer-window);
+}
+
+dialog.popup.sb-dialog--dialog > .sb-dialog__header[data-scrolled='true'] {
+    border-bottom-color: var(--sb-shell-border);
+}
+
+dialog.popup.sb-dialog--window > .sb-dialog__header {
+    border-bottom-color: var(--sb-shell-border);
+    background: var(--sb-layer-headerbar);
+}
+
+dialog.popup.sb-dialog--alert > .popup-body {
+    padding: 24px 24px 12px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+dialog.popup.sb-dialog--alert .sb-dialog__heading {
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--sb-shell-text, var(--SmartThemeBodyColor));
+    font-size: var(--sb-type-headline);
+    font-weight: 800;
+    line-height: var(--sb-line-title, 1.18);
+}
+
+dialog.popup.sb-dialog--alert :is(.popup-inputs, .sb-dialog__extra) {
+    text-align: start;
+}
+
+dialog.popup.sb-dialog--alert .sb-dialog__extra {
+    margin-top: 16px;
+}
+
+dialog.popup.sb-dialog--alert :is(.popup-inputs, .sb-dialog__extra) .ds-row {
+    border-bottom: 0;
+}
+
+dialog.popup.sb-dialog--alert :is(.popup-inputs, .sb-dialog__extra) .ds-row-label > small {
+    font-size: inherit;
+}
+
+dialog.popup.sb-dialog--alert > .popup-controls {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    align-self: stretch;
+    justify-content: stretch;
+    gap: 12px;
+    max-width: none;
+    margin: 0;
+    padding: 12px 24px 24px;
+}
+
+dialog.popup.sb-dialog--alert > .popup-controls > .menu_button {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+dialog.popup.sb-dialog--alert > .popup-controls.is-measuring > .menu_button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+/* !important because a theme can set `transition: all` on these buttons with !important. */
+dialog.popup.sb-dialog--alert > .popup-controls.is-laying-out > .menu_button {
+    transition: none !important;
+}
+
+/* Stacked: keep Cancel at the bottom within thumb reach. */
+dialog.popup.sb-dialog--alert > .popup-controls.is-stacked {
+    flex-direction: column-reverse;
+    gap: 8px;
+}
+
+dialog.popup.sb-dialog--alert > .popup-controls.is-stacked > .menu_button {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 44px;
+}
+
+/* Dialog and Window: header bar, scrolling .popup-content, inputs fixed below it. */
+dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) {
+    border-radius: var(--sb-radius-overlay);
+    text-align: start;
+}
+
+dialog.popup.sb-dialog--dialog {
+    width: min(640px, calc(100dvw - 32px));
+    min-width: min(360px, calc(100dvw - 32px));
+    max-width: calc(100dvw - 32px);
+    max-height: min(90dvh, calc(100dvh - 32px - var(--sb-dialog-keyboard-inset, 0px)));
+}
+
+dialog.popup.sb-dialog--window {
+    width: min(max(640px, var(--sheldWidth, 64vw)), calc(100dvw - 32px), var(--sb-window-ceiling)) !important;
+    min-width: 0 !important;
+    max-width: calc(100dvw - 32px) !important;
+    /* `height: auto` would stretch a floating Window between its inset edges, up to max-height. */
+    height: fit-content;
+    max-height: min(90dvh, calc(100dvh - 32px - var(--sb-dialog-keyboard-inset, 0px)));
+}
+
+dialog.popup.sb-dialog--window.sb-dialog--fill { height: 90dvh; }
+
+dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) > .popup-body {
+    height: auto;
+    overflow: hidden;
+}
+
+dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content {
+    flex: 1 1 auto;
+    padding: 16px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+dialog.popup.sb-dialog--window:not(.sb-dialog--fill) :is(.popup-body, .popup-content) { flex: 0 1 auto; }
+
+/* Maximized editors give the scrolling surface to the textarea, not both it and the Popup body. */
+dialog.popup.sb-dialog--window.sb-dialog--maximized-editor > .popup-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+}
+
+dialog.popup.sb-dialog--window.sb-dialog--maximized-editor .popup-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+dialog.popup.sb-dialog--window.sb-dialog--maximized-editor .sb-maximized-editor {
+    flex: 1 1 auto;
+    align-items: stretch;
+    justify-content: stretch;
+    min-height: 0;
+}
+
+dialog.popup.sb-dialog--window.sb-dialog--maximized-editor .sb-maximized-editor > textarea.maximized_textarea {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    resize: none;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+/* Creator's Notes keeps its formatted live node in the shared Window's single body scroller. */
+dialog.popup.sb-dialog--window:has(.sb-creator-notes-fullscreen) .sb-creator-notes-fullscreen {
+    min-height: 100%;
+    overflow-wrap: anywhere;
+}
+
+dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) > .popup-body > :is(.popup-input, .popup-inputs) {
+    flex: 0 0 auto;
+    width: auto;
+    margin: 0 16px 16px;
+}
+
+dialog.popup.sb-dialog > .sb-dialog__header > .popup-controls,
+dialog.popup.sb-dialog > .sb-dialog__header > .sb-dialog__header-end > .popup-controls {
+    display: contents;
+}
+
+dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) {
+    padding-bottom: var(--sb-popup-response-height, 0px);
+}
+
+dialog.popup.sb-dialog > .sb-dialog__header > .popup-controls > .sb-dialog__bottom-bar {
+    position: absolute;
+    inset: auto 0 0;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__header-start {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__titles {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__header-end {
+    grid-column: 3;
+    grid-row: 1;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header > .popup-controls > .menu_button {
+    flex: none;
+    grid-row: 1;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    white-space: nowrap;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header .popup-button-cancel {
+    grid-column: 1;
+    justify-self: start;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header .popup-button-ok {
+    grid-column: 3;
+    justify-self: end;
+}
+
+/* Match openDialog's close button whether Close or Back sits directly in the header or inside a header slot. */
+dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close,
+dialog.popup.sb-dialog .sb-dialog__header > :is(.sb-dialog__header-start, .sb-dialog__header-end) > :is(.popup-button-close, .sb-dialog__close) {
+    position: static;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 40px;
+    min-width: 40px;
+    max-width: none;
+    inline-size: 40px;
+    min-inline-size: 40px;
+    max-inline-size: none;
+    height: 40px;
+    min-height: 40px;
+    max-height: none;
+    block-size: 40px;
+    min-block-size: 40px;
+    max-block-size: none;
+    margin: 0;
+    padding: 0;
+    border-radius: var(--sb-radius-pill);
+    font-size: var(--mainFontSize);
+    opacity: 1;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+}
+
+/* Header end slots keep custom actions before Close, regardless of insertion order. */
+dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__header-end > :is(.popup-button-close, .sb-dialog__close) {
+    order: 999;
+    flex: 0 0 auto;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header :is(.popup-button-close, .sb-dialog__close):not([disabled]):active {
+    transform: none;
+}
+
+dialog.popup.sb-dialog .sb-dialog__header > .popup-button-close.sb-dialog__back {
+    grid-column: 1;
+    justify-self: start;
+}
+
+/* Popup pages with Back also get Close at the end of the header. */
+dialog.popup.sb-dialog .sb-dialog__header > .sb-dialog__chain-close {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+}
+
+dialog.popup.sb-dialog .sb-popup-dialog-header:empty {
+    display: none;
+}
+
+/* Bottom sheets (AdwDialog under max-width 450px or max-height 360px). */
+dialog.popup.sb-dialog[data-presentation='sheet'] {
+    inset: auto 0 var(--sb-dialog-keyboard-inset, 0px) 0;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px - var(--sb-dialog-keyboard-inset, 0px));
+    margin: 0;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--sb-popup-response-height, 0px));
+    border-width: 1px 0 0;
+    border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0 !important;
+}
+
+dialog.popup.sb-dialog--window.sb-dialog--fill[data-presentation='sheet'] {
+    height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px - var(--sb-dialog-keyboard-inset, 0px));
+}
+
+dialog.popup.sb-dialog[data-presentation='sheet'] > .sb-dialog__header > .popup-controls > .sb-dialog__bottom-bar {
+    bottom: env(safe-area-inset-bottom, 0px);
+}
+
+dialog.popup.sb-dialog > .sb-dialog__handle {
+    display: none;
+}
+
+dialog.popup.sb-dialog:is([data-presentation='sheet'], [data-covers-sheet]) > .sb-dialog__handle {
+    display: block;
+    position: absolute;
+    z-index: 2;
+    inset: 0 50% auto auto;
+    width: 80px;
+    height: 20px;
+    translate: 50% 0;
+    touch-action: none;
+}
+
+dialog.popup.sb-dialog:is([data-presentation='sheet'], [data-covers-sheet]) > .sb-dialog__handle::before {
+    content: '';
+    position: absolute;
+    inset: 8px 19px auto;
+    height: 4px;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 36%, transparent);
+}
+
+/* A fixed minimum row height keeps the title at the same y when a page replaces the header, because
+   Popup response buttons are 44px tall and header icon buttons are 40px. */
+dialog.popup.sb-dialog:is([data-presentation='sheet'], [data-covers-sheet]) .sb-dialog__header {
+    grid-auto-rows: minmax(44px, auto);
+    padding-top: 16px;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+}
+
+dialog.popup.sb-dialog--alert[data-presentation='sheet'] > .popup-body {
+    padding: 28px 20px 12px;
+}
+
+dialog.popup.sb-dialog--alert[data-presentation='sheet'] > .popup-controls {
+    padding: 8px 16px 16px;
+}
+
+dialog.popup.sb-dialog[data-presentation='sheet'] .popup-content {
+    padding: 12px;
+}
+
+dialog.popup.sb-dialog--alert[data-presentation='sheet'] .popup-content {
+    padding: 0;
+}
+
+/* Keep the parent laid out but hidden until the pushed page closes. */
+dialog.popup.sb-dialog--page {
+    --sb-page-max-height: min(90dvh, calc(100dvh - 32px - var(--sb-dialog-keyboard-inset, 0px)));
+    position: fixed;
+    inset: 0 auto var(--sb-dialog-keyboard-inset, 0px) var(--sb-page-left);
+    width: var(--sb-page-width) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: fit-content !important;
+    min-height: min(var(--sb-page-height), var(--sb-page-max-height));
+    max-height: var(--sb-page-max-height);
+    margin: auto 0;
+}
+
+dialog.popup.sb-dialog--page.sb-dialog--fill {
+    height: var(--sb-page-max-height) !important;
+}
+
+/* A form page follows its content, as a Dialog does; a Window page, and a page that covers a sheet, keep the height of the surface they cover. */
+dialog.popup.sb-dialog--page.sb-dialog--dialog:not([data-covers-sheet]) {
+    min-height: 0;
+}
+
+/* A covered Popup hides its own backdrop with the rest of it, so a page over a Popup keeps the dim
+   itself. A page over an openDialog frame leaves the dim to that frame. */
+dialog.popup.sb-dialog--page:not([data-covers-popup])::backdrop,
+dialog.popup[data-sb-covered]::backdrop {
+    background: transparent !important;
+}
+
+/* The dim must not fade out and back in when a page opens or closes over a covered Popup. */
+dialog.popup.sb-dialog--page:is([opening], [closing])::backdrop {
+    animation: none;
+}
+
+/* A Dialog or Window over a framed Popup takes the Popup's column, which is stored in the
+   --sb-page-left and --sb-page-width properties. It is at least --sb-page-height tall and grows
+   with its own content, and both frames are centred, so a page that fits has the Popup's rectangle.
+   The Popup's backdrop is hidden with it, so the frame's own backdrop carries the dim and its scrim
+   stays hidden. Over an openDialog frame the scrim of that frame still dims, so this backdrop stays clear. */
+.sb-dialog-host:has(> .sb-dialog[data-covers-popup])::backdrop {
+    background: var(--sb-dialog-backdrop);
+}
+
+.sb-dialog-host > .sb-dialog.sb-dialog--page {
+    --sb-page-max-height: min(90dvh, calc(100dvh - 32px - var(--sb-dialog-keyboard-inset, 0px)));
+    position: fixed;
+    inset: 0 auto var(--sb-dialog-keyboard-inset, 0px) var(--sb-page-left);
+    width: var(--sb-page-width);
+    min-width: 0;
+    max-width: none;
+    height: fit-content;
+    min-height: min(var(--sb-page-height), var(--sb-page-max-height));
+    max-height: var(--sb-page-max-height);
+    margin: auto 0;
+}
+
+.sb-dialog-host > .sb-dialog.sb-dialog--page.sb-dialog--fill {
+    height: var(--sb-page-max-height);
+}
+
+/* A page over a bottom sheet has the sheet's shape: it sits on the bottom edge, above the keyboard. */
+dialog.popup.sb-dialog--page[data-covers-sheet],
+.sb-dialog-host > .sb-dialog.sb-dialog--page[data-covers-sheet] {
+    --sb-page-max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px - var(--sb-dialog-keyboard-inset, 0px));
+    top: auto;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-width: 1px 0 0;
+    border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0;
+}
+
+/* The fork-wide 14px popup radius is !important, as it is for Popup sheets. */
+dialog.popup.sb-dialog--page[data-covers-sheet] {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--sb-popup-response-height, 0px));
+    border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0 !important;
+}
+
+[data-sb-covered] {
+    visibility: hidden !important;
+}
+

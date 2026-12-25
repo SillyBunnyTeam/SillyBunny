@@ -30,6 +30,7 @@ export class SubMenu {
                 menu.classList.add('list-group');
                 menu.classList.add('ctx-menu');
                 menu.classList.add('ctx-sub-menu');
+                menu.setAttribute('role', 'menu'); // SillyBunny: a submenu is a menu.
                 this.itemList.forEach(it => menu.append(it.render()));
                 menu.addEventListener('mouseenter', () => this.cancelHide());
                 menu.addEventListener('mouseleave', event => this.handlePointerLeave(event));
@@ -109,9 +110,17 @@ export class SubMenu {
         const menuWidth = Math.min(initialRect.width, viewport.width);
         const menuHeight = Math.min(initialRect.height, viewport.height);
         const fitsToRight = parentRect.right + menuWidth <= viewport.right;
+        const fitsToLeft = parentRect.left - menuWidth >= viewport.left;
         const preferredLeft = fitsToRight ? parentRect.right : parentRect.left - menuWidth;
-        const left = clamp(preferredLeft, viewport.left, Math.max(viewport.left, viewport.right - menuWidth));
-        const top = clamp(parentRect.top, viewport.top, Math.max(viewport.top, viewport.bottom - menuHeight));
+        const maxLeft = Math.max(viewport.left, viewport.right - menuWidth);
+        const maxTop = Math.max(viewport.top, viewport.bottom - menuHeight);
+        let left = clamp(preferredLeft, viewport.left, maxLeft);
+        let top = clamp(parentRect.top, viewport.top, maxTop);
+        // SillyBunny: with room on neither side (a phone) the clamp laid the submenu over its parent item's label. It opens under the item, or above it when the window ends there.
+        if (!fitsToRight && !fitsToLeft) {
+            left = clamp(parentRect.left, viewport.left, maxLeft);
+            top = clamp(parentRect.bottom + menuHeight <= viewport.bottom ? parentRect.bottom : parentRect.top - menuHeight, viewport.top, maxTop);
+        }
 
         this.root.style.left = `${Math.round(left - layerRect.left)}px`;
         this.root.style.top = `${Math.round(top - layerRect.top)}px`;
@@ -124,6 +133,7 @@ export class SubMenu {
         if (this.isActive) return;
         this.isActive = true;
         this.parent = parent;
+        parent.setAttribute('aria-expanded', 'true'); // SillyBunny: the row says that its submenu is open.
         this.layer = parent.closest('.ctx-blocker') ?? document.body;
         this.scrollParent = parent.closest('.ctx-menu');
         this.render();
@@ -138,6 +148,7 @@ export class SubMenu {
     }
     hide() {
         this.cancelHide();
+        this.parent?.setAttribute('aria-expanded', 'false'); // SillyBunny: the row says that its submenu is closed.
         if (this.viewportResizeHandler) {
             window.removeEventListener('resize', this.viewportResizeHandler);
             window.visualViewport?.removeEventListener('resize', this.viewportResizeHandler);

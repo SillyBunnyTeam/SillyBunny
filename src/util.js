@@ -1,30 +1,35 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import process from 'node:process';
-import { createRequire } from 'node:module';
 import { Buffer } from 'node:buffer';
 import { promises as dnsPromise } from 'node:dns';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import readline from 'node:readline';
 
 import yaml from 'yaml';
-import util from 'node:util';
-import { sync as commandExistsSync } from 'command-exists';
 import _ from 'lodash';
 import yauzl from 'yauzl';
 import mime from 'mime-types';
-// SillyBunny: simple-git 4 has no default export.
-import { simpleGit } from 'simple-git';
 import chalk from 'chalk';
 import bytes from 'bytes';
-import { LOG_LEVELS, CHAT_COMPLETION_SOURCES, MEDIA_REQUEST_TYPE } from './constants.js';
-import { serverDirectory } from './server-directory.js';
-import { sync as writeFileAtomicSync } from 'write-file-atomic';
+import sanitize from 'sanitize-filename';
+import { LOG_LEVELS, CHAT_COMPLETION_SOURCES, MEDIA_REQUEST_TYPE, IMPORT_IMAGE_EXTENSIONS } from './constants.js';
 import { isFirefox } from './express-common.js';
-import { pollSocketConnection } from './connection-state-checker.js';
+import { pollSocketConnection, usesNetstatPolling } from './connection-state-checker.js';
 import { isRequestCancellationError, observeRequestCancellation } from './request-cancellation.js';
 import { getResumableGeneration } from './resumable-generations.js';
 import { isBunRuntime } from './runtime.js';
+// SillyBunny: the server splits a plain exclude list as the browser does.
+import { splitExclusionKeyList } from '../public/scripts/sampling-parameter-policy.js';
+// SillyBunny: re-export Node V8 compile cache helpers from the lightweight dependency-free module.
+export { enableNodeCompileCache, flushNodeCompileCache } from './node-compile-cache.js';
+// SillyBunny: durable writes and crash recovery live in their own module. This file re-exports them so that importers keep one import path.
+export { fsyncDirectorySync, recoverFileWriteSync, recoverFileWritesInDirectorySync, tryWriteFileSync } from './durable-file-write.js';
+// SillyBunny: the memoized version lookup lives in its own module. This file re-exports it so that importers keep one import path.
+export { getVersion, invalidateVersionCache } from './version-info.js';
+// SillyBunny: the LLM payload summary for the debug log lives in its own module. This file re-exports it so that importers keep one import path.
+export { summarizeLlmPayloadForLog } from './llm-payload-log.js';
 
 const DEFAULT_STREAMING_CONNECTION_POLLING_INTERVAL_MS = 150;
 
@@ -47,10 +52,13 @@ export const keyToEnv = (key) => 'SILLYTAVERN_' + String(key).toUpperCase().repl
  * @param {string} configFilePath Path to the config file
  */
 export function setConfigFilePath(configFilePath) {
-    if (CONFIG_PATH !== null) {
+    const nextPath = path.resolve(configFilePath);
+    // SillyBunny: clear cached config only when switching to a different config file path (e.g. between tests).
+    if (CONFIG_PATH !== null && CONFIG_PATH !== nextPath) {
         console.error(color.red('Config file path already set. Please restart the server to change the config file path.'));
+        CACHED_CONFIG = null;
     }
-    CONFIG_PATH = path.resolve(configFilePath);
+    CONFIG_PATH = nextPath;
 }
 
 /**
@@ -121,43 +129,6 @@ export function getConfigValue(key, defaultValue = null, typeConverter = null) {
 export function getBasicAuthHeader(auth) {
     const encoded = Buffer.from(`${auth}`).toString('base64');
     return `Basic ${encoded}`;
-}
-
-/**
- * Returns the version of the running instance. Get the version from the package.json file and the git revision.
- * Also returns the agent string for the Horde API.
- * @returns {Promise<{agent: string, pkgVersion: string, gitRevision: string | null, gitBranch: string | null, commitDate: string | null, isLatest: boolean}>} Version info object
- */
-export async function getVersion() {
-    let pkgVersion = 'UNKNOWN';
-    let gitRevision = null;
-    let gitBranch = null;
-    let commitDate = null;
-    let isLatest = true;
-
-    try {
-        const require = createRequire(import.meta.url);
-        const pkgJson = require(path.join(serverDirectory, './package.json'));
-        pkgVersion = pkgJson.version;
-        if (commandExistsSync('git')) {
-            const git = simpleGit({ baseDir: serverDirectory });
-            gitRevision = await git.revparse(['--short', 'HEAD']);
-            gitBranch = await git.revparse(['--abbrev-ref', 'HEAD']);
-            commitDate = await git.show(['-s', '--format=%ci', gitRevision]);
-
-            const trackingBranch = await git.revparse(['--abbrev-ref', '@{u}']);
-
-            // Might fail, but exception is caught. Just don't run anything relevant after in this block...
-            const localLatest = await git.revparse(['HEAD']);
-            const remoteLatest = await git.revparse([trackingBranch]);
-            isLatest = localLatest === remoteLatest;
-        }
-    } catch {
-        // suppress exception
-    }
-
-    const agent = `SillyBunny:${pkgVersion}:fork`;
-    return { agent, pkgVersion, gitRevision, gitBranch, commitDate: commitDate?.trim() ?? null, isLatest };
 }
 
 /**
@@ -272,7 +243,7 @@ export function normalizeZipEntryPath(entryName) {
     normalized = normalized.replace(/^\.\/+/g, '');
     normalized = path.posix.normalize(normalized);
 
-    if (!normalized || normalized === '.' || normalized.startsWith('..')) {
+    if (!normalized || normalized === '.' || normalized === '..' || normalized.startsWith('../')) {
         return null;
     }
 
@@ -281,6 +252,20 @@ export function normalizeZipEntryPath(entryName) {
     }
 
     return normalized;
+}
+
+/**
+ * Gets the extension to store an image from an imported archive with.
+ * @param {string} [fileName] File name inside of the archive
+ * @param {string?} [fallback='.png'] Extension to use for a name without one
+ * @returns {string?} Extension with a leading dot, or null if the file is not a supported image
+ */
+export function getImportImageExtension(fileName, fallback = '.png') {
+    const extension = path.extname(String(fileName ?? '')).toLowerCase();
+    if (!extension) {
+        return fallback;
+    }
+    return IMPORT_IMAGE_EXTENSIONS.has(extension.slice(1)) ? extension : null;
 }
 
 /**
@@ -422,8 +407,7 @@ export async function getImageBuffers(zipFilePath) {
             } else {
                 zipfile.readEntry();
                 zipfile.on('entry', (entry) => {
-                    const mimeType = mime.lookup(entry.fileName);
-                    if (mimeType && mimeType.startsWith('image/') && !entry.fileName.startsWith('__MACOSX')) {
+                    if (getImportImageExtension(entry.fileName, null) && !entry.fileName.startsWith('__MACOSX')) {
                         zipfile.openReadStream(entry, (err, readStream) => {
                             if (err) {
                                 reject(err);
@@ -437,6 +421,8 @@ export async function getImageBuffers(zipFilePath) {
                                     imageBuffers.push([path.parse(entry.fileName).base, Buffer.concat(chunks)]);
                                     zipfile.readEntry(); // Continue to the next entry
                                 });
+
+                                readStream.on('error', reject);
                             }
                         });
                     } else {
@@ -586,6 +572,17 @@ export function clientRelativePath(root, inputPath) {
 }
 
 /**
+ * Same as `clientRelativePath`, but encodes `#` and `?`, so that names containing them
+ * can be used as a URL without being cut into a fragment or a query string.
+ * @param {string} root The root directory of the user data folder.
+ * @param {string} inputPath The path to be converted.
+ * @returns {string} The relative URL path from which the client can access the file.
+ */
+export function clientRelativeUrl(root, inputPath) {
+    return clientRelativePath(root, inputPath).replace(/[#?]/g, encodeURIComponent);
+}
+
+/**
  * Returns a name that is unique among the names that exist.
  * @param {string} baseName The name to check.
  * @param {{ (name: string): boolean; }} exists Function to check if name exists.
@@ -621,6 +618,21 @@ export function sanitizeSafeCharacterReplacements(char) {
 }
 
 /**
+ * Sanitizes a value for use as a single file or folder name.
+ * Returns an empty string when nothing usable is left, so callers can reject the name.
+ * @param {unknown} value Name to sanitize
+ * @param {Parameters<typeof sanitize>[1]} [options] Options for sanitize()
+ * @returns {string} Sanitized name, or an empty string if the name is not usable
+ */
+export function sanitizeFileName(value, options) {
+    if (typeof value !== 'string') {
+        return '';
+    }
+    const name = sanitize(value, options);
+    return name === '.' || name === '..' ? '' : name;
+}
+
+/**
  * Strip the last file extension from a given file name. If there are multiple extensions, only the last is removed.
  * @param {string} filename The file name to remove the extension from.
  * @returns The file name, sans extension
@@ -650,20 +662,49 @@ export function generateTimestamp() {
 export function removeOldBackups(directory, prefix, limit = null) {
     const MAX_BACKUPS = limit ?? Number(getConfigValue('backups.common.numberOfBackups', 50, 'number'));
 
-    let files = fs.readdirSync(directory).filter(f => f.startsWith(prefix));
+    // A negative or non-numeric limit means "keep everything". Guard against it here
+    // as well, so a bad config value can never wipe the backup directory.
+    if (!Number.isFinite(MAX_BACKUPS) || MAX_BACKUPS < 0) {
+        return;
+    }
+
+    // Backup file names embed a zero-padded YYYYMMDD-HHmmss timestamp, so sorting
+    // by that suffix is equivalent to sorting by creation time. This avoids a
+    // statSync call per file on every single backup write.
+    // The strict pattern guarantees this function can never delete a file that is not
+    // a timestamped backup of this exact prefix, even if callers pass a short prefix.
+    const backupPattern = new RegExp(`^${escapeRegExp(prefix)}.*\\d{8}-\\d{6}\\.(?:json|jsonl)$`);
+    const files = fs.readdirSync(directory).filter(f => backupPattern.test(f));
     if (files.length > MAX_BACKUPS) {
-        files = files.map(f => path.join(directory, f));
-        files.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
+        files.sort((a, b) => getBackupTimestamp(b).localeCompare(getBackupTimestamp(a), 'en'));
 
-        while (files.length > MAX_BACKUPS) {
-            const oldest = files.shift();
-            if (!oldest) {
-                break;
+        for (const file of files.slice(MAX_BACKUPS)) {
+            try {
+                fs.unlinkSync(path.join(directory, file));
+            } catch (error) {
+                console.error(`Failed to remove old backup ${file}:`, error.message);
             }
-
-            fs.unlinkSync(oldest);
         }
     }
+}
+
+/**
+ * Escapes a string so it can be embedded in a regular expression as a literal.
+ * @param {string} value Raw string
+ * @returns {string} Escaped string
+ */
+function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Extracts the sortable timestamp suffix from a backup file name.
+ * @param {string} fileName Backup file name
+ * @returns {string} Timestamp (YYYYMMDD-HHmmss) or the file name if it cannot be parsed
+ */
+function getBackupTimestamp(fileName) {
+    const match = fileName.match(/(\d{8}-\d{6})(?:\.[^.]+)?$/);
+    return match ? match[1] : fileName;
 }
 
 /**
@@ -736,7 +777,7 @@ function getStreamingConnectionPollingInterval() {
 
 /**
  * Starts OS-level polling for a streaming request socket.
- * @param {import('express').Request} request The Express request to observe.
+ * @param {import('express').Request | null} request The Express request to observe; with none, nothing is polled.
  * @param {import('express').Response} response The Express response being streamed.
  * @param {() => void | Promise<void>} onDisconnect Disconnect callback.
  * @returns {() => void} Stops polling.
@@ -744,6 +785,11 @@ function getStreamingConnectionPollingInterval() {
 export function pollStreamingRequestConnection(request, response, onDisconnect) {
     // SillyBunny: a resumable generation is never aborted by a client disconnect. See resumable-generations.js.
     if (getResumableGeneration(request)) {
+        return () => undefined;
+    }
+
+    // SillyBunny: Node emits reliable native socket close events, so skip spawning netstat every 150 ms outside Bun.
+    if (!isBunRuntime() && usesNetstatPolling()) {
         return () => undefined;
     }
 
@@ -778,7 +824,7 @@ export function pollStreamingRequestConnection(request, response, onDisconnect) 
  * @param {import('node-fetch').Response} from The Fetch API response to drain.
  * @param {import('express').Response} to The Express response; writes after the client left are mirrored, not sent.
  * @param {import('./resumable-generations.js').ResumableGeneration} generation The registered generation.
- * @param {() => void | Promise<void>} [onDisconnect] Provider-specific abort hook, run on cancel.
+ * @param {(() => void | Promise<void>) | null} [onDisconnect] Provider-specific abort hook, run on cancel.
  */
 function forwardResumableFetchBody(from, to, generation, onDisconnect = null) {
     const unregisterCancel = generation.onCancel(() => {
@@ -829,36 +875,63 @@ function forwardResumableFetchBody(from, to, generation, onDisconnect = null) {
 }
 
 /**
- * Pipe a fetch() response to an Express.js Response, including status code.
- * @param {import('node-fetch').Response} from The Fetch API response to pipe from.
- * @param {import('express').Response} to The Express response to pipe to.
- * @param {import('express').Request} [request] The Express request to poll for OS-level disconnects.
- * @param {() => void | Promise<void>} [onDisconnect] Additional disconnect callback.
- * @returns {Promise<void>}
+ * SillyBunny: the one place that picks the status a provider's answer is sent to the browser with.
+ * Every route that relays a provider's status goes through it, and the original status stays in a header.
+ * @param {import('express').Response} to The Express response the status is sent with.
+ * @param {number} status The provider's status.
+ * @returns {number} The status to send.
  */
-export async function forwardFetchResponse(from, to, request = null, onDisconnect = null) {
-    let statusCode = from.status;
-    let statusText = from.statusText;
-
+export function getRelayedStatus(to, status) {
     // Avoid sending 401 responses as they reset the client Basic auth.
     // This can produce an interesting artifact as "400 Unauthorized", but it's not out of spec.
     // https://www.rfc-editor.org/rfc/rfc9110.html#name-overview-of-status-codes
     // "The reason phrases listed here are only recommendations -- they can be replaced by local
     //  equivalents or left out altogether without affecting the protocol."
-    if (statusCode === 401) {
-        statusCode = 400;
+    if (status === 401) {
+        // The browser reads the real status from this header, so it can still point the user at the API key.
+        to.setHeader?.('X-Upstream-Status', '401');
+        return 400;
     }
+
+    return status;
+}
+
+/**
+ * Pipe a fetch() response to an Express.js Response, including status code.
+ * @param {import('node-fetch').Response} from The Fetch API response to pipe from.
+ * @param {import('express').Response} to The Express response to pipe to.
+ * @param {import('express').Request | { transformErrorText: (text: string) => string } | null} [requestOrOptions] The Express request or upstream error options.
+ * @param {(() => void | Promise<void>) | null} [onDisconnect] Additional disconnect callback.
+ * @param {{ transformErrorText?: (text: string) => string }} [options] Redact the failed response before logging or sending it.
+ * @returns {Promise<void>}
+ */
+export async function forwardFetchResponse(from, to, requestOrOptions = null, onDisconnect = null, options = {}) {
+    // SillyBunny: upstream passes options in place of the request. Resumable streams need both.
+    /** @type {import('express').Request | null} */
+    let request = null;
+    if (requestOrOptions && 'transformErrorText' in requestOrOptions) {
+        options = requestOrOptions;
+    } else {
+        request = requestOrOptions;
+    }
+    const { transformErrorText } = options;
+    let statusCode = from.status;
+    let statusText = from.statusText;
+
+    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+    statusCode = getRelayedStatus(to, statusCode);
 
     to.statusCode = statusCode;
     to.statusMessage = statusText;
 
     if (!from.ok) {
         try {
-            const rawErrorText = await from.text();
-            const detail = rawErrorText || 'Unknown error occurred';
+            const responseText = await from.text();
+            const errorText = transformErrorText ? transformErrorText(responseText) : responseText;
+            const detail = errorText || 'Unknown error occurred';
 
             console.warn(`Streaming request failed with status ${from.status} ${statusText}: ${detail}`);
-            to.end(rawErrorText, 'utf-8');
+            to.end(errorText, 'utf-8');
         } catch {
             console.warn(`Streaming request failed with status ${from.status} ${statusText}: Unknown error occurred`);
             to.end();
@@ -868,6 +941,7 @@ export async function forwardFetchResponse(from, to, request = null, onDisconnec
     }
 
     if (from.body && to.socket) {
+        // SillyBunny: resumable generations drain via forwardResumableFetchBody() so client disconnect does not abort upstream (see resumable-generations.js).
         const resumableGeneration = getResumableGeneration(request);
         if (resumableGeneration) {
             forwardResumableFetchBody(from, to, resumableGeneration, onDisconnect);
@@ -928,7 +1002,7 @@ export async function forwardFetchResponse(from, to, request = null, onDisconnec
                 return;
             }
 
-            console.warn('Streaming request failed:', error?.message ?? error);
+            console.warn('Streaming request failed:', error?.message);
             to.end();
         });
     } else {
@@ -936,6 +1010,8 @@ export async function forwardFetchResponse(from, to, request = null, onDisconnec
     }
 }
 
+// SillyBunny: upstream's deprecated makeHttp2Request() is removed, because nothing calls it. On Bun, abortOnRequestClose()
+// also polls the OS connection table, so that a local backend stops when a disconnect event is missed.
 /**
  * Aborts an upstream request if the client connection closes early.
  * @param {import('express').Request} request The Express request to observe.
@@ -1005,7 +1081,12 @@ export function excludeKeysByYaml(obj, yamlString) {
                 delete obj[key];
             });
         } else if (typeof parsedObject === 'string') {
+            // SillyBunny: YAML reads a comma list or one key per line as one string, so the keys also come from the
+            // raw text, split as the browser splits it.
             delete obj[parsedObject];
+            for (const key of splitExclusionKeyList(yamlString)) {
+                delete obj[key];
+            }
         }
     } catch {
         // Do nothing
@@ -1022,12 +1103,42 @@ export function trimV1(str) {
 }
 
 /**
+ * Checks whether a URL uses HTTPS and points to one of the given domains or their subdomains.
+ * @param {any} url URL to check
+ * @param {string[]} domains Allowed domains, e.g. `['example.com']`
+ * @returns {boolean} True if the URL is an HTTPS URL on an allowed domain
+ */
+export function isHttpsUrlOnDomain(url, domains) {
+    try {
+        const { protocol, hostname } = new URL(String(url));
+        return protocol === 'https:' && domains.some(domain => hostname === domain || hostname.endsWith(`.${domain}`));
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Removes trailing slash from a string.
  * @param {string} str Input string
  * @returns {string} String with trailing slash removed
  */
 export function trimTrailingSlash(str) {
     return String(str ?? '').replace(/\/$/, '');
+}
+
+/**
+ * SillyBunny: removes every trailing slash from a string. The backward scan replaces a `/\/+$/` pattern, whose
+ * backtracking grows quadratically on a long run of slashes.
+ * @param {string} str Input string
+ * @returns {string} String with all trailing slashes removed
+ */
+export function trimTrailingSlashes(str) {
+    const value = String(str ?? '');
+    let end = value.length;
+    while (end > 0 && value.charCodeAt(end - 1) === 0x2f) {
+        end--;
+    }
+    return value.slice(0, end);
 }
 
 /**
@@ -1102,6 +1213,15 @@ export function removeColorFormatting(text) {
  */
 export function getSeparator(n) {
     return '='.repeat(n);
+}
+
+/**
+ * Checks if a value can be used as one part of a host name, like a region or a deployment name.
+ * @param {any} value Value to check
+ * @returns {boolean} True if the value consists only of letters, digits and hyphens
+ */
+export function isValidHostLabel(value) {
+    return typeof value === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(value);
 }
 
 /**
@@ -1261,542 +1381,6 @@ export function setupLogLevel() {
     globalThis.console.error = logLevel <= LOG_LEVELS.ERROR ? console.error : () => { };
 }
 
-const LLM_LOG_SCALAR_KEYS = [
-    'id',
-    'object',
-    'type',
-    'model',
-    'stream',
-    'status',
-    'seed',
-    'n',
-    'temperature',
-    'top_p',
-    'top_k',
-    'presence_penalty',
-    'frequency_penalty',
-    'max_tokens',
-    'max_completion_tokens',
-    'max_output_tokens',
-];
-const LLM_LOG_PREVIEW_LIMIT = 3;
-const LLM_LOG_PREVIEW_TEXT_LIMIT = 160;
-
-function addSummaryCount(target, key, amount = 1) {
-    if (!key) {
-        return;
-    }
-
-    const safeAmount = Number.isFinite(amount) ? amount : 1;
-    target[key] = (target[key] ?? 0) + safeAmount;
-}
-
-function mergeSummaryCounts(target, source) {
-    if (!source) {
-        return;
-    }
-
-    for (const [key, value] of Object.entries(source)) {
-        addSummaryCount(target, key, Number(value) || 0);
-    }
-}
-
-function normalizeLlmLogPreviewText(value) {
-    return String(value ?? '')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
-
-function truncateLlmLogPreviewText(value, maxLength = LLM_LOG_PREVIEW_TEXT_LIMIT) {
-    if (value.length <= maxLength) {
-        return value;
-    }
-
-    return `${value.slice(0, maxLength - 1)}…`;
-}
-
-function addSummaryPreview(target, role, type, text) {
-    if (!Array.isArray(target) || target.length >= LLM_LOG_PREVIEW_LIMIT) {
-        return;
-    }
-
-    const normalizedText = normalizeLlmLogPreviewText(text);
-    if (!normalizedText) {
-        return;
-    }
-
-    target.push({
-        role: role || 'unknown',
-        type: type || 'text',
-        preview: truncateLlmLogPreviewText(normalizedText),
-    });
-}
-
-function mergeSummaryPreviews(target, source) {
-    if (!Array.isArray(target) || !Array.isArray(source)) {
-        return;
-    }
-
-    for (const preview of source) {
-        if (target.length >= LLM_LOG_PREVIEW_LIMIT) {
-            break;
-        }
-
-        if (!preview || typeof preview !== 'object') {
-            continue;
-        }
-
-        target.push(preview);
-    }
-}
-
-function getPartPreview(part) {
-    if (typeof part === 'string') {
-        return { type: 'text', text: part };
-    }
-
-    if (!part || typeof part !== 'object') {
-        return null;
-    }
-
-    if (typeof part.text === 'string') {
-        return { type: part.type ?? 'text', text: part.text };
-    }
-
-    if (typeof part.input_text === 'string') {
-        return { type: part.type ?? 'input_text', text: part.input_text };
-    }
-
-    if (typeof part.output_text === 'string') {
-        return { type: part.type ?? 'output_text', text: part.output_text };
-    }
-
-    if (typeof part.content === 'string' && !part.functionCall && !part.functionResponse) {
-        return { type: part.type ?? 'text', text: part.content };
-    }
-
-    return null;
-}
-
-function summarizePartsForLog(parts, { role = 'unknown' } = {}) {
-    const summary = { count: parts.length };
-    const types = {};
-    let textChars = 0;
-    const previews = [];
-
-    for (const part of parts) {
-        if (typeof part === 'string') {
-            addSummaryCount(types, 'string');
-            textChars += part.length;
-            addSummaryPreview(previews, role, 'text', part);
-            continue;
-        }
-
-        if (!part || typeof part !== 'object') {
-            addSummaryCount(types, typeof part);
-            continue;
-        }
-
-        if (typeof part.text === 'string') {
-            addSummaryCount(types, part.type ?? 'text');
-            textChars += part.text.length;
-        } else if (typeof part.type === 'string') {
-            addSummaryCount(types, part.type);
-        }
-
-        if (part.inlineData) {
-            addSummaryCount(types, 'inlineData');
-        }
-
-        if (part.functionCall) {
-            addSummaryCount(types, 'functionCall');
-        }
-
-        if (part.functionResponse) {
-            addSummaryCount(types, 'functionResponse');
-        }
-
-        if (part.image_url) {
-            addSummaryCount(types, 'image_url');
-        }
-
-        if (part.video_url) {
-            addSummaryCount(types, 'video_url');
-        }
-
-        if (part.audio_url) {
-            addSummaryCount(types, 'audio_url');
-        }
-
-        if (Array.isArray(part.tool_calls)) {
-            addSummaryCount(types, 'tool_calls', part.tool_calls.length || 1);
-        }
-
-        if (part.thought || part.thoughtSignature) {
-            addSummaryCount(types, 'thought');
-        }
-
-        const preview = getPartPreview(part);
-        if (preview) {
-            addSummaryPreview(previews, role, preview.type, preview.text);
-        }
-    }
-
-    if (textChars) {
-        summary.textChars = textChars;
-    }
-
-    if (Object.keys(types).length) {
-        summary.types = types;
-    }
-
-    if (previews.length) {
-        summary.previews = previews;
-    }
-
-    return summary;
-}
-
-function summarizeMessagesForLog(messages) {
-    const summary = { count: messages.length };
-    const roles = {};
-    const partTypes = {};
-    let contentItems = 0;
-    let textChars = 0;
-    let namedMessages = 0;
-    let toolCalls = 0;
-    let toolResponses = 0;
-    const previews = [];
-
-    for (const message of messages) {
-        if (!message || typeof message !== 'object') {
-            addSummaryCount(roles, typeof message);
-            continue;
-        }
-
-        addSummaryCount(roles, message.role ?? 'unknown');
-
-        if (message.name) {
-            namedMessages++;
-        }
-
-        if (typeof message.content === 'string') {
-            contentItems++;
-            textChars += message.content.length;
-            addSummaryCount(partTypes, 'text');
-            addSummaryPreview(previews, message.role ?? 'unknown', 'text', message.content);
-        } else if (Array.isArray(message.content)) {
-            const contentSummary = summarizePartsForLog(message.content, { role: message.role ?? 'unknown' });
-            contentItems += contentSummary.count;
-            textChars += contentSummary.textChars ?? 0;
-            mergeSummaryCounts(partTypes, contentSummary.types);
-            mergeSummaryPreviews(previews, contentSummary.previews);
-        }
-
-        if (Array.isArray(message.parts)) {
-            const partsSummary = summarizePartsForLog(message.parts, { role: message.role ?? 'unknown' });
-            contentItems += partsSummary.count;
-            textChars += partsSummary.textChars ?? 0;
-            mergeSummaryCounts(partTypes, partsSummary.types);
-            mergeSummaryPreviews(previews, partsSummary.previews);
-        }
-
-        if (Array.isArray(message.tool_calls)) {
-            toolCalls += message.tool_calls.length;
-        }
-
-        if (message.tool_call_id) {
-            toolResponses++;
-        }
-    }
-
-    if (Object.keys(roles).length) {
-        summary.roles = roles;
-    }
-
-    if (namedMessages) {
-        summary.namedMessages = namedMessages;
-    }
-
-    if (contentItems) {
-        summary.contentItems = contentItems;
-    }
-
-    if (textChars) {
-        summary.textChars = textChars;
-    }
-
-    if (Object.keys(partTypes).length) {
-        summary.partTypes = partTypes;
-    }
-
-    if (toolCalls) {
-        summary.toolCalls = toolCalls;
-    }
-
-    if (toolResponses) {
-        summary.toolResponses = toolResponses;
-    }
-
-    if (previews.length) {
-        summary.previews = previews;
-    }
-
-    return summary;
-}
-
-function summarizeChoicesForLog(choices) {
-    const summary = { count: choices.length };
-    const finishReasons = {};
-    const choiceMessages = [];
-    let textChars = 0;
-    const previews = [];
-
-    for (const choice of choices) {
-        if (!choice || typeof choice !== 'object') {
-            addSummaryCount(finishReasons, typeof choice);
-            continue;
-        }
-
-        addSummaryCount(finishReasons, choice.finish_reason ?? choice.finishReason ?? 'unknown');
-
-        if (typeof choice.text === 'string') {
-            textChars += choice.text.length;
-            addSummaryPreview(previews, 'assistant', 'text', choice.text);
-        }
-
-        if (choice.message && typeof choice.message === 'object') {
-            choiceMessages.push(choice.message);
-        }
-
-        if (choice.delta && typeof choice.delta === 'object') {
-            choiceMessages.push(choice.delta);
-        }
-    }
-
-    if (Object.keys(finishReasons).length) {
-        summary.finishReasons = finishReasons;
-    }
-
-    if (choiceMessages.length) {
-        summary.messages = summarizeMessagesForLog(choiceMessages);
-        mergeSummaryPreviews(previews, summary.messages.previews);
-    }
-
-    if (textChars) {
-        summary.textChars = textChars;
-    }
-
-    if (previews.length) {
-        summary.previews = previews;
-    }
-
-    return summary;
-}
-
-function summarizeCandidatesForLog(candidates) {
-    const summary = { count: candidates.length };
-    const finishReasons = {};
-    const candidateMessages = [];
-    let textChars = 0;
-    const previews = [];
-
-    for (const candidate of candidates) {
-        if (!candidate || typeof candidate !== 'object') {
-            addSummaryCount(finishReasons, typeof candidate);
-            continue;
-        }
-
-        addSummaryCount(finishReasons, candidate.finishReason ?? 'unknown');
-
-        const content = candidate.content ?? candidate.output;
-        if (typeof content === 'string') {
-            textChars += content.length;
-            addSummaryPreview(previews, 'model', 'text', content);
-        } else if (content && typeof content === 'object' && Array.isArray(content.parts)) {
-            candidateMessages.push({ role: content.role ?? 'model', parts: content.parts });
-        }
-    }
-
-    if (Object.keys(finishReasons).length) {
-        summary.finishReasons = finishReasons;
-    }
-
-    if (candidateMessages.length) {
-        summary.messages = summarizeMessagesForLog(candidateMessages);
-        mergeSummaryPreviews(previews, summary.messages.previews);
-    }
-
-    if (textChars) {
-        summary.textChars = textChars;
-    }
-
-    if (previews.length) {
-        summary.previews = previews;
-    }
-
-    return summary;
-}
-
-function summarizeScalarObjectForLog(value) {
-    if (!value || typeof value !== 'object') {
-        return value;
-    }
-
-    const summary = {};
-
-    for (const [key, entry] of Object.entries(value)) {
-        if (entry === null || typeof entry === 'number' || typeof entry === 'boolean') {
-            summary[key] = entry;
-            continue;
-        }
-
-        if (typeof entry === 'string') {
-            summary[key] = entry.length <= 120 ? entry : { chars: entry.length };
-            continue;
-        }
-
-        if (Array.isArray(entry)) {
-            summary[key] = { count: entry.length };
-            continue;
-        }
-
-        if (typeof entry === 'object') {
-            summary[key] = { keys: Object.keys(entry) };
-        }
-    }
-
-    return summary;
-}
-
-/**
- * Creates a compact, redacted summary of LLM payloads for debug logging.
- * Keeps counts and scalar generation settings, but avoids dumping full prompt text.
- * @param {any} payload Raw request or response payload
- * @param {{includeText?: boolean}} [options] Logging options
- * @returns {any} Safe summary for console output
- */
-export function summarizeLlmPayloadForLog(payload, options = {}) {
-    if (options?.includeText) {
-        return payload;
-    }
-
-    if (payload === null || payload === undefined) {
-        return payload;
-    }
-
-    if (typeof payload === 'string') {
-        return { chars: payload.length };
-    }
-
-    if (typeof payload !== 'object') {
-        return payload;
-    }
-
-    if (Array.isArray(payload)) {
-        return summarizeMessagesForLog(payload);
-    }
-
-    const summary = {};
-
-    for (const key of LLM_LOG_SCALAR_KEYS) {
-        const value = payload[key];
-        if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-            summary[key] = value;
-        }
-    }
-
-    if (typeof payload.prompt === 'string') {
-        summary.prompt = { chars: payload.prompt.length };
-    }
-
-    if (typeof payload.instructions === 'string') {
-        summary.instructions = { chars: payload.instructions.length };
-    }
-
-    if (Array.isArray(payload.messages)) {
-        summary.messages = summarizeMessagesForLog(payload.messages);
-    }
-
-    if (Array.isArray(payload.contents)) {
-        summary.contents = summarizeMessagesForLog(payload.contents);
-    }
-
-    if (Array.isArray(payload.input)) {
-        summary.input = summarizeMessagesForLog(payload.input);
-    }
-
-    if (Array.isArray(payload.choices)) {
-        summary.choices = summarizeChoicesForLog(payload.choices);
-    }
-
-    if (Array.isArray(payload.candidates)) {
-        summary.candidates = summarizeCandidatesForLog(payload.candidates);
-    }
-
-    if (Array.isArray(payload.content)) {
-        summary.content = summarizePartsForLog(payload.content);
-    }
-
-    if (payload.responseContent && typeof payload.responseContent === 'object' && Array.isArray(payload.responseContent.parts)) {
-        summary.responseContent = summarizeMessagesForLog([{ role: payload.responseContent.role ?? 'model', parts: payload.responseContent.parts }]);
-    }
-
-    if (payload.systemInstruction && typeof payload.systemInstruction === 'object' && Array.isArray(payload.systemInstruction.parts)) {
-        summary.systemInstruction = summarizeMessagesForLog([{ role: 'system', parts: payload.systemInstruction.parts }]);
-    }
-
-    if (payload.system_instruction && typeof payload.system_instruction === 'object' && Array.isArray(payload.system_instruction.parts)) {
-        summary.system_instruction = summarizeMessagesForLog([{ role: 'system', parts: payload.system_instruction.parts }]);
-    }
-
-    if (Array.isArray(payload.stop)) {
-        summary.stop = {
-            count: payload.stop.length,
-            chars: payload.stop.reduce((total, entry) => total + (typeof entry === 'string' ? entry.length : 0), 0),
-        };
-    }
-
-    if (Array.isArray(payload.tools)) {
-        summary.tools = { count: payload.tools.length };
-    }
-
-    if (Array.isArray(payload.safetySettings)) {
-        summary.safetySettings = { count: payload.safetySettings.length };
-    }
-
-    if (payload.generationConfig && typeof payload.generationConfig === 'object') {
-        summary.generationConfig = summarizeScalarObjectForLog(payload.generationConfig);
-    }
-
-    if (payload.reasoning && typeof payload.reasoning === 'object') {
-        summary.reasoning = summarizeScalarObjectForLog(payload.reasoning);
-    }
-
-    if (payload.output_config && typeof payload.output_config === 'object') {
-        summary.output_config = summarizeScalarObjectForLog(payload.output_config);
-    }
-
-    if (payload.response_format && typeof payload.response_format === 'object') {
-        summary.response_format = { keys: Object.keys(payload.response_format) };
-    }
-
-    if (payload.usage && typeof payload.usage === 'object') {
-        summary.usage = summarizeScalarObjectForLog(payload.usage);
-    }
-
-    if (payload.usage_metadata && typeof payload.usage_metadata === 'object') {
-        summary.usage_metadata = summarizeScalarObjectForLog(payload.usage_metadata);
-    }
-
-    const otherKeys = Object.keys(payload).filter(key => !(key in summary) && !LLM_LOG_SCALAR_KEYS.includes(key)).sort();
-    if (otherKeys.length) {
-        summary.otherKeys = otherKeys;
-    }
-
-    return util.inspect(summary, { depth: null, colors: true });
-}
-
 /**
  * MemoryLimitedMap class that limits the memory usage of string values.
  */
@@ -1808,8 +1392,8 @@ export class MemoryLimitedMap {
     constructor(cacheCapacity) {
         this.maxMemory = bytes.parse(cacheCapacity) ?? 0;
         this.currentMemory = 0;
+        // SillyBunny: rely on JS Map insertion order for O(1) LRU promotion and eviction instead of splicing a shadow queue array.
         this.map = new Map();
-        this.queue = [];
     }
 
     /**
@@ -1844,21 +1428,16 @@ export class MemoryLimitedMap {
             return;
         }
 
-        // Check if the key already exists to adjust memory accordingly
+        // Delete before re-inserting so updated keys move to most-recently-used order in O(1).
         if (this.map.has(key)) {
             const oldValue = this.map.get(key);
             const oldValueSize = MemoryLimitedMap.estimateStringSize(oldValue);
+            this.map.delete(key);
             this.currentMemory -= oldValueSize;
-            // Remove the key from its current position in the queue
-            const index = this.queue.indexOf(key);
-            if (index > -1) {
-                this.queue.splice(index, 1);
-            }
         }
 
-        // Evict oldest entries until there's enough space
-        while (this.currentMemory + newValueSize > this.maxMemory && this.queue.length > 0) {
-            const oldestKey = this.queue.shift();
+        while (this.currentMemory + newValueSize > this.maxMemory && this.map.size > 0) {
+            const oldestKey = this.map.keys().next().value;
             const oldestValue = this.map.get(oldestKey);
             const oldestValueSize = MemoryLimitedMap.estimateStringSize(oldestValue);
             this.map.delete(oldestKey);
@@ -1870,19 +1449,23 @@ export class MemoryLimitedMap {
             return;
         }
 
-        // Add the new key-value pair
         this.map.set(key, value);
-        this.queue.push(key);
         this.currentMemory += newValueSize;
     }
 
     /**
-     * Retrieves the value associated with the given key.
+     * Retrieves the value associated with the given key and promotes it to most-recently-used.
      * @param {string} key
      * @returns {string | undefined}
      */
     get(key) {
-        return this.map.get(key);
+        if (!this.map.has(key)) {
+            return undefined;
+        }
+        const value = this.map.get(key);
+        this.map.delete(key);
+        this.map.set(key, value);
+        return value;
     }
 
     /**
@@ -1907,13 +1490,6 @@ export class MemoryLimitedMap {
         const valueSize = MemoryLimitedMap.estimateStringSize(value);
         this.map.delete(key);
         this.currentMemory -= valueSize;
-
-        // Remove the key from the queue
-        const index = this.queue.indexOf(key);
-        if (index > -1) {
-            this.queue.splice(index, 1);
-        }
-
         return true;
     }
 
@@ -1922,7 +1498,6 @@ export class MemoryLimitedMap {
      */
     clear() {
         this.map.clear();
-        this.queue = [];
         this.currentMemory = 0;
     }
 
@@ -2069,6 +1644,23 @@ export function isPathUnderParent(parentPath, childPath) {
 }
 
 /**
+ * Resolves a file inside a directory to its real location on disk, following links.
+ * @param {string} directoryPath Directory the file belongs to. May be a link itself.
+ * @param {string} relativePath Path of the file, relative to the directory
+ * @returns {{root: string, file: string}?} The real directory and the file path relative to it.
+ * Null if the file does not exist, or if its real location is not inside the directory.
+ */
+export function resolveFileInDirectory(directoryPath, relativePath) {
+    try {
+        const root = fs.realpathSync(directoryPath);
+        const file = fs.realpathSync(path.join(directoryPath, relativePath));
+        return isPathUnderParent(root, file) ? { root, file: path.relative(root, file) } : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Checks if the given request is a file URL.
  * @param {string | URL | Request} request The request to check
  * @return {boolean} Returns true if the request is a file URL, false otherwise
@@ -2117,7 +1709,7 @@ export function flattenSchema(schema, api) {
     }
 
     const schemaCopy = structuredClone(schema);
-    const isGoogleApi = [CHAT_COMPLETION_SOURCES.VERTEXAI, CHAT_COMPLETION_SOURCES.MAKERSUITE].includes(api);
+    const isGoogleApi = [CHAT_COMPLETION_SOURCES.VERTEXAI, CHAT_COMPLETION_SOURCES.MAKERSUITE, CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS].includes(api);
 
     const definitions = schemaCopy.$defs || {};
     delete schemaCopy.$defs;
@@ -2161,588 +1753,6 @@ export function flattenSchema(schema, api) {
     return flattenedSchema;
 }
 
-const FILE_WRITE_RECOVERY_SUFFIX = '.sillybunny-write-recovery';
-
-function getFileWriteRecoveryPath(filePath) {
-    return `${filePath}${FILE_WRITE_RECOVERY_SUFFIX}`;
-}
-
-function hashFileWriteData(data) {
-    return crypto.createHash('sha256').update(data).digest('hex');
-}
-
-export function fsyncDirectorySync(directory) {
-    if (process.platform === 'win32') {
-        return;
-    }
-
-    const directoryDescriptor = fs.openSync(directory, 'r');
-    try {
-        try {
-            fs.fsyncSync(directoryDescriptor);
-        } catch (error) {
-            if (!['EBADF', 'EINVAL', 'ENOTSUP'].includes(error?.code)) {
-                throw error;
-            }
-        }
-    } finally {
-        fs.closeSync(directoryDescriptor);
-    }
-}
-
-function writeAllSync(fileDescriptor, data, position = 0) {
-    let offset = 0;
-    while (offset < data.byteLength) {
-        const bytesWritten = fs.writeSync(fileDescriptor, data, offset, data.byteLength - offset, position + offset);
-        if (bytesWritten === 0) {
-            throw new Error('Could not finish writing the file.');
-        }
-        offset += bytesWritten;
-    }
-}
-
-function resizeFileSync(fileDescriptor, size) {
-    // Windows can reject SetEndOfFile on a mapped file even when its size already matches.
-    if (fs.fstatSync(fileDescriptor, { bigint: true }).size !== BigInt(size)) {
-        fs.ftruncateSync(fileDescriptor, size);
-    }
-}
-
-function removeFileWriteRecovery(recoveryPath) {
-    const retryDelaysMs = process.platform === 'win32' ? [0, 50, 125, 250] : [0];
-    for (const delayMs of retryDelaysMs) {
-        if (delayMs) {
-            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
-        }
-        try {
-            fs.unlinkSync(recoveryPath);
-            fsyncDirectorySync(path.dirname(recoveryPath));
-            return;
-        } catch (error) {
-            if (error?.code === 'ENOENT') {
-                return;
-            }
-            const isRetryable = ['EACCES', 'EBUSY', 'EPERM'].includes(error?.code);
-            if (!isRetryable || delayMs === retryDelaysMs.at(-1)) {
-                throw Object.assign(new Error(`Failed to remove completed write recovery file ${recoveryPath}.`, { cause: error }), { code: 'ERECOVERYCLEANUP' });
-            }
-        }
-    }
-}
-
-function finishDurableWriteSync(filePath) {
-    const retryDelaysMs = process.platform === 'win32' ? [0, 50, 125, 250] : [0];
-    for (const delayMs of retryDelaysMs) {
-        if (delayMs) {
-            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
-        }
-        try {
-            const fileDescriptor = fs.openSync(filePath, 'r+');
-            try {
-                fs.fsyncSync(fileDescriptor);
-            } finally {
-                fs.closeSync(fileDescriptor);
-            }
-            fsyncDirectorySync(path.dirname(filePath));
-            return;
-        } catch (error) {
-            const isRetryable = ['EACCES', 'EBUSY', 'EPERM'].includes(error?.code);
-            if (!isRetryable || delayMs === retryDelaysMs.at(-1)) {
-                throw error;
-            }
-        }
-    }
-}
-
-/**
- * Restores a file left partially updated by an interrupted identity-preserving write.
- * @param {string} filePath
- * @returns {boolean} Whether the original bytes were restored.
- */
-function recoverFileWriteOnceSync(filePath) {
-    const recoveryPath = getFileWriteRecoveryPath(filePath);
-    if (!fs.existsSync(recoveryPath)) {
-        return false;
-    }
-
-    const record = JSON.parse(fs.readFileSync(recoveryPath, 'utf8'));
-    const originalData = Buffer.from(record.originalData, 'base64');
-    if (record.version !== 1 || hashFileWriteData(originalData) !== record.originalHash) {
-        throw new Error(`Invalid write recovery file: ${recoveryPath}`);
-    }
-
-    if (!fs.existsSync(filePath)) {
-        const restoreTempPath = `${filePath}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.restore`;
-        let restoreTempCreated = false;
-        try {
-            const restoreDescriptor = fs.openSync(restoreTempPath, 'wx');
-            restoreTempCreated = true;
-            try {
-                writeAllSync(restoreDescriptor, originalData);
-                resizeFileSync(restoreDescriptor, originalData.byteLength);
-                fs.fsyncSync(restoreDescriptor);
-            } finally {
-                fs.closeSync(restoreDescriptor);
-            }
-            try {
-                fs.linkSync(restoreTempPath, filePath);
-            } catch (error) {
-                if (error?.code === 'EEXIST') {
-                    return recoverFileWriteOnceSync(filePath);
-                }
-                throw error;
-            }
-            fsyncDirectorySync(path.dirname(filePath));
-            removeFileWriteRecovery(recoveryPath);
-            return true;
-        } finally {
-            if (restoreTempCreated) {
-                try {
-                    fs.unlinkSync(restoreTempPath);
-                } catch (error) {
-                    if (error?.code !== 'ENOENT') {
-                        console.warn(`Failed to clean up recovery temp file for ${filePath}.`, error?.code);
-                    }
-                }
-            }
-        }
-    }
-
-    const currentData = fs.readFileSync(filePath);
-    const currentHash = hashFileWriteData(currentData);
-    if (currentHash === record.originalHash || currentHash === record.nextHash) {
-        removeFileWriteRecovery(recoveryPath);
-        return false;
-    }
-
-    const pathStats = fs.lstatSync(filePath, { bigint: true });
-    // A recycled inode makes a replacement card indistinguishable from the interrupted one, so the
-    // creation time is checked alongside dev/ino whenever the record carries one. Records written
-    // before this field existed, and those the write path could not vouch for, have none and fall
-    // back to dev/ino on its own.
-    if (String(pathStats.dev) !== record.dev || String(pathStats.ino) !== record.ino
-        || (record.birthtime !== undefined && String(pathStats.birthtimeNs) !== record.birthtime)) {
-        throw Object.assign(new Error(`Refused to recover a replaced file: ${filePath}`), { code: 'ESTALE' });
-    }
-    if (!pathStats.isFile() || pathStats.nlink !== 1n) {
-        throw Object.assign(new Error(`Refused to recover a hard-linked file: ${filePath}`), { code: 'EMLINK' });
-    }
-
-    const fileDescriptor = fs.openSync(filePath, 'r+');
-    try {
-        const descriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
-        if (descriptorStats.dev !== pathStats.dev || descriptorStats.ino !== pathStats.ino || descriptorStats.nlink !== 1n) {
-            throw Object.assign(new Error(`Refused to recover a replaced file: ${filePath}`), { code: 'ESTALE' });
-        }
-        writeAllSync(fileDescriptor, originalData);
-        resizeFileSync(fileDescriptor, originalData.byteLength);
-        fs.fsyncSync(fileDescriptor);
-
-        const finalDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
-        const finalPathStats = fs.lstatSync(filePath, { bigint: true });
-        if (finalDescriptorStats.dev !== finalPathStats.dev || finalDescriptorStats.ino !== finalPathStats.ino
-            || finalDescriptorStats.nlink !== 1n || finalPathStats.nlink !== 1n) {
-            removeFileWriteRecovery(recoveryPath);
-            throw Object.assign(new Error(`Refused to finish recovering a replaced file: ${filePath}`), { code: 'ESTALE' });
-        }
-    } finally {
-        fs.closeSync(fileDescriptor);
-    }
-
-    removeFileWriteRecovery(recoveryPath);
-    return true;
-}
-
-/**
- * Restores a file left partially updated by an interrupted identity-preserving write.
- * @param {string} filePath
- * @returns {boolean} Whether the original bytes were restored.
- */
-export function recoverFileWriteSync(filePath) {
-    const retryDelaysMs = process.platform === 'win32' ? [0, 50, 125, 250] : [0];
-    for (const delayMs of retryDelaysMs) {
-        if (delayMs) {
-            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
-        }
-        try {
-            return recoverFileWriteOnceSync(filePath);
-        } catch (error) {
-            const isRetryable = ['EACCES', 'EBUSY', 'EPERM'].includes(error?.code);
-            if (!isRetryable || delayMs === retryDelaysMs.at(-1)) {
-                throw error;
-            }
-        }
-    }
-    return false;
-}
-
-/**
- * Recovers every interrupted identity-preserving write in a directory.
- * @param {string} directory
- * @returns {number} Number of files restored.
- */
-export function recoverFileWritesInDirectorySync(directory) {
-    if (!fs.existsSync(directory)) {
-        return 0;
-    }
-
-    let restored = 0;
-    for (const fileName of fs.readdirSync(directory)) {
-        if (!fileName.endsWith(FILE_WRITE_RECOVERY_SUFFIX)) {
-            continue;
-        }
-        const filePath = path.join(directory, fileName.slice(0, -FILE_WRITE_RECOVERY_SUFFIX.length));
-        restored += recoverFileWriteSync(filePath) ? 1 : 0;
-    }
-    return restored;
-}
-
-/**
- * Writes to a file, creating it's parent directories if needed.
- * @param {string} filePath
- * @param {string|Buffer} data
- * @param {import('node:fs').WriteFileOptions} [options]
- * @param {{preserveFileIdentity?: boolean, expectedFileIdentity?: {dev: bigint, ino: bigint}, expectedFileHash?: string, expectedFileAbsent?: boolean, invalidateBeforeWrite?: boolean, replaceFileOnly?: boolean, durable?: boolean}} [writeOptions]
- */
-export function tryWriteFileSync(filePath, data, options = typeof data === 'string' ? 'utf8' : undefined, { preserveFileIdentity = false, expectedFileIdentity = undefined, expectedFileHash = undefined, expectedFileAbsent = false, invalidateBeforeWrite = false, replaceFileOnly = false, durable = false } = {}) {
-    const isRetryableWindowsWriteError = (error) => process.platform === 'win32' && ['EACCES', 'EBUSY', 'EPERM'].includes(error?.code);
-    const sleepSync = (delayMs) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
-    const retryDelaysMs = [50, 125, 250];
-    let lastError;
-    const runWithWindowsRetries = (operation) => {
-        for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
-            try {
-                operation();
-                return true;
-            } catch (error) {
-                if (!isRetryableWindowsWriteError(error)) {
-                    throw error;
-                }
-
-                lastError = error;
-                if (attempt < retryDelaysMs.length) {
-                    sleepSync(retryDelaysMs[attempt]);
-                }
-            }
-        }
-
-        return false;
-    };
-    const directory = path.dirname(filePath);
-    //Ensure the directory exists.
-    if (!fs.existsSync(directory)) {
-        fs.mkdirSync(directory, { recursive: true });
-    }
-
-    if (expectedFileAbsent) {
-        const encoding = typeof options === 'string' ? options : options?.encoding || 'utf8';
-        const dataBuffer = Buffer.isBuffer(data) ? data : Buffer.from(data, encoding);
-        let fileDescriptor;
-        let createdIdentity;
-        try {
-            fileDescriptor = fs.openSync(filePath, 'wx', typeof options === 'object' ? options?.mode : undefined);
-            const createdStats = fs.fstatSync(fileDescriptor, { bigint: true });
-            createdIdentity = { dev: createdStats.dev, ino: createdStats.ino };
-            writeAllSync(fileDescriptor, dataBuffer);
-            fs.ftruncateSync(fileDescriptor, dataBuffer.byteLength);
-            if (durable) {
-                fs.fsyncSync(fileDescriptor);
-            }
-            const finalPathStats = fs.lstatSync(filePath, { bigint: true });
-            if (finalPathStats.dev !== createdIdentity.dev || finalPathStats.ino !== createdIdentity.ino) {
-                throw Object.assign(new Error(`Refused to finish creating a changed file: ${filePath}`), { code: 'ESTALE' });
-            }
-        } catch (error) {
-            if (fileDescriptor !== undefined) {
-                try {
-                    fs.closeSync(fileDescriptor);
-                } catch {
-                    // Preserve the original write error.
-                }
-                fileDescriptor = undefined;
-                try {
-                    const pathStats = fs.lstatSync(filePath, { bigint: true });
-                    if (createdIdentity && pathStats.dev === createdIdentity.dev && pathStats.ino === createdIdentity.ino) {
-                        fs.unlinkSync(filePath);
-                    }
-                } catch {
-                    // A later recovery attempt can handle a partial file that could not be removed.
-                }
-            }
-            if (error?.code === 'EEXIST') {
-                throw Object.assign(new Error(`Refused to create a file that appeared after it was checked: ${filePath}`, { cause: error }), { code: 'ESTALE' });
-            }
-            throw error;
-        } finally {
-            if (fileDescriptor !== undefined) {
-                fs.closeSync(fileDescriptor);
-            }
-        }
-        if (durable) {
-            fsyncDirectorySync(directory);
-        }
-        return;
-    }
-
-    // SillyBunny: some existing user data carries filesystem metadata that replacement would discard.
-    if (preserveFileIdentity) {
-        if (!invalidateBeforeWrite) {
-            recoverFileWriteSync(filePath);
-        }
-
-        const encoding = typeof options === 'string' ? options : options?.encoding || 'utf8';
-        const dataBuffer = Buffer.isBuffer(data) ? data : Buffer.from(data, encoding);
-        const dataLength = dataBuffer.byteLength;
-        const writeInPlace = () => {
-            const fileDescriptor = fs.openSync(filePath, 'r+');
-            let operationFailed = false;
-            let recoveryPath;
-            let originalData;
-            let targetMutated = false;
-            try {
-                const descriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
-                const pathStats = fs.lstatSync(filePath, { bigint: true });
-                const matchesExpectedIdentity = !expectedFileIdentity
-                    || (descriptorStats.dev === expectedFileIdentity.dev && descriptorStats.ino === expectedFileIdentity.ino);
-                if (!descriptorStats.isFile() || !pathStats.isFile()
-                    || descriptorStats.dev !== pathStats.dev || descriptorStats.ino !== pathStats.ino
-                    || !matchesExpectedIdentity) {
-                    throw Object.assign(new Error(`Refused to overwrite a replaced file: ${filePath}`), { code: 'ESTALE' });
-                }
-                if (descriptorStats.nlink !== 1n || pathStats.nlink !== 1n) {
-                    throw Object.assign(new Error(`Refused to overwrite a hard-linked file: ${filePath}`), { code: 'EMLINK' });
-                }
-
-                originalData = Buffer.alloc(Number(descriptorStats.size));
-                let offset = 0;
-                while (offset < originalData.byteLength) {
-                    const bytesRead = fs.readSync(fileDescriptor, originalData, offset, originalData.byteLength - offset, offset);
-                    if (bytesRead === 0) break;
-                    offset += bytesRead;
-                }
-                if (expectedFileHash && hashFileWriteData(originalData) !== expectedFileHash) {
-                    throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
-                }
-
-                if (invalidateBeforeWrite && dataLength > 0) {
-                    targetMutated = true;
-                    writeAllSync(fileDescriptor, Buffer.from([dataBuffer[0] ^ 0xFF]));
-                    fs.fsyncSync(fileDescriptor);
-                    writeAllSync(fileDescriptor, dataBuffer.subarray(1), 1);
-                    resizeFileSync(fileDescriptor, dataLength);
-                    fs.fsyncSync(fileDescriptor);
-                    writeAllSync(fileDescriptor, dataBuffer.subarray(0, 1));
-                    try {
-                        fs.fsyncSync(fileDescriptor);
-                    } catch (error) {
-                        try {
-                            writeAllSync(fileDescriptor, Buffer.from([dataBuffer[0] ^ 0xFF]));
-                            fs.fsyncSync(fileDescriptor);
-                        } catch {
-                            // The original flush error is more useful; recovery still has the exact snapshot.
-                        }
-                        throw error;
-                    }
-                } else {
-                    recoveryPath = getFileWriteRecoveryPath(filePath);
-                    const recoveryRecord = {
-                        version: 1,
-                        dev: String(descriptorStats.dev),
-                        ino: String(descriptorStats.ino),
-                        originalHash: hashFileWriteData(originalData),
-                        nextHash: hashFileWriteData(dataBuffer),
-                        originalData: originalData.toString('base64'),
-                    };
-                    // SillyBunny: dev/ino alone does not survive the gap between the crash that
-                    // strands this record and the start that reads it. Deleting a card frees its
-                    // inode and the next file created in that directory can be handed the very same
-                    // one - on ext4 that is not a rare draw but the normal outcome - so a card the
-                    // user replaced in the meantime would look like the interrupted write and get
-                    // stamped back to the old bytes. A creation time is not recycled along with the
-                    // inode, so it tells the two apart.
-                    //
-                    // Only a creation time this file proves is real gets recorded. Filesystems
-                    // without one report ctime in its place, and every write moves that, so a
-                    // recovery reading it back would refuse the interrupted card it exists to
-                    // restore. A card already modified since it was created has the two apart and
-                    // settles it; a card still carrying its original bytes cannot, and its first
-                    // identity-preserving write falls back to dev/ino as before. That gap closes
-                    // for good on the write after it.
-                    if (descriptorStats.birthtimeNs !== descriptorStats.ctimeNs) {
-                        recoveryRecord.birthtime = String(descriptorStats.birthtimeNs);
-                    }
-                    writeFileAtomicSync(recoveryPath, JSON.stringify(recoveryRecord), 'utf8');
-                    fsyncDirectorySync(path.dirname(recoveryPath));
-
-                    targetMutated = true;
-                    writeAllSync(fileDescriptor, dataBuffer);
-                    resizeFileSync(fileDescriptor, dataLength);
-                    fs.fsyncSync(fileDescriptor);
-                }
-
-                const finalDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
-                const finalPathStats = fs.lstatSync(filePath, { bigint: true });
-                if (finalDescriptorStats.dev !== finalPathStats.dev || finalDescriptorStats.ino !== finalPathStats.ino
-                    || finalDescriptorStats.nlink !== 1n || finalPathStats.nlink !== 1n) {
-                    throw Object.assign(new Error(`Refused to finish writing a replaced or hard-linked file: ${filePath}`), { code: 'ESTALE' });
-                }
-            } catch (error) {
-                operationFailed = true;
-                const shouldRestoreOriginal = targetMutated && (recoveryPath || ['EMLINK', 'ESTALE'].includes(error?.code));
-                if (shouldRestoreOriginal && originalData) {
-                    try {
-                        writeAllSync(fileDescriptor, originalData);
-                        resizeFileSync(fileDescriptor, originalData.byteLength);
-                        fs.fsyncSync(fileDescriptor);
-                        if (recoveryPath) {
-                            removeFileWriteRecovery(recoveryPath);
-                        }
-                    } catch (rollbackError) {
-                        throw new AggregateError([error, rollbackError], `Failed to write and restore ${filePath}.`);
-                    }
-                }
-                throw error;
-            } finally {
-                try {
-                    fs.closeSync(fileDescriptor);
-                } catch (error) {
-                    if (!operationFailed) {
-                        console.warn(`Failed to close ${filePath} after its data was flushed.`, error?.code);
-                    }
-                }
-            }
-            if (recoveryPath) {
-                removeFileWriteRecovery(recoveryPath);
-            }
-        };
-
-        if (runWithWindowsRetries(writeInPlace)) {
-            return;
-        }
-
-        throw lastError;
-    }
-
-    const assertExpectedPathState = () => {
-        if (!expectedFileIdentity && !expectedFileHash) {
-            return;
-        }
-        const initialStats = fs.lstatSync(filePath, { bigint: true });
-        if (expectedFileIdentity && (initialStats.dev !== expectedFileIdentity.dev || initialStats.ino !== expectedFileIdentity.ino)) {
-            throw Object.assign(new Error(`Refused to replace a changed file: ${filePath}`), { code: 'ESTALE' });
-        }
-        if (expectedFileHash) {
-            const currentData = fs.readFileSync(filePath);
-            const finalStats = fs.lstatSync(filePath, { bigint: true });
-            if (finalStats.dev !== initialStats.dev || finalStats.ino !== initialStats.ino
-                || hashFileWriteData(currentData) !== expectedFileHash) {
-                throw Object.assign(new Error(`Refused to replace a changed file: ${filePath}`), { code: 'ESTALE' });
-            }
-        }
-    };
-
-    if (replaceFileOnly) {
-        const tempFilePaths = new Set();
-        let tempFilePath;
-        try {
-            assertExpectedPathState();
-            if (!runWithWindowsRetries(() => {
-                const candidatePath = `${filePath}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.tmp`;
-                const targetStats = fs.lstatSync(filePath, { bigint: true });
-                const tempDescriptor = fs.openSync(candidatePath, 'wx', Number(targetStats.mode & 0o777n));
-                tempFilePaths.add(candidatePath);
-                try {
-                    const encoding = typeof options === 'string' ? options : options?.encoding || 'utf8';
-                    const dataBuffer = Buffer.isBuffer(data) ? data : Buffer.from(data, encoding);
-                    writeAllSync(tempDescriptor, dataBuffer);
-                    resizeFileSync(tempDescriptor, dataBuffer.byteLength);
-                    fs.fsyncSync(tempDescriptor);
-                } finally {
-                    fs.closeSync(tempDescriptor);
-                }
-                tempFilePath = candidatePath;
-            })) {
-                throw lastError;
-            }
-            assertExpectedPathState();
-            if (!runWithWindowsRetries(() => {
-                assertExpectedPathState();
-                fs.renameSync(tempFilePath, filePath);
-            })) {
-                throw lastError;
-            }
-            fsyncDirectorySync(directory);
-            return;
-        } finally {
-            for (const createdTempPath of tempFilePaths) {
-                try {
-                    fs.unlinkSync(createdTempPath);
-                } catch (error) {
-                    if (error?.code !== 'ENOENT') {
-                        console.warn(`Failed to clean up temp write file for ${filePath}.`, error?.code);
-                    }
-                }
-            }
-        }
-    }
-
-    if (runWithWindowsRetries(() => writeFileAtomicSync(filePath, data, options))) {
-        if (durable) {
-            finishDurableWriteSync(filePath);
-        }
-        return;
-    }
-
-    if (lastError) {
-        console.debug(`Atomic write failed for ${filePath}. Falling back to a temp file rename.`, lastError?.code);
-    }
-
-    // SillyBunny: keep the existing file intact while retrying a Windows-safe replacement.
-    const tempFilePath = `${filePath}.tmp`;
-    const cleanupTempFile = () => {
-        try {
-            if (fs.existsSync(tempFilePath)) {
-                fs.unlinkSync(tempFilePath);
-            }
-        } catch (error) {
-            console.warn(`Failed to clean up temp write file for ${filePath}.`, error?.code);
-        }
-    };
-
-    try {
-        if (!runWithWindowsRetries(() => fs.writeFileSync(tempFilePath, data, options))) {
-            throw lastError;
-        }
-
-        if (runWithWindowsRetries(() => fs.renameSync(tempFilePath, filePath))) {
-            if (durable) {
-                finishDurableWriteSync(filePath);
-            }
-            return;
-        }
-
-        console.warn(`Temp file rename failed for ${filePath}. Falling back to a copy replacement.`, lastError?.code);
-        if (runWithWindowsRetries(() => fs.copyFileSync(tempFilePath, filePath))) {
-            if (durable) {
-                finishDurableWriteSync(filePath);
-            }
-            return;
-        }
-
-        console.warn(`Temp file copy failed for ${filePath}. Falling back to a direct write.`, lastError?.code);
-        if (runWithWindowsRetries(() => fs.writeFileSync(filePath, data, options))) {
-            if (durable) {
-                finishDurableWriteSync(filePath);
-            }
-            return;
-        }
-
-        throw lastError;
-    } finally {
-        cleanupTempFile();
-    }
-}
-
 /**
 * Attempts to read a file as utf8.
 * @param {string} filePath
@@ -2776,33 +1786,38 @@ export function tryDeleteFile(filePath) {
 }
 
 /**
- * Reads the first line of a file using synchronous I/O.
- * Returns a Promise for backwards compatibility, but the file descriptor
- * is guaranteed to be released before the promise resolves. This prevents
- * Windows file lock issues (EPERM) when the caller immediately performs
- * synchronous file operations after awaiting this function.
+ * Reads the first line of a file asynchronously. The file is closed again when the promise settles, because Windows
+ * can't replace a file that is still open.
  * @param {string} filePath Path to the file
- * @returns {Promise<string>} The first line of the file
+ * @returns {Promise<string>} The first line of the file, empty if the file is empty
  */
-export function readFirstLine(filePath) {
-    let fd;
+export async function readFirstLine(filePath) {
+    const stream = fs.createReadStream(filePath, { encoding: 'utf8' });
+    const closed = new Promise(resolve => stream.once('close', resolve));
     try {
-        fd = fs.openSync(filePath, 'r');
-        const buf = Buffer.alloc(1);
-        let line = '';
-        while (true) {
-            const bytesRead = fs.readSync(fd, buf, 0, 1, null);
-            if (bytesRead === 0) break;
-            const char = buf.toString('utf8', 0, 1);
-            if (char === '\n') break;
-            if (char === '\r') continue;
-            line += char;
+        for await (const line of readline.createInterface({ input: stream })) {
+            return line;
         }
-        return Promise.resolve(line);
+        return '';
     } finally {
-        if (fd !== undefined) {
-            fs.closeSync(fd);
-        }
+        stream.destroy();
+        await closed;
+    }
+}
+
+/** Types that a browser opens as a document of its own, with scripts. */
+const DOCUMENT_MIME_TYPES = new Set(['text/html', 'application/xhtml+xml', 'image/svg+xml', 'text/xml', 'application/xml']);
+
+/**
+ * Sets the response headers for a file from a user's data folder.
+ * Files are served as the type their name says. A document among them runs as an origin of its own,
+ * both when opened directly and inside a frame. Displaying one as an image is not affected.
+ * @param {string} file File path
+ * @param {import('express').Response} response Response object
+ */
+export function setUserFileHeaders(file, response) {
+    if (DOCUMENT_MIME_TYPES.has(mime.lookup(file) || '')) {
+        response.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads');
     }
 }
 

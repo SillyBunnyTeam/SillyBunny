@@ -9,18 +9,24 @@ import { power_user } from './power-user.js';
 import { debounce, waitUntilCondition, escapeHtml, uuidv4 } from './utils.js';
 import { debounce_timeout } from './constants.js';
 import { renderTemplateAsync } from './templates.js';
-import { Popup } from './popup.js';
+import { Popup, POPUP_RESULT } from './popup.js';
 import { t } from './i18n.js';
 import { isMobile } from './RossAscends-mods.js';
 import { accountStorage } from './util/AccountStorage.js';
-import { getPromptDisplayTokenCounts, getPromptSourceTokenCounts, isCommentOnlyPromptContent, mergePromptTokenCounts } from './prompt-token-counts.js';
-import { getRenderedMarkerPrompt } from './prompt-manager-marker-preview.js';
-import { clearPromptSetVariables } from './prompt-variable-cleanup.js';
+import { createCommentOnlyContentCheck, getPromptDisplayTokenCounts, getPromptSourceTokenCounts, getRuntimePreparedPromptContent, mergePromptTokenCounts } from './prompt-token-counts.js';
 import { RUNTIME_AGENTS_IDENTIFIER, resolveInChatAgentTokenUsage } from './in-chat-agent-inspection.js';
+// SillyBunny: keep prompt lifecycle, marker preview, order, and variable cleanup helpers in one eager module.
 import {
+    clearPromptSetVariables,
+    getRenderedMarkerPrompt,
+    reorderPromptOrder,
     resolvePromptManagerRenderState,
     resolvePromptManagerScrollRestore,
 } from './prompt-manager-lifecycle/index.js';
+// SillyBunny: clear persisted prompt variables when a prompt is disabled.
+import { deleteGlobalVariable, deleteLocalVariable } from './variables.js';
+// SillyBunny: avoid auto-focusing prompt textareas on touch devices when opening the editor pane.
+import { shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
 function debouncePromise(func, delay) {
     let timeoutId;
@@ -383,6 +389,14 @@ class PromptManager {
         // Prompt row token counts of last dry run/live generation.
         this.promptTokenCounts = {};
 
+        // Prompt content as prepared by the last dry run/live generation, keyed by identifier,
+        // and the activeCharacter object it was prepared for. Selection handlers replace that
+        // object, so a character or group switch invalidates the reuse.
+        this.runtimePreparedPromptContent = new Map();
+        this.runtimePreparedPromptCharacter = null;
+
+        this.startCommentOnlySourcePass = createCommentOnlyContentCheck();
+
         // One-shot scroll restore captured before save-time layout changes.
         this.pendingPromptManagerScrollPosition = null;
 
@@ -420,6 +434,15 @@ class PromptManager {
 
         /** Dry-run for generate, must return a promise  */
         this.tryGenerate = async () => { };
+        // SillyBunny: defer closed-tab dry-run renders, deduplicate generation waiters, track popup timers, and reuse one bound handler for injection position changes.
+        this.pendingDeferredRender = null;
+        this.pendingGenerationWait = null;
+        this.pendingWaitRenderRequest = null;
+        this.popupFocusTimerId = null;
+        this.popupScrollResetTimerId = null;
+        this.boundHandleInjectionPositionChange = (e) => this.handleInjectionPositionChange(e);
+        this.deferredRenderTabListenerBound = false;
+        this.forcingDeferredRender = false;
 
         /** Called to persist the configuration, must return a promise */
         this.saveServiceSettings = () => { return Promise.resolve(); };
@@ -663,8 +686,11 @@ class PromptManager {
             event.preventDefault();
             event.stopPropagation();
 
-            const promptID = event.target.closest('.' + this.configuration.prefix + 'prompt_manager_prompt').dataset.pmIdentifier;
+            // SillyBunny: skip rows without a prompt order entry so toggling a synthetic or detached row does not throw.
+            const promptID = event.target?.closest?.('.' + this.configuration.prefix + 'prompt_manager_prompt')?.dataset?.pmIdentifier;
+            if (!promptID) return;
             const promptOrderEntry = this.getPromptOrderEntry(this.activeCharacter, promptID);
+            if (!promptOrderEntry) return;
             const counts = this.tokenHandler.getCounts();
             const drawerExpanded = this.getDrawerExpandedState();
 
@@ -676,7 +702,7 @@ class PromptManager {
                 const prompt = this.getPromptById(promptID);
 
                 if (prompt?.content) {
-                    clearPromptSetVariables(prompt.content);
+                    clearPromptSetVariables(prompt.content, { deleteLocalVariable, deleteGlobalVariable });
                 }
             }
 
@@ -805,7 +831,8 @@ class PromptManager {
 
         // Save prompt edit form to settings and close form.
         this.handleSavePrompt = (event) => {
-            const promptId = event.target.dataset.pmPrompt;
+            // SillyBunny: the prompt editor calls this handler with a synthetic event that has only currentTarget.
+            const promptId = event.currentTarget.dataset.pmPrompt;
             const prompt = this.getPromptById(promptId);
             const isDesktopSplit = this.isDesktopSplitLayout();
             this.#queuePromptManagerScrollRestore();
@@ -917,29 +944,42 @@ class PromptManager {
 
         // Delete selected prompt from list form and close edit form
         this.handleDeletePrompt = async (event) => {
-            Popup.show.confirm(t`Are you sure you want to delete this prompt?`, null).then((userChoice) => {
-                if (!userChoice) return;
-                const appendPromptFooter = /** @type {HTMLSelectElement} */(document.getElementById(this.configuration.prefix + 'prompt_manager_footer_append_prompt'));
-                const promptID = appendPromptFooter.value;
-                const prompt = this.getPromptById(promptID);
+            // SillyBunny: read the selected prompt before awaiting confirmation so a dropdown change or missing prompt cannot delete the wrong entry.
+            const appendPromptFooter = /** @type {HTMLSelectElement|null} */(document.getElementById(this.configuration.prefix + 'prompt_manager_footer_append_prompt'));
+            const promptID = appendPromptFooter?.value;
+            if (!promptID) return false;
+            const selectedPrompt = this.getPromptById(promptID);
+            if (!selectedPrompt || true !== this.isPromptDeletionAllowed(selectedPrompt)) return false;
 
-                if (prompt && true === this.isPromptDeletionAllowed(prompt)) {
-                    const promptIndex = this.getPromptIndexById(promptID);
-                    this.serviceSettings.prompts.splice(Number(promptIndex), 1);
+            // SillyBunny: prompt deletion names the destructive action.
+            const userChoice = await Popup.show.confirm(
+                t`Are you sure you want to delete this prompt?`,
+                null,
+                { okButton: t`Delete`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') },
+            );
+            if (!userChoice) return false;
 
-                    this.log('Deleted prompt: ' + prompt.identifier);
+            const prompt = this.getPromptById(promptID);
+            if (!prompt || true !== this.isPromptDeletionAllowed(prompt)) return false;
 
-                    this.hidePopup();
-                    this.clearEditForm();
-                    this.clearInspectForm();
-                    if (this.selectedPromptId === promptID) {
-                        this.selectedPromptId = null;
-                        this.activePopupArea = '';
-                    }
-                    this.render();
-                    this.saveServiceSettings();
-                }
-            });
+            // SillyBunny: a prompt that left the list while the dialog was open has no index to splice.
+            const promptIndex = this.getPromptIndexById(promptID);
+            if (promptIndex === null) return false;
+
+            this.serviceSettings.prompts.splice(promptIndex, 1);
+
+            this.log('Deleted prompt: ' + prompt.identifier);
+
+            this.hidePopup();
+            this.clearEditForm();
+            this.clearInspectForm();
+            if (this.selectedPromptId === promptID) {
+                this.selectedPromptId = null;
+                this.activePopupArea = '';
+            }
+            this.render();
+            await this.saveServiceSettings();
+            return true;
         };
 
         // Create new prompt, then save it to settings and close form.
@@ -1001,7 +1041,12 @@ class PromptManager {
 
         // Import prompts for the selected character
         this.handleImport = () => {
-            Popup.show.confirm(t`Existing prompts with the same ID will be overridden. Do you want to proceed?`, null)
+            // SillyBunny: prompt import names the import action.
+            Popup.show.confirm(t`Existing prompts with the same ID will be overridden. Do you want to proceed?`, null, {
+                okButton: t`Import`,
+                defaultResult: POPUP_RESULT.NEGATIVE,
+                onOpening: popup => popup.okButton.classList.add('is-destructive'),
+            })
                 .then(userChoice => {
                     if (!userChoice) return;
 
@@ -1038,7 +1083,8 @@ class PromptManager {
 
         // Restore default state of a characters prompt order
         this.handleCharacterReset = () => {
-            Popup.show.confirm(t`This will reset the prompt order for this character. You will not lose any prompts.`, null)
+            // SillyBunny: prompt reset names the reset action.
+            Popup.show.confirm(t`This will reset the prompt order for this character. You will not lose any prompts.`, null, { okButton: t`Reset` })
                 .then(userChoice => {
                     if (!userChoice) return;
 
@@ -1239,13 +1285,70 @@ class PromptManager {
         return renderRequestId === this.renderRequestId;
     }
 
+    // SillyBunny: detect owned/hidden prompt surfaces and defer hidden renders until the backend editor tab activates.
+    #isPromptEditorOwned() {
+        return Boolean(this.containerElement?.closest?.('.sb-prompt-owned'));
+    }
+
+    #isPromptSurfaceHidden() {
+        if (this.forcingDeferredRender) {
+            return false;
+        }
+        const panel = this.containerElement?.closest?.('.sb-shell-panel');
+        if (panel && !panel.classList.contains('sb-shell-panel-active')) {
+            return true;
+        }
+        if (this.containerElement?.closest?.('.closedDrawer')) {
+            return true;
+        }
+        const settingsPage = this.containerElement?.closest?.('#sb-settings-page');
+        if (!settingsPage) {
+            return false;
+        }
+        return Boolean(settingsPage.hidden || document.documentElement?.dataset?.sbSettingsOpen !== 'true');
+    }
+
+    #ensureDeferredRenderListener() {
+        if (this.deferredRenderTabListenerBound || typeof document?.addEventListener !== 'function') {
+            return;
+        }
+        this.deferredRenderTabListenerBound = true;
+        // SillyBunny: flush deferred prompt renders only when the backend prompt editor tab activates.
+        document.addEventListener('sb:shell-tab-activated', (event) => {
+            if (event?.detail?.tabId === 'editor' && (!event?.detail?.shellKey || event.detail.shellKey === 'left')) {
+                this.flushDeferredRender({ force: true });
+            }
+        });
+    }
+
+    flushDeferredRender({ force = false } = {}) {
+        if (!this.pendingDeferredRender) {
+            return false;
+        }
+        const { afterTryGenerate } = this.pendingDeferredRender;
+        this.pendingDeferredRender = null;
+        const previousForce = this.forcingDeferredRender;
+        if (force) {
+            this.forcingDeferredRender = true;
+        }
+        try {
+            this.render(afterTryGenerate);
+        } finally {
+            this.forcingDeferredRender = previousForce;
+        }
+        return true;
+    }
+
     /**
      * Main rendering function
      *
      * @param afterTryGenerate - Whether a dry run should be attempted before rendering
      */
     render(afterTryGenerate = true) {
+        this.#ensureDeferredRenderListener();
         const renderRequestId = ++this.renderRequestId;
+        // SillyBunny: remember a forced render, so the shared wait poller does not defer it behind a hidden surface.
+        const forceVisible = Boolean(this.forcingDeferredRender);
         const renderState = resolvePromptManagerRenderState({
             mainApi: main_api,
             promptOrderStrategy: this.configuration.promptOrder.strategy,
@@ -1254,37 +1357,80 @@ class PromptManager {
             isSendPressed: is_send_press,
             isGroupGenerating: is_group_generating,
         });
-        if (!renderState.shouldRender && !renderState.shouldWaitForGeneration) return;
+        if (!renderState.shouldRender && !renderState.shouldWaitForGeneration) {
+            // SillyBunny: a render that needs neither a draw nor a wait cancels the shared waiter's request.
+            this.pendingWaitRenderRequest = null;
+            return;
+        }
+        // SillyBunny: defer dry-run generation and DOM rendering while the prompt surface is closed.
+        if (this.#isPromptSurfaceHidden()) {
+            this.pendingWaitRenderRequest = null;
+            this.pendingDeferredRender = {
+                afterTryGenerate: Boolean(this.pendingDeferredRender?.afterTryGenerate || afterTryGenerate),
+            };
+            return;
+        }
+        this.pendingDeferredRender = null;
         this.error = null;
 
-        const renderPromptManagerDom = async () => {
+        // SillyBunny: the shared waiter renders for the newest request, so each pass checks that request's id and not the id of the call that created the closure.
+        const renderPromptManagerDom = async (targetRenderRequestId) => {
             this.profileStart('render');
             try {
                 const scrollPosition = this.#getScrollPosition();
-                await this.populateSourcePromptTokenCounts();
-                if (!this.#isRenderCurrent(renderRequestId)) {
+                await this.populateSourcePromptTokenCounts(targetRenderRequestId);
+                if (!this.#isRenderCurrent(targetRenderRequestId)) {
                     return;
                 }
 
-                const renderedPromptManager = await this.renderPromptManager(renderRequestId);
-                if (!renderedPromptManager || !this.#isRenderCurrent(renderRequestId)) {
+                const renderedPromptManager = await this.renderPromptManager(targetRenderRequestId);
+                if (!renderedPromptManager || !this.#isRenderCurrent(targetRenderRequestId)) {
                     return;
                 }
 
-                const renderedListItems = await this.renderPromptManagerListItems(renderRequestId);
-                if (!renderedListItems || !this.#isRenderCurrent(renderRequestId)) {
+                const renderedListItems = await this.renderPromptManagerListItems(targetRenderRequestId);
+                if (!renderedListItems || !this.#isRenderCurrent(targetRenderRequestId)) {
                     return;
                 }
 
                 this.makeDraggable();
                 this.#setScrollPosition(scrollPosition);
+                // SillyBunny: notify the owned editor only after the current render and token counts commit.
+                document.dispatchEvent(new CustomEvent('sb:prompt-manager-rendered', { detail: { manager: this } }));
             } finally {
                 this.profileEnd('render');
             }
         };
 
-        waitUntilCondition(() => !is_send_press && !is_group_generating, 1024 * 1024, 100).then(async () => {
-            if (!this.#isRenderCurrent(renderRequestId)) {
+        // SillyBunny: share one wait poller across overlapping renders so hidden panels defer cleanly and dry-run failures do not leak unhandled rejections.
+        this.pendingWaitRenderRequest = { renderRequestId, afterTryGenerate, forceVisible };
+        if (this.pendingGenerationWait) {
+            return;
+        }
+
+        const waitPromise = waitUntilCondition(
+            () => (!is_send_press && !is_group_generating)
+                || !this.pendingWaitRenderRequest
+                || (!this.pendingWaitRenderRequest.forceVisible && this.#isPromptSurfaceHidden()),
+            1024 * 1024,
+            100,
+        );
+        this.pendingGenerationWait = waitPromise;
+
+        waitPromise.then(async () => {
+            if (this.pendingGenerationWait === waitPromise) {
+                this.pendingGenerationWait = null;
+            }
+            const request = this.pendingWaitRenderRequest;
+            this.pendingWaitRenderRequest = null;
+            if (!request || !this.#isRenderCurrent(request.renderRequestId)) {
+                return;
+            }
+
+            if (!request.forceVisible && this.#isPromptSurfaceHidden()) {
+                this.pendingDeferredRender = {
+                    afterTryGenerate: Boolean(this.pendingDeferredRender?.afterTryGenerate || request.afterTryGenerate),
+                };
                 return;
             }
 
@@ -1292,7 +1438,7 @@ class PromptManager {
                 mainApi: main_api,
                 promptOrderStrategy: this.configuration.promptOrder.strategy,
                 hasActiveCharacter: this.activeCharacter !== null,
-                afterTryGenerate,
+                afterTryGenerate: request.afterTryGenerate,
             });
             if (!readyRenderState.shouldRender) {
                 return;
@@ -1301,20 +1447,38 @@ class PromptManager {
             if (readyRenderState.shouldRunDryGenerate) {
                 // Executed during dry-run for determining context composition
                 this.profileStart('filling context');
-                this.tryGenerate().finally(async () => {
+                try {
+                    await this.tryGenerate();
+                } catch (error) {
+                    console.error('PromptManager dry-run generation failed', error);
+                } finally {
                     this.profileEnd('filling context');
-                    if (!this.#isRenderCurrent(renderRequestId)) {
-                        return;
-                    }
+                }
+                if (!this.#isRenderCurrent(request.renderRequestId)) {
+                    return;
+                }
+                if (!request.forceVisible && this.#isPromptSurfaceHidden()) {
+                    this.pendingDeferredRender = {
+                        afterTryGenerate: Boolean(this.pendingDeferredRender?.afterTryGenerate || request.afterTryGenerate),
+                    };
+                    return;
+                }
 
-                    await renderPromptManagerDom();
-                });
+                await renderPromptManagerDom(request.renderRequestId);
             } else {
                 // Executed during live communication
-                await renderPromptManagerDom();
+                await renderPromptManagerDom(request.renderRequestId);
             }
-        }).catch(() => {
+        }, () => {
+            // SillyBunny: a timed-out wait clears its own state, so the next render starts a fresh poller.
+            if (this.pendingGenerationWait === waitPromise) {
+                this.pendingGenerationWait = null;
+                this.pendingWaitRenderRequest = null;
+            }
             console.log('Timeout while waiting for send press to be false');
+        }).catch((error) => {
+            // SillyBunny: report a failed render in place of leaving an unhandled rejection.
+            console.error('PromptManager render failed', error);
         });
     }
 
@@ -1688,7 +1852,9 @@ class PromptManager {
      * @returns {number|null} Index of the prompt, or null if not found
      */
     getPromptIndexById(identifier) {
-        return this.serviceSettings.prompts.findIndex(item => item.identifier === identifier) ?? null;
+        // SillyBunny: map findIndex -1 to null to match the documented contract and prevent splice(-1, 1).
+        const index = this.serviceSettings.prompts.findIndex(item => item && item.identifier === identifier);
+        return index !== -1 ? index : null;
     }
 
     /**
@@ -1722,20 +1888,35 @@ class PromptManager {
      */
     createQuickEdit(identifier, title) {
         const prompt = this.getPromptById(identifier);
+        if (!prompt) return;
         const textareaIdentifier = `${identifier}_prompt_quick_edit_textarea`;
-        const html = `<div class="range-block m-t-1">
-                        <div class="justifyLeft">${title}</div>
-                        <div class="wide100p">
-                            <textarea id="${textareaIdentifier}" class="text_pole textarea_compact" rows="6" placeholder="">${prompt.content}</textarea>
-                        </div>
-                    </div>`;
-
         const quickEditContainer = document.getElementById('quick-edit-container');
-        quickEditContainer.insertAdjacentHTML('afterbegin', html);
+        if (!quickEditContainer) return;
+
+        // SillyBunny: build quick-edit DOM nodes directly so prompt content, title, and identifier cannot inject HTML.
+        const wrapper = document.createElement('div');
+        wrapper.className = 'range-block m-t-1';
+
+        const titleElement = document.createElement('div');
+        titleElement.className = 'justifyLeft';
+        titleElement.textContent = String(title ?? '');
+
+        const fieldWrapper = document.createElement('div');
+        fieldWrapper.className = 'wide100p';
+
+        const textarea = document.createElement('textarea');
+        textarea.id = textareaIdentifier;
+        textarea.className = 'text_pole textarea_compact';
+        textarea.rows = 6;
+        textarea.placeholder = '';
+        textarea.value = prompt.content ?? '';
+
+        fieldWrapper.append(textarea);
+        wrapper.append(titleElement, fieldWrapper);
+        quickEditContainer.prepend(wrapper);
 
         const debouncedSaveServiceSettings = debouncePromise(() => this.saveServiceSettings(), 300);
 
-        const textarea = /** @type {HTMLTextAreaElement} */(document.getElementById(textareaIdentifier));
         textarea.addEventListener('blur', () => {
             prompt.content = textarea.value;
             this.updatePromptByIdentifier(identifier, prompt);
@@ -1749,10 +1930,13 @@ class PromptManager {
      * @param {Prompt} prompt - The updated prompt object.
      * @returns {string} The ID of the updated textarea element.
      */
+    // SillyBunny: a missing textarea or prompt is a no-op, and the value is set as text.
     updateQuickEdit(identifier, prompt) {
         const elementId = `${identifier}_prompt_quick_edit_textarea`;
-        const textarea = /** @type {HTMLTextAreaElement} */(document.getElementById(elementId));
-        textarea.value = prompt.content;
+        const textarea = /** @type {HTMLTextAreaElement|null} */(document.getElementById(elementId));
+        if (textarea && prompt) {
+            textarea.value = prompt.content ?? '';
+        }
 
         return elementId;
     }
@@ -1834,8 +2018,9 @@ class PromptManager {
             resetPromptButton.style.display = 'none';
         }
 
-        injectionPositionField.removeEventListener('change', (e) => this.handleInjectionPositionChange(e));
-        injectionPositionField.addEventListener('change', (e) => this.handleInjectionPositionChange(e));
+        // SillyBunny: reuse one bound listener reference so reopening the edit form does not leak change handlers.
+        injectionPositionField.removeEventListener('change', this.boundHandleInjectionPositionChange);
+        injectionPositionField.addEventListener('change', this.boundHandleInjectionPositionChange);
 
         const savePromptButton = document.getElementById(this.configuration.prefix + 'prompt_manager_popup_entry_form_save');
         savePromptButton.dataset.pmPrompt = prompt.identifier;
@@ -1857,25 +2042,35 @@ class PromptManager {
         if (!messages) return;
 
         const createInlineDrawer = (message) => {
-            const truncatedTitle = message.content.length > 32 ? message.content.slice(0, 32) + '...' : message.content;
+            // SillyBunny: a message without content reads as an empty string, instead of throwing on `.length`.
+            const rawContent = String(message.content ?? '');
+            const truncatedTitle = rawContent.length > 32 ? rawContent.slice(0, 32) + '...' : rawContent;
             const title = message.displayName || message.identifier || truncatedTitle;
             const role = message.role;
-            const content = message.content || 'No Content';
+            const content = rawContent || 'No Content';
             const tokens = message.getTokens();
 
-            let drawerHTML = `
-        <div class="inline-drawer ${this.configuration.prefix}prompt_manager_prompt">
-            <div class="inline-drawer-toggle inline-drawer-header">
-                <span>Name: ${escapeHtml(title)}, Role: ${role}, Tokens: ${tokens}</span>
-                <div class="fa-solid fa-circle-chevron-down inline-drawer-icon down"></div>
-            </div>
-            <div class="inline-drawer-content" style="white-space: pre-wrap;">${escapeHtml(content)}</div>
-        </div>
-        `;
+            // SillyBunny: populate inspect drawer fields through textContent so untrusted role, title, and content cannot inject HTML.
+            const drawer = document.createElement('div');
+            drawer.className = `inline-drawer ${this.configuration.prefix}prompt_manager_prompt`;
 
-            let template = document.createElement('template');
-            template.innerHTML = drawerHTML.trim();
-            return template.content.firstChild;
+            const header = document.createElement('div');
+            header.className = 'inline-drawer-toggle inline-drawer-header';
+
+            const summary = document.createElement('span');
+            summary.textContent = `Name: ${title ?? ''}, Role: ${role ?? ''}, Tokens: ${tokens ?? ''}`;
+
+            const icon = document.createElement('div');
+            icon.className = 'fa-solid fa-circle-chevron-down inline-drawer-icon down';
+            header.append(summary, icon);
+
+            const body = document.createElement('div');
+            body.className = 'inline-drawer-content';
+            body.style.whiteSpace = 'pre-wrap';
+            body.textContent = content;
+
+            drawer.append(header, body);
+            return drawer;
         };
 
         const messageList = document.getElementById(this.configuration.prefix + 'prompt_manager_popup_entry_form_inspect_list');
@@ -2012,6 +2207,7 @@ class PromptManager {
         generationType = String(generationType || 'normal').toLowerCase().trim();
         const promptCollection = new PromptCollection();
         const promptOrder = this.getPromptOrderForCharacter(this.activeCharacter);
+        const runtimePreparedPromptContent = new Map();
 
         promptOrder.forEach(entry => {
             const prompt = this.getPromptById(entry.identifier);
@@ -2022,7 +2218,10 @@ class PromptManager {
             }
 
             if (allowedTrigger) {
-                promptCollection.add(this.preparePrompt(prompt));
+                const preparedPrompt = this.preparePrompt(prompt);
+                // SillyBunny: kept so the source token pass does not evaluate the same macros again.
+                runtimePreparedPromptContent.set(prompt.identifier, { source: prompt.content, content: preparedPrompt.content });
+                promptCollection.add(preparedPrompt);
             } else if (entry.identifier === 'main') {
                 // Some extensions require main prompt to be present for relative inserts.
                 // So we make a GMO-free vegan replacement.
@@ -2032,6 +2231,8 @@ class PromptManager {
             }
         });
 
+        this.runtimePreparedPromptContent = runtimePreparedPromptContent;
+        this.runtimePreparedPromptCharacter = this.activeCharacter;
         return promptCollection;
     }
 
@@ -2115,10 +2316,15 @@ class PromptManager {
         return resolveInChatAgentTokenUsage(this.runtimeAgentMessages, this.getActivePromptTokenCounts());
     }
 
-    async populateSourcePromptTokenCounts() {
+    async populateSourcePromptTokenCounts(renderRequestId = this.renderRequestId) {
+        // Started before any early return so an empty pass also releases the previous memo.
+        const isCommentOnlySourceContent = this.startCommentOnlySourcePass();
         if (!this.activeCharacter || !this.tokenHandler) {
-            this.sourcePromptTokenCounts = {};
-            this.sourcePromptTokenUsage = 0;
+            // SillyBunny: only the newest render clears the counts, so a superseded pass cannot wipe the newer one's.
+            if (this.#isRenderCurrent(renderRequestId)) {
+                this.sourcePromptTokenCounts = {};
+                this.sourcePromptTokenUsage = 0;
+            }
             return;
         }
 
@@ -2128,21 +2334,38 @@ class PromptManager {
         // zero. Estimate those from their source content; for the latter, count the raw
         // content so the entry's size is visible at all — except pure comments, which
         // send nothing anywhere and keep showing '-'.
-        const runtimeCounts = this.hasRuntimePromptTokenCounts() ? this.promptTokenCounts : {};
+        // Reuse the runtime pass's substitution while its counts are shown: evaluating the
+        // macros again here doubles the work on large presets and re-runs setters on render.
+        // Only reuse it for the character it was prepared for: {{char}} and group macros differ.
+        const hasRuntimeCounts = this.hasRuntimePromptTokenCounts();
+        const runtimeCounts = hasRuntimeCounts ? this.promptTokenCounts : {};
+        const runtimePreparedContent = hasRuntimeCounts && this.runtimePreparedPromptCharacter === this.activeCharacter
+            ? this.runtimePreparedPromptContent
+            : null;
         const rawContentFallbacks = new Set();
+        // SillyBunny: evaluate trigger-scoped prompts against normal generation instead of undefined so source token counts do not display '-'.
         const prompts = this.getPromptsForCharacter(this.activeCharacter, true)
-            .filter(prompt => this.shouldTrigger(prompt))
+            .filter(prompt => this.shouldTrigger(prompt, 'normal'))
             .filter(prompt => !(Number(runtimeCounts[prompt.identifier]) > 0))
             .map(prompt => {
-                const prepared = this.preparePrompt(prompt);
-                if (!prepared.content && typeof prompt.content === 'string' && prompt.content && !isCommentOnlyPromptContent(prompt.content)) {
+                const runtimePrepared = getRuntimePreparedPromptContent(runtimePreparedContent, prompt);
+                const prepared = runtimePrepared ? new Prompt(prompt) : this.preparePrompt(prompt);
+                if (runtimePrepared) {
+                    prepared.content = runtimePrepared.content;
+                }
+                if (!prepared.content && typeof prompt.content === 'string' && prompt.content && !isCommentOnlySourceContent(prompt.identifier, prompt.content)) {
                     prepared.content = prompt.content;
                     rawContentFallbacks.add(prompt.identifier);
                 }
                 return prepared;
             });
 
-        this.sourcePromptTokenCounts = await getPromptSourceTokenCounts(prompts, message => this.tokenHandler.countUntrackedAsync(message));
+        const nextSourcePromptTokenCounts = await getPromptSourceTokenCounts(prompts, message => this.tokenHandler.countUntrackedAsync(message));
+        // SillyBunny: discard stale source token counts when a newer render supersedes this async pass.
+        if (!this.#isRenderCurrent(renderRequestId)) {
+            return;
+        }
+        this.sourcePromptTokenCounts = nextSourcePromptTokenCounts;
         // Raw-content fallbacks are display-only: their text reaches the request through
         // whichever prompt reads the variable, and is counted there.
         this.sourcePromptTokenUsage = Object.entries(this.sourcePromptTokenCounts).reduce((total, [identifier, tokens]) => {
@@ -2163,6 +2386,11 @@ class PromptManager {
     async renderPromptManager(renderRequestId = this.renderRequestId) {
         if (!this.#isRenderCurrent(renderRequestId)) {
             return false;
+        }
+        // SillyBunny: keep the legacy shell once for contract controls, then skip repeated hidden rebuilds.
+        const isPromptEditorOwned = this.#isPromptEditorOwned();
+        if (isPromptEditorOwned && this.listElement && (this.activeCharacter === null || document.getElementById(`${this.configuration.prefix}prompt_manager_footer_append_prompt`))) {
+            return true;
         }
 
         let selectedPromptIndex = 0;
@@ -2188,17 +2416,21 @@ class PromptManager {
 
         let footerHtml = '';
         if (null !== this.activeCharacter) {
-            const prompts = [...this.serviceSettings.prompts]
-                .filter(prompt => prompt && !prompt?.system_prompt)
-                .sort((promptA, promptB) => promptA.name.localeCompare(promptB.name));
-            const promptsHtml = prompts.reduce((acc, prompt) => acc + `<option value="${prompt.identifier}">${escapeHtml(prompt.name)}</option>`, '');
+            let promptsHtml = '';
+            if (!isPromptEditorOwned) {
+                const prompts = [...this.serviceSettings.prompts]
+                    .filter(prompt => prompt && !prompt?.system_prompt)
+                    .sort((promptA, promptB) => promptA.name.localeCompare(promptB.name));
+                // SillyBunny: escape prompt identifiers before interpolating them into option value attributes.
+                promptsHtml = prompts.reduce((acc, prompt) => acc + `<option value="${escapeHtml(prompt.identifier)}">${escapeHtml(prompt.name)}</option>`, '');
 
-            if (selectedPromptIndex > 0) {
-                selectedPromptIndex = Math.min(selectedPromptIndex, prompts.length - 1);
-            }
+                if (selectedPromptIndex > 0) {
+                    selectedPromptIndex = Math.min(selectedPromptIndex, prompts.length - 1);
+                }
 
-            if (selectedPromptIndex === -1 && prompts.length) {
-                selectedPromptIndex = 0;
+                if (selectedPromptIndex === -1 && prompts.length) {
+                    selectedPromptIndex = 0;
+                }
             }
 
             footerHtml = await renderTemplateAsync('promptManagerFooter', { promptsHtml, prefix: this.configuration.prefix });
@@ -2216,6 +2448,8 @@ class PromptManager {
         }
 
         this.restorePopupToOrigin();
+        // SillyBunny: destroy the jQuery UI sortable widget before clearing innerHTML so its widget state and handlers do not leak.
+        this.destroySortableList();
         promptManagerDiv.innerHTML = '';
         promptManagerDiv.insertAdjacentHTML('beforeend', headerHtml);
 
@@ -2273,6 +2507,10 @@ class PromptManager {
      */
     async renderPromptManagerListItems(renderRequestId = this.renderRequestId) {
         if (!this.serviceSettings.prompts || !this.#isRenderCurrent(renderRequestId)) return false;
+        // SillyBunny: skip hidden legacy list construction when SillyBunny's prompt editor owns the tab.
+        if (this.#isPromptEditorOwned()) {
+            return true;
+        }
 
         const promptManagerList = this.listElement;
         if (!(promptManagerList instanceof HTMLElement)) return false;
@@ -2512,14 +2750,31 @@ class PromptManager {
         this.setPrompts(prompts);
         this.log('Prompt import succeeded');
 
+        const replacePromptOrder = (character, importedOrder) => {
+            if (!character || !Array.isArray(importedOrder)) {
+                return false;
+            }
+            const nextOrder = structuredClone(importedOrder);
+            const existingList = this.serviceSettings.prompt_order.find(list => String(list.character_id) === String(character.id));
+            if (existingList) {
+                if (Array.isArray(existingList.order)) {
+                    // SillyBunny: splice in place instead of Object.assign so importing a shorter order truncates trailing entries.
+                    existingList.order.splice(0, existingList.order.length, ...nextOrder);
+                } else {
+                    existingList.order = nextOrder;
+                }
+            } else {
+                this.addPromptOrderForCharacter(character, nextOrder);
+            }
+            return true;
+        };
+
         if ('global' === this.configuration.promptOrder.strategy) {
-            const promptOrder = this.getPromptOrderForCharacter({ id: this.configuration.promptOrder.dummyId });
-            Object.assign(promptOrder, importData.data.prompt_order);
-            this.log('Prompt order import succeeded');
+            if (replacePromptOrder({ id: this.configuration.promptOrder.dummyId }, importData.data.prompt_order)) {
+                this.log('Prompt order import succeeded');
+            }
         } else if ('character' === this.configuration.promptOrder.strategy) {
-            if ('character' === importData.type) {
-                const promptOrder = this.getPromptOrderForCharacter(this.activeCharacter);
-                Object.assign(promptOrder, importData.data.prompt_order);
+            if ('character' === importData.type && replacePromptOrder(this.activeCharacter, importData.data.prompt_order)) {
                 this.log(`Prompt order import for character ${this.activeCharacter.name} succeeded`);
             }
         } else {
@@ -2572,6 +2827,16 @@ class PromptManager {
         return `${month}_${day}_${year}`;
     }
 
+    // SillyBunny: tears down the jQuery UI sortable widget, so rebuilt lists do not stack handlers.
+    destroySortableList() {
+        const $promptList = this.listElement
+            ? $(this.listElement)
+            : $(`#${this.configuration.prefix}prompt_manager_list`);
+        if ($promptList.length && typeof $promptList.sortable === 'function' && ($promptList.data('ui-sortable') || $promptList.hasClass('ui-sortable'))) {
+            $promptList.sortable('destroy');
+        }
+    }
+
     /**
      * Makes the prompt list draggable and handles swapping of two entries in the list.
      * @typedef {Object} Entry
@@ -2579,6 +2844,12 @@ class PromptManager {
      * @returns {void}
      */
     makeDraggable() {
+        // SillyBunny: skip hidden jQuery UI sortable initialization when SillyBunny's prompt editor owns the tab.
+        if (this.#isPromptEditorOwned()) {
+            return;
+        }
+        // SillyBunny: destroy any existing sortable widget before re-initializing so listeners do not accumulate.
+        this.destroySortableList();
         $(`#${this.configuration.prefix}prompt_manager_list`).sortable({
             delay: this.configuration.sortableDelay,
             handle: isMobile() ? '.drag-handle' : null,
@@ -2586,8 +2857,7 @@ class PromptManager {
             update: (event, ui) => {
                 const promptOrder = this.getPromptOrderForCharacter(this.activeCharacter);
                 const promptListElement = $(`#${this.configuration.prefix}prompt_manager_list`).sortable('toArray', { attribute: 'data-pm-identifier' });
-                const idToObjectMap = new Map(promptOrder.map(prompt => [prompt.identifier, prompt]));
-                const updatedPromptOrder = promptListElement.map(identifier => idToObjectMap.get(identifier));
+                const updatedPromptOrder = reorderPromptOrder(promptOrder, promptListElement);
 
                 this.removePromptOrderForCharacter(this.activeCharacter);
                 this.addPromptOrderForCharacter(this.activeCharacter, updatedPromptOrder);
@@ -2595,6 +2865,7 @@ class PromptManager {
                 this.log(`Prompt order updated for ${this.activeCharacter.name}.`);
 
                 this.saveServiceSettings();
+                this.renderDebounced(false);
             },
         });
         this.updateDragLockState();
@@ -2629,11 +2900,25 @@ class PromptManager {
         this.log(`Prompt reordering ${locked ? 'locked' : 'unlocked'}.`);
     }
 
+    // SillyBunny: popup focus and scroll timers are tracked, so a close or reopen can cancel the pending ones.
+    clearPopupTimers() {
+        if (this.popupFocusTimerId !== null) {
+            window.clearTimeout(this.popupFocusTimerId);
+            this.popupFocusTimerId = null;
+        }
+        if (this.popupScrollResetTimerId !== null) {
+            window.clearTimeout(this.popupScrollResetTimerId);
+            this.popupScrollResetTimerId = null;
+        }
+    }
+
     /**
      * Slides down the edit form and adds the class 'openDrawer' to the first element of '#openai_prompt_manager_popup'.
      * @returns {void}
      */
     showPopup(area = 'edit') {
+        // SillyBunny: clear pending popup timers before reopening so an earlier open cannot steal focus or reset scroll in the new area.
+        this.clearPopupTimers();
         this.activePopupArea = area;
         this.syncPopupPlacement();
 
@@ -2675,13 +2960,19 @@ class PromptManager {
             this.updatePromptPreview();
         }
 
-        window.setTimeout(() => {
+        // SillyBunny: the delayed focus runs only while the same area is still shown.
+        this.popupFocusTimerId = window.setTimeout(() => {
+            this.popupFocusTimerId = null;
+            if (!this.isPopupVisible() || this.activePopupArea !== area) {
+                return;
+            }
             const focusTarget = area === 'edit'
                 ? document.getElementById(this.configuration.prefix + 'prompt_manager_popup_entry_form_prompt')
                 : document.getElementById(this.configuration.prefix + 'prompt_manager_popup_' + area + '_close_button')
                     || document.getElementById(this.configuration.prefix + 'prompt_manager_popup_close_button');
 
-            if (focusTarget instanceof HTMLElement) {
+            // SillyBunny: do not auto-focus the prompt textarea on touch devices.
+            if (focusTarget instanceof HTMLElement && !shouldSkipAutoFocus(focusTarget)) {
                 focusTarget.focus({ preventScroll: true });
 
                 if (focusTarget instanceof HTMLTextAreaElement) {
@@ -2693,7 +2984,12 @@ class PromptManager {
 
         // Scroll to top of edit form on mobile
         if (!this.isDesktopSplitLayout() && window.matchMedia('(max-width: 768px)').matches) {
-            setTimeout(() => {
+            // SillyBunny: the delayed scroll reset runs only while the popup is still visible.
+            this.popupScrollResetTimerId = window.setTimeout(() => {
+                this.popupScrollResetTimerId = null;
+                if (!this.isPopupVisible()) {
+                    return;
+                }
                 if (popup) {
                     popup.scrollTop = 0;
                     const shellScroller = popup.closest('.sb-shell-scroller');
@@ -2711,6 +3007,8 @@ class PromptManager {
      * @returns {void}
      */
     hidePopup() {
+        // SillyBunny: clear pending popup timers on close so delayed focus or scroll resets do not run after the popup hides.
+        this.clearPopupTimers();
         const popup = this.getPopupElement();
 
         if (!(popup instanceof HTMLElement)) {

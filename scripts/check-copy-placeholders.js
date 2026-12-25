@@ -13,8 +13,17 @@ const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)
  */
 export const PLACEHOLDER_PATTERN = /lorum ipsum|TODO\(copy\)/i;
 
-/** Folders of tooling and documentation, which name the markers to state or test the rule and are never shown. */
-const EXCLUDED_FOLDERS = Object.freeze(['.github/', 'assets-src/', 'docs/', 'scripts/', 'tests/']);
+/** Folders of tooling, tests and documentation, which name the markers to state or test the rule and are never shown. */
+const EXCLUDED_FOLDERS = Object.freeze([
+    '.agents/',
+    '.github/',
+    'android/app/src/androidTest/',
+    'android/app/src/test/',
+    'assets-src/',
+    'docs/',
+    'scripts/',
+    'tests/',
+]);
 
 /** The installers print to the user, so they are checked although the rest of `scripts/` is not. */
 const INCLUDED_TOOLING = Object.freeze(['scripts/bootstrap/']);
@@ -29,8 +38,8 @@ const BINARY_PROBE_BYTES = 8000;
 export function isExcluded(file) {
     if (INCLUDED_TOOLING.some(prefix => file.startsWith(prefix))) return false;
     if (EXCLUDED_FOLDERS.some(prefix => file.startsWith(prefix))) return true;
-    // Root documents (AGENTS.md, DESIGN.md, LESSONS.md and the others) describe the rule; NOTICE is shipped text.
-    return !file.includes('/') && (file.endsWith('.md') || file === 'DESIGN.json');
+    // AGENTS.md describes the placeholder rule; README.md and NOTICE stay checked.
+    return file === 'AGENTS.md';
 }
 
 /**

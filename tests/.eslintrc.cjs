@@ -2,12 +2,10 @@ module.exports = {
     root: true,
     plugins: [
         'jest',
-        'playwright',
     ],
     extends: [
         'eslint:recommended',
         'plugin:jest/recommended',
-        'plugin:playwright/recommended',
     ],
     env: {
         es6: true,
@@ -21,6 +19,17 @@ module.exports = {
         sourceType: 'module',
     },
     overrides: [
+        {
+            files: ['*.e2e.js', 'support/helpers/chat-scroll-regression-helpers.js', 'frontend/frontent-test-utils.js'],
+            plugins: ['playwright'],
+            extends: ['plugin:playwright/recommended'],
+        },
+        {
+            // SillyBunny: the guards that keep the old forms of starting the app and answering a route out of the specs. They are
+            // an override here, after the rules above, because a rule of an extended config would lose to them.
+            files: ['**/*.js'],
+            extends: ['./eslint-support-guards.cjs'],
+        },
     ],
     ignorePatterns: [
         '*.min.js',
@@ -44,6 +53,14 @@ module.exports = {
         'space-infix-ops': 'error',
         'no-unused-expressions': ['error', { allowShortCircuit: true, allowTernary: true }],
         'no-cond-assign': 'error',
+        // SillyBunny: ban async waitForFunction() predicates because Playwright treats truthy Promises as immediate matches.
+        'no-restricted-syntax': [
+            'error',
+            {
+                selector: 'CallExpression[callee.property.name=\'waitForFunction\'] > :matches(ArrowFunctionExpression, FunctionExpression)[async=true]',
+                message: 'Do not pass an async predicate to waitForFunction(); use expect.poll() with page.evaluate() or wait on a synchronous predicate.',
+            },
+        ],
 
         // These rules should eventually be enabled.
         'no-async-promise-executor': 'off',
@@ -52,6 +69,12 @@ module.exports = {
     settings: {
         jest: {
             version: 29,
+        },
+        playwright: {
+            // `sizeFreeTestFor()` in helpers/matrix.js hands a spec its `test` or a no-op, so the Playwright rules must see the alias as a test.
+            globalAliases: {
+                test: ['sizeFreeTest'],
+            },
         },
     },
 };

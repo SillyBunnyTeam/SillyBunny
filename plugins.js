@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 // SillyBunny: simple-git 4 has no default export.
 import { simpleGit as git, CheckRepoActions } from 'simple-git';
+// SillyBunny: preserve the Android APK git environment in simple-git 4.
+import { getAndroidAppGitOptions } from './src/android-app-gate.js';
 import { createGitClient } from './src/git/client.js';
 import { color } from './src/util.js';
 
@@ -51,7 +53,8 @@ async function updatePlugins() {
         try {
             console.log(`Updating plugin ${color.green(directory)}...`);
             const pluginPath = path.join(pluginsPath, directory);
-            const pluginRepo = git(pluginPath);
+            // SillyBunny: keep the Android APK git environment intact when updating plugins via CLI.
+            const pluginRepo = git(pluginPath, getAndroidAppGitOptions());
 
             const isRepo = await pluginRepo.checkIsRepo(CheckRepoActions.IS_REPO_ROOT);
             if (!isRepo) {
