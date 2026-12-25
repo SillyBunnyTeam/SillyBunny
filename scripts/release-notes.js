@@ -14,12 +14,24 @@ const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const CHANGELOG_FILE = 'docs/CHANGELOG.md';
 const TEMPLATE_FILE = '.github/release-notes-template.md';
 const MODULE_FILE = 'public/scripts/sillybunny-whats-new.js';
+const PULL_REQUEST_LIST_CONFIG_FILE = '.github/release.yml';
 const SYNC_COMMAND = 'npm run release-notes:sync';
 
 const EXIT_OK = 0;
 const EXIT_CHECK_FAILED = 1;
 const EXIT_NOT_FOUND = 2;
 const EXIT_USAGE = 64;
+
+const MAX_COMMAND_OUTPUT_BYTES = 64 * 1024 * 1024;
+
+const MERGED_PULL_REQUESTS_QUERY = `query($owner: String!, $name: String!, $endCursor: String) {
+    repository(owner: $owner, name: $name) {
+        pullRequests(states: MERGED, first: 100, after: $endCursor, orderBy: { field: CREATED_AT, direction: ASC }) {
+            pageInfo { hasNextPage endCursor }
+            nodes { title url mergedAt mergeCommit { oid } author { __typename login } labels(first: 50) { nodes { name } } }
+        }
+    }
+}`;
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
@@ -29,6 +41,9 @@ const USAGE = `Usage: node scripts/release-notes.js <command> [options]
 
 Commands:
   extract --version X.Y.Z   Print the notes of the ${CHANGELOG_FILE} section for X.Y.Z. Exit 2 when it has none.
+  pull-requests --version X.Y.Z --repository <owner/name>
+                            Print the collapsed list of the pull requests that the tag vX.Y.Z brings. It needs the full
+                            git history with its tags, yq, and gh with a token that can read pull requests.
   scaffold --version X.Y.Z  Add a section for X.Y.Z from ${TEMPLATE_FILE}, unless it exists.
   sync                      Write ${MODULE_FILE} from the newest section.
   check                     Fail when the module is stale or the newest section is outside the subset.
@@ -86,11 +101,11 @@ export function renderWhatsNewModule({ version, title, notes }) {
 
 /**
  * @param {string[]} argv
- * @returns {{ command: string|null, root: string, version: string|null, release: boolean, baseRef: string|null, help: boolean }}
+ * @returns {{ command: string|null, root: string, version: string|null, repository: string|null, release: boolean, baseRef: string|null, help: boolean }}
  */
 function parseArguments(argv) {
-    const options = { command: null, root: defaultRoot, version: null, release: false, baseRef: null, help: false };
-    const valueOptions = { '--root': 'root', '--version': 'version', '--base-ref': 'baseRef' };
+    const options = { command: null, root: defaultRoot, version: null, repository: null, release: false, baseRef: null, help: false };
+    const valueOptions = { '--root': 'root', '--version': 'version', '--repository': 'repository', '--base-ref': 'baseRef' };
 
     for (let index = 0; index < argv.length; index++) {
         const arg = argv[index];
@@ -220,6 +235,86 @@ function runExtract(root, versionOption) {
     process.stdout.write(`${section.body}\n`);
 }
 
+/**
+ * @typedef {{ title: string, url: string, mergedAt: string, commit: string|undefined, author: string, labels: string[] }} PullRequest
+ * @typedef {{ exclude?: { labels?: string[], authors?: string[] }, categories: { title: string, labels: string[] }[] }} PullRequestListConfig
+ */
+
+/**
+ * Formats the list as GitHub's generated release notes do, but collapsed. GitHub's own list drops pull requests of a large release.
+ * @param {object} options
+ * @param {PullRequest[]} options.pullRequests Every merged pull request of the repository, oldest merge first.
+ * @param {Set<string>} options.commits The commits that the release brings.
+ * @param {PullRequestListConfig} options.config
+ * @param {string} options.compareUrl
+ * @returns {string}
+ */
+export function renderPullRequestList({ pullRequests, commits, config, compareUrl }) {
+    const { labels: excludedLabels = [], authors: excludedAuthors = [] } = config.exclude ?? {};
+    const groups = config.categories.map(({ title, labels }) => ({ title, labels, lines: [] }));
+    const listed = [];
+    for (const pullRequest of pullRequests) {
+        const { commit, author, labels, url } = pullRequest;
+        if (commit === undefined || !commits.has(commit) || excludedAuthors.includes(author) || labels.some(label => excludedLabels.includes(label))) continue;
+        const group = groups.find(candidate => candidate.labels.some(label => label === '*' || labels.includes(label)));
+        if (!group) continue;
+        // A `<` in a title could close the collapsed section.
+        group.lines.push(`* ${pullRequest.title.replaceAll('<', '&lt;')} by @${author} in ${url}`);
+        listed.push(pullRequest);
+    }
+
+    const blocks = [];
+    if (listed.length > 0) {
+        const summary = listed.length === 1 ? '1 merged pull request' : `All ${listed.length} merged pull requests`;
+        const list = groups.filter(({ lines }) => lines.length > 0).map(({ title, lines }) => [`### ${title}`, ...lines].join('\n')).join('\n');
+        blocks.push('## What\'s Changed', `<details>\n<summary>${summary}</summary>`, list, '</details>');
+    }
+
+    const firstOf = new Map();
+    for (const pullRequest of pullRequests) {
+        if (!firstOf.has(pullRequest.author)) firstOf.set(pullRequest.author, pullRequest);
+    }
+    const firsts = listed.filter(pullRequest => firstOf.get(pullRequest.author) === pullRequest);
+    if (firsts.length > 0) {
+        blocks.push(['## New Contributors', ...firsts.map(({ author, url }) => `* @${author} made their first contribution in ${url}`)].join('\n'));
+    }
+
+    blocks.push(`**Full Changelog**: ${compareUrl}`);
+    return `${blocks.join('\n\n')}\n`;
+}
+
+/**
+ * @param {string} root
+ * @param {string|null} versionOption
+ * @param {string|null} repository
+ */
+function runPullRequests(root, versionOption, repository) {
+    const version = requireVersion(versionOption);
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? '')) throw new UsageError('pull-requests needs --repository <owner/name>.');
+    const run = (command, ...args) => execFileSync(command, args, { cwd: root, encoding: 'utf8', maxBuffer: MAX_COMMAND_OUTPUT_BYTES, stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+
+    const tag = `v${version}`;
+    // The list of a stable release starts at the last stable one, because that is the version its users come from.
+    const skipCandidates = version.includes('-') ? [] : ['--exclude', '*-*'];
+    const previousTag = run('git', 'describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', ...skipCandidates, `${tag}^`);
+
+    const [owner, name] = repository.split('/');
+    const pullRequests = run('gh', 'api', 'graphql', '--paginate', '-f', `query=${MERGED_PULL_REQUESTS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`,
+        '--jq', '.data.repository.pullRequests.nodes[] | @json').split('\n').filter(Boolean).map(line => {
+        const { title, url, mergedAt, mergeCommit, author, labels } = JSON.parse(line);
+        // GraphQL leaves out the suffix that GitHub's release notes and their config give to an app.
+        const login = author ? `${author.login}${author.__typename === 'Bot' ? '[bot]' : ''}` : 'ghost';
+        return { title, url, mergedAt, commit: mergeCommit?.oid, author: login, labels: labels.nodes.map(label => label.name) };
+    }).sort((a, b) => a.mergedAt.localeCompare(b.mergedAt));
+
+    process.stdout.write(renderPullRequestList({
+        pullRequests,
+        commits: new Set(run('git', 'rev-list', `${previousTag}..${tag}`).split('\n')),
+        config: JSON.parse(run('yq', '-o=json', '.changelog', PULL_REQUEST_LIST_CONFIG_FILE)),
+        compareUrl: `https://github.com/${repository}/compare/${previousTag}...${tag}`,
+    }));
+}
+
 function runScaffold(root, versionOption) {
     const version = requireVersion(versionOption);
     const changelog = readRequired(root, CHANGELOG_FILE);
@@ -345,6 +440,7 @@ export async function main(argv) {
 
         const allowed = {
             extract: ['version'],
+            'pull-requests': ['version', 'repository'],
             scaffold: ['version'],
             sync: [],
             check: ['release', 'baseRef'],
@@ -352,7 +448,7 @@ export async function main(argv) {
         if (options.command === null || !Object.hasOwn(allowed, options.command)) {
             throw new UsageError(options.command === null ? 'Missing command.' : `Unknown command ${options.command}.`);
         }
-        const optionFlags = { version: '--version', release: '--release', baseRef: '--base-ref' };
+        const optionFlags = { version: '--version', repository: '--repository', release: '--release', baseRef: '--base-ref' };
         for (const [key, flag] of Object.entries(optionFlags)) {
             if (options[key] !== null && options[key] !== false && !allowed[options.command].includes(key)) {
                 throw new UsageError(`${flag} does not apply to ${options.command}.`);
@@ -362,6 +458,9 @@ export async function main(argv) {
         switch (options.command) {
             case 'extract':
                 runExtract(options.root, options.version);
+                break;
+            case 'pull-requests':
+                runPullRequests(options.root, options.version, options.repository);
                 break;
             case 'scaffold':
                 runScaffold(options.root, options.version);

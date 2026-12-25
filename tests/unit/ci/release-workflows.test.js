@@ -52,7 +52,7 @@ describe('release pipeline workflows', () => {
         expect(source).toContain('- \'v[0-9]+.[0-9]+.[0-9]+\'');
         expect(source).toContain('- \'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+\'');
         expect(source).toContain('node scripts/bump-version.js --check');
-        expect(source).toContain('--draft --verify-tag --generate-notes');
+        expect(source).toContain('args=(release create "$TAG" --draft --verify-tag --title "$TAG")');
         expect(source).toContain('Release candidate $TAG must be tagged on staging or release.');
         expect(source).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/release');
         // The approval gate sits on publishing (docker-publish.yml), not on drafting. The one exception is the
@@ -144,13 +144,13 @@ describe('release pipeline workflows', () => {
         expect(createStep?.env?.PRERELEASE).toBe('${{ needs.decide.outputs.prerelease }}');
     });
 
-    test('release.yml carries the changelog section to the draft without widening any permission', () => {
+    test('release.yml carries the changelog section and the list of merged PRs to the draft from a job that can only read', () => {
         const workflow = parse(readWorkflow('release.yml'));
         const { decide, 'release-notes': releaseNotes, 'build-assets': buildAssets, 'draft-release': draftRelease } = workflow.jobs;
 
-        // Reading the notes requires only contents: read, and write-capable jobs never run scripts/release-notes.js.
+        // The notes and the list need only read access, and write-capable jobs never run scripts/release-notes.js.
         expect(workflow.permissions).toEqual({ contents: 'read' });
-        expect(releaseNotes.permissions).toEqual({ contents: 'read' });
+        expect(releaseNotes.permissions).toEqual({ 'contents': 'read', 'pull-requests': 'read' });
         expect(releaseNotes.needs).toBeUndefined();
         expect(releaseNotes.if).toBeUndefined();
         expect(releaseNotes.environment).toBeUndefined();
@@ -164,25 +164,31 @@ describe('release pipeline workflows', () => {
         }
 
         const checkout = releaseNotes.steps.find(step => step.uses?.startsWith('actions/checkout@'));
-        expect(checkout.with).toEqual({ 'ref': '${{ github.sha }}', 'fetch-depth': 1, 'persist-credentials': false });
+        // The list needs the history back to the previous release, and its tag.
+        expect(checkout.with).toEqual({ 'ref': '${{ github.sha }}', 'fetch-depth': 0, 'persist-credentials': false });
         expect(checkout.uses).toBe(decide.steps.find(step => step.uses?.startsWith('actions/checkout@')).uses);
         expect(releaseNotes.steps.find(step => step.uses?.startsWith('actions/setup-node@')).uses)
             .toBe(decide.steps.find(step => step.uses?.startsWith('actions/setup-node@')).uses);
 
-        expect(releaseNotes.outputs).toEqual({ 'has-notes': '${{ steps.notes.outputs.has-notes }}' });
+        expect(releaseNotes.outputs).toEqual({ 'has-notes': '${{ steps.notes.outputs.has-notes }}', 'has-list': '${{ steps.list.outputs.has-list }}' });
         const notesIndex = releaseNotes.steps.findIndex(step => step.id === 'notes');
         expect(notesIndex).toBeGreaterThan(-1);
         expect(releaseNotes.steps[notesIndex].env).toEqual({ TAG: '${{ github.ref_name }}' });
         expect(releaseNotes.steps[notesIndex].run).toContain('version="${TAG#v}"');
         expect(releaseNotes.steps[notesIndex].run).toContain('node scripts/release-notes.js extract --version "$version" > "$notes_file"');
 
+        const listStep = releaseNotes.steps.find(step => step.id === 'list');
+        expect(listStep.env).toEqual({ GH_TOKEN: '${{ github.token }}', TAG: '${{ github.ref_name }}' });
+        expect(listStep['continue-on-error']).toBe(true);
+        expect(listStep['timeout-minutes']).toBeLessThan(releaseNotes['timeout-minutes']);
+
         const buildUpload = buildAssets.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
         const unsignedApks = workflow.jobs['android-build'].steps.find(step => step.with?.name === 'android-unsigned-apks');
         const notesUpload = releaseNotes.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
         expect(notesUpload.uses).toBe(buildUpload.uses);
-        expect(notesUpload.if).toBe('steps.notes.outputs.has-notes == \'true\'');
+        expect(notesUpload.if).toBe('steps.notes.outputs.has-notes == \'true\' || steps.list.outputs.has-list == \'true\'');
         expect(notesUpload.with.name).toBe('release-notes');
-        expect(notesUpload.with.path).toBe('${{ runner.temp }}/release-notes/notes.md');
+        expect(notesUpload.with.path).toBe('${{ runner.temp }}/release-notes');
         expect(notesUpload.with['if-no-files-found']).toBe('error');
         expect(notesUpload.with['retention-days']).toBe(unsignedApks.with['retention-days']);
         expect(notesUpload.with.overwrite).toBe(true);
@@ -196,16 +202,14 @@ describe('release pipeline workflows', () => {
         const tarballDownload = draftRelease.steps.find(step => step.with?.name === 'release-tarballs');
         const notesDownload = draftRelease.steps.find(step => step.with?.name === 'release-notes');
         expect(notesDownload.uses).toBe(tarballDownload.uses);
-        expect(notesDownload.if).toBe('needs.release-notes.result == \'success\' && needs.release-notes.outputs.has-notes == \'true\'');
+        expect(notesDownload.if).toBe('needs.release-notes.result == \'success\' && (needs.release-notes.outputs.has-notes == \'true\' || needs.release-notes.outputs.has-list == \'true\')');
         expect(notesDownload['continue-on-error']).toBe(true);
+        expect(notesDownload.id).toBe('notes');
         expect(notesDownload.with.path).toBe('${{ runner.temp }}/release-notes');
 
         const createStep = draftRelease.steps.find(step => step.name === 'Create draft release');
-        expect(createStep.env.HAS_NOTES).toBe('${{ needs.release-notes.result == \'success\' && needs.release-notes.outputs.has-notes || \'false\' }}');
-        // Keep --generate-notes so the generated PR list stays below the written text.
-        expect(createStep.run).toContain('--draft --verify-tag --generate-notes');
-        expect(createStep.run.match(/args\+=\(--notes-file/g)).toHaveLength(1);
-        expect(createStep.run).toMatch(/if \[ "\$HAS_NOTES" = "true" \] && \[ -s "\$RUNNER_TEMP\/release-notes\/notes\.md" \]; then\n\s+args\+=\(--notes-file "\$RUNNER_TEMP\/release-notes\/notes\.md"\)\nfi/);
+        expect(createStep.env.HAS_NOTES).toBe('${{ steps.notes.outcome == \'success\' && needs.release-notes.outputs.has-notes || \'false\' }}');
+        expect(createStep.env.HAS_LIST).toBe('${{ steps.notes.outcome == \'success\' && needs.release-notes.outputs.has-list || \'false\' }}');
     });
 
     const describePosix = process.platform === 'win32' ? describe.skip : describe;
@@ -375,6 +379,49 @@ describe('release pipeline workflows', () => {
             expect(outputs).toBe('has-notes=false\n');
             expect(notes).toBeNull();
             expect(result.stdout).toContain('::warning title=Release notes skipped::release-notes extract failed with exit code 1');
+        });
+    });
+
+    describePosix('release.yml List the merged PRs behavior', () => {
+        function runListStep(exitCode) {
+            const step = parse(readWorkflow('release.yml')).jobs['release-notes'].steps.find(candidate => candidate.id === 'list');
+            const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-release-list-'));
+            try {
+                const { binDir, log } = makeFakeBin(workDir, ['node']);
+                const githubOutput = path.join(workDir, 'github-output');
+                fs.writeFileSync(githubOutput, '');
+                const result = spawnSync('bash', ['-c', step.run], {
+                    cwd: workDir,
+                    env: {
+                        ...process.env,
+                        PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+                        TAG: 'v2.1.0',
+                        GITHUB_REPOSITORY: 'team/app',
+                        RUNNER_TEMP: workDir,
+                        GITHUB_OUTPUT: githubOutput,
+                        FAKE_LOG: log,
+                        FAKE_EXIT_NODE: String(exitCode),
+                        FAKE_STDOUT: '## What\'s Changed',
+                    },
+                    encoding: 'utf8',
+                });
+                const listFile = path.join(workDir, 'release-notes', 'pull-requests.md');
+                return { result, outputs: fs.readFileSync(githubOutput, 'utf8'), list: fs.existsSync(listFile) ? fs.readFileSync(listFile, 'utf8') : null, calls: readCalls(log) };
+            } finally {
+                fs.rmSync(workDir, { recursive: true, force: true });
+            }
+        }
+
+        test('writes the list and reports has-list=true when the script succeeds', () => {
+            const { result, outputs, list, calls } = runListStep(0);
+            expect([result.status, outputs, list]).toEqual([0, 'has-list=true\n', '## What\'s Changed\n']);
+            expect(calls).toEqual(['node scripts/release-notes.js pull-requests --version 2.1.0 --repository team/app']);
+        });
+
+        test('never fails the job, and leaves no partial list when the script fails', () => {
+            const { result, outputs, list } = runListStep(1);
+            expect([result.status, outputs, list]).toEqual([0, 'has-list=false\n', null]);
+            expect(result.stdout).toContain('::warning title=List of merged PRs skipped::');
         });
     });
 
@@ -672,8 +719,8 @@ describe('Android APK release jobs', () => {
         expect(Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, job.permissions]))).toEqual({
             // Draft releases are listed only to a token with push access, and the versionCode rule counts them.
             'decide': { 'contents': 'write' },
-            // The job that reads the changelog never holds write access.
-            'release-notes': { 'contents': 'read' },
+            // The job that reads the changelog and the titles of pull requests never holds write access.
+            'release-notes': { 'contents': 'read', 'pull-requests': 'read' },
             'build-assets': { 'contents': 'read' },
             'android-build': { 'contents': 'read' },
             'android-smoke': { 'contents': 'read' },
@@ -1860,29 +1907,45 @@ describePosix('release.yml step scripts (POSIX)', () => {
         for (const name of ['SHA256SUMS', 'SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-sources.tar.zst', 'android-update.json', 'install.sh']) {
             writeFileSync(path.join(assets, name), name);
         }
-        const bin = makeBin(dir, { gh: 'printf \'%s\\n\' "$@" > "$GH_ARGS"\nprintf \'%s\\n\' "$GH_PRINTS"\n' });
+        const bin = makeBin(dir, { gh: [
+            'printf \'%s\\n\' "$@" > "$GH_ARGS"',
+            ': > "$GH_BODY"',
+            'while [ $# -gt 0 ]; do if [ "$1" = --notes-file ]; then cat "$2" > "$GH_BODY"; fi; shift; done',
+            'printf \'%s\\n\' "$GH_PRINTS"',
+            '',
+        ].join('\n') });
         const create = (env = {}) => {
-            const result = runStep(step.run, { bin, env: { GH_ARGS: path.join(dir, 'args'), GH_PRINTS: DRAFT_URL, TAG: 'v2.3.0', PRERELEASE: 'false', HAS_NOTES: 'false', RUNNER_TEMP: '/runner', ASSET_DIR: assets, ...env } });
-            return { ...result, args: readFileSync(path.join(dir, 'args'), 'utf8').trim().split('\n') };
+            const result = runStep(step.run, { bin, env: { TMPDIR: dir, GH_ARGS: path.join(dir, 'args'), GH_BODY: path.join(dir, 'body'), GH_PRINTS: DRAFT_URL, TAG: 'v2.3.0', PRERELEASE: 'false', HAS_NOTES: 'false', HAS_LIST: 'false', RUNNER_TEMP: '/runner', ASSET_DIR: assets, ...env } });
+            const args = readFileSync(path.join(dir, 'args'), 'utf8').trim().split('\n');
+            return { ...result, args, generated: args.includes('--generate-notes'), body: readFileSync(path.join(dir, 'body'), 'utf8') };
         };
         const stable = create();
         expect(stable.code).toBe(0);
         expect(stable.outputs).toEqual({ url: DRAFT_URL });
         expect(stable.args).toEqual([
-            'release', 'create', 'v2.3.0', '--draft', '--verify-tag', '--generate-notes', '--title', 'v2.3.0', '--latest',
+            'release', 'create', 'v2.3.0', '--draft', '--verify-tag', '--title', 'v2.3.0', '--generate-notes', '--latest',
             ...['SHA256SUMS', 'SillyBunny-android-arm64-v8a.apk', 'SillyBunny-android-sources.tar.zst', 'install.sh'].map(name => path.join(assets, name)),
         ]);
         expect(create({ PRERELEASE: 'true' }).args[8]).toBe('--prerelease');
+
+        // The written text leads the list. GitHub's own list comes in only when the draft has no list of ours.
         const notesRunner = path.join(dir, 'runner');
         mkdirSync(path.join(notesRunner, 'release-notes'), { recursive: true });
         writeFileSync(path.join(notesRunner, 'release-notes', 'notes.md'), '### Highlights\nText\n');
-        const withNotes = create({ HAS_NOTES: 'true', RUNNER_TEMP: notesRunner });
-        expect(withNotes.code).toBe(0);
-        expect(withNotes.args.slice(0, 10)).toEqual([
-            'release', 'create', 'v2.3.0', '--draft', '--verify-tag', '--generate-notes', '--title', 'v2.3.0', '--notes-file', path.join(notesRunner, 'release-notes', 'notes.md'),
-        ]);
-        expect(create({ HAS_NOTES: 'true', RUNNER_TEMP: path.join(dir, 'missing-runner') }).args).toEqual(stable.args);
-        expect(create({ HAS_NOTES: '' }).args).toEqual(stable.args);
+        writeFileSync(path.join(notesRunner, 'release-notes', 'pull-requests.md'), '## What\'s Changed\n');
+        const draft = env => {
+            const { code, generated, body } = create({ RUNNER_TEMP: notesRunner, ...env });
+            return [code, generated, body];
+        };
+        expect(draft({ HAS_NOTES: 'true', HAS_LIST: 'true' })).toEqual([0, false, '### Highlights\nText\n\n## What\'s Changed\n']);
+        expect(draft({ HAS_LIST: 'true' })).toEqual([0, false, '## What\'s Changed\n']);
+        expect(draft({ HAS_NOTES: 'true' })).toEqual([0, true, '### Highlights\nText\n']);
+        expect(draft({ HAS_NOTES: '', HAS_LIST: '' })).toEqual([0, true, '']);
+        expect(create({ HAS_NOTES: 'true', HAS_LIST: 'true', RUNNER_TEMP: path.join(dir, 'missing-runner') }).args).toEqual(stable.args);
+        // GitHub refuses a longer body, and a refused draft is worse than an incomplete list.
+        writeFileSync(path.join(notesRunner, 'release-notes', 'pull-requests.md'), 'x'.repeat(125_000));
+        expect(draft({ HAS_NOTES: 'true', HAS_LIST: 'true' })).toEqual([0, true, '### Highlights\nText\n']);
+
         // Without a usable URL the manifest step fails; drafting itself stays as before.
         const odd = create({ GH_PRINTS: 'created' });
         expect([odd.code, odd.outputs]).toEqual([0, {}]);
