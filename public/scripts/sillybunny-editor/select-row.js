@@ -6,6 +6,15 @@ import { createRow, OWN_CONTROL_SELECTOR } from './rows.js';
 
 let nextId = 0;
 
+export function replaceSelectOptions(select, options) {
+    select.replaceChildren(...options.map(option => {
+        const element = document.createElement('option');
+        element.value = option.value;
+        element.textContent = option.label;
+        return element;
+    }));
+}
+
 function uniqueId(prefix) {
     let id;
     do {
