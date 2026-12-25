@@ -1,5 +1,105 @@
 # Changelog
 
+## v2.0.0: A Brand New Libadwaita Look
+
+After months of work, we're proud to release SillyBunny v2.0.0! v2.0.0 is our largest update yet. It completely overhauls the whole user interface and user experience to a new Libadwaita design language, adds a dedicated Android APK (no more Termux!), replaces ZIP installs with guided installers, and introduces our Reisen and Tewi bundled assistants, built with a SillyBunny lorebook and knowledge.
+
+Due to the extensive changes in this update, these release notes do not cover everything that we've changed. For a full list of merged PRs, see [our GitHub release page](https://github.com/SillyBunnyTeam/SillyBunny/releases/tag/v2.0.0).
+
+Feel free to [join our Discord](https://discord.gg/dXr2KtFrpC) to discuss, collaborate, or keep up with project updates!
+
+### Before You Update
+
+**ZIP installs are no longer supported.** ZIP installs are deprecated due to the maintenance headache required to support and provide updates for them. SillyBunny now always installs as a Git checkout environment. This is through our installer files, through Docker, or through the new Android app. **If you were using a ZIP install previously, you will need to re-install SillyBunny in order to receive new updates.** If you were already using a git environment, you don't need to do anything.
+
+Don't worry, we've made it easy to migrate your existing data over. To do so, run one of the installer files with `--migrate-from <your old folder>` (`-MigrateFrom` on Windows), and it will copy all your data across without any fuss. See our new [installation guide](https://github.com/SillyBunnyTeam/SillyBunny/blob/release/docs/INSTALLATION.md) for more information.
+
+### Highlights
+
+- **A new interface.** SillyBunny now fully follows the GNOME human interface guidelines alongside libadwaita styling, with new bundled Libadwaita Dark and Libadwaita Light themes, full-screen settings, shared editors, and sheets that suit phone screens. Both desktop and mobile UIs have been thoroughly refined and share a design language. You can also navigate every screen and dialog with the keyboard alone.
+- **An Android app.** We now provide an officially signed Android APK build! You can install the SillyBunny APK on a 64-bit ARM phone with Android 10 or later. The app sets everything up for you, and its own settings can repair and update your install without going through the server, so they still work when the server is stuck or won't start. It runs on Bun by default, with Node.js as a fallback. This fully deprecates Termux, which we no longer support outside unofficial support for legacy devices.
+- **Guided installers.** We've simplified the install process for Windows, macOS, and Linux. Now all you need to do is download the appropriate installer file(s) for your platform of choice, and run it, which will set up SillyBunny for you automatically. On Android, simply install our APK, which does the same. Alternatively, we still support git installs, too. You are also able to copy your pre-existing data from an older install through the installer.
+- **Reisen and Tewi.** We've included two new bundled assistants to help you set up and use SillyBunny. Reisen and Tewi have their own SillyBunny Lexicon, a lorebook about every feature in the app, so you can ask them for more personalised help. We've also added new artwork of Reisen and Tewi throughout SillyBunny to help inject some personality into the program!
+- **A built-in Help handbook.** SillyBunny now has its own Help handbook, styled after GNOME Help, bundled inside the application. Its 79 topics in 12 categories cover the interface, every major feature, and program setup and troubleshooting.
+- **Replies that survive a closed tab.** SillyBunny's composer keeps your text and an unsaved message edit when the page reloads or the browser drops the tab, in both Roleplay and Conversation mode. If you close a tab, reload the page, or your phone locks the browser while an AI model is still writing, the server now finishes the reply and saves it into your chat. This works for new replies, regenerations, swipes and continues. If you changed the chat in the meantime, the server won't save the reply.
+- **Conversation mode, rebuilt.** Reactions, character lorebooks, bulk actions, and safer sending and saving.
+- **Manage many items at once.** A Manage window for lorebooks, presets, connection profiles, Quick Reply sets and regex presets, and Selection Mode in the regex script lists and Chat History. Ctrl+click and Shift+click select items, as in a file manager.
+- **New SQLite caches.** SillyBunny now keeps its character cache and its conversation list index in two SQLite databases, `characters.sqlite` and `conversations.sqlite` in `data/_cache`. They replace the old `data/_cache/characters` folder, which SillyBunny deletes on its first start. Your cards and chats themselves don't change. If a database is damaged or deleted, SillyBunny builds it again from your files.
+- **Faster everywhere.** Startup, streaming, long chats, large lists, caching and the mobile interface all have gotten significantly faster and more responsive on all platforms.
+- **Security improvements.** We fixed a large number of security issues across the server, the interface and our release process:
+  - Logins refuse empty passwords, compare credentials safely, and limit failed attempts. Forwarded addresses only count when they come from a proxy that you trust.
+  - New installs turn on the host whitelist and drop the `null` CORS origin, which protects against DNS rebinding and sandboxed pages.
+  - Character, chat and backup file names can no longer escape their folders, and backup ZIPs refuse unsafe entry names.
+  - Your API keys are only sent to their own provider's hosts, and switching between connection profiles no longer sends one server's key to another.
+  - If your server listens on the network or has user accounts, it no longer sends requests to private network addresses that you haven't allowed.
+  - Untrusted text is escaped in chat previews, dialogs, toasts, group avatars and the Prompt Manager.
+  - Updates check that downloaded release files were built by our release workflow, and the Android app checks that updates are signed with our certificate.
+  - We updated our dependencies and fixed a number of findings from GitHub's code scanning.
+  
+- **SillyTavern 1.20.1.** For this update, we've synced with SillyTavern's latest release and ported its features to our interface. See [SillyTavern's release notes](https://github.com/SillyTavern/SillyTavern/releases/tag/1.20.0) for everything that changed upstream.
+
+### Breaking Changes and Upgrade Notes
+
+- **Models on another device.** If SillyBunny listens on your network (`listen: true`) or has user accounts, it now blocks requests to private network addresses. This affects you if your model runs on another device, or if you connect to it through an address such as `192.168.1.20`. To allow it, add the address to `privateAddressWhitelist.allowedRanges` in `config.yaml`. `localhost` and Tailscale addresses still work, and Docker installs can still reach their host.
+- **Check your whitelist.** When you shortened a list in `config.yaml`, older versions could fill it up again during an update. If you removed the home network ranges `172.16.0.0/12` and `192.168.0.0/16` from your `whitelist`, check that they aren't back, as they let most devices on your home network connect. SillyBunny now leaves your lists alone, but you'll need to remove these entries yourself.
+- **Migrated config.** If your old `config.yaml` still has the old default `cors.origin: ["null"]`, the installer changes it to `[]`. If you open SillyBunny from a local file, add `"null"` back.
+- **Host whitelist on new installs.** A new install only accepts requests for localhost and IP addresses. If you reach it through a domain name, such as a reverse proxy, add that name to `hostWhitelist.hosts` in `config.yaml`. An existing or migrated install keeps its setting.
+- **Reverse proxies.** SillyBunny now only reads forwarded addresses from the proxies listed in `forwardedHeaders.trustedProxies`. When you update, we copy your existing whitelist there, so your proxy keeps working. On a new install, add your proxy's address if it runs on another machine or in another container.
+- **API keys and server addresses.** If you change a Custom, KoboldCpp or Text Completion server's address, SillyBunny no longer sends the old server's key to the new one. Choose a key once for each new address.
+- **User accounts.** Logging out now ends your session on every device.
+- **Upload limit.** An uploaded file can now be up to 500 MB, and this includes backup ZIPs. To import a larger one, raise `uploads.maxFileSizeMb` in `config.yaml`.
+- **Runtime versions.** SillyBunny now needs Bun 1.4.5. The launcher tells you when your Bun is older, but it doesn't update Bun for you. On Node.js, use version 22.13 or later: older versions turn off the character cache and the conversation index. If you use Node.js 26, update it to 26.15.1 or later, as earlier 26 versions have a critical memory bug.
+- **World Info filters.** SillyBunny now saves an entry's character and tag filters in a new format. Please note that v1.8.x can't read it, so back up your lorebooks first if you might go back.
+- **A new Markdown renderer.** Messages now use markdown-it, which follows the CommonMark standard. Some messages can look different: bold text placed directly between punctuation and a letter, such as `**"Stop!"**she`, no longer closes, and list rules are stricter. Extensions that call Showdown-only functions fail while markdown-it is selected. To go back, set **Markdown Engine** to Showdown in **Customize ▸ Messages ▸ Message Display**.
+- **Themes.** Your colour themes still work, and SillyTavern themes still import their colours, effects and Custom CSS. A few things work differently:
+  - If you used the old default theme, Dark V 1.0, SillyBunny switches you to the new default, Libadwaita Dark.
+  - Menus, dialogs, panels and notifications are now opaque, so background blur and transparency only show behind the chat. We will add this functionality back in a future release.
+  - Each theme now saves its own Custom CSS. When you switch themes, SillyBunny asks before it discards CSS that no theme holds.
+  - Custom CSS that targets parts of the old interface may no longer apply.
+  - **Reset Theme to Default Libadwaita Dark** also deletes your Custom CSS.
+- **Conversation mode data moves.** The first time you open Conversation mode, SillyBunny moves your conversations out of `settings.json` into a new `conversations` folder in your user data, and saves a copy of the old data in `backups/_conversation_migration`. Please note that if you go back to v1.8.x afterwards, it won't show these conversations. The move also merges some settings, and the backup keeps your old values:
+  - **Messaging First** replaces the idle, follow-up, spontaneous message and group automation settings. If you had idle messages on, it's on for one-to-one conversations. Groups start with it off.
+  - Quiet hours now apply to all of Conversation mode, using the window you changed last.
+  - Notifications are now either All or Muted.
+- **Dropped extensions.** We no longer list or maintain these extensions, and their repositories are archived: Bot Searcher, Prompt Tags, Prompting Lab, World Info Lab, CSS Snippets, Regex Agent Themes, Moonlit Echoes and Terminal UI. ADHDBunny UI is no longer recommended due to our UI overhaul. SillyBunny does not warn you about any existing extensions, so remove anything you don't want to keep around.
+- **In-chat agent templates.** Write for User and Don't Write for User now print their own instruction, so a preset that reads `{{getvar::writefor}}` gets an empty value.
+- **Bulk deletion moved.** Delete in Bulk, Delete All, Mass Delete Chats, regex Bulk Edit and Chat Cleanup are replaced by the Manage windows and Selection Mode. The slash commands `/preset`, `/profile`, `/regex-preset` and `/delchat` work as before.
+
+### Added
+
+- **Editors retain your changes.** The character, group, persona, prompt, World Info and in-chat agent editors now display when you have unsaved changes, and ask before you leave them. SillyBunny will warn you when attempting to reload a page without saving changes, and if the page reloads or crashes anyway, it offers to restore your changes the next time you open that editor. Connection profiles also display unsaved changes, and saving one now has an Undo button.
+- **Right-click menus in supported areas.** Right-click a message in a Roleplay chat to open its Message Actions menu. With text selected, you still get the browser's menu.
+- **Save External Media on Import.** A new Character Handling setting saves the images that a card or lorebook links to into your data folder when you import it.
+- **Width limits for wide screens.** Settings pages stop at 1,000 pixels wide and windows at 1,440 pixels. To turn the limit off, use the **Limit Content Width** switch in **Customize ▸ Interface ▸ Desktop**.
+- **Select Following Messages on Delete.** We've restored upstream ST behaviour: when you delete messages, picking a message also selects every message after it, so you can trim the end of a chat in one go. To pick messages one by one instead, turn this setting off in **Customize ▸ Messages ▸ Chat History**.
+- **Send right after a reply.** If you press Send while SillyBunny is still saving the last reply, your message now goes out instead of being ignored.
+- **Sorting in list headers.** Each list's Sort button is now in its header, next to List and Grid for characters and groups.
+- **New and updated in-chat agent templates.** Credits to purachina for the updated templates.
+- **Providers and models.** KoboldCPP Chat Completions and its model switcher, the Gemini Interactions API and long decode, NovelAI Precise Reference, Claude Sonnet 5.5, Haiku 5.5 and Fable 5.2, GPT-6 Sol and Luna, GPT-6.1 Sol and Terra, Gemini 3.8 Flash, Gemini 4 Carbon, Neon and Hydrogen, GLM-5.4, MiniMax M4, and a model ID setting for llama.cpp vectors. DeepSeek now defaults to deepseek-flash. Prompt caching hits the cache more often on OpenRouter, OpenAI and Claude.
+- **Image and voice sources.** Image Generation now supports Custom (OpenAI-compatible) and MiniMax. TTS now supports Fish Audio, VoxSherpa, Gemini 3.8 TTS, and ElevenLabs Eleven v4 and v4 Turbo.
+- **Import progress.** Importing your data from SillyTavern now shows a spinner until it finishes, and the server log counts the files as it copies them. A large library can take several minutes, so keep SillyBunny open until the page reloads.
+- **A switch for Custom CSS.** Turn **Apply Custom CSS** off to see SillyBunny without your CSS, without deleting it.
+- **New slash commands.** `/custom-css`, `/additional-parameters`, `/openrouter-providers` and `/vector-files-prompt`.
+- **Larger defaults for new installs.** A context size of 32,768 tokens and a response length of 2,048 tokens, up from about 4,000 and 300. The default limits were far too low for most modern RP scenarios, and this better facilitates modern context sizes.
+
+### Removed
+
+- **Sora 2 video generation.** OpenAI retired Sora 2, Sora 2 Pro and their video API, so image generation no longer offers them.
+- **The paper texture setting.** It didn't fit the new design.
+- **Shell styles.** Windows Aero, Clean Minimal, macOS Minimal, Cozy Warm, Hypr Glow and Slate Flat are gone, as the new interface has a single libadwaita look. Your colour themes still apply on top of it.
+- **Google Fonts by name.** You can no longer type in a Google Font's name. Pick one of our bundled fonts, or import a font file instead.
+- **Frontend Icon.** The Pixel and Badge icon choices are gone, as we have a new logo now.
+- **Mobile Quick Actions.** The configurable shortcuts on phones are gone, as the top bar is limited in space.
+- **Assistant Nahida and the Bunny Guide.** Reisen and Tewi replace them.
+
+### Known Issues
+
+- None known at release.
+
+### Behind the Scenes
+
+This release is based on SillyTavern 1.20.1. Behind the scenes, we have also thoroughly reorganised and extended all our documentation, refactored and organised much of the SillyBunny-exclusive code into their own files, and upgraded our test suite to more than 29,000 unit tests and checks in Chromium, Firefox and WebKit, to reduce the likelihood of bugs appearing.
+
 ## v1.8.4: Security Hotfix
 
 This is an interim bump for security reasons while we work to release version 2.0.0 in the near future, so please expect a major update soon!
