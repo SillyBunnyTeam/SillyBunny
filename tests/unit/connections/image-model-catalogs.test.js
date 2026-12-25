@@ -58,6 +58,13 @@ describe('image generation catalog compatibility', () => {
         });
     }
 
+    test('routes Gemini image models and rejects a long id that repeats the -image marker', () => {
+        for (const model of ['gemini-3.1-flash-image', 'gemini-3-pro-image', 'gemini-3.1-flash-lite-image', 'gemini-2.5-flash-image-preview']) {
+            expect(isGoogleImageGenerationModel(model)).toBe(true);
+        }
+        expect(isGoogleImageGenerationModel(`gemini-0-${'--image'.repeat(2000)}`)).toBe(false);
+    });
+
     test('xAI trusts its dedicated catalog rather than image name guesses, respecting explicit modalities', () => {
         expect(ids(getXAIImageModels({ models: [
             { id: 'aurora', input_modalities: ['text'], output_modalities: ['image'] },

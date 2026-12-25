@@ -29,7 +29,8 @@ const REFERENCE_DEF_RE = /^[ \t]{0,3}\[[^\r\n\]]+\]:[ \t]*/m;
 const REFERENCE_LINK_USE_RE = /\]\[[^\r\n\]]*\]/;
 // CommonMark fenced code blocks allow 0-3 leading spaces (a leading tab starts an indented code block).
 const FENCE_OPEN_OR_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const HTML_TAG_TOKEN_RE = /<!--|-->|<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)\b([^>]*?)(\/?)>/g;
+// An HTML comment ends at `-->` or `--!>`, as a browser parses it.
+const HTML_TAG_TOKEN_RE = /<!--|--!?>|<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)\b([^>]*?)(\/?)>/g;
 // A marker with nothing after it is an empty list item, and the next item of the list starts with it
 // while the user has not typed the text of the item yet. The markdown-it HTML block rule lets text that follows
 // the closing tag on the same line start a new block, so a marker can follow a `>` on its line.
@@ -652,7 +653,7 @@ export function splitStreamingBlocks(text, { isFinal = false } = {}) {
                 for (let match = HTML_TAG_TOKEN_RE.exec(line); match; match = HTML_TAG_TOKEN_RE.exec(line)) {
                     const token = match[0];
                     if (inHtmlComment) {
-                        if (token === '-->') {
+                        if (token === '-->' || token === '--!>') {
                             inHtmlComment = false;
                         }
                         continue;
@@ -661,8 +662,8 @@ export function splitStreamingBlocks(text, { isFinal = false } = {}) {
                         inHtmlComment = true;
                         continue;
                     }
-                    // A `-->` outside a comment, as in the arrow `<-->`, is plain text and has no tag name.
-                    if (token === '-->') {
+                    // A comment end outside a comment, as in the arrow `<-->`, is plain text and has no tag name.
+                    if (token === '-->' || token === '--!>') {
                         continue;
                     }
                     const isClosing = match[1] === '/';
@@ -881,9 +882,14 @@ export function isHtmlSelfContained(html) {
     while (index !== -1) {
         const next = source.charCodeAt(index + 1);
         if (source.startsWith('<!--', index)) {
-            const end = source.indexOf('-->', index + 4);
-            if (end === -1) return false;
-            index = source.indexOf('<', end + 3);
+            // A browser ends a comment at `-->` or `--!>`.
+            const plainEnd = source.indexOf('-->', index + 4);
+            const bangEnd = source.indexOf('--!>', index + 4);
+            const ends = [];
+            if (plainEnd !== -1) ends.push(plainEnd + 3);
+            if (bangEnd !== -1) ends.push(bangEnd + 4);
+            if (ends.length === 0) return false;
+            index = source.indexOf('<', Math.min(...ends));
             continue;
         }
 

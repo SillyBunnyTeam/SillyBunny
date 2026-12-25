@@ -1882,7 +1882,6 @@
             "cc3d43a3d385": "ensureDirectory(path.dirname(pathToNewFile));"
         },
         "src/endpoints/minimax.js": {
-            "4e51a22c212e": "const normalizedApiHost = typeof apiHost === 'string' ? apiHost.replac",
             "bdd6ce87a5cf": "const apiUrl = `${resolvedApiHost}/v1/t2a_v2`;"
         },
         "src/endpoints/moving-ui.js": {

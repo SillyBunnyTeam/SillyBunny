@@ -466,7 +466,7 @@ describe('Tier 1: provider hostname and secret exfiltration guards', () => {
         }
         expect(fetchMock).not.toHaveBeenCalled();
 
-        for (const okHost of ['https://api.minimax.io', 'https://api.minimaxi.chat', 'https://api.minimax.chat']) {
+        for (const okHost of ['https://api.minimax.io', 'https://api.minimaxi.chat', 'https://api.minimax.chat', 'https://api.minimax.io///']) {
             fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify({
                 base_resp: { status_code: 0 },
                 data: { audio: '0102' },
@@ -483,6 +483,7 @@ describe('Tier 1: provider hostname and secret exfiltration guards', () => {
             'https://api.minimax.io/v1/t2a_v2',
             'https://api.minimaxi.chat/v1/t2a_v2',
             'https://api.minimax.chat/v1/t2a_v2',
+            'https://api.minimax.io/v1/t2a_v2',
         ]);
     });
 });
@@ -648,6 +649,7 @@ describe('Tier 2: provider path traversal, linear parsing, and safe response typ
         const pngHeader = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]);
         for (const chubCharUrl of [
             'https://chub.ai/characters/creator/my-card/',
+            'https://chub.ai/characters/creator/my-card///',
             'https://chub.ai/characters/creator/my-card/?utm_source=share',
             'https://CHUB.AI/characters/creator/my-card?utm_source=share#details',
         ]) {
