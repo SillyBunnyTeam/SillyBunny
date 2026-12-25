@@ -1,5 +1,5 @@
 import { t } from '../../i18n.js';
-import { createCheckRow, createEntryRow, createPrefGroup, createPropertyRow, moveCaption, releaseRowIds } from '../../sillybunny-editor/rows.js';
+import { createCheckRow, createEntryRow, createPrefGroup, createPropertyRow, createSelectAllCheckRow, moveCaption, releaseRowIds } from '../../sillybunny-editor/rows.js';
 import { createSelectRow } from '../../sillybunny-editor/select-row.js';
 import { getActionLabel } from '../../sillybunny-editor/tooltip-text.js';
 import { focusAutoTarget } from '../../sillybunny-editor/touch-focus.js';
@@ -38,31 +38,8 @@ export function createProfileChoices(root, { title, subtitle, selector = 'label.
         return row;
     });
     if (inputs.length > 5) {
-        const all = createCheckRow({ label: t`Select All`, field: 'select-all' });
+        const all = createSelectAllCheckRow({ label: t`Select All`, field: 'select-all', inputs });
         all.row.querySelector('.ds-row-label').dataset.i18n = 'Select All';
-        const sync = () => {
-            const enabled = inputs.filter(input => !input.disabled);
-            const checked = enabled.filter(input => input.checked).length;
-            all.control.disabled = enabled.length === 0;
-            all.control.checked = enabled.length > 0 && checked === enabled.length;
-            all.control.indeterminate = checked > 0 && checked < enabled.length;
-        };
-        all.control.addEventListener('change', () => {
-            const checked = all.control.checked;
-            for (const input of inputs) {
-                if (input.disabled || input.checked === checked) continue;
-                input.checked = checked;
-                // Create records omissions on input; Edit reads the same adopted controls on Save.
-                input.dispatchEvent(new Event('input', { bubbles: true }));
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-            sync();
-        });
-        inputs.forEach(input => {
-            input.addEventListener('input', sync);
-            input.addEventListener('change', sync);
-        });
-        sync();
         rows.unshift(all);
     }
     return createPrefGroup({ title, subtitle, field: 'profile-choices', rows });

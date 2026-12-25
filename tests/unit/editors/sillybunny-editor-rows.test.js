@@ -6,6 +6,7 @@ import {
     createRow,
     createSwitchRow,
     createCheckRow,
+    createSelectAllCheckRow,
     createComboRow,
     createSpinRow,
     createEntryRow,
@@ -142,6 +143,70 @@ async function loadIsolatedRows() {
 }
 
 describe('shared row behavior', () => {
+    test('select-all row reflects all, none and some enabled checks', () => {
+        const inputs = [input('checkbox'), input('checkbox'), input('checkbox')];
+        const row = createSelectAllCheckRow({ label: 'Select All', field: 'all', inputs });
+        expect(row.control.checked).toBe(false);
+        expect(row.control.indeterminate).toBe(false);
+
+        inputs[0].checked = true;
+        inputs[0].dispatchEvent(new Event('change'));
+        expect(row.control.checked).toBe(false);
+        expect(row.control.indeterminate).toBe(true);
+
+        inputs[1].checked = true;
+        inputs[2].checked = true;
+        inputs[1].dispatchEvent(new Event('input'));
+        expect(row.control.checked).toBe(true);
+        expect(row.control.indeterminate).toBe(false);
+
+        inputs[0].checked = false;
+        inputs[0].dispatchEvent(new Event('change'));
+        expect(row.control.checked).toBe(false);
+        expect(row.control.indeterminate).toBe(true);
+        row.destroy();
+    });
+
+    test('select-all skips disabled inputs when deriving its state and applying a toggle', () => {
+        const enabled = input('checkbox');
+        const disabled = input('checkbox');
+        disabled.disabled = true;
+        const row = createSelectAllCheckRow({ label: 'Select All', field: 'all', inputs: [enabled, disabled] });
+        expect(row.control.disabled).toBe(false);
+
+        enabled.checked = true;
+        enabled.dispatchEvent(new Event('change'));
+        expect(row.control.checked).toBe(true);
+        row.control.checked = false;
+        row.control.dispatchEvent(new Event('change'));
+        expect(enabled.checked).toBe(false);
+        expect(disabled.checked).toBe(false);
+        row.destroy();
+    });
+
+    test('select-all toggle dispatches input and change once per changed input and follows later changes', () => {
+        const inputs = [input('checkbox'), input('checkbox'), input('checkbox')];
+        const events = inputs.map(control => {
+            const record = [];
+            control.addEventListener('input', event => record.push([event.type, event.bubbles]));
+            control.addEventListener('change', event => record.push([event.type, event.bubbles]));
+            return record;
+        });
+        inputs[0].checked = true;
+        const row = createSelectAllCheckRow({ label: 'Select All', field: 'all', inputs });
+        row.control.checked = true;
+        row.control.dispatchEvent(new Event('change'));
+
+        expect(inputs.map(control => control.checked)).toEqual([true, true, true]);
+        expect(events).toEqual([[], [['input', true], ['change', true]], [['input', true], ['change', true]]]);
+
+        inputs[2].checked = false;
+        inputs[2].dispatchEvent(new Event('input'));
+        expect(row.control.checked).toBe(false);
+        expect(row.control.indeterminate).toBe(true);
+        row.destroy();
+    });
+
     test('destroying nested rows releases generated, explicit, heading and description reservations', async () => {
         const api = await loadIsolatedRows();
         for (let index = 0; index < 50; index++) {
