@@ -198,7 +198,7 @@ function renderSection(section) {
  * @throws {CommandError} When the ref is unknown, or the changelog exists at the ref but cannot be read or holds no section.
  */
 function readNewestBodyAtRef(root, ref) {
-    const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+    const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: MAX_COMMAND_OUTPUT_BYTES, stdio: ['ignore', 'pipe', 'pipe'] });
     const reason = error => String(error.stderr || error.message).trim().split('\n')[0];
 
     try {
@@ -240,26 +240,122 @@ function runExtract(root, versionOption) {
  * @typedef {{ exclude?: { labels?: string[], authors?: string[] }, categories: { title: string, labels: string[] }[] }} PullRequestListConfig
  */
 
+const CODE_SPAN_ENTITIES = Object.freeze({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '`': '&#96;',
+    '\\': '&#92;',
+    '*': '&#42;',
+    '_': '&#95;',
+    '~': '&#126;',
+    '[': '&#91;',
+    ']': '&#93;',
+    ':': '&#58;',
+    '.': '&#46;',
+});
+
+/**
+ * Keeps a PR title from closing `<details>` or injecting HTML in GitHub Markdown.
+ * Rewrites code spans containing `<` as escaped `<code>` elements, and escapes `<` outside code spans.
+ * @param {string} title
+ * @returns {string}
+ */
+function escapePullRequestTitle(title) {
+    const normalized = title.replace(/[\r\n]+/g, ' ');
+    let result = '';
+    let index = 0;
+    while (index < normalized.length) {
+        if (normalized[index] === '\\' && index + 1 < normalized.length) {
+            const next = normalized[index + 1];
+            // CommonMark unescapes ASCII punctuation outside code spans, so turn `\<` into `&lt;` directly (avoiding literal `\&lt;`) and keep `\\` and `\`` intact before scanning code spans.
+            if (next === '<') {
+                result += '&lt;';
+                index += 2;
+                continue;
+            }
+            if (next === '\\' || next === '`') {
+                result += normalized.slice(index, index + 2);
+                index += 2;
+                continue;
+            }
+        }
+        if (normalized[index] === '`') {
+            let endTicks = index;
+            while (normalized[endTicks] === '`') endTicks++;
+            const ticks = normalized.slice(index, endTicks);
+            // CommonMark closes a code span only at an exact-length run of backticks.
+            let searchFrom = endTicks;
+            let closeAt = -1;
+            while (searchFrom < normalized.length) {
+                const found = normalized.indexOf(ticks, searchFrom);
+                if (found < 0) break;
+                const beforeOk = found === 0 || normalized[found - 1] !== '`';
+                const afterOk = found + ticks.length === normalized.length || normalized[found + ticks.length] !== '`';
+                if (beforeOk && afterOk) {
+                    closeAt = found;
+                    break;
+                }
+                searchFrom = found + 1;
+                while (normalized[searchFrom] === '`') searchFrom++;
+            }
+            if (closeAt >= 0) {
+                const rawCode = normalized.slice(endTicks, closeAt);
+                if (rawCode.includes('<')) {
+                    // CommonMark strips one leading and one trailing space from a non-blank code span.
+                    const trimmed = rawCode.length >= 2 && rawCode.startsWith(' ') && rawCode.endsWith(' ') && /[^ ]/.test(rawCode)
+                        ? rawCode.slice(1, -1)
+                        : rawCode;
+                    // CommonMark still parses inline Markdown inside raw `<code>` tags, so encode Markdown triggers as HTML entities.
+                    const escaped = trimmed.replace(/[&<>`\\*_~[\]:.]/g, char => CODE_SPAN_ENTITIES[char]);
+                    result += `<code>${escaped}</code>`;
+                } else {
+                    result += normalized.slice(index, closeAt + ticks.length);
+                }
+                index = closeAt + ticks.length;
+                continue;
+            }
+            // An unclosed backtick run is literal text, so keep escaping `<` after it.
+            result += ticks;
+            index = endTicks;
+            continue;
+        }
+        result += normalized[index] === '<' ? '&lt;' : normalized[index];
+        index++;
+    }
+    return result;
+}
+
 /**
  * Formats the list as GitHub's generated release notes do, but collapsed. GitHub's own list drops pull requests of a large release.
  * @param {object} options
  * @param {PullRequest[]} options.pullRequests Every merged pull request of the repository, oldest merge first.
  * @param {Set<string>} options.commits The commits that the release brings.
+ * @param {Set<string>} [options.priorCommits] The commits reachable from the previous release tag. When omitted, non-excluded pull requests outside `commits` count as prior.
  * @param {PullRequestListConfig} options.config
  * @param {string} options.compareUrl
  * @returns {string}
  */
-export function renderPullRequestList({ pullRequests, commits, config, compareUrl }) {
+export function renderPullRequestList({ pullRequests, commits, priorCommits = null, config, compareUrl }) {
     const { labels: excludedLabels = [], authors: excludedAuthors = [] } = config.exclude ?? {};
-    const groups = config.categories.map(({ title, labels }) => ({ title, labels, lines: [] }));
+    const excludedLabelSet = new Set(excludedLabels.map(label => label.toLowerCase()));
+    const excludedAuthorSet = new Set(excludedAuthors.map(author => author.toLowerCase()));
+    const isExcluded = ({ author, labels }) => excludedAuthorSet.has(author.toLowerCase())
+        || labels.some(label => excludedLabelSet.has(label.toLowerCase()));
+
+    const groups = config.categories.map(({ title, labels }) => ({
+        title,
+        matchAll: labels.includes('*'),
+        labelSet: new Set(labels.map(label => label.toLowerCase())),
+        lines: [],
+    }));
     const listed = [];
     for (const pullRequest of pullRequests) {
         const { commit, author, labels, url } = pullRequest;
-        if (commit === undefined || !commits.has(commit) || excludedAuthors.includes(author) || labels.some(label => excludedLabels.includes(label))) continue;
-        const group = groups.find(candidate => candidate.labels.some(label => label === '*' || labels.includes(label)));
+        if (commit === undefined || !commits.has(commit) || isExcluded(pullRequest)) continue;
+        const group = groups.find(candidate => candidate.matchAll || labels.some(label => candidate.labelSet.has(label.toLowerCase())));
         if (!group) continue;
-        // A `<` in a title could close the collapsed section.
-        group.lines.push(`* ${pullRequest.title.replaceAll('<', '&lt;')} by @${author} in ${url}`);
+        group.lines.push(`* ${escapePullRequestTitle(pullRequest.title)} by @${author} in ${url}`);
         listed.push(pullRequest);
     }
 
@@ -270,11 +366,22 @@ export function renderPullRequestList({ pullRequests, commits, config, compareUr
         blocks.push('## What\'s Changed', `<details>\n<summary>${summary}</summary>`, list, '</details>');
     }
 
-    const firstOf = new Map();
+    const priorAuthors = new Set();
     for (const pullRequest of pullRequests) {
-        if (!firstOf.has(pullRequest.author)) firstOf.set(pullRequest.author, pullRequest);
+        const { commit, author } = pullRequest;
+        if (commit === undefined || isExcluded(pullRequest)) continue;
+        const inPrior = priorCommits ? priorCommits.has(commit) : !commits.has(commit);
+        if (inPrior) priorAuthors.add(author.toLowerCase());
     }
-    const firsts = listed.filter(pullRequest => firstOf.get(pullRequest.author) === pullRequest);
+    const seenNew = new Set();
+    const firsts = [];
+    for (const pullRequest of listed) {
+        const key = pullRequest.author.toLowerCase();
+        // Deleted GitHub accounts share the `ghost` placeholder, so omit them from New Contributors.
+        if (key === 'ghost' || priorAuthors.has(key) || seenNew.has(key)) continue;
+        seenNew.add(key);
+        firsts.push(pullRequest);
+    }
     if (firsts.length > 0) {
         blocks.push(['## New Contributors', ...firsts.map(({ author, url }) => `* @${author} made their first contribution in ${url}`)].join('\n'));
     }
@@ -296,7 +403,7 @@ function runPullRequests(root, versionOption, repository) {
     const tag = `v${version}`;
     // The list of a stable release starts at the last stable one, because that is the version its users come from.
     const skipCandidates = version.includes('-') ? [] : ['--exclude', '*-*'];
-    const previousTag = run('git', 'describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', ...skipCandidates, `${tag}^`);
+    const previousTag = run('git', 'describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*.[0-9]*.[0-9]*', '--exclude', tag, ...skipCandidates, tag);
 
     const [owner, name] = repository.split('/');
     const pullRequests = run('gh', 'api', 'graphql', '--paginate', '-f', `query=${MERGED_PULL_REQUESTS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`,
@@ -305,11 +412,12 @@ function runPullRequests(root, versionOption, repository) {
         // GraphQL leaves out the suffix that GitHub's release notes and their config give to an app.
         const login = author ? `${author.login}${author.__typename === 'Bot' ? '[bot]' : ''}` : 'ghost';
         return { title, url, mergedAt, commit: mergeCommit?.oid, author: login, labels: labels.nodes.map(label => label.name) };
-    }).sort((a, b) => a.mergedAt.localeCompare(b.mergedAt));
+    }).sort((a, b) => (a.mergedAt < b.mergedAt ? -1 : a.mergedAt > b.mergedAt ? 1 : 0));
 
     process.stdout.write(renderPullRequestList({
         pullRequests,
-        commits: new Set(run('git', 'rev-list', `${previousTag}..${tag}`).split('\n')),
+        commits: new Set(run('git', 'rev-list', `${previousTag}..${tag}`).split('\n').filter(Boolean)),
+        priorCommits: new Set(run('git', 'rev-list', previousTag).split('\n').filter(Boolean)),
         config: JSON.parse(run('yq', '-o=json', '.changelog', PULL_REQUEST_LIST_CONFIG_FILE)),
         compareUrl: `https://github.com/${repository}/compare/${previousTag}...${tag}`,
     }));

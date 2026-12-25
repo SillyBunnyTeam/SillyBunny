@@ -383,7 +383,7 @@ describe('release pipeline workflows', () => {
     });
 
     describePosix('release.yml List the merged PRs behavior', () => {
-        function runListStep(exitCode) {
+        function runListStep(exitCode, stdout = '## What\'s Changed') {
             const step = parse(readWorkflow('release.yml')).jobs['release-notes'].steps.find(candidate => candidate.id === 'list');
             const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-release-list-'));
             try {
@@ -401,27 +401,30 @@ describe('release pipeline workflows', () => {
                         GITHUB_OUTPUT: githubOutput,
                         FAKE_LOG: log,
                         FAKE_EXIT_NODE: String(exitCode),
-                        FAKE_STDOUT: '## What\'s Changed',
+                        FAKE_STDOUT: stdout,
                     },
                     encoding: 'utf8',
                 });
                 const listFile = path.join(workDir, 'release-notes', 'pull-requests.md');
-                return { result, outputs: fs.readFileSync(githubOutput, 'utf8'), list: fs.existsSync(listFile) ? fs.readFileSync(listFile, 'utf8') : null, calls: readCalls(log) };
+                const leftover = fs.readdirSync(workDir).filter(name => name.startsWith('pull-requests.'));
+                return { result, outputs: fs.readFileSync(githubOutput, 'utf8'), list: fs.existsSync(listFile) ? fs.readFileSync(listFile, 'utf8') : null, calls: readCalls(log), leftover };
             } finally {
                 fs.rmSync(workDir, { recursive: true, force: true });
             }
         }
 
         test('writes the list and reports has-list=true when the script succeeds', () => {
-            const { result, outputs, list, calls } = runListStep(0);
-            expect([result.status, outputs, list]).toEqual([0, 'has-list=true\n', '## What\'s Changed\n']);
+            const { result, outputs, list, calls, leftover } = runListStep(0);
+            expect([result.status, outputs, list, leftover]).toEqual([0, 'has-list=true\n', '## What\'s Changed\n', []]);
             expect(calls).toEqual(['node scripts/release-notes.js pull-requests --version 2.1.0 --repository team/app']);
         });
 
-        test('never fails the job, and leaves no partial list when the script fails', () => {
-            const { result, outputs, list } = runListStep(1);
-            expect([result.status, outputs, list]).toEqual([0, 'has-list=false\n', null]);
-            expect(result.stdout).toContain('::warning title=List of merged PRs skipped::');
+        test('never fails the job, and leaves no partial list when the script fails or prints nothing', () => {
+            for (const [exitCode, stdout] of [[1, '## What\'s Changed'], [0, '   ']]) {
+                const { result, outputs, list, leftover } = runListStep(exitCode, stdout);
+                expect([result.status, outputs, list, leftover]).toEqual([0, 'has-list=false\n', null, []]);
+                expect(result.stdout).toContain('::warning title=List of merged PRs skipped::');
+            }
         });
     });
 
@@ -1928,23 +1931,29 @@ describePosix('release.yml step scripts (POSIX)', () => {
         ]);
         expect(create({ PRERELEASE: 'true' }).args[8]).toBe('--prerelease');
 
-        // The written text leads the list. GitHub's own list comes in only when the draft has no list of ours.
         const notesRunner = path.join(dir, 'runner');
         mkdirSync(path.join(notesRunner, 'release-notes'), { recursive: true });
-        writeFileSync(path.join(notesRunner, 'release-notes', 'notes.md'), '### Highlights\nText\n');
+        const notesText = '### Highlights\nText\n';
+        writeFileSync(path.join(notesRunner, 'release-notes', 'notes.md'), notesText);
         writeFileSync(path.join(notesRunner, 'release-notes', 'pull-requests.md'), '## What\'s Changed\n');
         const draft = env => {
             const { code, generated, body } = create({ RUNNER_TEMP: notesRunner, ...env });
             return [code, generated, body];
         };
-        expect(draft({ HAS_NOTES: 'true', HAS_LIST: 'true' })).toEqual([0, false, '### Highlights\nText\n\n## What\'s Changed\n']);
+        expect(draft({ HAS_NOTES: 'true', HAS_LIST: 'true' })).toEqual([0, false, `${notesText}\n## What's Changed\n`]);
         expect(draft({ HAS_LIST: 'true' })).toEqual([0, false, '## What\'s Changed\n']);
-        expect(draft({ HAS_NOTES: 'true' })).toEqual([0, true, '### Highlights\nText\n']);
+        expect(draft({ HAS_NOTES: 'true' })).toEqual([0, true, notesText]);
         expect(draft({ HAS_NOTES: '', HAS_LIST: '' })).toEqual([0, true, '']);
         expect(create({ HAS_NOTES: 'true', HAS_LIST: 'true', RUNNER_TEMP: path.join(dir, 'missing-runner') }).args).toEqual(stable.args);
         // GitHub refuses a longer body, and a refused draft is worse than an incomplete list.
-        writeFileSync(path.join(notesRunner, 'release-notes', 'pull-requests.md'), 'x'.repeat(125_000));
-        expect(draft({ HAS_NOTES: 'true', HAS_LIST: 'true' })).toEqual([0, true, '### Highlights\nText\n']);
+        const maxFit = 'x'.repeat(124_999 - Buffer.byteLength(notesText));
+        writeFileSync(path.join(notesRunner, 'release-notes', 'pull-requests.md'), maxFit);
+        expect(draft({ HAS_NOTES: 'true', HAS_LIST: 'true' })).toEqual([0, false, `${notesText}\n${maxFit}`]);
+        writeFileSync(path.join(notesRunner, 'release-notes', 'pull-requests.md'), `${maxFit}x`);
+        const oversized = create({ RUNNER_TEMP: notesRunner, HAS_NOTES: 'true', HAS_LIST: 'true' });
+        expect([oversized.code, oversized.generated, oversized.body]).toEqual([0, true, notesText]);
+        expect(oversized.stdout).toContain('::warning title=List of merged PRs too large::');
+        expect(fs.readdirSync(dir).filter(name => name.startsWith('tmp.'))).toEqual([]);
 
         // Without a usable URL the manifest step fails; drafting itself stays as before.
         const odd = create({ GH_PRINTS: 'created' });

@@ -328,9 +328,15 @@ jobs:
           set -euo pipefail
           list_file="$RUNNER_TEMP/release-notes/pull-requests.md"
           mkdir -p "$RUNNER_TEMP/release-notes"
-          has_list=true
-          if ! node scripts/release-notes.js pull-requests --version "${TAG#v}" --repository "$GITHUB_REPOSITORY" > "$list_file"; then
-            has_list=false
+          # Write outside the upload folder on the same filesystem so a step timeout cannot leave a partial file in the artifact.
+          tmp_list=$(mktemp "$RUNNER_TEMP/pull-requests.XXXXXX")
+          trap 'rm -f "$tmp_list"' EXIT
+          has_list=false
+          if node scripts/release-notes.js pull-requests --version "${TAG#v}" --repository "$GITHUB_REPOSITORY" > "$tmp_list" \
+            && [ -n "$(tr -d '[:space:]' < "$tmp_list")" ]; then
+            mv "$tmp_list" "$list_file"
+            has_list=true
+          else
             rm -f "$list_file"
             echo "::warning title=List of merged PRs skipped::The step log has the reason. The draft has GitHub's generated list, which can be incomplete."
           fi
@@ -923,6 +929,7 @@ jobs:
           notes="$RUNNER_TEMP/release-notes/notes.md"
           list="$RUNNER_TEMP/release-notes/pull-requests.md"
           body=$(mktemp)
+          trap 'rm -f "$body"' EXIT
           if [ "$HAS_NOTES" = "true" ] && [ -s "$notes" ]; then
             cat "$notes" > "$body"
           fi
@@ -933,6 +940,9 @@ jobs:
             fi
             cat "$list" >> "$body"
           else
+            if [ "$HAS_LIST" = "true" ] && [ -s "$list" ]; then
+              echo "::warning title=List of merged PRs too large::The draft body reached GitHub's 125,000-character limit. The draft has GitHub's generated list instead."
+            fi
             # gh puts the text of --notes-file above the notes that GitHub generates.
             args+=(--generate-notes)
           fi
