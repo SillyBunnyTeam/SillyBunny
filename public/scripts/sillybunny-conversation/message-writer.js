@@ -8,6 +8,9 @@ import { appendConversationChatMessage, ensureConversationChatLoaded, markConver
 const incomingMessageListeners = new Set();
 
 export function onIncomingMessage(listener) {
+    if (typeof listener !== 'function') {
+        throw new TypeError('Incoming message listener must be a function.');
+    }
     incomingMessageListeners.add(listener);
     return () => incomingMessageListeners.delete(listener);
 }

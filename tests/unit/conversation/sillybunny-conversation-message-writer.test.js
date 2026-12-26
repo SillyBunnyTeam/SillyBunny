@@ -176,6 +176,10 @@ describe('the effects of an incoming message', () => {
 
         expect(() => afterIncomingMessage('Nova.png', incoming, context)).toThrow(/installMemorySummary\(\)/);
     });
+
+    test('rejects non-function incoming-message listeners', () => {
+        expect(() => onIncomingMessage(null)).toThrow(TypeError);
+    });
 });
 
 describe('a message that arrives while the page is hidden', () => {

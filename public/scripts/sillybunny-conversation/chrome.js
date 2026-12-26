@@ -156,7 +156,7 @@ function insertConversationStylesheetLink() {
 // before the lazy sheet applies paints one or more frames of unstyled markup on the first open.
 let conversationStylesheetStatus = 'idle';
 
-export function isConversationStylesheetLoading() {
+function isConversationStylesheetLoading() {
     return conversationStylesheetStatus === 'loading';
 }
 
