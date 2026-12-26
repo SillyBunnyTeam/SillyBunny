@@ -3,6 +3,7 @@
  */
 /* global globalThis */
 
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { EventEmitter } from 'node:events';
 
@@ -32,9 +33,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/dialog
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/touch-focus.js', () => ({
     focusAutoTarget: mockFocusAutoTarget,
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const { createImporterUiController } = await import('../../../public/scripts/sillybunny-tabs/importer-ui.js');
 

@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const sources = JSON.parse(readFileSync(path.join(repositoryRoot, 'scripts/emoji/sources.json'), 'utf8'));
-export const manifestPath = path.join(repositoryRoot, 'scripts/emoji/manifest.json');
+const manifestPath = path.join(repositoryRoot, 'scripts/emoji/manifest.json');
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -22,7 +22,7 @@ export function makeWorkDirectory(label) {
     return mkdtempSync(path.join(tmpdir(), `sb-emoji-${label}-`));
 }
 
-export async function download(url) {
+async function download(url) {
     const response = await fetch(url, { redirect: 'follow' });
     if (!response.ok) {
         throw new Error(`${url} answered ${response.status}.`);
@@ -31,13 +31,13 @@ export async function download(url) {
 }
 
 /** Stops with both values when a download is not the pinned one. Nothing is written before this passes. */
-export function expect(label, actual, wanted) {
+function expect(label, actual, wanted) {
     if (actual !== wanted) {
         throw new Error(`${label} is not the pinned one.\n  pinned: ${wanted}\n  found:  ${actual}`);
     }
 }
 
-export function unpackTarball(bytes, directory) {
+function unpackTarball(bytes, directory) {
     mkdirSync(directory, { recursive: true });
     const archive = path.join(directory, 'archive.tgz');
     writeFileSync(archive, bytes);
@@ -69,7 +69,7 @@ export async function fetchUnicodeLicense() {
  * sha256 over the sorted lines `<name> <sha256 of the file>` of a directory. It decides that the Twemoji files are the
  * pinned ones, because GitHub does not promise that an archive keeps its bytes.
  */
-export function treeDigest(directory) {
+function treeDigest(directory) {
     const lines = readdirSync(directory).sort().map(name => `${name} ${sha256(readFileSync(path.join(directory, name)))}\n`);
     return { files: lines.length, sha256: sha256(lines.join('')) };
 }
@@ -92,7 +92,7 @@ export async function fetchTwemoji(directory) {
     return { svgDirectory, license };
 }
 
-export function readManifest() {
+function readManifest() {
     try {
         return JSON.parse(readFileSync(manifestPath, 'utf8'));
     } catch {

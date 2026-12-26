@@ -1,3 +1,4 @@
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const mockOpenAiSettings = {};
@@ -27,9 +28,7 @@ await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({
     openThirdPartyExtensionMenu: jest.fn(),
 }));
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     chat_completion_sources: { CUSTOM: 'custom' },

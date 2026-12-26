@@ -1225,7 +1225,7 @@ async function readBudgetFile(budgetPath) {
     return JSON.parse(await fs.readFile(budgetPath, 'utf8'));
 }
 
-export async function run({
+async function run({
     url = baseUrl,
     output = outputPath,
     profileNames = parseProfileNames(process.env.SILLYBUNNY_PERF_PROFILES || process.env.SILLYBUNNY_PERF_PROFILE),

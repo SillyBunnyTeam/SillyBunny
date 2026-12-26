@@ -16,8 +16,8 @@ export const DEFAULT_CONTAINER_PORT = 4444;
 export const DEFAULT_CONTAINER_DATA_DIR = '/home/bun/app/data';
 const DEFAULT_STARTUP_TIMEOUT_MS = 120_000;
 const DEFAULT_STABILIZE_MS = 3_000;
-export const DEFAULT_POLL_INTERVAL_MS = 1_000;
-export const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
+const DEFAULT_POLL_INTERVAL_MS = 1_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
 const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
 const START_CLEANUP_WAIT_MS = 5_000;
 
@@ -94,7 +94,7 @@ const FATAL_LOG_PATTERNS = Object.freeze([
     Object.freeze({ reason: 'listen address error', pattern: /\b(?:EADDRINUSE|EADDRNOTAVAIL)\b/ }),
 ]);
 
-export function printHelp() {
+function printHelp() {
     console.log(`Usage: node scripts/docker-smoke.js <image> [options]
 
 Verifies that the Dockerfile installs the package of every required runtime

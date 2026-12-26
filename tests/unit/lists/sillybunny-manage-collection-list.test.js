@@ -1,15 +1,14 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import fs from 'node:fs';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 import { createFakeAdapter } from '../../support/helpers/fake-manage-adapter.js';
 
 const confirmDestructiveAction = jest.fn(async () => true);
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const { createCollectionList } = await import('../../../public/scripts/sillybunny-manage/collection-list.js');
 

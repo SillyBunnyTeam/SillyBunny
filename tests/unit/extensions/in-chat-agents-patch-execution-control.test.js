@@ -1,12 +1,10 @@
 /**
  * @jest-environment jsdom
  */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, ''),
-    translate: text => text,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const { createAgentSettingsControls } = await import('../../../public/scripts/extensions/in-chat-agents/settings-controls.js');
 const { mountAgentSettings } = await import('../../../public/scripts/extensions/in-chat-agents/ui/settings-page.js');

@@ -1,10 +1,11 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 import { importConnectionManagerModule } from '../../support/util/connection-manager-harness.js';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: parts => parts.join(''), translate: text => text }));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { adaptProfileDetails, adaptProfileFolders, createProfileChoices, profileDialogOptions, releaseProfileDialog } = await import('../../../public/scripts/extensions/connection-manager/sillybunny-dialogs.js');
 
 function root(html) {
