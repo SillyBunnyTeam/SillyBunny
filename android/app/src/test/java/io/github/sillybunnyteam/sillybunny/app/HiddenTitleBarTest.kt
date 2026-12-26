@@ -62,8 +62,8 @@ import org.robolectric.util.ReflectionHelpers
 
 /**
  * The title bar that the user can hide (Settings > Device): with it hidden the web content takes the window below
- * the status bar, and a swipe down from the top shows the bar over the page for a moment. The clock is the
- * Compose test clock, so the 4 second timeout runs in virtual time.
+ * the status bar, and a swipe down from the top shows the bar over the page for a moment. Full screen hides the
+ * system bars as well. The clock is the Compose test clock, so the 4 second timeout runs in virtual time.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -84,6 +84,7 @@ class HiddenTitleBarTest {
     fun setUp() {
         UpdateStore(context).enabled = false
         AppSettings(context).showTitleBar = true
+        AppSettings(context).fullScreen = false
         fixture = AppFixture(temporary.newFolder("app"))
         fixture.webContent = { session, modifier ->
             val view = LocalView.current
@@ -100,6 +101,7 @@ class HiddenTitleBarTest {
         scenario?.close()
         AppComponents.replaceForTest(null)
         AppSettings(context).showTitleBar = true
+        AppSettings(context).fullScreen = false
         val accessibility = shadowOf(context.getSystemService(AccessibilityManager::class.java))
         accessibility.setTouchExplorationEnabled(false)
         accessibility.setEnabled(false)
@@ -107,8 +109,9 @@ class HiddenTitleBarTest {
     }
 
     /** The web route over a [STATUS_BAR_PX] high status bar, with the page loaded. */
-    private fun showWeb(titleBar: Boolean) {
+    private fun showWeb(titleBar: Boolean, fullScreen: Boolean = false) {
         AppSettings(context).showTitleBar = titleBar
+        AppSettings(context).fullScreen = fullScreen
         fixture.writeInstalledCheckout()
         fixture.host.state.value = ServerState.Starting(attempt = 1)
         scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -121,18 +124,34 @@ class HiddenTitleBarTest {
         compose.waitForIdle()
         platform.cookies.last().done(true)
         compose.waitForIdle()
-        setStatusBar(STATUS_BAR_PX)
+        setStatusBar(STATUS_BAR_PX, visible = !fullScreen)
     }
 
-    private fun setStatusBar(heightPx: Int) {
+    /** What the system dispatches: a hidden status bar takes no room, and its height stays known. */
+    private fun setStatusBar(heightPx: Int, visible: Boolean = true) {
         checkNotNull(scenario).onActivity { activity ->
+            val type = WindowInsetsCompat.Type.statusBars()
+            val bar = Insets.of(0, heightPx, 0, 0)
             val insets = WindowInsetsCompat.Builder()
-                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, heightPx, 0, 0))
+                .setInsets(type, if (visible) bar else Insets.NONE)
+                .setInsetsIgnoringVisibility(type, bar)
+                .setVisible(type, visible)
                 .build()
                 .toWindowInsets()!!
             activity.window.decorView.dispatchApplyWindowInsets(insets)
         }
         compose.waitForIdle()
+    }
+
+    /** Whether the app asks the system to show the status bar and the navigation bar. */
+    private fun systemBarsRequested(): Boolean {
+        val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
+        var requested = 0
+        checkNotNull(scenario).onActivity { activity ->
+            requested = ReflectionHelpers.callInstanceMethod(activity.window.decorView.windowInsetsController, "getRequestedVisibleTypes")
+        }
+        assertTrue("both bars are shown or hidden together", requested and bars == bars || requested and bars == 0)
+        return requested and bars == bars
     }
 
     private fun bars() = compose.onAllNodes(hasTestTag(AppTags.BAR)).fetchSemanticsNodes()
@@ -354,6 +373,87 @@ class HiddenTitleBarTest {
         checkNotNull(scenario).onActivity { platform.views.single().chrome.onHideCustomView() }
         advance(400)
         assertTrue(!barShown())
+    }
+
+    @Test
+    fun fullScreenHidesTheSystemBarsAndTheTitleBarAndFillsTheWindow() {
+        showWeb(titleBar = true, fullScreen = true)
+        assertTrue(!barShown())
+        assertTrue(!systemBarsRequested())
+        val window = compose.onNodeWithTag(AppTags.WEB).fetchSemanticsNode().boundsInRoot
+        assertEquals("the page takes the whole window", window, contentBounds())
+    }
+
+    @Test
+    fun fullScreenTakesEffectWithoutARestartAndGivesTheTitleBarItsOwnSettingBack() {
+        showWeb(titleBar = true)
+        assertTrue(systemBarsRequested())
+        AppSettings(context).fullScreen = true
+        compose.waitForIdle()
+        assertTrue(!barShown())
+        assertTrue(!systemBarsRequested())
+        AppSettings(context).fullScreen = false
+        compose.waitForIdle()
+        assertTrue("the title bar was on before", barShown())
+        assertTrue(systemBarsRequested())
+    }
+
+    @Test
+    fun inFullScreenASwipeFromTheVeryEdgeShowsTheTitleBarBelowTheRoomOfTheStatusBar() {
+        showWeb(titleBar = true, fullScreen = true)
+        manualClock()
+        val before = contentBounds()
+        swipeDownFromTheTop(startY = 0f)
+        assertTrue(barShown())
+        assertEquals("the page is not resized or moved", before, contentBounds())
+        val logo = compose.onNodeWithTag(AppTags.BAR_LOGO).fetchSemanticsNode().boundsInRoot
+        assertTrue("the system draws its status bar over the first $STATUS_BAR_PX px", logo.top >= STATUS_BAR_PX)
+        advance(REVEALED_BAR_TIMEOUT_MILLIS + 400)
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun aVideoThatLeavesFullscreenDoesNotEndFullScreen() {
+        showWeb(titleBar = true, fullScreen = true)
+        enterFullscreen()
+        assertTrue(!systemBarsRequested())
+        checkNotNull(scenario).onActivity { platform.views.single().chrome.onHideCustomView() }
+        compose.waitForIdle()
+        assertTrue(!systemBarsRequested())
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun aVideoHidesTheSystemBarsOnlyWhileItIsFullscreen() {
+        showWeb(titleBar = true)
+        enterFullscreen()
+        assertTrue(!systemBarsRequested())
+        checkNotNull(scenario).onActivity { platform.views.single().chrome.onHideCustomView() }
+        compose.waitForIdle()
+        assertTrue(systemBarsRequested())
+    }
+
+    @Test
+    fun theAppsOwnSettingsShowTheSystemBarsAndTheWebRouteHidesThemAgain() {
+        showWeb(titleBar = true, fullScreen = true)
+        manualClock()
+        swipeDownFromTheTop(startY = 0f)
+        compose.onNodeWithTag(AppTags.OPEN_SETTINGS).performClick()
+        advance(400)
+        compose.onNodeWithTag(SettingsTags.MAIN).assertExists()
+        assertTrue(systemBarsRequested())
+        checkNotNull(scenario).onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        advance(400)
+        compose.onNodeWithTag(AppTags.WEB).assertExists()
+        assertTrue(!systemBarsRequested())
+    }
+
+    @Test
+    fun inFullScreenAnAssistiveServiceStillGetsTheDockedBar() {
+        shadowOf(context.getSystemService(AccessibilityManager::class.java)).setTouchExplorationEnabled(true)
+        showWeb(titleBar = false, fullScreen = true)
+        assertTrue(barShown())
+        assertTrue(!systemBarsRequested())
     }
 
     @Test

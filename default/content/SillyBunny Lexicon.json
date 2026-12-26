@@ -4971,11 +4971,14 @@
                 "show title bar",
                 "android app bar",
                 "open in browser button",
-                "app settings button"
+                "app settings button",
+                "android full screen",
+                "full screen setting",
+                "hide the status bar"
             ],
             "keysecondary": [],
             "comment": "A96 The Android app title bar",
-            "content": "In the Android app, a title bar above SillyBunny shows the app name, Open in browser and the gear that opens the app's own Settings. It is shown by default. Settings ▸ Device ▸ \"Show title bar\" turns it off, and SillyBunny then fills the screen below the status bar. While it is off, a quick swipe down that starts just below the status bar slides the bar in over the page for about 4 seconds; a touch on the page hides it again. A swipe that starts on the status bar opens Android's notification shade instead. While TalkBack, Switch Access, Voice Access or another service that controls the device is on, the bar stays shown whatever the setting. The bar takes the colours of SillyBunny's own top bar from the current theme.",
+            "content": "In the Android app, a title bar above SillyBunny shows the app name, Open in browser and the gear that opens the app's own Settings. It is shown by default. Settings ▸ Device ▸ \"Show title bar\" turns it off, and SillyBunny then fills the screen below the status bar. While it is off, a quick swipe down that starts just below the status bar slides the bar in over the page for about 4 seconds; a touch on the page hides it again. A swipe that starts on the status bar opens Android's notification shade instead. Settings ▸ Device ▸ \"Full screen\", off by default, gives SillyBunny the whole screen: it hides the title bar and Android's status and navigation bars, and a swipe down from the top edge shows them all for a few seconds, with the gear to turn it off again. It overrides \"Show title bar\", which keeps its value and cannot be changed meanwhile. While TalkBack, Switch Access, Voice Access or another service that controls the device is on, the title bar stays shown whatever the settings. The bar takes the colours of SillyBunny's own top bar from the current theme.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,

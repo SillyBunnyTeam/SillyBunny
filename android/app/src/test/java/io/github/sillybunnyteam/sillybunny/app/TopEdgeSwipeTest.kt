@@ -115,4 +115,14 @@ class TopEdgeSwipeTest {
         assertFalse(tall.begin(100f, 119f, millis = 0) is TopEdgeSwipeState.Tracking)
         assertTrue(tall.begin(100f, 120f, millis = 0) is TopEdgeSwipeState.Tracking)
     }
+
+    @Test
+    fun withAHiddenStatusBarTheStripStartsAtTheEdgeAndEndsWhereItDoesBelowACutout() {
+        val cutout = 120
+        val hidden = TopEdgeSwipeSpec.forDensity(density, topInsetPx = cutout, fromEdge = true)
+        assertTrue("the system's own swipe starts here", hidden.begin(100f, 0f, millis = 0) is TopEdgeSwipeState.Tracking)
+        val end = cutout + with(density) { TopEdgeSwipe.STRIP_HEIGHT.toPx() }
+        assertTrue(hidden.begin(100f, end - 1f, millis = 0) is TopEdgeSwipeState.Tracking)
+        assertFalse(hidden.begin(100f, end, millis = 0) is TopEdgeSwipeState.Tracking)
+    }
 }

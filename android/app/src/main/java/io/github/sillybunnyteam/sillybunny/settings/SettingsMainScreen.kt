@@ -186,7 +186,7 @@ internal fun SettingsMainScreen(
             )
 
             SettingsSectionHeader(stringResource(R.string.settings_section_device))
-            TitleBarEntry(dependencies.appSettings)
+            ScreenEntries(dependencies.appSettings)
             SettingsEntry(
                 headline = stringResource(R.string.settings_battery),
                 tag = SettingsTags.BATTERY,
@@ -400,18 +400,31 @@ private fun RuntimeEntries(settings: AppSettings, runtimeVersions: List<RuntimeV
     }
 }
 
+/** Full screen hides the title bar as well, so the title bar's switch keeps its value but does nothing meanwhile. */
 @Composable
-private fun TitleBarEntry(settings: AppSettings) {
-    var show by remember(settings) { mutableStateOf(settings.showTitleBar) }
+private fun ScreenEntries(settings: AppSettings) {
+    var fullScreen by remember(settings) { mutableStateOf(settings.fullScreen) }
+    var showTitleBar by remember(settings) { mutableStateOf(settings.showTitleBar) }
+    SettingsEntry(
+        headline = stringResource(R.string.settings_full_screen),
+        tag = SettingsTags.FULL_SCREEN,
+        supporting = stringResource(R.string.settings_full_screen_summary),
+        modifier = Modifier.toggleable(value = fullScreen, role = Role.Switch) { enabled ->
+            fullScreen = enabled
+            settings.fullScreen = enabled
+        },
+        trailing = { Switch(checked = fullScreen, onCheckedChange = null) },
+    )
     SettingsEntry(
         headline = stringResource(R.string.settings_show_title_bar),
         tag = SettingsTags.SHOW_TITLE_BAR,
         supporting = stringResource(R.string.settings_show_title_bar_summary),
-        modifier = Modifier.toggleable(value = show, role = Role.Switch) { enabled ->
-            show = enabled
+        enabled = !fullScreen,
+        modifier = Modifier.toggleable(value = showTitleBar, enabled = !fullScreen, role = Role.Switch) { enabled ->
+            showTitleBar = enabled
             settings.showTitleBar = enabled
         },
-        trailing = { Switch(checked = show, onCheckedChange = null) },
+        trailing = { Switch(checked = showTitleBar, onCheckedChange = null, enabled = !fullScreen) },
     )
 }
 

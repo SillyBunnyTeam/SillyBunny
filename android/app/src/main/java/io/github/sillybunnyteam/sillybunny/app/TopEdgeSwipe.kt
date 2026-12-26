@@ -58,10 +58,14 @@ internal data class TopEdgeSwipeSpec(
     }
 
     companion object {
-        fun forDensity(density: Density, topInsetPx: Int): TopEdgeSwipeSpec = with(density) {
+        /**
+         * With [fromEdge], for a hidden status bar, the strip also takes the top inset, which is then only the display
+         * cutout. The system shows its hidden bars for a swipe from the very edge, so the same swipe must qualify here.
+         */
+        fun forDensity(density: Density, topInsetPx: Int, fromEdge: Boolean = false): TopEdgeSwipeSpec = with(density) {
             TopEdgeSwipeSpec(
-                stripTopPx = topInsetPx.toFloat(),
-                stripHeightPx = TopEdgeSwipe.STRIP_HEIGHT.toPx(),
+                stripTopPx = if (fromEdge) 0f else topInsetPx.toFloat(),
+                stripHeightPx = TopEdgeSwipe.STRIP_HEIGHT.toPx() + if (fromEdge) topInsetPx else 0,
                 minTravelPx = TopEdgeSwipe.MIN_TRAVEL.toPx(),
             )
         }

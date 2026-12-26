@@ -143,6 +143,9 @@ internal object WebScreenTags {
  */
 internal val LocalTitleBarUnderStatusBar = compositionLocalOf { false }
 
+/** True while the user wants the web UI over the whole screen, without the system bars. */
+internal val LocalFullScreen = compositionLocalOf { false }
+
 @Composable
 internal fun WebScreenContent(
     shell: WebShell,
@@ -183,6 +186,7 @@ internal fun WebScreenContent(
             controller?.isAppearanceLightNavigationBars = false
         }
     }
+    HiddenSystemBars(hidden = fullscreen != null || LocalFullScreen.current)
     val handlesHostIme = shell.handlesHostImeInsets
     val lastAppliedImeMode = remember { arrayOf<Boolean?>(null) }
     val webViewInsets = if (handlesHostIme) {
@@ -260,7 +264,25 @@ private fun PermissionRequests(shell: WebShell) {
     }
 }
 
-/** The page's fullscreen custom view over everything, with the system bars hidden. */
+/**
+ * Hides the system bars while [hidden]; a swipe from a screen edge shows them for a moment. The setting and the page's
+ * fullscreen view share this one effect, so the bars stay hidden when the page leaves fullscreen and the setting is on.
+ */
+@Composable
+private fun HiddenSystemBars(hidden: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    val view = LocalView.current
+    DisposableEffect(window, view, hidden) {
+        val controller = WindowCompat.getInsetsController(window, view)
+        if (hidden) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose { if (hidden) controller.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+}
+
+/** The page's fullscreen custom view over everything. */
 @Composable
 private fun FullscreenLayer(fullscreen: WebShell.FullscreenView) {
     AndroidView(
@@ -281,14 +303,6 @@ private fun FullscreenLayer(fullscreen: WebShell.FullscreenView) {
         },
         onRelease = { container -> container.removeAllViews() },
     )
-    val window = LocalActivity.current?.window ?: return
-    val view = LocalView.current
-    DisposableEffect(window, view) {
-        val controller = WindowCompat.getInsetsController(window, view)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
-    }
 }
 
 /** A page's `alert`, `confirm`, `prompt` or `beforeunload` dialog; the answer goes back to the page. */
