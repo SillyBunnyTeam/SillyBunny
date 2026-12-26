@@ -18,6 +18,7 @@ import { renameChatFile } from '../chat-rename.js';
 import { resolveConversationChatTarget } from '../conversation-paths.js';
 // SillyBunny: fork-only backup bookkeeping, save comparison and search matching live in their own modules, so the upstream code stays in this file and a sync merges it without a hand port.
 import {
+    CHAT_BACKUPS_PREFIX,
     CHAT_FORCED_OVERWRITE_BACKUPS_PREFIX,
     CHAT_PRE_WRITE_BACKUPS_PREFIX,
     backupChatPreWrite,
@@ -107,7 +108,8 @@ const maxTotalChatBackups = Number(getConfigValue('backups.chat.maxTotalBackups'
 const throttleInterval = Number(getConfigValue('backups.chat.throttleInterval', 10_000, 'number'));
 const checkIntegrity = !!getConfigValue('backups.chat.checkIntegrity', true, 'boolean');
 
-export const CHAT_BACKUPS_PREFIX = 'chat_';
+// SillyBunny: keep the upstream export while the backup store owns this shared prefix.
+export { CHAT_BACKUPS_PREFIX };
 
 /**
  * Builds a stable filename key for a chat's backups.
