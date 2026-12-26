@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { EventEmitter } from 'node:events';
 
@@ -56,9 +57,7 @@ await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => (
     resumeGroupRound: jest.fn(async () => {}),
     selected_group: null,
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({ getCurrentReasoningEffort: () => null }));
 await jest.unstable_mockModule('../../../public/scripts/reasoning.js', () => ({
     parseAutoReasoningFromString: () => null,

@@ -1,14 +1,12 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom tests use synchronous DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, expect, test } from '@jest/globals';
 
 import { SETTINGS_COPY } from '../../support/helpers/copy-settings.js';
 
 // The select row draws its picker from modules that need the app's browser globals.
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
-    translate: value => value,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', () => ({
     animateHeightFrom: jest.fn(),
     animateIn: jest.fn(),

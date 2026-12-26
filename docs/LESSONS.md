@@ -116,7 +116,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (10): workflow copies, required checks, pins, typecheck ratchet, markers on upstream files
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (8): module URLs, stylesheet keys, service worker cache key, static cache, boot scans
-- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (14): start-up imports, lazy modules, names read from `import()`, held pages
+- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (15): start-up imports, lazy modules, names read from `import()`, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (10): deferred sheets, panel sheets, `media`, when a sheet is in effect, fonts, focus into the held settings body, a style read right after a control is shown
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (18): layout reads, pollers, `:has()`, long lists, containment, animated size containers
 - [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (21): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets, adopted `small` text, classes of message HTML
@@ -141,7 +141,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (22): polling, timers, clocks, animation waits
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (15): locators, routes, recorded requests, the data of one dry run
-- [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (15): harnesses, module mocks, jsdom, worker memory, coverage
+- [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (16): harnesses, module mocks, jsdom, worker memory, coverage
 - [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (23): route harnesses, git, servers, storage timers, process locks, Windows paths, the conversation index, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (17): opt-in audits, surface registry, probes

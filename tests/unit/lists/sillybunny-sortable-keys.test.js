@@ -1,11 +1,10 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { readFileSync } from 'node:fs';
 import { jest, describe, test, expect, beforeAll, beforeEach, afterEach } from '@jest/globals';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const readLibrary = name => readFileSync(new URL(`../../../public/lib/${name}`, import.meta.url), 'utf8');
 const { attachSortableKeys, adoptUpstreamSortables, UPSTREAM_SORTABLES } = await import('../../../public/scripts/sillybunny-editor/reorder-menu.js');

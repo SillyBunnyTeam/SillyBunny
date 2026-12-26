@@ -2,12 +2,11 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for DOM helpers. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 import { CHARACTER_DONE_LINES, STEP_BODIES, STEP_DONE_LINES } from '../../support/helpers/copy-home.js';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { createGettingStartedState, getGettingStartedSteps } = await import('../../../public/scripts/sillybunny-home/getting-started.js');
 const { createStepRow } = await import('../../../public/scripts/sillybunny-home/step-rows.js');
 
