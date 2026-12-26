@@ -2,7 +2,8 @@
 
 #sb-settings-page {
     position: fixed;
-    inset: var(--sb-topbar-layout-offset) 0 0;
+    inset: calc(var(--sb-topbar-layout-offset) + var(--sb-keyboard-viewport-top, 0px)) 0 0;
+    max-height: calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset));
     z-index: var(--sb-z-overlay);
     display: flex;
     align-items: stretch;

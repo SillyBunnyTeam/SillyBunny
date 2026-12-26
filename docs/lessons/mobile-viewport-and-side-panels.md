@@ -20,6 +20,12 @@
 - **Why:** The shell height already removes the keyboard, so the inset would count it twice. A sheet without the inset stays under the keyboard in a mobile browser.
 - **Guard:** `tests/e2e/mobile/mobile-keyboard-visible-viewport.e2e.js` (picker and composer menu sheets, pinch-zoom), `tests/unit/mobile/viewport-coordinator-visible-rect.test.js`
 
+## Full-height layers above the phone layout
+
+- **Rule:** Above 768px, a layer as tall as the window takes its height from `var(--sb-keyboard-viewport-height, 100dvh)` and adds `var(--sb-keyboard-viewport-top, 0px)` to its `top`. Do not read `--sb-shell-viewport-height` there.
+- **Why:** The keyboard covers the lower part of a `100dvh` layer, and the Android app does not pan to reveal it. The shell height also shrinks on a pinch-zoom.
+- **Guard:** partial: `tests/e2e/mobile/wide-keyboard-viewport.e2e.js` (chat, Conversation, Settings, a docked panel, pinch-zoom); a new layer is not checked.
+
 ## Shell layers follow the visual viewport offset
 
 - **Rule:** In every mobile browser, `#top-bar` takes its `top` from `--sb-topbar-viewport-top` and `#sheld` adds `--sb-shell-viewport-top` to its `top` and uses `overflow: clip`. `#send_textarea` keeps `overscroll-behavior: contain`.

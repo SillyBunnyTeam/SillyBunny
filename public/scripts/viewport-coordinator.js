@@ -172,6 +172,25 @@ export function isTextEntryElement(element) {
 }
 
 /**
+ * Whether a keyboard covers part of the page: the Android host reports one, or a browser shrank or panned the visible
+ * rectangle while a text field has focus. A pinch-zoom shrinks the rectangle as well, so a zoomed page does not count.
+ * @param {ReturnType<typeof readViewportSnapshot>} [snapshot]
+ * @param {Element|null} [focusedElement]
+ * @returns {boolean}
+ */
+export function isTextKeyboardOpen(snapshot = readViewportSnapshot(), focusedElement = globalThis.document?.activeElement ?? null) {
+    return hostKeyboardInsetPx > 0 || (
+        isTextEntryElement(focusedElement)
+        && Math.abs(snapshot.scale - 1) <= PINCH_ZOOM_SCALE_EPSILON
+        && isKeyboardOpen({
+            layoutHeight: snapshot.layoutHeight,
+            height: snapshot.height,
+            top: Math.max(0, snapshot.offsetTop),
+        })
+    );
+}
+
+/**
  * Creates a standalone ViewportCoordinator instance.
  *
  * @param {object} [options]
@@ -276,14 +295,7 @@ export function createViewportCoordinator({
             return;
         }
 
-        const isKeyboard = isTextEntryElement(focusedElement)
-            && Math.abs(snapshot.scale - 1) <= PINCH_ZOOM_SCALE_EPSILON
-            && isKeyboardOpen({
-                layoutHeight: snapshot.layoutHeight,
-                height: snapshot.height,
-                top: Math.max(0, snapshot.offsetTop),
-            });
-        const inset = isKeyboard ? Math.round(snapshot.keyboardInset) : 0;
+        const inset = isTextKeyboardOpen(snapshot, focusedElement) ? Math.round(snapshot.keyboardInset) : 0;
         const value = `${inset}px`;
         const current = root.style.getPropertyValue(KEYBOARD_INSET_PROPERTY) || '0px';
         if (current === value) {

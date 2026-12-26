@@ -938,11 +938,12 @@ export function initRossMods() {
                 const newHeight = chatBlock.offsetHeight;
                 const deltaHeight = newHeight - lastHeight;
                 const wasScrollAtBottom = Math.abs(chatBlock.scrollHeight - chatBlock.scrollTop - lastHeight) <= threshold;
+                const isScrollAtBottom = Math.abs(chatBlock.scrollHeight - chatBlock.scrollTop - newHeight) <= threshold;
 
                 // SillyBunny: a chat held at its top has no distance to the bottom to keep; a banner that shrinks it would push it off the top.
                 if (wasScrollAtBottom) {
                     chatBlock.scrollTop = chatBlock.scrollHeight;
-                } else if (!isMobile() && !shouldHoldChatAtTop() && Math.abs(deltaHeight) > threshold) {
+                } else if (!isScrollAtBottom && !isMobile() && !shouldHoldChatAtTop() && Math.abs(deltaHeight) > threshold) {
                     chatBlock.scrollTop -= deltaHeight;
                 }
                 lastHeight = newHeight;

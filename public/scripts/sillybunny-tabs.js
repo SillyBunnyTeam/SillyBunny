@@ -10,7 +10,7 @@ import {
     normalizeMobileShellText as normalizeText,
 } from './mobile-shell-lifecycle/index.js';
 import { isIOSWebKitPlatform, isLegacyIOSWebKitPlatform } from './mobile-send-button.js';
-import { KEYBOARD_OPEN_MIN_HEIGHT_PX, readViewportSnapshot } from './viewport-coordinator.js';
+import { KEYBOARD_OPEN_MIN_HEIGHT_PX, isTextKeyboardOpen, readViewportSnapshot } from './viewport-coordinator.js';
 import {
     isVisualViewportKeyboardOpen,
     readFiniteViewportNumber,
@@ -2422,6 +2422,57 @@ function getShellTopbarOffset({ reuseCached = false } = {}) {
     return sbShellTopbarOffsetCache;
 }
 
+const KEYBOARD_REVEAL_SETTLE_MS = 150;
+let sbKeyboardRevealTimer = 0;
+
+function findScrollableAncestor(element) {
+    for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (node.scrollHeight > node.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(node).overflowY)) {
+            return node;
+        }
+    }
+
+    return null;
+}
+
+function revealFieldInShrunkShell() {
+    const field = document.activeElement;
+    if (isMobileViewport() || !isEditableElement(field)) {
+        return;
+    }
+
+    // A field taller than its scroller shows its end, where an edit usually continues. The `nearest` edge would be its start.
+    const scroller = findScrollableAncestor(field);
+    if (scroller) {
+        field.scrollIntoView({ block: field.offsetHeight > scroller.clientHeight ? 'end' : 'nearest' });
+    }
+}
+
+/**
+ * SillyBunny: above the phone layout the shell is as tall as the window. While a keyboard is open, these properties give it
+ * the visible part of the window instead. They are removed when it closes, so no other viewport change resizes that layout.
+ */
+function syncKeyboardViewport(viewportSize) {
+    const { style } = document.documentElement;
+    const height = viewportSize ? `${viewportSize.height}px` : '';
+    const top = viewportSize ? `${viewportSize.top}px` : '';
+    const heightChanged = style.getPropertyValue('--sb-keyboard-viewport-height') !== height;
+
+    if (heightChanged) {
+        style.setProperty('--sb-keyboard-viewport-height', height);
+    }
+    if (style.getPropertyValue('--sb-keyboard-viewport-top') !== top) {
+        style.setProperty('--sb-keyboard-viewport-top', top);
+    }
+
+    if (heightChanged) {
+        // Once, after the last change: a keyboard animation changes the height on every frame, and a docked panel follows the
+        // shell a frame later.
+        window.clearTimeout(sbKeyboardRevealTimer);
+        sbKeyboardRevealTimer = viewportSize ? window.setTimeout(revealFieldInShrunkShell, KEYBOARD_REVEAL_SETTLE_MS) : 0;
+    }
+}
+
 function syncShellViewportBounds(snapshot = null, { reuseTopbarOffset = false } = {}) {
     const root = document.documentElement;
     const { layoutViewport, visualViewportSize } = resolveViewportBoundsFromSnapshot(snapshot);
@@ -2438,6 +2489,9 @@ function syncShellViewportBounds(snapshot = null, { reuseTopbarOffset = false } 
     setRootViewportProperty('--sb-shell-available-height', `${Math.max(0, viewportSize.height - topOffset)}px`);
     // SillyBunny: Safari can pan the visible viewport without resizing it.
     setRootViewportProperty('--sb-shell-viewport-top', `${viewportSize.top}px`);
+    // An iPad panel keeps the full height here, because Safari moves its fields above the keyboard.
+    const isShellShortened = viewportSize.height < layoutViewport.height;
+    syncKeyboardViewport(isShellShortened && isTextKeyboardOpen(snapshot ?? undefined) ? viewportSize : null);
 
     // SillyBunny: browser-fixes.js may reset document scroll mid-edit once the
     // legacy shell has moved the focused composer above the keyboard.

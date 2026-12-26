@@ -65,8 +65,8 @@
         'list stage';
     overflow: hidden;
     /* Fill the top-bar remainder; the global -1px bounce gap would flash the page under the composer. */
-    height: calc(100dvh - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
-    max-height: calc(100dvh - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
+    height: calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
+    max-height: calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
     border: 1px solid var(--sb-shell-border);
     /* Flush with the top bar: overlay radii here clip a 1px crescent of the page behind the corners. */
     border-radius: 0;

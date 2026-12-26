@@ -152,6 +152,136 @@ describe('mobile keyboard focused-input scroll wiring', () => {
     });
 });
 
+describe('the keyboard viewport of the layout above 768px', () => {
+    const readViewport = () => ['--sb-keyboard-viewport-height', '--sb-keyboard-viewport-top']
+        .map(name => document.documentElement.style.getPropertyValue(name));
+
+    async function loadTablet({ mocks = {} } = {}) {
+        loaded = await importTabsModule({ width: 1024, height: 768, mocks });
+        const flushRaf = installQueuedRaf();
+        const resize = ({ height, top = 0, scale = 1 }) => {
+            loaded.setViewport({ width: 1024, height: 768, vvHeight: height, vvTop: top });
+            loaded.visualViewport.scale = scale;
+            loaded.visualViewport.dispatchEvent(new Event('resize'));
+            flushRaf();
+        };
+        return { flushRaf, resize };
+    }
+
+    test('holds the visible part of the window while a browser keyboard is open, and nothing before and after', async () => {
+        const { resize } = await loadTablet();
+        expect(readViewport()).toEqual(['', '']);
+
+        document.getElementById('send_textarea').focus();
+        resize({ height: 420, top: 28 });
+        expect(readViewport()).toEqual(['420px', '28px']);
+
+        resize({ height: 768 });
+        expect(readViewport()).toEqual(['', '']);
+    });
+
+    test('follows the keyboard that the Android host reports, which leaves visualViewport as it is', async () => {
+        const { flushRaf } = await loadTablet();
+        const { setHostKeyboardInset } = await import('../../../public/scripts/viewport-coordinator.js');
+
+        setHostKeyboardInset(266);
+        flushRaf();
+        expect(readViewport()).toEqual(['502px', '0px']);
+
+        setHostKeyboardInset(0);
+        flushRaf();
+        expect(readViewport()).toEqual(['', '']);
+    });
+
+    test('a pinch-zoom, or a shorter viewport without a text field in focus, is not a keyboard', async () => {
+        const { resize } = await loadTablet();
+        resize({ height: 420 });
+        expect(readViewport()).toEqual(['', '']);
+
+        document.getElementById('send_textarea').focus();
+        resize({ height: 384, scale: 2 });
+        expect(readViewport()).toEqual(['', '']);
+    });
+
+    test('an iPad panel keeps the whole window, and the iPad composer follows the keyboard', async () => {
+        const { resize } = await loadTablet({
+            mocks: {
+                'scripts/mobile-send-button.js': {
+                    isIOSWebKitPlatform: () => true,
+                    isLegacyIOSWebKitPlatform: () => false,
+                },
+            },
+        });
+        const shell = document.createElement('div');
+        shell.className = 'sb-shell-root';
+        const field = document.createElement('input');
+        shell.append(field);
+        document.body.append(shell);
+
+        field.focus();
+        resize({ height: 420 });
+        expect(readViewport()).toEqual(['', '']);
+
+        document.getElementById('send_textarea').focus();
+        resize({ height: 419 });
+        expect(readViewport()).toEqual(['419px', '0px']);
+    });
+
+    describe('and the focused field', () => {
+        async function loadFieldInScroller() {
+            const { resize } = await loadTablet();
+            jest.useFakeTimers();
+            const scroller = document.createElement('div');
+            scroller.style.overflowY = 'auto';
+            const field = document.createElement('textarea');
+            field.scrollIntoView = jest.fn();
+            scroller.append(field);
+            document.body.append(scroller);
+            Object.defineProperties(scroller, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+            Object.defineProperty(field, 'offsetHeight', { configurable: true, value: 80 });
+            field.focus();
+            return { field, resize };
+        }
+
+        test('is shown once, after the keyboard has stopped moving', async () => {
+            const { field, resize } = await loadFieldInScroller();
+            for (const height of [700, 560, 420]) {
+                resize({ height });
+                jest.advanceTimersByTime(16);
+            }
+            expect(field.scrollIntoView).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(1000);
+            expect(field.scrollIntoView).toHaveBeenCalledTimes(1);
+            expect(field.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+        });
+
+        test('shows its end when it is taller than its scroller', async () => {
+            const { field, resize } = await loadFieldInScroller();
+            Object.defineProperty(field, 'offsetHeight', { value: 500 });
+            resize({ height: 400 });
+            jest.advanceTimersByTime(1000);
+            expect(field.scrollIntoView).toHaveBeenCalledWith({ block: 'end' });
+        });
+
+        test('stays where it is on a pan, such as the drag of a selection handle, and when the keyboard closes at once', async () => {
+            const { field, resize } = await loadFieldInScroller();
+            resize({ height: 420 });
+            jest.advanceTimersByTime(1000);
+            field.scrollIntoView.mockClear();
+
+            resize({ height: 420, top: 60 });
+            jest.advanceTimersByTime(1000);
+            expect(field.scrollIntoView).not.toHaveBeenCalled();
+
+            resize({ height: 400 });
+            resize({ height: 768 });
+            jest.advanceTimersByTime(1000);
+            expect(field.scrollIntoView).not.toHaveBeenCalled();
+        });
+    });
+});
+
 describe('mobile popup keyboard shift wiring', () => {
     test('anchors open legacy popup dialogs to the visual viewport safe area and restores styles on blur/close', async () => {
         jest.useFakeTimers();
