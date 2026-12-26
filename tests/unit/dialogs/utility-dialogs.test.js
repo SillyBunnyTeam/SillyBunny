@@ -1,9 +1,10 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
 import { afterEach, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { readFileSync } from 'node:fs';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: parts => parts.join('') }));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const openPicker = jest.fn();
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker.js', () => ({ closePicker: jest.fn(), isPickerOpen: () => false, openPicker }));
 const adapters = await import('../../../public/scripts/sillybunny-editor/adapters/utility-dialogs.js');

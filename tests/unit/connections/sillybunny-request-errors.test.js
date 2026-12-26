@@ -1,12 +1,11 @@
 /**
  * @jest-environment jsdom
  */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 
 import { extractProviderMessage, isProviderErrorPayload } from '../../../public/scripts/sillybunny-provider-message.js';
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const {
     REQUEST_ERROR_HINT_KINDS,

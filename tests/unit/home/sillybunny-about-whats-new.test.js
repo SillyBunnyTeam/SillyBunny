@@ -1,9 +1,10 @@
 /** @jest-environment jsdom */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 jest.unstable_mockModule('../../../public/script.js', () => ({ displayVersion: 'SillyBunny 0.0.0' }));
 jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({ extension_settings: {}, extensionNames: [] }));
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings[0] }));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 // The window shell is not under test; mocking it keeps its dependency tree out of this contract.
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/dialog.js', () => ({ openDialog: jest.fn() }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-window-styles.js', () => ({ ensureWindowStyles: jest.fn() }));

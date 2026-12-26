@@ -1,10 +1,9 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const { reorderMenuItems, announceReorder } = await import('../../../public/scripts/sillybunny-editor/reorder-menu.js');
 

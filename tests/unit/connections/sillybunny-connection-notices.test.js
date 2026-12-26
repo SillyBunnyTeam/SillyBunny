@@ -1,12 +1,11 @@
 /**
  * @jest-environment jsdom
  */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const fixToastrForDialogs = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ fixToastrForDialogs }));

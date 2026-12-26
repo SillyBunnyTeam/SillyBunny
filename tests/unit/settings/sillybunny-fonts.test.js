@@ -1,12 +1,11 @@
 /* eslint-disable jest/no-standalone-expect -- the Brotli cases are chosen by an aliased test function. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import zlib from 'node:zlib';
 import { describe, expect, jest, test } from '@jest/globals';
 import { buildFontTables, buildSfnt, buildWoff, buildWoff2, fvarTable, withSignature } from '../../support/helpers/font-fixtures.js';
 import { stylesheetHref } from '../../support/util/stylesheet-keys.js';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const fonts = await import('../../../public/scripts/sillybunny-fonts.js');
 

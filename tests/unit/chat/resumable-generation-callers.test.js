@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 import { createNoopJQuery } from '../../support/util/openai-harness.js';
@@ -87,9 +88,7 @@ await jest.unstable_mockModule(pub('scripts/utils.js'), () => ({
 await jest.unstable_mockModule(pub('scripts/RossAscends-mods.js'), () => ({
     isMobile: jest.fn(() => false),
 }));
-await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-    t: (strings, ...values) => strings.reduce((out, part, idx) => out + part + (values[idx] ?? ''), ''),
-}));
+await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
 await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({
     POPUP_TYPE: { TEXT: 1 },
     callGenericPopup: jest.fn(async () => null),

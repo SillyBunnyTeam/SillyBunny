@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -184,10 +185,7 @@ await jest.unstable_mockModule(pub('scripts/utils.js'), () => ({
     debounce: fn => fn,
     flashHighlight: jest.fn(),
 }));
-await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-    t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
-    translate: value => value,
-}));
+await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
 await jest.unstable_mockModule(pub('scripts/dynamic-styles.js'), () => ({
     loadStylesheetAsync,
 }));
