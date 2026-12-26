@@ -24,6 +24,8 @@ const MODULE_FILES = ['public/script.js'];
 const VENDORED_FOLDERS = [
     'public/scripts/extensions/third-party/',
     'public/scripts/extensions/quick-image-gen/',
+    'public/scripts/extensions/guided-generations/',
+    'public/scripts/extensions/input-history/',
     'public/scripts/extensions/sillybunny-debugger/lib/',
 ];
 
@@ -74,14 +76,14 @@ function staticImportSpecifiers(source) {
  * @returns {string|null} The imported file, or null for a package or a URL.
  */
 function resolveSpecifier(from, specifier) {
-    // A cache key (`./x.js?v=1`) names the same module.
-    const clean = specifier.split('?')[0];
+    // A cache key (`./x.js?v=1`) or fragment (`./x.js#a`) names the same module.
+    const clean = specifier.split(/[?#]/)[0];
     if (clean.startsWith('./') || clean.startsWith('../')) {
         return path.posix.join(path.posix.dirname(from), clean);
     }
     // The browser resolves a root-relative specifier against the origin, which serves `public/`.
     if (clean.startsWith('/') && from.startsWith('public/')) {
-        return path.posix.join('public', clean);
+        return path.posix.join('public', path.posix.normalize(clean).replace(/^\/+/, ''));
     }
     return null;
 }
@@ -102,8 +104,8 @@ function buildGraph(files, read) {
 }
 
 /**
- * The groups of modules that reach each other through static imports (Tarjan's strongly connected components, without
- * recursion: the cycle around `public/script.js` is deeper than the call stack allows).
+ * The groups of modules that reach each other through static imports (Tarjan's strongly connected components,
+ * iterative so deep module graphs cannot hit call-stack limits).
  *
  * @param {Map<string, string[]>} graph
  * @returns {string[][]} Every group of two or more modules.
