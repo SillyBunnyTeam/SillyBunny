@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeAll, beforeEach, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
@@ -26,7 +27,7 @@ jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({
     humanFileSize: size => String(size),
 }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/adapters/misc-dialogs.js', () => ({ accountFormOptions: () => ({}) }));
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (parts, ...values) => parts.reduce((text, part, index) => text + part + (values[index] ?? ''), ''), translate: value => value }));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 jest.unstable_mockModule('../../../public/scripts/dynamic-styles.js', () => ({ loadStylesheetAsync }));
 
 beforeAll(async () => {

@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from './i18n-mock.js';
 import { jest } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -517,9 +518,7 @@ export async function importPowerUserModule({
         IMAGE_OVERSWIPE: { DISABLED: 0 },
         MEDIA_DISPLAY: { LIST: 0 },
     }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((out, part, idx) => out + part + (values[idx] ?? ''), ''),
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     await jest.unstable_mockModule(pub('scripts/backgrounds.js'), () => ({
         getBackgroundPath: jest.fn(() => ''),
         isCustomBackgroundUrl: jest.fn(() => false),

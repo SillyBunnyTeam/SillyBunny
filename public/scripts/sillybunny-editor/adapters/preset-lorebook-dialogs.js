@@ -1,5 +1,5 @@
 import { t } from '../../i18n.js';
-import { createCheckRow, createPrefGroup, createSpinRow, createSwitchRow, moveCaption, releaseRowIds } from '../rows.js';
+import { createCheckRow, createPrefGroup, createSelectAllCheckRow, createSpinRow, createSwitchRow, moveCaption, releaseRowIds } from '../rows.js';
 import { createSelectRow } from '../select-row.js';
 import { focusAutoTarget } from '../touch-focus.js';
 
@@ -18,31 +18,9 @@ function choiceGroup(labels, allInput = null) {
     const rows = labels.map(checkChoice);
     if (rows.length <= 5) return createPrefGroup({ field: 'choices', rows });
     const inputs = rows.map(row => row.control);
-    const all = createCheckRow({ label: t`Select All`, field: 'select-all', ...(allInput ? { input: allInput } : {}) });
+    const all = createSelectAllCheckRow({ label: t`Select All`, field: 'select-all', inputs, ...(allInput ? { input: allInput } : {}) });
     all.control.dataset.sbSelectAll = 'true';
     all.row.querySelector('.ds-row-label').dataset.i18n = 'Select All';
-    const sync = () => {
-        const enabled = inputs.filter(input => !input.disabled);
-        const checked = enabled.filter(input => input.checked).length;
-        all.control.disabled = enabled.length === 0;
-        all.control.checked = enabled.length > 0 && checked === enabled.length;
-        all.control.indeterminate = checked > 0 && checked < enabled.length;
-    };
-    all.control.addEventListener('change', () => {
-        const checked = all.control.checked;
-        for (const input of inputs) {
-            if (input.disabled || input.checked === checked) continue;
-            input.checked = checked;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        sync();
-    });
-    inputs.forEach(input => {
-        input.addEventListener('input', sync);
-        input.addEventListener('change', sync);
-    });
-    sync();
     return createPrefGroup({ field: 'choices', rows: [all, ...rows] });
 }
 

@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 const wiModel = await import('../../../public/scripts/sillybunny-world-info-model.js');
@@ -73,10 +74,7 @@ await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js',
         }),
     },
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, part, idx) => out + part + (values[idx] ?? ''), ''),
-    translate: value => value,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
     Popup: Object.assign(jest.fn(), { show: { confirm: jest.fn().mockResolvedValue(true) } }),
     POPUP_TYPE: { CONFIRM: 1 },

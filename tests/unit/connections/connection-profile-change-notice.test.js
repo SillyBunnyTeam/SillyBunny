@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 import { describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { fileURLToPath } from 'node:url';
 import {
     PROFILE_CONNECTION_COMMANDS, PROFILE_SNAPSHOT_NAMES, PROFILE_SWITCH_COPY, PROFILE_WATCH_LIST, SAMPLER_GROUP_BY_API,
@@ -692,7 +693,7 @@ describe('regex preset match', () => {
             SCRIPT_TYPES,
             substitute_find_regex: {},
         }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: s => s.join('') }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
         await jest.unstable_mockModule(pub('scripts/util/AccountStorage.js'), () => ({ accountStorage: { getItem: () => null, setItem: jest.fn() } }));
         await jest.unstable_mockModule(pub('scripts/preset-manager.js'), () => ({ getPresetManager: jest.fn() }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({

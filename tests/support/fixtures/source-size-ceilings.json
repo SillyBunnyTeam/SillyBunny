@@ -13,7 +13,7 @@
         "public/scripts/extensions/in-chat-agents/companion/companion-runner.js": 2279,
         "public/scripts/extensions/in-chat-agents/index.js": 2645,
         "public/scripts/extensions/in-chat-agents/pathfinder-settings-ui.js": 1906,
-        "public/scripts/sillybunny-character-list.js": 2199,
+        "public/scripts/sillybunny-character-list.js": 2094,
         "public/scripts/sillybunny-conversation/conversation-data.js": 1986,
         "public/scripts/sillybunny-conversation/timeline-render.js": 2046,
         "public/scripts/sillybunny-editor/dialog.js": 1778,

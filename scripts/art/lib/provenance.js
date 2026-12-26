@@ -1,6 +1,6 @@
 const RECORD_SUFFIX = '.provenance.json';
 const LICENCES = Object.freeze(['CC-BY-NC-SA-4.0']);
-export const CHARACTERS = Object.freeze(['reisen', 'tewi']);
+const CHARACTERS = Object.freeze(['reisen', 'tewi']);
 const REFERENCES = Object.freeze(['none', 'own-art', 'unknown']);
 const MODEL_USES = Object.freeze(['generate', 'edit', 'patch']);
 

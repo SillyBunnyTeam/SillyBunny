@@ -86,11 +86,11 @@
 - **Why:** `page.evaluate()` and locator polling count as user activations for a few seconds, so `navigator.userActivation.isActive` is true.
 - **Guard:** none: no test covers it.
 
-## `locator.focus()` on a control without a box
+## `focus()` or a key press before the page is ready for it
 
-- **Rule:** Before `focus()` or `press()` on a control that a page shows late, wait until it is visible.
-- **Why:** `focus()` on a control with no box does nothing, and `press()` then goes to the element that has focus, such as the shell's Close button.
-- **Guard:** none: `tests/e2e/home/getting-started.e2e.js` waits for the select first.
+- **Rule:** Before `focus()` or `press()` on a control that a page shows late, wait until it is visible. When a deferred module handles the key, wait for a state that the feature sets on the page (`openRegex()` in `tests/e2e/extensions/regex-selection.e2e.js`), not for `import()` of the module.
+- **Why:** `focus()` on a control with no box does nothing, and the key goes elsewhere. The test's `import()` can finish before the app starts the feature.
+- **Guard:** none: a wait that is too short passes on a quiet machine.
 
 ## A click while a Settings page opens
 

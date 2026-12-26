@@ -4,6 +4,7 @@ import { bindListFocus } from '../list-focus.js';
 import { createListSearch } from '../list-search.js';
 import { createSelectionMode } from '../selection-mode.js';
 import { createStatusPage } from '../status-page.js';
+import { createIconButton } from '../dialog.js';
 
 // The rows and their lists are shared entity rows, which this deferred panel sheet draws. The idle activation skips panel sheets, so the manager requests it.
 const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' };
@@ -25,19 +26,6 @@ export async function loadDataBankStyles() {
 let activeSelection = null;
 /** @type {WeakMap<HTMLElement, (how?: { point?: { x: number, y: number }|null, keyboard?: boolean }) => void>} */
 const rowMenus = new WeakMap();
-
-function iconButton(label, glyph, className = '', base = 'sb-dialog__icon-button') {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = `${base} ${className}`.trim();
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    const icon = document.createElement('i');
-    icon.className = `fa-solid fa-${glyph}`;
-    icon.setAttribute('aria-hidden', 'true');
-    button.append(icon);
-    return button;
-}
 
 function getFramePage(popup) {
     const page = popup?.dlg;
@@ -115,7 +103,7 @@ export function frameDataBankManager(popup, { onSearch, onClose, sort = null } =
     emptySearch.element.hidden = true;
     managerRoot.append(emptySearch.element);
 
-    const searchToggle = iconButton(t`Search`, 'magnifying-glass', 'sb-data-bank-search-toggle');
+    const searchToggle = createIconButton(t`Search`, 'magnifying-glass', 'sb-data-bank-search-toggle');
     searchToggle.setAttribute('aria-controls', searchField.id);
     headerStart.prepend(searchToggle);
     const search = createListSearch({
@@ -133,7 +121,7 @@ export function frameDataBankManager(popup, { onSearch, onClose, sort = null } =
     const toggleSearch = () => search.toggle();
     searchToggle.addEventListener('click', toggleSearch);
 
-    const sortButton = iconButton(t`Sort`, 'arrow-down-wide-short', 'sb-data-bank-sort');
+    const sortButton = createIconButton(t`Sort`, 'arrow-down-wide-short', 'sb-data-bank-sort');
     // SillyTavern sorts the rows by the saved order but leaves the select on its first option.
     if (sort) {
         for (const option of sortSelect.options) option.selected = option.dataset.sortField === sort.field && option.dataset.sortOrder === sort.order;
@@ -312,7 +300,7 @@ export function decorateDataBankRow(row, { view, actions }) {
     row.querySelector('.attachmentListItemName')?.classList.add('ds-entity-row__title');
     row.querySelector('.attachmentListItemMeta')?.classList.add('ds-entity-row__subtitle');
     row.querySelectorAll('.right_menu_button').forEach(button => button.classList.add('ds-entity-row__button'));
-    const overflow = iconButton(t`Menu`, 'ellipsis-vertical', 'attachmentRowMenu', 'ds-entity-row__button');
+    const overflow = createIconButton(t`Menu`, 'ellipsis-vertical', 'attachmentRowMenu', 'ds-entity-row__button');
     overflow.setAttribute('aria-haspopup', 'menu');
     actionHost.append(overflow);
     row.append(actionHost);

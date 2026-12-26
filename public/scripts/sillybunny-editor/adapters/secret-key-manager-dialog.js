@@ -6,6 +6,7 @@ import { bindListFocus } from '../list-focus.js';
 import { createListSearch } from '../list-search.js';
 import { createEntryRow, createPrefGroup, createPropertyRow, moveCaption, releaseRowIds } from '../rows.js';
 import { createStatusPage } from '../status-page.js';
+import { createIconButton } from '../dialog.js';
 import { getTooltipText } from '../tooltip-text.js';
 import { focusAutoTarget, focusOnlyTextEntry } from '../touch-focus.js';
 
@@ -55,19 +56,6 @@ function textOf(node) {
     return node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 }
 
-function iconButton(label, glyph, className = '', base = 'sb-dialog__icon-button') {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = `${base} ${className}`.trim();
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    const icon = document.createElement('i');
-    icon.className = `fa-solid fa-${glyph}`;
-    icon.setAttribute('aria-hidden', 'true');
-    button.append(icon);
-    return button;
-}
-
 function buildSearchControls({ idPrefix, placeholder }) {
     const field = document.createElement('label');
     field.className = `sb-dialog__search ${idPrefix}-search`;
@@ -91,7 +79,7 @@ function buildSearchControls({ idPrefix, placeholder }) {
     entry.append(glyph, input);
     field.append(entry);
 
-    const toggle = iconButton(t`Search`, 'magnifying-glass', `sb-dialog__search-toggle ${idPrefix}-search-toggle`);
+    const toggle = createIconButton(t`Search`, 'magnifying-glass', `sb-dialog__search-toggle ${idPrefix}-search-toggle`);
     toggle.setAttribute('aria-controls', field.id);
 
     return { field, input, toggle };
@@ -284,7 +272,7 @@ export function createSecretKeyManagerAdapter(source, { key, name }) {
         copyBtn.querySelector('i')?.setAttribute('aria-hidden', 'true');
         copyBtn.addEventListener('click', event => event.stopPropagation());
 
-        const menuButton = iconButton(t`Actions`, 'ellipsis-vertical', 'sb-secret-row__menu', 'ds-entity-row__button');
+        const menuButton = createIconButton(t`Actions`, 'ellipsis-vertical', 'sb-secret-row__menu', 'ds-entity-row__button');
         menuButton.setAttribute('aria-haspopup', 'menu');
         menuButton.setAttribute('aria-expanded', 'false');
 
@@ -644,7 +632,7 @@ export function buildSecretsViewer(data, friendlyNames, { onCopy }) {
                 subtitle.replaceChildren(...nodes);
             }
 
-            const copyButton = iconButton(t`Copy`, 'copy', 'sb-secrets-copy-button', 'ds-entity-row__button');
+            const copyButton = createIconButton(t`Copy`, 'copy', 'sb-secrets-copy-button', 'ds-entity-row__button');
             copyButton.addEventListener('click', () => onCopy?.(value));
             const suffix = document.createElement('span');
             suffix.className = 'ds-row-suffix';

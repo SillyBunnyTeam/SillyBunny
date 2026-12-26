@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -259,9 +260,7 @@ async function loadGoCommand({ flushResult = true } = {}) {
     await jest.unstable_mockModule(pub('scripts/sillybunny-delete-confirm.js'), () => ({ confirmVerb: jest.fn(() => ({})) }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/rows.js'), () => ({ createButtonRow: jest.fn() }));
     await jest.unstable_mockModule(pub('scripts/util/AccountStorage.js'), () => ({ accountStorage: { getItem: jest.fn(), setItem: jest.fn() } }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((out, part, idx) => out + part + (values[idx] ?? ''), ''),
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     await jest.unstable_mockModule(pub('scripts/kai-settings.js'), () => ({ kai_settings: {} }));
     await jest.unstable_mockModule(pub('scripts/instruct-mode.js'), () => ({ instruct_presets: [], selectContextPreset: jest.fn(), selectInstructPreset: jest.fn() }));
     await jest.unstable_mockModule(pub('scripts/constants.js'), () => ({ debounce_timeout: { short: 1 }, SWIPE_DIRECTION: {}, SWIPE_SOURCE: {} }));
