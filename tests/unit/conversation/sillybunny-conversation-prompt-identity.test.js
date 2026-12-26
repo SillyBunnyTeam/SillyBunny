@@ -87,8 +87,8 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 const {
     buildConversationPromptMessages,
     buildConversationSystemPrompt,
-    updateConversationMemorySummary,
 } = await import('../../../public/scripts/sillybunny-conversation/prompt.js');
+const { updateConversationMemorySummary } = await import('../../../public/scripts/sillybunny-conversation/memory-summary.js');
 
 describe('conversation prompt captured identity', () => {
     beforeEach(() => {

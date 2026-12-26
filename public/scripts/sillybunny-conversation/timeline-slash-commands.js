@@ -1,7 +1,7 @@
 import { SAFE_TOAST_OPTIONS } from './constants.js';
 import { getConversationGroupIdForAvatar, getConversationPersonaId, getConversationRecord, getCurrentCharAvatar } from './context.js';
 import { generateSelfieFromContext } from './generation.js';
-import { updateConversationMemorySummary } from './prompt.js';
+import { updateConversationMemorySummary } from './memory-summary.js';
 import { scheduleTimelineRender } from './render-scheduler.js';
 import { getSettings } from './settings-store.js';
 import { addConversationReminder, appendConversationChatMessage } from './conversation-store.js';

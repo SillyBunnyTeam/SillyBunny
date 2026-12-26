@@ -125,7 +125,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     ensureConversationChatLoaded,
     getConversationMessages,
 }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/prompt.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/memory-summary.js', () => ({
     updateConversationMemorySummary,
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/settings-store.js', () => ({

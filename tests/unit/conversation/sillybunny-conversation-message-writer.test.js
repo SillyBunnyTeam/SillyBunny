@@ -47,7 +47,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/typing.js', () => ({ stripPreviewText: value => String(value || '') }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/tts.js', () => ({ narrateConversationMessage: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/reply-finalizer-browser.js', () => ({ finalizePendingReplies }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/prompt.js', () => ({ scheduleConversationMemorySummary }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/memory-summary.js', () => ({ scheduleConversationMemorySummary }));
 
 const { afterIncomingMessage, appendConversationMessage } = await import('../../../public/scripts/sillybunny-conversation/message-writer.js');
 const { addConversationReminder, ensureConversationChatLoaded, parseReminderDelayToMs, reloadConversationChat } = await import('../../../public/scripts/sillybunny-conversation/conversation-store.js');

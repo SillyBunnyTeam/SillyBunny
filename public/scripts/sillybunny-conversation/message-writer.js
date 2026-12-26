@@ -1,6 +1,6 @@
 import { getConversationGroupIdForAvatar, getConversationPersonaId, getCurrentCharAvatar, getCurrentCharName } from './context.js';
 import { isConversationActive, markConversationRead, notifyNewConversationMessage } from './notifications.js';
-import { scheduleConversationMemorySummary } from './prompt.js';
+import { scheduleConversationMemorySummary } from './memory-summary.js';
 import { conversationData } from './conversation-data-browser.js';
 import { scheduleInterfaceRefresh, scheduleConversationListRender } from './render-scheduler.js';
 import { conversationState } from './state.js';

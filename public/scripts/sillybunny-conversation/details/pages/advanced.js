@@ -3,7 +3,7 @@ import { createSelectRow } from '../../../sillybunny-editor/select-row.js';
 import { world_names } from '../../../world-info.js';
 import { confirmConversationAction, promptConversationText } from '../../dialogs.js';
 import { ensureConversationChatLoaded, getConversationMessages } from '../../conversation-store.js';
-import { updateConversationMemorySummary } from '../../prompt.js';
+import { updateConversationMemorySummary } from '../../memory-summary.js';
 import { clearConversationMemorySummary, getConversationMemorySummary, saveConversationMemorySummary } from '../../settings-store.js';
 import { GEECHAN_DEFAULT_PROMPT, conversationData, readSettings, requireView, writeSetting } from '../access.js';
 import { identityOf } from '../actions.js';
