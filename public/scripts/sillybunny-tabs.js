@@ -2506,7 +2506,8 @@ function getMobileFocusedInputScroller(target) {
 
     // Shell construction retains compatibility wrappers inside the real panel
     // scroller. Prefer the outer scroll owner, otherwise scroll legacy drawers.
-    const shellScroller = target.closest('.sb-shell-panel-scroller');
+    // The character editor scrolls its sheet, inside a drawer that cannot scroll.
+    const shellScroller = target.closest('.sb-editor-sheet__content, .sb-shell-panel-scroller');
     if (shellScroller instanceof HTMLElement) {
         return shellScroller;
     }

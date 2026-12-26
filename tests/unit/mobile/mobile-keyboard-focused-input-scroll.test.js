@@ -131,6 +131,27 @@ describe('mobile keyboard focused-input scroll wiring', () => {
         expect(shellScroller.scrollTop).toBe(136 + 96 + 76 + (460 - 430 + 16));
     });
 
+    test('scrolls the sheet of the character editor, not the drawer around it, which cannot scroll', async () => {
+        loaded = await importTabsModule({ mobile: true, width: 390, height: 844 });
+        const flushRaf = installQueuedRaf();
+        const drawer = document.createElement('div');
+        drawer.className = 'scrollableInner';
+        const sheet = document.createElement('div');
+        sheet.className = 'sb-editor-sheet__content';
+        const input = document.createElement('input');
+        sheet.append(input);
+        drawer.append(sheet);
+        document.body.append(drawer);
+        input.getBoundingClientRect = () => ({ top: 560, bottom: 600, left: 0, right: 200, width: 200, height: 40 });
+
+        loaded.setViewport({ width: 390, height: 844, vvHeight: 460, vvTop: 20 });
+        input.focus();
+        flushRaf();
+
+        expect(sheet.scrollTop).toBe(600 - 480 + 16);
+        expect(drawer.scrollTop).toBe(0);
+    });
+
     test('does not scroll focused inputs when on a desktop viewport or when no keyboard is open', async () => {
         loaded = await importTabsModule({ mobile: false, width: 1440, height: 900 });
 

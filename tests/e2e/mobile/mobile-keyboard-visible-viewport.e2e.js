@@ -96,6 +96,26 @@ inEngines(() => {
         await expect.poll(() => readRootProperty(page, SHELL_HEIGHT)).toBe(`${VIEWPORT_HEIGHT}px`);
     });
 
+    test('Android host: a field low in the character editor, which scrolls in its own sheet, is scrolled above the keyboard', async ({ page }) => {
+        await installAndroidHost(page);
+        await boot(page);
+        await selectSampleCharacter(page);
+        await openPage(page, 'characters:editor');
+
+        const field = page.locator('#personality_textarea');
+        // openPage() does not wait for the editor's module, which a loaded machine takes seconds to import and build.
+        await expect(field).toBeVisible({ timeout: 30_000 });
+        await field.evaluate(node => {
+            node.scrollIntoView({ block: 'end' });
+            node.focus({ preventScroll: true });
+        });
+        await expect(field).toBeFocused();
+        expect(await field.evaluate(node => node.getBoundingClientRect().bottom), 'the field starts where the keyboard will cover it').toBeGreaterThan(KEYBOARD_TOP);
+
+        await setHostKeyboard(page, KEYBOARD);
+        await expect.poll(() => field.evaluate(node => node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(KEYBOARD_TOP);
+    });
+
     test('Android host: the coordinator does not write a second keyboard inset from visualViewport', async ({ page }) => {
         await installAndroidHost(page);
         await installSimulatedVisualViewport(page);
