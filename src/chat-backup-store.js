@@ -29,6 +29,7 @@ const isBackupLoggingEnabled = !!getConfigValue('backups.chat.logging', false, '
 
 export const CHAT_FORCED_OVERWRITE_BACKUPS_PREFIX = 'chat_forced_overwrite_';
 export const CHAT_PRE_WRITE_BACKUPS_PREFIX = 'chat_pre_write_';
+export const CHAT_BACKUPS_PREFIX = 'chat_';
 const PRE_WRITE_BACKUP_RING_SIZE = 3;
 
 export function logBackupEvent(action, details = {}) {

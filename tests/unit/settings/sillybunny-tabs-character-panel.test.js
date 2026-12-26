@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const mockFlushCharacterSaveDebounced = jest.fn(async () => {});
@@ -38,9 +39,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-imp
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-world-info-editor.js', () => ({
     mountWorldInfoEditor: mockMountWorldInfoEditor,
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/status-page.js', () => ({
     createStatusPage: jest.fn(({ state, title, actions = [] }) => {
         const element = document.createElement('div');

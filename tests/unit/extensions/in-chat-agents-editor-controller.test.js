@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect -- Jest controller/session tests use jsdom, not Playwright. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { deserialize, serialize } from 'node:v8';
 import { agentFixture } from '../../support/fixtures/in-chat-agents-editor.js';
@@ -22,9 +23,7 @@ await jest.unstable_mockModule(
 );
 await jest.unstable_mockModule(
     '../../../public/scripts/i18n.js',
-    () => ({
-        t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-    }),
+    () => createI18nMock(),
 );
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ isActionMenuOpen: () => false }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker.js', () => ({ isPickerOpen: () => false }));

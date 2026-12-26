@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const pub = rel => fileURLToPath(new URL(`../../../public/${rel}`, import.meta.url));
 const settle = async () => {
@@ -50,7 +51,7 @@ describe('Character editor deferred visibility work', () => {
             isExternalMediaAllowed: () => true,
             selectCharacterById: jest.fn(),
         }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: s => s.join(''), translate: v => v }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
         await jest.unstable_mockModule(pub('scripts/user.js'), () => ({ getCurrentUserHandle: () => 'default-user' }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-segmented-control.js'), () => ({ createSegmentedControl: jest.fn(), setSegmentedControlValue: jest.fn() }));
         await jest.unstable_mockModule(pub('lib.js'), () => ({ DOMPurify: { sanitize: v => String(v ?? '') } }));

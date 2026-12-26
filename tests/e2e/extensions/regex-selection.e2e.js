@@ -61,10 +61,10 @@ async function openRegex(page, count = NAMES.length) {
     const section = page.locator('#regex_container');
     if (!await section.isVisible()) await page.locator('[data-sb-subpage-row="regex_container"]').click();
     await expect(page.locator('#regex_container .regex-script-label')).toHaveCount(count);
-    // The mode loads when the page is first shown, one module after another, which a cold server takes longer over than a click waits.
-    await page.evaluate(async () => {
-        await import('./scripts/extensions/regex/sillybunny-selection.js');
-    });
+    // The mode loads when the page is first shown, and a key press or a focus that comes before it does nothing. An import of its module
+    // here is no sign that the app has started the mode: it can finish first.
+    await expect(block(page)).toHaveAttribute('data-selection-mode', 'false');
+    await expect(page.locator('#saved_regex_scripts .drag-handle').first()).toHaveAttribute('tabindex', '0');
 }
 
 const rows = page => page.locator('#regex_container .regex-script-label');

@@ -1,3 +1,4 @@
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 
 // The presentation adapters build shared rows and need a DOM; these tests are about the extension's own logic.
@@ -18,9 +19,7 @@ await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
     POPUP_TYPE: { CONFIRM: 1 },
 }));
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 await jest.unstable_mockModule('../../../public/scripts/slash-commands.js', () => ({
     executeSlashCommandsOnChatInput: jest.fn(),

@@ -3,6 +3,7 @@
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 // Page chains: Close on a Popup or openDialog page closes the chain one level at a time, through each
 // level's own close path, and stops at the first level that refuses.
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeAll, beforeEach, afterEach } from '@jest/globals';
 import fs from 'node:fs';
 
@@ -12,10 +13,7 @@ await jest.unstable_mockModule('../../../public/lib/dialog-polyfill.esm.js', () 
 await jest.unstable_mockModule('../../../public/scripts/RossAscends-mods.js', () => ({
     shouldSendOnEnter: () => true,
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-    translate: text => text,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({
     power_user: { never_resize_avatars: false },
     toastPositionClasses: ['toast-top-center'],

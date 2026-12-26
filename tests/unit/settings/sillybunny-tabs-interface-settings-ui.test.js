@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const mockExtensionSettings = {};
@@ -21,9 +22,7 @@ await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js',
         setItem: (key, value) => mockAccountStorage.set(key, String(value)),
     },
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-splash-setting.js', () => ({
     createSplashCharacterRow: jest.fn(() => {
         const row = document.createElement('div');

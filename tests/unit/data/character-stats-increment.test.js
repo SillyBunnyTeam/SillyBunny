@@ -1,5 +1,6 @@
 /* eslint-disable playwright/no-standalone-expect */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterAll, afterEach, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
 import http from 'node:http';
@@ -176,7 +177,7 @@ describe('per-turn charStats delta', () => {
         await jest.unstable_mockModule('../../../public/scripts/RossAscends-mods.js', () => ({ humanizeGenTime: () => '' }));
         await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ callGenericPopup: jest.fn(), POPUP_TYPE: {} }));
         await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ registerDebugFunction: jest.fn() }));
-        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (s, ...v) => String.raw({ raw: s }, ...v), translate: v => v }));
+        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
         const statsClient = await import('../../../public/scripts/stats.js?perf-batch');
         statsClient.resetPendingStatIncrements();

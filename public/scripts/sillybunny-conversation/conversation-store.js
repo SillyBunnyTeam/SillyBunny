@@ -15,7 +15,7 @@ import { isPendingServerReply } from './pending-reply.js';
 import { readReactions, writeReactions } from './reaction-model.js';
 import { scheduleTimelineRender } from './render-scheduler.js';
 import { getConversationSessionMarker, resetFollowupCount, setConversationSessionMarker, setLastUserActivity } from './settings-store.js';
-import { stripPreviewText } from './typing.js';
+import { stripPreviewText } from './conversation-summary.js';
 import { getConversationAttachmentLabels, getConversationAttachmentSummary, safeParseMessages } from './conversation-store-utils.js';
 import { narrateConversationMessage } from './tts.js';
 
