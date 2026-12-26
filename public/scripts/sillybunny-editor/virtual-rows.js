@@ -75,7 +75,7 @@ export function createRowHeights({ estimate }) {
         for (const child of container.children) {
             const key = child.dataset?.sbListKey;
             const height = child.offsetHeight;
-            if (key && height > 0 && measured.get(key) !== height) {
+            if (key && Number.isFinite(height) && height > 0 && measured.get(key) !== height) {
                 measured.set(key, height);
                 changed = true;
             }
@@ -128,7 +128,7 @@ export function createRowHeights({ estimate }) {
  * @param {number} options.overscan The rows to mount beyond each edge of the viewport.
  * @param {number} options.maxWindow The most rows to mount, unless more are on screen.
  */
-export function rowWindow({ heights, count, scrollOffset, viewportHeight, overscan, maxWindow }) {
+export function rowWindow({ heights, count = heights.count, scrollOffset, viewportHeight, overscan, maxWindow }) {
     const totalHeight = heights.total();
     const firstVisible = heights.indexAtOffset(scrollOffset);
     const lastVisible = heights.indexAtOffset(scrollOffset + viewportHeight);

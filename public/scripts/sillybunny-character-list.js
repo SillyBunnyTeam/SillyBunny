@@ -799,16 +799,15 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         }
         const viewportHeight = box.clientHeight > 0 ? box.clientHeight : 600;
         const scrollOffset = Math.max(0, box.scrollTop);
-        const window = rowWindow({ heights: rowHeights, count: pageLength, scrollOffset, viewportHeight, overscan: CHARACTER_LIST_OVERSCAN, maxWindow: CHARACTER_LIST_WINDOW_SIZE });
-        const { start, end } = window;
+        const { start, end, topPad, bottomPad } = rowWindow({ heights: rowHeights, count: pageLength, scrollOffset, viewportHeight, overscan: CHARACTER_LIST_OVERSCAN, maxWindow: CHARACTER_LIST_WINDOW_SIZE });
         const includeHidden = Boolean(currentHiddenEntry) && end >= pageLength;
         const hiddenHeight = currentHiddenEntry && !includeHidden ? CHARACTER_LIST_ROW_HEIGHT : 0;
         return {
             start,
             end,
             includeHidden,
-            topPad: window.topPad,
-            bottomPad: window.bottomPad + hiddenHeight,
+            topPad,
+            bottomPad: bottomPad + hiddenHeight,
         };
     }
 

@@ -34,7 +34,6 @@ describe('virtual row heights', () => {
             { dataset: { sbListKey: 'd' }, offsetHeight: 40 },
         ] });
 
-        // Rows start at 0, 30, 35 and 45; the list ends at 85.
         expect([0, 1, 2, 3, 4].map(index => heights.offsetAt(index))).toEqual([0, 30, 35, 45, 85]);
         expect([-5, 0, 29, 30, 34, 35, 44, 45, 84, 85, 500].map(offset => heights.indexAtOffset(offset))).toEqual([0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3]);
         expect([heights.heightAt(-1), heights.heightAt(1), heights.heightAt(3), heights.heightAt(4)]).toEqual([10, 5, 40, 10]);
