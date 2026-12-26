@@ -20,7 +20,7 @@ let openDropdown = null;
  * @param {string} config.optionClass
  * @param {Array<{ value: * }>} config.options
  * @param {(option: object) => string} config.labelOf
- * @param {() => *} config.getValue The stored value, read when the list opens.
+ * @param {() => *} config.getValue The stored value, read at attach and when the list opens.
  * @param {(optionValue: *, value: *) => boolean} config.matches
  * @param {(value: *) => void} config.onSelect Writes the value of the option that the user chose.
  * @param {(value: *, option: (object|undefined)) => void} config.renderValue Shows a value on the trigger; the option is undefined when no option matches.
@@ -31,7 +31,7 @@ export function attachPropertyDropdown({ trigger, id, label, surfaceClass, optio
         const state = openDropdown;
         if (!state || state.trigger !== trigger) return;
         openDropdown = null;
-        document.removeEventListener('pointerdown', state.onPointerdown);
+        document.removeEventListener('pointerdown', state.onPointerdown, true);
         trigger.setAttribute('aria-expanded', 'false');
         trigger.removeAttribute('aria-controls');
         state.node.remove();
@@ -41,6 +41,7 @@ export function attachPropertyDropdown({ trigger, id, label, surfaceClass, optio
     const open = () => {
         if (openDropdown?.trigger === trigger) return close(true);
         openDropdown?.close();
+        if (!options.length) return;
         const node = document.createElement('div');
         node.className = surfaceClass;
         node.id = id;
@@ -58,7 +59,11 @@ export function attachPropertyDropdown({ trigger, id, label, surfaceClass, optio
             check.className = 'fa-solid fa-check';
             check.setAttribute('aria-hidden', 'true');
             item.append(check, Object.assign(document.createElement('span'), { textContent: labelOf(option) }));
-            item.addEventListener('pointermove', () => { active = index; update(); });
+            item.addEventListener('pointermove', () => {
+                if (openDropdown?.node !== node || active === index) return;
+                active = index;
+                update();
+            });
             item.addEventListener('click', () => choose(index));
             return item;
         });
@@ -68,11 +73,14 @@ export function attachPropertyDropdown({ trigger, id, label, surfaceClass, optio
             items[active].scrollIntoView?.({ block: 'nearest' });
         };
         const choose = index => {
+            if (openDropdown?.node !== node) return;
             onSelect(options[index].value);
             close(true);
         };
         node.append(...items);
+        node.addEventListener('sb-overlay-host-closing', () => close(false));
         node.addEventListener('keydown', event => {
+            if (openDropdown?.node !== node) return;
             if (event.key === 'Escape') {
                 event.preventDefault();
                 event.stopPropagation();
@@ -95,7 +103,7 @@ export function attachPropertyDropdown({ trigger, id, label, surfaceClass, optio
             if (!node.contains(event.target) && !trigger.contains(event.target)) close(false);
         };
         openDropdown = state;
-        document.addEventListener('pointerdown', state.onPointerdown);
+        document.addEventListener('pointerdown', state.onPointerdown, true);
         trigger.setAttribute('aria-expanded', 'true');
         trigger.setAttribute('aria-controls', id);
         hostOverlayLayer(node);

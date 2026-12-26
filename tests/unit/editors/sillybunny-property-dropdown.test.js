@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
-import { jest, describe, test, expect, beforeEach } from '@jest/globals';
+import { jest, describe, test, expect, afterEach } from '@jest/globals';
 
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', () => ({ animateIn: jest.fn(), MOTION_FAST: 0 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', () => ({ blockUpstreamDrawerClose: jest.fn() }));
@@ -8,8 +8,9 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/overla
 const { attachPropertyDropdown } = await import('../../../public/scripts/sillybunny-editor/property-dropdown.js');
 
 const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' ', 'Escape'];
+const handles = [];
 
-function setup({ surfaceClass = 'sb-wi-property-popover', optionClass = 'sb-wi-property-option', current = 'b', matches = Object.is } = {}) {
+function setup({ surfaceClass = 'sb-wi-property-popover', optionClass = 'sb-wi-property-option', current = 'b', matches = Object.is, options } = {}) {
     const trigger = document.createElement('button');
     trigger.setAttribute('aria-expanded', 'false');
     document.body.append(trigger);
@@ -22,13 +23,14 @@ function setup({ surfaceClass = 'sb-wi-property-popover', optionClass = 'sb-wi-p
         label: 'Property',
         surfaceClass,
         optionClass,
-        options: values.map(value => ({ value, label: value.toUpperCase() })),
+        options: options ?? values.map(value => ({ value, label: value.toUpperCase() })),
         labelOf: option => labels.get(option.value) ?? option.label,
         getValue: () => current,
         matches,
         onSelect: writes,
         renderValue: (value, option) => { trigger.textContent = option?.label ?? value; },
     });
+    handles.push(handle);
     return { trigger, handle, writes, labels, list: () => document.querySelector(`.${surfaceClass}`) };
 }
 
@@ -38,7 +40,10 @@ function keydown(target, key) {
     return event;
 }
 
-beforeEach(() => document.body.replaceChildren());
+afterEach(() => {
+    for (const handle of handles.splice(0)) handle.destroy();
+    document.body.replaceChildren();
+});
 
 describe('attachPropertyDropdown', () => {
     test('opens by click and closes on a second click with trigger ARIA restored', () => {
@@ -76,8 +81,11 @@ describe('attachPropertyDropdown', () => {
         expect(node.getAttribute('aria-activedescendant')).toBe(options[1].id);
         expect(options.every(option => option.classList.contains(optionClass))).toBe(true);
         for (const key of keys) {
+            if (!list()) trigger.click();
+            const openNode = list();
+            expect(openNode.isConnected).toBe(true);
             ancestor.mockClear();
-            keydown(node, key);
+            keydown(openNode, key);
             expect(ancestor).not.toHaveBeenCalled();
         }
         expect(trigger.getAttribute('aria-expanded')).toBe('false');
@@ -179,5 +187,42 @@ describe('attachPropertyDropdown', () => {
         trigger.click();
 
         expect([...list().querySelectorAll('[role="option"] span')].map(node => node.textContent)).toEqual(['A', 'Bé', 'C']);
+    });
+
+    test('outside press closes even when the outside control stops pointerdown propagation', () => {
+        const { trigger, list } = setup();
+        const outside = document.createElement('button');
+        outside.addEventListener('pointerdown', event => event.stopPropagation());
+        document.body.append(outside);
+        trigger.click();
+        outside.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        expect(list()).toBeNull();
+    });
+
+    test('overlay host closing closes the list without restoring focus', () => {
+        const { trigger, list } = setup();
+        const outside = document.createElement('button');
+        document.body.append(outside);
+        trigger.click();
+        outside.focus();
+        list().dispatchEvent(new Event('sb-overlay-host-closing'));
+        expect(list()).toBeNull();
+        expect(document.activeElement).toBe(outside);
+    });
+
+    test('events on a closed list do not invoke onSelect again and empty options stay closed', () => {
+        const { trigger, list, writes } = setup();
+        trigger.click();
+        const closedNode = list();
+        keydown(closedNode, 'Enter');
+        expect(writes).toHaveBeenCalledTimes(1);
+        keydown(closedNode, ' ');
+        closedNode.querySelector('[role="option"]').click();
+        expect(writes).toHaveBeenCalledTimes(1);
+
+        const empty = setup({ surfaceClass: 'sb-empty-property-popover', options: [] });
+        empty.trigger.click();
+        expect(empty.list()).toBeNull();
+        expect(empty.trigger.getAttribute('aria-expanded')).toBe('false');
     });
 });
