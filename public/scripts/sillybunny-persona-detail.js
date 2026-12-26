@@ -27,10 +27,9 @@ import { bindListKeyboard, reconcileRows, rowEntry } from './sillybunny-editor/l
 import { createEditorDraftStore } from './sillybunny-editor/drafts.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
-import { hostOverlayLayer } from './sillybunny-editor/overlay-host.js';
+import { attachPropertyDropdown } from './sillybunny-editor/property-dropdown.js';
 import { createSegmentedControl, setSegmentedControlValue } from './sillybunny-segmented-control.js';
 import { animateIn, stopMotion, MOTION_FAST } from './sillybunny-motion.js';
-import { blockUpstreamDrawerClose } from './sillybunny-sheet.js';
 
 let nextDetailId = 0;
 
@@ -115,7 +114,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     let showingPreview = false;
     let tokenTimer = null;
     let tokenRequest = 0;
-    let dropdown = null;
+    const dropdowns = [];
     let propertyDialog = null;
     let propertyContent = null;
     let picker = null;
@@ -661,13 +660,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     }
 
     function closeDropdown(restoreFocus = false) {
-        if (!dropdown) return;
-        const { trigger, node } = dropdown;
-        dropdown = null;
-        trigger.setAttribute('aria-expanded', 'false');
-        trigger.removeAttribute('aria-controls');
-        node.remove();
-        if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+        for (const dropdown of dropdowns) dropdown.close(restoreFocus);
     }
 
     function comboControl(field) {
@@ -676,77 +669,24 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         trigger.append(caption, icon('chevron-down'));
         trigger.setAttribute('aria-haspopup', 'listbox');
         trigger.setAttribute('aria-expanded', 'false');
-        trigger.addEventListener('click', () => {
-            if (dropdown?.trigger === trigger) return closeDropdown(true);
-            closeDropdown();
-            const node = element('div', 'sb-persona-property-popover');
-            node.id = `${instanceId}-${field.id}-options`;
-            node.setAttribute('role', 'listbox');
-            node.setAttribute('aria-label', field.label);
-            node.tabIndex = 0;
-            let active = Math.max(0, field.options.findIndex(option => Number(option.value) === draft[field.id]));
-            const choose = index => {
-                writeField(field.id, field.options[index].value);
-                closeDropdown(true);
-            };
-            const options = field.options.map((option, index) => {
-                const item = element('div', 'sb-persona-property-option');
-                item.id = `${node.id}-${index}`;
-                item.setAttribute('role', 'option');
-                item.setAttribute('aria-selected', String(index === active));
-                item.append(icon('check'), element('span', '', translate(option.label, option.i18n)));
-                item.addEventListener('pointermove', () => { active = index; update(); });
-                item.addEventListener('click', () => choose(index));
-                return item;
-            });
-            const update = () => {
-                options.forEach((option, index) => option.classList.toggle('is-active', index === active));
-                node.setAttribute('aria-activedescendant', options[active].id);
-                options[active].scrollIntoView?.({ block: 'nearest' });
-            };
-            node.append(...options);
-            node.addEventListener('keydown', event => {
-                if (event.key === 'Escape') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    closeDropdown(true);
-                    return;
-                }
-                if (event.key === 'Tab') return closeDropdown(true);
-                if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' '].includes(event.key)) return;
-                event.preventDefault();
-                event.stopPropagation();
-                if (event.key === 'ArrowDown') active = (active + 1) % options.length;
-                if (event.key === 'ArrowUp') active = (active + options.length - 1) % options.length;
-                if (event.key === 'Home') active = 0;
-                if (event.key === 'End') active = options.length - 1;
-                if (event.key === 'Enter' || event.key === ' ') return choose(active);
-                update();
-            });
-            dropdown = { trigger, node };
-            trigger.setAttribute('aria-expanded', 'true');
-            trigger.setAttribute('aria-controls', node.id);
-            hostOverlayLayer(node);
-            blockUpstreamDrawerClose(node);
-            const rect = trigger.getBoundingClientRect();
-            const width = Math.min(Math.max(208, rect.width), innerWidth - 16);
-            node.style.width = `${width}px`;
-            node.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - width - 8))}px`;
-            node.style.top = `${innerHeight - rect.bottom > node.offsetHeight + 14 ? rect.bottom + 6 : Math.max(8, rect.top - node.offsetHeight - 6)}px`;
-            update();
-            animateIn(node, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: MOTION_FAST });
-            node.focus({ preventScroll: true });
+        const dropdown = attachPropertyDropdown({
+            trigger,
+            id: `${instanceId}-${field.id}-options`,
+            label: field.label,
+            surfaceClass: 'sb-persona-property-popover',
+            optionClass: 'sb-persona-property-option',
+            options: field.options,
+            labelOf: option => translate(option.label, option.i18n),
+            getValue: () => draft[field.id],
+            matches: (optionValue, value) => Number(optionValue) === value,
+            onSelect: value => writeField(field.id, value),
+            renderValue: (value, option) => {
+                caption.textContent = option ? translate(option.label, option.i18n) : value;
+                nameByValue(trigger, field.label, caption.textContent);
+            },
         });
-        trigger.addEventListener('keydown', event => {
-            if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-            event.preventDefault();
-            trigger.click();
-        });
-        return { control: trigger, setValue(value) {
-            const option = field.options.find(option => Number(option.value) === value);
-            caption.textContent = option ? translate(option.label, option.i18n) : value;
-            nameByValue(trigger, field.label, caption.textContent);
-        } };
+        dropdowns.push(dropdown);
+        return { control: trigger, setValue: dropdown.setValue };
     }
 
     function createProperties() {
@@ -1024,13 +964,9 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     }
 
     const flushDraft = () => session.flushDraft();
-    const onPointerdown = event => {
-        if (dropdown && !dropdown.node.contains(event.target) && !dropdown.trigger.contains(event.target)) closeDropdown();
-    };
     root.addEventListener('keydown', onKeydown, true);
     name.addEventListener('input', () => writeField('name', name.value));
     window.addEventListener('pagehide', flushDraft);
-    document.addEventListener('pointerdown', onPointerdown);
     chrome = mountEditorChrome({
         root, header, content: body,
         controls: { back, title: name, dirty: dirtyDot, more, modes: [modes, modeToggle], cancel, save: saveButton },
@@ -1079,6 +1015,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             folder.destroy();
             picker?.close();
             closeDropdown();
+            for (const dropdown of dropdowns) dropdown.destroy();
             propertyDialog?.forceClose();
             propertyDialog = null;
             $(description).off('.sbPersonaDetail');
@@ -1087,7 +1024,6 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             stopMotion(preview);
             dismissDraftRecoveryToast();
             window.removeEventListener('pagehide', flushDraft);
-            document.removeEventListener('pointerdown', onPointerdown);
             root.removeEventListener('keydown', onKeydown, true);
             releaseRowIds(root);
             root.remove();
