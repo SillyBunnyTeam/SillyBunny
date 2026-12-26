@@ -8,7 +8,7 @@ const openActionMenu = jest.fn(options => { menuOptions = options; });
 const loadStylesheetAsync = jest.fn(() => Promise.resolve({}));
 
 await jest.unstable_mockModule('../../../public/scripts/dynamic-styles.js', () => ({ loadStylesheetAsync }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu, closeActionMenu: jest.fn(), positionPopover: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const {

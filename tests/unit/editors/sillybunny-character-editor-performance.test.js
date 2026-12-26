@@ -67,7 +67,7 @@ describe('Character editor deferred visibility work', () => {
             adoptExpanderRow: jest.fn(), adoptEditorFields: jest.fn(), createDefinitionsReveal: jest.fn(), createExpanderRow: jest.fn(), createRow: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/tag-filter-menu.js'), () => ({ adoptTagField: jest.fn() }));
-        await jest.unstable_mockModule(pub('scripts/sillybunny-editor/select-row.js'), () => ({ createSelectRow: jest.fn() }));
+        await jest.unstable_mockModule(pub('scripts/sillybunny-editor/select-row.js'), () => ({ createSelectRow: jest.fn(), replaceSelectOptions: jest.fn() }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/list-rows.js'), () => ({ reconcileRows }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-folders.js'), () => ({ getFolderId: () => null, getFolders: () => [], setFolder: jest.fn(), subscribe: jest.fn() }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-characters-navigation.js'), () => ({}));

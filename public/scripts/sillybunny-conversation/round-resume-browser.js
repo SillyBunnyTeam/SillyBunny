@@ -12,7 +12,7 @@ import { finalizePendingReplies } from './reply-finalizer-browser.js';
 import { findLandedRoundToResume } from './reply-steps.js';
 import { createRoundResumer } from './round-resume.js';
 import { roundMayContinue, roundMemory } from './rounds.js';
-import { createConversationMessageRevisionEntries, createConversationQueueItem, createConversationQueueReplyTarget } from './send-queue-utils.js';
+import { createResumedRoundQueueItem } from './send-queue-utils.js';
 import { sendQueue } from './state.js';
 
 const LOCK_PREFIX = 'sb-conversation-round';
@@ -30,24 +30,15 @@ const resumer = createRoundResumer({
 });
 
 async function carryOnLandedRound(view, address, round, messages) {
-    const triggerMessages = round.triggers.map(id => messages.find(message => message.id === id));
-    if (!triggerMessages.every(Boolean)) {
-        return false;
-    }
-    const item = createConversationQueueItem({
+    const item = createResumedRoundQueueItem({
+        view,
+        address,
+        round,
+        messages,
         avatar: getAnchor(view),
-        chatId: address.chatId,
-        coalesced: true,
         createdAt: Date.now(),
-        groupId: view.id,
-        messageIds: round.triggers,
-        messageRevisions: createConversationMessageRevisionEntries(triggerMessages),
-        personaId: view.personaId,
-        replyTarget: createConversationQueueReplyTarget(triggerMessages, messages),
-        round: { remaining: round.remaining, started: round.started },
-        conversationKey: view.id,
-        text: triggerMessages.at(-1).mes ?? '',
     });
+    if (!item) return false;
     if (!roundMayContinue({ queueItem: item, messages, queue: sendQueue })) {
         return false;
     }

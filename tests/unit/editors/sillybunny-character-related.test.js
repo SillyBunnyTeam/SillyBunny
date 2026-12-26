@@ -49,6 +49,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', (
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/tag-filter-menu.js', () => ({ adoptTagField: () => null }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/select-row.js', () => ({
     createSelectRow: ({ select }) => ({ row: document.createElement('div'), control: select, getValue: () => select.value, setValue: value => { select.value = value; } }),
+    replaceSelectOptions: jest.fn(),
 }));
 const { createObjectNavigation } = await import('../../../public/scripts/sillybunny-editor/object-navigation.js');
 const navigation = createObjectNavigation({ confirmLeave: async () => true });

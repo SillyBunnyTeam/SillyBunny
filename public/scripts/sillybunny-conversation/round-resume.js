@@ -7,7 +7,7 @@
  */
 
 import { findRoundToResume, roundMemory } from './rounds.js';
-import { createConversationMessageRevisionEntries, createConversationQueueItem, createConversationQueueReplyTarget } from './send-queue-utils.js';
+import { createResumedRoundQueueItem } from './send-queue-utils.js';
 
 const LOCK_PREFIX = 'sb-conversation-round';
 /** The lock is let go after this long even if the queue never reports the reply as done (a reply that the user deleted). */
@@ -27,24 +27,15 @@ const MAX_HOLD_MS = 10 * 60 * 1000;
 export function createRoundResumer({ data, enqueue, getLocks = () => globalThis.navigator?.locks, now = Date.now, getPersonaId, getAnchor, hasQueuedReply, rounds = roundMemory }) {
     /** Queues the rest of the round and waits for it. */
     async function carryOn(view, address, round, messages) {
-        const triggerMessages = round.triggers.map(id => messages.find(message => message.id === id));
-        if (!triggerMessages.every(Boolean)) {
-            return false;
-        }
-        const item = createConversationQueueItem({
+        const item = createResumedRoundQueueItem({
+            view,
+            address,
+            round,
+            messages,
             avatar: getAnchor(view),
-            chatId: address.chatId,
-            coalesced: true,
             createdAt: now(),
-            groupId: view.id,
-            messageIds: round.triggers,
-            messageRevisions: createConversationMessageRevisionEntries(triggerMessages),
-            personaId: view.personaId,
-            replyTarget: createConversationQueueReplyTarget(triggerMessages, messages),
-            round: { remaining: round.remaining, started: round.started },
-            conversationKey: view.id,
-            text: triggerMessages.at(-1).mes ?? '',
         });
+        if (!item) return false;
         let timer = null;
         await Promise.race([enqueue(item), new Promise((resolve) => {
             timer = setTimeout(resolve, MAX_HOLD_MS);
