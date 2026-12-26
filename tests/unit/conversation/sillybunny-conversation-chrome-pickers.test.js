@@ -92,6 +92,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/interface.js', () => ({
     getConversationListEntries: () => [],
     handleCharacterMessagePolish: jest.fn(),
+    refreshConversationInterface: jest.fn(),
     updateConversationHeader: jest.fn(),
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-list-controls.js', () => ({
@@ -134,6 +135,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({
     afterConversationRender: jest.fn(),
+    registerConversationRenderer: jest.fn(),
     scheduleConversationListRender: jest.fn(),
     scheduleInterfaceRefresh,
     scheduleTimelineRender: jest.fn(),

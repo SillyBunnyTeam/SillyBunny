@@ -32,6 +32,7 @@ import { editConversationMessage } from './generation.js';
 import {
     getConversationListEntries,
     handleCharacterMessagePolish,
+    refreshConversationInterface,
     updateConversationHeader,
 } from './interface.js';
 import { bindConversationListControls } from './conversation-list-controls.js';
@@ -54,7 +55,7 @@ import {
     toggleUserStatusPicker,
     updateUserFooter,
 } from './pickers.js';
-import { afterConversationRender, scheduleInterfaceRefresh, scheduleConversationListRender, scheduleTimelineRender } from './render-scheduler.js';
+import { afterConversationRender, registerConversationRenderer, scheduleInterfaceRefresh, scheduleConversationListRender, scheduleTimelineRender } from './render-scheduler.js';
 import {
     closeConversationList,
     observeConversationLayout,
@@ -100,6 +101,11 @@ import { ensureDetailsStyles } from './details/styles.js';
 import { applyEmojiFont } from './emoji/emoji-font.js';
 import { insertEmojiAtCaret } from './emoji/emoji-insert.js';
 import { hasNativeEmojiPicker, isEmojiShortcut } from './emoji/emoji-shortcut.js';
+
+registerConversationRenderer('interface', () => refreshConversationInterface({
+    stylesheetLoading: isConversationStylesheetLoading(),
+    setActive: setConversationInterfaceActive,
+}));
 
 const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=b2665d6d69';
 const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=0ba5aa15f0';
