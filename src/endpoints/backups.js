@@ -3,6 +3,7 @@ import { promises as fsPromises } from 'node:fs';
 import path from 'node:path';
 import sanitize from 'sanitize-filename';
 import { formatBytes } from '../util.js';
+// SillyBunny: import the shared prefix from the backup store instead of loading the chats endpoint module.
 import { CHAT_BACKUPS_PREFIX } from '../chat-backup-store.js';
 
 export const router = express.Router();
