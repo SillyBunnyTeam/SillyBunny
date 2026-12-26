@@ -89,7 +89,6 @@ Please note that releases are immutable once published, and you must check them 
 1. Open the **Prepare Release** workflow in GitHub Actions. Choose "Run workflow", and enter the version as `X.Y.Z`.
    - Use a plain `X.Y.Z` version. The workflow rejects a release candidate version.
    - The workflow stops when the tag `vX.Y.Z` or the branch `releases/vX.Y.Z` exists already.
-   - For v2.0.0 only, choose "Use workflow from: `staging`". The copy on `release` is older. It still calls a script that PR #1093 removes. Delete this note after v2.0.0 is on `release`.
 2. Wait for the workflow to finish. Check that it opened a PR named `chore: release vX.Y.Z` from `releases/vX.Y.Z` into `release`.
    - The workflow cuts the branch from `staging`.
    - The commit sets the version in `package.json`, `package-lock.json`, `public/script.js` and `src/endpoints/horde.js`.
