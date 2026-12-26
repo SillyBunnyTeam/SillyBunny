@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const views = new Map();
@@ -137,7 +138,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     scheduleTimelineRender,
 }));
 // The pages' selection mode imports the shared selection mode and the Show More row, which read the page's locale data through `t`; the bulk actions reach the whole app.
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (strings, ...values) => strings.reduce((text, string, index) => text + string + (values[index] ?? ''), '') }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/details/bulk-actions.js', () => ({
     deleteChats: jest.fn(async () => true),
     downloadAttachmentsArchive: jest.fn(async () => true),

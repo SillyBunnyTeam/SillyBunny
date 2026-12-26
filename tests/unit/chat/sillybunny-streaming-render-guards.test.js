@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect -- Jest/jsdom assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -323,9 +324,7 @@ describe('streaming, reasoning and scroll render guards', () => {
             eventSource,
             event_types: eventTypes,
         }));
-        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-            t: (strings, ...values) => strings.reduce((out, part, i) => out + part + (values[i] ?? ''), ''),
-        }));
+        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
         await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({
             is_group_generating: false,
         }));
