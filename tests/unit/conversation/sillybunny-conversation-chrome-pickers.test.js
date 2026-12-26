@@ -341,6 +341,17 @@ describe('chrome.js and pickers.js regressions', () => {
             expect(closePicker).toHaveBeenCalledTimes(2);
         });
 
+        test('reports the selected character to the caller', () => {
+            const trigger = document.createElement('button');
+            const onStart = jest.fn();
+            toggleConversationGroupPicker({ anchor: trigger });
+            toggleStartDirectConversationPicker(trigger, { onStart });
+
+            openPicker.mock.lastCall[0].onSelect('pilot.png');
+
+            expect(onStart).toHaveBeenCalledWith('pilot.png');
+        });
+
         test('close the open picker, and open nothing, when its own item is chosen again', () => {
             const trigger = document.createElement('button');
             document.body.append(trigger);

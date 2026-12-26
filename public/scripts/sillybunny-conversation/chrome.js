@@ -597,10 +597,16 @@ export async function runConversationAction(action, data = {}, target = null, ev
             await handleCharacterMessagePolish(data.messageId, target);
             break;
         case 'open-start-direct-conversation':
-            toggleStartDirectConversationPicker(target);
+            toggleStartDirectConversationPicker(target, {
+                // The action takes the place of the card in `characters`, which is read when a card is picked, not when the list is made.
+                onStart: avatar => runConversationAction('start-direct-conversation', { characterIndex: String(characters.findIndex(card => card?.avatar === avatar)) }),
+            });
             break;
         case 'open-new-group-chat':
-            toggleConversationGroupPicker({ anchor: target });
+            toggleConversationGroupPicker({
+                anchor: target,
+                onOpen: selectConversation,
+            });
             break;
         case 'mark-all-read': {
             const { cleared, removedLegacy } = await clearAllConversationUnreadCounts();

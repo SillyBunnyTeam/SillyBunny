@@ -41,7 +41,6 @@
         "public/scripts/sillybunny-conversation/interface.js",
         "public/scripts/sillybunny-conversation/media.js",
         "public/scripts/sillybunny-conversation/message-writer.js",
-        "public/scripts/sillybunny-conversation/pickers.js",
         "public/scripts/sillybunny-conversation/prompt.js",
         "public/scripts/sillybunny-conversation/schedule.js",
         "public/scripts/sillybunny-conversation/talkativeness.js",
