@@ -9579,7 +9579,7 @@
     <script type="module" src="lib/swiped-events.js"></script>
     <script type="module" src="lib/eventemitter.js"></script>
     <script type="module" src="scripts/i18n.js"></script>
-    <!-- SillyBunny: power-user.js reads constants of script.js while it loads, so it must be the first module of their import cycle to start: script.js then finishes loading first. In SillyTavern the first import of i18n.js gives this order; here i18n.js imports neither. -->
+    <!-- SillyBunny: power-user.js reads constants of script.js while it loads, so it must be the first module of their import cycle to start: script.js then finishes loading first. In SillyTavern the first import of i18n.js gives this order; here i18n.js loads power-user.js dynamically in initLocales(). -->
     <script type="module" src="scripts/power-user.js"></script>
     <script type="module" src="scripts/performance-loader.js"></script>
     <script type="module" src="script.js"></script>

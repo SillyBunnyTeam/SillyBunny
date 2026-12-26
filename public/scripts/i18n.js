@@ -1,3 +1,4 @@
+// SillyBunny: power-user.js and secrets.js are loaded dynamically in initLocales() to keep i18n.js out of the script.js import cycle.
 import { formatSettingsMacroExamples } from './sillybunny-settings-macros.js';
 
 const storageKey = 'language';
@@ -408,11 +409,14 @@ export async function initLocales() {
     // puts this module into that cycle, and with it every module that imports t() and that a cycle member imports.
     // script.js has loaded both before it calls initLocales(), so these imports wait for no request.
     // SillyTavern's static import of power-user.js also made power-user.js the first module of the cycle to start,
-    // which the cycle needs. A module script in index.html does that now.
-    const startupHelpers = Promise.all([import('./power-user.js'), import('./secrets.js')]);
-    langs = await fetch('/locales/lang.json').then(response => response.json());
+    // which the cycle needs. A module script in index.html keeps that order.
+    const [loadedLangs, { registerDebugFunction }, { updateSecretDisplay }] = await Promise.all([
+        fetch('/locales/lang.json').then(response => response.json()),
+        import('./power-user.js'),
+        import('./secrets.js'),
+    ]);
+    langs = loadedLangs;
     localeData = await getLocaleData(localeFile);
-    const [{ registerDebugFunction }, { updateSecretDisplay }] = await startupHelpers;
     document.documentElement.lang = localeFile;
     applyLocale();
     // SillyBunny: the language change handler is bound inside addLanguagesToDropdown, per select.
