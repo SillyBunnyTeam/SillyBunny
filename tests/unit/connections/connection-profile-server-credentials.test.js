@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis, toastr */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const CUSTOM = 'api_key_custom';
 const KOBOLDCPP = 'api_key_koboldcpp';
@@ -31,7 +32,7 @@ await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
     eventSource: { on: (name, listener) => listeners.set(name, listener) },
 }));
 await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({ extension_settings: {}, getContext: () => ({ mainApi: app.mainApi }) }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     custom_endpoint_presets: endpointProfiles,
     getEndpointSecretId: () => selectedEndpoint.url === oaiSettings.custom_url ? selectedEndpoint.secretId : '',

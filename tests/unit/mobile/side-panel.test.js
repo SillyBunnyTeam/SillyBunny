@@ -1,7 +1,8 @@
 /* eslint-disable playwright/no-standalone-expect, jest/no-conditional-expect -- Jest assertions run inside Jest tests, and gap rows assert only when the gap fits. */
 import { describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: parts => parts.join(''), translate: value => value }));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { computeSheetGeometry, computeSidePanelLayout, getSheetAnchorTop, resolveCssLengthPx } = await import('../../../public/scripts/sillybunny-editor/side-panel.js');
 
 function panel(id, side = 'left') {
