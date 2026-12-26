@@ -1,13 +1,12 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for a data file. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, jest, test } from '@jest/globals';
 
 import { read as readCardMetadata } from '../../../src/character-card-parser.js';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { getHelpSections } = await import('../../../public/scripts/sillybunny-help/topics.js');
 const { getHomeAssistants } = await import('../../../public/scripts/sillybunny-home/assistant-registry.js');
 

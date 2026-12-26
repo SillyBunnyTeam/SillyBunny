@@ -1,9 +1,8 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for pure functions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { filterHelpSections, findHelpTopic, getFeaturedTopics, getHelpSections, validateHelpSections } = await import('../../../public/scripts/sillybunny-help/topics.js');
 const { HELP_MAX_UNGROUPED_TOPICS, HELP_MIN_GROUP_TOPICS, findGroupingProblems } = await import('../../../public/scripts/sillybunny-help/help-model.js');
 const copy = await import('../../../public/scripts/sillybunny-help/help-copy.generated.js');

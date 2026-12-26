@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom tests assert DOM synchronously. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 const model = await import('../../../public/scripts/sillybunny-world-info-model.js');
@@ -65,10 +66,7 @@ const navigation = { none: -2000, previous: -1000 };
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ navigation_option: navigation }));
 const accountStorage = { getItem: jest.fn(key => key === 'WI_PerPage' ? '10' : '0'), setItem: jest.fn() };
 await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js', () => ({ accountStorage }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (values[index] ?? ''), ''),
-    translate: value => value,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 let popupChoice;
 const confirm = jest.fn().mockResolvedValue(true);

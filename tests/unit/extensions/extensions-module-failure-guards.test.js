@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -410,11 +411,7 @@ describe('extensions.js fixes', () => {
             versionCompare: () => true,
         }));
         await jest.unstable_mockModule(pub('scripts/user.js'), () => ({ isAdmin: () => false }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-            addLocaleData: jest.fn(),
-            getCurrentLocale: () => 'en',
-            t: (s, ...v) => Array.isArray(s) ? s.reduce((a, p, i) => a + p + (v[i] ?? ''), '') : String(s ?? ''),
-        }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ ...createI18nMock(), addLocaleData: jest.fn(), getCurrentLocale: () => 'en' }));
         await jest.unstable_mockModule(pub('scripts/constants.js'), () => ({ ...realConstants, debounce_timeout: { relaxed: 1 } }));
         await jest.unstable_mockModule(pub('scripts/util/AccountStorage.js'), () => ({ accountStorage: { getItem: () => null, setItem: jest.fn() } }));
         await jest.unstable_mockModule(pub('scripts/util/SimpleMutex.js'), () => ({ SimpleMutex: class SimpleMutex {} }));
@@ -620,11 +617,7 @@ describe('extensions.js fixes', () => {
             versionCompare: () => true,
         }));
         await jest.unstable_mockModule(pub('scripts/user.js'), () => ({ isAdmin: () => true }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-            addLocaleData: jest.fn(),
-            getCurrentLocale: () => 'en',
-            t: (s, ...v) => Array.isArray(s) ? s.reduce((a, p, i) => a + p + (v[i] ?? ''), '') : String(s ?? ''),
-        }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ ...createI18nMock(), addLocaleData: jest.fn(), getCurrentLocale: () => 'en' }));
         await jest.unstable_mockModule(pub('scripts/constants.js'), () => ({ ...realConstants, debounce_timeout: { relaxed: 1 } }));
         await jest.unstable_mockModule(pub('scripts/util/AccountStorage.js'), () => ({ accountStorage: { getItem: () => null, setItem: jest.fn() } }));
         await jest.unstable_mockModule(pub('scripts/util/SimpleMutex.js'), () => ({ SimpleMutex: class SimpleMutex {} }));

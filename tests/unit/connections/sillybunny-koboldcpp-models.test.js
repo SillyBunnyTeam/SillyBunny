@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const API = '/api/backends/text-completions/koboldcpp';
@@ -176,9 +177,7 @@ async function loadSwitcher({ mainApi = 'textgenerationwebui', onlineStatus = 'k
         startStatusLoading: script.startStatusLoading,
         stopStatusLoading: script.stopStatusLoading,
     }));
-    await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-        t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-    }));
+    await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
     await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
         chat_completion_sources: { KOBOLDCPP: 'koboldcpp' },
         getStatusOpen: script.getStatusOpen,

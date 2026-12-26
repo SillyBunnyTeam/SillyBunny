@@ -141,7 +141,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (22): polling, timers, clocks, animation waits
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (15): locators, routes, recorded requests, the data of one dry run
-- [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (15): harnesses, module mocks, jsdom, worker memory, coverage
+- [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (16): harnesses, module mocks, jsdom, worker memory, coverage
 - [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (23): route harnesses, git, servers, storage timers, process locks, Windows paths, the conversation index, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (17): opt-in audits, surface registry, probes

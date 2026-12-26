@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, expect, test, afterEach } from '@jest/globals';
 
 let renderer;
@@ -11,7 +12,7 @@ const groups = [{ id: '0012', name: 'First' }, { id: 'group-2', name: 'Second' }
 const overlay = { legacyRowSelectionEnabled: true, runBulkAction: jest.fn(async () => {}), notifySharedSelectionState: jest.fn(async () => {}) };
 overlay.setLegacyRowSelectionEnabled = jest.fn(enabled => { overlay.legacyRowSelectionEnabled = enabled; });
 const model = { view: 'groups', entities: groups.map(item => ({ type: 'group', id: item.id, item })), sourceCount: 2 };
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (strings, ...values) => strings.reduce((text, string, index) => text + string + (values[index] ?? ''), '') }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: {} }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu: options => { menu = options; } }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/object-navigation.js', () => ({ objectNavigation: {} }));
