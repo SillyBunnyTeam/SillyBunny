@@ -27,7 +27,7 @@ import { bindListKeyboard, reconcileRows, rowEntry } from './sillybunny-editor/l
 import { createEditorDraftStore } from './sillybunny-editor/drafts.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
-import { openPropertyDropdown } from './sillybunny-editor/property-dropdown.js';
+import { attachPropertyDropdown } from './sillybunny-editor/property-dropdown.js';
 import { createSegmentedControl, setSegmentedControlValue } from './sillybunny-segmented-control.js';
 import { animateIn, stopMotion, MOTION_FAST } from './sillybunny-motion.js';
 
@@ -669,18 +669,19 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         trigger.append(caption, icon('chevron-down'));
         trigger.setAttribute('aria-haspopup', 'listbox');
         trigger.setAttribute('aria-expanded', 'false');
-        const dropdown = openPropertyDropdown({
+        const dropdown = attachPropertyDropdown({
             trigger,
             id: `${instanceId}-${field.id}-options`,
             label: field.label,
             surfaceClass: 'sb-persona-property-popover',
             optionClass: 'sb-persona-property-option',
-            options: field.options.map(option => ({ ...option, label: translate(option.label, option.i18n) })),
+            options: field.options,
+            labelOf: option => translate(option.label, option.i18n),
             getValue: () => draft[field.id],
             matches: (optionValue, value) => Number(optionValue) === value,
             onSelect: value => writeField(field.id, value),
             renderValue: (value, option) => {
-                caption.textContent = option ? option.label : value;
+                caption.textContent = option ? translate(option.label, option.i18n) : value;
                 nameByValue(trigger, field.label, caption.textContent);
             },
         });

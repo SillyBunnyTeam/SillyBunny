@@ -5,11 +5,28 @@ import { hostOverlayLayer } from './overlay-host.js';
 let openDropdown = null;
 
 /**
- * Opens a compact listbox for an editor property. Use `openPicker` for searchable choices or a mobile sheet.
- * @param {{ trigger: HTMLButtonElement, id: string, label: string, surfaceClass: string, optionClass: string, options: Array<{ value: *, label: string }>, getValue: () => *, matches: (optionValue: *, value: *) => boolean, onSelect: (value: *) => void, renderValue: (value: *, option: ({ value: *, label: string }|undefined)) => void }} config
+ * Makes a button the trigger of a compact listbox for one editor property: a press or an arrow key on the button opens
+ * the list beside it. Use `openPicker` for a choice that needs a search field or a sheet on a phone.
+ *
+ * The editor keeps what differs between editors: the look (two class names), how a stored value matches an option,
+ * the label of an option, and the write. `labelOf` runs each time the list opens, so a label follows the language
+ * that is loaded then.
+ *
+ * @param {object} config
+ * @param {HTMLButtonElement} config.trigger
+ * @param {string} config.id The id of the list; an option gets this id with its index.
+ * @param {string} config.label The accessible name of the list.
+ * @param {string} config.surfaceClass
+ * @param {string} config.optionClass
+ * @param {Array<{ value: * }>} config.options
+ * @param {(option: object) => string} config.labelOf
+ * @param {() => *} config.getValue The stored value, read when the list opens.
+ * @param {(optionValue: *, value: *) => boolean} config.matches
+ * @param {(value: *) => void} config.onSelect Writes the value of the option that the user chose.
+ * @param {(value: *, option: (object|undefined)) => void} config.renderValue Shows a value on the trigger; the option is undefined when no option matches.
  * @returns {{ setValue: (value: *) => void, close: (restoreFocus?: boolean) => void, destroy: () => void }}
  */
-export function openPropertyDropdown({ trigger, id, label, surfaceClass, optionClass, options, getValue, matches, onSelect, renderValue }) {
+export function attachPropertyDropdown({ trigger, id, label, surfaceClass, optionClass, options, labelOf, getValue, matches, onSelect, renderValue }) {
     const close = (restoreFocus = false) => {
         const state = openDropdown;
         if (!state || state.trigger !== trigger) return;
@@ -40,7 +57,7 @@ export function openPropertyDropdown({ trigger, id, label, surfaceClass, optionC
             const check = document.createElement('i');
             check.className = 'fa-solid fa-check';
             check.setAttribute('aria-hidden', 'true');
-            item.append(check, Object.assign(document.createElement('span'), { textContent: option.label }));
+            item.append(check, Object.assign(document.createElement('span'), { textContent: labelOf(option) }));
             item.addEventListener('pointermove', () => { active = index; update(); });
             item.addEventListener('click', () => choose(index));
             return item;

@@ -5,7 +5,7 @@ import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', () => ({ animateIn: jest.fn(), MOTION_FAST: 0 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', () => ({ blockUpstreamDrawerClose: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/overlay-host.js', () => ({ hostOverlayLayer: node => document.body.append(node) }));
-const { openPropertyDropdown } = await import('../../../public/scripts/sillybunny-editor/property-dropdown.js');
+const { attachPropertyDropdown } = await import('../../../public/scripts/sillybunny-editor/property-dropdown.js');
 
 const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' ', 'Escape'];
 
@@ -15,19 +15,21 @@ function setup({ surfaceClass = 'sb-wi-property-popover', optionClass = 'sb-wi-p
     document.body.append(trigger);
     const values = current === 2 ? ['1', '2', '3'] : ['a', 'b', 'c'];
     const writes = jest.fn();
-    const handle = openPropertyDropdown({
+    const labels = new Map();
+    const handle = attachPropertyDropdown({
         trigger,
         id: `${surfaceClass}-id`,
         label: 'Property',
         surfaceClass,
         optionClass,
         options: values.map(value => ({ value, label: value.toUpperCase() })),
+        labelOf: option => labels.get(option.value) ?? option.label,
         getValue: () => current,
         matches,
         onSelect: writes,
         renderValue: (value, option) => { trigger.textContent = option?.label ?? value; },
     });
-    return { trigger, handle, writes, list: () => document.querySelector(`.${surfaceClass}`) };
+    return { trigger, handle, writes, labels, list: () => document.querySelector(`.${surfaceClass}`) };
 }
 
 function keydown(target, key) {
@@ -38,7 +40,7 @@ function keydown(target, key) {
 
 beforeEach(() => document.body.replaceChildren());
 
-describe('openPropertyDropdown', () => {
+describe('attachPropertyDropdown', () => {
     test('opens by click and closes on a second click with trigger ARIA restored', () => {
         const { trigger, list } = setup();
         trigger.click();
@@ -165,5 +167,17 @@ describe('openPropertyDropdown', () => {
         expect(writes).toHaveBeenCalledTimes(1);
         expect(writes).toHaveBeenCalledWith('c');
         expect(list()).toBeNull();
+    });
+
+    test('an option is labelled when the list opens, so a label follows a language that loaded after the editor was made', () => {
+        const { trigger, labels, list } = setup();
+        trigger.click();
+        expect([...list().querySelectorAll('[role="option"] span')].map(node => node.textContent)).toEqual(['A', 'B', 'C']);
+        trigger.click();
+
+        labels.set('b', 'Bé');
+        trigger.click();
+
+        expect([...list().querySelectorAll('[role="option"] span')].map(node => node.textContent)).toEqual(['A', 'Bé', 'C']);
     });
 });

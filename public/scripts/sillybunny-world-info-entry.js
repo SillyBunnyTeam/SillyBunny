@@ -15,7 +15,7 @@ import { createEditorDraftStore } from './sillybunny-editor/drafts.js';
 import { createSegmentedControl, setSegmentedControlValue } from './sillybunny-segmented-control.js';
 import { animateIn, stopMotion, MOTION_FAST } from './sillybunny-motion.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
-import { openPropertyDropdown } from './sillybunny-editor/property-dropdown.js';
+import { attachPropertyDropdown } from './sillybunny-editor/property-dropdown.js';
 
 let nextEntryId = 0;
 
@@ -212,18 +212,19 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         trigger.setAttribute('aria-label', label);
         trigger.setAttribute('aria-haspopup', 'listbox');
         trigger.setAttribute('aria-expanded', 'false');
-        const dropdown = openPropertyDropdown({
+        const dropdown = attachPropertyDropdown({
             trigger,
             id: `${instanceId}-${field.id}-options`,
             label,
             surfaceClass: 'sb-wi-property-popover',
             optionClass: 'sb-wi-property-option',
-            options: field.options.map(option => ({ ...option, label: translate(option.label, option.i18n) })),
+            options: field.options,
+            labelOf: option => translate(option.label, option.i18n),
             getValue: () => model.readField(draft, field.id),
             matches: (optionValue, value) => optionValue === value,
             onSelect: value => writeField(field, value),
             renderValue: (value, option) => {
-                caption.textContent = option ? option.label : value;
+                caption.textContent = option ? translate(option.label, option.i18n) : value;
                 nameByValue(trigger, label, caption.textContent);
             },
         });
